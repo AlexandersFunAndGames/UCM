@@ -1,0 +1,16 @@
+{
+	"keyed_data": [
+		{
+			"key": "minecraft:ravager_pierce_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.5 }
+		},
+		{
+			"key": "minecraft:ravager_bash_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.75 }
+		},
+		{
+			"key": "minecraft:ravager_fire_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.75 }
+		}
+	]
+}

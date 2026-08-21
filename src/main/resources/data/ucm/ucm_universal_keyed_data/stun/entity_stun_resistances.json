@@ -1,0 +1,24 @@
+{
+	"keyed_data": [
+		{
+			"key": "#ucm:half_stun_resistant_stun_resistance",
+			"data": { "type": "ucm:num_new", "value": 0.5 }
+		},
+		{
+			"key": "#ucm:mostly_stun_resistant_stun_resistance",
+			"data": { "type": "ucm:num_new", "value": 0.75 }
+		},
+		{
+			"key": "#ucm:slightly_stun_resistant_stun_resistance",
+			"data": { "type": "ucm:num_new", "value": 0.25 }
+		},
+		{
+			"key": "#ucm:stun_immune_stun_resistance",
+			"data": { "type": "ucm:num_new", "value": 1.0 }
+		},
+		{
+			"key": "#ucm:stun_weak_stun_resistance",
+			"data": { "type": "ucm:num_new", "value": -0.5 }
+		}
+	]
+}

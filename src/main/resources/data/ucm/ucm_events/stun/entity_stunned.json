@@ -1,0 +1,125 @@
+{
+	"trigger": "entity_stunned",
+	"task": {
+		"type": "ucm:do_multi", 
+		"do": {
+			"type": "ucm:list_new", "value": [
+				{
+					"type": "ucm:set",
+					"data": { "type": "ucm:bool_living_immobilised", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } },
+					"set_to": { "type": "ucm:bool_new", "value": true }
+				},
+				{
+					"type": "ucm:if",
+					"if": { 
+						"type": "ucm:bool_and",
+						"a": { "type": "ucm:bool_level_is_client_side", "level": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "level" } } },
+						"b": { "type": "ucm:bool_not", "bool": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "was_stunned" } } }
+					},
+					"then": {
+						"type": "ucm:spawn_customisable_particle",
+						"level": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "level" } },
+						"texture": { "type": "ucm:string_new", "value": "ucm:textures/particle/stunned.png" },
+						"pos": { 
+							"type": "ucm:vec3_offset", 
+							"a": { "type": "ucm:vec3_entity_position", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } },
+							"b": { 
+								"type": "ucm:vec3_new", 
+								"x": { "type": "ucm:num_new", "value": 0 },
+								"y": { "type": "ucm:num_add", "a": { "type": "ucm:num_entity_eye_height", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } }, "b": { "type": "ucm:num_new", "value": 0.75 } },
+								"z": { "type": "ucm:num_multiply", "a": { "type": "ucm:num_entity_bb_width", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } }, "b": { "type": "ucm:num_new", "value": 0.5 } }
+							},
+							"yaw": { "type": "ucm:num_entity_head_yaw", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } }
+						},
+						"on_created": { 
+							"type": "ucm:do_multi", 
+							"do": {
+								"type": "ucm:list_new", "value": [
+									{ "type": "ucm:add_keyed_data", "key": { "type": "ucm:string_new", "value": "motion" }, "data": { "type": "ucm:vec3_zero" } },
+									{ "type": "ucm:add_keyed_data", "key": { "type": "ucm:string_new", "value": "scale" }, "data": { "type": "ucm:num_new", "value": 0.3 } },
+									{ "type": "ucm:add_keyed_data", "key": { "type": "ucm:string_new", "value": "opacity" }, "data": { "type": "ucm:num_new", "value": 0.8 } },
+									{ "type": "ucm:add_keyed_data", "key": { "type": "ucm:string_new", "value": "lifetime" }, "data": { "type": "ucm:num_new", "value": 0 } },
+									{ "type": "ucm:add_keyed_data", "key": { "type": "ucm:string_new", "value": "brightness" }, "data": { "type": "ucm:num_new", "value": 1 } }
+								]
+							}
+						},
+						"on_tick_post": { 
+							"type": "ucm:do_multi", 
+							"do": {
+								"type": "ucm:list_new", "value": [
+									{ 
+										"type": "ucm:add_keyed_data", 
+										"key": { "type": "ucm:string_new", "value": "entity" }, 
+										"data": { 
+											"type": "ucm:entity_by_id",
+											"level": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "level" } },
+											"id": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "entity_id" } }
+										},
+										"crystalise": { "type": "ucm:bool_new", "value": true }
+									},
+									{
+										"type": "ucm:if",
+										"if": { 
+											"type": "ucm:bool_and",
+											"a": { "type": "ucm:bool_not_null", "checking": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "entity" } } },
+											"b": { "type": "ucm:bool_has_stored_data", "target": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "entity" } }, "storage_key": { "type": "ucm:string_new", "value": "stunned" } }
+										},
+										"then": {
+											"type": "ucm:do_multi", 
+											"do": {
+												"type": "ucm:list_new", "value": [
+													{ 
+														"type": "ucm:add_keyed_data", 
+														"key": { "type": "ucm:string_new", "value": "pos" }, 
+														"data": { 
+															"type": "ucm:vec3_offset", 
+															"a": { "type": "ucm:vec3_entity_position", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "entity" } } },
+															"b": { 
+																"type": "ucm:vec3_new", 
+																"x": { "type": "ucm:num_new", "value": 0 },
+																"y": { "type": "ucm:num_add", "a": { "type": "ucm:num_entity_eye_height", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "entity" } } }, "b": { "type": "ucm:num_new", "value": 0.75 } },
+																"z": { "type": "ucm:num_multiply", "a": { "type": "ucm:num_entity_bb_width", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "entity" } } }, "b": { "type": "ucm:num_new", "value": 0.5 } }
+															},
+															"yaw": { "type": "ucm:num_entity_head_yaw", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "entity" } } }
+														},
+														"crystalise": { "type": "ucm:bool_new", "value": true }
+													},
+													{ 
+														"type": "ucm:add_keyed_data", 
+														"key": { "type": "ucm:string_new", "value": "opacity" }, 
+														"data": { 
+															"type": "ucm:num_multiply",
+															"a": {
+																"type": "ucm:num_divide", 
+																"a": { "type": "ucm:num_stored_data_timer", "storing": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "entity" } }, "storage_key": { "type": "ucm:string_new", "value": "stunned" } },
+																"b": { "type": "ucm:num_stored_data_duration", "storing": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "entity" } }, "storage_key": { "type": "ucm:string_new", "value": "stunned" } }
+															},
+															"b": { "type": "ucm:num_new", "value": 0.8 }
+														},
+														"crystalise": { "type": "ucm:bool_new", "value": true }
+													},
+													{
+														"type": "ucm:add_keyed_data",
+														"key": { "type": "ucm:string_new", "value": "current_texture" },
+														"data": {
+															"type": "ucm:num_add",
+															"a": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "current_texture" } },
+															"b": { "type": "ucm:num_new", "value": 0.4 }
+														},
+														"crystalise": { "type": "ucm:bool_new", "value": true }
+													}
+												]
+											}
+										},
+										"else": { "type": "ucm:add_keyed_data", "key": { "type": "ucm:string_new", "value": "removed" }, "data": { "type": "ucm:bool_new", "value": true } }
+									}
+								]
+							}
+						},
+						"keyed_data": { "type": "ucm:keyed_data_new", "key": { "type": "ucm:string_new", "value": "entity_id" }, "data": { "type": "ucm:num_entity_id", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } } }
+					}
+				}
+			]
+		}
+	}
+}

@@ -1,0 +1,44 @@
+package com.alexander.ucm.variable_data.component;
+
+import com.alexander.ucm.init.VariableDataTypeInit;
+import com.alexander.ucm.variable_data.VariableData;
+import com.alexander.ucm.variable_data.VariableDataType;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+
+public class ComponentFromStringVariableData extends VariableData {
+
+	public final VariableData string;
+	
+	public ComponentFromStringVariableData(VariableData string) {
+		this.string = string;
+	}
+	
+	@Override
+	public CompoundTag save() {
+		CompoundTag tag = super.save();
+		tag.put("String", string.save());
+		return tag;
+	}
+	
+	public static ComponentFromStringVariableData load(CompoundTag tag) {
+		return new ComponentFromStringVariableData(VariableData.fromReg(tag.getCompound("String")));
+	}
+	
+	@Override
+	public Object get() {
+		return Component.literal(string.<String>getFlex());
+	}
+	
+	@Override
+	public VariableData crystalise() {
+		return new ComponentNewVariableData(getFlex());
+	}
+
+	@Override
+	public VariableDataType<?> type() {
+		return VariableDataTypeInit.COMPONENT_FROM_STRING.get();
+	}
+
+}

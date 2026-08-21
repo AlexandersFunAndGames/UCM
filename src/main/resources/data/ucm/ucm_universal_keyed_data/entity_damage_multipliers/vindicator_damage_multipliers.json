@@ -1,0 +1,16 @@
+{
+	"keyed_data": [
+		{
+			"key": "minecraft:vindicator_pierce_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.25 }
+		},
+		{
+			"key": "minecraft:vindicator_cleave_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.5 }
+		},
+		{
+			"key": "minecraft:vindicator_bash_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.5 }
+		}
+	]
+}

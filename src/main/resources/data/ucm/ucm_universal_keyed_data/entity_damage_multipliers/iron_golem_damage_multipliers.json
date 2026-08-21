@@ -1,0 +1,20 @@
+{
+	"keyed_data": [
+		{
+			"key": "minecraft:iron_golem_pickaxe_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 2.0 }
+		},
+		{
+			"key": "minecraft:iron_golem_fire_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.5 }
+		},						
+		{
+			"key": "minecraft:iron_golem_explosion_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.5 }
+		},
+		{
+			"key": "minecraft:iron_golem_bash_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.5 }
+		}
+	]
+}

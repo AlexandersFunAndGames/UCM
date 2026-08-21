@@ -1,0 +1,12 @@
+{
+	"keyed_data": [
+		{
+			"key": "#ucm:spiders_cleave_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.25 }
+		},
+		{
+			"key": "#ucm:spiders_bash_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.75 }
+		}
+	]
+}

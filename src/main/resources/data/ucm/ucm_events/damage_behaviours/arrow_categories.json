@@ -1,0 +1,30 @@
+{
+	"trigger": "living_hurt_pre",
+	"task": {
+		"type": "ucm:if",
+		"if": {
+			"type": "ucm:bool_and",
+			"a": { "type": "ucm:bool_not_null", "checking": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } },
+			"b": {
+				"type": "ucm:bool_and",
+				"a": { "type": "ucm:bool_not", "bool": { "type": "ucm:bool_level_is_client_side", "level": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "level" } } } },
+				"b": { "type": "ucm:bool_equal", "a": { "type": "ucm:string_new", "value": "minecraft:arrow" }, "b": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "damage_type" } } }					
+			}
+		},
+		"then": { 
+			"type": "ucm:store_data", 
+			"store_in": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } },
+			"storage_key": { "type": "ucm:string_new", "value": "ucm_damage_categories" }, 
+			"data": { 
+				"type": "ucm:list_add", 
+				"list": { 
+					"type": "ucm:from_stored_data", 
+					"storing": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } },
+					"storage_key": { "type": "ucm:string_new", "value": "ucm_damage_categories" } 
+				}, 
+				"element": { "type": "ucm:string_new", "value": "arrow" } 
+			},
+			"crystalise": { "type": "ucm:bool_new", "value": true }
+		}
+	}
+}

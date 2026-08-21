@@ -1,0 +1,16 @@
+{
+	"keyed_data": [
+		{
+			"key": "minecraft:ghast_pierce_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 2.0 }
+		},
+		{
+			"key": "minecraft:ghast_bash_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.5 }
+		},
+		{
+			"key": "minecraft:ghast_explosion_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.5 }
+		}
+	]
+}

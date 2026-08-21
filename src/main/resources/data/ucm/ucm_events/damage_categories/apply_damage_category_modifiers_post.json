@@ -1,0 +1,82 @@
+{
+	"trigger": "living_hurt_post",
+	"task": {
+		"type": "ucm:if",
+		"if": {
+			"type": "ucm:bool_and",
+			"a": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "hurt_successful" } }, 
+			"b": {
+				"type": "ucm:bool_and",
+				"a": { "type": "ucm:bool_not_null", "checking": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } },
+				"b": { "type": "ucm:bool_not", "bool": { "type": "ucm:bool_level_is_client_side", "level": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "level" } } } }
+			}
+		},
+		"then": { 
+			"type": "ucm:do_multi",
+			"do": {
+				"type": "ucm:list_new",
+				"value": [
+					{
+						"type": "ucm:if",
+						"if": {
+							"type": "ucm:bool_more_than",
+							"a": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "health_lost" } },
+							"b": { "type": "ucm:num_new", "value": 0 }
+						},
+						"then": {
+							"type": "ucm:do_multi",
+							"do": {
+								"type": "ucm:list_new",
+								"value": [
+									{
+										"type": "ucm:if",
+										"if": {
+											"type": "ucm:bool_list_contains",
+											"list": { 
+												"type": "ucm:from_stored_data", 
+												"storing": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } },
+												"storage_key": { "type": "ucm:string_new", "value": "ucm_damage_categories" } 
+											}, 
+											"data": { "type": "ucm:string_new", "value": "magic" }
+										},
+										"then": {
+											"type": "ucm:trigger_ucm_event",
+											"trigger": { "type": "ucm:string_new", "value": "spawn_magic_damage_particles" },
+											"trigger_on_current_side": { "type": "ucm:bool_new", "value": false },
+											"sync_to_client": { "type": "ucm:bool_new", "value": true },
+											"keyed_data": {
+												"type": "ucm:list_new",
+												"value": [
+													{ 
+														"type": "ucm:keyed_data_new",
+														"key": { "type": "ucm:string_new", "value": "entity_id" },
+														"data": { "type": "ucm:num_entity_id", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } }
+													},
+													{ 
+														"type": "ucm:keyed_data_new",
+														"key": { "type": "ucm:string_new", "value": "health_lost" },
+														"data": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "health_lost" } }
+													}
+												]
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{ 
+						"type": "ucm:remove_stored_data", 
+						"storing": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } },
+						"storage_key": { "type": "ucm:string_new", "value": "current_damage_multiplier" }
+					},
+					{ 
+						"type": "ucm:remove_stored_data", 
+						"storing": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } },
+						"storage_key": { "type": "ucm:string_new", "value": "ucm_damage_categories" }
+					}
+				]
+			}
+		}
+	}
+}

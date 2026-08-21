@@ -1,0 +1,16 @@
+{
+	"keyed_data": [
+		{
+			"key": "minecraft:elder_guardian_pickaxe_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.25 }
+		},
+		{
+			"key": "minecraft:elder_guardian_fire_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.5 }
+		},						
+		{
+			"key": "minecraft:elder_guardian_magic_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.5 }
+		}
+	]
+}

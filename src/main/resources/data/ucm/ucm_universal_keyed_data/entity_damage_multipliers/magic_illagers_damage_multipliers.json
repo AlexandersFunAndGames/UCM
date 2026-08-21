@@ -1,0 +1,20 @@
+{
+	"keyed_data": [
+		{
+			"key": "#ucm:magic_illagers_bash_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.25 }
+		},
+		{
+			"key": "#ucm:magic_illagers_pierce_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.75 }
+		},						
+		{
+			"key": "#ucm:magic_illagers_cleave_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.75 }
+		},
+		{
+			"key": "#ucm:magic_illagers_magic_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.5 }
+		}
+	]
+}

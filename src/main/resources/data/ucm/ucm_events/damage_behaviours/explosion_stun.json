@@ -1,0 +1,42 @@
+{
+	"trigger": "living_hurt_post",
+	"task": {
+		"type": "ucm:if",
+		"if": {
+			"type": "ucm:bool_and",
+			"a": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "hurt_successful" } }, 
+			"b": {
+				"type": "ucm:bool_and",
+				"a": { "type": "ucm:bool_not_null", "checking": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } },
+				"b": {
+					"type": "ucm:bool_and",
+					"a": { "type": "ucm:bool_not", "bool": { "type": "ucm:bool_level_is_client_side", "level": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "level" } } } },
+					"b": {
+						"type": "ucm:bool_list_contains",
+						"list": {
+							"type": "ucm:list_new",
+							"value": [
+								{ "type": "ucm:string_new", "value": "minecraft:bad_respawn_point" },
+								{ "type": "ucm:string_new", "value": "minecraft:explosion" },
+								{ "type": "ucm:string_new", "value": "minecraft:fireworks" },
+								{ "type": "ucm:string_new", "value": "minecraft:player_explosion" },
+								{ "type": "ucm:string_new", "value": "minecraft:sonic_boom" }
+							]
+						},
+						"data": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "damage_type" } }
+					}					
+				}
+			}
+		},
+		"then": { 
+			"type": "ucm:do_multi", 
+			"do": { 
+				"type": "ucm:list_new", "value": [
+					{ "type": "ucm:add_keyed_data", "key": { "type": "ucm:string_new", "value": "stun_target" }, "data": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } },
+					{ "type": "ucm:add_keyed_data", "key": { "type": "ucm:string_new", "value": "stun_duration" }, "data": { "type": "ucm:num_new", "value": 3.0 } },
+					{ "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "ucm_util_stun_entity" } }
+				]
+			}
+		}
+	}
+}

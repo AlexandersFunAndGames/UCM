@@ -1,0 +1,32 @@
+{
+	"keyed_data": [
+		{
+			"key": "#ucm:slimes_everything_damage_multiplier",
+			"data": { 
+				"type": "ucm:if",
+				"if": {
+					"type": "ucm:bool_list_contains_any",
+					"a": { 
+						"type": "ucm:from_stored_data", 
+						"storing": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } },
+						"storage_key": { "type": "ucm:string_new", "value": "ucm_damage_categories" } 
+					}, 
+					"b": { 
+						"type": "ucm:list_new", 
+						"value": [
+							{ "type": "ucm:string_new", "value": "slash" },
+							{ "type": "ucm:string_new", "value": "cleave" },
+							{ "type": "ucm:string_new", "value": "magic" }
+						]
+					}
+				},
+				"then": { "type": "ucm:num_new", "value": 1.0 },
+				"else": { "type": "ucm:num_new", "value": 0.5 }
+			}
+		},
+		{
+			"key": "#ucm:slimes_cleave_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.25 }
+		}
+	]
+}

@@ -1,0 +1,8 @@
+{
+	"keyed_data": [
+		{
+			"key": "#ucm:slightly_pierce_weak_animals_pierce_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.25 }
+		}
+	]
+}

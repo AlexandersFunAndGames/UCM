@@ -1,0 +1,16 @@
+{
+	"keyed_data": [
+		{
+			"key": "#ucm:skeletons_bash_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.25 }
+		},
+		{
+			"key": "#ucm:skeletons_fire_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.25 }
+		},
+		{
+			"key": "#ucm:skeletons_pierce_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.75 }
+		}
+	]
+}

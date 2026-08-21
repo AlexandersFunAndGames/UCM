@@ -1,0 +1,16 @@
+{
+	"keyed_data": [
+		{
+			"key": "minecraft:creeper_pierce_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.25 }
+		},
+		{
+			"key": "minecraft:creeper_fire_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.25 }
+		},						
+		{
+			"key": "minecraft:creeper_cleave_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 0.75 }
+		}
+	]
+}

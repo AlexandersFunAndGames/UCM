@@ -1,0 +1,25 @@
+{
+	"keyed_data": [
+		{
+			"key": "minecraft:blaze_everything_damage_multiplier",
+			"data": { 
+				"type": "ucm:if",
+				"if": {
+					"type": "ucm:bool_list_contains",
+					"list": { 
+						"type": "ucm:from_stored_data", 
+						"storing": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } },
+						"storage_key": { "type": "ucm:string_new", "value": "ucm_damage_categories" } 
+					}, 
+					"data": { "type": "ucm:string_new", "value": "magic" }
+				},
+				"then": { "type": "ucm:num_new", "value": 1.0 },
+				"else": { "type": "ucm:num_new", "value": 0.85 }
+			}
+		},
+		{
+			"key": "minecraft:blaze_magic_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.5 }
+		}
+	]
+}

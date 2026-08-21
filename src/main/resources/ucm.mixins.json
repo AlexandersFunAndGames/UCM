@@ -1,0 +1,14 @@
+  {
+	"required": true,
+	"package": "com.alexander.ucm.mixin",
+	"compatibilityLevel": "JAVA_17",
+	"refmap": "ucm.refmap.json",
+	"mixins": [
+		"EntityMixin",
+		"LivingEntityMixin",
+		"MouseHandlerMixin"
+	],
+	"client": [
+	],
+	"minVersion": "0.8"
+  }

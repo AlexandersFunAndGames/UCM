@@ -1,0 +1,31 @@
+{
+	"subtitles.untitledcombatmod.item.sword.critical_hit": "Sword critical hits",
+	"subtitles.untitledcombatmod.item.sword.upward_slash": "Sword upward slashes",
+	"subtitles.untitledcombatmod.item.sword.forward_dash": "Sword forward dashes",
+	"subtitles.untitledcombatmod.item.sword.sweep": "Sword sweeps",
+	"subtitles.untitledcombatmod.item.sword.cut": "Sword cuts",
+	
+	"subtitles.untitledcombatmod.item.axe.critical_hit": "Axe critical hits",
+	"subtitles.untitledcombatmod.item.axe.hilt_bash": "Axe hilt bashes",
+	"subtitles.untitledcombatmod.item.axe.charge": "Axe charges",
+	"subtitles.untitledcombatmod.item.axe.chop": "Axe chops",
+	"subtitles.untitledcombatmod.item.axe.cleave": "Axe cleaves",
+	
+	"subtitles.untitledcombatmod.item.shovel.critical_hit": "Shovel critical hits",
+	"subtitles.untitledcombatmod.item.shovel.scoop": "Shovel scoops",
+	"subtitles.untitledcombatmod.item.shovel.charge": "Shovel charges",
+	"subtitles.untitledcombatmod.item.shovel.bash": "Shovel bashes",
+	"subtitles.untitledcombatmod.item.shovel.whack": "Shovel whacks",
+	
+	"subtitles.untitledcombatmod.item.pickaxe.pick": "Pickaxe picks",
+	"subtitles.untitledcombatmod.item.pickaxe.charge": "Pickaxe charges",
+	"subtitles.untitledcombatmod.item.pickaxe.critical_hit": "Pickaxe critical hits",
+				
+		
+	"subtitles.untitledcombatmod.entity.weak_to": "Attack is effective",
+	"subtitles.untitledcombatmod.entity.resistant_to": "Attack is ineffective",
+	"subtitles.untitledcombatmod.entity.immune_to": "Attack is negated",
+	"subtitles.untitledcombatmod.entity.healed_by": "Attack heals",
+	
+	"untitledcombatmod.mod_credit": "Mod created by Alexander's Fun and Games"
+}

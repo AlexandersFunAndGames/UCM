@@ -1,0 +1,8 @@
+{
+	"trigger": "entity_unstunned",
+	"task": {
+		"type": "ucm:set",
+		"data": { "type": "ucm:bool_living_immobilised", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } },
+		"set_to": { "type": "ucm:bool_new", "value": false }
+	}
+}

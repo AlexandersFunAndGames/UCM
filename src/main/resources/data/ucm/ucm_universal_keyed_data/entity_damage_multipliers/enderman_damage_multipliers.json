@@ -1,0 +1,8 @@
+{
+	"keyed_data": [
+		{
+			"key": "minecraft:enderman_magic_damage_multiplier",
+			"data": { "type": "ucm:num_new", "value": 1.25 }
+		}
+	]
+}

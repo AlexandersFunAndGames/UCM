@@ -1,0 +1,16 @@
+{
+	"replace": false,
+	"values": [
+		"minecraft:axolotl",
+		"minecraft:cod",
+		"minecraft:salmon",
+		"minecraft:tropical_fish",
+		"minecraft:pufferfish",
+		"minecraft:tadpole",
+		"minecraft:squid",
+		"minecraft:glow_squid",
+		"minecraft:bee",
+		"minecraft:bat",
+		"minecraft:frog"
+	]
+}

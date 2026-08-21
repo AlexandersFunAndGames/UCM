@@ -1,0 +1,75 @@
+{
+	"trigger": "entity_tick_post",
+	"task": {
+		"type": "ucm:if",
+		"if": {
+			"type": "ucm:bool_and",
+			"a": { "type": "ucm:bool_not_null", "checking": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } }, 
+			"b": {
+				"type": "ucm:bool_and",
+				"a": { "type": "ucm:bool_not", "bool": { "type": "ucm:bool_level_is_client_side", "level": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "level" } } } },
+				"b": {
+					"type": "ucm:bool_and",
+					"a": { "type": "ucm:bool_instanceof", "a": { "type": "ucm:class_from_data", "data": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } }, "b": { "type": "ucm:class_by_name", "name": { "type": "ucm:string_new", "value": "net.minecraft.world.entity.monster.Zombie" } } },
+					"b": {
+						"type": "ucm:bool_and",
+						"a": { "type": "ucm:bool_not", "bool": { "type": "ucm:bool_has_stored_data", "target": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } }, "storage_key": { "type": "ucm:string_new", "value": "zombie_jump_cooldown" } } },
+						"b": { "type": "ucm:bool_from_nbt", "nbt": { "type": "ucm:nbt_from_entity_save", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } }, "name": { "type": "ucm:string_new", "value": "IsBaby" } }
+					}
+				}
+			}
+		},
+		"then": { 
+			"type": "ucm:do_multi", 
+			"do": { 
+				"type": "ucm:list_new", "value": [
+					{ 
+						"type": "ucm:set",
+						"data": { "type": "ucm:vec3_entity_motion", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } },
+						"set_to": { 
+							"type": "ucm:vec3_new",
+							"x": { "type": "ucm:num_vec3_x", "vec3": { "type": "ucm:vec3_entity_motion", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } } },
+							"y": { "type": "ucm:num_new", "value": 0.75 },
+							"z": { "type": "ucm:num_vec3_z", "vec3": { "type": "ucm:vec3_entity_motion", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } } }
+						}
+					},
+					{ 
+						"type": "ucm:store_data",
+						"storage_key": { "type": "ucm:string_new", "value": "zombie_jump_cooldown" },
+						"store_in": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } },
+						"duration": { "type": "ucm:num_new", "value": 4.0 },
+						"save": { "type": "ucm:bool_new", "value": true }
+					},
+					{
+						"type": "ucm:load_nbt_into_entity",
+						"entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } },
+						"nbt": { "type": "ucm:nbt_add_bool", "nbt": { "type": "ucm:nbt_new" }, "bool": { "type": "ucm:bool_not", "bool": { "type": "ucm:bool_percent_chance", "chance": { "type": "ucm:num_new", "value": 25.0 } } }, "name": { "type": "ucm:string_new", "value": "IsBaby" } }
+					},
+					{
+						"type": "ucm:add_keyed_data",
+						"data": { "type": "ucm:list_registry_contents", "registry": { "type": "ucm:string_new", "value": "minecraft:item" }, "level": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "level" } } },
+						"key": { "type": "ucm:string_new", "value": "temp_item_registry_contents" }
+					},
+					{
+						"type": "ucm:set",
+						"data": { "type": "ucm:item_stack_from_living_slot", "entity": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } }, "slot": { "type": "ucm:string_new", "value": "MAINHAND" } },
+						"set_to": {
+							"type": "ucm:item_stack_variable",
+							"item": {
+								"type": "ucm:from_list",
+								"list": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "temp_item_registry_contents" } },
+								"index": { 
+									"type": "ucm:num_random",
+									"max": { "type": "ucm:num_list_size", "list": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "temp_item_registry_contents" } } }
+								}
+							}
+						}
+					},
+					{ "type": "ucm:add_keyed_data", "key": { "type": "ucm:string_new", "value": "stun_target" }, "data": { "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "this" } } },
+					{ "type": "ucm:add_keyed_data", "key": { "type": "ucm:string_new", "value": "stun_duration" }, "data": { "type": "ucm:num_new", "value": 3.0 } },
+					{ "type": "ucm:from_key", "key": { "type": "ucm:string_new", "value": "ucm_util_stun_entity" } }
+				]
+			}
+		}
+	}
+}
