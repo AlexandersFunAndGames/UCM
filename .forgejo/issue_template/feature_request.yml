@@ -1,0 +1,62 @@
+name: Suggestion
+description: Suggest a new feature or a change to an existing one
+labels: ["Kind/Feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Explain your idea in enough detail that someone who has never seen your pack or server understands it: what it should do, how it would be used and an example. Short or vague suggestions get the `Status/Need More Info` label and are not looked at until the details are added.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you post
+      options:
+        - label: I searched the [existing issues](https://git.tysontheember.dev/AlexandersFunAndGames/UCM/issues?state=all), including closed ones, and nobody has suggested this yet
+          required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of suggestion
+      options:
+        - Something new the mod cannot do yet
+        - A change to something the mod already does
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Config
+        - Commands
+        - Integration with another mod
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: "What should the mod do, and how would it work in practice? A mockup, sketch or example helps."
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why do you need it?
+      description: "What are you trying to build for your pack or server, and what gets in the way today? Answers like \"it would be useful\" do not count."
+    validations:
+      required: true
+
+  - type: textarea
+    id: workarounds
+    attributes:
+      label: What have you tried?
+      description: Workarounds, KubeJS scripts or other mods you looked at.
+    validations:
+      required: false

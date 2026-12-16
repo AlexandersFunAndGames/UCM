@@ -1,8 +1,7 @@
 {
   "pack": {
-    "description": {
-      "text": "${mod_id} resources"
-    },
-    "pack_format": 15
+    "description": "Untitled Combat Mod resources",
+    "min_format": 97,
+    "max_format": 97
   }
 }

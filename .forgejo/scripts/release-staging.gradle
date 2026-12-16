@@ -1,0 +1,15 @@
+// the light runner uploads from here, file by file, so a rerun only sends what the registry is missing
+def staging = new File(initscript.sourceFile.parentFile, '../../release/maven').canonicalFile
+
+allprojects {
+	plugins.withId('maven-publish') {
+		publishing {
+			repositories {
+				maven {
+					name = 'ReleaseStaging'
+					url = staging
+				}
+			}
+		}
+	}
+}

@@ -1,8 +1,0 @@
-{
-	"keyed_data": [
-		{
-			"key": "minecraft:ender_dragon_magic_damage_multiplier",
-			"data": { "type": "ucm:num_new", "value": 0.75 }
-		}
-	]
-}

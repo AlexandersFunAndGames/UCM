@@ -1,0 +1,23 @@
+name: Issue logs
+
+on:
+  issues:
+    types: [opened, edited]
+
+concurrency:
+  group: issue-logs-${{ github.event.issue.number }}
+
+jobs:
+  logs:
+    runs-on: issues
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .forgejo/scripts
+
+      - name: Check and upload logs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .forgejo/scripts/issue_logs.py

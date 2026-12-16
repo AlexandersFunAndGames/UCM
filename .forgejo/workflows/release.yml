@@ -1,0 +1,280 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to release, like v1.2.0. A dry run also takes a branch
+        required: true
+      mode:
+        description: A dry run builds and checks everything but uploads nothing
+        type: choice
+        options: [dry-run, release]
+        default: dry-run
+
+concurrency:
+  group: release-${{ github.repository }}-${{ inputs.tag || github.ref_name }}
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.mode != 'release' }}
+
+jobs:
+  build:
+    runs-on: gradle
+    timeout-minutes: 30
+    name: Build
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+      dry_run: ${{ steps.prepare.outputs.dry_run }}
+      stores: ${{ steps.prepare.outputs.stores }}
+      maven: ${{ steps.prepare.outputs.maven }}
+      forgejo_release: ${{ steps.prepare.outputs.forgejo_release }}
+      discord: ${{ steps.prepare.outputs.discord }}
+      targets: ${{ steps.targets.outputs.targets }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      # last one wins JAVA_HOME, 21 runs every Gradle version in use, the rest are toolchains
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Read release settings
+        id: prepare
+        run: python3 .forgejo/scripts/release.py prepare
+
+      - name: Clear stale Loom locks
+        run: python3 .forgejo/scripts/release.py unlock-loom
+
+      - name: Build every target
+        env:
+          BUILDS: ${{ steps.prepare.outputs.builds }}
+          STAGE: ${{ steps.prepare.outputs.maven == 'true' && 'publishAllPublicationsToReleaseStagingRepository' || '' }}
+        run: |
+          for dir in $BUILDS; do
+            (cd "$dir" && ./gradlew build $STAGE --parallel --no-daemon \
+              -I "$GITHUB_WORKSPACE/.forgejo/scripts/release-staging.gradle" \
+              -Pmod_version=${{ steps.prepare.outputs.version }} \
+              -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64)
+          done
+
+      - name: Collect jars
+        id: targets
+        env:
+          VERSION: ${{ steps.prepare.outputs.version }}
+        run: python3 .forgejo/scripts/release.py targets
+
+      - uses: actions/upload-artifact@v3
+        with:
+          name: release
+          path: |
+            release/
+            !release/maven/
+          retention-days: 7
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v3
+        if: steps.prepare.outputs.maven == 'true'
+        with:
+          name: maven
+          path: release/maven/
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: needs.build.outputs.stores == 'true'
+    runs-on: light
+    timeout-minutes: 15
+    name: Publish
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.targets) }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .forgejo
+
+      - uses: actions/download-artifact@v3
+        with:
+          name: release
+          path: release
+
+      - name: Check what is already uploaded
+        id: check
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          TARGET: ${{ matrix.target }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: python3 .forgejo/scripts/release.py check
+
+      # no retries in mc-publish, a retry after an upload that landed makes a duplicate
+      - name: Upload to Modrinth
+        if: steps.check.outputs.modrinth == 'true'
+        uses: Kir-Antipov/mc-publish@v3.3.2
+        with:
+          modrinth-id: ${{ steps.check.outputs.modrinth_id }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          files: ${{ steps.check.outputs.jar }}
+          name: ${{ steps.check.outputs.name }}
+          version: ${{ steps.check.outputs.number }}
+          version-type: ${{ steps.check.outputs.version_type }}
+          changelog-file: release/changelog.md
+          loaders: ${{ steps.check.outputs.loader }}
+          game-versions: ${{ steps.check.outputs.game_versions }}
+          retry-attempts: 0
+
+      - name: Mark the CurseForge upload as started
+        if: ${{ !cancelled() && steps.check.outputs.curseforge == 'true' }}
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: python3 .forgejo/scripts/release.py curseforge-begin
+
+      - name: Upload to CurseForge
+        id: curseforge
+        if: ${{ !cancelled() && steps.check.outputs.curseforge == 'true' }}
+        uses: Kir-Antipov/mc-publish@v3.3.2
+        with:
+          curseforge-id: ${{ steps.check.outputs.curseforge_id }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: ${{ steps.check.outputs.jar }}
+          name: ${{ steps.check.outputs.name }}
+          version: ${{ steps.check.outputs.number }}
+          version-type: ${{ steps.check.outputs.version_type }}
+          changelog-file: release/changelog.md
+          loaders: ${{ steps.check.outputs.loader }}
+          game-versions: ${{ steps.check.outputs.game_versions }}
+          retry-attempts: 0
+
+      - name: Record the CurseForge upload
+        if: ${{ !cancelled() && steps.curseforge.outcome == 'success' }}
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          TARGET: ${{ matrix.target }}
+          FILE_ID: ${{ steps.curseforge.outputs.curseforge-version }}
+        run: python3 .forgejo/scripts/release.py curseforge-done
+
+      - name: Clear the CurseForge mark after a failed upload
+        if: ${{ !cancelled() && steps.curseforge.outcome == 'failure' }}
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: python3 .forgejo/scripts/release.py curseforge-abort
+
+  maven:
+    needs: build
+    if: needs.build.outputs.maven == 'true'
+    runs-on: light
+    timeout-minutes: 15
+    name: Maven
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .forgejo
+
+      - uses: actions/download-artifact@v3
+        with:
+          name: maven
+          path: release/maven
+
+      - name: Upload what the registry is missing
+        env:
+          MAVEN_USER: ${{ github.repository_owner }}
+          MAVEN_TOKEN: ${{ secrets.MAVEN_PUBLISH_TOKEN }}
+        run: python3 .forgejo/scripts/release.py maven
+
+  forgejo-release:
+    needs: build
+    if: needs.build.outputs.forgejo_release == 'true'
+    runs-on: light
+    timeout-minutes: 10
+    name: Forgejo release
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .forgejo
+
+      - uses: actions/download-artifact@v3
+        with:
+          name: release
+          path: release
+
+      - name: Create or update the release
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .forgejo/scripts/release.py forgejo-release
+
+  announce:
+    needs: [build, publish, forgejo-release]
+    if: >
+      !cancelled() && needs.build.result == 'success' && needs.build.outputs.discord == 'true'
+      && needs.build.outputs.dry_run != 'true'
+      && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+      && (needs.forgejo-release.result == 'success' || needs.forgejo-release.result == 'skipped')
+    runs-on: light
+    timeout-minutes: 5
+    name: Discord
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .forgejo
+
+      - uses: actions/download-artifact@v3
+        with:
+          name: release
+          path: release
+
+      - name: Announce
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          DISCORD_SECRET: ${{ secrets.DISCORD_RELEASE_WEBHOOK_SECRET }}
+        run: python3 .forgejo/scripts/release.py announce
+
+  alert:
+    needs: [build, publish, maven, forgejo-release, announce]
+    if: ${{ !cancelled() }}
+    runs-on: light
+    timeout-minutes: 5
+    name: Alert
+
+    steps:
+      # the commit this workflow came from, so a bad tag still gets reported
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .forgejo
+
+      - name: Message the owner if anything failed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_NUMBER: ${{ github.run_number }}
+          DISCORD_SECRET: ${{ secrets.DISCORD_RELEASE_WEBHOOK_SECRET }}
+        run: python3 .forgejo/scripts/release.py alert

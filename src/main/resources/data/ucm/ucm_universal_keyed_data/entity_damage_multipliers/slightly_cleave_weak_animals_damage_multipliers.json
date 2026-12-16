@@ -1,8 +1,0 @@
-{
-	"keyed_data": [
-		{
-			"key": "#ucm:slightly_cleave_weak_animals_cleave_damage_multiplier",
-			"data": { "type": "ucm:num_new", "value": 1.25 }
-		}
-	]
-}

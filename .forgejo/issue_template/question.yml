@@ -1,0 +1,45 @@
+name: Question
+description: Ask how to do something with Untitled Combat Mod
+labels: ["Kind/Question"]
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you post
+      options:
+        - label: I searched the [existing issues](https://git.tysontheember.dev/AlexandersFunAndGames/UCM/issues?state=all), including closed ones, and my question was not answered there
+          required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Minecraft and loader
+      options:
+        - NeoForge 1.21.1
+        - NeoForge 26.1
+        - NeoForge 26.2
+        - NeoForge 26.3
+        - Forge 1.20.1
+        - Fabric 1.20.1
+        - Fabric 1.21.1
+        - Fabric 26.1
+        - Fabric 26.2
+        - Fabric 26.3
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What are you trying to do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried?
+      description: What you did, what you followed and what happened. If something errors, upload your `logs/latest.log` to [logs.tysontheember.dev](https://logs.tysontheember.dev/), [mclo.gs](https://mclo.gs/) or gnomebot and paste the link, or drag the file in.
+    validations:
+      required: true

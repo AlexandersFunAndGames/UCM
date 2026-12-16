@@ -1,8 +1,0 @@
-{
-	"keyed_data": [
-		{
-			"key": "minecraft:allay_magic_damage_multiplier",
-			"data": { "type": "ucm:num_new", "value": 2.0 }
-		}
-	]
-}

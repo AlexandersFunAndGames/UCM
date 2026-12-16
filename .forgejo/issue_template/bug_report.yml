@@ -1,0 +1,91 @@
+name: Bug report
+description: Something in Untitled Combat Mod does not work the way it should
+labels: ["Kind/Bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a game crash, use the Crash report form instead.
+
+        Explain the problem and the steps to reproduce it clearly. Reports with vague or missing details get the `Status/Need More Info` label and get no support until the details are added.
+
+        Problems in a modpack are not reproduced inside that pack unless there is no other way. Narrowing it down to as few mods as possible gets it fixed much faster.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you post
+      options:
+        - label: I searched the [existing issues](https://git.tysontheember.dev/AlexandersFunAndGames/UCM/issues?state=all), including closed ones, and this is not a duplicate
+          required: true
+        - label: I am on the latest Untitled Combat Mod version for my Minecraft version, or I listed why not below
+          required: true
+
+  - type: dropdown
+    id: side
+    attributes:
+      label: Where does it happen?
+      options:
+        - Singleplayer
+        - Multiplayer, dedicated server
+        - Multiplayer, LAN or hosted world
+        - Not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Config
+        - Commands
+        - Another mod's integration
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead. Screenshots or a short video help a lot.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: "Number each step, from launching the game to seeing the problem. Someone who has never seen your setup should be able to follow them."
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: latest.log
+      description: "Your full `logs/latest.log`. Upload it to [logs.tysontheember.dev](https://logs.tysontheember.dev/), [mclo.gs](https://mclo.gs/) or gnomebot and paste the link, or drag the file into this box. Pasted log text and other sites are not accepted. Links from mclo.gs or gnomebot and uploaded files are copied to logs.tysontheember.dev for you."
+      placeholder: https://logs.tysontheember.dev/
+    validations:
+      required: true
+
+  - type: textarea
+    id: files
+    attributes:
+      label: Config
+      description: The config files involved and the keys you changed.
+    validations:
+      required: false
+
+  - type: textarea
+    id: mods
+    attributes:
+      label: Mod list
+      description: "Paste a mod list with a link to each mod, not only jar names. In Prism Launcher, open the Mods page of your instance and click Export modlist. For a public modpack, give its name and version too."
+    validations:
+      required: false

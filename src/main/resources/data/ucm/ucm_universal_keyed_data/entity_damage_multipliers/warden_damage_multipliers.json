@@ -1,8 +1,0 @@
-{
-	"keyed_data": [
-		{
-			"key": "minecraft:warden_everything_damage_multiplier",
-			"data": { "type": "ucm:num_new", "value": 0.99 }
-		}
-	]
-}

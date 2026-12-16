@@ -1,8 +1,0 @@
-{
-	"keyed_data": [
-		{
-			"key": "minecraft:silverfish_bash_damage_multiplier",
-			"data": { "type": "ucm:num_new", "value": 1.5 }
-		}
-	]
-}

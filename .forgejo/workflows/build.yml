@@ -1,0 +1,64 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # the release workflow builds the tagged commit anyway
+    if: "${{ !startsWith(github.event.head_commit.message, 'chore(release)') && !startsWith(github.event.head_commit.message, 'chore: release') }}"
+    runs-on: gradle
+    timeout-minutes: 30
+    name: Build all targets
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Clear stale Loom locks
+        run: python3 .forgejo/scripts/release.py unlock-loom
+
+      - name: Build
+        run: |
+          for dir in $(python3 .forgejo/scripts/release.py builds); do
+            (cd "$dir" && ./gradlew build --parallel --no-daemon \
+              -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64)
+          done
+
+      # one at a time, test servers side by side can run the runner out of memory
+      - name: Extra checks
+        run: |
+          checks=$(python3 .forgejo/scripts/release.py checks)
+          if [ -n "$checks" ]; then
+            ./gradlew $checks --no-parallel --no-daemon \
+              -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64
+          fi
+
+      - uses: actions/upload-artifact@v3
+        with:
+          name: jars
+          path: |
+            **/build/libs/*.jar
+            !**/build/libs/*-sources.jar
+            !**/build/libs/*-javadoc.jar
+          retention-days: 7
