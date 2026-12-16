@@ -18,6 +18,9 @@ public final class Nodes {
 		Properties.register(r);
 		Vectors.register(r);
 		Entities.register(r);
+		StoredData.register(r);
+		Modifiers.register(r);
+		Effects.register(r);
 	}
 
 	public static void properties(BiConsumer<ResourceLocation, Property> registry) {

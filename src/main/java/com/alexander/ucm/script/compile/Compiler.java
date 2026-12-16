@@ -13,7 +13,9 @@ import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
+import com.alexander.ucm.store.DataKey;
 import com.google.gson.JsonPrimitive;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
@@ -30,7 +32,10 @@ import java.util.Set;
 public final class Compiler {
 	private final ResourceLocation file;
 	private final Side side;
+	@Nullable
+	private final HolderLookup.Provider registries;
 	private final Map<ResourceLocation, ScriptFunction> functions;
+	private final Map<ResourceLocation, DataKey> keys;
 	private final List<LoadError> errors;
 	private final Set<ScriptFunction> calls = new HashSet<>();
 	private final ArrayDeque<Map<String, Var>> scopes = new ArrayDeque<>();
@@ -39,10 +44,12 @@ public final class Compiler {
 	private int frameSize;
 	private boolean failed;
 
-	public Compiler(ResourceLocation file, Side side, Map<ResourceLocation, ScriptFunction> functions, List<LoadError> errors) {
+	public Compiler(ResourceLocation file, Side side, @Nullable HolderLookup.Provider registries, Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, DataKey> keys, List<LoadError> errors) {
 		this.file = file;
 		this.side = side;
+		this.registries = registries;
 		this.functions = functions;
+		this.keys = keys;
 		this.errors = errors;
 		push();
 	}
@@ -209,11 +216,27 @@ public final class Compiler {
 	}
 
 	ScriptFunction function(String name, Where where) {
-		ResourceLocation id = name.indexOf(':') < 0 ? ResourceLocation.fromNamespaceAndPath(where.file().getNamespace(), name) : ResourceLocation.parse(name);
+		ResourceLocation id = resolve(name, where);
 		ScriptFunction function = functions.get(id);
 		if (function == null) throw new CompileException(where, "unknown function '" + id + "'");
 		calls.add(function);
 		return function;
+	}
+
+	HolderLookup.Provider registries(Where where) {
+		if (registries == null) throw new CompileException(where, "needs the world's registries, which these scripts were loaded without");
+		return registries;
+	}
+
+	DataKey dataKey(String name, Where where) {
+		ResourceLocation id = resolve(name, where);
+		DataKey key = keys.get(id);
+		if (key == null) throw new CompileException(where, "unknown data key '" + id + "', declare it in data/" + id.getNamespace() + "/ucm/data/" + id.getPath() + ".json");
+		return key;
+	}
+
+	private static ResourceLocation resolve(String name, Where where) {
+		return name.indexOf(':') < 0 ? ResourceLocation.fromNamespaceAndPath(where.file().getNamespace(), name) : ResourceLocation.parse(name);
 	}
 
 	void push() {

@@ -1,8 +1,14 @@
 package com.alexander.ucm.platform;
 
+import com.alexander.ucm.store.Behaviors;
+import com.alexander.ucm.store.DataKey;
+import com.alexander.ucm.store.DataStore;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.entity.Entity;
 
+import javax.annotation.Nullable;
 import java.nio.file.Path;
 
 public interface PlatformHelper {
@@ -26,4 +32,21 @@ public interface PlatformHelper {
 	Path getConfigDir();
 
 	<T> Registry<T> createRegistry(ResourceKey<Registry<T>> key);
+
+	@Nullable
+	MinecraftServer getCurrentServer();
+
+	DataStore dataStore(Object holder);
+
+	@Nullable
+	DataStore existingDataStore(Object holder);
+
+	void syncData(Object holder, DataStore store, DataKey.Sync sync);
+
+	int stepBudget();
+
+	@Nullable
+	Behaviors behaviors(Entity entity);
+
+	void setBehaviors(Entity entity, Behaviors behaviors);
 }

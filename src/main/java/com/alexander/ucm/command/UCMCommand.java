@@ -1,0 +1,93 @@
+package com.alexander.ucm.command;
+
+import com.alexander.ucm.Constants;
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.event.ScriptEvent;
+import com.alexander.ucm.event.Trigger;
+import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.script.node.Text;
+import com.alexander.ucm.store.Behavior;
+import com.alexander.ucm.store.Behaviors;
+import com.alexander.ucm.store.DataStore;
+import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.entity.Entity;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public final class UCMCommand {
+	private static final int MAX_LINES = 50;
+
+	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+		dispatcher.register(Commands.literal(Constants.MOD_ID).requires(source -> source.hasPermission(2))
+			.then(Commands.literal("errors").executes(c -> errors(c.getSource())))
+			.then(Commands.literal("data").then(Commands.argument("entity", EntityArgument.entity())
+				.executes(c -> data(c.getSource(), EntityArgument.getEntity(c, "entity"))))));
+	}
+
+	private static int errors(CommandSourceStack source) {
+		Scripts scripts = Scripts.current();
+		List<ScriptEvent> failing = new ArrayList<>();
+		for (Trigger trigger : Triggers.REGISTRY) {
+			for (ScriptEvent event : scripts.events(trigger).all()) {
+				if (event.failures() > 0) failing.add(event);
+			}
+		}
+		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", scripts.errors().size(), failing.size()), false);
+		List<Component> lines = new ArrayList<>();
+		for (LoadError error : scripts.errors()) {
+			lines.add(copyable(Component.literal(error.toString()), error.toString()));
+		}
+		for (ScriptEvent event : failing) {
+			lines.add(copyable(Component.translatable("commands.ucm.errors.event", event.failures(), event.firstFailure()), event.firstFailure()));
+		}
+		for (int i = 0; i < Math.min(lines.size(), MAX_LINES); i++) {
+			Component line = lines.get(i);
+			source.sendSuccess(() -> line, false);
+		}
+		if (lines.size() > MAX_LINES) source.sendSuccess(() -> Component.translatable("commands.ucm.errors.more", lines.size() - MAX_LINES), false);
+		return lines.size();
+	}
+
+	private static int data(CommandSourceStack source, Entity entity) {
+		List<Component> lines = new ArrayList<>();
+		DataStore store = PlatformHelper.getInstance().existingDataStore(entity);
+		List<DataStore.Entry> entries = store == null ? List.of() : store.entries();
+		for (DataStore.Entry entry : entries) {
+			String key = entry.key().id().toString(), value = Text.format(entry.value());
+			lines.add(entry.ticks() < 0
+				? Component.translatable("commands.ucm.data.entry", key, value)
+				: Component.translatable("commands.ucm.data.timed", key, value, Text.format(entry.ticks() / 20.0)));
+		}
+		Behaviors behaviors = PlatformHelper.getInstance().behaviors(entity);
+		if (behaviors != null) {
+			for (Behavior behavior : Behavior.values()) {
+				Object value = behaviors.get(behavior);
+				if (value == null) continue;
+				lines.add(Component.translatable("commands.ucm.data.override", behavior.id(), behavior.type() == ValueType.STRING ? behavior.nameOf(value) : Text.format(value)));
+			}
+		}
+		int overrides = lines.size() - entries.size();
+		source.sendSuccess(() -> Component.translatable("commands.ucm.data", entity.getDisplayName(), entries.size(), overrides), false);
+		lines.forEach(line -> source.sendSuccess(() -> line, false));
+		return lines.size();
+	}
+
+	private static MutableComponent copyable(MutableComponent line, String text) {
+		return line.withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, text))
+			.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("chat.copy.click"))));
+	}
+
+	private UCMCommand() {
+	}
+}

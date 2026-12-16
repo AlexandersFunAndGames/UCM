@@ -1,0 +1,7 @@
+{
+	"trigger": "entity_spawn",
+	"entities": "minecraft:chicken",
+	"actions": [
+		{"type": "store", "key": "spawn_count", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "spawn_count", "of": "$this"}, "b": 1}}
+	]
+}

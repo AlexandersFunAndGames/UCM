@@ -5,6 +5,7 @@ import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
@@ -20,13 +21,16 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 	@Nullable
 	private static Scripts pending;
 
-	public ScriptReloadListener() {
+	private final HolderLookup.Provider registries;
+
+	public ScriptReloadListener(HolderLookup.Provider registries) {
 		super(GSON, Constants.MOD_ID);
+		this.registries = registries;
 	}
 
 	@Override
 	protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
-		Scripts scripts = Scripts.load(files, Side.SERVER);
+		Scripts scripts = Scripts.load(files, Side.SERVER, registries);
 		pending = scripts;
 		if (scripts.errors().isEmpty()) return;
 		String list = scripts.errors().stream().map(LoadError::toString).collect(Collectors.joining("\n  ", "\n  ", ""));

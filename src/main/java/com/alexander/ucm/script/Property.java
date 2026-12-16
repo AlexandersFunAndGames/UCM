@@ -1,6 +1,7 @@
 package com.alexander.ucm.script;
 
 import javax.annotation.Nullable;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.ObjDoubleConsumer;
@@ -22,6 +23,8 @@ public final class Property {
 	@Nullable
 	private final BiConsumer<Object, Object> set;
 	private double limit = Double.POSITIVE_INFINITY;
+	@Nullable
+	private List<String> names;
 
 	private Property(ValueType owner, ValueType type, @Nullable ToDoubleFunction<?> getNumber, @Nullable ObjDoubleConsumer<?> setNumber,
 		@Nullable Predicate<?> getBool, @Nullable Function<?, ?> get, @Nullable BiConsumer<?, ?> set) {
@@ -51,6 +54,11 @@ public final class Property {
 		return this;
 	}
 
+	public Property names(List<String> names) {
+		this.names = names;
+		return this;
+	}
+
 	public ValueType owner() {
 		return owner;
 	}
@@ -61,6 +69,11 @@ public final class Property {
 
 	public double limit() {
 		return limit;
+	}
+
+	@Nullable
+	public List<String> names() {
+		return names;
 	}
 
 	public boolean settable() {

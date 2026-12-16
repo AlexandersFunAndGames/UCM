@@ -15,6 +15,7 @@ public final class ValueType {
 	public static final ValueType VEC3 = named("vec3", null);
 	public static final ValueType ENTITY = named("entity", null);
 	public static final ValueType LIVING = named("living", ENTITY);
+	public static final ValueType MOB = named("mob", LIVING);
 	public static final ValueType PLAYER = named("player", LIVING);
 	public static final ValueType ITEM_STACK = named("item_stack", null);
 	public static final ValueType NBT = named("nbt", null);

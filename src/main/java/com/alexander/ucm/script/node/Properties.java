@@ -15,6 +15,7 @@ import com.alexander.ucm.script.compile.Args;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
 import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.ANY;
@@ -63,6 +64,16 @@ final class Properties {
 			};
 		}
 		ValueNode<?> value = a.value("value", property.type());
+		List<String> names = property.names();
+		if (names != null) {
+			String literal = a.literal("value");
+			if (literal != null && !names.contains(literal)) throw a.error("unknown " + name + " '" + literal + "', it takes " + String.join(", ", names));
+			return c -> {
+				Object v = value.eval(c);
+				if (!(v instanceof String s) || !names.contains(s)) throw new ScriptException("unknown " + name + " '" + v + "', it takes " + String.join(", ", names), where);
+				property.set(owner(of, c, where), v);
+			};
+		}
 		if (property.type() == VEC3) return c -> {
 			Vec3 v = (Vec3) value.eval(c);
 			check(name, v.x, limit, where);

@@ -1,0 +1,8 @@
+{
+	"trigger": "data_removed",
+	"key": "timer",
+	"actions": [
+		{"type": "store", "key": "removed_count", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "removed_count", "of": "$this"}, "b": 1}},
+		{"type": "store", "key": "was_expired", "of": "$this", "value": "$expired"}
+	]
+}

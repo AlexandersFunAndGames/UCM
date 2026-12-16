@@ -71,7 +71,7 @@ public class TriggerTests {
 				{"trigger": "entity_tick", "entities": "minecraft:pig", "priority": 5, "actions": [{"type": "set", "property": "health", "of": "$this", "value": {"type": "divide", "a": 0, "b": 0}}]}"""),
 			id("events/good"), JsonParser.parseString("""
 				{"trigger": "entity_tick", "entities": "minecraft:pig", "actions": [{"type": "set", "property": "health", "of": "$this", "value": 5}]}""")
-		), Side.SERVER);
+		), Side.SERVER, helper.getLevel().registryAccess());
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		EventIndex index = scripts.events(Triggers.ENTITY_TICK);
 		ScriptEvent forever = index.all().get(0), nan = index.all().get(1);
@@ -93,7 +93,7 @@ public class TriggerTests {
 				{"trigger": "entity_tick", "actions": [{"type": "ucmgametest:client_only"}]}"""),
 			id("events/good"), JsonParser.parseString("""
 				{"trigger": "entity_tick", "entities": "minecraft:pig", "actions": [{"type": "set", "property": "health", "of": "$this", "value": 5}]}""")
-		), Side.SERVER);
+		), Side.SERVER, helper.getLevel().registryAccess());
 		helper.assertValueEqual(1, scripts.errors().size(), "error count " + scripts.errors());
 		LoadError error = scripts.errors().get(0);
 		helper.assertValueEqual(id("events/client"), error.file(), "error file");

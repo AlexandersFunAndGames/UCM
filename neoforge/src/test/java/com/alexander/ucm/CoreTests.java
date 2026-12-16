@@ -34,7 +34,7 @@ class CoreTests {
 		for (int i = 0; i < pathsAndJson.length; i += 2) {
 			files.put(id(pathsAndJson[i]), JsonParser.parseString(pathsAndJson[i + 1]));
 		}
-		return Scripts.load(files, Side.SERVER);
+		return Scripts.load(files, Side.SERVER, null);
 	}
 
 	private static Object call(Scripts scripts, String function, Object... args) {
@@ -232,5 +232,34 @@ class CoreTests {
 		assertNoErrors(scripts);
 		ScriptException thrown = assertThrows(ScriptException.class, () -> call(scripts, "fast", new Object[] {null}), "motion above 10 on one axis should throw");
 		assertTrue(thrown.getMessage().contains("motion") && thrown.getMessage().contains("the limit is 10.0"), "message should name motion and the limit, got " + thrown.getMessage());
+	}
+
+	@Test
+	void mobOnlyProperty() {
+		Scripts scripts = load("functions/living", """
+			{"params": {"e": "living"}, "body": [{"type": "set", "property": "no_ai", "of": "$e", "value": true}]}""", "functions/mob", """
+			{"params": {"e": "entity"}, "body": [{"type": "set", "property": "no_ai", "of": {"type": "as_mob", "entity": "$e"}, "value": true}]}""");
+		assertEquals(1, scripts.errors().size(), "error count " + scripts.errors());
+		assertEquals(id("functions/living"), scripts.errors().get(0).file(), "file of " + scripts.errors());
+		assertEquals("body[0].of", scripts.errors().get(0).path(), "path of " + scripts.errors());
+		assertNotNull(scripts.function(id("mob")), "as_mob version should load");
+	}
+
+	@Test
+	void dataKeyErrors() {
+		Scripts scripts = load("data/mana", """
+			{"type": "number", "default": 10}""", "data/target", """
+			{"type": "living"}""", "functions/undeclared", """
+			{"params": {"e": "entity"}, "body": [{"type": "store", "key": "rage", "of": "$e", "value": 1}]}""", "functions/wrong_type", """
+			{"params": {"e": "entity"}, "body": [{"type": "store", "key": "mana", "of": "$e", "value": "lots"}]}""", "functions/good", """
+			{"params": {"e": "entity"}, "returns": "number", "value": {"type": "data", "key": "ucmtest:mana", "of": "$e"}}""");
+		assertEquals(3, scripts.errors().size(), "error count " + scripts.errors());
+		for (String[] expected : new String[][] {{"data/target", "type"}, {"functions/undeclared", "body[0].key"}, {"functions/wrong_type", "body[0].value"}}) {
+			boolean found = scripts.errors().stream().anyMatch(e -> e.file().equals(id(expected[0])) && e.path().equals(expected[1]));
+			assertTrue(found, expected[0] + " should fail at '" + expected[1] + "', errors: " + scripts.errors());
+		}
+		assertNull(scripts.key(id("target")), "entity key was skipped");
+		assertEquals(10.0, scripts.key(id("mana")).fallback(), "mana default");
+		assertNotNull(scripts.function(id("good")), "good function still loads");
 	}
 }

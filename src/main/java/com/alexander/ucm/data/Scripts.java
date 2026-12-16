@@ -15,10 +15,12 @@ import com.alexander.ucm.script.compile.Compiler;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Overrides;
 import com.alexander.ucm.script.compile.Parser;
+import com.alexander.ucm.store.DataKey;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -39,19 +41,29 @@ public final class Scripts {
 	private static final String FUNCTIONS = "functions/";
 	private static final String OVERRIDES = "overrides/";
 	private static final String EVENTS = "events/";
-	private static final Set<String> EVENT_KEYS = Set.of("trigger", "entities", "priority", "actions");
+	private static final String DATA = "data/";
+	private static final Set<String> EVENT_KEYS = Set.of("trigger", "entities", "key", "priority", "actions");
+	private static Scripts current;
 
 	private final Map<ResourceLocation, ScriptFunction> functions;
 	private final Map<Trigger, EventIndex> events;
+	private final Map<ResourceLocation, DataKey> keys;
 	private final List<LoadError> errors;
 
-	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, List<LoadError> errors) {
+	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<LoadError> errors) {
 		this.functions = functions;
 		this.events = events;
+		this.keys = keys;
 		this.errors = errors;
 	}
 
+	public static Scripts current() {
+		return current;
+	}
+
 	public void install() {
+		current = this;
+		DataKey.use(keys);
 		events.forEach(Trigger::use);
 	}
 
@@ -64,15 +76,21 @@ public final class Scripts {
 		return events.get(trigger);
 	}
 
+	@Nullable
+	public DataKey key(ResourceLocation id) {
+		return keys.get(id);
+	}
+
 	public List<LoadError> errors() {
 		return errors;
 	}
 
-	public static Scripts load(Map<ResourceLocation, JsonElement> files, Side side) {
+	public static Scripts load(Map<ResourceLocation, JsonElement> files, Side side, @Nullable HolderLookup.Provider registries) {
 		List<LoadError> errors = new ArrayList<>();
 		Map<ResourceLocation, Source> sources = new TreeMap<>();
 		Map<ResourceLocation, EventSource> eventSources = new TreeMap<>();
 		Map<ResourceLocation, JsonElement> overrides = new TreeMap<>();
+		Map<ResourceLocation, DataKey> keys = new HashMap<>();
 		Set<ResourceLocation> broken = new HashSet<>();
 		files.forEach((file, json) -> {
 			if (file.getPath().startsWith(FUNCTIONS)) {
@@ -85,8 +103,12 @@ public final class Scripts {
 				else eventSources.put(file, source);
 			} else if (file.getPath().startsWith(OVERRIDES)) {
 				overrides.put(file, json);
+			} else if (file.getPath().startsWith(DATA)) {
+				ResourceLocation id = file.withPath(file.getPath().substring(DATA.length()));
+				DataKey key = DataKey.parse(file, id, json, errors);
+				if (key != null) keys.put(id, key);
 			} else {
-				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/ or ucm/overrides/"));
+				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/overrides/ or ucm/data/"));
 			}
 		});
 
@@ -108,7 +130,7 @@ public final class Scripts {
 		Set<ScriptFunction> failed = new HashSet<>();
 		functionSources.forEach((function, source) -> {
 			int firstError = errors.size();
-			Compiler compiler = new Compiler(source.file(), side, functions, errors);
+			Compiler compiler = new Compiler(source.file(), side, registries, functions, keys, errors);
 			int[] slots = new int[source.params().size()];
 			int i = 0;
 			for (Map.Entry<String, ValueType> param : source.params().entrySet()) {
@@ -143,10 +165,19 @@ public final class Scripts {
 
 		Map<Trigger, List<ScriptEvent>> byTrigger = new HashMap<>();
 		eventSources.forEach((file, source) -> {
+			if (source.key() != null && !keys.containsKey(source.key())) {
+				errors.add(new LoadError(file, "key", "unknown data key '" + source.key() + "'"));
+				return;
+			}
 			int firstError = errors.size();
-			Compiler compiler = new Compiler(file, side, functions, errors);
+			Compiler compiler = new Compiler(file, side, registries, functions, keys, errors);
 			int self = compiler.declareContext("this", source.trigger().self());
 			int level = compiler.declareContext("level", ValueType.LEVEL);
+			int keySlot = -1, flagSlot = -1;
+			if (source.trigger().flag() != null) {
+				keySlot = compiler.declareContext("key", ValueType.STRING);
+				flagSlot = compiler.declareContext(source.trigger().flag(), ValueType.BOOLEAN);
+			}
 			ActionNode body = compiler.actions(source.roots().get("actions"));
 			if (compiler.failed()) {
 				blameOverrides(file, errors, firstError);
@@ -158,7 +189,7 @@ public final class Scripts {
 				return;
 			}
 			byTrigger.computeIfAbsent(source.trigger(), t -> new ArrayList<>())
-				.add(new ScriptEvent(file, source.priority(), source.filter(), body, compiler.frameSize(), self, level));
+				.add(new ScriptEvent(file, source.priority(), source.filter(), source.key(), body, compiler.frameSize(), self, level, keySlot, flagSlot));
 		});
 		Map<Trigger, EventIndex> events = new HashMap<>();
 		for (Trigger trigger : Triggers.REGISTRY) {
@@ -166,7 +197,7 @@ public final class Scripts {
 		}
 
 		failed.forEach(function -> functions.remove(function.id()));
-		return new Scripts(Map.copyOf(functions), Map.copyOf(events), List.copyOf(errors));
+		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(errors));
 	}
 
 	private static void blameOverrides(ResourceLocation file, List<LoadError> errors, int from) {
@@ -223,7 +254,7 @@ public final class Scripts {
 		}
 	}
 
-	private record EventSource(Trigger trigger, int priority, @Nullable EntityFilter filter, Map<String, Expr> roots) {
+	private record EventSource(Trigger trigger, int priority, @Nullable EntityFilter filter, @Nullable ResourceLocation key, Map<String, Expr> roots) {
 		@Nullable
 		static EventSource parse(ResourceLocation file, JsonElement json, List<LoadError> errors) {
 			Parser parser = new Parser(file, errors);
@@ -241,10 +272,19 @@ public final class Scripts {
 			else if (object.has("priority")) parser.fail("priority", "expected a number");
 
 			EntityFilter filter = object.has("entities") ? filter(object.get("entities"), parser) : null;
+			if (filter != null && trigger != null && trigger.self() == ValueType.LEVEL) parser.fail("entities", "this trigger runs on the world, not on entities");
+
+			ResourceLocation key = null;
+			if (object.has("key")) {
+				String name = object.get("key") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+				key = name.indexOf(':') < 0 ? ResourceLocation.tryBuild(file.getNamespace(), name) : ResourceLocation.tryParse(name);
+				if (key == null || key.getPath().isEmpty()) parser.fail("key", "expected a data key id like \"mana\"");
+				else if (trigger != null && trigger.flag() == null) parser.fail("key", "only data triggers take a key");
+			}
 			Map<String, Expr> roots = new LinkedHashMap<>();
 			if (object.has("actions")) roots.put("actions", parser.expr(object.get("actions"), "actions"));
 			else parser.fail("", "missing \"actions\"");
-			return parser.failed() ? null : new EventSource(trigger, priority, filter, roots);
+			return parser.failed() ? null : new EventSource(trigger, priority, filter, key, roots);
 		}
 
 		private static EntityFilter filter(JsonElement json, Parser parser) {

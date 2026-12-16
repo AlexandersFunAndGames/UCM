@@ -27,6 +27,10 @@ final class Logic {
 			BoolNode x = a.bool("value");
 			return (BoolNode) c -> !x.eval(c);
 		}));
+		r.accept("exists", NodeType.value(BOOLEAN).in("value", ANY).build(a -> {
+			ValueNode<?> x = a.value("value");
+			return (BoolNode) c -> x.eval(c) != null;
+		}));
 		r.accept("equals", NodeType.value(BOOLEAN).in("a", ANY).in("b", ANY).build(a -> {
 			ValueType left = a.type("a"), right = a.type("b");
 			if (left == NUMBER && right == NUMBER) {

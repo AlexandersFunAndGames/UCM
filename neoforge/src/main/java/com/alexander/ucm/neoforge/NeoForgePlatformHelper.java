@@ -3,11 +3,22 @@ package com.alexander.ucm.neoforge;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.attachment.IAttachmentHolder;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.registries.RegistryBuilder;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.store.Behaviors;
+import com.alexander.ucm.store.DataKey;
+import com.alexander.ucm.store.DataStore;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 
 import java.nio.file.Path;
 
@@ -59,5 +70,52 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public <T> Registry<T> createRegistry(ResourceKey<Registry<T>> key) {
 		return new RegistryBuilder<>(key).create();
+	}
+
+	@Override
+	public MinecraftServer getCurrentServer() {
+		return ServerLifecycleHooks.getCurrentServer();
+	}
+
+	@Override
+	public DataStore dataStore(Object holder) {
+		return ((IAttachmentHolder) holder).getData(UCMAttachments.DATA);
+	}
+
+	@Override
+	public DataStore existingDataStore(Object holder) {
+		return ((IAttachmentHolder) holder).getExistingDataOrNull(UCMAttachments.DATA);
+	}
+
+	@Override
+	public void syncData(Object holder, DataStore store, DataKey.Sync sync) {
+		if (holder instanceof ServerLevel level) {
+			PacketDistributor.sendToAllPlayers(WorldDataPayload.of(store, level.registryAccess()));
+			return;
+		}
+		if (sync == DataKey.Sync.SELF && !(holder instanceof ServerPlayer)) return;
+		IAttachmentHolder attachments = (IAttachmentHolder) holder;
+		AttachmentType<DataStore> type = sync == DataKey.Sync.ALL ? UCMAttachments.SYNCED : UCMAttachments.SELF;
+		if (attachments.getExistingDataOrNull(type) == store) {
+			attachments.syncData(type);
+			return;
+		}
+		store.writeFull();
+		attachments.setData(type, store);
+	}
+
+	@Override
+	public int stepBudget() {
+		return UCMConfig.STEP_BUDGET.getAsInt();
+	}
+
+	@Override
+	public Behaviors behaviors(Entity entity) {
+		return entity.getExistingDataOrNull(UCMAttachments.BEHAVIORS);
+	}
+
+	@Override
+	public void setBehaviors(Entity entity, Behaviors behaviors) {
+		entity.setData(UCMAttachments.BEHAVIORS, behaviors);
 	}
 }

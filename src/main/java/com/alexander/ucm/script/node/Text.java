@@ -11,7 +11,7 @@ import java.util.function.BiConsumer;
 import static com.alexander.ucm.script.ValueType.ANY;
 import static com.alexander.ucm.script.ValueType.STRING;
 
-final class Text {
+public final class Text {
 	static void register(BiConsumer<String, NodeType> r) {
 		r.accept("concat", NodeType.value(STRING).in("parts", ValueType.list(ANY)).build(a -> {
 			ValueNode<?> parts = a.value("parts");
@@ -29,7 +29,7 @@ final class Text {
 		}));
 	}
 
-	static String format(Object value) {
+	public static String format(Object value) {
 		if (value instanceof Double d && d == Math.rint(d) && !Double.isInfinite(d)) return Long.toString(d.longValue());
 		if (value instanceof Component component) return component.getString();
 		return String.valueOf(value);

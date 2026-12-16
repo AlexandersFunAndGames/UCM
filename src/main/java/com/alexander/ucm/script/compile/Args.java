@@ -11,8 +11,11 @@ import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
+import com.alexander.ucm.store.DataKey;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 
+import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -81,6 +84,11 @@ public final class Args {
 		return ((Expr.Literal) spec.args().get(input)).value().getAsString();
 	}
 
+	@Nullable
+	public String literal(String input) {
+		return spec.args().get(input) instanceof Expr.Literal literal && literal.value().isString() ? literal.value().getAsString() : null;
+	}
+
 	public ResourceLocation id(String input) {
 		return Parser.id(name(input));
 	}
@@ -112,6 +120,14 @@ public final class Args {
 
 	public ScriptFunction function(String input) {
 		return compiler.function(name(input), spec.args().get(input).where());
+	}
+
+	public HolderLookup.Provider registries() {
+		return compiler.registries(spec.where());
+	}
+
+	public DataKey dataKey(String input) {
+		return compiler.dataKey(name(input), spec.args().get(input).where());
 	}
 
 	private Compiler.Compiled get(String input, ValueType want) {
