@@ -1,0 +1,41 @@
+package com.alexander.ucm.data;
+
+import com.alexander.ucm.Constants;
+import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.compile.LoadError;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
+import net.minecraft.util.profiling.ProfilerFiller;
+
+import javax.annotation.Nullable;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
+	private static final Gson GSON = new Gson();
+	// held until the reload commits, so a failed /reload keeps the old scripts
+	@Nullable
+	private static Scripts pending;
+
+	public ScriptReloadListener() {
+		super(GSON, Constants.MOD_ID);
+	}
+
+	@Override
+	protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
+		Scripts scripts = Scripts.load(files, Side.SERVER);
+		pending = scripts;
+		if (scripts.errors().isEmpty()) return;
+		String list = scripts.errors().stream().map(LoadError::toString).collect(Collectors.joining("\n  ", "\n  ", ""));
+		Constants.LOGGER.warn("{} UCM script errors, broken files were skipped:{}", scripts.errors().size(), list);
+	}
+
+	public static void installPending() {
+		if (pending == null) return;
+		pending.install();
+		pending = null;
+	}
+}

@@ -1,0 +1,95 @@
+package com.alexander.ucm.script;
+
+import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.Map;
+
+public final class ValueType {
+	private static final Map<String, ValueType> BY_NAME = new HashMap<>();
+
+	public static final ValueType ANY = named("any", null);
+	public static final ValueType BOOLEAN = named("boolean", null);
+	public static final ValueType NUMBER = named("number", null);
+	public static final ValueType STRING = named("string", null);
+	public static final ValueType TEXT = named("text", null);
+	public static final ValueType VEC3 = named("vec3", null);
+	public static final ValueType ENTITY = named("entity", null);
+	public static final ValueType LIVING = named("living", ENTITY);
+	public static final ValueType PLAYER = named("player", LIVING);
+	public static final ValueType ITEM_STACK = named("item_stack", null);
+	public static final ValueType NBT = named("nbt", null);
+	public static final ValueType LEVEL = named("level", null);
+
+	private final String name;
+	@Nullable
+	private final ValueType parent;
+	@Nullable
+	private final ValueType element;
+
+	private ValueType(String name, @Nullable ValueType parent, @Nullable ValueType element) {
+		this.name = name;
+		this.parent = parent;
+		this.element = element;
+	}
+
+	private static ValueType named(String name, @Nullable ValueType parent) {
+		ValueType type = new ValueType(name, parent, null);
+		BY_NAME.put(name, type);
+		return type;
+	}
+
+	public static ValueType list(ValueType element) {
+		return new ValueType("list<" + element.name + ">", null, element);
+	}
+
+	@Nullable
+	public static ValueType parse(String name) {
+		if (name.startsWith("list<") && name.endsWith(">")) {
+			ValueType element = parse(name.substring(5, name.length() - 1));
+			return element == null ? null : list(element);
+		}
+		return BY_NAME.get(name);
+	}
+
+	public boolean isList() {
+		return element != null;
+	}
+
+	public ValueType element() {
+		return element == null ? ANY : element;
+	}
+
+	public boolean accepts(ValueType other) {
+		if (this == ANY || equals(other)) return true;
+		if (element != null) return other.element != null && element.accepts(other.element);
+		for (ValueType t = other.parent; t != null; t = t.parent) {
+			if (t == this) return true;
+		}
+		return false;
+	}
+
+	public static ValueType common(ValueType a, ValueType b) {
+		if (a.accepts(b)) return a;
+		if (b.accepts(a)) return b;
+		if (a.element != null && b.element != null) return list(common(a.element, b.element));
+		for (ValueType t = a.parent; t != null; t = t.parent) {
+			if (t.accepts(b)) return t;
+		}
+		return ANY;
+	}
+
+	@Override
+	public boolean equals(Object o) {
+		return o instanceof ValueType other && name.equals(other.name);
+	}
+
+	@Override
+	public int hashCode() {
+		return name.hashCode();
+	}
+
+	@Override
+	public String toString() {
+		return name;
+	}
+}

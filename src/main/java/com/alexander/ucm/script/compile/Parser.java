@@ -1,0 +1,140 @@
+package com.alexander.ucm.script.compile;
+
+import com.alexander.ucm.Constants;
+import com.alexander.ucm.script.Expr;
+import com.alexander.ucm.script.NodeSpec;
+import com.alexander.ucm.script.NodeType;
+import com.alexander.ucm.script.ScriptRegistries;
+import com.alexander.ucm.script.Where;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import net.minecraft.resources.ResourceLocation;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+public final class Parser {
+	private static final Pattern NAME = Pattern.compile("[a-z_][a-z0-9_]*");
+
+	private final ResourceLocation file;
+	private final List<LoadError> errors;
+	private final Set<String> ids = new HashSet<>();
+	private boolean failed;
+
+	public Parser(ResourceLocation file, List<LoadError> errors) {
+		this.file = file;
+		this.errors = errors;
+	}
+
+	@Nullable
+	public static ResourceLocation id(String id) {
+		return id.indexOf(':') < 0 ? ResourceLocation.tryBuild(Constants.MOD_ID, id) : ResourceLocation.tryParse(id);
+	}
+
+	public static boolean isName(String name) {
+		return NAME.matcher(name).matches();
+	}
+
+	public boolean failed() {
+		return failed;
+	}
+
+	@Nullable
+	public <T> T fail(String path, String message) {
+		return fail(new Where(file, path), message);
+	}
+
+	@Nullable
+	public <T> T fail(Where where, String message) {
+		errors.add(new LoadError(where, message));
+		failed = true;
+		return null;
+	}
+
+	@Nullable
+	public Expr parse(JsonElement json, Where where, NodeType.InputKind kind) {
+		return switch (kind) {
+			case VALUE, ACTIONS -> expr(json, where);
+			case NAME -> json instanceof JsonPrimitive p && p.isString() && isName(p.getAsString())
+				? new Expr.Literal(p, where) : fail(where, "expected a variable name like \"my_var\"");
+			case ID -> json instanceof JsonPrimitive p && p.isString() && id(p.getAsString()) != null
+				? new Expr.Literal(p, where) : fail(where, "expected an id like \"namespace:path\"");
+			case ARGS -> json instanceof JsonObject object && !object.has("type") ? arguments(object, where) : fail(where, "expected an object of arguments");
+		};
+	}
+
+	@Nullable
+	public Expr expr(JsonElement json, String root) {
+		return expr(json, new Where(file, root));
+	}
+
+	@Nullable
+	public Expr expr(JsonElement json, Where where) {
+		if (json instanceof JsonObject object) return node(object, where);
+		if (json instanceof JsonArray array) {
+			List<Expr> items = new ArrayList<>(array.size());
+			for (int i = 0; i < array.size(); i++) {
+				items.add(expr(array.get(i), where.index(i)));
+			}
+			return new Expr.ListOf(items, where);
+		}
+		if (!(json instanceof JsonPrimitive p)) return fail(where, "expected a value, got null");
+		if (!p.isString() || !p.getAsString().startsWith("$")) return new Expr.Literal(p, where);
+
+		String text = p.getAsString();
+		if (text.startsWith("$$")) return new Expr.Literal(new JsonPrimitive(text.substring(1)), where);
+		String name = text.substring(1);
+		return isName(name) ? new Expr.Var(name, where) : fail(where, "bad variable name '" + text + "'");
+	}
+
+	@Nullable
+	private NodeSpec node(JsonObject object, Where where) {
+		if (!(object.get("type") instanceof JsonPrimitive typeName) || !typeName.isString()) return fail(where, "missing \"type\"");
+		ResourceLocation typeId = id(typeName.getAsString());
+		NodeType type = typeId == null ? null : ScriptRegistries.NODE_TYPES.get(typeId);
+		if (type == null) return fail(where.child("type"), "unknown node type '" + typeName.getAsString() + "'");
+
+		String id = null;
+		JsonObject meta = null;
+		Map<String, Expr> args = new LinkedHashMap<>();
+		for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+			String key = entry.getKey();
+			Where at = where.child(key);
+			switch (key) {
+				case "type" -> {
+				}
+				case "id" -> id = nodeId(entry.getValue(), at);
+				case "meta" -> meta = entry.getValue() instanceof JsonObject m ? m : fail(at, "meta must be an object");
+				default -> {
+					NodeType.Input input = type.input(key);
+					if (input == null) fail(at, "unknown input '" + key + "' on " + typeId);
+					else args.put(key, parse(entry.getValue(), at, input.kind()));
+				}
+			}
+		}
+		for (NodeType.Input input : type.inputs()) {
+			if (input.required() && !args.containsKey(input.name())) fail(where, "missing input '" + input.name() + "' on " + typeId);
+		}
+		return new NodeSpec(typeId, args, id, meta, where);
+	}
+
+	@Nullable
+	private String nodeId(JsonElement json, Where where) {
+		if (!(json instanceof JsonPrimitive p) || !p.isString()) return fail(where, "id must be a string");
+		return ids.add(p.getAsString()) ? p.getAsString() : fail(where, "duplicate id '" + p.getAsString() + "'");
+	}
+
+	private Expr.MapOf arguments(JsonObject object, Where where) {
+		Map<String, Expr> entries = new LinkedHashMap<>();
+		object.entrySet().forEach(entry -> entries.put(entry.getKey(), expr(entry.getValue(), where.child(entry.getKey()))));
+		return new Expr.MapOf(entries, where);
+	}
+}

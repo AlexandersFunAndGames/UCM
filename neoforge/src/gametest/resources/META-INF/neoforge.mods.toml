@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "ucmgametest"
+version = "0.0.0"
+displayName = "UCM GameTests"
+description = "Dev-only GameTests for the gameTestServer run"
+
+[[dependencies.ucmgametest]]
+modId = "ucm"
+type = "required"
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"

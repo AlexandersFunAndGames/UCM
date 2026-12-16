@@ -1,0 +1,7 @@
+{
+	"trigger": "entity_join",
+	"entities": ["minecraft:cow"],
+	"actions": [
+		{"type": "set", "property": "no_gravity", "of": "$this", "value": true}
+	]
+}

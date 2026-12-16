@@ -3,15 +3,51 @@ plugins {
 	id 'multiloader-loader'
 }
 
+sourceSets {
+	gametest {
+		compileClasspath += sourceSets.main.output
+		runtimeClasspath += sourceSets.main.output
+	}
+}
+
 neoForge {
 	version = neoforge_version
+	addModdingDependenciesTo(sourceSets.gametest)
 	mods {
 		create(mod_id) {
 			sourceSet sourceSets.main
 		}
+		create('ucmgametest') {
+			sourceSet sourceSets.gametest
+		}
+	}
+	unitTest {
+		enable()
+		testedMod = mods[mod_id]
 	}
 	runs {
 		client { client() }
-		server { server() }
+		server {
+			server()
+			programArgument 'nogui'
+		}
+		gameTestServer {
+			type = 'gameTestServer'
+			gameDirectory = file('run/gametest')
+			sourceSet = sourceSets.gametest
+			systemProperty 'neoforge.enabledGameTestNamespaces', 'ucmgametest'
+		}
+		configureEach {
+			loadedMods = name == 'gameTestServer' ? [mods[mod_id], mods.ucmgametest] : [mods[mod_id]]
+		}
 	}
+}
+
+dependencies {
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
 }

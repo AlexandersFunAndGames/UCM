@@ -1,5 +1,8 @@
 package com.alexander.ucm.platform;
 
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceKey;
+
 import java.nio.file.Path;
 
 public interface PlatformHelper {
@@ -21,4 +24,6 @@ public interface PlatformHelper {
 	String getModVersion();
 
 	Path getConfigDir();
+
+	<T> Registry<T> createRegistry(ResourceKey<Registry<T>> key);
 }

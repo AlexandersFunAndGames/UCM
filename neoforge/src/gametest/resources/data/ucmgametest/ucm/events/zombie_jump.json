@@ -1,0 +1,10 @@
+{
+	"trigger": "entity_tick",
+	"entities": "minecraft:zombie",
+	"actions": [
+		{"type": "if", "condition": {"type": "get", "property": "on_ground", "of": "$this"}, "then": [
+			{"type": "set", "property": "motion_y", "of": "$this", "value": 0.8},
+			{"type": "play_sound", "sound": "minecraft:entity.zombie.ambient", "at": "$this"}
+		]}
+	]
+}

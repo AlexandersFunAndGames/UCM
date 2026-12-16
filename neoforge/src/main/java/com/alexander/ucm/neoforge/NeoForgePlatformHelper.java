@@ -3,8 +3,11 @@ package com.alexander.ucm.neoforge;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.registries.RegistryBuilder;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.platform.PlatformHelper;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceKey;
 
 import java.nio.file.Path;
 
@@ -51,5 +54,10 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public Path getConfigDir() {
 		return FMLPaths.CONFIGDIR.get();
+	}
+
+	@Override
+	public <T> Registry<T> createRegistry(ResourceKey<Registry<T>> key) {
+		return new RegistryBuilder<>(key).create();
 	}
 }

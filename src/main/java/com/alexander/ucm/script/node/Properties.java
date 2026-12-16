@@ -1,0 +1,86 @@
+package com.alexander.ucm.script.node;
+
+import com.alexander.ucm.script.ActionNode;
+import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.Node;
+import com.alexander.ucm.script.NodeType;
+import com.alexander.ucm.script.NumberNode;
+import com.alexander.ucm.script.Property;
+import com.alexander.ucm.script.ScriptException;
+import com.alexander.ucm.script.ScriptRegistries;
+import com.alexander.ucm.script.ValueNode;
+import com.alexander.ucm.script.Where;
+import com.alexander.ucm.script.compile.Args;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.function.BiConsumer;
+
+import static com.alexander.ucm.script.ValueType.ANY;
+import static com.alexander.ucm.script.ValueType.BOOLEAN;
+import static com.alexander.ucm.script.ValueType.NUMBER;
+import static com.alexander.ucm.script.ValueType.VEC3;
+
+final class Properties {
+	static void register(BiConsumer<String, NodeType> r) {
+		r.accept("get", NodeType.value(ANY).id("property").in("of", ANY)
+			.output(a -> property(a).type())
+			.build(Properties::get));
+		r.accept("set", NodeType.action().id("property").in("of", ANY).in("value", ANY)
+			.build(Properties::set));
+	}
+
+	private static Property property(Args a) {
+		ResourceLocation id = a.id("property");
+		Property property = ScriptRegistries.PROPERTIES.get(id);
+		if (property == null) throw a.error("unknown property '" + id + "'");
+		return property;
+	}
+
+	private static Node get(Args a) {
+		Property property = property(a);
+		ValueNode<?> of = a.value("of", property.owner());
+		Where where = a.where();
+		if (property.type() == NUMBER) return (NumberNode) c -> property.getNumber(owner(of, c, where));
+		if (property.type() == BOOLEAN) return (BoolNode) c -> property.getBool(owner(of, c, where));
+		return (ValueNode<Object>) c -> property.get(owner(of, c, where));
+	}
+
+	private static ActionNode set(Args a) {
+		Property property = property(a);
+		if (!property.settable()) throw a.error(a.name("property") + " can't be set");
+		ValueNode<?> of = a.value("of", property.owner());
+		Where where = a.where();
+		String name = a.name("property");
+		double limit = property.limit();
+		if (property.type() == NUMBER) {
+			NumberNode value = a.number("value");
+			return c -> {
+				double v = value.eval(c);
+				check(name, v, limit, where);
+				property.setNumber(owner(of, c, where), v);
+			};
+		}
+		ValueNode<?> value = a.value("value", property.type());
+		if (property.type() == VEC3) return c -> {
+			Vec3 v = (Vec3) value.eval(c);
+			check(name, v.x, limit, where);
+			check(name, v.y, limit, where);
+			check(name, v.z, limit, where);
+			property.set(owner(of, c, where), v);
+		};
+		return c -> property.set(owner(of, c, where), value.eval(c));
+	}
+
+	private static void check(String name, double v, double limit, Where where) {
+		if (!Double.isFinite(v)) throw new ScriptException("can't set " + name + " to " + v, where);
+		if (Math.abs(v) > limit) throw new ScriptException("can't set " + name + " to " + v + ", the limit is " + limit, where);
+	}
+
+	private static Object owner(ValueNode<?> of, Ctx c, Where where) {
+		Object owner = of.eval(c);
+		if (owner == null) throw new ScriptException("tried to use a property of nothing", where);
+		return owner;
+	}
+}

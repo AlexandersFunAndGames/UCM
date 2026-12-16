@@ -1,0 +1,133 @@
+package com.alexander.ucm.script.compile;
+
+import com.alexander.ucm.script.ActionNode;
+import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.Expr;
+import com.alexander.ucm.script.Node;
+import com.alexander.ucm.script.NodeSpec;
+import com.alexander.ucm.script.NodeType;
+import com.alexander.ucm.script.NumberNode;
+import com.alexander.ucm.script.ScriptFunction;
+import com.alexander.ucm.script.ValueNode;
+import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.script.Where;
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.HashMap;
+import java.util.Map;
+
+public final class Args {
+	private final Compiler compiler;
+	private final NodeSpec spec;
+	private final NodeType type;
+	private final ValueType expected;
+	private final Map<String, Compiler.Compiled> compiled = new HashMap<>();
+
+	Args(Compiler compiler, NodeSpec spec, NodeType type, ValueType expected) {
+		this.compiler = compiler;
+		this.spec = spec;
+		this.type = type;
+		this.expected = expected;
+	}
+
+	public ValueType expected() {
+		return expected;
+	}
+
+	public Where where() {
+		return spec.where();
+	}
+
+	public CompileException error(String message) {
+		return new CompileException(spec.where(), message);
+	}
+
+	public boolean has(String input) {
+		return spec.args().containsKey(input) || type.input(input).fallback() != null;
+	}
+
+	public NumberNode number(String input) {
+		return Compiler.asNumber(get(input, ValueType.NUMBER));
+	}
+
+	public BoolNode bool(String input) {
+		return Compiler.asBool(get(input, ValueType.BOOLEAN));
+	}
+
+	public ValueNode<?> value(String input) {
+		return Compiler.asValue(get(input, type.input(input).type()));
+	}
+
+	public ValueNode<?> value(String input, ValueType want) {
+		return Compiler.asValue(get(input, want));
+	}
+
+	public Node node(String input, ValueType want) {
+		return Compiler.shaped(get(input, want));
+	}
+
+	public ValueType type(String input) {
+		return get(input, type.input(input).type()).type();
+	}
+
+	public ActionNode actions(String input) {
+		compiler.push();
+		ActionNode actions = compiler.actions(spec.args().get(input));
+		compiler.pop();
+		return actions;
+	}
+
+	public String name(String input) {
+		return ((Expr.Literal) spec.args().get(input)).value().getAsString();
+	}
+
+	public ResourceLocation id(String input) {
+		return Parser.id(name(input));
+	}
+
+	public Map<String, Expr> map(String input) {
+		return spec.args().get(input) instanceof Expr.MapOf map ? map.entries() : Map.of();
+	}
+
+	public Node arg(Expr expr, ValueType want) {
+		return Compiler.shaped(compiler.compile(expr, want, expr.where()));
+	}
+
+	public void push() {
+		compiler.push();
+	}
+
+	public void pop() {
+		compiler.pop();
+	}
+
+	public int declare(String input, ValueType varType) {
+		Expr name = spec.args().get(input);
+		return name == null ? -1 : compiler.declare(name(input), varType, false, name.where());
+	}
+
+	public Compiler.Var variable(String input) {
+		return compiler.lookup(name(input), spec.args().get(input).where());
+	}
+
+	public ScriptFunction function(String input) {
+		return compiler.function(name(input), spec.args().get(input).where());
+	}
+
+	private Compiler.Compiled get(String input, ValueType want) {
+		Compiler.Compiled c = compiled.get(input);
+		if (c == null || !want.accepts(c.type())) {
+			c = compiler.compile(expr(input), want, spec.where().child(input));
+			compiled.put(input, c);
+		}
+		return c;
+	}
+
+	private Expr expr(String input) {
+		Expr e = spec.args().get(input);
+		if (e != null) return e;
+		NodeType.Input in = type.input(input);
+		if (in.fallback() == null) throw error("missing input '" + input + "'");
+		return new Expr.Literal(in.fallback(), spec.where().child(input));
+	}
+}

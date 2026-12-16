@@ -1,0 +1,58 @@
+package com.alexander.ucm.script;
+
+public final class Ctx {
+	public static final int MAX_DEPTH = 64;
+
+	Frame frame;
+	private final int budget;
+	private int steps;
+	private int depth;
+
+	public Ctx(int frameSize, int budget) {
+		frame = new Frame(frameSize);
+		this.budget = budget;
+	}
+
+	public void step(Where where) {
+		if (++steps > budget) throw new ScriptException("used up the step budget of " + budget, where);
+	}
+
+	Frame enter(Frame callee, Where where) {
+		step(where);
+		if (++depth > MAX_DEPTH) throw new ScriptException("calls nested deeper than " + MAX_DEPTH, where);
+		Frame caller = frame;
+		frame = callee;
+		return caller;
+	}
+
+	void leave(Frame caller) {
+		frame = caller;
+		depth--;
+	}
+
+	public double num(int slot) {
+		return frame.num[slot];
+	}
+
+	public void num(int slot, double value) {
+		frame.num[slot] = value;
+	}
+
+	public Object obj(int slot) {
+		return frame.obj[slot];
+	}
+
+	public void obj(int slot, Object value) {
+		frame.obj[slot] = value;
+	}
+
+	public void set(int slot, ValueType type, Object value) {
+		set(frame, slot, type, value);
+	}
+
+	static void set(Frame frame, int slot, ValueType type, Object value) {
+		if (type == ValueType.NUMBER) frame.num[slot] = ((Number) value).doubleValue();
+		else if (type == ValueType.BOOLEAN) frame.num[slot] = (Boolean) value ? 1 : 0;
+		else frame.obj[slot] = value;
+	}
+}

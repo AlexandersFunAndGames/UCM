@@ -1,0 +1,142 @@
+package com.alexander.ucm.script;
+
+import com.alexander.ucm.script.compile.Args;
+import com.google.gson.JsonPrimitive;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+
+public final class NodeType {
+	private final Side side;
+	private final List<Input> inputs;
+	private final OutputRule rule;
+	private final Factory factory;
+
+	private NodeType(Builder builder, Factory factory) {
+		side = builder.side;
+		inputs = List.copyOf(builder.inputs);
+		rule = builder.rule;
+		this.factory = factory;
+	}
+
+	public static Builder value(ValueType output) {
+		return new Builder(output);
+	}
+
+	public static Builder action() {
+		return new Builder(null);
+	}
+
+	public Side side() {
+		return side;
+	}
+
+	public List<Input> inputs() {
+		return inputs;
+	}
+
+	@Nullable
+	public Input input(String name) {
+		for (Input input : inputs) {
+			if (input.name.equals(name)) return input;
+		}
+		return null;
+	}
+
+	@Nullable
+	public ValueType output(Args args) {
+		return rule.type(args);
+	}
+
+	public Node create(Args args) {
+		return factory.create(args);
+	}
+
+	public enum InputKind {
+		VALUE,
+		ACTIONS,
+		NAME,
+		ID,
+		ARGS
+	}
+
+	public record Input(String name, InputKind kind, ValueType type, boolean required, @Nullable JsonPrimitive fallback) {
+	}
+
+	@FunctionalInterface
+	public interface Factory {
+		Node create(Args args);
+	}
+
+	@FunctionalInterface
+	public interface OutputRule {
+		@Nullable
+		ValueType type(Args args);
+	}
+
+	public static final class Builder {
+		private final List<Input> inputs = new ArrayList<>();
+		private Side side = Side.COMMON;
+		private OutputRule rule;
+
+		private Builder(@Nullable ValueType output) {
+			rule = args -> output;
+		}
+
+		public Builder in(String name, ValueType type) {
+			return add(name, InputKind.VALUE, type, true, null);
+		}
+
+		public Builder in(String name, ValueType type, Number fallback) {
+			return add(name, InputKind.VALUE, type, false, new JsonPrimitive(fallback));
+		}
+
+		public Builder optional(String name, ValueType type) {
+			return add(name, InputKind.VALUE, type, false, null);
+		}
+
+		public Builder actions(String name) {
+			return add(name, InputKind.ACTIONS, ValueType.ANY, true, null);
+		}
+
+		public Builder optionalActions(String name) {
+			return add(name, InputKind.ACTIONS, ValueType.ANY, false, null);
+		}
+
+		public Builder name(String name) {
+			return add(name, InputKind.NAME, ValueType.STRING, true, null);
+		}
+
+		public Builder optionalName(String name) {
+			return add(name, InputKind.NAME, ValueType.STRING, false, null);
+		}
+
+		public Builder id(String name) {
+			return add(name, InputKind.ID, ValueType.STRING, true, null);
+		}
+
+		public Builder args(String name) {
+			return add(name, InputKind.ARGS, ValueType.ANY, false, null);
+		}
+
+		public Builder side(Side side) {
+			this.side = side;
+			return this;
+		}
+
+		public Builder output(OutputRule rule) {
+			this.rule = rule;
+			return this;
+		}
+
+		public NodeType build(Factory factory) {
+			return new NodeType(this, factory);
+		}
+
+		private Builder add(String name, InputKind kind, ValueType type, boolean required, @Nullable JsonPrimitive fallback) {
+			inputs.add(new Input(name, kind, type, required, fallback));
+			return this;
+		}
+	}
+}

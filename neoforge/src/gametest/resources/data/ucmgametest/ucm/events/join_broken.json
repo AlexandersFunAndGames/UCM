@@ -1,0 +1,8 @@
+{
+	"trigger": "entity_join",
+	"entities": "minecraft:cow",
+	"priority": 10,
+	"actions": [
+		{"type": "list_get", "list": [1], "index": 5}
+	]
+}

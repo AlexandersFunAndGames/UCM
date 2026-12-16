@@ -1,0 +1,236 @@
+package com.alexander.ucm;
+
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.ScriptException;
+import com.alexander.ucm.script.ScriptFunction;
+import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.script.compile.Parser;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import net.minecraft.resources.ResourceLocation;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CoreTests {
+	private static ResourceLocation id(String path) {
+		return ResourceLocation.fromNamespaceAndPath("ucmtest", path);
+	}
+
+	private static Scripts load(String... pathsAndJson) {
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		for (int i = 0; i < pathsAndJson.length; i += 2) {
+			files.put(id(pathsAndJson[i]), JsonParser.parseString(pathsAndJson[i + 1]));
+		}
+		return Scripts.load(files, Side.SERVER);
+	}
+
+	private static Object call(Scripts scripts, String function, Object... args) {
+		ScriptFunction fn = scripts.function(id(function));
+		assertNotNull(fn, function + " didn't load, errors: " + scripts.errors());
+		return fn.invoke(new Ctx(0, 100_000), args);
+	}
+
+	private static void assertNoErrors(Scripts scripts) {
+		assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+	}
+
+	@Test
+	void shorthand() {
+		String value = """
+			{"type": "add", "a": 2, "b": {"type": "multiply", "a": "$x", "b": 3}}""";
+		Scripts scripts = load("functions/t1", """
+			{"params": {"x": "number"}, "returns": "number", "value": %s}""".formatted(value));
+		assertNoErrors(scripts);
+		assertEquals(14.0, call(scripts, "t1", 4.0), "add(2, mul($x, 3)) with x=4");
+
+		List<LoadError> errors = new ArrayList<>();
+		JsonElement json = JsonParser.parseString(value);
+		assertEquals(json, new Parser(id("functions/t1"), errors).expr(json, "value").encode(), "encoded ast");
+	}
+
+	@Test
+	void flow() {
+		Scripts scripts = load("functions/flow", """
+			{
+				"returns": "number",
+				"body": [
+					{"type": "let", "name": "total", "value": 0},
+					{"type": "repeat", "count": 3, "index": "i", "do": [
+						{"type": "set_var", "name": "total", "value": {"type": "add", "a": "$total", "b": "$i"}}
+					]},
+					{"type": "for_each", "list": [10, 20], "element": "n", "do": [
+						{"type": "set_var", "name": "total", "value": {"type": "add", "a": "$total", "b": "$n"}}
+					]},
+					{"type": "if", "condition": {"type": "greater", "a": "$total", "b": 30},
+						"then": [{"type": "set_var", "name": "total", "value": {"type": "multiply", "a": "$total", "b": 2}}],
+						"else": [{"type": "set_var", "name": "total", "value": 0}]
+					},
+					{"type": "while", "condition": {"type": "less", "a": "$total", "b": 100}, "do": [
+						{"type": "set_var", "name": "total", "value": {"type": "add", "a": "$total", "b": 1}}
+					]}
+				],
+				"result": {"type": "select", "condition": {"type": "equals", "a": "$total", "b": 100}, "then": "$total", "else": -1}
+			}""", "functions/text", """
+			{
+				"returns": "string",
+				"value": {"type": "concat", "parts": ["x=", {"type": "list_get", "list": [1, 2, 3], "index": 1}, " n=", {"type": "list_size", "list": [1, 2]}, " ", "$$5"]}
+			}""");
+		assertNoErrors(scripts);
+		assertEquals(100.0, call(scripts, "flow"), "flow result");
+		assertEquals("x=2 n=2 $5", call(scripts, "text"), "text result");
+	}
+
+	@Test
+	void typeError() {
+		Scripts scripts = load("functions/bad", """
+			{"returns": "number", "body": [{"type": "if", "condition": 5, "then": []}], "result": 1}""", "functions/good", """
+			{"returns": "number", "value": 7}""");
+		assertEquals(1, scripts.errors().size(), "error count " + scripts.errors());
+		LoadError error = scripts.errors().get(0);
+		assertEquals(id("functions/bad"), error.file(), "error file");
+		assertEquals("body[0].condition", error.path(), "error path");
+		assertNull(scripts.function(id("bad")), "bad function was skipped");
+		assertEquals(7.0, call(scripts, "good"), "good function still loads");
+	}
+
+	@Test
+	void budget() {
+		Scripts scripts = load("functions/forever", """
+			{"body": [{"type": "while", "condition": true, "do": []}]}""", "functions/fib", """
+			{"params": {"n": "number"}, "returns": "number", "value": {"type": "select", "condition": {"type": "less", "a": "$n", "b": 2}, "then": "$n", "else": {"type": "add",
+				"a": {"type": "call", "function": "ucmtest:fib", "args": {"n": {"type": "subtract", "a": "$n", "b": 1}}},
+				"b": {"type": "call", "function": "ucmtest:fib", "args": {"n": {"type": "subtract", "a": "$n", "b": 2}}}
+			}}}""", "functions/good", """
+			{"returns": "number", "value": 3}""");
+		assertNoErrors(scripts);
+		assertBudget(() -> call(scripts, "forever"), "infinite while");
+		assertBudget(() -> call(scripts, "fib", 40.0), "value only recursion");
+		assertEquals(3.0, call(scripts, "good"), "later run");
+	}
+
+	private static void assertBudget(Executable run, String what) {
+		ScriptException thrown = assertThrows(ScriptException.class, run, what + " should hit the step budget");
+		assertTrue(thrown.getMessage().contains("step budget"), what + " should hit the step budget");
+	}
+
+	@Test
+	void functionCall() {
+		Scripts scripts = load("functions/double", """
+			{"params": {"amount": "number"}, "returns": "number", "value": {"type": "multiply", "a": "$amount", "b": 2}}""", "functions/caller", """
+			{"returns": "number", "value": {"type": "call", "function": "ucmtest:double", "args": {"amount": 21}}}""", "functions/wrong", """
+			{"returns": "number", "value": {"type": "call", "function": "ucmtest:double", "args": {"amount": true}}}""", "functions/bare", """
+			{"returns": "number", "value": {"type": "call", "function": "double", "args": {"amount": 4}}}""");
+		assertEquals(42.0, call(scripts, "caller"), "typed call");
+		assertEquals(8.0, call(scripts, "bare"), "bare id calls a function in the same namespace");
+		assertEquals(1, scripts.errors().size(), "error count " + scripts.errors());
+		LoadError error = scripts.errors().get(0);
+		assertEquals(id("functions/wrong"), error.file(), "error file");
+		assertEquals("value.args.amount", error.path(), "error path");
+	}
+
+	@Test
+	void brokenCallee() {
+		Scripts scripts = load("functions/broken", """
+			{"body": [{"type": "if", "condition": 5, "then": []}]}""", "functions/uses_broken", """
+			{"returns": "number", "body": [{"type": "call", "function": "ucmtest:broken"}], "result": 1}""", "events/uses_broken", """
+			{"trigger": "entity_tick", "actions": [{"type": "call", "function": "ucmtest:broken"}]}""");
+		assertEquals(3, scripts.errors().size(), "error count " + scripts.errors());
+		assertNull(scripts.function(id("uses_broken")), "caller of a broken function was skipped");
+		for (String caller : List.of("functions/uses_broken", "events/uses_broken")) {
+			LoadError error = scripts.errors().stream().filter(e -> e.file().equals(id(caller))).findFirst().orElse(null);
+			assertTrue(error != null && error.message().contains("ucmtest:broken"), caller + " should fail naming the callee, errors: " + scripts.errors());
+		}
+	}
+
+	@Test
+	void override() {
+		Scripts scripts = load("functions/knob", """
+			{"returns": "number", "value": {"type": "value", "id": "base", "value": 5}}""", "overrides/double_knob", """
+			{"target": "ucmtest:functions/knob#base", "replace": {"type": "multiply", "a": "$original", "b": 2}}""", "overrides/missing", """
+			{"target": "ucmtest:functions/knob#nope", "replace": 1}""");
+		assertEquals(10.0, call(scripts, "knob"), "wrapped original");
+		assertEquals(1, scripts.errors().size(), "error count " + scripts.errors());
+		assertEquals(id("overrides/missing"), scripts.errors().get(0).file(), "missing target names the override");
+	}
+
+	@Test
+	void overrideError() {
+		Scripts scripts = load("functions/knob", """
+			{"returns": "number", "value": {"type": "value", "id": "base", "value": 5}}""", "overrides/bad_knob", """
+			{"target": "ucmtest:functions/knob#base", "replace": {"type": "multiply", "a": "$original", "b": true}}""");
+		assertEquals(2, scripts.errors().size(), "error count " + scripts.errors());
+		LoadError error = scripts.errors().get(0);
+		assertEquals(id("overrides/bad_knob"), error.file(), "error file");
+		assertEquals("replace.b", error.path(), "error path");
+		LoadError disabled = scripts.errors().get(1);
+		assertEquals(id("functions/knob"), disabled.file(), "disabled target file");
+		assertTrue(disabled.message().contains("ucmtest:overrides/bad_knob"), "target error names the override: " + disabled);
+
+		scripts = load("functions/knob", """
+			{"returns": "number", "value": {"type": "abs", "id": "base", "value": -5}}""", "overrides/not_knob", """
+			{"target": "ucmtest:functions/knob#base", "replace": {"type": "not", "value": "$original"}}""");
+		assertEquals(2, scripts.errors().size(), "error count " + scripts.errors());
+		error = scripts.errors().get(0);
+		assertEquals(id("overrides/not_knob"), error.file(), "$original type error file");
+		assertEquals("replace.value", error.path(), "$original type error path");
+
+		scripts = load("functions/knob", """
+			{"params": {"e": "entity"}, "returns": "number", "value": {"type": "get", "id": "base", "property": "ucm:helth", "of": "$e"}}""", "overrides/fine_knob", """
+			{"target": "ucmtest:functions/knob#base", "replace": {"type": "multiply", "a": "$original", "b": 2}}""");
+		assertEquals(1, scripts.errors().size(), "target's own mistake shouldn't blame the override: " + scripts.errors());
+		error = scripts.errors().get(0);
+		assertEquals(id("functions/knob"), error.file(), "original node error file");
+		assertEquals("value", error.path(), "original node error path");
+
+		Scripts far = load("functions/knob", """
+			{"returns": "number", "value": {"type": "abs", "id": "base", "value": -5}}""", "overrides/far_knob", """
+			{"target": "ucmtest:functions/knob#base", "replace": {"type": "list_get", "list": [1], "index": "$original"}}""");
+		assertNoErrors(far);
+		ScriptException thrown = assertThrows(ScriptException.class, () -> call(far, "knob"), "runtime error should name the override");
+		assertTrue(thrown.getMessage().startsWith("ucmtest:overrides/far_knob at replace:"),
+			"runtime error should name the override, got " + thrown.getMessage());
+	}
+
+	@Test
+	void fileErrors() {
+		Scripts scripts = load("event/typo", """
+			{"trigger": "entity_tick", "actions": []}""", "overrides/typo", """
+			{"target": "ucmtest:functions/f#x", "priorty": 5, "replace": 1}""", "functions/caps", """
+			{"params": {"Amount": "number"}, "returns": "number", "value": 1}""");
+		assertEquals(3, scripts.errors().size(), "error count " + scripts.errors());
+		for (String[] expected : new String[][] {{"event/typo", ""}, {"overrides/typo", "priorty"}, {"functions/caps", "params.Amount"}}) {
+			boolean found = scripts.errors().stream().anyMatch(e -> e.file().equals(id(expected[0])) && e.path().equals(expected[1]));
+			assertTrue(found, expected[0] + " should fail at '" + expected[1] + "', errors: " + scripts.errors());
+		}
+	}
+
+	@Test
+	void motionLimit() {
+		for (String property : List.of("motion_x", "motion_y", "motion_z")) {
+			Scripts scripts = load("functions/fast", """
+				{"params": {"e": "entity"}, "body": [{"type": "set", "property": "ucm:%s", "of": "$e", "value": 11}]}""".formatted(property));
+			assertNoErrors(scripts);
+			ScriptException thrown = assertThrows(ScriptException.class, () -> call(scripts, "fast", new Object[] {null}), property + " above 10 should throw");
+			assertTrue(thrown.getMessage().contains(property), "message should name " + property + ", got " + thrown.getMessage());
+			assertTrue(thrown.getMessage().contains("the limit is 10.0"), "message should give the limit, got " + thrown.getMessage());
+		}
+		Scripts scripts = load("functions/fast", """
+			{"params": {"e": "entity"}, "body": [{"type": "set", "property": "ucm:motion", "of": "$e", "value": {"type": "vec3", "y": 11}}]}""");
+		assertNoErrors(scripts);
+		ScriptException thrown = assertThrows(ScriptException.class, () -> call(scripts, "fast", new Object[] {null}), "motion above 10 on one axis should throw");
+		assertTrue(thrown.getMessage().contains("motion") && thrown.getMessage().contains("the limit is 10.0"), "message should name motion and the limit, got " + thrown.getMessage());
+	}
+}
