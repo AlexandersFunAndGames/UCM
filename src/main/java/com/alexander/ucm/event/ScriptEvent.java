@@ -3,7 +3,9 @@ package com.alexander.ucm.event;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.ScriptException;
+import com.alexander.ucm.script.ValueType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -26,11 +28,12 @@ public final class ScriptEvent {
 	private final int level;
 	private final int keySlot;
 	private final int flagSlot;
+	private final Trigger.Var[] numbers;
 	private int failures;
 	@Nullable
 	private String firstFailure;
 
-	public ScriptEvent(ResourceLocation file, int priority, @Nullable EntityFilter filter, @Nullable ResourceLocation key, ActionNode body, int frameSize, int self, int level, int keySlot, int flagSlot) {
+	public ScriptEvent(ResourceLocation file, Trigger trigger, int priority, @Nullable EntityFilter filter, @Nullable ResourceLocation key, ActionNode body, int frameSize, int self, int level, int keySlot, int flagSlot) {
 		this.file = file;
 		this.priority = priority;
 		this.filter = filter;
@@ -41,10 +44,15 @@ public final class ScriptEvent {
 		this.level = level;
 		this.keySlot = keySlot;
 		this.flagSlot = flagSlot;
+		numbers = trigger.vars().stream().filter(v -> v.writable() && v.type() == ValueType.NUMBER).toArray(Trigger.Var[]::new);
 	}
 
 	public ResourceLocation file() {
 		return file;
+	}
+
+	int frameSize() {
+		return frameSize;
 	}
 
 	public int priority() {
@@ -69,17 +77,40 @@ public final class ScriptEvent {
 	}
 
 	void run(Object self, Level level, @Nullable ResourceLocation key, boolean flag, int budget) {
+		Frame frame = new Frame(frameSize);
+		frame.obj(this.self, self);
+		frame.obj(this.level, level);
+		if (key != null) {
+			frame.obj(keySlot, key.toString());
+			frame.num(flagSlot, flag ? 1 : 0);
+		}
+		run(frame, budget);
+	}
+
+	boolean run(Entity self, Frame frame, int budget) {
+		frame.obj(this.self, self);
+		frame.obj(level, self.level());
+		if (numbers.length == 0) return run(frame, budget);
+		double[] before = new double[numbers.length];
+		for (int i = 0; i < numbers.length; i++) {
+			before[i] = frame.num(numbers[i].slot());
+		}
+		boolean cancelled = run(frame, budget);
+		for (int i = 0; i < numbers.length; i++) {
+			double value = frame.num(numbers[i].slot());
+			if (Double.isFinite(value)) continue;
+			fail("$" + numbers[i].name() + " can't be " + value);
+			frame.num(numbers[i].slot(), before[i]);
+		}
+		return cancelled;
+	}
+
+	private boolean run(Frame frame, int budget) {
 		if (nesting >= MAX_NESTING) {
 			fail("events fired each other more than " + MAX_NESTING + " deep");
-			return;
+			return false;
 		}
-		Ctx ctx = new Ctx(frameSize, budget);
-		ctx.obj(this.self, self);
-		ctx.obj(this.level, level);
-		if (key != null) {
-			ctx.obj(keySlot, key.toString());
-			ctx.num(flagSlot, flag ? 1 : 0);
-		}
+		Ctx ctx = new Ctx(frame, budget);
 		nesting++;
 		try {
 			body.run(ctx);
@@ -88,6 +119,7 @@ public final class ScriptEvent {
 		} finally {
 			nesting--;
 		}
+		return ctx.cancelled();
 	}
 
 	private void fail(String message) {

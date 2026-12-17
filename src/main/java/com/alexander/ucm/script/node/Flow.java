@@ -2,6 +2,7 @@ package com.alexander.ucm.script.node;
 
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.Node;
 import com.alexander.ucm.script.NodeType;
@@ -88,6 +89,10 @@ final class Flow {
 			Compiler.Var target = a.variable("name");
 			if (target.readOnly()) throw a.error("'" + a.name("name") + "' can't be changed");
 			return assign(a, target.type(), target.slot());
+		}));
+		r.accept("cancel", NodeType.action().build(a -> {
+			if (!a.canCancel()) throw a.error("this trigger can't be cancelled");
+			return (ActionNode) Ctx::cancel;
 		}));
 		r.accept("select", NodeType.value(ANY).in("condition", BOOLEAN).in("then", ANY).in("else", ANY)
 			.output(a -> ValueType.common(a.type("then"), a.type("else")))

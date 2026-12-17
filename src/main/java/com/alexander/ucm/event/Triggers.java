@@ -21,6 +21,26 @@ public final class Triggers {
 	public static final Trigger WORLD_DATA_SET = new Trigger(ValueType.LEVEL, "had_before");
 	public static final Trigger WORLD_DATA_REMOVED = new Trigger(ValueType.LEVEL, "expired");
 
+	public static final Trigger ENTITY_HURT = Trigger.cancellable(ValueType.LIVING);
+	public static final Trigger.Var HURT_ATTACKER = ENTITY_HURT.input("attacker", ValueType.ENTITY);
+	public static final Trigger.Var HURT_DIRECT = ENTITY_HURT.input("direct", ValueType.ENTITY);
+	public static final Trigger.Var HURT_SOURCE = ENTITY_HURT.input("source", ValueType.STRING);
+	public static final Trigger.Var HURT_AMOUNT = ENTITY_HURT.output("amount", ValueType.NUMBER);
+
+	public static final Trigger ENTITY_ATTACK = Trigger.cancellable(ValueType.LIVING);
+	public static final Trigger.Var ATTACK_TARGET = ENTITY_ATTACK.input("target", ValueType.LIVING);
+	public static final Trigger.Var ATTACK_DIRECT = ENTITY_ATTACK.input("direct", ValueType.ENTITY);
+	public static final Trigger.Var ATTACK_SOURCE = ENTITY_ATTACK.input("source", ValueType.STRING);
+	public static final Trigger.Var ATTACK_AMOUNT = ENTITY_ATTACK.output("amount", ValueType.NUMBER);
+
+	public static final Trigger ENTITY_DEATH = new Trigger(ValueType.LIVING);
+	public static final Trigger.Var DEATH_KILLER = ENTITY_DEATH.input("killer", ValueType.ENTITY);
+	public static final Trigger.Var DEATH_SOURCE = ENTITY_DEATH.input("source", ValueType.STRING);
+
+	public static final Trigger TARGET_CHANGE = Trigger.cancellable(ValueType.MOB);
+	public static final Trigger.Var NEW_TARGET = TARGET_CHANGE.output("new_target", ValueType.LIVING);
+	public static final Trigger.Var OLD_TARGET = TARGET_CHANGE.input("old_target", ValueType.LIVING);
+
 	public static void register(BiConsumer<ResourceLocation, Trigger> registry) {
 		registry.accept(Constants.id("entity_tick"), ENTITY_TICK);
 		registry.accept(Constants.id("entity_join"), ENTITY_JOIN);
@@ -29,6 +49,10 @@ public final class Triggers {
 		registry.accept(Constants.id("data_removed"), DATA_REMOVED);
 		registry.accept(Constants.id("world_data_set"), WORLD_DATA_SET);
 		registry.accept(Constants.id("world_data_removed"), WORLD_DATA_REMOVED);
+		registry.accept(Constants.id("entity_hurt"), ENTITY_HURT);
+		registry.accept(Constants.id("entity_attack"), ENTITY_ATTACK);
+		registry.accept(Constants.id("entity_death"), ENTITY_DEATH);
+		registry.accept(Constants.id("target_change"), TARGET_CHANGE);
 	}
 
 	private Triggers() {

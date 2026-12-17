@@ -1,7 +1,12 @@
 package com.alexander.ucm.gametest;
 
+import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.script.Side;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -18,7 +23,9 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 @GameTestHolder("ucmgametest")
@@ -30,6 +37,10 @@ public class EditorTests {
 		{"trigger": "entity_join", "entities": "minecraft:sheep", "actions": [{"type": "set", "property": "no_gravity", "of": "$this", "value": true}]}""";
 	private static final String BROKEN_JSON = """
 		{"trigger": "entity_join", "entities": "minecraft:sheep", "actions": [{"type": "set", "property": "helth", "of": "$this", "value": 1}]}""";
+
+	private static final String GOAL = "ucmgametest:goals/editor_goal";
+	private static final String GOAL_JSON = """
+		{"entities": "minecraft:sheep", "priority": 11, "can_start": false, "tick": []}""";
 
 	private static boolean loaded(String id) {
 		return Triggers.ENTITY_JOIN.events().all().stream().anyMatch(event -> event.file().equals(ResourceLocation.parse(id)));
@@ -130,6 +141,46 @@ public class EditorTests {
 			throw new UncheckedIOException(e);
 		}
 		helper.assertTrue(results.isEmpty(), "non-op got a reply: " + results);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor", timeoutTicks = 200)
+	public static void saveGoal(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>(), rejected = new AtomicReference<>(), deleted = new AtomicReference<>();
+		EditorFiles.save(server, GOAL, GOAL_JSON, saved::set);
+		EditorFiles.save(server, "ucmgametest:stuff/editor_goal", GOAL_JSON, rejected::set);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the goal save reload"))
+			.thenExecute(() -> {
+				EditorFiles.Result result = saved.get();
+				helper.assertTrue(result.ok(), "goal save failed: " + result.message());
+				helper.assertTrue(result.errors().isEmpty(), "unexpected errors: " + result.errors());
+				helper.assertTrue(file(result, GOAL).editable(), "saved goal isn't editable");
+				helper.assertFalse(rejected.get().ok(), "saved into an unknown folder");
+				helper.assertValueEqual("ucm.editor.bad_id", rejected.get().message(), "unknown folder message");
+				Sheep sheep = helper.spawn(EntityType.SHEEP, 1, 1, 1);
+				helper.assertTrue(Scripts.current().goals(EntityType.SHEEP).stream().anyMatch(goal -> goal.file().equals(ResourceLocation.parse(GOAL))), "saved goal isn't loaded");
+				helper.assertTrue(sheep.goalSelector.getAvailableGoals().stream().anyMatch(wrapped -> wrapped.getPriority() == 11), "sheep didn't get the goal");
+				EditorFiles.delete(server, GOAL, deleted::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(deleted.get() != null, "waiting for the goal delete reload"))
+			.thenExecute(() -> {
+				helper.assertTrue(deleted.get().ok(), "goal delete failed: " + deleted.get().message());
+				helper.assertFalse(Files.exists(EditorFiles.path(server, GOAL)), "goal is still on disk");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor")
+	public static void starters(GameTestHelper helper) {
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		for (String folder : List.of("goals", "ai")) {
+			files.put(ResourceLocation.fromNamespaceAndPath("ucmgametest", folder + "/starter"), JsonParser.parseString(Starters.of(folder)));
+		}
+		Scripts scripts = Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
+		helper.assertTrue(scripts.errors().isEmpty(), "starter errors: " + scripts.errors());
+		helper.assertValueEqual(1, scripts.goals().size(), "loaded starter goals");
 		helper.succeed();
 	}
 }

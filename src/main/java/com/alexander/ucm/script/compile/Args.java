@@ -118,6 +118,10 @@ public final class Args {
 		return compiler.lookup(name(input), spec.args().get(input).where());
 	}
 
+	public boolean canCancel() {
+		return compiler.canCancel();
+	}
+
 	public ScriptFunction function(String input) {
 		return compiler.function(name(input), spec.args().get(input).where());
 	}

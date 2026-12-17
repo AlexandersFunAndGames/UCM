@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorDeletePayload;
@@ -46,7 +47,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 public class EditorScreen extends ModularUIScreen implements EditorClient.Listener {
-	private static final List<String> FOLDERS = List.of("events", "functions", "overrides", "data");
+	private static final List<String> FOLDERS = List.of("events", "functions", "overrides", "data", "goals", "ai");
 	private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
 	private final UIElement root;
@@ -317,12 +318,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 
 	private void create(String fileId) {
 		String folder = fileId.substring(fileId.indexOf(':') + 1, fileId.indexOf('/'));
-		open(fileId, switch (folder) {
-			case "events" -> "{\n\t\"trigger\": \"entity_tick\",\n\t\"actions\": []\n}";
-			case "functions" -> "{\n\t\"params\": {},\n\t\"body\": []\n}";
-			case "overrides" -> "{\n\t\"target\": \"\",\n\t\"replace\": {}\n}";
-			default -> "{\n}";
-		});
+		open(fileId, Starters.of(folder));
 	}
 
 	void open(String fileId, String text) {

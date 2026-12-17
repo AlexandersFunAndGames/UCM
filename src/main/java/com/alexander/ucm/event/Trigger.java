@@ -1,26 +1,54 @@
 package com.alexander.ucm.event;
 
+import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.ValueType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 
 public final class Trigger {
 	private final ValueType self;
 	@Nullable
 	private final String flag;
+	private final boolean cancellable;
+	private final List<Var> vars = new ArrayList<>();
 	private EventIndex events = new EventIndex(List.of());
 
 	public Trigger(ValueType self) {
-		this(self, null);
+		this(self, null, false);
 	}
 
 	public Trigger(ValueType self, @Nullable String flag) {
+		this(self, flag, false);
+	}
+
+	private Trigger(ValueType self, @Nullable String flag, boolean cancellable) {
 		this.self = self;
 		this.flag = flag;
+		this.cancellable = cancellable;
+	}
+
+	public static Trigger cancellable(ValueType self) {
+		return new Trigger(self, null, true);
+	}
+
+	public Var input(String name, ValueType type) {
+		return add(name, type, false);
+	}
+
+	public Var output(String name, ValueType type) {
+		return add(name, type, true);
+	}
+
+	private Var add(String name, ValueType type, boolean writable) {
+		if (flag != null) throw new IllegalStateException("data triggers already use the slots after this and level");
+		Var var = new Var(name, type, writable, 2 + vars.size());
+		vars.add(var);
+		return var;
 	}
 
 	public ValueType self() {
@@ -30,6 +58,14 @@ public final class Trigger {
 	@Nullable
 	public String flag() {
 		return flag;
+	}
+
+	public boolean canCancel() {
+		return cancellable;
+	}
+
+	public List<Var> vars() {
+		return vars;
 	}
 
 	public EventIndex events() {
@@ -50,5 +86,17 @@ public final class Trigger {
 
 	public void fire(Level level, ResourceLocation key, boolean flag, int budget) {
 		events.fire(level, key, flag, budget);
+	}
+
+	@Nullable
+	public Frame frame(Entity entity) {
+		return events.frame(entity);
+	}
+
+	public boolean fire(Entity entity, Frame frame, int budget) {
+		return events.fire(entity, frame, budget);
+	}
+
+	public record Var(String name, ValueType type, boolean writable, int slot) {
 	}
 }

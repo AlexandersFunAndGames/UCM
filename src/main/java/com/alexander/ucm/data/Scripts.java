@@ -228,6 +228,11 @@ public final class Scripts {
 				keySlot = compiler.declareContext("key", ValueType.STRING);
 				flagSlot = compiler.declareContext(source.trigger().flag(), ValueType.BOOLEAN);
 			}
+			for (Trigger.Var var : source.trigger().vars()) {
+				if (var.writable()) compiler.declareLocal(var.name(), var.type());
+				else compiler.declareContext(var.name(), var.type());
+			}
+			if (source.trigger().canCancel()) compiler.allowCancel();
 			ActionNode body = compiler.actions(source.roots().get("actions"));
 			if (compiler.failed()) {
 				blameOverrides(file, errors, firstError);
@@ -239,7 +244,7 @@ public final class Scripts {
 				return;
 			}
 			byTrigger.computeIfAbsent(source.trigger(), t -> new ArrayList<>())
-				.add(new ScriptEvent(file, source.priority(), source.filter(), source.key(), body, compiler.frameSize(), self, level, keySlot, flagSlot));
+				.add(new ScriptEvent(file, source.trigger(), source.priority(), source.filter(), source.key(), body, compiler.frameSize(), self, level, keySlot, flagSlot));
 		});
 		Map<Trigger, EventIndex> events = new HashMap<>();
 		for (Trigger trigger : Triggers.REGISTRY) {

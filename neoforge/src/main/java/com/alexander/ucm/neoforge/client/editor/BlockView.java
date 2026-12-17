@@ -68,9 +68,14 @@ class BlockView extends ScrollerView {
 	private static final IGuiTexture OUTLINE = sprite(32, 1, 0xFFFFFF);
 	private static final IGuiTexture DROP = sprite(48, 0, 0xFFFFA0);
 	private static final IGuiTexture EMPTY_LIST = sprite(64, 2, 0xE0E0E0);
-	private static final IGuiTexture REMOVE = icon(80);
-	private static final IGuiTexture ADD = icon(96);
+	private static final IGuiTexture REMOVE = icon(80, 0);
+	private static final IGuiTexture ADD = icon(96, 0);
+	private static final IGuiTexture UP = icon(0, 16);
+	private static final IGuiTexture DOWN = icon(16, 16);
 	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body");
+	private static final Set<String> NUMBERS = Set.of("priority", "cooldown");
+	private static final List<String> SELECTORS = List.of("goal", "target");
+	private static final List<String> FLAGS = List.of("move", "look", "jump", "target");
 	private static final Predicate<Drag> VALUES = drag -> !drag.action();
 	private static final Map<String, Integer> COLORS = Map.ofEntries(
 		Map.entry("logic", 0x5B80A5),
@@ -126,7 +131,8 @@ class BlockView extends ScrollerView {
 		targets.clear();
 		addScrollViewChild(header());
 		Map<String, Slot> roots = file.roots();
-		roots.forEach((name, slot) -> {
+		if (file.kind() == ScriptFile.Kind.GOAL) goal(roots);
+		else roots.forEach((name, slot) -> {
 			addScrollViewChild(inputName(Component.literal(name)));
 			if (ACTION_ROOTS.contains(name)) addScrollViewChild(actions(name, slot instanceof ListOf list ? list : null));
 			else addScrollViewChild(value(name, slot, input(name), name.equals("replace") ? drag -> true : VALUES));
@@ -136,6 +142,73 @@ class BlockView extends ScrollerView {
 			addScrollViewChild(value("result", null, input("result"), VALUES));
 		}
 		if (selected != null && elements.containsKey(selected)) elements.get(selected).style(s -> s.overlay(OUTLINE));
+	}
+
+	private void goal(Map<String, Slot> roots) {
+		for (String name : List.of("can_start", "can_continue")) {
+			addScrollViewChild(inputName(Component.literal(name)));
+			addScrollViewChild(value(name, roots.get(name), condition(name), VALUES));
+		}
+		Slot phases = roots.get("phases");
+		for (String name : List.of("start", "tick", "stop")) {
+			if (phases != null && !name.equals("stop") && !roots.containsKey(name)) continue;
+			addScrollViewChild(inputName(Component.literal(name)));
+			addScrollViewChild(actions(name, roots.get(name) instanceof ListOf list ? list : null));
+		}
+
+		addScrollViewChild(inputName(Component.literal("phases")));
+		if (phases instanceof ListOf list) {
+			for (int i = 0; i < list.items().size(); i++) addScrollViewChild(phase(i, list.items().size(), list.items().get(i)));
+		} else if (phases != null) {
+			addScrollViewChild(raw("phases", phases.encode()));
+			return;
+		}
+		if (editable) addScrollViewChild(button(ADD, "ucm.editor.phase.add", () -> screen.prompt("ucm.editor.phase.name", "", ".*", name -> {
+			if (name.isBlank()) return;
+			file.addPhase(name.trim());
+			edited(true);
+		})));
+	}
+
+	private UIElement phase(int index, int count, Slot slot) {
+		String path = "phases[" + index + "]";
+		if (!(slot instanceof MapOf phase)) return raw(path, slot.encode());
+		UIElement frame = new UIElement().layout(l -> l.gapAll(2).paddingAll(3).marginBottom(3));
+		frame.style(s -> s.background(sprite(0, 2, 0x5A5A5A)));
+		elements.put(path, frame);
+
+		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
+		row.addChildren(inputName(Component.literal("name")), phaseField(path, "name", phase.entries().get("name"), ".*"));
+		row.addChildren(inputName(Component.literal("duration")), phaseField(path, "duration", phase.entries().get("duration"), "[0-9.]*"));
+		if (editable) {
+			if (index > 0) row.addChild(button(UP, "ucm.editor.phase.up", () -> movePhase(index, index - 1)));
+			if (index < count - 1) row.addChild(button(DOWN, "ucm.editor.phase.down", () -> movePhase(index, index + 1)));
+			row.addChild(button(REMOVE, "ucm.editor.phase.remove", () -> remove(path)));
+		}
+		frame.addChild(row);
+
+		frame.addChildren(inputName(Component.literal("until")), value(path + ".until", phase.entries().get("until"), condition("until"), VALUES));
+		for (String name : List.of("start", "tick")) {
+			frame.addChildren(inputName(Component.literal(name)), actions(path + "." + name, phase.entries().get(name) instanceof ListOf list ? list : null));
+		}
+		return frame;
+	}
+
+	private UIElement phaseField(String phasePath, String key, @Nullable Slot slot, String regex) {
+		String path = phasePath + "." + key;
+		JsonElement value = slot == null ? null : slot.encode();
+		if (value != null && !(value instanceof JsonPrimitive)) return raw(path, value);
+		boolean numeric = key.equals("duration");
+		TextField field = new TextField().setTextRegexValidator(regex);
+		field.layout(l -> l.width(56));
+		commitOn(field, value == null ? "" : value.getAsString(), text -> file.set(path, text.isEmpty() ? null : new Raw(numeric ? number(text) : new JsonPrimitive(text))));
+		return field;
+	}
+
+	private void movePhase(int from, int to) {
+		file.move("phases", from, to);
+		selected = null;
+		edited(true);
 	}
 
 	void flush() {
@@ -191,6 +264,7 @@ class BlockView extends ScrollerView {
 
 	void remove(String path) {
 		flush();
+		if (path.startsWith("phases[") && path.endsWith("]") && file.get("phases") instanceof ListOf phases && phases.items().size() == 1) path = "phases";
 		file.clear(path);
 		selected = null;
 		edited(true);
@@ -217,6 +291,10 @@ class BlockView extends ScrollerView {
 				for (Trigger t : Triggers.REGISTRY) triggers.add(shortId(Triggers.REGISTRY.getKey(t)));
 				if (!triggers.contains(trigger)) triggers.add(trigger);
 				Selector<String> selector = new Selector<String>().setCandidates(triggers).setSelected(trigger, false);
+				selector.setCandidateUIProvider(UIElementProvider.text(id -> {
+					ResourceLocation key = Parser.id(id);
+					return key == null ? Component.literal(id) : Component.translatableWithFallback("ucm.trigger." + key.getNamespace() + "." + key.getPath(), id);
+				}));
 				selector.setOnValueChanged(picked -> {
 					flush();
 					file.setHeader("trigger", new JsonPrimitive(picked));
@@ -230,8 +308,16 @@ class BlockView extends ScrollerView {
 				Trigger picked = triggerId == null ? null : Triggers.REGISTRY.get(triggerId);
 				if (picked != null && picked.flag() != null) form.addChild(EditorScreen.field("ucm.editor.header.key", headerField("key", header.get("key"), ".*")));
 			}
+			case GOAL -> {
+				form.addChild(EditorScreen.field("ucm.editor.header.entities", entities(header.get("entities"))));
+				form.addChild(EditorScreen.field("ucm.editor.header.selector", selector(header.get("selector"))));
+				form.addChild(EditorScreen.field("ucm.editor.header.priority", headerField("priority", header.get("priority"), "-?[0-9]*")));
+				form.addChild(EditorScreen.field("ucm.editor.header.cooldown", headerField("cooldown", header.get("cooldown"), "[0-9.]*")));
+				form.addChild(EditorScreen.field("ucm.editor.header.flags", flags(header.get("flags"))));
+				form.addChild(EditorScreen.field("ucm.editor.header.state", types("state", header.get("state"))));
+			}
 			case FUNCTION -> {
-				form.addChild(EditorScreen.field("ucm.editor.header.params", params(header.get("params"))));
+				form.addChild(EditorScreen.field("ucm.editor.header.params", types("params", header.get("params"))));
 				form.addChild(EditorScreen.field("ucm.editor.header.returns", headerField("returns", header.get("returns"), "[a-z0-9_<>]*")));
 			}
 			case OVERRIDE -> {
@@ -244,13 +330,60 @@ class BlockView extends ScrollerView {
 
 	private UIElement headerField(String key, @Nullable JsonElement value, String regex) {
 		if (value != null && !(value instanceof JsonPrimitive)) return raw(key, value);
+		boolean numeric = NUMBERS.contains(key);
 		TextField field = new TextField().setTextRegexValidator(regex);
-		if (key.equals("priority")) field.textFieldStyle(s -> s.placeholder(Component.literal("0")));
+		if (numeric && !(file.kind() == ScriptFile.Kind.GOAL && key.equals("priority"))) field.textFieldStyle(s -> s.placeholder(Component.literal("0")));
 		commitOn(field, value == null ? "" : value.getAsString(), text -> {
 			if (text.isEmpty()) file.clear(key);
-			else file.setHeader(key, key.equals("priority") ? number(text) : new JsonPrimitive(text));
+			else file.setHeader(key, numeric ? number(text) : new JsonPrimitive(text));
 		});
 		return field;
+	}
+
+	private UIElement selector(@Nullable JsonElement value) {
+		String current = value instanceof JsonPrimitive p ? p.getAsString() : "goal";
+		if (value != null && !SELECTORS.contains(current)) return raw("selector", value);
+		Selector<String> selector = new Selector<String>().setCandidates(SELECTORS).setSelected(current, false);
+		selector.setCandidateUIProvider(UIElementProvider.text(id -> Component.translatable("ucm.editor.header.selector." + id)));
+		selector.setOnValueChanged(picked -> {
+			flush();
+			if (picked.equals("goal")) file.clear("selector");
+			else file.setHeader("selector", new JsonPrimitive(picked));
+			edited(false);
+		});
+		selector.setActive(editable);
+		return selector;
+	}
+
+	private UIElement flags(@Nullable JsonElement value) {
+		List<String> on = new ArrayList<>();
+		if (value instanceof JsonArray array) {
+			for (JsonElement item : array) {
+				if (!(item instanceof JsonPrimitive p) || !p.isString()) return raw("flags", value);
+				on.add(p.getAsString());
+			}
+		} else if (value != null) return raw("flags", value);
+
+		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
+		for (String flag : FLAGS) {
+			Switch toggle = new Switch().setOn(on.contains(flag), false);
+			toggle.setOnSwitchChanged(enabled -> {
+				flush();
+				List<String> next = new ArrayList<>(on);
+				if (enabled) next.add(flag);
+				else next.remove(flag);
+				if (next.isEmpty()) file.clear("flags");
+				else {
+					JsonArray array = new JsonArray();
+					next.forEach(array::add);
+					file.setHeader("flags", array);
+				}
+				edited(true);
+			});
+			toggle.setActive(editable);
+			row.addChildren(toggle, white(Component.translatable("ucm.editor.header.flags." + flag)));
+		}
+		return row;
 	}
 
 	private UIElement entities(@Nullable JsonElement value) {
@@ -340,27 +473,27 @@ class BlockView extends ScrollerView {
 		return Component.translatable("ucm.editor.header.entities.entry", id, BuiltInRegistries.ENTITY_TYPE.get(key).getDescription());
 	}
 
-	private UIElement params(@Nullable JsonElement value) {
+	private UIElement types(String key, @Nullable JsonElement value) {
 		List<String> parts = new ArrayList<>();
 		if (value instanceof JsonObject object) {
 			for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
-				if (!(entry.getValue() instanceof JsonPrimitive p) || !p.isString()) return raw("params", value);
+				if (!(entry.getValue() instanceof JsonPrimitive p) || !p.isString()) return raw(key, value);
 				parts.add(entry.getKey() + ": " + p.getAsString());
 			}
-		} else if (value != null) return raw("params", value);
+		} else if (value != null) return raw(key, value);
 
 		TextField field = new TextField();
-		field.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.header.params.hint")));
+		field.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.header." + key + ".hint")));
 		commitOn(field, String.join(", ", parts), text -> {
-			JsonObject params = new JsonObject();
+			JsonObject types = new JsonObject();
 			for (String part : text.split(",")) {
 				if (part.isBlank()) continue;
 				int colon = part.indexOf(':');
-				if (colon < 0) params.addProperty(part.trim(), "any");
-				else params.addProperty(part.substring(0, colon).trim(), part.substring(colon + 1).trim());
+				if (colon < 0) types.addProperty(part.trim(), "any");
+				else types.addProperty(part.substring(0, colon).trim(), part.substring(colon + 1).trim());
 			}
-			if (params.isEmpty()) file.clear("params");
-			else file.setHeader("params", params);
+			if (types.isEmpty()) file.clear(key);
+			else file.setHeader(key, types);
 		});
 		return field;
 	}
@@ -762,8 +895,8 @@ class BlockView extends ScrollerView {
 		return SpriteTexture.of(SHEET).setSprite(u, 0, 16, 16).setBorder(border).setColor(0xFF000000 | color);
 	}
 
-	private static IGuiTexture icon(int u) {
-		return SpriteTexture.of(SHEET).setSprite(u, 0, 10, 10);
+	private static IGuiTexture icon(int u, int v) {
+		return SpriteTexture.of(SHEET).setSprite(u, v, 10, 10);
 	}
 
 	static int color(String category) {
@@ -793,6 +926,10 @@ class BlockView extends ScrollerView {
 
 	private static NodeType.Input input(String name) {
 		return new NodeType.Input(name, InputKind.VALUE, ValueType.ANY, false, null);
+	}
+
+	private static NodeType.Input condition(String name) {
+		return new NodeType.Input(name, InputKind.VALUE, ValueType.BOOLEAN, false, null);
 	}
 
 	private static boolean collapsed(Block block) {

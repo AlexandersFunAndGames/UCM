@@ -9,6 +9,9 @@ import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,6 +37,8 @@ class EditorModelTests {
 		], "result": "$sum"}""";
 	private static final String OVERRIDE = """
 		{"target": "ucmtest:events/a", "id": "start", "replace": {"type": "let", "name": "total", "value": 10}}""";
+
+	private static final Path RESOURCES = Path.of(System.getProperty("ucm.testData"));
 
 	private static ResourceLocation id(String path) {
 		return ResourceLocation.fromNamespaceAndPath("ucmtest", path);
@@ -215,5 +220,73 @@ class EditorModelTests {
 		assertEquals(JsonParser.parseString(EVENT), file.encode());
 		file.redo();
 		assertEquals("changed", ((Block) file.get("actions[0]")).meta().get("comment").getAsString());
+	}
+
+	@Test
+	void goalAndAiFiles() throws IOException {
+		String lunge = Files.readString(RESOURCES.resolve("goals/husk_lunge.json"));
+		assertRoundTrip("goals/husk_lunge", lunge);
+		assertRoundTrip("ai/zombie_doors", Files.readString(RESOURCES.resolve("ai/zombie_doors.json")));
+		assertEquals(ScriptFile.Kind.DATA, decode("ai/zombie_doors", "{}").kind());
+
+		ScriptFile file = decode("goals/husk_lunge", lunge);
+		assertEquals(ScriptFile.Kind.GOAL, file.kind());
+		assertEquals(List.of("entities", "priority", "flags", "cooldown", "state"), List.copyOf(file.header().keySet()));
+		assertEquals(List.of("can_start", "phases"), List.copyOf(file.roots().keySet()));
+		assertEquals("and", ((Block) file.get("can_start")).type());
+		assertEquals("melee_attack", ((Block) file.get("phases[1].tick[0].then[0]")).type());
+		assertInstanceOf(Block.class, file.get("phases[1].tick[0]"));
+		assertInstanceOf(Block.class, file.get("phases[1].until"));
+		assertInstanceOf(Slot.Raw.class, file.get("phases[1].duration"));
+		assertEquals("leap", ((Slot.Raw) file.get("phases[1].name")).json().getAsString());
+	}
+
+	@Test
+	void phasesKeepUnknownKeys() {
+		String json = """
+			{"entities": "minecraft:zombie", "priority": 1, "can_start": true, "phases": [
+				{"name": "a", "extra": {"x": [1, 2]}, "tick": []},
+				"stray",
+				{"name": "b", "start": [{"type": "swing", "of": "$this"}]}
+			]}""";
+		assertRoundTrip("goals/odd", json);
+		ScriptFile file = decode("goals/odd", json);
+		assertInstanceOf(Slot.Raw.class, file.get("phases[0].extra"));
+		assertInstanceOf(Slot.Raw.class, file.get("phases[1]"));
+		file.insert("phases[2].start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));
+		file.move("phases", 2, 0);
+		assertEquals("b", ((Slot.Raw) file.get("phases[0].name")).json().getAsString());
+		file.undo();
+		file.undo();
+		assertEquals(JsonParser.parseString(json), file.encode());
+		assertRoundTrip("goals/notlist", "{\"can_start\": true, \"phases\": 5}");
+	}
+
+	@Test
+	void phaseEdits() {
+		String json = """
+			{"entities": "minecraft:zombie", "priority": 1, "can_start": true, "start": [{"type": "swing", "of": "$this"}], "tick": [], "stop": []}""";
+		ScriptFile file = decode("goals/edit", json);
+		file.addPhase("windup");
+		assertEquals(JsonParser.parseString("""
+			{"entities": "minecraft:zombie", "priority": 1, "can_start": true, "stop": [],
+				"phases": [{"name": "windup", "start": [{"type": "swing", "of": "$this"}], "tick": []}]}"""), file.encode());
+		assertInstanceOf(Block.class, file.get("phases[0].start[0]"));
+
+		file.addPhase("leap");
+		assertEquals(1, file.get("phases[0].duration").encode().getAsInt());
+		file.set("phases[1].duration", new Slot.Raw(new JsonPrimitive(0.5)));
+		file.move("phases", 1, 0);
+		assertEquals("leap", ((Slot.Raw) file.get("phases[0].name")).json().getAsString());
+		assertEquals(0.5, file.get("phases[0].duration").encode().getAsDouble());
+		file.remove("phases", 1);
+		assertEquals(1, ((Slot.ListOf) file.get("phases")).items().size());
+		file.clear("phases");
+		assertNull(file.get("phases"));
+
+		for (int i = 0; i < 6; i++) file.undo();
+		assertEquals(JsonParser.parseString(json), file.encode());
+		file.redo();
+		assertEquals(List.of("can_start", "stop", "phases"), List.copyOf(file.roots().keySet()));
 	}
 }

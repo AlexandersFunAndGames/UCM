@@ -4,14 +4,18 @@ import com.alexander.ucm.editor.model.Slot.ListOf;
 import com.alexander.ucm.editor.model.Slot.MapOf;
 import com.alexander.ucm.editor.model.Slot.Raw;
 import com.alexander.ucm.script.NodeType.InputKind;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -19,12 +23,14 @@ import java.util.regex.Pattern;
 
 public final class ScriptFile {
 	private static final int HISTORY = 100;
+	private static final Set<String> PHASE_ROOTS = Set.of("start", "tick", "until");
 	private static final Pattern INDEX = Pattern.compile("\\[(\\d+)]");
 
 	public enum Kind {
 		EVENT("actions"),
 		FUNCTION("body", "result", "value"),
 		OVERRIDE("replace"),
+		GOAL("can_start", "can_continue", "start", "tick", "stop", "phases"),
 		DATA;
 
 		private final Set<String> roots;
@@ -51,6 +57,7 @@ public final class ScriptFile {
 			case "events" -> Kind.EVENT;
 			case "functions" -> Kind.FUNCTION;
 			case "overrides" -> Kind.OVERRIDE;
+			case "goals" -> Kind.GOAL;
 			default -> Kind.DATA;
 		});
 		file.load(json);
@@ -133,6 +140,24 @@ public final class ScriptFile {
 		edit(() -> list.items().remove(index));
 	}
 
+	public void addPhase(String name) {
+		MapOf phase = new MapOf(new LinkedHashMap<>(Map.of("name", new Raw(new JsonPrimitive(name)))));
+		edit(() -> {
+			if (fields.get("phases") instanceof ListOf phases) {
+				// only the last phase may run open ended
+				if (!phases.items().isEmpty() && phases.items().getLast() instanceof MapOf last && !last.entries().containsKey("duration") && !last.entries().containsKey("until"))
+					last.entries().put("duration", new Raw(new JsonPrimitive(1)));
+				phases.items().add(phase);
+				return;
+			}
+			for (String key : List.of("start", "tick")) {
+				Slot moved = fields.remove(key);
+				if (moved != null) phase.entries().put(key, moved);
+			}
+			fields.put("phases", new ListOf(new ArrayList<>(List.of(phase))));
+		});
+	}
+
 	public void edit(Runnable change) {
 		JsonElement before = encode().deepCopy();
 		change.run();
@@ -166,8 +191,20 @@ public final class ScriptFile {
 			notAnObject = json;
 			return;
 		}
-		object.entrySet().forEach(entry -> fields.put(entry.getKey(),
-			kind.roots.contains(entry.getKey()) ? Slot.decode(entry.getValue(), InputKind.VALUE) : new Raw(entry.getValue())));
+		object.entrySet().forEach(entry -> fields.put(entry.getKey(), kind.roots.contains(entry.getKey()) ? root(entry.getKey(), entry.getValue()) : new Raw(entry.getValue())));
+	}
+
+	private Slot root(String key, JsonElement json) {
+		if (kind != Kind.GOAL || !key.equals("phases") || !(json instanceof JsonArray array)) return Slot.decode(json, InputKind.VALUE);
+		List<Slot> phases = new ArrayList<>(array.size());
+		array.forEach(phase -> phases.add(phase instanceof JsonObject object ? phase(object) : new Raw(phase)));
+		return new ListOf(phases);
+	}
+
+	private static Slot phase(JsonObject object) {
+		Map<String, Slot> entries = new LinkedHashMap<>();
+		object.entrySet().forEach(entry -> entries.put(entry.getKey(), PHASE_ROOTS.contains(entry.getKey()) ? Slot.decode(entry.getValue(), InputKind.VALUE) : new Raw(entry.getValue())));
+		return new MapOf(entries);
 	}
 
 	@Nullable

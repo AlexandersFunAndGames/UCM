@@ -13,6 +13,8 @@ import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.mixin.LivingEntityAccessor;
+import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.node.Nodes;
 import com.alexander.ucm.store.Behavior;
@@ -21,6 +23,8 @@ import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -31,8 +35,11 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.entity.EntityEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
@@ -120,6 +127,31 @@ public class UCMNeoForge {
 			Behaviors behaviors = entity.getExistingDataOrNull(UCMAttachments.BEHAVIORS);
 			if (behaviors != null) event.setNewSize(behaviors.resize(event.getNewSize(), entity));
 		});
+		NeoForge.EVENT_BUS.addListener(LivingIncomingDamageEvent.class, event -> {
+			if (event.getEntity().level().isClientSide || wontLand(event.getEntity(), event.getSource(), event.getAmount())) return;
+			int budget = UCMConfig.STEP_BUDGET.getAsInt();
+			if (event.getSource().getEntity() instanceof LivingEntity attacker && attackCancelled(event, attacker, budget)) return;
+			hurt(event, budget);
+		});
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, LivingDeathEvent.class, event -> {
+			LivingEntity dying = event.getEntity();
+			if (dying.level().isClientSide) return;
+			Frame frame = Triggers.ENTITY_DEATH.frame(dying);
+			if (frame == null) return;
+			frame.obj(Triggers.DEATH_KILLER.slot(), event.getSource().getEntity());
+			frame.obj(Triggers.DEATH_SOURCE.slot(), event.getSource().typeHolder().getRegisteredName());
+			Triggers.ENTITY_DEATH.fire(dying, frame, UCMConfig.STEP_BUDGET.getAsInt());
+		});
+		NeoForge.EVENT_BUS.addListener(LivingChangeTargetEvent.class, event -> {
+			if (!(event.getEntity() instanceof Mob mob) || mob.level().isClientSide) return;
+			Frame frame = Triggers.TARGET_CHANGE.frame(mob);
+			if (frame == null) return;
+			int slot = Triggers.NEW_TARGET.slot();
+			frame.obj(slot, event.getNewAboutToBeSetTarget());
+			frame.obj(Triggers.OLD_TARGET.slot(), mob.getTarget());
+			if (Triggers.TARGET_CHANGE.fire(mob, frame, UCMConfig.STEP_BUDGET.getAsInt())) event.setCanceled(true);
+			else event.setNewAboutToBeSetTarget((LivingEntity) frame.obj(slot));
+		});
 		NeoForge.EVENT_BUS.addListener(LivingExperienceDropEvent.class, event ->
 			event.setDroppedExperience(Math.max(0, (int) Behavior.EXPERIENCE_REWARD.apply(event.getEntity(), event.getDroppedExperience()))));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.Clone.class, event -> {
@@ -140,6 +172,44 @@ public class UCMNeoForge {
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> resend((ServerPlayer) event.getEntity()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, event -> resend((ServerPlayer) event.getEntity()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> resend((ServerPlayer) event.getEntity()));
+	}
+
+	private static boolean wontLand(LivingEntity victim, DamageSource source, float amount) {
+		if (amount > 0 && victim.isDamageSourceBlocked(source)) return true;
+		return victim.invulnerableTime > 10 && amount <= ((LivingEntityAccessor) victim).ucm$getLastHurt() && !source.is(DamageTypeTags.BYPASSES_COOLDOWN);
+	}
+
+	private static boolean attackCancelled(LivingIncomingDamageEvent event, LivingEntity attacker, int budget) {
+		Frame frame = Triggers.ENTITY_ATTACK.frame(attacker);
+		if (frame == null) return false;
+		DamageSource source = event.getSource();
+		frame.obj(Triggers.ATTACK_TARGET.slot(), event.getEntity());
+		frame.obj(Triggers.ATTACK_DIRECT.slot(), source.getDirectEntity());
+		frame.obj(Triggers.ATTACK_SOURCE.slot(), source.typeHolder().getRegisteredName());
+		frame.num(Triggers.ATTACK_AMOUNT.slot(), event.getAmount());
+		if (Triggers.ENTITY_ATTACK.fire(attacker, frame, budget)) {
+			event.setCanceled(true);
+			return true;
+		}
+		setAmount(event, frame.num(Triggers.ATTACK_AMOUNT.slot()));
+		return false;
+	}
+
+	private static void hurt(LivingIncomingDamageEvent event, int budget) {
+		LivingEntity victim = event.getEntity();
+		Frame frame = Triggers.ENTITY_HURT.frame(victim);
+		if (frame == null) return;
+		DamageSource source = event.getSource();
+		frame.obj(Triggers.HURT_ATTACKER.slot(), source.getEntity());
+		frame.obj(Triggers.HURT_DIRECT.slot(), source.getDirectEntity());
+		frame.obj(Triggers.HURT_SOURCE.slot(), source.typeHolder().getRegisteredName());
+		frame.num(Triggers.HURT_AMOUNT.slot(), event.getAmount());
+		if (Triggers.ENTITY_HURT.fire(victim, frame, budget)) event.setCanceled(true);
+		else setAmount(event, frame.num(Triggers.HURT_AMOUNT.slot()));
+	}
+
+	private static void setAmount(LivingIncomingDamageEvent event, double amount) {
+		event.setAmount((float) Math.max(0, amount));
 	}
 
 	private static void resend(ServerPlayer player) {

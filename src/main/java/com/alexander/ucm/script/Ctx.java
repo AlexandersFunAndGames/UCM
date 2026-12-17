@@ -7,6 +7,7 @@ public final class Ctx {
 	private final int budget;
 	private int steps;
 	private int depth;
+	private boolean cancelled;
 
 	public Ctx(int frameSize, int budget) {
 		this(new Frame(frameSize), budget);
@@ -19,6 +20,14 @@ public final class Ctx {
 
 	public void step(Where where) {
 		if (++steps > budget) throw new ScriptException("used up the step budget of " + budget, where);
+	}
+
+	public void cancel() {
+		cancelled = true;
+	}
+
+	public boolean cancelled() {
+		return cancelled;
 	}
 
 	Frame enter(Frame callee, Where where) {

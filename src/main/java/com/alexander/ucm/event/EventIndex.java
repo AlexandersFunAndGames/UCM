@@ -1,5 +1,6 @@
 package com.alexander.ucm.event;
 
+import com.alexander.ucm.script.Frame;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -32,6 +33,31 @@ public final class EventIndex {
 
 	public void fire(Entity entity, @Nullable ResourceLocation key, boolean flag, int budget) {
 		if (events.isEmpty()) return;
+		for (ScriptEvent event : matching(entity)) {
+			if (event.matches(key)) event.run(entity, entity.level(), key, flag, budget);
+		}
+	}
+
+	@Nullable
+	public Frame frame(Entity entity) {
+		if (events.isEmpty()) return null;
+		ScriptEvent[] matching = matching(entity);
+		if (matching.length == 0) return null;
+		int size = 0;
+		for (ScriptEvent event : matching) {
+			size = Math.max(size, event.frameSize());
+		}
+		return new Frame(size);
+	}
+
+	public boolean fire(Entity entity, Frame frame, int budget) {
+		for (ScriptEvent event : matching(entity)) {
+			if (event.run(entity, frame, budget)) return true;
+		}
+		return false;
+	}
+
+	private ScriptEvent[] matching(Entity entity) {
 		ScriptEvent[] matching = byType.get(entity.getType());
 		if (matching == null) {
 			List<ScriptEvent> found = new ArrayList<>();
@@ -41,9 +67,7 @@ public final class EventIndex {
 			matching = found.toArray(ScriptEvent[]::new);
 			byType.put(entity.getType(), matching);
 		}
-		for (ScriptEvent event : matching) {
-			if (event.matches(key)) event.run(entity, entity.level(), key, flag, budget);
-		}
+		return matching;
 	}
 
 	public void fire(Level level, ResourceLocation key, boolean flag, int budget) {

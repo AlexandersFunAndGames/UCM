@@ -43,6 +43,7 @@ public final class Compiler {
 	private int next;
 	private int frameSize;
 	private boolean failed;
+	private boolean cancellable;
 
 	public Compiler(ResourceLocation file, Side side, @Nullable HolderLookup.Provider registries, Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, DataKey> keys, List<LoadError> errors) {
 		this.file = file;
@@ -64,6 +65,10 @@ public final class Compiler {
 
 	public Set<ScriptFunction> calls() {
 		return calls;
+	}
+
+	public void allowCancel() {
+		cancellable = true;
 	}
 
 	public int declareContext(String name, ValueType type) {
@@ -213,6 +218,10 @@ public final class Compiler {
 			if (v != null) return v;
 		}
 		throw new CompileException(where, "unknown variable '$" + name + "'");
+	}
+
+	boolean canCancel() {
+		return cancellable;
 	}
 
 	ScriptFunction function(String name, Where where) {

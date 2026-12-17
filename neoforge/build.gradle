@@ -64,6 +64,7 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	systemProperty 'ucm.testData', rootProject.file('neoforge/src/gametest/resources/data/ucmgametest/ucm').path
 }
 
 // client runs only, so runServer and the game tests still prove UCM works without it

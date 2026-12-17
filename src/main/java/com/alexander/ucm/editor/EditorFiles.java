@@ -35,7 +35,7 @@ public final class EditorFiles {
 	private static final FileToIdConverter FILES = FileToIdConverter.json(Constants.MOD_ID);
 	private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]+");
 	private static final Pattern PATH = Pattern.compile("[a-z0-9_./-]+");
-	private static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data");
+	private static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "goals", "ai");
 	private static boolean saving;
 
 	public record File(String id, String pack, boolean editable, int errors) {
