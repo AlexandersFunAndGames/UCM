@@ -9,7 +9,11 @@ public final class Ctx {
 	private int depth;
 
 	public Ctx(int frameSize, int budget) {
-		frame = new Frame(frameSize);
+		this(new Frame(frameSize), budget);
+	}
+
+	public Ctx(Frame frame, int budget) {
+		this.frame = frame;
 		this.budget = budget;
 	}
 

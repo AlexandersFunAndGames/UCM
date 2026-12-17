@@ -1,0 +1,155 @@
+package com.alexander.ucm.gametest;
+
+import com.alexander.ucm.ai.GoalScript;
+import com.alexander.ucm.ai.ScriptGoal;
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.Side;
+import com.alexander.ucm.store.DataKey;
+import com.alexander.ucm.store.DataStore;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.monster.Husk;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+@GameTestHolder("ucmgametest")
+@PrefixGameTestTemplate(false)
+public class GoalTests {
+	private static ResourceLocation id(String path) {
+		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
+	}
+
+	private static Scripts load(GameTestHelper helper, String... pathsAndJson) {
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		for (String key : List.of("goal_starts", "goal_ticks", "goal_stops")) {
+			files.put(id("data/" + key), JsonParser.parseString("{\"type\": \"number\"}"));
+		}
+		for (int i = 0; i < pathsAndJson.length; i += 2) {
+			files.put(id(pathsAndJson[i]), JsonParser.parseString(pathsAndJson[i + 1]));
+		}
+		return Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
+	}
+
+	private static double count(Entity entity, String key) {
+		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(entity).get(DataKey.active(id(key)));
+		return entry == null ? 0 : ((Number) entry.value()).doubleValue();
+	}
+
+	private static Stream<WrappedGoal> goals(Mob mob) {
+		return Stream.concat(mob.goalSelector.getAvailableGoals().stream(), mob.targetSelector.getAvailableGoals().stream());
+	}
+
+	private static List<ResourceLocation> ours(Mob mob) {
+		return goals(mob).filter(goal -> goal.getGoal() instanceof ScriptGoal).map(goal -> ((ScriptGoal) goal.getGoal()).script().file()).toList();
+	}
+
+	private static String counter(String key) {
+		return "{\"type\": \"store\", \"key\": \"" + key + "\", \"of\": \"$this\", \"value\": {\"type\": \"add\", \"a\": {\"type\": \"data\", \"key\": \"" + key + "\", \"of\": \"$this\"}, \"b\": 1}}";
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 200)
+	public static void lunge(GameTestHelper helper) {
+		Husk husk = helper.spawn(EntityType.HUSK, 1, 1, 2);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 5, 1, 2);
+		husk.setTarget(pig);
+		helper.assertValueEqual(List.of(id("goals/husk_lunge")), ours(husk), "lunge goal on the husk");
+		long[] start = {-1};
+		boolean[] leapt = {false};
+		helper.onEachTick(() -> {
+			if (start[0] < 0) {
+				if (count(husk, "lunge_starts") > 0) start[0] = helper.getTick();
+				return;
+			}
+			long since = helper.getTick() - start[0];
+			Vec3 motion = husk.getDeltaMovement();
+			Vec3 toPig = pig.position().subtract(husk.position());
+			if (since <= 20 && !husk.onGround() && motion.x * toPig.x + motion.z * toPig.z > 0) leapt[0] = true;
+			helper.assertValueEqual(1.0, count(husk, "lunge_starts"), "lunge starts " + since + " ticks after the first");
+			if (count(husk, "lunge_hits") > 0 && husk.onGround() && husk.distanceTo(pig) < 3.5) {
+				pig.teleportTo(husk.getX() + (husk.getX() < helper.absoluteVec(new Vec3(4.5, 0, 0)).x ? 4 : -4), husk.getY(), husk.getZ());
+			}
+			if (since < 60) return;
+			helper.assertTrue(leapt[0], "husk never leapt at the pig");
+			helper.assertValueEqual(1.0, count(husk, "lunge_hits"), "lunge hits");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void reloadSwapsGoals(GameTestHelper helper) {
+		Scripts a = load(helper, "goals/a", """
+			{"entities": "minecraft:pig", "priority": 0, "can_start": true, "stop": [%s]}""".formatted(counter("goal_stops")));
+		Scripts b = load(helper, "goals/b", """
+			{"entities": "minecraft:pig", "selector": "target", "priority": 3, "flags": ["target"], "can_start": false}""");
+		helper.assertTrue(a.errors().isEmpty() && b.errors().isEmpty(), "unexpected errors: " + a.errors() + b.errors());
+		Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
+		long vanilla = goals(pig).filter(goal -> !(goal.getGoal() instanceof ScriptGoal)).count();
+		ScriptGoal.replace(pig, a);
+		helper.assertValueEqual(List.of(id("goals/a")), ours(pig), "goals after a");
+		helper.succeedWhen(() -> {
+			helper.assertTrue(goals(pig).anyMatch(goal -> goal.isRunning() && goal.getGoal() instanceof ScriptGoal), "a isn't running yet");
+			ScriptGoal.replace(pig, b);
+			helper.assertValueEqual(List.of(id("goals/b")), ours(pig), "goals after b");
+			helper.assertValueEqual(1.0, count(pig, "goal_stops"), "a's stop actions");
+			helper.assertValueEqual(vanilla, goals(pig).filter(goal -> !(goal.getGoal() instanceof ScriptGoal)).count(), "vanilla goal count");
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void goalWithoutPhases(GameTestHelper helper) {
+		Scripts scripts = load(helper, "goals/count", """
+			{"entities": "minecraft:pig", "priority": 0, "can_start": {"type": "less", "a": {"type": "data", "key": "goal_ticks", "of": "$this"}, "b": 5},
+			"start": [%s], "tick": [%s], "stop": [%s]}""".formatted(counter("goal_starts"), counter("goal_ticks"), counter("goal_stops")));
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
+		ScriptGoal.replace(pig, scripts);
+		helper.succeedWhen(() -> {
+			helper.assertValueEqual(1.0, count(pig, "goal_stops"), "stops");
+			helper.assertValueEqual(1.0, count(pig, "goal_starts"), "starts");
+			helper.assertTrue(count(pig, "goal_ticks") >= 5, "ticks " + count(pig, "goal_ticks"));
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void attackWithoutDamage(GameTestHelper helper) {
+		Scripts scripts = load(helper, "goals/peck", """
+			{"entities": "minecraft:pig", "priority": 0, "can_start": true, "start": [{"type": "melee_attack", "attacker": "$this", "target": "$this"}]}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
+		ScriptGoal.replace(pig, scripts);
+		GoalScript goal = scripts.goals().get(0);
+		helper.succeedWhen(() -> {
+			helper.assertTrue(goal.failures() > 0, "melee_attack from a pig didn't fail");
+			helper.assertTrue(goal.firstFailure().contains("attack damage"), "failure was " + goal.firstFailure());
+			helper.assertTrue(pig.isAlive(), "pig died");
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void goalErrors(GameTestHelper helper) {
+		Scripts scripts = load(helper, "goals/bad_flag", """
+			{"entities": "minecraft:pig", "priority": 0, "flags": ["move", "fly"], "can_start": true}""", "goals/no_start", """
+			{"entities": "minecraft:pig", "priority": 0}""", "goals/bad_phase", """
+			{"entities": "minecraft:pig", "priority": 0, "can_start": true, "phases": [{"name": "a"}, {"name": "b", "duration": 1}]}""", "goals/good", """
+			{"entities": "minecraft:pig", "priority": 0, "can_start": true, "phases": [{"name": "a", "duration": 1}, {"name": "b"}]}""");
+		List<String> errors = scripts.errors().stream().map(e -> e.file().getPath() + " " + e.path()).sorted().toList();
+		helper.assertValueEqual(List.of("goals/bad_flag flags[1]", "goals/bad_phase phases[0]", "goals/no_start can_start"), errors, "errors " + scripts.errors());
+		helper.assertValueEqual(List.of(id("goals/good")), scripts.goals().stream().map(GoalScript::file).toList(), "loaded goals");
+		helper.succeed();
+	}
+}

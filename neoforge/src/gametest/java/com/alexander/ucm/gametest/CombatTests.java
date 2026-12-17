@@ -1,0 +1,144 @@
+package com.alexander.ucm.gametest;
+
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.ScriptFunction;
+import com.alexander.ucm.script.Side;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@GameTestHolder("ucmgametest")
+@PrefixGameTestTemplate(false)
+public class CombatTests {
+	private static ResourceLocation id(String path) {
+		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
+	}
+
+	private static Object call(GameTestHelper helper, Scripts scripts, String function, Object... args) {
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		ScriptFunction fn = scripts.function(id(function));
+		helper.assertTrue(fn != null, function + " didn't load");
+		return fn.invoke(new Ctx(0, 100_000), args);
+	}
+
+	private static Scripts load(GameTestHelper helper, String... pathsAndJson) {
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		for (int i = 0; i < pathsAndJson.length; i += 2) {
+			files.put(id(pathsAndJson[i]), JsonParser.parseString(pathsAndJson[i + 1]));
+		}
+		return Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
+	}
+
+	@GameTest(template = "empty")
+	public static void hurtCreditsAttacker(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/hurt", """
+			{"params": {"e": "living", "by": "entity"}, "body": [{"type": "hurt", "of": "$e", "amount": 3, "attacker": "$by"}]}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 1, 3);
+		float before = pig.getHealth();
+		call(helper, scripts, "hurt", pig, zombie);
+		helper.assertValueEqual(before - 3, pig.getHealth(), "pig health after 3 damage");
+		helper.assertTrue(pig.getLastHurtByMob() == zombie, "pig was hurt by " + pig.getLastHurtByMob());
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void unknownDamageType(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/bad", """
+			{"params": {"e": "living"}, "body": [{"type": "hurt", "of": "$e", "amount": 1, "damage_type": "minecraft:not_a_type"}]}""", "functions/good", """
+			{"params": {"e": "living"}, "body": [{"type": "hurt", "of": "$e", "amount": 1, "damage_type": "minecraft:magic"}]}""");
+		helper.assertValueEqual(1, scripts.errors().size(), "error count " + scripts.errors());
+		helper.assertValueEqual("body[0].damage_type", scripts.errors().get(0).path(), "error path");
+		helper.assertTrue(scripts.function(id("good")) != null, "magic damage type should load");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void meleeAttack(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/hit", """
+			{"params": {"m": "mob", "t": "entity"}, "body": [{"type": "melee_attack", "attacker": "$m", "target": "$t"}]}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1);
+		zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
+		float before = pig.getHealth();
+		call(helper, scripts, "hit", zombie, pig);
+		helper.assertValueEqual(before - 4, pig.getHealth(), "pig health after the zombie's hit");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void knockbackPushesAway(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/push", """
+			{"params": {"e": "living", "from": "vec3"}, "body": [{"type": "knockback", "of": "$e", "strength": 0.5, "from": "$from"}]}""");
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 1, 3);
+		Vec3 from = helper.absoluteVec(new Vec3(1.5, 1, 1.5));
+		call(helper, scripts, "push", pig, from);
+		Vec3 motion = pig.getDeltaMovement();
+		helper.assertTrue(motion.x > 0.3 && motion.z > 0.3, "pig should move away from " + from + ", motion " + motion);
+		helper.assertTrue(Math.abs(motion.x - motion.z) < 0.001, "diagonal push should be even, motion " + motion);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void touchingBoxes(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/touch", """
+			{"params": {"a": "entity", "b": "entity"}, "returns": "boolean", "value": {"type": "touching", "a": "$a", "b": "$b"}}""", "functions/touch_margin", """
+			{"params": {"a": "entity", "b": "entity"}, "returns": "boolean", "value": {"type": "touching", "a": "$a", "b": "$b", "margin": 3}}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		Pig near = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
+		Pig far = helper.spawnWithNoFreeWill(EntityType.PIG, 4, 1, 1);
+		helper.assertValueEqual(true, call(helper, scripts, "touch", zombie, near), "overlapping boxes");
+		helper.assertValueEqual(false, call(helper, scripts, "touch", zombie, far), "3 blocks apart");
+		helper.assertValueEqual(true, call(helper, scripts, "touch_margin", zombie, far), "3 blocks apart with margin 3");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void canSeeThroughWall(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/see", """
+			{"params": {"a": "living", "b": "entity"}, "returns": "boolean", "value": {"type": "can_see", "of": "$a", "target": "$b"}}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 7, 1, 1);
+		helper.assertValueEqual(true, call(helper, scripts, "see", zombie, pig), "open air");
+		for (int y = 1; y <= 4; y++) {
+			for (int z = 0; z <= 3; z++) helper.setBlock(4, y, z, Blocks.STONE);
+		}
+		helper.assertValueEqual(false, call(helper, scripts, "see", zombie, pig), "stone wall between");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void moveToAndStop(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/go", """
+			{"params": {"m": "mob", "to": "vec3"}, "body": [{"type": "move_to", "of": "$m", "to": "$to"}]}""", "functions/halt", """
+			{"params": {"m": "mob"}, "body": [{"type": "stop_moving", "of": "$m"}]}""", "functions/walking", """
+			{"params": {"m": "mob"}, "returns": "boolean", "value": {"type": "has_path", "of": "$m"}}""");
+		for (int x = 0; x <= 8; x++) {
+			for (int z = 0; z <= 8; z++) helper.setBlock(x, 0, z, Blocks.STONE);
+		}
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
+		helper.assertValueEqual(false, call(helper, scripts, "walking", pig), "no path before move_to");
+		// navigation needs the pig to have landed
+		helper.runAfterDelay(3, () -> {
+			call(helper, scripts, "go", pig, helper.absoluteVec(new Vec3(6.5, 1, 6.5)));
+			helper.assertValueEqual(true, call(helper, scripts, "walking", pig), "path after move_to");
+			call(helper, scripts, "halt", pig);
+			helper.assertValueEqual(false, call(helper, scripts, "walking", pig), "path after stop_moving");
+			helper.succeed();
+		});
+	}
+}

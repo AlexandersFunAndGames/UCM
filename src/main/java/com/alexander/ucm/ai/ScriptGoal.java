@@ -1,0 +1,161 @@
+package com.alexander.ucm.ai;
+
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.ActionNode;
+import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.Frame;
+import com.alexander.ucm.script.ScriptException;
+import com.alexander.ucm.script.ValueType;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class ScriptGoal extends Goal {
+	private final Mob mob;
+	private final GoalScript script;
+	private final Frame frame;
+	private int phase;
+	private int ticks;
+	private boolean done;
+	private long cooldownEnd;
+
+	public ScriptGoal(Mob mob, GoalScript script) {
+		this.mob = mob;
+		this.script = script;
+		frame = new Frame(script.frameSize);
+		setFlags(script.flags);
+	}
+
+	public GoalScript script() {
+		return script;
+	}
+
+	public static void add(Mob mob, Scripts scripts) {
+		for (GoalScript script : scripts.goals(mob.getType())) {
+			(script.target ? mob.targetSelector : mob.goalSelector).addGoal(script.priority, new ScriptGoal(mob, script));
+		}
+	}
+
+	public static void replace(Mob mob, Scripts scripts) {
+		remove(mob);
+		add(mob, scripts);
+	}
+
+	public static void remove(Mob mob) {
+		remove(mob.goalSelector);
+		remove(mob.targetSelector);
+	}
+
+	public static List<Mob> loadedMobs(MinecraftServer server) {
+		List<Mob> mobs = new ArrayList<>();
+		for (ServerLevel level : server.getAllLevels()) {
+			for (Entity entity : level.getAllEntities()) {
+				if (entity instanceof Mob mob) mobs.add(mob);
+			}
+		}
+		return mobs;
+	}
+
+	private static void remove(GoalSelector selector) {
+		List<Goal> ours = selector.getAvailableGoals().stream().map(WrappedGoal::getGoal).filter(goal -> goal instanceof ScriptGoal).toList();
+		ours.forEach(selector::removeGoal);
+	}
+
+	@Override
+	public boolean canUse() {
+		return mob.level().getGameTime() >= cooldownEnd && check(script.canStart);
+	}
+
+	@Override
+	public boolean canContinueToUse() {
+		return !done && (script.canContinue == null || check(script.canContinue));
+	}
+
+	@Override
+	public boolean isInterruptable() {
+		return script.interruptible;
+	}
+
+	@Override
+	public boolean requiresUpdateEveryTick() {
+		return true;
+	}
+
+	@Override
+	public void start() {
+		done = false;
+		Ctx ctx = ctx();
+		for (int i = 0; i < script.state.length; i++) {
+			ctx.num(script.state[i], 0);
+			ctx.obj(script.state[i], script.stateTypes[i] == ValueType.STRING ? "" : null);
+		}
+		enter(0);
+	}
+
+	@Override
+	public void tick() {
+		if (done) return;
+		GoalScript.Phase current = script.phases[phase];
+		ticks++;
+		if (!run(current.tick())) return;
+		boolean over = current.duration() >= 0 && ticks >= current.duration();
+		if (!over && (current.until() == null || !check(current.until()))) return;
+		if (phase + 1 < script.phases.length) enter(phase + 1);
+		else done = true;
+	}
+
+	@Override
+	public void stop() {
+		done = true;
+		cooldownEnd = mob.level().getGameTime() + script.cooldown;
+		run(script.stop);
+		phase = 0;
+		ticks = 0;
+	}
+
+	private void enter(int index) {
+		phase = index;
+		ticks = 0;
+		run(script.phases[index].start());
+	}
+
+	private Ctx ctx() {
+		Ctx ctx = new Ctx(frame, PlatformHelper.getInstance().stepBudget());
+		ctx.obj(script.self, mob);
+		ctx.obj(script.level, mob.level());
+		ctx.obj(script.targetSlot, mob.getTarget());
+		ctx.num(script.time, ticks / 20.0);
+		ctx.obj(script.phase, script.phases[phase].name());
+		return ctx;
+	}
+
+	private boolean run(ActionNode actions) {
+		try {
+			actions.run(ctx());
+			return true;
+		} catch (ScriptException e) {
+			script.fail(e.getMessage());
+			done = true;
+			return false;
+		}
+	}
+
+	private boolean check(BoolNode condition) {
+		try {
+			return condition.eval(ctx());
+		} catch (ScriptException e) {
+			script.fail(e.getMessage());
+			done = true;
+			return false;
+		}
+	}
+}

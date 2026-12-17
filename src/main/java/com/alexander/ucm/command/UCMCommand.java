@@ -1,6 +1,7 @@
 package com.alexander.ucm.command;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.ScriptEvent;
@@ -46,13 +47,17 @@ public final class UCMCommand {
 				if (event.failures() > 0) failing.add(event);
 			}
 		}
-		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", scripts.errors().size(), failing.size()), false);
+		List<GoalScript> failingGoals = scripts.goals().stream().filter(goal -> goal.failures() > 0).toList();
+		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", scripts.errors().size(), failing.size(), failingGoals.size()), false);
 		List<Component> lines = new ArrayList<>();
 		for (LoadError error : scripts.errors()) {
 			lines.add(copyable(Component.literal(error.toString()), error.toString()));
 		}
 		for (ScriptEvent event : failing) {
 			lines.add(copyable(Component.translatable("commands.ucm.errors.event", event.failures(), event.firstFailure()), event.firstFailure()));
+		}
+		for (GoalScript goal : failingGoals) {
+			lines.add(copyable(Component.translatable("commands.ucm.errors.goal", goal.failures(), goal.firstFailure()), goal.firstFailure()));
 		}
 		for (int i = 0; i < Math.min(lines.size(), MAX_LINES); i++) {
 			Component line = lines.get(i);

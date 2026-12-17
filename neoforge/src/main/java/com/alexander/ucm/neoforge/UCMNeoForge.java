@@ -7,8 +7,10 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.UCM;
+import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.command.UCMCommand;
 import com.alexander.ucm.data.ScriptReloadListener;
+import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.script.ScriptRegistries;
@@ -21,6 +23,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
@@ -105,6 +108,8 @@ public class UCMNeoForge {
 			if (entity.hasData(UCMAttachments.BEHAVIORS)) entity.refreshDimensions();
 			DataStore store = entity.getExistingDataOrNull(UCMAttachments.DATA);
 			if (store != null) UCMAttachments.attachSynced(entity, store);
+			// goals aren't saved, loaded mobs need them too
+			if (entity instanceof Mob mob) ScriptGoal.replace(mob, Scripts.current());
 			if (!event.loadedFromDisk()) Triggers.ENTITY_JOIN.fire(entity, UCMConfig.STEP_BUDGET.getAsInt());
 		});
 		NeoForge.EVENT_BUS.addListener(EntityEvent.Size.class, event -> {

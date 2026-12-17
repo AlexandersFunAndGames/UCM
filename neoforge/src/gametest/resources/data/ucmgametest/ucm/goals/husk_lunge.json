@@ -1,0 +1,61 @@
+{
+	"entities": "minecraft:husk",
+	"priority": 1,
+	"flags": ["move", "look", "jump"],
+	"cooldown": 5,
+	"state": {"hit": "boolean"},
+	"can_start": {"type": "and",
+		"a": {"type": "exists", "value": "$target"},
+		"b": {"type": "and",
+			"a": {"type": "get", "property": "on_ground", "of": "$this"},
+			"b": {"type": "and",
+				"a": {"type": "greater_equal", "a": {"type": "distance", "a": {"type": "get", "property": "position", "of": "$this"}, "b": {"type": "get", "property": "position", "of": "$target"}}, "b": 3},
+				"b": {"type": "and",
+					"a": {"type": "less_equal", "a": {"type": "distance", "a": {"type": "get", "property": "position", "of": "$this"}, "b": {"type": "get", "property": "position", "of": "$target"}}, "b": 6},
+					"b": {"type": "can_see", "of": "$this", "target": "$target"}
+				}
+			}
+		}
+	},
+	"phases": [
+		{
+			"name": "windup",
+			"duration": 0.4,
+			"start": [
+				{"type": "stop_moving", "of": "$this"},
+				{"type": "look_at", "of": "$this", "at": {"type": "get", "property": "position", "of": "$target"}, "instant": true},
+				{"type": "store", "key": "lunge_starts", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "lunge_starts", "of": "$this"}, "b": 1}}
+			]
+		},
+		{
+			"name": "leap",
+			"duration": 1,
+			"until": {"type": "and",
+				"a": {"type": "get", "property": "on_ground", "of": "$this"},
+				"b": {"type": "greater", "a": "$time", "b": 0.15}
+			},
+			"start": [
+				{"type": "set", "property": "motion", "of": "$this", "value": {"type": "vec_add",
+					"a": {"type": "vec_scale", "factor": 0.7, "vec": {"type": "direction_to",
+						"a": {"type": "get", "property": "position", "of": "$this"},
+						"b": {"type": "get", "property": "position", "of": "$target"}
+					}},
+					"b": {"type": "vec3", "y": 0.4}
+				}}
+			],
+			"tick": [
+				{"type": "if", "condition": {"type": "and",
+					"a": {"type": "not", "value": "$hit"},
+					"b": {"type": "and",
+						"a": {"type": "exists", "value": "$target"},
+						"b": {"type": "touching", "a": "$this", "b": "$target", "margin": 0.3}
+					}
+				}, "then": [
+					{"type": "melee_attack", "attacker": "$this", "target": "$target"},
+					{"type": "set_var", "name": "hit", "value": true},
+					{"type": "store", "key": "lunge_hits", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "lunge_hits", "of": "$this"}, "b": 1}}
+				]}
+			]
+		}
+	]
+}

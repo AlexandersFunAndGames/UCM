@@ -10,6 +10,7 @@ import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -261,5 +262,21 @@ class CoreTests {
 		assertNull(scripts.key(id("target")), "entity key was skipped");
 		assertEquals(10.0, scripts.key(id("mana")).fallback(), "mana default");
 		assertNotNull(scripts.function(id("good")), "good function still loads");
+	}
+
+	@Test
+	void vectorMath() {
+		Scripts scripts = load("functions/dist", """
+			{"params": {"a": "vec3", "b": "vec3"}, "returns": "number", "value": {"type": "distance", "a": "$a", "b": "$b"}}""", "functions/dir", """
+			{"params": {"a": "vec3", "b": "vec3"}, "returns": "vec3", "value": {"type": "direction_to", "a": "$a", "b": "$b"}}""", "functions/norm", """
+			{"params": {"v": "vec3"}, "returns": "vec3", "value": {"type": "normalize", "vec": "$v"}}""", "functions/combo", """
+			{"params": {"a": "vec3", "b": "vec3"}, "returns": "vec3", "value": {"type": "vec_scale", "vec": {"type": "vec_subtract", "a": {"type": "vec_add", "a": "$a", "b": "$b"}, "b": "$a"}, "factor": 2}}""");
+		assertNoErrors(scripts);
+		assertEquals(5.0, call(scripts, "dist", new Vec3(1, 2, 3), new Vec3(4, 6, 3)), "distance of (1,2,3) and (4,6,3)");
+		assertEquals(new Vec3(0.6, 0.8, 0), call(scripts, "dir", new Vec3(1, 2, 3), new Vec3(4, 6, 3)), "direction from (1,2,3) to (4,6,3)");
+		assertEquals(Vec3.ZERO, call(scripts, "dir", new Vec3(1, 2, 3), new Vec3(1, 2, 3)), "direction to the same point");
+		assertEquals(Vec3.ZERO, call(scripts, "norm", Vec3.ZERO), "zero stays zero");
+		assertEquals(new Vec3(0, 0, 1), call(scripts, "norm", new Vec3(0, 0, 9)), "normalize (0,0,9)");
+		assertEquals(new Vec3(8, 10, 2), call(scripts, "combo", new Vec3(1, 1, 1), new Vec3(4, 5, 1)), "scale((a + b) - a, 2) is b * 2");
 	}
 }

@@ -1,17 +1,22 @@
 package com.alexander.ucm.data;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.ai.ScriptGoal;
+import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
 
 import javax.annotation.Nullable;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -39,7 +44,12 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 
 	public static void installPending() {
 		if (pending == null) return;
+		MinecraftServer server = PlatformHelper.getInstance().getCurrentServer();
+		List<Mob> mobs = server == null ? List.of() : ScriptGoal.loadedMobs(server);
+		mobs.forEach(ScriptGoal::remove);
 		pending.install();
+		Scripts scripts = pending;
+		mobs.forEach(mob -> ScriptGoal.add(mob, scripts));
 		pending = null;
 	}
 }
