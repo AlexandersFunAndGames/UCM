@@ -60,12 +60,12 @@ public final class Scripts {
 	private static final String AI = "ai/";
 	private static final String ANIMATIONS = "animations/";
 	private static final Set<String> EVENT_KEYS = Set.of("trigger", "entities", "key", "priority", "actions");
-	private static final Set<String> GOAL_KEYS = Set.of("entities", "selector", "priority", "flags", "interruptible", "cooldown", "state",
+	private static final Set<String> GOAL_KEYS = Set.of("entities", "selector", "priority", "flags", "interruptible", "pause_brain", "cooldown", "state",
 		"can_start", "can_continue", "phases", "start", "tick", "stop");
 	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "until", "start", "tick");
 	private static final Map<String, Goal.Flag> FLAGS = Map.of("move", Goal.Flag.MOVE, "look", Goal.Flag.LOOK, "jump", Goal.Flag.JUMP, "target", Goal.Flag.TARGET);
 	private static final int MAX_SECONDS = 86400;
-	private static final Set<String> AI_KEYS = Set.of("entities", "remove", "set_priority", "path_malus", "can_open_doors", "can_pass_doors", "can_float");
+	private static final Set<String> AI_KEYS = Set.of("entities", "remove", "brain", "set_priority", "path_malus", "can_open_doors", "can_pass_doors", "can_float");
 	private static final Map<String, PathType> PATH_TYPES = Arrays.stream(PathType.values()).collect(Collectors.toMap(type -> type.name().toLowerCase(Locale.ROOT), Function.identity()));
 	private static final Set<String> GOAL_CONTEXT = Set.of("this", "level", "target", "time", "phase");
 	private static Scripts current;
@@ -310,7 +310,7 @@ public final class Scripts {
 				errors.add(new LoadError(file, "", "calls " + callee.id() + ", which failed to load"));
 				return;
 			}
-			goals.add(new GoalScript(file, source.filter(), source.target(), source.priority(), source.flags(), source.interruptible(), source.cooldown(),
+			goals.add(new GoalScript(file, source.filter(), source.target(), source.priority(), source.flags(), source.interruptible(), source.pauseBrain(), source.cooldown(),
 				compiler.frameSize(), self, level, target, time, phaseName, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop));
 		});
 
@@ -340,6 +340,23 @@ public final class Scripts {
 			parser.fail("remove", "expected a list of goal class names");
 		}
 
+		List<String> brain = new ArrayList<>();
+		if (object.get("brain") instanceof JsonObject declared) {
+			for (String key : declared.keySet()) {
+				if (!key.equals("remove")) parser.fail("brain." + key, "unknown key '" + key + "'");
+			}
+			if (declared.get("remove") instanceof JsonArray list) {
+				for (int i = 0; i < list.size(); i++) {
+					if (list.get(i) instanceof JsonPrimitive p && p.isString() && !p.getAsString().isEmpty()) brain.add(p.getAsString());
+					else parser.fail("brain.remove[" + i + "]", "expected a behavior name like \"MeleeAttack\" or \"fight/MeleeAttack\"");
+				}
+			} else if (declared.has("remove")) {
+				parser.fail("brain.remove", "expected a list of behavior names");
+			}
+		} else if (object.has("brain")) {
+			parser.fail("brain", "expected an object like {\"remove\": [\"MeleeAttack\"]}");
+		}
+
 		Map<String, Integer> priorities = new LinkedHashMap<>();
 		if (object.get("set_priority") instanceof JsonObject declared) {
 			declared.entrySet().forEach(entry -> {
@@ -363,7 +380,7 @@ public final class Scripts {
 		}
 
 		Boolean openDoors = flag(object, "can_open_doors", parser), passDoors = flag(object, "can_pass_doors", parser), canFloat = flag(object, "can_float", parser);
-		return parser.failed() ? null : new AiEdit(file, filter, List.copyOf(remove), priorities, malus, openDoors, passDoors, canFloat);
+		return parser.failed() ? null : new AiEdit(file, filter, List.copyOf(remove), List.copyOf(brain), priorities, malus, openDoors, passDoors, canFloat);
 	}
 
 	@Nullable
@@ -486,7 +503,7 @@ public final class Scripts {
 	private record PhaseSource(String name, int duration) {
 	}
 
-	private record GoalSource(EntityFilter filter, boolean target, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, int cooldown,
+	private record GoalSource(EntityFilter filter, boolean target, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
 			Map<String, ValueType> state, List<PhaseSource> phases, Map<String, Expr> roots) {
 		@Nullable
 		static GoalSource parse(ResourceLocation file, JsonElement json, List<LoadError> errors) {
@@ -524,6 +541,10 @@ public final class Scripts {
 			if (object.get("interruptible") instanceof JsonPrimitive p && p.isBoolean()) interruptible = p.getAsBoolean();
 			else if (object.has("interruptible")) parser.fail("interruptible", "expected true or false");
 
+			boolean pauseBrain = flags.contains(Goal.Flag.MOVE) || flags.contains(Goal.Flag.LOOK) || flags.contains(Goal.Flag.JUMP);
+			if (object.get("pause_brain") instanceof JsonPrimitive p && p.isBoolean()) pauseBrain = p.getAsBoolean();
+			else if (object.has("pause_brain")) parser.fail("pause_brain", "expected true or false");
+
 			int cooldown = 0;
 			if (object.get("cooldown") instanceof JsonPrimitive p && p.isNumber() && p.getAsDouble() >= 0 && p.getAsDouble() <= MAX_SECONDS) cooldown = (int) Math.round(p.getAsDouble() * 20);
 			else if (object.has("cooldown")) parser.fail("cooldown", "expected seconds, 0 to " + MAX_SECONDS);
@@ -560,7 +581,7 @@ public final class Scripts {
 			} else if (object.has("phases")) {
 				parser.fail("phases", "expected a list of phases");
 			}
-			return parser.failed() ? null : new GoalSource(filter, target, priority, flags, interruptible, cooldown, state, phases, roots);
+			return parser.failed() ? null : new GoalSource(filter, target, priority, flags, interruptible, pauseBrain, cooldown, state, phases, roots);
 		}
 
 		@Nullable

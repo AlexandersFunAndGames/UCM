@@ -18,6 +18,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.goal.BreakDoorGoal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
@@ -28,6 +29,7 @@ import net.minecraft.world.entity.monster.Drowned;
 import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Skeleton;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.pathfinder.NodeEvaluator;
@@ -161,6 +163,44 @@ public class AiEditTests {
 		Zombie zombie = helper.spawn(EntityType.ZOMBIE, 1, 1, 1);
 		reload(zombie, scripts);
 		List<TranslatableContents> out = new ArrayList<>();
+		CommandSourceStack source = capture(helper, out);
+		helper.succeedWhen(() -> {
+			out.clear();
+			helper.getLevel().getServer().getCommands().performPrefixedCommand(source, "ucm goals " + zombie.getStringUUID());
+			helper.assertTrue(!out.isEmpty() && out.get(0).getKey().equals("commands.ucm.goals"), "header " + out);
+			TranslatableContents attack = line(out, "commands.ucm.goals.entry", "ZombieAttackGoal");
+			helper.assertValueEqual(3, attack.getArgs()[1], "ZombieAttackGoal priority");
+			helper.assertValueEqual("gui.no", running(attack), "ZombieAttackGoal running");
+			TranslatableContents wait = line(out, "commands.ucm.goals.entry", id("goals/zombie_wait").toString());
+			helper.assertValueEqual(5, wait.getArgs()[1], "UCM goal priority");
+			helper.assertValueEqual("gui.yes", running(wait), "UCM goal running");
+			helper.assertValueEqual(6, line(out, "commands.ucm.goals.removed", "MoveThroughVillageGoal").getArgs()[1], "removed goal priority");
+			helper.assertTrue(out.stream().noneMatch(line -> line.getKey().equals("commands.ucm.goals.brain")), "brain lines on a zombie " + out);
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void brainGoalsCommand(GameTestHelper helper) {
+		Scripts scripts = load(helper, "ai/hoglin", """
+			{"entities": "minecraft:hoglin", "brain": {"remove": ["fight/MeleeAttack"]}}""");
+		Hoglin hoglin = helper.spawn(EntityType.HOGLIN, 1, 1, 1);
+		reload(hoglin, scripts);
+		hoglin.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 4));
+		List<TranslatableContents> out = new ArrayList<>();
+		helper.getLevel().getServer().getCommands().performPrefixedCommand(capture(helper, out), "ucm goals " + hoglin.getStringUUID());
+		TranslatableContents brain = out.stream().filter(line -> line.getKey().equals("commands.ucm.goals.brain")).findFirst()
+			.orElseThrow(() -> new GameTestAssertException("no brain header in " + out));
+		helper.assertTrue(String.valueOf(brain.getArgs()[1]).contains("idle"), "active activities " + brain.getArgs()[1]);
+		TranslatableContents sink = line(out, "commands.ucm.goals.behavior", "LookAtTargetSink");
+		helper.assertValueEqual("core", sink.getArgs()[0], "LookAtTargetSink activity");
+		helper.assertValueEqual(0, sink.getArgs()[1], "LookAtTargetSink priority");
+		helper.assertValueEqual("fight", line(out, "commands.ucm.goals.behavior_removed", "MeleeAttack").getArgs()[0], "removed MeleeAttack activity");
+		line(out, "commands.ucm.goals.behavior", "RunOne > RandomStroll");
+		helper.assertTrue(out.stream().anyMatch(line -> line.getKey().equals("commands.ucm.goals.memory") && line.getArgs()[0].equals("minecraft:attack_target") && line.getArgs()[1].equals("Pig")), "attack_target memory line in " + out);
+		helper.succeed();
+	}
+
+	private static CommandSourceStack capture(GameTestHelper helper, List<TranslatableContents> out) {
 		CommandSource capture = new CommandSource() {
 			@Override
 			public void sendSystemMessage(Component component) {
@@ -182,19 +222,7 @@ public class AiEditTests {
 				return false;
 			}
 		};
-		CommandSourceStack source = helper.getLevel().getServer().createCommandSourceStack().withSource(capture);
-		helper.succeedWhen(() -> {
-			out.clear();
-			helper.getLevel().getServer().getCommands().performPrefixedCommand(source, "ucm goals " + zombie.getStringUUID());
-			helper.assertTrue(!out.isEmpty() && out.get(0).getKey().equals("commands.ucm.goals"), "header " + out);
-			TranslatableContents attack = line(out, "commands.ucm.goals.entry", "ZombieAttackGoal");
-			helper.assertValueEqual(3, attack.getArgs()[1], "ZombieAttackGoal priority");
-			helper.assertValueEqual("gui.no", running(attack), "ZombieAttackGoal running");
-			TranslatableContents wait = line(out, "commands.ucm.goals.entry", id("goals/zombie_wait").toString());
-			helper.assertValueEqual(5, wait.getArgs()[1], "UCM goal priority");
-			helper.assertValueEqual("gui.yes", running(wait), "UCM goal running");
-			helper.assertValueEqual(6, line(out, "commands.ucm.goals.removed", "MoveThroughVillageGoal").getArgs()[1], "removed goal priority");
-		});
+		return helper.getLevel().getServer().createCommandSourceStack().withSource(capture);
 	}
 
 	private static String running(TranslatableContents line) {

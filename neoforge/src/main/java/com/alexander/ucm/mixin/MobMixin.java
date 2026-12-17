@@ -13,6 +13,8 @@ public abstract class MobMixin implements AiMob {
 	@Unique
 	@Nullable
 	private AiEdit.Originals ucm$aiOriginals;
+	@Unique
+	private int ucm$brainPauses;
 
 	@Override
 	@Nullable
@@ -23,5 +25,15 @@ public abstract class MobMixin implements AiMob {
 	@Override
 	public void ucm$setAiOriginals(@Nullable AiEdit.Originals originals) {
 		ucm$aiOriginals = originals;
+	}
+
+	@Override
+	public int ucm$brainPauses() {
+		return ucm$brainPauses;
+	}
+
+	@Override
+	public void ucm$changeBrainPauses(int by) {
+		ucm$brainPauses += by;
 	}
 }

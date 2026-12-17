@@ -23,6 +23,7 @@ public final class Nodes {
 		Entities.register(in("entities", registry));
 		Combat.register(in("combat", registry));
 		Navigation.register(in("ai", registry));
+		Memories.register(in("ai", registry));
 		StoredData.register(in("data", registry));
 		Modifiers.register(in("modifiers", registry));
 		Effects.register(in("effects", registry));

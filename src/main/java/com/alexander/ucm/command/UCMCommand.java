@@ -10,6 +10,8 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.ScriptEvent;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.mixin.BrainAccessor;
+import com.alexander.ucm.mixin.GateBehaviorAccessor;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
@@ -25,6 +27,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.commands.synchronization.SuggestionProviders;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -33,13 +36,21 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.ai.behavior.Behavior.Status;
+import net.minecraft.world.entity.ai.behavior.BehaviorControl;
+import net.minecraft.world.entity.ai.behavior.GateBehavior;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.schedule.Activity;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 public final class UCMCommand {
@@ -136,7 +147,41 @@ public final class UCMCommand {
 		}
 		source.sendSuccess(() -> Component.translatable("commands.ucm.goals", mob.getDisplayName(), lines.size() - removed.size(), removed.size()), false);
 		lines.forEach(line -> source.sendSuccess(() -> line, false));
+		return lines.size() + brain(source, mob);
+	}
+
+	private static int brain(CommandSourceStack source, Mob mob) {
+		Brain<?> brain = mob.getBrain();
+		Map<Integer, Map<Activity, Set<BehaviorControl<?>>>> byPriority = ((BrainAccessor) brain).ucm$behaviors();
+		if (byPriority.isEmpty()) return 0;
+		Map<Activity, List<Component>> byActivity = new LinkedHashMap<>();
+		byPriority.forEach((priority, activities) -> activities.forEach((activity, behaviors) -> {
+			List<Component> section = byActivity.computeIfAbsent(activity, key -> new ArrayList<>());
+			behaviors.forEach(behavior -> behavior(section, mob, activity, priority, behavior, ""));
+		}));
+		List<Component> lines = new ArrayList<>();
+		byActivity.values().forEach(lines::addAll);
+		brain.getMemories().forEach((type, value) -> value.ifPresent(memory ->
+			lines.add(Component.translatable("commands.ucm.goals.memory", BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).toString(), shortValue(memory.getValue())))));
+		String active = brain.getActiveActivities().stream().map(Activity::getName).sorted().collect(Collectors.joining(", "));
+		source.sendSuccess(() -> Component.translatable("commands.ucm.goals.brain", mob.getDisplayName(), active), false);
+		lines.forEach(line -> source.sendSuccess(() -> line, false));
 		return lines.size();
+	}
+
+	private static void behavior(List<Component> lines, Mob mob, Activity activity, int priority, BehaviorControl<?> behavior, String parent) {
+		String name = parent + AiEdit.name(behavior);
+		lines.add(AiEdit.removed(mob, behavior)
+			? Component.translatable("commands.ucm.goals.behavior_removed", activity.getName(), priority, name)
+			: Component.translatable("commands.ucm.goals.behavior", activity.getName(), priority, name, Component.translatable(behavior.getStatus() == Status.RUNNING ? "gui.yes" : "gui.no")));
+		if (behavior instanceof GateBehavior<?> gate) {
+			for (BehaviorControl<?> child : ((GateBehaviorAccessor) gate).ucm$behaviors()) behavior(lines, mob, activity, priority, child, name + " > ");
+		}
+	}
+
+	private static String shortValue(Object value) {
+		String text = value instanceof Entity entity ? entity.getName().getString() : String.valueOf(value);
+		return text.length() > 48 ? text.substring(0, 45) + "..." : text;
 	}
 
 	private static int nativeMoves(CommandSourceStack source, EntityType<?> type) {

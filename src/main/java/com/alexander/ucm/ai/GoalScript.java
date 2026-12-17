@@ -19,6 +19,7 @@ public final class GoalScript {
 	final int priority;
 	final EnumSet<Goal.Flag> flags;
 	final boolean interruptible;
+	final boolean pauseBrain;
 	final int cooldown;
 	final int frameSize;
 	final int self;
@@ -40,7 +41,7 @@ public final class GoalScript {
 	public record Phase(String name, int duration, @Nullable BoolNode until, ActionNode start, ActionNode tick) {
 	}
 
-	public GoalScript(ResourceLocation file, EntityFilter filter, boolean target, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, int cooldown,
+	public GoalScript(ResourceLocation file, EntityFilter filter, boolean target, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
 			int frameSize, int self, int level, int targetSlot, int time, int phase, int[] state, ValueType[] stateTypes, BoolNode canStart, @Nullable BoolNode canContinue, Phase[] phases, ActionNode stop) {
 		this.file = file;
 		this.filter = filter;
@@ -48,6 +49,7 @@ public final class GoalScript {
 		this.priority = priority;
 		this.flags = flags;
 		this.interruptible = interruptible;
+		this.pauseBrain = pauseBrain;
 		this.cooldown = cooldown;
 		this.frameSize = frameSize;
 		this.self = self;

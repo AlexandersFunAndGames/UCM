@@ -12,6 +12,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
@@ -67,6 +69,7 @@ public class ScriptGoal extends Goal {
 
 	@Override
 	public boolean canUse() {
+		if (script.pauseBrain && (mob.hasPose(Pose.DIGGING) || mob.hasPose(Pose.EMERGING))) return false;
 		return mob.level().getGameTime() >= cooldownEnd && check(script.canStart);
 	}
 
@@ -86,12 +89,17 @@ public class ScriptGoal extends Goal {
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public void start() {
 		done = false;
 		Ctx ctx = ctx();
 		for (int i = 0; i < script.state.length; i++) {
 			ctx.num(script.state[i], 0);
 			ctx.obj(script.state[i], script.stateTypes[i] == ValueType.STRING ? "" : null);
+		}
+		if (script.pauseBrain) {
+			((AiMob) mob).ucm$changeBrainPauses(1);
+			((Brain<Mob>) mob.getBrain()).stopAll((ServerLevel) mob.level(), mob);
 		}
 		enter(0);
 	}
@@ -112,6 +120,7 @@ public class ScriptGoal extends Goal {
 	public void stop() {
 		done = true;
 		cooldownEnd = mob.level().getGameTime() + script.cooldown;
+		if (script.pauseBrain) ((AiMob) mob).ucm$changeBrainPauses(-1);
 		run(script.stop);
 		phase = 0;
 		ticks = 0;

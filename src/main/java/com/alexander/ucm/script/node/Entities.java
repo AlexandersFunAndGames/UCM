@@ -19,9 +19,13 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.function.BiConsumer;
 
@@ -71,7 +75,7 @@ final class Entities {
 		p.accept("armor", Property.number(LIVING, LivingEntity::getArmorValue, null));
 		p.accept("is_blocking", Property.bool(LIVING, LivingEntity::isBlocking, null));
 		p.accept("is_using_item", Property.bool(LIVING, LivingEntity::isUsingItem, null));
-		p.accept("target", Property.of(MOB, LIVING, Mob::getTarget, Mob::setTarget));
+		p.accept("target", Property.of(MOB, LIVING, Mob::getTarget, Entities::setTarget));
 		p.accept("persistent", Property.bool(MOB, Mob::isPersistenceRequired, (Mob e, Boolean persistent) -> ((MobAccessor) e).ucm$setPersistenceRequired(persistent)));
 		p.accept("aggressive", Property.bool(MOB, Mob::isAggressive, null));
 		p.accept("food", Property.number(PLAYER, (Player e) -> e.getFoodData().getFoodLevel(), (Player e, double food) -> e.getFoodData().setFoodLevel(Mth.clamp((int) food, 0, 20))));
@@ -125,6 +129,16 @@ final class Entities {
 		if (b.type() == NUMBER) return Property.number(b.owner(), (Entity e) -> (Double) b.get(e), b::set).limit(b.limit());
 		return Property.of(b.owner(), STRING, (Entity e) -> b.nameOf(b.get(e)), (Entity e, String name) -> b.set(e, b.named(name)))
 			.names(b.names());
+	}
+
+	// wardens and piglins read their target from the brain
+	private static void setTarget(Mob mob, @Nullable LivingEntity target) {
+		mob.setTarget(target);
+		Brain<?> brain = mob.getBrain();
+		if (!brain.checkMemory(MemoryModuleType.ATTACK_TARGET, MemoryStatus.REGISTERED)) return;
+		LivingEntity stored = ((MobAccessor) mob).ucm$getTarget();
+		brain.setMemory(MemoryModuleType.ATTACK_TARGET, stored);
+		if (stored != null) brain.eraseMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
 	}
 
 	private static void setMotion(Entity e, Vec3 motion) {
