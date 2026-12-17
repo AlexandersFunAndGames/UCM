@@ -1,0 +1,5 @@
+{
+	"entities": "minecraft:zombie",
+	"remove": ["BreakDoorGoal"],
+	"can_open_doors": false
+}

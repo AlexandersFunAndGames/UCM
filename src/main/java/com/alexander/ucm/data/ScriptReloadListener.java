@@ -1,6 +1,7 @@
 package com.alexander.ucm.data;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Side;
@@ -46,10 +47,20 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 		if (pending == null) return;
 		MinecraftServer server = PlatformHelper.getInstance().getCurrentServer();
 		List<Mob> mobs = server == null ? List.of() : ScriptGoal.loadedMobs(server);
-		mobs.forEach(ScriptGoal::remove);
+		mobs.forEach(ScriptReloadListener::detach);
 		pending.install();
 		Scripts scripts = pending;
-		mobs.forEach(mob -> ScriptGoal.add(mob, scripts));
+		mobs.forEach(mob -> attach(mob, scripts));
 		pending = null;
+	}
+
+	public static void attach(Mob mob, Scripts scripts) {
+		AiEdit.apply(mob, scripts);
+		ScriptGoal.add(mob, scripts);
+	}
+
+	public static void detach(Mob mob) {
+		ScriptGoal.remove(mob);
+		AiEdit.restore(mob);
 	}
 }

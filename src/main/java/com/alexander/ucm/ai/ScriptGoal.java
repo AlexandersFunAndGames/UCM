@@ -45,11 +45,6 @@ public class ScriptGoal extends Goal {
 		}
 	}
 
-	public static void replace(Mob mob, Scripts scripts) {
-		remove(mob);
-		add(mob, scripts);
-	}
-
 	public static void remove(Mob mob) {
 		remove(mob.goalSelector);
 		remove(mob.targetSelector);

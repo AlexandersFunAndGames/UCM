@@ -1,7 +1,9 @@
 package com.alexander.ucm.command;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
+import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.ScriptEvent;
@@ -24,9 +26,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 public final class UCMCommand {
 	private static final int MAX_LINES = 50;
@@ -36,7 +44,9 @@ public final class UCMCommand {
 			.then(Commands.literal("errors").executes(c -> errors(c.getSource())))
 			.then(Commands.literal("editor").executes(c -> editor(c.getSource())))
 			.then(Commands.literal("data").then(Commands.argument("entity", EntityArgument.entity())
-				.executes(c -> data(c.getSource(), EntityArgument.getEntity(c, "entity"))))));
+				.executes(c -> data(c.getSource(), EntityArgument.getEntity(c, "entity")))))
+			.then(Commands.literal("goals").then(Commands.argument("entity", EntityArgument.entity())
+				.executes(c -> goals(c.getSource(), EntityArgument.getEntity(c, "entity"))))));
 	}
 
 	private static int errors(CommandSourceStack source) {
@@ -94,6 +104,39 @@ public final class UCMCommand {
 		source.sendSuccess(() -> Component.translatable("commands.ucm.data", entity.getDisplayName(), entries.size(), overrides), false);
 		lines.forEach(line -> source.sendSuccess(() -> line, false));
 		return lines.size();
+	}
+
+	private static int goals(CommandSourceStack source, Entity entity) {
+		if (!(entity instanceof Mob mob)) {
+			source.sendFailure(Component.translatable("commands.ucm.goals.not_mob", entity.getDisplayName()));
+			return 0;
+		}
+		List<Component> lines = new ArrayList<>();
+		for (GoalSelector selector : List.of(mob.goalSelector, mob.targetSelector)) {
+			Component kind = selectorName(mob, selector);
+			for (WrappedGoal wrapped : selector.getAvailableGoals()) {
+				String flags = wrapped.getFlags().stream().map(flag -> flag.name().toLowerCase(Locale.ROOT)).collect(Collectors.joining(", "));
+				lines.add(Component.translatable("commands.ucm.goals.entry", kind, wrapped.getPriority(), name(wrapped.getGoal()), flags,
+					Component.translatable(wrapped.isRunning() ? "gui.yes" : "gui.no")));
+			}
+		}
+		AiEdit.Originals originals = AiEdit.originals(mob);
+		List<AiEdit.Saved> removed = originals == null ? List.of() : originals.removed();
+		for (AiEdit.Saved saved : removed) {
+			lines.add(Component.translatable("commands.ucm.goals.removed", selectorName(mob, saved.selector()), saved.priority(), name(saved.goal())));
+		}
+		source.sendSuccess(() -> Component.translatable("commands.ucm.goals", mob.getDisplayName(), lines.size() - removed.size(), removed.size()), false);
+		lines.forEach(line -> source.sendSuccess(() -> line, false));
+		return lines.size();
+	}
+
+	private static Component selectorName(Mob mob, GoalSelector selector) {
+		return Component.translatable(selector == mob.targetSelector ? "commands.ucm.goals.target" : "commands.ucm.goals.goal");
+	}
+
+	private static String name(Goal goal) {
+		if (goal instanceof ScriptGoal script) return script.script().file().toString();
+		return goal.getClass().getSimpleName().isEmpty() ? goal.getClass().getName() : goal.getClass().getSimpleName();
 	}
 
 	private static MutableComponent copyable(MutableComponent line, String text) {

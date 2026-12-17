@@ -1,0 +1,254 @@
+package com.alexander.ucm.gametest;
+
+import com.alexander.ucm.data.ScriptReloadListener;
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.script.Side;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import net.minecraft.commands.CommandSource;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.goal.BreakDoorGoal;
+import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
+import net.minecraft.world.entity.ai.goal.RangedBowAttackGoal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.animal.Cod;
+import net.minecraft.world.entity.monster.Drowned;
+import net.minecraft.world.entity.monster.Husk;
+import net.minecraft.world.entity.monster.Skeleton;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.pathfinder.NodeEvaluator;
+import net.minecraft.world.level.pathfinder.PathType;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@GameTestHolder("ucmgametest")
+@PrefixGameTestTemplate(false)
+public class AiEditTests {
+	private static final String ZOMBIE_EDIT = """
+		{"entities": "minecraft:zombie", "remove": ["MoveThroughVillageGoal"], "set_priority": {"ZombieAttackGoal": 3},
+		"path_malus": {"water": 2, "danger_fire": -1}, "can_open_doors": true}""";
+
+	private static ResourceLocation id(String path) {
+		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
+	}
+
+	private static Scripts load(GameTestHelper helper, String... pathsAndJson) {
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		for (int i = 0; i < pathsAndJson.length; i += 2) {
+			files.put(id(pathsAndJson[i]), JsonParser.parseString(pathsAndJson[i + 1]));
+		}
+		return Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
+	}
+
+	private static List<String> goals(Mob mob) {
+		List<String> goals = new ArrayList<>();
+		for (GoalSelector selector : List.of(mob.goalSelector, mob.targetSelector)) {
+			for (WrappedGoal goal : selector.getAvailableGoals()) {
+				goals.add((selector == mob.targetSelector ? "target " : "goal ") + goal.getPriority() + " " + goal.getGoal().getClass().getName());
+			}
+		}
+		return goals.stream().sorted().toList();
+	}
+
+	private static long count(Mob mob, Class<?> type) {
+		return mob.goalSelector.getAvailableGoals().stream().filter(goal -> type.isInstance(goal.getGoal())).count();
+	}
+
+	private static void reload(Mob mob, Scripts scripts) {
+		ScriptReloadListener.detach(mob);
+		ScriptReloadListener.attach(mob, scripts);
+	}
+
+	@GameTest(template = "empty")
+	public static void editGoals(GameTestHelper helper) {
+		Scripts scripts = load(helper, "ai/zombie", ZOMBIE_EDIT);
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Zombie plain = helper.spawn(EntityType.ZOMBIE, 1, 1, 1);
+		Zombie edited = helper.spawn(EntityType.ZOMBIE, 3, 1, 1);
+		reload(edited, scripts);
+		List<String> expected = new ArrayList<>(goals(plain));
+		String attack = "net.minecraft.world.entity.ai.goal.ZombieAttackGoal";
+		helper.assertTrue(expected.remove("goal 6 net.minecraft.world.entity.ai.goal.MoveThroughVillageGoal"), "plain zombie has no MoveThroughVillageGoal at 6");
+		helper.assertTrue(expected.remove("goal 2 " + attack), "plain zombie has no ZombieAttackGoal at 2");
+		expected.add("goal 3 " + attack);
+		expected.add("goal 1 net.minecraft.world.entity.ai.goal.OpenDoorGoal");
+		helper.assertValueEqual(expected.stream().sorted().toList(), goals(edited), "edited goals");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void restoreOriginals(GameTestHelper helper) {
+		Scripts scripts = load(helper, "ai/zombie", ZOMBIE_EDIT);
+		Zombie plain = helper.spawn(EntityType.ZOMBIE, 1, 1, 1);
+		Zombie zombie = helper.spawn(EntityType.ZOMBIE, 3, 1, 1);
+		reload(zombie, scripts);
+		helper.assertTrue(zombie.getNavigation().getNodeEvaluator().canOpenDoors(), "doors before restore");
+		reload(zombie, load(helper));
+		helper.assertValueEqual(goals(plain), goals(zombie), "goals after restore");
+		helper.assertTrue(goals(zombie).contains("goal 2 net.minecraft.world.entity.ai.goal.ZombieAttackGoal"), "ZombieAttackGoal back at 2");
+		for (PathType type : List.of(PathType.WATER, PathType.DANGER_FIRE)) {
+			helper.assertValueEqual(plain.getPathfindingMalus(type), zombie.getPathfindingMalus(type), "malus " + type);
+		}
+		helper.assertFalse(zombie.getNavigation().getNodeEvaluator().canOpenDoors(), "doors after restore");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void skeletonWeaponSwap(GameTestHelper helper) {
+		Scripts scripts = load(helper, "ai/skeleton", """
+			{"entities": "minecraft:skeleton", "remove": ["RangedBowAttackGoal"]}""");
+		Skeleton skeleton = helper.spawn(EntityType.SKELETON, 1, 1, 1);
+		skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+		helper.assertValueEqual(1L, count(skeleton, RangedBowAttackGoal.class), "bow goal before the edit");
+		reload(skeleton, scripts);
+		helper.assertValueEqual(0L, count(skeleton, RangedBowAttackGoal.class), "bow goal after the edit");
+		skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+		helper.assertValueEqual(1L, count(skeleton, MeleeAttackGoal.class), "melee goal with a sword");
+		skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+		helper.assertValueEqual(0L, count(skeleton, RangedBowAttackGoal.class), "bow goal after getting the bow back");
+		helper.assertValueEqual(0L, count(skeleton, MeleeAttackGoal.class), "melee goal with a bow");
+		reload(skeleton, load(helper));
+		helper.assertValueEqual(1L, count(skeleton, RangedBowAttackGoal.class), "bow goal after restore");
+		helper.assertValueEqual(0L, count(skeleton, MeleeAttackGoal.class), "melee goal after restore");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void pathfinding(GameTestHelper helper) {
+		Scripts scripts = load(helper, "ai/zombie", ZOMBIE_EDIT, "ai/cod", """
+			{"entities": "minecraft:cod", "can_open_doors": true}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Zombie zombie = helper.spawn(EntityType.ZOMBIE, 1, 1, 1);
+		helper.assertFalse(zombie.getNavigation().getNodeEvaluator().canOpenDoors(), "zombie opens doors before the edit");
+		reload(zombie, scripts);
+		helper.assertValueEqual(2.0F, zombie.getPathfindingMalus(PathType.WATER), "water malus");
+		helper.assertValueEqual(-1.0F, zombie.getPathfindingMalus(PathType.DANGER_FIRE), "fire malus");
+		helper.assertTrue(zombie.getNavigation().getNodeEvaluator().canOpenDoors(), "zombie opens doors after the edit");
+		Cod cod = helper.spawn(EntityType.COD, 3, 1, 1);
+		reload(cod, scripts);
+		helper.assertFalse(cod.getNavigation().getNodeEvaluator().canOpenDoors(), "cod opens doors");
+
+		Scripts bad = load(helper, "ai/bad", """
+			{"entities": "minecraft:zombie", "path_malus": {"lava_pool": 2}}""");
+		List<String> errors = bad.errors().stream().map(e -> e.file().getPath() + " " + e.path()).toList();
+		helper.assertValueEqual(List.of("ai/bad path_malus.lava_pool"), errors, "errors " + bad.errors());
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void goalsCommand(GameTestHelper helper) {
+		Scripts scripts = load(helper, "ai/zombie", ZOMBIE_EDIT, "goals/zombie_wait", """
+			{"entities": "minecraft:zombie", "priority": 5, "can_start": true}""");
+		Zombie zombie = helper.spawn(EntityType.ZOMBIE, 1, 1, 1);
+		reload(zombie, scripts);
+		List<TranslatableContents> out = new ArrayList<>();
+		CommandSource capture = new CommandSource() {
+			@Override
+			public void sendSystemMessage(Component component) {
+				if (component.getContents() instanceof TranslatableContents contents) out.add(contents);
+			}
+
+			@Override
+			public boolean acceptsSuccess() {
+				return true;
+			}
+
+			@Override
+			public boolean acceptsFailure() {
+				return true;
+			}
+
+			@Override
+			public boolean shouldInformAdmins() {
+				return false;
+			}
+		};
+		CommandSourceStack source = helper.getLevel().getServer().createCommandSourceStack().withSource(capture);
+		helper.succeedWhen(() -> {
+			out.clear();
+			helper.getLevel().getServer().getCommands().performPrefixedCommand(source, "ucm goals " + zombie.getStringUUID());
+			helper.assertTrue(!out.isEmpty() && out.get(0).getKey().equals("commands.ucm.goals"), "header " + out);
+			TranslatableContents attack = line(out, "commands.ucm.goals.entry", "ZombieAttackGoal");
+			helper.assertValueEqual(3, attack.getArgs()[1], "ZombieAttackGoal priority");
+			helper.assertValueEqual("gui.no", running(attack), "ZombieAttackGoal running");
+			TranslatableContents wait = line(out, "commands.ucm.goals.entry", id("goals/zombie_wait").toString());
+			helper.assertValueEqual(5, wait.getArgs()[1], "UCM goal priority");
+			helper.assertValueEqual("gui.yes", running(wait), "UCM goal running");
+			helper.assertValueEqual(6, line(out, "commands.ucm.goals.removed", "MoveThroughVillageGoal").getArgs()[1], "removed goal priority");
+		});
+	}
+
+	private static String running(TranslatableContents line) {
+		return line.getArgs()[4] instanceof Component running && running.getContents() instanceof TranslatableContents key ? key.getKey() : String.valueOf(line.getArgs()[4]);
+	}
+
+	// drowned swap to their own navigation on the first tick
+	@GameTest(template = "empty")
+	public static void drownedNavigation(GameTestHelper helper) {
+		Scripts scripts = load(helper, "ai/drowned", """
+			{"entities": "minecraft:drowned", "can_open_doors": true, "can_pass_doors": false}""");
+		Drowned drowned = helper.spawn(EntityType.DROWNED, 1, 1, 1);
+		reload(drowned, scripts);
+		helper.runAfterDelay(5, () -> {
+			NodeEvaluator nodes = drowned.getNavigation().getNodeEvaluator();
+			helper.assertTrue(nodes.canOpenDoors(), "drowned opens doors");
+			helper.assertFalse(nodes.canPassDoors(), "drowned passes doors");
+			reload(drowned, load(helper));
+			helper.assertFalse(nodes.canOpenDoors(), "drowned opens doors after restore");
+			helper.assertTrue(nodes.canPassDoors(), "drowned passes doors after restore");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 40)
+	public static void convertedZombieKeepsEdits(GameTestHelper helper) {
+		Husk husk = helper.spawn(EntityType.HUSK, 1, 1, 1);
+		CompoundTag tag = new CompoundTag();
+		tag.putBoolean("CanBreakDoors", true);
+		tag.putInt("DrownedConversionTime", 0);
+		husk.readAdditionalSaveData(tag);
+		helper.assertValueEqual(1L, count(husk, BreakDoorGoal.class), "husk break door goal");
+		helper.succeedWhen(() -> {
+			List<Zombie> zombies = helper.getEntities(EntityType.ZOMBIE);
+			helper.assertValueEqual(1, zombies.size(), "converted zombies");
+			Zombie zombie = zombies.get(0);
+			helper.assertTrue(zombie.canBreakDoors(), "zombie kept CanBreakDoors");
+			helper.assertValueEqual(0L, count(zombie, BreakDoorGoal.class), "zombie break door goal");
+			helper.assertFalse(zombie.getNavigation().getNodeEvaluator().canOpenDoors(), "zombie opens doors");
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void openDoorGoal(GameTestHelper helper) {
+		Zombie zombie = helper.spawn(EntityType.ZOMBIE, 1, 1, 1);
+		reload(zombie, load(helper, "ai/zombie", ZOMBIE_EDIT));
+		helper.assertValueEqual(1L, count(zombie, OpenDoorGoal.class), "open door goal");
+		reload(zombie, load(helper));
+		helper.assertValueEqual(0L, count(zombie, OpenDoorGoal.class), "open door goal after restore");
+		helper.succeed();
+	}
+
+	private static TranslatableContents line(List<TranslatableContents> out, String key, String name) {
+		return out.stream().filter(line -> line.getKey().equals(key) && line.getArgs()[2].equals(name)).findFirst()
+			.orElseThrow(() -> new GameTestAssertException("no " + key + " line for " + name + " in " + out));
+	}
+}

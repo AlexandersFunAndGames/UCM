@@ -1,8 +1,11 @@
 package com.alexander.ucm.mixin;
 
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.pathfinder.PathType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
+
+import java.util.Map;
 
 @Mixin(Mob.class)
 public interface MobAccessor {
@@ -11,4 +14,7 @@ public interface MobAccessor {
 
 	@Accessor("xpReward")
 	int ucm$getXpReward();
+
+	@Accessor("pathfindingMalus")
+	Map<PathType, Float> ucm$getPathfindingMalus();
 }

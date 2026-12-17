@@ -1,5 +1,6 @@
 package com.alexander.ucm.data;
 
+import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.event.EntityFilter;
 import com.alexander.ucm.event.EventIndex;
@@ -29,18 +30,24 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.level.pathfinder.PathType;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 public final class Scripts {
 	private static final String FUNCTIONS = "functions/";
@@ -48,12 +55,15 @@ public final class Scripts {
 	private static final String EVENTS = "events/";
 	private static final String DATA = "data/";
 	private static final String GOALS = "goals/";
+	private static final String AI = "ai/";
 	private static final Set<String> EVENT_KEYS = Set.of("trigger", "entities", "key", "priority", "actions");
 	private static final Set<String> GOAL_KEYS = Set.of("entities", "selector", "priority", "flags", "interruptible", "cooldown", "state",
 		"can_start", "can_continue", "phases", "start", "tick", "stop");
 	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "until", "start", "tick");
 	private static final Map<String, Goal.Flag> FLAGS = Map.of("move", Goal.Flag.MOVE, "look", Goal.Flag.LOOK, "jump", Goal.Flag.JUMP, "target", Goal.Flag.TARGET);
 	private static final int MAX_SECONDS = 86400;
+	private static final Set<String> AI_KEYS = Set.of("entities", "remove", "set_priority", "path_malus", "can_open_doors", "can_pass_doors", "can_float");
+	private static final Map<String, PathType> PATH_TYPES = Arrays.stream(PathType.values()).collect(Collectors.toMap(type -> type.name().toLowerCase(Locale.ROOT), Function.identity()));
 	private static final Set<String> GOAL_CONTEXT = Set.of("this", "level", "target", "time", "phase");
 	private static Scripts current;
 
@@ -62,13 +72,16 @@ public final class Scripts {
 	private final Map<ResourceLocation, DataKey> keys;
 	private final List<GoalScript> goals;
 	private final Map<EntityType<?>, List<GoalScript>> goalsByType = new IdentityHashMap<>();
+	private final List<AiEdit> ai;
+	private final Map<EntityType<?>, List<AiEdit>> aiByType = new IdentityHashMap<>();
 	private final List<LoadError> errors;
 
-	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<LoadError> errors) {
+	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai, List<LoadError> errors) {
 		this.functions = functions;
 		this.events = events;
 		this.keys = keys;
 		this.goals = goals;
+		this.ai = ai;
 		this.errors = errors;
 	}
 
@@ -104,6 +117,10 @@ public final class Scripts {
 		return goalsByType.computeIfAbsent(type, t -> goals.stream().filter(goal -> goal.matches(t)).toList());
 	}
 
+	public List<AiEdit> ai(EntityType<?> type) {
+		return aiByType.computeIfAbsent(type, t -> ai.stream().filter(edit -> edit.matches(t)).toList());
+	}
+
 	public List<LoadError> errors() {
 		return errors;
 	}
@@ -114,6 +131,7 @@ public final class Scripts {
 		Map<ResourceLocation, EventSource> eventSources = new TreeMap<>();
 		Map<ResourceLocation, GoalSource> goalSources = new TreeMap<>();
 		Map<ResourceLocation, JsonElement> overrides = new TreeMap<>();
+		Map<ResourceLocation, AiEdit> ai = new TreeMap<>();
 		Map<ResourceLocation, DataKey> keys = new HashMap<>();
 		Set<ResourceLocation> broken = new HashSet<>();
 		files.forEach((file, json) -> {
@@ -129,6 +147,9 @@ public final class Scripts {
 				GoalSource source = GoalSource.parse(file, json, errors);
 				if (source == null) broken.add(file);
 				else goalSources.put(file, source);
+			} else if (file.getPath().startsWith(AI)) {
+				AiEdit edit = aiEdit(file, json, errors);
+				if (edit != null) ai.put(file, edit);
 			} else if (file.getPath().startsWith(OVERRIDES)) {
 				overrides.put(file, json);
 			} else if (file.getPath().startsWith(DATA)) {
@@ -136,7 +157,7 @@ public final class Scripts {
 				DataKey key = DataKey.parse(file, id, json, errors);
 				if (key != null) keys.put(id, key);
 			} else {
-				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/overrides/ or ucm/data/"));
+				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/overrides/ or ucm/data/"));
 			}
 		});
 
@@ -269,7 +290,58 @@ public final class Scripts {
 		});
 
 		failed.forEach(function -> functions.remove(function.id()));
-		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(errors));
+		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()), List.copyOf(errors));
+	}
+
+	@Nullable
+	private static AiEdit aiEdit(ResourceLocation file, JsonElement json, List<LoadError> errors) {
+		Parser parser = new Parser(file, errors);
+		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
+		for (String key : object.keySet()) {
+			if (!AI_KEYS.contains(key)) parser.fail(key, "unknown key '" + key + "'");
+		}
+		EntityFilter filter = object.has("entities") ? EventSource.filter(object.get("entities"), parser) : parser.fail("entities", "missing \"entities\"");
+
+		List<String> remove = new ArrayList<>();
+		if (object.get("remove") instanceof JsonArray list) {
+			for (int i = 0; i < list.size(); i++) {
+				if (list.get(i) instanceof JsonPrimitive p && p.isString() && !p.getAsString().isEmpty()) remove.add(p.getAsString());
+				else parser.fail("remove[" + i + "]", "expected a goal class name like \"MoveThroughVillageGoal\"");
+			}
+		} else if (object.has("remove")) {
+			parser.fail("remove", "expected a list of goal class names");
+		}
+
+		Map<String, Integer> priorities = new LinkedHashMap<>();
+		if (object.get("set_priority") instanceof JsonObject declared) {
+			declared.entrySet().forEach(entry -> {
+				if (entry.getValue() instanceof JsonPrimitive p && GoalSource.whole(p)) priorities.put(entry.getKey(), p.getAsInt());
+				else parser.fail("set_priority." + entry.getKey(), "expected a whole number");
+			});
+		} else if (object.has("set_priority")) {
+			parser.fail("set_priority", "expected an object like {\"ZombieAttackGoal\": 3}");
+		}
+
+		Map<PathType, Float> malus = new EnumMap<>(PathType.class);
+		if (object.get("path_malus") instanceof JsonObject declared) {
+			declared.entrySet().forEach(entry -> {
+				PathType type = PATH_TYPES.get(entry.getKey());
+				if (type == null) parser.fail("path_malus." + entry.getKey(), "unknown path type '" + entry.getKey() + "'");
+				else if (entry.getValue() instanceof JsonPrimitive p && p.isNumber() && Float.isFinite(p.getAsFloat())) malus.put(type, p.getAsFloat());
+				else parser.fail("path_malus." + entry.getKey(), "expected a number, -1 blocks it");
+			});
+		} else if (object.has("path_malus")) {
+			parser.fail("path_malus", "expected an object like {\"water\": 8}");
+		}
+
+		Boolean openDoors = flag(object, "can_open_doors", parser), passDoors = flag(object, "can_pass_doors", parser), canFloat = flag(object, "can_float", parser);
+		return parser.failed() ? null : new AiEdit(file, filter, List.copyOf(remove), priorities, malus, openDoors, passDoors, canFloat);
+	}
+
+	@Nullable
+	private static Boolean flag(JsonObject object, String key, Parser parser) {
+		if (object.get(key) instanceof JsonPrimitive p && p.isBoolean()) return p.getAsBoolean();
+		return object.has(key) ? parser.fail(key, "expected true or false") : null;
 	}
 
 	private static ActionNode actions(Compiler compiler, @Nullable Expr expr) {
@@ -484,7 +556,7 @@ public final class Scripts {
 			return new PhaseSource(name, duration);
 		}
 
-		private static boolean whole(JsonPrimitive p) {
+		static boolean whole(JsonPrimitive p) {
 			if (!p.isNumber()) return false;
 			double value = p.getAsDouble();
 			return value == Math.rint(value) && value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE;

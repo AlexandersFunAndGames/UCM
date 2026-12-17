@@ -2,6 +2,7 @@ package com.alexander.ucm.gametest;
 
 import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.ai.ScriptGoal;
+import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Side;
@@ -58,6 +59,11 @@ public class GoalTests {
 		return goals(mob).filter(goal -> goal.getGoal() instanceof ScriptGoal).map(goal -> ((ScriptGoal) goal.getGoal()).script().file()).toList();
 	}
 
+	private static void replace(Mob mob, Scripts scripts) {
+		ScriptReloadListener.detach(mob);
+		ScriptReloadListener.attach(mob, scripts);
+	}
+
 	private static String counter(String key) {
 		return "{\"type\": \"store\", \"key\": \"" + key + "\", \"of\": \"$this\", \"value\": {\"type\": \"add\", \"a\": {\"type\": \"data\", \"key\": \"" + key + "\", \"of\": \"$this\"}, \"b\": 1}}";
 	}
@@ -99,11 +105,11 @@ public class GoalTests {
 		helper.assertTrue(a.errors().isEmpty() && b.errors().isEmpty(), "unexpected errors: " + a.errors() + b.errors());
 		Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
 		long vanilla = goals(pig).filter(goal -> !(goal.getGoal() instanceof ScriptGoal)).count();
-		ScriptGoal.replace(pig, a);
+		replace(pig, a);
 		helper.assertValueEqual(List.of(id("goals/a")), ours(pig), "goals after a");
 		helper.succeedWhen(() -> {
 			helper.assertTrue(goals(pig).anyMatch(goal -> goal.isRunning() && goal.getGoal() instanceof ScriptGoal), "a isn't running yet");
-			ScriptGoal.replace(pig, b);
+			replace(pig, b);
 			helper.assertValueEqual(List.of(id("goals/b")), ours(pig), "goals after b");
 			helper.assertValueEqual(1.0, count(pig, "goal_stops"), "a's stop actions");
 			helper.assertValueEqual(vanilla, goals(pig).filter(goal -> !(goal.getGoal() instanceof ScriptGoal)).count(), "vanilla goal count");
@@ -117,7 +123,7 @@ public class GoalTests {
 			"start": [%s], "tick": [%s], "stop": [%s]}""".formatted(counter("goal_starts"), counter("goal_ticks"), counter("goal_stops")));
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
-		ScriptGoal.replace(pig, scripts);
+		replace(pig, scripts);
 		helper.succeedWhen(() -> {
 			helper.assertValueEqual(1.0, count(pig, "goal_stops"), "stops");
 			helper.assertValueEqual(1.0, count(pig, "goal_starts"), "starts");
@@ -131,7 +137,7 @@ public class GoalTests {
 			{"entities": "minecraft:pig", "priority": 0, "can_start": true, "start": [{"type": "melee_attack", "attacker": "$this", "target": "$this"}]}""");
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
-		ScriptGoal.replace(pig, scripts);
+		replace(pig, scripts);
 		GoalScript goal = scripts.goals().get(0);
 		helper.succeedWhen(() -> {
 			helper.assertTrue(goal.failures() > 0, "melee_attack from a pig didn't fail");
