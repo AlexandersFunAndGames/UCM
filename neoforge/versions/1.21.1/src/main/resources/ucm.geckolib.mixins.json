@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.alexander.ucm.mixin.geckolib",
+  "plugin": "com.alexander.ucm.neoforge.CompatMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "GeoEntityRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

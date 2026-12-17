@@ -6,11 +6,17 @@ import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
-public final class LDLibMixinPlugin implements IMixinConfigPlugin {
+public final class CompatMixinPlugin implements IMixinConfigPlugin {
+	private static final Map<String, String> MODS = Map.of("com.alexander.ucm.mixin.ldlib", "ldlib2", "com.alexander.ucm.mixin.geckolib", "geckolib",
+		"com.alexander.ucm.mixin.azurelib", "azurelib");
+	private String mod;
+
 	@Override
 	public void onLoad(String mixinPackage) {
+		mod = MODS.get(mixinPackage);
 	}
 
 	@Override
@@ -20,7 +26,7 @@ public final class LDLibMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-		return LoadingModList.get().getModFileById("ldlib2") != null;
+		return LoadingModList.get().getModFileById(mod) != null;
 	}
 
 	@Override

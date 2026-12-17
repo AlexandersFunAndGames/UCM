@@ -2,7 +2,7 @@
   "required": false,
   "minVersion": "0.8",
   "package": "com.alexander.ucm.mixin.ldlib",
-  "plugin": "com.alexander.ucm.neoforge.LDLibMixinPlugin",
+  "plugin": "com.alexander.ucm.neoforge.CompatMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
     "LDLibFontsMixin"

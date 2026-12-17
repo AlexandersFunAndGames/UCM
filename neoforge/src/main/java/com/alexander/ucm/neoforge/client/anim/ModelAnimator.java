@@ -6,6 +6,7 @@ import com.alexander.ucm.anim.Playing;
 import com.google.common.collect.MapMaker;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
@@ -17,9 +18,9 @@ import java.util.Map;
 import java.util.Set;
 
 public final class ModelAnimator {
-	private static final List<BoneAdapter> ADAPTERS = List.of(new ModelPartBones(), new FieldBones());
+	private static final List<BoneAdapter> ADAPTERS = List.of(new ModelPartBones(), new FieldBones(), new MethodBones());
 	private static final Map<Object, Map<String, Bone>> BONES = new MapMaker().weakKeys().makeMap();
-	private static final Map<Class<?>, Set<ResourceLocation>> WARNED = new HashMap<>();
+	private static final Map<EntityType<?>, Set<ResourceLocation>> WARNED = new HashMap<>();
 	private static final Vector3f VALUE = new Vector3f();
 
 	public static Map<String, Bone> bones(Object model) {
@@ -49,7 +50,7 @@ public final class ModelAnimator {
 			for (Map.Entry<String, Animation.Bone> entry : animation.bones().entrySet()) {
 				Bone bone = bones.get(entry.getKey());
 				if (bone == null) {
-					warn(model, bones, animation);
+					warn(entity, model, bones, animation);
 					continue;
 				}
 				if (!touched.contains(bone)) {
@@ -78,10 +79,10 @@ public final class ModelAnimator {
 		for (Bone bone : touched) bone.restore();
 	}
 
-	private static void warn(Object model, Map<String, Bone> bones, Animation animation) {
-		if (!WARNED.computeIfAbsent(model.getClass(), type -> new HashSet<>()).add(animation.id())) return;
+	private static void warn(Entity entity, Object model, Map<String, Bone> bones, Animation animation) {
+		if (!WARNED.computeIfAbsent(entity.getType(), type -> new HashSet<>()).add(animation.id())) return;
 		List<String> missing = animation.bones().keySet().stream().filter(name -> !bones.containsKey(name)).toList();
-		Constants.LOGGER.warn("Animation {} skips bones {}, {} doesn't have them", animation.id(), missing, model.getClass().getName());
+		Constants.LOGGER.warn("Animation {} skips bones {}, {} ({}) doesn't have them", animation.id(), missing, EntityType.getKey(entity.getType()), model.getClass().getSimpleName());
 	}
 
 	private ModelAnimator() {
