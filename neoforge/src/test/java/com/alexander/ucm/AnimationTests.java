@@ -1,0 +1,143 @@
+package com.alexander.ucm;
+
+import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.compile.LoadError;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import net.minecraft.resources.ResourceLocation;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AnimationTests {
+	private static final String ZOMBIE = """
+		{"format_version": "1.8.0", "animations": {
+			"animation.zombie.wave": {"loop": true, "animation_length": 2, "bones": {
+				"right_arm": {
+					"rotation": {"0": [0, 0, 0], "1": [-90, 0, 45], "2": [0, 0, 0]},
+					"position": {"0": {"post": [0, 2, 0], "lerp_mode": "step"}, "1": [4, 0, 0]}
+				},
+				"head": {"rotation": [10, 20, 30], "scale": 1.5},
+				"body": {"rotation": {"0": [0, 0, 0], "0.5": {"post": [20, 0, 0], "lerp_mode": "catmullrom"},
+					"1.0": {"post": [40, 0, 0], "lerp_mode": "catmullrom"}, "1.5": [0, 0, 0]}},
+				"left_arm": {"scale": {"0": "1", "1": {"pre": [1, 1, 1], "post": ["2", 2, 2]}}}
+			}},
+			"animation.zombie.slam": {"loop": "hold_on_last_frame", "override_previous_animation": true,
+				"bones": {"head": {"position": {"0": [0, 0, 0], "0.5": [0, 8, 0]}}}}
+		}}""";
+
+	private static ResourceLocation id(String path) {
+		return ResourceLocation.fromNamespaceAndPath("ucmtest", path);
+	}
+
+	private static Scripts load(String... pathsAndJson) {
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		for (int i = 0; i < pathsAndJson.length; i += 2) {
+			files.put(id(pathsAndJson[i]), JsonParser.parseString(pathsAndJson[i + 1]));
+		}
+		return Scripts.load(files, Side.SERVER, null);
+	}
+
+	private static void assertSample(Animation.Channel channel, float seconds, float x, float y, float z) {
+		Vector3f out = new Vector3f();
+		channel.sample(seconds, out);
+		assertEquals(x, out.x, 1e-4, "x at " + seconds);
+		assertEquals(y, out.y, 1e-4, "y at " + seconds);
+		assertEquals(z, out.z, 1e-4, "z at " + seconds);
+	}
+
+	@Test
+	void samplesBlockbenchKeyframes() {
+		Scripts scripts = load("animations/zombie", ZOMBIE);
+		assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Animation wave = scripts.animation(id("zombie.wave"));
+		assertNotNull(wave);
+		assertEquals(2, wave.length());
+		assertEquals(Animation.Loop.LOOP, wave.loop());
+
+		Animation.Channel arm = wave.bones().get("right_arm").rotation();
+		assertSample(arm, 0.5f, -0.785398f, 0, 0.392699f);
+		assertSample(arm, wave.wrap(2.5f), -0.785398f, 0, 0.392699f);
+		Animation.Channel position = wave.bones().get("right_arm").position();
+		assertSample(position, 0.5f, 0, -2, 0);
+		assertSample(position, 1.5f, 4, 0, 0);
+
+		Animation.Bone head = wave.bones().get("head");
+		assertSample(head.rotation(), 0.7f, 0.174533f, 0.349066f, 0.523599f);
+		assertSample(head.scale(), 0.7f, 1.5f, 1.5f, 1.5f);
+
+		// catmullrom(0.5, 0, 20, 40, 0) = 33.75 degrees
+		assertSample(wave.bones().get("body").rotation(), 0.75f, 0.589049f, 0, 0);
+
+		Animation.Channel scale = wave.bones().get("left_arm").scale();
+		assertSample(scale, 0.5f, 1, 1, 1);
+		assertSample(scale, 1, 2, 2, 2);
+
+		Animation slam = scripts.animation(id("zombie.slam"));
+		assertNotNull(slam);
+		assertEquals(Animation.Loop.HOLD, slam.loop());
+		assertEquals(0.5f, slam.length());
+		assertTrue(slam.override());
+		Animation.Channel drop = slam.bones().get("head").position();
+		assertSample(drop, slam.wrap(0.25f), 0, -4, 0);
+		assertSample(drop, slam.wrap(3), 0, -8, 0);
+	}
+
+	@Test
+	void badAnimationsReportPathsAndSkip() {
+		Scripts scripts = load(
+			"animations/bad", """
+				{"animations": {
+					"animation.bad.molang": {"bones": {"head": {"rotation": ["math.sin(q.anim_time * 90)", 0, 0]}}},
+					"animation.bad.lerp": {"bones": {"head": {"position": {"0": {"post": [0, 1, 0], "lerp_mode": "bezier"}}}}},
+					"animation.bad.delay": {"loop": true, "loop_delay": 1, "bones": {"head": {"rotation": [0, 90, 0]}}},
+					"animation.bad.fine": {"bones": {"head": {"rotation": [0, 90, 0]}}}
+				}}""",
+			"animations/empty", """
+				{"format_version": "1.8.0"}""",
+			"animations/zombie", ZOMBIE);
+		List<String> errors = scripts.errors().stream().map(e -> e.file().getPath() + " " + e.path()).sorted().toList();
+		assertEquals(List.of(
+			"animations/bad animations.animation.bad.delay.loop_delay",
+			"animations/bad animations.animation.bad.lerp.bones.head.position.0.lerp_mode",
+			"animations/bad animations.animation.bad.molang.bones.head.rotation[0]",
+			"animations/empty animations"), errors, "errors " + scripts.errors());
+		assertTrue(scripts.errors().stream().anyMatch(e -> e.message().contains("molang")), "molang message: " + scripts.errors());
+		assertNull(scripts.animation(id("bad.molang")));
+		assertNull(scripts.animation(id("bad.lerp")));
+		assertNull(scripts.animation(id("bad.delay")));
+		assertNotNull(scripts.animation(id("bad.fine")));
+		assertNotNull(scripts.animation(id("zombie.wave")));
+	}
+
+	@Test
+	void duplicateIdNamesBothFiles() {
+		Scripts scripts = load("animations/zombie", ZOMBIE, "animations/copy", """
+			{"animations": {"zombie.wave": {"bones": {"head": {"rotation": [0, 0, 0]}}}}}""");
+		assertEquals(1, scripts.errors().size(), "error count " + scripts.errors());
+		LoadError error = scripts.errors().get(0);
+		assertEquals(id("animations/zombie"), error.file());
+		assertTrue(error.message().contains("ucmtest:zombie.wave") && error.message().contains("ucmtest:animations/copy"), error.message());
+	}
+
+	@Test
+	void secondStopKeepsFirstFade() {
+		Animation animation = load("animations/zombie", ZOMBIE).animation(id("zombie.wave"));
+		Playing playing = new Playing(animation, 0, 1, 0, 0).stop(100, 10);
+		Playing again = playing.stop(105, 40);
+		assertEquals(playing, again);
+		assertEquals(0.5f, again.weight(105), 1e-5f);
+		assertTrue(again.done(110));
+	}
+}

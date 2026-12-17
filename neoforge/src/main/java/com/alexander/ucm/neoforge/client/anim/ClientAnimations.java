@@ -1,0 +1,71 @@
+package com.alexander.ucm.neoforge.client.anim;
+
+import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.neoforge.AnimationPlayPayload;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.Level;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public final class ClientAnimations {
+	private static final Int2ObjectMap<List<Playing>> PLAYING = new Int2ObjectOpenHashMap<>();
+	private static Map<ResourceLocation, Animation> animations = Map.of();
+
+	public static void load(Map<ResourceLocation, String> files) {
+		Map<ResourceLocation, JsonElement> json = new HashMap<>();
+		files.forEach((file, text) -> json.put(file, JsonParser.parseString(text)));
+		animations = Animations.load(json, new ArrayList<>());
+	}
+
+	public static void play(Level level, AnimationPlayPayload payload) {
+		Animation animation = animations.get(payload.animation());
+		if (animation == null || level.getEntity(payload.entity()) == null) return;
+		List<Playing> list = PLAYING.computeIfAbsent(payload.entity(), id -> new ArrayList<>());
+		list.removeIf(playing -> playing.animation().id().equals(animation.id()));
+		list.add(new Playing(animation, level.getGameTime() - payload.elapsed(), payload.speed(), payload.fadeIn(), payload.fadeOut()));
+	}
+
+	public static void stop(long now, int entity, @Nullable ResourceLocation id, int fade) {
+		List<Playing> list = PLAYING.get(entity);
+		if (list == null) return;
+		list.replaceAll(playing -> id == null || playing.animation().id().equals(id) ? playing.stop(now, fade) : playing);
+	}
+
+	@Nullable
+	public static List<Playing> playing(int entity, float now) {
+		List<Playing> list = PLAYING.get(entity);
+		if (list == null) return null;
+		for (int i = list.size() - 1; i >= 0; i--) {
+			if (list.get(i).done(now)) list.remove(i);
+		}
+		if (!list.isEmpty()) return list;
+		PLAYING.remove(entity);
+		return null;
+	}
+
+	public static void remove(int entity) {
+		PLAYING.remove(entity);
+	}
+
+	public static void clear() {
+		PLAYING.clear();
+	}
+
+	public static void reset() {
+		clear();
+		animations = Map.of();
+	}
+
+	private ClientAnimations() {
+	}
+}

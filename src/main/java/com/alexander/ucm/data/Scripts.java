@@ -2,6 +2,8 @@ package com.alexander.ucm.data;
 
 import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
+import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.event.EntityFilter;
 import com.alexander.ucm.event.EventIndex;
 import com.alexander.ucm.event.ScriptEvent;
@@ -56,6 +58,7 @@ public final class Scripts {
 	private static final String DATA = "data/";
 	private static final String GOALS = "goals/";
 	private static final String AI = "ai/";
+	private static final String ANIMATIONS = "animations/";
 	private static final Set<String> EVENT_KEYS = Set.of("trigger", "entities", "key", "priority", "actions");
 	private static final Set<String> GOAL_KEYS = Set.of("entities", "selector", "priority", "flags", "interruptible", "cooldown", "state",
 		"can_start", "can_continue", "phases", "start", "tick", "stop");
@@ -74,14 +77,19 @@ public final class Scripts {
 	private final Map<EntityType<?>, List<GoalScript>> goalsByType = new IdentityHashMap<>();
 	private final List<AiEdit> ai;
 	private final Map<EntityType<?>, List<AiEdit>> aiByType = new IdentityHashMap<>();
+	private final Map<ResourceLocation, Animation> animations;
+	private final Map<ResourceLocation, JsonElement> animationFiles;
 	private final List<LoadError> errors;
 
-	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai, List<LoadError> errors) {
+	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai,
+		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, JsonElement> animationFiles, List<LoadError> errors) {
 		this.functions = functions;
 		this.events = events;
 		this.keys = keys;
 		this.goals = goals;
 		this.ai = ai;
+		this.animations = animations;
+		this.animationFiles = animationFiles;
 		this.errors = errors;
 	}
 
@@ -121,6 +129,15 @@ public final class Scripts {
 		return aiByType.computeIfAbsent(type, t -> ai.stream().filter(edit -> edit.matches(t)).toList());
 	}
 
+	@Nullable
+	public Animation animation(ResourceLocation id) {
+		return animations.get(id);
+	}
+
+	public Map<ResourceLocation, JsonElement> animationFiles() {
+		return animationFiles;
+	}
+
 	public List<LoadError> errors() {
 		return errors;
 	}
@@ -132,6 +149,7 @@ public final class Scripts {
 		Map<ResourceLocation, GoalSource> goalSources = new TreeMap<>();
 		Map<ResourceLocation, JsonElement> overrides = new TreeMap<>();
 		Map<ResourceLocation, AiEdit> ai = new TreeMap<>();
+		Map<ResourceLocation, JsonElement> animationFiles = new HashMap<>();
 		Map<ResourceLocation, DataKey> keys = new HashMap<>();
 		Set<ResourceLocation> broken = new HashSet<>();
 		files.forEach((file, json) -> {
@@ -150,6 +168,8 @@ public final class Scripts {
 			} else if (file.getPath().startsWith(AI)) {
 				AiEdit edit = aiEdit(file, json, errors);
 				if (edit != null) ai.put(file, edit);
+			} else if (file.getPath().startsWith(ANIMATIONS)) {
+				animationFiles.put(file, json);
 			} else if (file.getPath().startsWith(OVERRIDES)) {
 				overrides.put(file, json);
 			} else if (file.getPath().startsWith(DATA)) {
@@ -157,7 +177,7 @@ public final class Scripts {
 				DataKey key = DataKey.parse(file, id, json, errors);
 				if (key != null) keys.put(id, key);
 			} else {
-				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/overrides/ or ucm/data/"));
+				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/animations/, ucm/overrides/ or ucm/data/"));
 			}
 		});
 
@@ -294,8 +314,11 @@ public final class Scripts {
 				compiler.frameSize(), self, level, target, time, phaseName, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop));
 		});
 
+		Map<ResourceLocation, Animation> animations = Animations.load(animationFiles, errors);
+
 		failed.forEach(function -> functions.remove(function.id()));
-		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()), List.copyOf(errors));
+		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
+			Map.copyOf(animations), Map.copyOf(animationFiles), List.copyOf(errors));
 	}
 
 	@Nullable

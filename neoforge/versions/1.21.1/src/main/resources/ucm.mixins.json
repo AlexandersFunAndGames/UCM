@@ -35,6 +35,18 @@
     "VoicePitchMixin"
   ],
   "client": [
+    "CubeDefinitionAccessor",
+    "CubeDeformationAccessor",
+    "EntityModelSetAccessor",
+    "EntityModelSetMixin",
+    "LayerDefinitionAccessor",
+    "LivingEntityRendererMixin",
+    "MaterialDefinitionAccessor",
+    "ModelPartAccessor",
+    "ModelPartMixin",
+    "PartDefinitionAccessor",
+    "RenderLayerMixin",
+    "SlimeOuterLayerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

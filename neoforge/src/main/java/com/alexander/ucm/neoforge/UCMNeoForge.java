@@ -8,6 +8,8 @@ import net.neoforged.fml.config.ModConfig;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.UCM;
 import com.alexander.ucm.ai.AiEdit;
+import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.command.UCMCommand;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
@@ -21,6 +23,8 @@ import com.alexander.ucm.store.Behavior;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
@@ -31,10 +35,12 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.entity.EntityEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
@@ -50,6 +56,9 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
+
+import java.util.HashMap;
+import java.util.Map;
 
 @Mod(Constants.MOD_ID)
 public class UCMNeoForge {
@@ -72,11 +81,14 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("2")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("3")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorOpenPayload.TYPE, EditorOpenPayload.CODEC, EditorOpenPayload::handle)
 			.playToClient(EditorSourcePayload.TYPE, EditorSourcePayload.CODEC, EditorSourcePayload::handle)
 			.playToClient(EditorResultPayload.TYPE, EditorResultPayload.CODEC, EditorResultPayload::handle)
+			.playToClient(AnimationFilesPayload.TYPE, AnimationFilesPayload.CODEC, AnimationFilesPayload::handle)
+			.playToClient(AnimationPlayPayload.TYPE, AnimationPlayPayload.CODEC, AnimationPlayPayload::handle)
+			.playToClient(AnimationStopPayload.TYPE, AnimationStopPayload.CODEC, AnimationStopPayload::handle)
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
 			.playToServer(EditorDeletePayload.TYPE, EditorDeletePayload.CODEC, EditorDeletePayload::handle));
@@ -103,6 +115,7 @@ public class UCMNeoForge {
 		NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
 			DataStore.forgetResync();
 			EditorFiles.reset();
+			Animator.clear();
 		});
 		NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, event -> {
 			if (!(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
@@ -169,6 +182,22 @@ public class UCMNeoForge {
 			outcome.getData(UCMAttachments.DATA).markSpawned();
 			if (outcome instanceof Mob mob) AiEdit.reapply(mob);
 		});
+		// fires on join and after /reload, scripts are installed by then
+		NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> {
+			Map<ResourceLocation, String> files = new HashMap<>();
+			Scripts.current().animationFiles().forEach((file, json) -> files.put(file, json.toString()));
+			AnimationFilesPayload payload = new AnimationFilesPayload(files);
+			event.getRelevantPlayers().forEach(player -> sendIfListening(player, payload));
+		});
+		NeoForge.EVENT_BUS.addListener(PlayerEvent.StartTracking.class, event -> {
+			Entity target = event.getTarget();
+			for (Playing playing : Animator.active(target)) {
+				sendIfListening((ServerPlayer) event.getEntity(), AnimationPlayPayload.of(target, playing));
+			}
+		});
+		NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, event -> {
+			if (!event.getLevel().isClientSide) Animator.forget(event.getEntity());
+		});
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> resend((ServerPlayer) event.getEntity()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, event -> resend((ServerPlayer) event.getEntity()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> resend((ServerPlayer) event.getEntity()));
@@ -210,6 +239,11 @@ public class UCMNeoForge {
 
 	private static void setAmount(LivingIncomingDamageEvent event, double amount) {
 		event.setAmount((float) Math.max(0, amount));
+	}
+
+	// gametest mock players never negotiate channels
+	private static void sendIfListening(ServerPlayer player, CustomPacketPayload payload) {
+		if (player.connection.hasChannel(payload)) PacketDistributor.sendToPlayer(player, payload);
 	}
 
 	private static void resend(ServerPlayer player) {

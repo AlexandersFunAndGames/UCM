@@ -1,0 +1,165 @@
+package com.alexander.ucm.neoforge.client.anim;
+
+import com.alexander.ucm.mixin.CubeDefinitionAccessor;
+import com.alexander.ucm.mixin.CubeDeformationAccessor;
+import com.alexander.ucm.mixin.EntityModelSetAccessor;
+import com.alexander.ucm.mixin.LayerDefinitionAccessor;
+import com.alexander.ucm.mixin.MaterialDefinitionAccessor;
+import com.alexander.ucm.mixin.PartDefinitionAccessor;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.geom.ModelLayerLocation;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeDefinition;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.geom.builders.PartDefinition;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.ResourceArgument;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import org.joml.Vector3f;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+
+public final class ModelExport {
+	public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
+		dispatcher.register(Commands.literal("ucm_export")
+			.then(Commands.argument("entity", ResourceArgument.resource(context, Registries.ENTITY_TYPE))
+				.executes(c -> export(c.getSource(), ResourceArgument.getEntityType(c, "entity").value()))));
+	}
+
+	private static int export(CommandSourceStack source, EntityType<?> type) {
+		Minecraft mc = Minecraft.getInstance();
+		ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
+		Entity entity = type.create(mc.level);
+		if (entity == null) {
+			source.sendFailure(Component.translatable("commands.ucm.export.no_entity", id.toString()));
+			return 0;
+		}
+		EntityRenderer<? super Entity> renderer = mc.getEntityRenderDispatcher().getRenderer(entity);
+		ModelLayerLocation layer = renderer instanceof LivingEntityRenderer<?, ?> living ? ModelPartBones.layer(living.getModel()) : null;
+		LayerDefinition definition = layer == null ? null : ((EntityModelSetAccessor) mc.getEntityModels()).ucm$getRoots().get(layer);
+		if (definition == null) {
+			source.sendFailure(Component.translatable("commands.ucm.export.no_layer", id.toString()));
+			return 0;
+		}
+		JsonObject geometry = geometry(id.getPath(), definition);
+		Path dir = mc.gameDirectory.toPath().resolve("ucm/exports").resolve(id.getNamespace());
+		Path file = dir.resolve(id.getPath() + ".geo.json");
+		ResourceLocation texture = renderer.getTextureLocation(entity);
+		Optional<Resource> png = mc.getResourceManager().getResource(texture);
+		try {
+			Files.createDirectories(file.getParent());
+			Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(geometry));
+			if (png.isPresent()) {
+				try (InputStream in = png.get().open()) {
+					Files.copy(in, dir.resolve(id.getPath() + ".png"), StandardCopyOption.REPLACE_EXISTING);
+				}
+			}
+		} catch (IOException e) {
+			source.sendFailure(Component.translatable("commands.ucm.export.failed", id.toString(), e.getMessage()));
+			return 0;
+		}
+		String path = file.toAbsolutePath().normalize().toString();
+		Component link = Component.literal(path).withStyle(style -> style.withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, path)));
+		source.sendSuccess(() -> Component.translatable("commands.ucm.export", id.toString(), link), false);
+		if (png.isEmpty()) source.sendFailure(Component.translatable("commands.ucm.export.no_texture", texture.toString()));
+		Set<String> names = new HashSet<>();
+		Set<String> duplicates = new TreeSet<>();
+		for (JsonElement bone : geometry.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones")) {
+			String name = bone.getAsJsonObject().get("name").getAsString();
+			if (!names.add(name)) duplicates.add(name);
+		}
+		if (!duplicates.isEmpty()) source.sendFailure(Component.translatable("commands.ucm.export.duplicate_bones", String.join(", ", duplicates)));
+		return 1;
+	}
+
+	public static JsonObject geometry(String name, LayerDefinition definition) {
+		LayerDefinitionAccessor layer = (LayerDefinitionAccessor) definition;
+		MaterialDefinitionAccessor material = (MaterialDefinitionAccessor) layer.ucm$getMaterial();
+		JsonObject description = new JsonObject();
+		description.addProperty("identifier", "geometry." + name);
+		description.addProperty("texture_width", material.ucm$getWidth());
+		description.addProperty("texture_height", material.ucm$getHeight());
+		JsonArray bones = new JsonArray();
+		((PartDefinitionAccessor) layer.ucm$getMesh().getRoot()).ucm$getChildren().forEach((child, part) -> bone(child, null, part, 0, 0, 0, bones));
+		JsonObject geometry = new JsonObject();
+		geometry.add("description", description);
+		geometry.add("bones", bones);
+		JsonArray geometries = new JsonArray();
+		geometries.add(geometry);
+		JsonObject json = new JsonObject();
+		json.addProperty("format_version", "1.12.0");
+		json.add("minecraft:geometry", geometries);
+		return json;
+	}
+
+	private static void bone(String name, String parent, PartDefinition part, float parentX, float parentY, float parentZ, JsonArray bones) {
+		PartPose pose = ((PartDefinitionAccessor) part).ucm$getPose();
+		float x = parentX + pose.x;
+		float y = parentY + pose.y;
+		float z = parentZ + pose.z;
+		JsonObject bone = new JsonObject();
+		bone.addProperty("name", name);
+		if (parent != null) bone.addProperty("parent", parent);
+		bone.add("pivot", vec(x, 24 - y, z));
+		if (pose.xRot != 0 || pose.yRot != 0 || pose.zRot != 0) {
+			bone.add("rotation", vec(pose.xRot * Mth.RAD_TO_DEG, pose.yRot * Mth.RAD_TO_DEG, pose.zRot * Mth.RAD_TO_DEG));
+		}
+		JsonArray cubes = new JsonArray();
+		for (CubeDefinition definition : ((PartDefinitionAccessor) part).ucm$getCubes()) {
+			CubeDefinitionAccessor cube = (CubeDefinitionAccessor) (Object) definition;
+			Vector3f from = cube.ucm$getOrigin();
+			Vector3f size = cube.ucm$getSize();
+			JsonObject json = new JsonObject();
+			json.add("origin", vec(x + from.x, 24 - y - from.y - size.y, z + from.z));
+			json.add("size", vec(size.x, size.y, size.z));
+			JsonArray uv = new JsonArray();
+			uv.add(cube.ucm$getUv().u());
+			uv.add(cube.ucm$getUv().v());
+			json.add("uv", uv);
+			float inflate = ((CubeDeformationAccessor) cube.ucm$getGrow()).ucm$getGrowX();
+			if (inflate != 0) json.addProperty("inflate", round(inflate));
+			if (cube.ucm$isMirror()) json.addProperty("mirror", true);
+			cubes.add(json);
+		}
+		if (!cubes.isEmpty()) bone.add("cubes", cubes);
+		bones.add(bone);
+		((PartDefinitionAccessor) part).ucm$getChildren().forEach((child, childPart) -> bone(child, name, childPart, x, y, z, bones));
+	}
+
+	private static JsonArray vec(float x, float y, float z) {
+		JsonArray array = new JsonArray();
+		array.add(round(x));
+		array.add(round(y));
+		array.add(round(z));
+		return array;
+	}
+
+	private static double round(float value) {
+		return Math.round(value * 10000.0) / 10000.0;
+	}
+}

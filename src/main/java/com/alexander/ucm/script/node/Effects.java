@@ -1,5 +1,8 @@
 package com.alexander.ucm.script.node;
 
+import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Ctx;
@@ -12,18 +15,21 @@ import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.Args;
 import com.alexander.ucm.script.compile.CompileException;
+import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.store.Behavior;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.arguments.ParticleArgument;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
@@ -33,6 +39,7 @@ import static com.alexander.ucm.script.ValueType.ANY;
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
 import static com.alexander.ucm.script.ValueType.ENTITY;
 import static com.alexander.ucm.script.ValueType.LEVEL;
+import static com.alexander.ucm.script.ValueType.LIVING;
 import static com.alexander.ucm.script.ValueType.NUMBER;
 import static com.alexander.ucm.script.ValueType.STRING;
 import static com.alexander.ucm.script.ValueType.VEC3;
@@ -47,6 +54,10 @@ public final class Effects {
 		r.accept("play_sound", NodeType.action().id("sound").in("at", ANY).optional("level", LEVEL).optional("source", STRING)
 			.in("volume", NUMBER, 1).in("pitch", NUMBER, 1).side(Side.SERVER)
 			.build(Effects::playSound));
+		r.accept("play_animation", NodeType.action().in("of", LIVING).in("animation", STRING).in("speed", NUMBER, 1).in("fade_in", NUMBER, 3)
+			.in("fade_out", NUMBER, 3).side(Side.SERVER).build(Effects::playAnimation));
+		r.accept("stop_animation", NodeType.action().in("of", LIVING).optional("animation", STRING).in("fade", NUMBER, 3).side(Side.SERVER)
+			.build(Effects::stopAnimation));
 	}
 
 	public static int particleCount(double count) {
@@ -128,5 +139,46 @@ public final class Effects {
 		double v = value.eval(c);
 		if (!Double.isFinite(v) || v < 0) throw new ScriptException(name + " can't be " + v, where);
 		return (float) v;
+	}
+
+	private static ActionNode playAnimation(Args a) {
+		ValueNode<?> of = a.value("of"), name = a.value("animation");
+		NumberNode speed = a.number("speed"), fadeIn = a.number("fade_in"), fadeOut = a.number("fade_out");
+		Where where = a.where();
+		return c -> {
+			LivingEntity e = (LivingEntity) of.eval(c);
+			if (e == null) throw new ScriptException("tried to animate nothing", where);
+			ResourceLocation id = animationId((String) name.eval(c), where);
+			Animation animation = Scripts.current().animation(id);
+			if (animation == null) throw new ScriptException("unknown animation " + id, where);
+			double s = speed.eval(c);
+			if (!Double.isFinite(s) || s <= 0) throw new ScriptException("animation speed can't be " + s, where);
+			Animator.play(e, animation, (float) s, ticks("fade_in", fadeIn, c, where), ticks("fade_out", fadeOut, c, where));
+		};
+	}
+
+	private static ActionNode stopAnimation(Args a) {
+		ValueNode<?> of = a.value("of");
+		ValueNode<?> name = a.has("animation") ? a.value("animation") : null;
+		NumberNode fade = a.number("fade");
+		Where where = a.where();
+		return c -> {
+			LivingEntity e = (LivingEntity) of.eval(c);
+			if (e == null) throw new ScriptException("tried to stop animating nothing", where);
+			ResourceLocation id = name == null ? null : animationId((String) name.eval(c), where);
+			Animator.stop(e, id, ticks("fade", fade, c, where));
+		};
+	}
+
+	private static ResourceLocation animationId(String name, Where where) {
+		ResourceLocation id = Parser.id(name);
+		if (id == null) throw new ScriptException("'" + name + "' isn't a valid animation id", where);
+		return id;
+	}
+
+	private static int ticks(String name, NumberNode value, Ctx c, Where where) {
+		double v = value.eval(c);
+		if (Double.isNaN(v) || v < 0) throw new ScriptException(name + " can't be " + v, where);
+		return (int) v;
 	}
 }

@@ -9,6 +9,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.registries.RegistryBuilder;
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.store.Behaviors;
@@ -16,13 +17,17 @@ import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 
+import javax.annotation.Nullable;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
@@ -124,5 +129,15 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void openEditor(ServerPlayer player, List<EditorFiles.File> files) {
 		PacketDistributor.sendToPlayer(player, new EditorOpenPayload(files));
+	}
+
+	@Override
+	public void playAnimation(LivingEntity entity, Playing playing) {
+		PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, AnimationPlayPayload.of(entity, playing));
+	}
+
+	@Override
+	public void stopAnimation(LivingEntity entity, @Nullable ResourceLocation id, int fade) {
+		PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, new AnimationStopPayload(entity.getId(), Optional.ofNullable(id), fade));
 	}
 }
