@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
 import com.google.common.collect.MapMaker;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -22,6 +23,9 @@ public final class ModelAnimator {
 	private static final Map<Object, Map<String, Bone>> BONES = new MapMaker().weakKeys().makeMap();
 	private static final Map<EntityType<?>, Set<ResourceLocation>> WARNED = new HashMap<>();
 	private static final Vector3f VALUE = new Vector3f();
+	@Nullable
+	private static List<Playing> drawing;
+	private static float drawingAt;
 
 	public static Map<String, Bone> bones(Object model) {
 		return BONES.computeIfAbsent(model, ModelAnimator::resolve);
@@ -57,13 +61,51 @@ public final class ModelAnimator {
 					bone.save();
 					touched.add(bone);
 				}
-				Animation.Bone keys = entry.getValue();
-				apply(bone, Bone.ROTATION, keys.rotation(), seconds, weight, animation.override());
-				apply(bone, Bone.POSITION, keys.position(), seconds, weight, animation.override());
-				apply(bone, Bone.SCALE, keys.scale(), seconds, weight, animation.override());
+				apply(bone, entry.getValue(), seconds, weight, animation.override());
 			}
 		}
 		return touched;
+	}
+
+	@Nullable
+	public static List<Playing> beginDraw(Entity entity, float partialTick) {
+		List<Playing> outer = drawing;
+		drawingAt = entity.level().getGameTime() + partialTick;
+		drawing = ClientAnimations.playing(entity.getId(), drawingAt);
+		return outer;
+	}
+
+	public static void endDraw(@Nullable List<Playing> outer) {
+		drawing = outer;
+	}
+
+	public static void skipParts() {
+		drawing = null;
+	}
+
+	@Nullable
+	public static Bone pose(ModelPart part) {
+		if (drawing == null) return null;
+		BakedPart baked = (BakedPart) (Object) part;
+		String name = baked.ucm$name();
+		if (name == null) return null;
+		Bone bone = null;
+		for (Playing p : drawing) {
+			Animation.Bone keys = p.animation().bones().get(name);
+			if (keys == null) continue;
+			if (bone == null) {
+				bone = baked.ucm$bone();
+				bone.save();
+			}
+			apply(bone, keys, p.seconds(drawingAt), p.weight(drawingAt), p.animation().override());
+		}
+		return bone;
+	}
+
+	private static void apply(Bone bone, Animation.Bone keys, float seconds, float weight, boolean override) {
+		apply(bone, Bone.ROTATION, keys.rotation(), seconds, weight, override);
+		apply(bone, Bone.POSITION, keys.position(), seconds, weight, override);
+		apply(bone, Bone.SCALE, keys.scale(), seconds, weight, override);
 	}
 
 	private static void apply(Bone bone, int channel, @Nullable Animation.Channel keys, float seconds, float weight, boolean override) {

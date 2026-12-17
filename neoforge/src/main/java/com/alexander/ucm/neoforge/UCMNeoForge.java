@@ -81,7 +81,7 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("3")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("4")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorOpenPayload.TYPE, EditorOpenPayload.CODEC, EditorOpenPayload::handle)
 			.playToClient(EditorSourcePayload.TYPE, EditorSourcePayload.CODEC, EditorSourcePayload::handle)
@@ -89,11 +89,12 @@ public class UCMNeoForge {
 			.playToClient(AnimationFilesPayload.TYPE, AnimationFilesPayload.CODEC, AnimationFilesPayload::handle)
 			.playToClient(AnimationPlayPayload.TYPE, AnimationPlayPayload.CODEC, AnimationPlayPayload::handle)
 			.playToClient(AnimationStopPayload.TYPE, AnimationStopPayload.CODEC, AnimationStopPayload::handle)
+			.playToClient(NativeStatePayload.TYPE, NativeStatePayload.CODEC, NativeStatePayload::handle)
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
 			.playToServer(EditorDeletePayload.TYPE, EditorDeletePayload.CODEC, EditorDeletePayload::handle));
 		NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> event.addListener(new ScriptReloadListener(event.getRegistryAccess())));
-		NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> UCMCommand.register(event.getDispatcher()));
+		NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> UCMCommand.register(event.getDispatcher(), event.getBuildContext()));
 		NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.class, event -> {
 			if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) ScriptReloadListener.installPending();
 		});

@@ -140,4 +140,9 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	public void stopAnimation(LivingEntity entity, @Nullable ResourceLocation id, int fade) {
 		PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, new AnimationStopPayload(entity.getId(), Optional.ofNullable(id), fade));
 	}
+
+	@Override
+	public void playNativeState(Entity entity, String name) {
+		PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, new NativeStatePayload(entity.getId(), name));
+	}
 }

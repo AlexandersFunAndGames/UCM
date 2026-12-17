@@ -1,10 +1,18 @@
 package com.alexander.ucm.mixin;
 
 import com.alexander.ucm.neoforge.client.anim.BakedPart;
+import com.alexander.ucm.neoforge.client.anim.Bone;
+import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
+import com.alexander.ucm.neoforge.client.anim.ModelPartBones;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import javax.annotation.Nullable;
 
@@ -17,6 +25,18 @@ public abstract class ModelPartMixin implements BakedPart {
 	@Unique
 	@Nullable
 	private ModelLayerLocation ucm$layer;
+
+	@Unique
+	@Nullable
+	private String ucm$name;
+
+	@Unique
+	@Nullable
+	private Bone ucm$bone;
+
+	@Unique
+	@Nullable
+	private Bone ucm$posed;
 
 	@Override
 	@Nullable
@@ -31,8 +51,34 @@ public abstract class ModelPartMixin implements BakedPart {
 	}
 
 	@Override
-	public void ucm$setBaked(ModelPart root, @Nullable ModelLayerLocation layer) {
+	@Nullable
+	public String ucm$name() {
+		return ucm$name;
+	}
+
+	@Override
+	public Bone ucm$bone() {
+		if (ucm$bone == null) ucm$bone = ModelPartBones.bone((ModelPart) (Object) this);
+		return ucm$bone;
+	}
+
+	@Override
+	public void ucm$setBaked(ModelPart root, @Nullable ModelLayerLocation layer, @Nullable String name) {
 		ucm$root = root;
 		ucm$layer = layer;
+		ucm$name = name;
+	}
+
+	@Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V", at = @At("HEAD"))
+	private void ucm$pose(PoseStack pose, VertexConsumer buffer, int light, int overlay, int color, CallbackInfo ci) {
+		Bone posed = ModelAnimator.pose((ModelPart) (Object) this);
+		if (posed != null) ucm$posed = posed;
+	}
+
+	@Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V", at = @At("TAIL"))
+	private void ucm$unpose(PoseStack pose, VertexConsumer buffer, int light, int overlay, int color, CallbackInfo ci) {
+		if (ucm$posed == null) return;
+		ucm$posed.restore();
+		ucm$posed = null;
 	}
 }

@@ -61,4 +61,6 @@ public interface PlatformHelper {
 	void playAnimation(LivingEntity entity, Playing playing);
 
 	void stopAnimation(LivingEntity entity, @Nullable ResourceLocation id, int fade);
+
+	void playNativeState(Entity entity, String name);
 }

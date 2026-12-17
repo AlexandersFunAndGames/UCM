@@ -2,6 +2,7 @@ package com.alexander.ucm.script.node;
 
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
@@ -29,6 +30,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -58,6 +60,10 @@ public final class Effects {
 			.in("fade_out", NUMBER, 3).side(Side.SERVER).build(Effects::playAnimation));
 		r.accept("stop_animation", NodeType.action().in("of", LIVING).optional("animation", STRING).in("fade", NUMBER, 3).side(Side.SERVER)
 			.build(Effects::stopAnimation));
+		r.accept("play_native", NodeType.action().in("of", LIVING).in("move", STRING).optional("interrupt", BOOLEAN).side(Side.SERVER)
+			.build(Effects::playNative));
+		r.accept("native_playing", NodeType.value(BOOLEAN).in("of", LIVING).optional("move", STRING).side(Side.SERVER)
+			.build(Effects::nativePlaying));
 	}
 
 	public static int particleCount(double count) {
@@ -168,6 +174,50 @@ public final class Effects {
 			ResourceLocation id = name == null ? null : animationId((String) name.eval(c), where);
 			Animator.stop(e, id, ticks("fade", fade, c, where));
 		};
+	}
+
+	private static ActionNode playNative(Args a) {
+		ValueNode<?> of = a.value("of"), name = a.value("move");
+		BoolNode interrupt = a.has("interrupt") ? a.bool("interrupt") : c -> false;
+		Where where = a.where();
+		return c -> {
+			LivingEntity e = (LivingEntity) of.eval(c);
+			if (e == null) throw new ScriptException("tried to play a move on nothing", where);
+			NativeMoves.Move move = move(e, (String) name.eval(c), where);
+			boolean blocking = move.kind() == NativeMoves.Kind.ANIMATION || move.kind() == NativeMoves.Kind.ATTACK_STATE;
+			try {
+				if (blocking && !interrupt.eval(c) && NativeMoves.playing(e, null)) return;
+				NativeMoves.play(e, move);
+			} catch (NativeMoves.MoveException ex) {
+				throw failed(move.name(), e, ex, where);
+			}
+		};
+	}
+
+	private static BoolNode nativePlaying(Args a) {
+		ValueNode<?> of = a.value("of");
+		ValueNode<?> name = a.has("move") ? a.value("move") : null;
+		Where where = a.where();
+		return c -> {
+			LivingEntity e = (LivingEntity) of.eval(c);
+			if (e == null) return false;
+			NativeMoves.Move move = name == null ? null : move(e, (String) name.eval(c), where);
+			try {
+				return NativeMoves.playing(e, move);
+			} catch (NativeMoves.MoveException ex) {
+				throw failed(move == null ? "any move" : move.name(), e, ex, where);
+			}
+		};
+	}
+
+	private static ScriptException failed(String move, LivingEntity e, NativeMoves.MoveException ex, Where where) {
+		return new ScriptException(move + " failed for " + EntityType.getKey(e.getType()) + ": " + ex.getMessage(), where);
+	}
+
+	private static NativeMoves.Move move(LivingEntity e, String name, Where where) {
+		NativeMoves.Move move = NativeMoves.find(e, name);
+		if (move == null) throw new ScriptException("unknown move '" + name + "' for " + EntityType.getKey(e.getType()), where);
+		return move;
 	}
 
 	private static ResourceLocation animationId(String name, Where where) {

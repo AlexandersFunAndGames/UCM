@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.List;
 import java.util.UUID;
 
+// azurelib poses a per mob model copy, restore only right before its next animation
 @Mixin(value = AzEntityModelRenderer.class, remap = false)
 public abstract class AzEntityModelRendererMixin<T extends Entity> {
 	@Unique
@@ -32,6 +33,7 @@ public abstract class AzEntityModelRendererMixin<T extends Entity> {
 		at = @At(value = "INVOKE", target = "Lmod/azure/azurelib/common/render/entity/AzEntityModelRenderer;handleAnimation(Lmod/azure/azurelib/common/animation/AzAnimator;Ljava/lang/Object;F)V", shift = At.Shift.AFTER))
 	private void ucm$animate(AzRendererPipelineContext<UUID, T> context, boolean reRender, CallbackInfo ci) {
 		if (reRender) return;
+		ModelAnimator.skipParts();
 		ucm$posed = ModelAnimator.apply(context.bakedModel(), context.animatable(), context.partialTick());
 	}
 }

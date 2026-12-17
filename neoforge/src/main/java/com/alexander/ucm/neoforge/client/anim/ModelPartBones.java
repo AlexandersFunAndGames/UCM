@@ -20,7 +20,13 @@ public final class ModelPartBones implements BoneAdapter {
 	private static final Map<Class<?>, List<Field>> FIELDS = new HashMap<>();
 
 	public static void index(ModelPart root, ModelLayerLocation layer) {
-		root.getAllParts().forEach(part -> ((BakedPart) (Object) part).ucm$setBaked(root, part == root ? layer : null));
+		((BakedPart) (Object) root).ucm$setBaked(root, layer, "root");
+		root.getAllParts().forEach(parent -> ((ModelPartAccessor) (Object) parent).ucm$getChildren()
+			.forEach((name, child) -> ((BakedPart) (Object) child).ucm$setBaked(root, null, name)));
+	}
+
+	public static Bone bone(ModelPart part) {
+		return new PartBone(part);
 	}
 
 	@Nullable

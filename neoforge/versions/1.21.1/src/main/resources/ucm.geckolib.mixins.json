@@ -5,7 +5,8 @@
   "plugin": "com.alexander.ucm.neoforge.CompatMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "GeoEntityRendererMixin"
+    "GeoEntityRendererMixin",
+    "GeoReplacedEntityRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -39,6 +39,7 @@
     "CubeDeformationAccessor",
     "EntityModelSetAccessor",
     "EntityModelSetMixin",
+    "EntityRenderDispatcherMixin",
     "LayerDefinitionAccessor",
     "LivingEntityRendererMixin",
     "MaterialDefinitionAccessor",

@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.ai.ScriptGoal;
+import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.ScriptEvent;
@@ -18,14 +19,19 @@ import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataStore;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.ResourceArgument;
+import net.minecraft.commands.synchronization.SuggestionProviders;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
@@ -39,14 +45,17 @@ import java.util.stream.Collectors;
 public final class UCMCommand {
 	private static final int MAX_LINES = 50;
 
-	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+	public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
 		dispatcher.register(Commands.literal(Constants.MOD_ID).requires(source -> source.hasPermission(2))
 			.then(Commands.literal("errors").executes(c -> errors(c.getSource())))
 			.then(Commands.literal("editor").executes(c -> editor(c.getSource())))
 			.then(Commands.literal("data").then(Commands.argument("entity", EntityArgument.entity())
 				.executes(c -> data(c.getSource(), EntityArgument.getEntity(c, "entity")))))
 			.then(Commands.literal("goals").then(Commands.argument("entity", EntityArgument.entity())
-				.executes(c -> goals(c.getSource(), EntityArgument.getEntity(c, "entity"))))));
+				.executes(c -> goals(c.getSource(), EntityArgument.getEntity(c, "entity")))))
+			.then(Commands.literal("native").then(Commands.argument("type", ResourceArgument.resource(context, Registries.ENTITY_TYPE))
+				.suggests(SuggestionProviders.SUMMONABLE_ENTITIES)
+				.executes(c -> nativeMoves(c.getSource(), ResourceArgument.getSummonableEntityType(c, "type").value())))));
 	}
 
 	private static int errors(CommandSourceStack source) {
@@ -128,6 +137,23 @@ public final class UCMCommand {
 		source.sendSuccess(() -> Component.translatable("commands.ucm.goals", mob.getDisplayName(), lines.size() - removed.size(), removed.size()), false);
 		lines.forEach(line -> source.sendSuccess(() -> line, false));
 		return lines.size();
+	}
+
+	private static int nativeMoves(CommandSourceStack source, EntityType<?> type) {
+		Entity entity = type.create(source.getLevel());
+		if (entity == null) {
+			source.sendFailure(Component.translatable("commands.ucm.native.failed", type.getDescription()));
+			return 0;
+		}
+		List<NativeMoves.Move> moves = NativeMoves.list(entity);
+		source.sendSuccess(() -> Component.translatable("commands.ucm.native", type.getDescription(), moves.size()), false);
+		for (NativeMoves.Move move : moves) {
+			String kind = move.kind().name().toLowerCase(Locale.ROOT);
+			Component line = move.duration() < 0 ? Component.translatable("commands.ucm.native.entry", move.name(), kind)
+				: Component.translatable("commands.ucm.native.timed", move.name(), kind, move.duration());
+			source.sendSuccess(() -> line, false);
+		}
+		return moves.size();
 	}
 
 	private static Component selectorName(Mob mob, GoalSelector selector) {

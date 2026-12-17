@@ -12,5 +12,10 @@ public interface BakedPart {
 	@Nullable
 	ModelLayerLocation ucm$layer();
 
-	void ucm$setBaked(ModelPart root, @Nullable ModelLayerLocation layer);
+	@Nullable
+	String ucm$name();
+
+	Bone ucm$bone();
+
+	void ucm$setBaked(ModelPart root, @Nullable ModelLayerLocation layer, @Nullable String name);
 }
