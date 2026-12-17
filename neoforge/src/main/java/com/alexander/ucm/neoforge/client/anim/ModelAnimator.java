@@ -3,7 +3,9 @@ package com.alexander.ucm.neoforge.client.anim;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.anim.molang.MolangContext;
 import com.google.common.collect.MapMaker;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -23,9 +25,12 @@ public final class ModelAnimator {
 	private static final Map<Object, Map<String, Bone>> BONES = new MapMaker().weakKeys().makeMap();
 	private static final Map<EntityType<?>, Set<ResourceLocation>> WARNED = new HashMap<>();
 	private static final Vector3f VALUE = new Vector3f();
+	private static final MolangContext MOLANG = new MolangContext();
 	@Nullable
-	private static List<Playing> drawing;
-	private static float drawingAt;
+	private static Draw drawing;
+
+	public record Draw(List<Playing> playing, Entity entity, float partialTick, float at) {
+	}
 
 	public static Map<String, Bone> bones(Object model) {
 		return BONES.computeIfAbsent(model, ModelAnimator::resolve);
@@ -45,6 +50,7 @@ public final class ModelAnimator {
 		float now = entity.level().getGameTime() + partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), now);
 		if (playing == null) return null;
+		molang(entity, partialTick);
 		Map<String, Bone> bones = bones(model);
 		List<Bone> touched = new ArrayList<>();
 		for (Playing p : playing) {
@@ -64,18 +70,20 @@ public final class ModelAnimator {
 				apply(bone, entry.getValue(), seconds, weight, animation.override());
 			}
 		}
+		MOLANG.entity = null;
 		return touched;
 	}
 
 	@Nullable
-	public static List<Playing> beginDraw(Entity entity, float partialTick) {
-		List<Playing> outer = drawing;
-		drawingAt = entity.level().getGameTime() + partialTick;
-		drawing = ClientAnimations.playing(entity.getId(), drawingAt);
+	public static Draw beginDraw(Entity entity, float partialTick) {
+		Draw outer = drawing;
+		float at = entity.level().getGameTime() + partialTick;
+		List<Playing> playing = ClientAnimations.playing(entity.getId(), at);
+		drawing = playing == null ? null : new Draw(playing, entity, partialTick, at);
 		return outer;
 	}
 
-	public static void endDraw(@Nullable List<Playing> outer) {
+	public static void endDraw(@Nullable Draw outer) {
 		drawing = outer;
 	}
 
@@ -90,15 +98,17 @@ public final class ModelAnimator {
 		String name = baked.ucm$name();
 		if (name == null) return null;
 		Bone bone = null;
-		for (Playing p : drawing) {
+		for (Playing p : drawing.playing()) {
 			Animation.Bone keys = p.animation().bones().get(name);
 			if (keys == null) continue;
 			if (bone == null) {
 				bone = baked.ucm$bone();
 				bone.save();
+				molang(drawing.entity(), drawing.partialTick());
 			}
-			apply(bone, keys, p.seconds(drawingAt), p.weight(drawingAt), p.animation().override());
+			apply(bone, keys, p.seconds(drawing.at()), p.weight(drawing.at()), p.animation().override());
 		}
+		MOLANG.entity = null;
 		return bone;
 	}
 
@@ -110,10 +120,16 @@ public final class ModelAnimator {
 
 	private static void apply(Bone bone, int channel, @Nullable Animation.Channel keys, float seconds, float weight, boolean override) {
 		if (keys == null) return;
-		keys.sample(seconds, VALUE);
+		keys.sample(seconds, MOLANG, VALUE);
 		if (override) bone.blend(channel, VALUE.x, VALUE.y, VALUE.z, weight);
 		else if (channel == Bone.SCALE) bone.add(channel, (VALUE.x - 1) * weight, (VALUE.y - 1) * weight, (VALUE.z - 1) * weight);
 		else bone.add(channel, VALUE.x * weight, VALUE.y * weight, VALUE.z * weight);
+	}
+
+	private static void molang(Entity entity, float partialTick) {
+		MOLANG.entity = entity;
+		MOLANG.partialTick = partialTick;
+		MOLANG.deltaTime = Minecraft.getInstance().getTimer().getRealtimeDeltaTicks() / 20;
 	}
 
 	public static void restore(@Nullable List<Bone> touched) {

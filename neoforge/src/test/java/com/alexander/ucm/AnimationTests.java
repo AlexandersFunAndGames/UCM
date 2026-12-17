@@ -2,6 +2,7 @@ package com.alexander.ucm;
 
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.anim.molang.MolangContext;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
@@ -51,7 +52,7 @@ class AnimationTests {
 
 	private static void assertSample(Animation.Channel channel, float seconds, float x, float y, float z) {
 		Vector3f out = new Vector3f();
-		channel.sample(seconds, out);
+		channel.sample(seconds, new MolangContext(), out);
 		assertEquals(x, out.x, 1e-4, "x at " + seconds);
 		assertEquals(y, out.y, 1e-4, "y at " + seconds);
 		assertEquals(z, out.z, 1e-4, "z at " + seconds);
@@ -99,7 +100,7 @@ class AnimationTests {
 		Scripts scripts = load(
 			"animations/bad", """
 				{"animations": {
-					"animation.bad.molang": {"bones": {"head": {"rotation": ["math.sin(q.anim_time * 90)", 0, 0]}}},
+					"animation.bad.query": {"bones": {"head": {"rotation": ["math.sin(q.nope * 90)", 0, 0]}}},
 					"animation.bad.lerp": {"bones": {"head": {"position": {"0": {"post": [0, 1, 0], "lerp_mode": "bezier"}}}}},
 					"animation.bad.delay": {"loop": true, "loop_delay": 1, "bones": {"head": {"rotation": [0, 90, 0]}}},
 					"animation.bad.fine": {"bones": {"head": {"rotation": [0, 90, 0]}}}
@@ -111,14 +112,36 @@ class AnimationTests {
 		assertEquals(List.of(
 			"animations/bad animations.animation.bad.delay.loop_delay",
 			"animations/bad animations.animation.bad.lerp.bones.head.position.0.lerp_mode",
-			"animations/bad animations.animation.bad.molang.bones.head.rotation[0]",
+			"animations/bad animations.animation.bad.query.bones.head.rotation[0]",
 			"animations/empty animations"), errors, "errors " + scripts.errors());
-		assertTrue(scripts.errors().stream().anyMatch(e -> e.message().contains("molang")), "molang message: " + scripts.errors());
-		assertNull(scripts.animation(id("bad.molang")));
+		assertTrue(scripts.errors().stream().anyMatch(e -> e.message().contains("q.nope")), "query message: " + scripts.errors());
+		assertNull(scripts.animation(id("bad.query")));
 		assertNull(scripts.animation(id("bad.lerp")));
 		assertNull(scripts.animation(id("bad.delay")));
 		assertNotNull(scripts.animation(id("bad.fine")));
 		assertNotNull(scripts.animation(id("zombie.wave")));
+	}
+
+	@Test
+	void samplesMolangKeyframes() {
+		Scripts scripts = load("animations/molang", """
+			{"animations": {"animation.m.wave": {"animation_length": 1, "bones": {
+				"a": {"rotation": ["math.sin(q.anim_time * 360) * 30", 0, 0]},
+				"b": {"position": {"0": [0, "q.anim_time * 4", 0], "1": [0, 6, 0]}},
+				"c": {"scale": "1 + q.anim_time"},
+				"d": {"rotation": {"0": [0, 0, 0], "0.5": {"post": ["t.x = 10; return t.x * 2", 0, 0], "lerp_mode": "catmullrom"}, "1": [0, 0, 0]}}
+			}}}}""");
+		assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Animation wave = scripts.animation(id("m.wave"));
+		// 30 * sin(90) and 30 * sin(45) degrees
+		assertSample(wave.bones().get("a").rotation(), 0.25f, 0.523599f, 0, 0);
+		assertSample(wave.bones().get("a").rotation(), 0.125f, 0.37024f, 0, 0);
+		assertSample(wave.bones().get("a").rotation(), 0.5f, 0, 0, 0);
+		assertSample(wave.bones().get("b").position(), 0.25f, 0, -2.25f, 0);
+		assertSample(wave.bones().get("b").position(), 0.5f, 0, -4, 0);
+		assertSample(wave.bones().get("c").scale(), 0.5f, 1.5f, 1.5f, 1.5f);
+		// catmullrom(0.5, 0, 0, 20, 0) = 11.25 degrees
+		assertSample(wave.bones().get("d").rotation(), 0.25f, 0.19635f, 0, 0);
 	}
 
 	@Test

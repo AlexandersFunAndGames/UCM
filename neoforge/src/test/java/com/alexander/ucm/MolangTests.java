@@ -1,0 +1,160 @@
+package com.alexander.ucm;
+
+import com.alexander.ucm.anim.molang.Molang;
+import com.alexander.ucm.anim.molang.MolangContext;
+import com.alexander.ucm.script.Where;
+import com.alexander.ucm.script.compile.CompileException;
+import net.minecraft.resources.ResourceLocation;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class MolangTests {
+	private static final Where WHERE = new Where(ResourceLocation.fromNamespaceAndPath("ucmtest", "animations/m"), "animations.x.rotation[0]");
+
+	private static float eval(String source) {
+		MolangContext context = new MolangContext();
+		context.animTime = 0.5f;
+		return Molang.compile(source, WHERE).eval(context);
+	}
+
+	private static void assertEval(float expected, String source) {
+		assertEquals(expected, eval(source), 1e-4, source);
+	}
+
+	private static CompileException error(String source) {
+		return assertThrows(CompileException.class, () -> Molang.compile(source, WHERE), source);
+	}
+
+	@Test
+	void arithmeticAndPrecedence() {
+		assertEval(7, "1 + 2 * 3");
+		assertEval(9, "(1 + 2) * 3");
+		assertEval(3, "10 - 4 - 3");
+		assertEval(2, "8 / 2 / 2");
+		assertEval(2, "-3 + 5");
+		assertEval(2, "- -2");
+		assertEval(0.5f, ".5");
+		assertEval(0, "1 / 0");
+	}
+
+	@Test
+	void logicAndComparisons() {
+		assertEval(1, "!0");
+		assertEval(0, "!5");
+		assertEval(1, "2 < 3");
+		assertEval(0, "3 <= 2");
+		assertEval(1, "3 >= 3");
+		assertEval(0, "2 > 3");
+		assertEval(1, "2 == 2");
+		assertEval(0, "2 != 2");
+		assertEval(0, "1 && 0");
+		assertEval(1, "1 || 0");
+		assertEval(0, "0 || 0");
+		assertEval(1, "true && !false");
+		assertEval(1, "1 + 2 > 2 && 4 / 2 == 2");
+	}
+
+	@Test
+	void ternariesAndCoalesce() {
+		assertEval(5, "1 ? 5 : 6");
+		assertEval(6, "0 ? 5 : 6");
+		assertEval(5, "1 ? 5");
+		assertEval(0, "0 ? 5");
+		assertEval(3, "0 ? 1 : 0 ? 2 : 3");
+		assertEval(6, "1 ? 0 ? 5 : 6 : 7");
+		assertEval(4, "t.a ?? 4");
+		assertEval(2, "t.a = 2; return t.a ?? 4;");
+		assertEval(3, "t.a ?? t.b ?? 3");
+		assertEval(0, "t.a");
+	}
+
+	@Test
+	void namesAreCaseInsensitiveWithAliases() {
+		assertEval(1, "MATH.SIN(90)");
+		assertEval(0.5f, "Query.Anim_Time");
+		assertEval(0.5f, "q.anim_time");
+		assertEval(6, "temp.a = 2; return t.a * 3");
+		assertEval(8, "v.q = 4; return variable.q * 2");
+		assertEval(0, "t.a = 1; return v.a;");
+	}
+
+	@Test
+	void complexExpressions() {
+		assertEval(6, "t.a = 2; return t.a * 3;");
+		assertEval(0, "t.a = 1; t.a + 1");
+		assertEval(5, "t.a = 5");
+		assertEval(3, "return 3;");
+		assertEval(4, "t.a = 1; return 4; return 9;");
+	}
+
+	@Test
+	void mathFunctions() {
+		assertEval(1, "math.sin(90)");
+		assertEval(0.5f, "math.sin(30)");
+		assertEval(0.5f, "math.cos(60)");
+		assertEval(45, "math.atan(1)");
+		assertEval(45, "math.atan2(1, 1)");
+		assertEval(90, "math.asin(1)");
+		assertEval(90, "math.acos(0)");
+		assertEval(3, "math.clamp(5, 0, 3)");
+		assertEval(0, "math.clamp(-1, 0, 3)");
+		assertEval(12.5f, "math.lerp(10, 20, 0.25)");
+		assertEval(0, "math.lerprotate(10, 350, 0.5)");
+		assertEval(1, "math.mod(7, 3)");
+		assertEval(0, "math.mod(5, 0)");
+		assertEval(1024, "math.pow(2, 10)");
+		assertEval(2, "math.min(2, 3)");
+		assertEval(3, "math.max(2, 3)");
+		assertEval(4, "math.abs(-4)");
+		assertEval(1, "math.floor(1.7)");
+		assertEval(-2, "math.floor(-1.2)");
+		assertEval(2, "math.ceil(1.2)");
+		assertEval(1, "math.round(1.4)");
+		assertEval(2, "math.round(1.6)");
+		assertEval(-1, "math.trunc(-1.7)");
+		assertEval(1, "math.trunc(1.7)");
+		assertEval(3, "math.sqrt(9)");
+		assertEval(1, "math.exp(0)");
+		assertEval(0, "math.ln(1)");
+		assertEval(3.14159f, "math.pi");
+		assertEval(0.5f, "math.hermite_blend(0.5)");
+		assertEval(0.15625f, "math.hermite_blend(0.25)");
+		assertEval(-170, "math.min_angle(190)");
+		assertEval(170, "math.min_angle(-190)");
+		assertEval(5, "math.random(5, 5)");
+		assertEval(3, "math.random_integer(3, 3)");
+		assertEval(6, "math.die_roll(3, 2, 2)");
+		assertEval(8, "math.die_roll_integer(2, 4, 4)");
+	}
+
+	@Test
+	void randomStaysInRange() {
+		for (int i = 0; i < 200; i++) {
+			float value = eval("math.random(0, 1)");
+			assertTrue(value >= 0 && value < 1, "random " + value);
+			float roll = eval("math.random_integer(1, 6)");
+			assertTrue(roll >= 1 && roll <= 6 && roll == Math.floor(roll), "random_integer " + roll);
+		}
+	}
+
+	@Test
+	void badExpressionsNameTheTextAndPlace() {
+		CompileException syntax = error("1 +");
+		assertEquals(WHERE, syntax.where());
+		assertTrue(syntax.getMessage().contains("\"1 +\"") && syntax.getMessage().contains("character 4"), syntax.getMessage());
+		assertTrue(error("math.nope(1)").getMessage().contains("unknown function 'math.nope'"));
+		assertTrue(error("1 + q.nope").getMessage().contains("unknown query 'q.nope'"));
+		assertTrue(error("1 + q.nope").getMessage().contains("character 5"));
+		assertTrue(error("math.sin()").getMessage().contains("math.sin takes 1 argument, got 0"));
+		assertTrue(error("math.sin(1, 2)").getMessage().contains("got 2"));
+		assertTrue(error("math.clamp(1, 2)").getMessage().contains("takes 3"));
+		assertTrue(error("(1 + 2").getMessage().contains("missing )"));
+		assertTrue(error("foo + 1").getMessage().contains("unknown name 'foo'"));
+		assertTrue(error("1 2").getMessage().contains("expected ; or the end"));
+		assertTrue(error("").getMessage().contains("empty expression"));
+		assertTrue(error("q.anim_time = 1").getMessage().contains("can't assign to 'q.anim_time'"));
+	}
+}

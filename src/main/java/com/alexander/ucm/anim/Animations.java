@@ -1,5 +1,6 @@
 package com.alexander.ucm.anim;
 
+import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.CompileException;
 import com.alexander.ucm.script.compile.LoadError;
@@ -12,6 +13,7 @@ import net.minecraft.util.Mth;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +23,16 @@ public final class Animations {
 	private static final String[] UNSUPPORTED = {"start_delay", "loop_delay", "anim_time_update", "blend_weight"};
 
 	private enum Kind {
-		ROTATION, POSITION, SCALE
+		ROTATION(Mth.DEG_TO_RAD, Mth.DEG_TO_RAD, Mth.DEG_TO_RAD), POSITION(1, -1, 1), SCALE(1, 1, 1);
+
+		private final float[] factor;
+
+		Kind(float... factor) {
+			this.factor = factor;
+		}
+	}
+
+	private record Slots(float[] values, @Nullable Molang[] expressions) {
 	}
 
 	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors) {
@@ -103,8 +114,8 @@ public final class Animations {
 	private static Animation.Channel channel(JsonElement json, Where where, Kind kind) {
 		if (json == null) return null;
 		if (!(json instanceof JsonObject keys)) {
-			float[] value = vector(json, where, kind);
-			return new Animation.Channel(new float[] {0}, value, value, new byte[] {Animation.Channel.LINEAR});
+			Slots slots = vector(json, where, kind);
+			return new Animation.Channel(new float[] {0}, slots.values, slots.values, new byte[] {Animation.Channel.LINEAR}, slots.expressions, slots.expressions, slots.expressions == null ? null : kind.factor);
 		}
 		if (keys.isEmpty()) throw new CompileException(where, "expected at least one keyframe");
 		TreeMap<Float, String> sorted = new TreeMap<>();
@@ -114,11 +125,13 @@ public final class Animations {
 		int n = sorted.size(), i = 0;
 		float[] times = new float[n], pre = new float[n * 3], post = new float[n * 3];
 		byte[] modes = new byte[n];
+		Molang[] preExpr = new Molang[n * 3], postExpr = new Molang[n * 3];
+		boolean molang = false;
 		for (Map.Entry<Float, String> entry : sorted.entrySet()) {
 			Where at = where.child(entry.getValue());
 			JsonElement value = keys.get(entry.getValue());
 			times[i] = entry.getKey();
-			float[] before, after;
+			Slots before, after;
 			if (value instanceof JsonObject key) {
 				for (String field : key.keySet()) {
 					if (!field.equals("pre") && !field.equals("post") && !field.equals("lerp_mode")) throw new CompileException(at.child(field), "unknown keyframe field, use pre, post or lerp_mode");
@@ -131,11 +144,14 @@ public final class Animations {
 			} else {
 				before = after = vector(value, at, kind);
 			}
-			System.arraycopy(before, 0, pre, i * 3, 3);
-			System.arraycopy(after, 0, post, i * 3, 3);
+			System.arraycopy(before.values, 0, pre, i * 3, 3);
+			System.arraycopy(after.values, 0, post, i * 3, 3);
+			if (before.expressions != null) System.arraycopy(before.expressions, 0, preExpr, i * 3, 3);
+			if (after.expressions != null) System.arraycopy(after.expressions, 0, postExpr, i * 3, 3);
+			molang |= before.expressions != null || after.expressions != null;
 			i++;
 		}
-		return new Animation.Channel(times, pre, post, modes);
+		return new Animation.Channel(times, pre, post, modes, molang ? preExpr : null, molang ? postExpr : null, molang ? kind.factor : null);
 	}
 
 	private static float time(String key, Where where) {
@@ -157,35 +173,54 @@ public final class Animations {
 		};
 	}
 
-	private static float[] vector(JsonElement json, Where where, Kind kind) {
-		float x, y, z;
+	private static Slots vector(JsonElement json, Where where, Kind kind) {
+		float[] values = new float[3];
+		Molang[] expressions = new Molang[3];
+		boolean molang = false;
 		if (json instanceof JsonArray array) {
 			if (array.size() != 3) throw new CompileException(where, "expected [x, y, z]");
-			x = number(array.get(0), where.index(0));
-			y = number(array.get(1), where.index(1));
-			z = number(array.get(2), where.index(2));
+			for (int i = 0; i < 3; i++) {
+				Molang expression = expression(array.get(i), where.index(i));
+				if (expression != null) {
+					expressions[i] = expression;
+					molang = true;
+				} else {
+					values[i] = number(array.get(i), where.index(i)) * kind.factor[i];
+				}
+			}
 		} else if (kind == Kind.SCALE) {
-			x = y = z = number(json, where);
+			Molang expression = expression(json, where);
+			if (expression != null) {
+				Arrays.fill(expressions, expression);
+				molang = true;
+			} else {
+				Arrays.fill(values, number(json, where));
+			}
 		} else {
-			number(json, where);
 			throw new CompileException(where, "expected [x, y, z], a single number only works for scale");
 		}
-		return switch (kind) {
-			case ROTATION -> new float[] {x * Mth.DEG_TO_RAD, y * Mth.DEG_TO_RAD, z * Mth.DEG_TO_RAD};
-			case POSITION -> new float[] {x, -y, z};
-			case SCALE -> new float[] {x, y, z};
-		};
+		return new Slots(values, molang ? expressions : null);
+	}
+
+	@Nullable
+	private static Molang expression(JsonElement json, Where where) {
+		if (!(json instanceof JsonPrimitive p) || !p.isString() || isNumber(p.getAsString())) return null;
+		return Molang.compile(p.getAsString(), where);
+	}
+
+	private static boolean isNumber(String text) {
+		try {
+			return Float.isFinite(Float.parseFloat(text.trim()));
+		} catch (NumberFormatException e) {
+			return false;
+		}
 	}
 
 	private static float number(JsonElement json, Where where) {
 		if (!(json instanceof JsonPrimitive p) || p.isBoolean()) throw new CompileException(where, "expected a number");
 		if (p.isNumber()) return p.getAsFloat();
-		try {
-			float value = Float.parseFloat(p.getAsString().trim());
-			if (Float.isFinite(value)) return value;
-		} catch (NumberFormatException ignored) {
-		}
-		throw new CompileException(where, "molang expressions aren't supported yet, got \"" + p.getAsString() + "\"");
+		if (isNumber(p.getAsString())) return Float.parseFloat(p.getAsString().trim());
+		throw new CompileException(where, "expected a number, got \"" + p.getAsString() + "\"");
 	}
 
 	private Animations() {

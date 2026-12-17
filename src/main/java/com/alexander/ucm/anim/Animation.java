@@ -1,5 +1,7 @@
 package com.alexander.ucm.anim;
 
+import com.alexander.ucm.anim.molang.Molang;
+import com.alexander.ucm.anim.molang.MolangContext;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.joml.Vector3f;
@@ -27,50 +29,72 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 		private final float[] pre;
 		private final float[] post;
 		private final byte[] modes;
+		@Nullable
+		private final Molang[] preExpr;
+		@Nullable
+		private final Molang[] postExpr;
+		@Nullable
+		private final float[] factor;
 
-		Channel(float[] times, float[] pre, float[] post, byte[] modes) {
+		Channel(float[] times, float[] pre, float[] post, byte[] modes, @Nullable Molang[] preExpr, @Nullable Molang[] postExpr, @Nullable float[] factor) {
 			this.times = times;
 			this.pre = pre;
 			this.post = post;
 			this.modes = modes;
+			this.preExpr = preExpr;
+			this.postExpr = postExpr;
+			this.factor = factor;
 		}
 
 		public float lastTime() {
 			return times[times.length - 1];
 		}
 
-		public void sample(float seconds, Vector3f out) {
+		public void sample(float seconds, MolangContext context, Vector3f out) {
 			int last = times.length - 1;
+			context.animTime = seconds;
 			if (seconds < times[0]) {
-				set(out, pre, 0);
+				set(out, 0, context, false);
 				return;
 			}
 			if (seconds >= times[last]) {
-				set(out, post, last);
+				set(out, last, context, true);
 				return;
 			}
 			int i = 0;
 			while (times[i + 1] <= seconds) i++;
 			if (modes[i] == STEP) {
-				set(out, post, i);
+				set(out, i, context, true);
 				return;
 			}
 			float alpha = (seconds - times[i]) / (times[i + 1] - times[i]);
 			if (modes[i] == CATMULLROM || modes[i + 1] == CATMULLROM) {
 				int before = Math.max(0, i - 1), after = Math.min(last, i + 2);
-				out.set(catmullrom(alpha, before, i, after, 0), catmullrom(alpha, before, i, after, 1), catmullrom(alpha, before, i, after, 2));
+				out.set(catmullrom(alpha, before, i, after, 0, context), catmullrom(alpha, before, i, after, 1, context), catmullrom(alpha, before, i, after, 2, context));
 				return;
 			}
 			int a = i * 3, b = a + 3;
-			out.set(Mth.lerp(alpha, post[a], pre[b]), Mth.lerp(alpha, post[a + 1], pre[b + 1]), Mth.lerp(alpha, post[a + 2], pre[b + 2]));
+			out.set(Mth.lerp(alpha, post(a, context), pre(b, context)), Mth.lerp(alpha, post(a + 1, context), pre(b + 1, context)), Mth.lerp(alpha, post(a + 2, context), pre(b + 2, context)));
 		}
 
-		private float catmullrom(float alpha, int before, int i, int after, int axis) {
-			return Mth.catmullrom(alpha, post[before * 3 + axis], post[i * 3 + axis], pre[(i + 1) * 3 + axis], pre[after * 3 + axis]);
+		private float pre(int slot, MolangContext context) {
+			if (preExpr == null || preExpr[slot] == null) return pre[slot];
+			return preExpr[slot].eval(context) * factor[slot % 3];
 		}
 
-		private static void set(Vector3f out, float[] values, int key) {
-			out.set(values[key * 3], values[key * 3 + 1], values[key * 3 + 2]);
+		private float post(int slot, MolangContext context) {
+			if (postExpr == null || postExpr[slot] == null) return post[slot];
+			return postExpr[slot].eval(context) * factor[slot % 3];
+		}
+
+		private float catmullrom(float alpha, int before, int i, int after, int axis, MolangContext context) {
+			return Mth.catmullrom(alpha, post(before * 3 + axis, context), post(i * 3 + axis, context), pre((i + 1) * 3 + axis, context), pre(after * 3 + axis, context));
+		}
+
+		private void set(Vector3f out, int key, MolangContext context, boolean after) {
+			int slot = key * 3;
+			if (after) out.set(post(slot, context), post(slot + 1, context), post(slot + 2, context));
+			else out.set(pre(slot, context), pre(slot + 1, context), pre(slot + 2, context));
 		}
 	}
 }
