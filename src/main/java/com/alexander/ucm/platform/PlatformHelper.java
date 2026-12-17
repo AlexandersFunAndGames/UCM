@@ -1,15 +1,18 @@
 package com.alexander.ucm.platform;
 
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
+import java.util.List;
 
 public interface PlatformHelper {
 
@@ -49,4 +52,6 @@ public interface PlatformHelper {
 	Behaviors behaviors(Entity entity);
 
 	void setBehaviors(Entity entity, Behaviors behaviors);
+
+	void openEditor(ServerPlayer player, List<EditorFiles.File> files);
 }

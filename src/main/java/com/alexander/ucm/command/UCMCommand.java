@@ -2,6 +2,7 @@ package com.alexander.ucm.command;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.ScriptEvent;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
@@ -13,6 +14,7 @@ import com.alexander.ucm.store.Behavior;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataStore;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -31,6 +33,7 @@ public final class UCMCommand {
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
 		dispatcher.register(Commands.literal(Constants.MOD_ID).requires(source -> source.hasPermission(2))
 			.then(Commands.literal("errors").executes(c -> errors(c.getSource())))
+			.then(Commands.literal("editor").executes(c -> editor(c.getSource())))
 			.then(Commands.literal("data").then(Commands.argument("entity", EntityArgument.entity())
 				.executes(c -> data(c.getSource(), EntityArgument.getEntity(c, "entity"))))));
 	}
@@ -57,6 +60,11 @@ public final class UCMCommand {
 		}
 		if (lines.size() > MAX_LINES) source.sendSuccess(() -> Component.translatable("commands.ucm.errors.more", lines.size() - MAX_LINES), false);
 		return lines.size();
+	}
+
+	private static int editor(CommandSourceStack source) throws CommandSyntaxException {
+		PlatformHelper.getInstance().openEditor(source.getPlayerOrException(), EditorFiles.list(source.getServer()));
+		return 1;
 	}
 
 	private static int data(CommandSourceStack source, Entity entity) {

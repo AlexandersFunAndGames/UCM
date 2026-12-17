@@ -1,0 +1,217 @@
+package com.alexander.ucm.editor.model;
+
+import com.alexander.ucm.editor.model.Slot.ListOf;
+import com.alexander.ucm.editor.model.Slot.MapOf;
+import com.alexander.ucm.editor.model.Slot.Raw;
+import com.alexander.ucm.script.NodeType.InputKind;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import net.minecraft.resources.ResourceLocation;
+
+import javax.annotation.Nullable;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public final class ScriptFile {
+	private static final int HISTORY = 100;
+	private static final Pattern INDEX = Pattern.compile("\\[(\\d+)]");
+
+	public enum Kind {
+		EVENT("actions"),
+		FUNCTION("body", "result", "value"),
+		OVERRIDE("replace"),
+		DATA;
+
+		private final Set<String> roots;
+
+		Kind(String... roots) {
+			this.roots = Set.of(roots);
+		}
+	}
+
+	private final Kind kind;
+	private final Map<String, Slot> fields = new LinkedHashMap<>();
+	private final Deque<JsonElement> undo = new ArrayDeque<>();
+	private final Deque<JsonElement> redo = new ArrayDeque<>();
+	@Nullable
+	private JsonElement notAnObject;
+
+	private ScriptFile(Kind kind) {
+		this.kind = kind;
+	}
+
+	public static ScriptFile decode(ResourceLocation id, JsonElement json) {
+		String folder = id.getPath().substring(0, Math.max(id.getPath().indexOf('/'), 0));
+		ScriptFile file = new ScriptFile(switch (folder) {
+			case "events" -> Kind.EVENT;
+			case "functions" -> Kind.FUNCTION;
+			case "overrides" -> Kind.OVERRIDE;
+			default -> Kind.DATA;
+		});
+		file.load(json);
+		return file;
+	}
+
+	public Kind kind() {
+		return kind;
+	}
+
+	public Map<String, JsonElement> header() {
+		Map<String, JsonElement> header = new LinkedHashMap<>();
+		fields.forEach((key, slot) -> {
+			if (!kind.roots.contains(key)) header.put(key, slot.encode());
+		});
+		return header;
+	}
+
+	public Map<String, Slot> roots() {
+		Map<String, Slot> roots = new LinkedHashMap<>();
+		fields.forEach((key, slot) -> {
+			if (kind.roots.contains(key)) roots.put(key, slot);
+		});
+		return roots;
+	}
+
+	public JsonElement encode() {
+		if (notAnObject != null) return notAnObject;
+		JsonObject object = new JsonObject();
+		fields.forEach((key, slot) -> object.add(key, slot.encode()));
+		return object;
+	}
+
+	@Nullable
+	public Slot get(String path) {
+		for (String at = path; at != null; at = parent(at)) {
+			Slot slot = exact(at);
+			if (slot != null) return slot;
+		}
+		return null;
+	}
+
+	@Nullable
+	private Slot exact(String path) {
+		Slot slot = null;
+		for (String part : path.split("\\.")) {
+			int bracket = part.indexOf('[');
+			String name = bracket < 0 ? part : part.substring(0, bracket);
+			slot = slot == null ? fields.get(name) : child(slot, name);
+			Matcher indexes = INDEX.matcher(part);
+			while (slot != null && indexes.find()) {
+				int i = Integer.parseInt(indexes.group(1));
+				slot = slot instanceof ListOf list && i < list.items().size() ? list.items().get(i) : null;
+			}
+			if (slot == null) return null;
+		}
+		return slot;
+	}
+
+	public void clear(String path) {
+		set(path, null);
+	}
+
+	public void setHeader(String key, JsonElement value) {
+		edit(() -> fields.put(key, new Raw(value)));
+	}
+
+	public void insert(String listPath, int index, Slot slot) {
+		ListOf list = list(listPath);
+		edit(() -> list.items().add(index, slot));
+	}
+
+	public void move(String listPath, int from, int to) {
+		ListOf list = list(listPath);
+		edit(() -> list.items().add(to, list.items().remove(from)));
+	}
+
+	public void remove(String listPath, int index) {
+		ListOf list = list(listPath);
+		edit(() -> list.items().remove(index));
+	}
+
+	public void edit(Runnable change) {
+		JsonElement before = encode().deepCopy();
+		change.run();
+		undo.push(before);
+		if (undo.size() > HISTORY) undo.removeLast();
+		redo.clear();
+	}
+
+	public boolean canUndo() {
+		return !undo.isEmpty();
+	}
+
+	public boolean canRedo() {
+		return !redo.isEmpty();
+	}
+
+	public void undo() {
+		redo.push(encode().deepCopy());
+		load(undo.pop());
+	}
+
+	public void redo() {
+		undo.push(encode().deepCopy());
+		load(redo.pop());
+	}
+
+	private void load(JsonElement json) {
+		fields.clear();
+		notAnObject = null;
+		if (!(json instanceof JsonObject object)) {
+			notAnObject = json;
+			return;
+		}
+		object.entrySet().forEach(entry -> fields.put(entry.getKey(),
+			kind.roots.contains(entry.getKey()) ? Slot.decode(entry.getValue(), InputKind.VALUE) : new Raw(entry.getValue())));
+	}
+
+	@Nullable
+	private static String parent(String path) {
+		int cut = path.endsWith("]") ? path.lastIndexOf('[') : path.lastIndexOf('.');
+		return cut < 0 ? null : path.substring(0, cut);
+	}
+
+	@Nullable
+	private static Slot child(Slot parent, String name) {
+		if (parent instanceof Block block) return block.inputs().get(name);
+		return parent instanceof MapOf map ? map.entries().get(name) : null;
+	}
+
+	private ListOf list(String path) {
+		if (exact(path) instanceof ListOf list) return list;
+		throw new IllegalArgumentException("No list at " + path);
+	}
+
+	public void set(String path, @Nullable Slot slot) {
+		int dot = path.lastIndexOf('.');
+		int open = path.lastIndexOf('[');
+		if (open > dot && path.endsWith("]")) {
+			ListOf list = list(path.substring(0, open));
+			int i = Integer.parseInt(path.substring(open + 1, path.length() - 1));
+			edit(() -> {
+				if (slot == null) list.items().remove(i);
+				else list.items().set(i, slot);
+			});
+			return;
+		}
+
+		String name = path.substring(dot + 1);
+		Slot parent = dot < 0 ? null : exact(path.substring(0, dot));
+		Map<String, Slot> entries = switch (parent) {
+			case null -> dot < 0 ? fields : null;
+			case Block block -> block.inputs();
+			case MapOf map -> map.entries();
+			default -> null;
+		};
+		if (entries == null) throw new IllegalArgumentException("No slot parent at " + path);
+		edit(() -> {
+			if (slot == null) entries.remove(name);
+			else entries.put(name, slot);
+		});
+	}
+}

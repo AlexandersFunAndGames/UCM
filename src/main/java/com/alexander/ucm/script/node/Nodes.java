@@ -5,22 +5,37 @@ import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.Property;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.BiConsumer;
 
 public final class Nodes {
+	private static final Map<ResourceLocation, String> CATEGORIES = new HashMap<>();
+
 	public static void register(BiConsumer<ResourceLocation, NodeType> registry) {
-		BiConsumer<String, NodeType> r = (path, type) -> registry.accept(Constants.id(path), type);
-		Logic.register(r);
-		Maths.register(r);
-		Flow.register(r);
-		Text.register(r);
-		Lists.register(r);
-		Properties.register(r);
-		Vectors.register(r);
-		Entities.register(r);
-		StoredData.register(r);
-		Modifiers.register(r);
-		Effects.register(r);
+		Logic.register(in("logic", registry));
+		Maths.register(in("math", registry));
+		Flow.register(in("flow", registry));
+		Text.register(in("text", registry));
+		Lists.register(in("lists", registry));
+		Properties.register(in("properties", registry));
+		Vectors.register(in("vectors", registry));
+		Entities.register(in("entities", registry));
+		StoredData.register(in("data", registry));
+		Modifiers.register(in("modifiers", registry));
+		Effects.register(in("effects", registry));
+	}
+
+	public static String category(ResourceLocation id) {
+		return CATEGORIES.getOrDefault(id, id.getNamespace());
+	}
+
+	private static BiConsumer<String, NodeType> in(String category, BiConsumer<ResourceLocation, NodeType> registry) {
+		return (path, type) -> {
+			ResourceLocation id = Constants.id(path);
+			CATEGORIES.put(id, category);
+			registry.accept(id, type);
+		};
 	}
 
 	public static void properties(BiConsumer<ResourceLocation, Property> registry) {

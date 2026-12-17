@@ -9,6 +9,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.registries.RegistryBuilder;
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
@@ -21,6 +22,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
 import java.nio.file.Path;
+import java.util.List;
 
 public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
@@ -117,5 +119,10 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void setBehaviors(Entity entity, Behaviors behaviors) {
 		entity.setData(UCMAttachments.BEHAVIORS, behaviors);
+	}
+
+	@Override
+	public void openEditor(ServerPlayer player, List<EditorFiles.File> files) {
+		PacketDistributor.sendToPlayer(player, new EditorOpenPayload(files));
 	}
 }

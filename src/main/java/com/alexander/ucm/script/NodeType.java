@@ -9,12 +9,14 @@ import java.util.List;
 
 public final class NodeType {
 	private final Side side;
+	private final boolean action;
 	private final List<Input> inputs;
 	private final OutputRule rule;
 	private final Factory factory;
 
 	private NodeType(Builder builder, Factory factory) {
 		side = builder.side;
+		action = builder.action;
 		inputs = List.copyOf(builder.inputs);
 		rule = builder.rule;
 		this.factory = factory;
@@ -30,6 +32,10 @@ public final class NodeType {
 
 	public Side side() {
 		return side;
+	}
+
+	public boolean isAction() {
+		return action;
 	}
 
 	public List<Input> inputs() {
@@ -77,10 +83,12 @@ public final class NodeType {
 
 	public static final class Builder {
 		private final List<Input> inputs = new ArrayList<>();
+		private final boolean action;
 		private Side side = Side.COMMON;
 		private OutputRule rule;
 
 		private Builder(@Nullable ValueType output) {
+			action = output == null;
 			rule = args -> output;
 		}
 

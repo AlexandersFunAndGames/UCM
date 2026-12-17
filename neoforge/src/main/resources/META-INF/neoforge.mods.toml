@@ -26,3 +26,14 @@ side = "BOTH"
 
 [[mixins]]
 config = "${mod_id}.mixins.json"
+
+[[mixins]]
+config = "${mod_id}.ldlib.mixins.json"
+
+# only the block editor screen uses it
+[[dependencies.${mod_id}]]
+modId = "ldlib2"
+type = "optional"
+versionRange = "[2.2.40,)"
+ordering = "NONE"
+side = "CLIENT"

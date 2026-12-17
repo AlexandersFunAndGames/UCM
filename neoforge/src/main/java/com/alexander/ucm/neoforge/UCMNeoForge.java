@@ -9,6 +9,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.UCM;
 import com.alexander.ucm.command.UCMCommand;
 import com.alexander.ucm.data.ScriptReloadListener;
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.node.Nodes;
@@ -61,8 +62,14 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("1")
-			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle));
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("2")
+			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
+			.playToClient(EditorOpenPayload.TYPE, EditorOpenPayload.CODEC, EditorOpenPayload::handle)
+			.playToClient(EditorSourcePayload.TYPE, EditorSourcePayload.CODEC, EditorSourcePayload::handle)
+			.playToClient(EditorResultPayload.TYPE, EditorResultPayload.CODEC, EditorResultPayload::handle)
+			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
+			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
+			.playToServer(EditorDeletePayload.TYPE, EditorDeletePayload.CODEC, EditorDeletePayload::handle));
 		NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> event.addListener(new ScriptReloadListener(event.getRegistryAccess())));
 		NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> UCMCommand.register(event.getDispatcher()));
 		NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.class, event -> {
@@ -83,7 +90,10 @@ public class UCMNeoForge {
 			Triggers.ENTITY_TICK.fire(living, budget);
 		});
 		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> DataStore.resyncDropped());
-		NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> DataStore.forgetResync());
+		NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
+			DataStore.forgetResync();
+			EditorFiles.reset();
+		});
 		NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, event -> {
 			if (!(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
 			DataStore store = level.getExistingDataOrNull(UCMAttachments.DATA);
