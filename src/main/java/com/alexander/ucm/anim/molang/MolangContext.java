@@ -1,15 +1,29 @@
 package com.alexander.ucm.anim.molang;
 
+import com.google.common.collect.MapMaker;
 import net.minecraft.world.entity.Entity;
 
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class MolangContext {
+	private static final Map<String, Integer> GLOBAL_SLOTS = new HashMap<>();
+	private static final Map<Entity, float[]> GLOBALS = new MapMaker().weakKeys().makeMap();
+	private static final float[] NONE = new float[0];
+
 	public Entity entity;
 	public float partialTick;
 	public float animTime;
 	public float deltaTime;
 	private float[] variables = new float[8];
+	private float[] globals = NONE;
+
+	static int globalSlot(String name) {
+		synchronized (GLOBAL_SLOTS) {
+			return GLOBAL_SLOTS.computeIfAbsent(name, key -> GLOBAL_SLOTS.size());
+		}
+	}
 
 	// NaN marks a variable nothing has assigned yet
 	void clearVariables(int count) {
@@ -17,7 +31,20 @@ public final class MolangContext {
 		Arrays.fill(variables, 0, count, Float.NaN);
 	}
 
+	void bindGlobals(int count) {
+		globals = entity == null ? NONE : GLOBALS.getOrDefault(entity, NONE);
+		if (count <= globals.length) return;
+		float[] grown = Arrays.copyOf(globals, count);
+		Arrays.fill(grown, globals.length, count, Float.NaN);
+		globals = grown;
+		if (entity != null) GLOBALS.put(entity, grown);
+	}
+
 	float[] variables() {
 		return variables;
+	}
+
+	float[] globals() {
+		return globals;
 	}
 }

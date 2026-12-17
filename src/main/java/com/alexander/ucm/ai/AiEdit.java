@@ -51,6 +51,7 @@ public final class AiEdit {
 	final EntityFilter filter;
 	final List<String> remove;
 	final List<String> brain;
+	final Map<Activity, Activities.Edit> activities;
 	final Map<String, Integer> priorities;
 	final Map<PathType, Float> malus;
 	@Nullable
@@ -61,12 +62,13 @@ public final class AiEdit {
 	final Boolean canFloat;
 	private final Map<EntityType<?>, Set<String>> warned = new IdentityHashMap<>();
 
-	public AiEdit(ResourceLocation file, EntityFilter filter, List<String> remove, List<String> brain, Map<String, Integer> priorities, Map<PathType, Float> malus,
-			@Nullable Boolean openDoors, @Nullable Boolean passDoors, @Nullable Boolean canFloat) {
+	public AiEdit(ResourceLocation file, EntityFilter filter, List<String> remove, List<String> brain, Map<Activity, Activities.Edit> activities, Map<String, Integer> priorities,
+			Map<PathType, Float> malus, @Nullable Boolean openDoors, @Nullable Boolean passDoors, @Nullable Boolean canFloat) {
 		this.file = file;
 		this.filter = filter;
 		this.remove = remove;
 		this.brain = brain;
+		this.activities = activities;
 		this.priorities = priorities;
 		this.malus = malus;
 		this.openDoors = openDoors;
@@ -91,6 +93,7 @@ public final class AiEdit {
 		}
 		addDoorGoal(mob, originals);
 		if (originals.editsBrain) editBrain(mob, originals);
+		if (originals.activities != null) originals.activities.attach(mob, mob.getBrain());
 	}
 
 	@SuppressWarnings("unchecked")
@@ -117,8 +120,15 @@ public final class AiEdit {
 	}
 
 	public static String name(BehaviorControl<?> behavior) {
+		if (behavior instanceof ScriptBehavior script) return script.file().toString();
 		Class<?> type = type(behavior);
 		return type.getSimpleName().isEmpty() ? type.getName() : type.getSimpleName();
+	}
+
+	public static Iterable<BehaviorControl<?>> children(BehaviorControl<?> behavior) {
+		if (behavior instanceof GateBehavior<?> gate) return ((GateBehaviorAccessor) gate).ucm$behaviors();
+		if (behavior instanceof BuiltBehavior built && built.ucm$children() != null) return built.ucm$children();
+		return List.of();
 	}
 
 	private static Class<?> type(BehaviorControl<?> behavior) {
@@ -126,12 +136,15 @@ public final class AiEdit {
 	}
 
 	private static boolean named(BehaviorControl<?> behavior, Activity activity, String name) {
+		if (behavior instanceof ScriptBehavior script && name.equals(script.file().toString())) return true;
 		int slash = name.indexOf('/');
 		if (slash >= 0) {
 			String prefix = name.substring(0, slash);
-			if (!prefix.equals(activity.getName()) && !prefix.equals(BuiltInRegistries.ACTIVITY.getKey(activity).toString())) return false;
+			ResourceLocation id = BuiltInRegistries.ACTIVITY.getKey(activity);
+			if (!prefix.equals(activity.getName()) && (id == null || !prefix.equals(id.toString()))) return false;
 			name = name.substring(slash + 1);
 		}
+		if (behavior instanceof ScriptBehavior script) return name.equals(script.file().toString());
 		Class<?> type = type(behavior);
 		return type.getSimpleName().equals(name) || type.getName().equals(name);
 	}
@@ -150,6 +163,7 @@ public final class AiEdit {
 		Originals originals = ((AiMob) mob).ucm$aiOriginals();
 		if (originals == null) return;
 		((AiMob) mob).ucm$setAiOriginals(null);
+		if (originals.activities != null) originals.activities.detach();
 		for (Saved saved : originals.removed) {
 			saved.selector().addGoal(saved.priority(), saved.goal());
 		}
@@ -234,7 +248,7 @@ public final class AiEdit {
 		}
 	}
 
-	private void warn(Mob mob, String name, String message) {
+	void warn(Mob mob, String name, String message) {
 		if (warned.computeIfAbsent(mob.getType(), type -> new HashSet<>()).add(name)) {
 			Constants.LOGGER.warn(message, file, name, BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()));
 		}
@@ -300,11 +314,14 @@ public final class AiEdit {
 		final Map<String, AiEdit> unsupported = new HashMap<>();
 		@Nullable
 		Brain<?> brain;
+		@Nullable
+		final Activities activities;
 
 		Originals(List<AiEdit> edits, List<PathNavigation> navigations) {
 			this.edits = edits;
 			navs = navigations.stream().map(Nav::new).toList();
 			editsBrain = edits.stream().anyMatch(edit -> !edit.brain.isEmpty());
+			activities = edits.stream().anyMatch(edit -> !edit.activities.isEmpty()) ? new Activities(edits) : null;
 		}
 
 		private Set<String> match(Brain<?> current) {
@@ -320,7 +337,7 @@ public final class AiEdit {
 			for (AiEdit edit : edits) {
 				for (String name : edit.brain) {
 					if (!named(behavior, activity, name)) continue;
-					if (!(behavior instanceof Behavior<?> || behavior instanceof OneShot<?> || behavior instanceof GateBehavior<?> || behavior instanceof DoNothing)) {
+					if (!(behavior instanceof Behavior<?> || behavior instanceof OneShot<?> || behavior instanceof GateBehavior<?> || behavior instanceof DoNothing || behavior instanceof ScriptBehavior)) {
 						unsupported.put(name, edit);
 						continue;
 					}
@@ -328,13 +345,16 @@ public final class AiEdit {
 					hit.add(name);
 				}
 			}
-			if (behavior instanceof GateBehavior<?> gate) {
-				for (BehaviorControl<?> child : ((GateBehaviorAccessor) gate).ucm$behaviors()) match(child, activity, hit);
-			}
+			for (BehaviorControl<?> child : children(behavior)) match(child, activity, hit);
 		}
 
 		public List<Saved> removed() {
 			return removed;
+		}
+
+		@Nullable
+		public Activities activities() {
+			return activities;
 		}
 	}
 }

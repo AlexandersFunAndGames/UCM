@@ -11,13 +11,17 @@ import com.alexander.ucm.script.ValueType;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.MemoryStatus;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,6 +47,7 @@ public class ScriptGoal extends Goal {
 
 	public static void add(Mob mob, Scripts scripts) {
 		for (GoalScript script : scripts.goals(mob.getType())) {
+			if (script.activity != null) continue;
 			(script.target ? mob.targetSelector : mob.goalSelector).addGoal(script.priority, new ScriptGoal(mob, script));
 		}
 	}
@@ -136,10 +141,17 @@ public class ScriptGoal extends Goal {
 		Ctx ctx = new Ctx(frame, PlatformHelper.getInstance().stepBudget());
 		ctx.obj(script.self, mob);
 		ctx.obj(script.level, mob.level());
-		ctx.obj(script.targetSlot, mob.getTarget());
+		ctx.obj(script.targetSlot, target());
 		ctx.num(script.time, ticks / 20.0);
 		ctx.obj(script.phase, script.phases[phase].name());
 		return ctx;
+	}
+
+	@Nullable
+	private LivingEntity target() {
+		Brain<?> brain = mob.getBrain();
+		if (script.activity == null || !brain.checkMemory(MemoryModuleType.ATTACK_TARGET, MemoryStatus.REGISTERED)) return mob.getTarget();
+		return brain.getMemory(MemoryModuleType.ATTACK_TARGET).orElse(null);
 	}
 
 	private boolean run(ActionNode actions) {

@@ -5,17 +5,25 @@ import com.alexander.ucm.event.EntityFilter;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.ValueType;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.schedule.Activity;
 
 import javax.annotation.Nullable;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.IdentityHashMap;
+import java.util.Set;
 
 public final class GoalScript {
 	final ResourceLocation file;
 	final EntityFilter filter;
 	final boolean target;
+	@Nullable
+	final Activity activity;
 	final int priority;
 	final EnumSet<Goal.Flag> flags;
 	final boolean interruptible;
@@ -37,15 +45,17 @@ public final class GoalScript {
 	private int failures;
 	@Nullable
 	private String firstFailure;
+	private final Set<EntityType<?>> warned = Collections.newSetFromMap(new IdentityHashMap<>());
 
 	public record Phase(String name, int duration, @Nullable BoolNode until, ActionNode start, ActionNode tick) {
 	}
 
-	public GoalScript(ResourceLocation file, EntityFilter filter, boolean target, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
+	public GoalScript(ResourceLocation file, EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
 			int frameSize, int self, int level, int targetSlot, int time, int phase, int[] state, ValueType[] stateTypes, BoolNode canStart, @Nullable BoolNode canContinue, Phase[] phases, ActionNode stop) {
 		this.file = file;
 		this.filter = filter;
 		this.target = target;
+		this.activity = activity;
 		this.priority = priority;
 		this.flags = flags;
 		this.interruptible = interruptible;
@@ -80,6 +90,10 @@ public final class GoalScript {
 	@Nullable
 	public String firstFailure() {
 		return firstFailure;
+	}
+
+	void warn(Mob mob, String message) {
+		if (warned.add(mob.getType())) Constants.LOGGER.warn(message, file, activity.getName(), BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()));
 	}
 
 	void fail(String message) {

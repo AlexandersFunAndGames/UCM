@@ -46,7 +46,7 @@ public class GoalTests {
 		return Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
 	}
 
-	private static double count(Entity entity, String key) {
+	static double count(Entity entity, String key) {
 		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(entity).get(DataKey.active(id(key)));
 		return entry == null ? 0 : ((Number) entry.value()).doubleValue();
 	}
@@ -64,7 +64,7 @@ public class GoalTests {
 		ScriptReloadListener.attach(mob, scripts);
 	}
 
-	private static String counter(String key) {
+	static String counter(String key) {
 		return "{\"type\": \"store\", \"key\": \"" + key + "\", \"of\": \"$this\", \"value\": {\"type\": \"add\", \"a\": {\"type\": \"data\", \"key\": \"" + key + "\", \"of\": \"$this\"}, \"b\": 1}}";
 	}
 

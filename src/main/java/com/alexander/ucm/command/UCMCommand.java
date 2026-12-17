@@ -1,6 +1,7 @@
 package com.alexander.ucm.command;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.ai.Activities;
 import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.ai.ScriptGoal;
@@ -11,7 +12,6 @@ import com.alexander.ucm.event.ScriptEvent;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.mixin.BrainAccessor;
-import com.alexander.ucm.mixin.GateBehaviorAccessor;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
@@ -39,7 +39,6 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.behavior.Behavior.Status;
 import net.minecraft.world.entity.ai.behavior.BehaviorControl;
-import net.minecraft.world.entity.ai.behavior.GateBehavior;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
@@ -161,6 +160,12 @@ public final class UCMCommand {
 		}));
 		List<Component> lines = new ArrayList<>();
 		byActivity.values().forEach(lines::addAll);
+		AiEdit.Originals originals = AiEdit.originals(mob);
+		Activities edited = originals == null ? null : originals.activities();
+		if (edited != null) {
+			edited.removed().forEach(activity -> lines.add(Component.translatable("commands.ucm.goals.activity_removed", activity.getName())));
+			edited.added().forEach(activity -> lines.add(Component.translatable("commands.ucm.goals.activity_added", activity.getName())));
+		}
 		brain.getMemories().forEach((type, value) -> value.ifPresent(memory ->
 			lines.add(Component.translatable("commands.ucm.goals.memory", BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).toString(), shortValue(memory.getValue())))));
 		String active = brain.getActiveActivities().stream().map(Activity::getName).sorted().collect(Collectors.joining(", "));
@@ -174,9 +179,7 @@ public final class UCMCommand {
 		lines.add(AiEdit.removed(mob, behavior)
 			? Component.translatable("commands.ucm.goals.behavior_removed", activity.getName(), priority, name)
 			: Component.translatable("commands.ucm.goals.behavior", activity.getName(), priority, name, Component.translatable(behavior.getStatus() == Status.RUNNING ? "gui.yes" : "gui.no")));
-		if (behavior instanceof GateBehavior<?> gate) {
-			for (BehaviorControl<?> child : ((GateBehaviorAccessor) gate).ucm$behaviors()) behavior(lines, mob, activity, priority, child, name + " > ");
-		}
+		for (BehaviorControl<?> child : AiEdit.children(behavior)) behavior(lines, mob, activity, priority, child, name + " > ");
 	}
 
 	private static String shortValue(Object value) {

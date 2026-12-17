@@ -228,6 +228,18 @@ class EditorModelTests {
 		assertRoundTrip("goals/husk_lunge", lunge);
 		assertRoundTrip("ai/zombie_doors", Files.readString(RESOURCES.resolve("ai/zombie_doors.json")));
 		assertEquals(ScriptFile.Kind.DATA, decode("ai/zombie_doors", "{}").kind());
+		assertRoundTrip("ai/piglin", """
+			{"entities": "minecraft:piglin", "brain": {"remove": ["MeleeAttack"], "activities": {
+				"minecraft:admire_item": {"remove": true},
+				"avoid": {"before": "minecraft:fight"},
+				"example:berserk": {"after": "minecraft:admire_item", "requires": {"minecraft:attack_target": "present"}}
+			}}}""");
+
+		String berserk = """
+			{"entities": "minecraft:piglin", "selector": "brain", "activity": "example:berserk", "priority": 0, "cooldown": 1,
+				"can_start": true, "tick": [{"type": "swing", "of": "$this"}]}""";
+		assertRoundTrip("goals/berserk", berserk);
+		assertEquals(List.of("entities", "selector", "activity", "priority", "cooldown"), List.copyOf(decode("goals/berserk", berserk).header().keySet()));
 
 		ScriptFile file = decode("goals/husk_lunge", lunge);
 		assertEquals(ScriptFile.Kind.GOAL, file.kind());

@@ -8,6 +8,7 @@ import net.neoforged.fml.config.ModConfig;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.UCM;
 import com.alexander.ucm.ai.AiEdit;
+import com.alexander.ucm.ai.AiMob;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.command.UCMCommand;
@@ -90,6 +91,7 @@ public class UCMNeoForge {
 			.playToClient(AnimationPlayPayload.TYPE, AnimationPlayPayload.CODEC, AnimationPlayPayload::handle)
 			.playToClient(AnimationStopPayload.TYPE, AnimationStopPayload.CODEC, AnimationStopPayload::handle)
 			.playToClient(NativeStatePayload.TYPE, NativeStatePayload.CODEC, NativeStatePayload::handle)
+			.playToClient(TargetPayload.TYPE, TargetPayload.CODEC, TargetPayload::handle)
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
 			.playToServer(EditorDeletePayload.TYPE, EditorDeletePayload.CODEC, EditorDeletePayload::handle));
@@ -111,6 +113,14 @@ public class UCMNeoForge {
 			int budget = UCMConfig.STEP_BUDGET.getAsInt();
 			if (store.markSpawned()) Triggers.ENTITY_SPAWN.fire(living, budget);
 			Triggers.ENTITY_TICK.fire(living, budget);
+			if (living instanceof Mob mob) {
+				boolean has = mob.getTarget() != null;
+				AiMob ai = (AiMob) mob;
+				if (has != ai.ucm$hasTarget()) {
+					ai.ucm$setHasTarget(has);
+					PacketDistributor.sendToPlayersTrackingEntity(mob, new TargetPayload(mob.getId(), has));
+				}
+			}
 		});
 		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> DataStore.resyncDropped());
 		NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
@@ -195,6 +205,7 @@ public class UCMNeoForge {
 			for (Playing playing : Animator.active(target)) {
 				sendIfListening((ServerPlayer) event.getEntity(), AnimationPlayPayload.of(target, playing));
 			}
+			if (target instanceof AiMob mob && mob.ucm$hasTarget()) sendIfListening((ServerPlayer) event.getEntity(), new TargetPayload(target.getId(), true));
 		});
 		NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, event -> {
 			if (!event.getLevel().isClientSide) Animator.forget(event.getEntity());

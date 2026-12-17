@@ -1,5 +1,6 @@
 package com.alexander.ucm.anim.molang;
 
+import com.alexander.ucm.ai.AiMob;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -34,7 +35,7 @@ final class Queries {
 			case "body_y_rotation" -> c -> c.entity instanceof LivingEntity e ? body(e, c.partialTick) : c.entity.getYRot();
 			case "yaw_speed" -> c -> Mth.wrapDegrees(c.entity.getYRot() - c.entity.yRotO) * 20;
 			case "time_of_day" -> c -> (c.entity.level().getDayTime() + 6000) % 24000 / 24000f;
-			case "has_target" -> c -> bool(c.entity instanceof Mob mob && mob.isAggressive());
+			case "has_target" -> c -> bool(c.entity instanceof Mob mob && (mob.level().isClientSide ? ((AiMob) mob).ucm$hasTarget() : mob.getTarget() != null));
 			default -> null;
 		};
 	}

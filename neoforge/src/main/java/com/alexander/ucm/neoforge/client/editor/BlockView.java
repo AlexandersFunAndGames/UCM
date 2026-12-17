@@ -74,7 +74,7 @@ class BlockView extends ScrollerView {
 	private static final IGuiTexture DOWN = icon(16, 16);
 	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body");
 	private static final Set<String> NUMBERS = Set.of("priority", "cooldown");
-	private static final List<String> SELECTORS = List.of("goal", "target");
+	private static final List<String> SELECTORS = List.of("goal", "target", "brain");
 	private static final List<String> FLAGS = List.of("move", "look", "jump", "target");
 	private static final Predicate<Drag> VALUES = drag -> !drag.action();
 	private static final Map<String, Integer> COLORS = Map.ofEntries(
@@ -309,11 +309,13 @@ class BlockView extends ScrollerView {
 				if (picked != null && picked.flag() != null) form.addChild(EditorScreen.field("ucm.editor.header.key", headerField("key", header.get("key"), ".*")));
 			}
 			case GOAL -> {
+				boolean brain = header.get("selector") instanceof JsonPrimitive p && p.getAsString().equals("brain");
 				form.addChild(EditorScreen.field("ucm.editor.header.entities", entities(header.get("entities"))));
 				form.addChild(EditorScreen.field("ucm.editor.header.selector", selector(header.get("selector"))));
+				if (brain) form.addChild(EditorScreen.field("ucm.editor.header.activity", headerField("activity", header.get("activity"), "[a-z0-9_.:/-]*")));
 				form.addChild(EditorScreen.field("ucm.editor.header.priority", headerField("priority", header.get("priority"), "-?[0-9]*")));
 				form.addChild(EditorScreen.field("ucm.editor.header.cooldown", headerField("cooldown", header.get("cooldown"), "[0-9.]*")));
-				form.addChild(EditorScreen.field("ucm.editor.header.flags", flags(header.get("flags"))));
+				if (!brain) form.addChild(EditorScreen.field("ucm.editor.header.flags", flags(header.get("flags"))));
 				form.addChild(EditorScreen.field("ucm.editor.header.state", types("state", header.get("state"))));
 			}
 			case FUNCTION -> {
@@ -347,9 +349,13 @@ class BlockView extends ScrollerView {
 		selector.setCandidateUIProvider(UIElementProvider.text(id -> Component.translatable("ucm.editor.header.selector." + id)));
 		selector.setOnValueChanged(picked -> {
 			flush();
+			Map<String, JsonElement> header = file.header();
+			for (String key : picked.equals("brain") ? List.of("flags", "interruptible", "pause_brain") : List.of("activity")) {
+				if (header.containsKey(key)) file.clear(key);
+			}
 			if (picked.equals("goal")) file.clear("selector");
 			else file.setHeader("selector", new JsonPrimitive(picked));
-			edited(false);
+			edited(true);
 		});
 		selector.setActive(editable);
 		return selector;

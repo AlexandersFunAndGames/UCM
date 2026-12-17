@@ -1,5 +1,6 @@
 package com.alexander.ucm.data;
 
+import com.alexander.ucm.ai.Activities;
 import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.anim.Animation;
@@ -25,6 +26,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -32,6 +34,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.MemoryStatus;
+import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.level.pathfinder.PathType;
 
 import javax.annotation.Nullable;
@@ -60,12 +65,14 @@ public final class Scripts {
 	private static final String AI = "ai/";
 	private static final String ANIMATIONS = "animations/";
 	private static final Set<String> EVENT_KEYS = Set.of("trigger", "entities", "key", "priority", "actions");
-	private static final Set<String> GOAL_KEYS = Set.of("entities", "selector", "priority", "flags", "interruptible", "pause_brain", "cooldown", "state",
+	private static final Set<String> GOAL_KEYS = Set.of("entities", "selector", "activity", "priority", "flags", "interruptible", "pause_brain", "cooldown", "state",
 		"can_start", "can_continue", "phases", "start", "tick", "stop");
 	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "until", "start", "tick");
 	private static final Map<String, Goal.Flag> FLAGS = Map.of("move", Goal.Flag.MOVE, "look", Goal.Flag.LOOK, "jump", Goal.Flag.JUMP, "target", Goal.Flag.TARGET);
 	private static final int MAX_SECONDS = 86400;
 	private static final Set<String> AI_KEYS = Set.of("entities", "remove", "brain", "set_priority", "path_malus", "can_open_doors", "can_pass_doors", "can_float");
+	private static final Set<String> ACTIVITY_KEYS = Set.of("remove", "before", "after", "requires");
+	private static final Map<String, MemoryStatus> MEMORY_STATUSES = Map.of("present", MemoryStatus.VALUE_PRESENT, "absent", MemoryStatus.VALUE_ABSENT, "registered", MemoryStatus.REGISTERED);
 	private static final Map<String, PathType> PATH_TYPES = Arrays.stream(PathType.values()).collect(Collectors.toMap(type -> type.name().toLowerCase(Locale.ROOT), Function.identity()));
 	private static final Set<String> GOAL_CONTEXT = Set.of("this", "level", "target", "time", "phase");
 	private static Scripts current;
@@ -310,7 +317,7 @@ public final class Scripts {
 				errors.add(new LoadError(file, "", "calls " + callee.id() + ", which failed to load"));
 				return;
 			}
-			goals.add(new GoalScript(file, source.filter(), source.target(), source.priority(), source.flags(), source.interruptible(), source.pauseBrain(), source.cooldown(),
+			goals.add(new GoalScript(file, source.filter(), source.target(), source.activity(), source.priority(), source.flags(), source.interruptible(), source.pauseBrain(), source.cooldown(),
 				compiler.frameSize(), self, level, target, time, phaseName, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop));
 		});
 
@@ -341,9 +348,10 @@ public final class Scripts {
 		}
 
 		List<String> brain = new ArrayList<>();
+		Map<Activity, Activities.Edit> activities = new LinkedHashMap<>();
 		if (object.get("brain") instanceof JsonObject declared) {
 			for (String key : declared.keySet()) {
-				if (!key.equals("remove")) parser.fail("brain." + key, "unknown key '" + key + "'");
+				if (!key.equals("remove") && !key.equals("activities")) parser.fail("brain." + key, "unknown key '" + key + "'");
 			}
 			if (declared.get("remove") instanceof JsonArray list) {
 				for (int i = 0; i < list.size(); i++) {
@@ -352,6 +360,11 @@ public final class Scripts {
 				}
 			} else if (declared.has("remove")) {
 				parser.fail("brain.remove", "expected a list of behavior names");
+			}
+			if (declared.get("activities") instanceof JsonObject edits) {
+				edits.entrySet().forEach(entry -> activityEdit(entry.getKey(), entry.getValue(), parser, activities));
+			} else if (declared.has("activities")) {
+				parser.fail("brain.activities", "expected an object like {\"minecraft:fight\": {\"remove\": true}}");
 			}
 		} else if (object.has("brain")) {
 			parser.fail("brain", "expected an object like {\"remove\": [\"MeleeAttack\"]}");
@@ -380,7 +393,61 @@ public final class Scripts {
 		}
 
 		Boolean openDoors = flag(object, "can_open_doors", parser), passDoors = flag(object, "can_pass_doors", parser), canFloat = flag(object, "can_float", parser);
-		return parser.failed() ? null : new AiEdit(file, filter, List.copyOf(remove), List.copyOf(brain), priorities, malus, openDoors, passDoors, canFloat);
+		return parser.failed() ? null : new AiEdit(file, filter, List.copyOf(remove), List.copyOf(brain), activities, priorities, malus, openDoors, passDoors, canFloat);
+	}
+
+	private static void activityEdit(String key, JsonElement json, Parser parser, Map<Activity, Activities.Edit> activities) {
+		String at = "brain.activities." + key;
+		ResourceLocation id = ResourceLocation.tryParse(key);
+		if (id == null) {
+			parser.fail(at, "expected an activity id like \"minecraft:fight\"");
+			return;
+		}
+		if (!(json instanceof JsonObject declared)) {
+			parser.fail(at, "expected an object like {\"remove\": true} or {\"before\": \"minecraft:fight\"}");
+			return;
+		}
+		for (String field : declared.keySet()) {
+			if (!ACTIVITY_KEYS.contains(field)) parser.fail(at + "." + field, "unknown key '" + field + "'");
+		}
+		boolean added = !BuiltInRegistries.ACTIVITY.containsKey(id);
+		if (declared.has("remove")) {
+			if (declared.size() > 1) parser.fail(at + ".remove", "remove can't be combined with before, after or requires");
+			if (added) parser.fail(at + ".remove", "there's no activity " + id + " to remove");
+			if (!(declared.get("remove") instanceof JsonPrimitive p && p.isBoolean())) parser.fail(at + ".remove", "expected true or false");
+			else activities.put(Activities.of(id), new Activities.Edit(p.getAsBoolean(), null, false, null, false));
+			return;
+		}
+		if (declared.has("before") && declared.has("after")) {
+			parser.fail(at, "use before or after, not both");
+			return;
+		}
+		String side = declared.has("after") ? "after" : "before";
+		Activity anchor = null;
+		if (declared.has(side)) {
+			ResourceLocation anchorId = declared.get(side) instanceof JsonPrimitive p && p.isString() ? ResourceLocation.tryParse(p.getAsString()) : null;
+			if (anchorId == null) parser.fail(at + "." + side, "expected an activity id like \"minecraft:fight\"");
+			else if (anchorId.equals(id)) parser.fail(at + "." + side, "an activity can't go " + side + " itself");
+			else anchor = Activities.of(anchorId);
+		} else if (added) {
+			parser.fail(at, "new activity " + id + " needs \"before\" or \"after\" to know where it goes");
+		}
+		List<Pair<MemoryModuleType<?>, MemoryStatus>> requires = null;
+		if (declared.get("requires") instanceof JsonObject memories) {
+			requires = new ArrayList<>();
+			for (Map.Entry<String, JsonElement> entry : memories.entrySet()) {
+				String memoryAt = at + ".requires." + entry.getKey();
+				ResourceLocation memoryId = ResourceLocation.tryParse(entry.getKey());
+				MemoryModuleType<?> memory = memoryId == null ? null : BuiltInRegistries.MEMORY_MODULE_TYPE.getOptional(memoryId).orElse(null);
+				MemoryStatus status = entry.getValue() instanceof JsonPrimitive p && p.isString() ? MEMORY_STATUSES.get(p.getAsString()) : null;
+				if (memory == null) parser.fail(memoryAt, "unknown memory '" + entry.getKey() + "'");
+				else if (status == null) parser.fail(memoryAt, "expected \"present\", \"absent\" or \"registered\"");
+				else requires.add(Pair.of(memory, status));
+			}
+		} else if (declared.has("requires")) {
+			parser.fail(at + ".requires", "expected an object like {\"minecraft:attack_target\": \"present\"}");
+		}
+		activities.put(Activities.of(id), new Activities.Edit(false, anchor, side.equals("after"), requires == null ? null : List.copyOf(requires), added));
 	}
 
 	@Nullable
@@ -503,7 +570,7 @@ public final class Scripts {
 	private record PhaseSource(String name, int duration) {
 	}
 
-	private record GoalSource(EntityFilter filter, boolean target, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
+	private record GoalSource(EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
 			Map<String, ValueType> state, List<PhaseSource> phases, Map<String, Expr> roots) {
 		@Nullable
 		static GoalSource parse(ResourceLocation file, JsonElement json, List<LoadError> errors) {
@@ -516,10 +583,24 @@ public final class Scripts {
 			EntityFilter filter = object.has("entities") ? EventSource.filter(object.get("entities"), parser) : parser.fail("entities", "missing \"entities\"");
 
 			boolean target = false;
+			boolean brain = false;
 			if (object.has("selector")) {
 				String selector = object.get("selector") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
 				if (selector.equals("target")) target = true;
-				else if (!selector.equals("goal")) parser.fail("selector", "expected \"goal\" or \"target\"");
+				else if (selector.equals("brain")) brain = true;
+				else if (!selector.equals("goal")) parser.fail("selector", "expected \"goal\", \"target\" or \"brain\"");
+			}
+
+			Activity activity = null;
+			if (brain) {
+				ResourceLocation id = object.get("activity") instanceof JsonPrimitive p && p.isString() ? ResourceLocation.tryParse(p.getAsString()) : null;
+				if (id != null) activity = Activities.of(id);
+				else parser.fail("activity", object.has("activity") ? "expected an activity id like \"minecraft:fight\"" : "missing \"activity\"");
+				for (String key : List.of("flags", "interruptible", "pause_brain")) {
+					if (object.has(key)) parser.fail(key, "brain behaviors don't use " + key);
+				}
+			} else if (object.has("activity")) {
+				parser.fail("activity", "only brain behaviors have an activity, use \"selector\": \"brain\"");
 			}
 
 			int priority = 0;
@@ -581,7 +662,7 @@ public final class Scripts {
 			} else if (object.has("phases")) {
 				parser.fail("phases", "expected a list of phases");
 			}
-			return parser.failed() ? null : new GoalSource(filter, target, priority, flags, interruptible, pauseBrain, cooldown, state, phases, roots);
+			return parser.failed() ? null : new GoalSource(filter, target, activity, priority, flags, interruptible, pauseBrain, cooldown, state, phases, roots);
 		}
 
 		@Nullable

@@ -38,6 +38,7 @@
     "SolidMixin",
     "SoundSourceMixin",
     "SoundVolumeMixin",
+    "TriggerGateMixin",
     "VoicePitchMixin"
   ],
   "client": [

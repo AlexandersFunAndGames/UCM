@@ -6,18 +6,20 @@ import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.mixin.BrainAccessor;
-import com.alexander.ucm.mixin.GateBehaviorAccessor;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
+import com.google.common.collect.ImmutableList;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Unit;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -25,7 +27,8 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.behavior.BehaviorControl;
 import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
-import net.minecraft.world.entity.ai.behavior.GateBehavior;
+import net.minecraft.world.entity.ai.behavior.OneShot;
+import net.minecraft.world.entity.ai.behavior.TriggerGate;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.animal.Pig;
@@ -35,6 +38,7 @@ import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
+import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -313,7 +317,7 @@ public class BrainTests {
 
 	private static void addNames(List<String> names, BehaviorControl<?> behavior) {
 		names.add(AiEdit.name(behavior));
-		if (behavior instanceof GateBehavior<?> gate) ((GateBehaviorAccessor) gate).ucm$behaviors().forEach(child -> addNames(names, child));
+		AiEdit.children(behavior).forEach(child -> addNames(names, child));
 	}
 
 	private static List<BehaviorControl<?>> behaviors(LivingEntity mob, String activity, String name) {
@@ -326,7 +330,7 @@ public class BrainTests {
 
 	private static void collect(List<BehaviorControl<?>> found, BehaviorControl<?> behavior, String name) {
 		if (AiEdit.name(behavior).equals(name)) found.add(behavior);
-		if (behavior instanceof GateBehavior<?> gate) ((GateBehaviorAccessor) gate).ucm$behaviors().forEach(child -> collect(found, child, name));
+		AiEdit.children(behavior).forEach(child -> collect(found, child, name));
 	}
 
 	@GameTest(template = "empty")
@@ -408,6 +412,63 @@ public class BrainTests {
 		villager.load(villager.saveWithoutId(new CompoundTag()));
 		helper.assertTrue(villager.getBrain() != second, "load kept the old brain");
 		helper.assertFalse(startLookSink(helper, villager), "started after load");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void triggerGateChildNames(GameTestHelper helper) {
+		Map<String, List<String>> villager = names(helper.spawn(EntityType.VILLAGER, 1, 1, 1));
+		helper.assertTrue(villager.get("meet").containsAll(List.of("TriggerGate", "StrollAroundPoi", "SocializeAtBell")), "villager meet " + villager.get("meet"));
+		// raid's gate sits inside sequence(triggerIf, ...)
+		helper.assertTrue(villager.get("raid").containsAll(List.of("TriggerGate", "MoveToSkySeeingSpot", "VillageBoundRandomStroll")), "villager raid " + villager.get("raid"));
+		helper.succeed();
+	}
+
+	abstract static class Counted extends OneShot<LivingEntity> {
+		int triggered;
+
+		@Override
+		public boolean trigger(ServerLevel level, LivingEntity entity, long time) {
+			triggered++;
+			return true;
+		}
+	}
+
+	static final class GateA extends Counted {
+	}
+
+	static final class GateB extends Counted {
+	}
+
+	private static void triggerGate(GameTestHelper helper, OneShot<LivingEntity> gate, Villager villager, Counted... children) {
+		for (Counted child : children) child.triggered = 0;
+		for (int i = 0; i < 20; i++) gate.trigger(helper.getLevel(), villager, helper.getLevel().getGameTime());
+	}
+
+	@GameTest(template = "empty")
+	public static void removeTriggerGateChild(GameTestHelper helper) {
+		Scripts scripts = load(helper, "ai/villager", """
+			{"entities": "minecraft:villager", "brain": {"remove": ["GateA", "meet/SocializeAtBell"]}}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Villager villager = helper.spawn(EntityType.VILLAGER, 1, 1, 1);
+		GateA a = new GateA();
+		GateB b = new GateB();
+		OneShot<LivingEntity> gate = TriggerGate.triggerOneShuffled(List.of(Pair.of(a, 1), Pair.of(b, 1)));
+		villager.getBrain().addActivity(Activity.FIGHT, ImmutableList.of(Pair.of(9, gate)));
+		triggerGate(helper, gate, villager, a, b);
+		helper.assertTrue(a.triggered > 0, "GateA never triggered without the edit");
+		ScriptReloadListener.detach(villager);
+		ScriptReloadListener.attach(villager, scripts);
+		helper.assertTrue(AiEdit.removed(villager, a), "GateA kept");
+		helper.assertFalse(AiEdit.removed(villager, b), "GateB removed");
+		helper.assertFalse(AiEdit.removed(villager, gate), "the gate itself removed");
+		triggerGate(helper, gate, villager, a, b);
+		helper.assertValueEqual(0, a.triggered, "GateA triggers with the edit");
+		helper.assertValueEqual(20, b.triggered, "GateB triggers with the edit");
+		List<BehaviorControl<?>> socialize = behaviors(villager, "meet", "SocializeAtBell");
+		helper.assertTrue(!socialize.isEmpty() && socialize.stream().allMatch(behavior -> AiEdit.removed(villager, behavior)), "SocializeAtBell inside the meet TriggerGate kept");
+		helper.assertFalse(behaviors(villager, "meet", "StrollAroundPoi").stream().anyMatch(behavior -> AiEdit.removed(villager, behavior)), "StrollAroundPoi removed");
+		helper.assertFalse(behaviors(villager, "meet", "TriggerGate").stream().anyMatch(behavior -> AiEdit.removed(villager, behavior)), "meet TriggerGate itself removed");
 		helper.succeed();
 	}
 }

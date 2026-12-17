@@ -9,15 +9,23 @@ import java.util.List;
 import java.util.Map;
 
 final class MolangParser {
-	private record Variable(int slot) implements Expr {
+	private record Variable(int slot, boolean global) implements Expr {
 		@Override
 		public float eval(MolangContext c) {
-			float value = c.variables()[slot];
+			float value = values(c)[slot];
 			return Float.isNaN(value) ? 0 : value;
 		}
 
 		boolean assigned(MolangContext c) {
-			return !Float.isNaN(c.variables()[slot]);
+			return !Float.isNaN(values(c)[slot]);
+		}
+
+		void set(MolangContext c, float value) {
+			values(c)[slot] = value;
+		}
+
+		private float[] values(MolangContext c) {
+			return global ? c.globals() : c.variables();
 		}
 	}
 
@@ -25,6 +33,7 @@ final class MolangParser {
 	private final String text;
 	private final Where where;
 	private final Map<String, Integer> slots = new HashMap<>();
+	private int globals;
 	private int pos;
 
 	MolangParser(String source, Where where) {
@@ -52,7 +61,7 @@ final class MolangParser {
 		}
 		boolean[] flags = new boolean[statements.size()];
 		for (int i = 0; i < flags.length; i++) flags[i] = !complex || returns.get(i);
-		return new Molang(statements.toArray(new Expr[0]), flags, slots.size());
+		return new Molang(statements.toArray(new Expr[0]), flags, slots.size(), globals);
 	}
 
 	private Expr statement() {
@@ -61,12 +70,12 @@ final class MolangParser {
 		skip();
 		if (name != null && peek() == '=' && peek(1) != '=') {
 			pos++;
-			int slot = slot(name, start);
+			Variable variable = variable(name, start);
 			Expr value = expr();
 			return c -> {
 				float result = value.eval(c);
 				if (!Float.isFinite(result)) result = 0;
-				c.variables()[slot] = result;
+				variable.set(c, result);
 				return result;
 			};
 		}
@@ -231,7 +240,7 @@ final class MolangParser {
 				if (query == null) throw error("unknown query '" + name + "'", start);
 				yield query;
 			}
-			case "t", "temp", "v", "variable" -> new Variable(slot(name, start));
+			case "t", "temp", "v", "variable" -> variable(name, start);
 			default -> throw error("unknown name '" + name + "'", start);
 		};
 	}
@@ -254,13 +263,17 @@ final class MolangParser {
 		return Functions.make(function, args.toArray(new Expr[0]));
 	}
 
-	private int slot(String name, int start) {
+	private Variable variable(String name, int start) {
 		int dot = name.indexOf('.');
 		if (dot < 0 || dot == name.length() - 1) throw error("expected a name after " + name, start);
 		String prefix = name.substring(0, dot);
 		boolean temp = prefix.equals("t") || prefix.equals("temp");
 		if (!temp && !prefix.equals("v") && !prefix.equals("variable")) throw error("can't assign to '" + name + "', use t. or v.", start);
-		return slots.computeIfAbsent((temp ? "t." : "v.") + name.substring(dot + 1), key -> slots.size());
+		String key = name.substring(dot + 1);
+		if (temp) return new Variable(slots.computeIfAbsent(key, k -> slots.size()), false);
+		int slot = MolangContext.globalSlot(key);
+		globals = Math.max(globals, slot + 1);
+		return new Variable(slot, true);
 	}
 
 	private String identifier() {
