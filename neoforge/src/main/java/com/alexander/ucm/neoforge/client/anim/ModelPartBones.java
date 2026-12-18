@@ -30,6 +30,11 @@ public final class ModelPartBones implements BoneAdapter {
 	}
 
 	@Nullable
+	static ModelPart part(Bone bone) {
+		return bone instanceof PartBone part ? part.part : null;
+	}
+
+	@Nullable
 	public static ModelLayerLocation layer(Model model) {
 		ModelPart part = root(model);
 		ModelPart root = part == null ? null : ((BakedPart) (Object) part).ucm$root();

@@ -13,12 +13,14 @@ import com.google.gson.JsonObject;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelLayerLocation;
+import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.CubeDefinition;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -40,6 +42,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -54,6 +57,7 @@ public final class ModelExport {
 	private static int export(CommandSourceStack source, EntityType<?> type) {
 		Minecraft mc = Minecraft.getInstance();
 		ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
+		if (type == EntityType.PLAYER) return exportPlayer(source, id);
 		Entity entity = type.create(mc.level);
 		if (entity == null) {
 			source.sendFailure(Component.translatable("commands.ucm.export.no_entity", id.toString()));
@@ -66,32 +70,45 @@ public final class ModelExport {
 			source.sendFailure(Component.translatable("commands.ucm.export.no_layer", id.toString()));
 			return 0;
 		}
-		JsonObject geometry = geometry(id.getPath(), definition);
+		return write(source, id, id.getPath(), definition, renderer.getTextureLocation(entity));
+	}
+
+	private static int exportPlayer(CommandSourceStack source, ResourceLocation id) {
+		Minecraft mc = Minecraft.getInstance();
+		Map<ModelLayerLocation, LayerDefinition> roots = ((EntityModelSetAccessor) mc.getEntityModels()).ucm$getRoots();
+		ResourceLocation skin = DefaultPlayerSkin.getDefaultTexture();
+		int wide = write(source, id, id.getPath(), roots.get(ModelLayers.PLAYER), skin);
+		int slim = write(source, id, id.getPath() + "_slim", roots.get(ModelLayers.PLAYER_SLIM), skin);
+		return Math.min(wide, slim);
+	}
+
+	private static int write(CommandSourceStack source, ResourceLocation id, String name, LayerDefinition definition, ResourceLocation texture) {
+		Minecraft mc = Minecraft.getInstance();
+		JsonObject geometry = geometry(name, definition);
 		Path dir = mc.gameDirectory.toPath().resolve("ucm/exports").resolve(id.getNamespace());
-		Path file = dir.resolve(id.getPath() + ".geo.json");
-		ResourceLocation texture = renderer.getTextureLocation(entity);
+		Path file = dir.resolve(name + ".geo.json");
 		Optional<Resource> png = mc.getResourceManager().getResource(texture);
 		try {
 			Files.createDirectories(file.getParent());
 			Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(geometry));
 			if (png.isPresent()) {
 				try (InputStream in = png.get().open()) {
-					Files.copy(in, dir.resolve(id.getPath() + ".png"), StandardCopyOption.REPLACE_EXISTING);
+					Files.copy(in, dir.resolve(name + ".png"), StandardCopyOption.REPLACE_EXISTING);
 				}
 			}
 		} catch (IOException e) {
-			source.sendFailure(Component.translatable("commands.ucm.export.failed", id.toString(), e.getMessage()));
+			source.sendFailure(Component.translatable("commands.ucm.export.failed", name, e.getMessage()));
 			return 0;
 		}
 		String path = file.toAbsolutePath().normalize().toString();
 		Component link = Component.literal(path).withStyle(style -> style.withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, path)));
-		source.sendSuccess(() -> Component.translatable("commands.ucm.export", id.toString(), link), false);
+		source.sendSuccess(() -> Component.translatable("commands.ucm.export", id.getNamespace() + ":" + name, link), false);
 		if (png.isEmpty()) source.sendFailure(Component.translatable("commands.ucm.export.no_texture", texture.toString()));
 		Set<String> names = new HashSet<>();
 		Set<String> duplicates = new TreeSet<>();
 		for (JsonElement bone : geometry.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones")) {
-			String name = bone.getAsJsonObject().get("name").getAsString();
-			if (!names.add(name)) duplicates.add(name);
+			String boneName = bone.getAsJsonObject().get("name").getAsString();
+			if (!names.add(boneName)) duplicates.add(boneName);
 		}
 		if (!duplicates.isEmpty()) source.sendFailure(Component.translatable("commands.ucm.export.duplicate_bones", String.join(", ", duplicates)));
 		return 1;

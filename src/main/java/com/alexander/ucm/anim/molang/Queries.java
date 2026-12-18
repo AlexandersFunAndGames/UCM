@@ -26,6 +26,9 @@ final class Queries {
 			case "is_sneaking" -> c -> bool(c.entity.isCrouching());
 			case "is_sprinting" -> c -> bool(c.entity.isSprinting());
 			case "is_moving" -> c -> bool(groundSpeed(c.entity) > 0.001f);
+			case "is_using_item" -> c -> bool(c.entity instanceof LivingEntity e && e.isUsingItem());
+			case "is_swinging" -> c -> bool(c.entity instanceof LivingEntity e && e.getAttackAnim(c.partialTick) > 0);
+			case "swing_progress" -> c -> c.entity instanceof LivingEntity e ? e.getAttackAnim(c.partialTick) : 0;
 			case "is_alive" -> c -> bool(c.entity.isAlive());
 			case "is_baby" -> c -> bool(c.entity instanceof LivingEntity e && e.isBaby());
 			case "health" -> c -> c.entity instanceof LivingEntity e ? e.getHealth() : 0;
@@ -35,7 +38,8 @@ final class Queries {
 			case "body_y_rotation" -> c -> c.entity instanceof LivingEntity e ? body(e, c.partialTick) : c.entity.getYRot();
 			case "yaw_speed" -> c -> Mth.wrapDegrees(c.entity.getYRot() - c.entity.yRotO) * 20;
 			case "time_of_day" -> c -> (c.entity.level().getDayTime() + 6000) % 24000 / 24000f;
-			case "has_target" -> c -> bool(c.entity instanceof Mob mob && (mob.level().isClientSide ? ((AiMob) mob).ucm$hasTarget() : mob.getTarget() != null));
+			case "has_target" -> c -> bool(c.entity instanceof Mob mob &&
+				(mob.level().isClientSide ? ((AiMob) mob).ucm$hasTarget() : mob.getTarget() != null));
 			default -> null;
 		};
 	}

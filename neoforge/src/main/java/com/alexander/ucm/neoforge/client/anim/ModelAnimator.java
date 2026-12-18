@@ -6,6 +6,7 @@ import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.anim.molang.MolangContext;
 import com.google.common.collect.MapMaker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -70,8 +71,33 @@ public final class ModelAnimator {
 				apply(bone, entry.getValue(), seconds, weight, animation.override());
 			}
 		}
+		if (model instanceof PlayerModel<?> player) outerLayers(player, touched);
 		MOLANG.entity = null;
 		return touched;
+	}
+
+	static void outerLayers(PlayerModel<?> model, List<Bone> touched) {
+		outerLayer(model.rightArm, model.rightSleeve, touched);
+		outerLayer(model.leftArm, model.leftSleeve, touched);
+		outerLayer(model.rightLeg, model.rightPants, touched);
+		outerLayer(model.leftLeg, model.leftPants, touched);
+		outerLayer(model.body, model.jacket, touched);
+		outerLayer(model.head, model.hat, touched);
+	}
+
+	private static void outerLayer(ModelPart inner, ModelPart outer, List<Bone> touched) {
+		if (!touches(touched, inner) || touches(touched, outer)) return;
+		Bone bone = ModelPartBones.bone(outer);
+		bone.save();
+		touched.add(bone);
+		outer.copyFrom(inner);
+	}
+
+	private static boolean touches(List<Bone> touched, ModelPart part) {
+		for (Bone bone : touched) {
+			if (ModelPartBones.part(bone) == part) return true;
+		}
+		return false;
 	}
 
 	@Nullable
