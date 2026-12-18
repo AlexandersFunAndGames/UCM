@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.ScriptBehavior;
 import com.alexander.ucm.ai.ScriptGoal;
+import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
@@ -49,8 +50,13 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 		MinecraftServer server = PlatformHelper.getInstance().getCurrentServer();
 		List<Mob> mobs = server == null ? List.of() : ScriptGoal.loadedMobs(server);
 		mobs.forEach(ScriptReloadListener::detach);
+		PlayerMoves.endAll();
 		pending.install();
 		Scripts scripts = pending;
+		if (!scripts.moves().ties().isEmpty()) {
+			String list = scripts.moves().ties().stream().map(LoadError::toString).collect(Collectors.joining("\n  ", "\n  ", ""));
+			Constants.LOGGER.warn("{} UCM weapon files tie for the same items:{}", scripts.moves().ties().size(), list);
+		}
 		mobs.forEach(mob -> attach(mob, scripts));
 		pending = null;
 	}

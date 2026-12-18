@@ -1,0 +1,47 @@
+package com.alexander.ucm.move;
+
+public final class Timeline {
+	private final Move move;
+	private final int[] ends;
+	private int tick;
+	private int phase;
+
+	public Timeline(Move move, double attackSpeed) {
+		this.move = move;
+		ends = move.durations(attackSpeed);
+		for (int i = 1; i < ends.length; i++) ends[i] += ends[i - 1];
+	}
+
+	public Move move() {
+		return move;
+	}
+
+	public Move.Phase phase() {
+		return move.phases().get(phase);
+	}
+
+	public int index() {
+		return phase;
+	}
+
+	public boolean near(int index, int slack) {
+		if (index < 0 || index >= ends.length) return false;
+		int start = index == 0 ? 0 : ends[index - 1];
+		return tick >= start - slack && tick < ends[index] + slack;
+	}
+
+	public boolean advance() {
+		tick++;
+		if (phase == ends.length - 1 || tick < ends[phase]) return false;
+		phase++;
+		return true;
+	}
+
+	public boolean done() {
+		return tick >= ends[ends.length - 1];
+	}
+
+	public boolean comboOpen(int slack) {
+		return phase().combo() || ends[ends.length - 1] - tick <= slack;
+	}
+}

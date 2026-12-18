@@ -1,0 +1,48 @@
+package com.alexander.ucm.move;
+
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+public record Weapon(ResourceLocation id, Set<Item> items, List<TagKey<Item>> tags, int priority, List<Move> attacks, List<Move> sprint, List<Move> air, List<Move> sneak,
+	Map<Integer, Move> keys, int comboReset) {
+
+	public enum State {
+		ATTACK, SPRINT, AIR, SNEAK
+	}
+
+	public List<Move> combo(State state) {
+		List<Move> list = switch (state) {
+			case ATTACK -> attacks;
+			case SPRINT -> sprint;
+			case AIR -> air;
+			case SNEAK -> sneak;
+		};
+		return list.isEmpty() ? attacks : list;
+	}
+
+	public boolean has(Move move, int index) {
+		for (State state : State.values()) {
+			List<Move> list = combo(state);
+			if (index >= 0 && index < list.size() && list.get(index).equals(move)) return true;
+		}
+		return false;
+	}
+
+	public boolean matches(ItemStack stack) {
+		if (items.contains(stack.getItem())) return true;
+		for (TagKey<Item> tag : tags) {
+			if (stack.is(tag)) return true;
+		}
+		return false;
+	}
+
+	public ResourceLocation file() {
+		return id.withPrefix(Moves.WEAPONS);
+	}
+}

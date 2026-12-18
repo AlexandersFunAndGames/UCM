@@ -39,6 +39,12 @@ public final class Parser {
 		return id.indexOf(':') < 0 ? ResourceLocation.tryBuild(Constants.MOD_ID, id) : ResourceLocation.tryParse(id);
 	}
 
+	public static boolean whole(JsonPrimitive p) {
+		if (!p.isNumber()) return false;
+		double value = p.getAsDouble();
+		return value == Math.rint(value) && value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE;
+	}
+
 	public static boolean isName(String name) {
 		return NAME.matcher(name).matches();
 	}

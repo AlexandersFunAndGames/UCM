@@ -1,0 +1,382 @@
+package com.alexander.ucm.move;
+
+import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.script.compile.Parser;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Predicate;
+
+public final class Moves {
+	public static final String MOVES = "moves/";
+	public static final String WEAPONS = "weapons/";
+	public static final Moves EMPTY = new Moves(Map.of(), List.of(), Map.of());
+	private static final Set<String> WEAPON_KEYS = Set.of("items", "priority", "attacks", "sprint", "air", "sneak", "combo_reset", "keys");
+	private static final Set<String> MOVE_KEYS = Set.of("phases", "cooldown", "length");
+	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "movement", "hit", "combo", "scripts");
+	private static final Set<String> MOVEMENT_KEYS = Set.of("impulse", "relative", "input", "turn");
+	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "knockback", "hitstun", "ignore_iframes");
+	private static final Set<String> SCRIPT_KEYS = Set.of("start", "tick", "hit");
+	private static final Set<String> KEY_NAMES = Set.of("1", "2", "3", "4");
+	private static final int MAX_TICKS = 72000;
+	private static final float MAX_RANGE = 64;
+	private static final float MAX_IMPULSE = 4;
+	private static final float MAX_DAMAGE = 100;
+
+	private final Map<ResourceLocation, Move> moves;
+	private final List<Weapon> weapons;
+	private final Map<ResourceLocation, JsonElement> files;
+	private final Map<Item, Optional<Weapon>> byItem = new IdentityHashMap<>();
+	private List<LoadError> ties = List.of();
+
+	private Moves(Map<ResourceLocation, Move> moves, List<Weapon> weapons, Map<ResourceLocation, JsonElement> files) {
+		this.moves = moves;
+		this.weapons = weapons;
+		this.files = files;
+	}
+
+	@Nullable
+	public Move move(ResourceLocation id) {
+		return moves.get(id);
+	}
+
+	@Nullable
+	public Weapon weapon(ItemStack stack) {
+		if (stack.isEmpty()) return null;
+		return byItem.computeIfAbsent(stack.getItem(), item -> weapons.stream().filter(weapon -> weapon.matches(stack)).findFirst()).orElse(null);
+	}
+
+	public Map<ResourceLocation, JsonElement> files() {
+		return files;
+	}
+
+	public List<LoadError> ties() {
+		return ties;
+	}
+
+	// needs bound tags, so it runs on install instead of load
+	public void checkTies() {
+		byItem.clear();
+		List<LoadError> found = new ArrayList<>();
+		Map<Item, Weapon> owners = new IdentityHashMap<>();
+		Set<Weapon> blamed = new HashSet<>();
+		int priority = Integer.MIN_VALUE;
+		for (Weapon weapon : weapons) {
+			if (weapon.priority() != priority) {
+				priority = weapon.priority();
+				owners.clear();
+			}
+			Set<Item> items = new HashSet<>(weapon.items());
+			for (TagKey<Item> tag : weapon.tags()) {
+				Optional<HolderSet.Named<Item>> holders = BuiltInRegistries.ITEM.getTag(tag);
+				if (holders.isEmpty()) found.add(new LoadError(weapon.file(), "items", "unknown item tag '#" + tag.location() + "'"));
+				else holders.get().forEach(holder -> items.add(holder.value()));
+			}
+			for (Item item : items) {
+				Weapon other = owners.putIfAbsent(item, weapon);
+				if (other != null && blamed.add(other)) {
+					found.add(new LoadError(weapon.file(), "priority", "ties with " + other.file() + " for " + BuiltInRegistries.ITEM.getKey(item) + " at priority " + priority));
+				}
+			}
+			blamed.clear();
+		}
+		ties = List.copyOf(found);
+	}
+
+	public static Moves load(Map<ResourceLocation, JsonElement> files, Predicate<ResourceLocation> animations, Predicate<ResourceLocation> functions, List<LoadError> errors) {
+		Map<ResourceLocation, Move> moves = new HashMap<>();
+		Map<ResourceLocation, JsonElement> loaded = new HashMap<>();
+		Map<ResourceLocation, JsonElement> weaponFiles = new TreeMap<>();
+		files.forEach((file, json) -> {
+			if (file.getPath().startsWith(WEAPONS)) {
+				weaponFiles.put(file, json);
+				return;
+			}
+			Move move = move(file, json, animations, functions, errors);
+			if (move == null) return;
+			moves.put(move.id(), move);
+			loaded.put(file, json);
+		});
+		List<Weapon> weapons = new ArrayList<>();
+		weaponFiles.forEach((file, json) -> {
+			Weapon weapon = weapon(file, json, moves, files.keySet(), errors);
+			if (weapon == null) return;
+			weapons.add(weapon);
+			loaded.put(file, json);
+		});
+		weapons.sort(Comparator.comparingInt(Weapon::priority).reversed());
+		return new Moves(Map.copyOf(moves), List.copyOf(weapons), Map.copyOf(loaded));
+	}
+
+	@Nullable
+	private static Weapon weapon(ResourceLocation file, JsonElement json, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, List<LoadError> errors) {
+		Parser parser = new Parser(file, errors);
+		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
+		unknownKeys(object, WEAPON_KEYS, "", parser);
+
+		Set<Item> items = new HashSet<>();
+		List<TagKey<Item>> tags = new ArrayList<>();
+		if (object.get("items") instanceof JsonArray list && !list.isEmpty()) {
+			for (int i = 0; i < list.size(); i++) {
+				String name = list.get(i) instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+				boolean tag = name.startsWith("#");
+				ResourceLocation id = ResourceLocation.tryParse(tag ? name.substring(1) : name);
+				if (id == null || id.getPath().isEmpty()) parser.fail("items[" + i + "]", "expected an item id or tag, like \"minecraft:iron_sword\" or \"#minecraft:swords\"");
+				else if (tag) tags.add(TagKey.create(Registries.ITEM, id));
+				else if (BuiltInRegistries.ITEM.containsKey(id)) items.add(BuiltInRegistries.ITEM.get(id));
+				else parser.fail("items[" + i + "]", "unknown item '" + id + "'");
+			}
+		} else {
+			parser.fail("items", object.has("items") ? "expected a list of item ids or tags" : "missing \"items\"");
+		}
+
+		int priority = 0;
+		if (object.get("priority") instanceof JsonPrimitive p && Parser.whole(p)) priority = p.getAsInt();
+		else if (object.has("priority")) parser.fail("priority", "expected a whole number");
+
+		if (!object.has("attacks")) parser.fail("attacks", "missing \"attacks\"");
+		List<Move> attacks = combo(object, "attacks", moves, files, parser);
+		List<Move> sprint = combo(object, "sprint", moves, files, parser);
+		List<Move> air = combo(object, "air", moves, files, parser);
+		List<Move> sneak = combo(object, "sneak", moves, files, parser);
+		Map<Integer, Move> keys = keys(object, moves, files, parser);
+		int comboReset = whole(object, "combo_reset", 20, "", parser);
+		return parser.failed() ? null : new Weapon(file.withPath(file.getPath().substring(WEAPONS.length())), Set.copyOf(items), List.copyOf(tags), priority, attacks, sprint, air, sneak, keys,
+			comboReset);
+	}
+
+	private static List<Move> combo(JsonObject object, String key, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, Parser parser) {
+		if (!object.has(key)) return List.of();
+		if (!(object.get(key) instanceof JsonArray list) || list.isEmpty()) return parser.fail(key, "expected a list of move ids, like [\"mypack:slash_1\", \"mypack:slash_2\"]");
+		List<Move> combo = new ArrayList<>();
+		for (int i = 0; i < list.size(); i++) {
+			Move move = ref(list.get(i), key + "[" + i + "]", moves, files, parser);
+			if (move != null) combo.add(move);
+		}
+		return List.copyOf(combo);
+	}
+
+	private static Map<Integer, Move> keys(JsonObject object, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, Parser parser) {
+		if (!object.has("keys")) return Map.of();
+		if (!(object.get("keys") instanceof JsonObject list) || list.size() == 0) return parser.fail("keys", "expected moves by key, like {\"1\": \"mypack:dash\"}");
+		Map<Integer, Move> keys = new HashMap<>();
+		for (Map.Entry<String, JsonElement> entry : list.entrySet()) {
+			String path = "keys." + entry.getKey();
+			if (!KEY_NAMES.contains(entry.getKey())) {
+				parser.fail(path, "unknown key '" + entry.getKey() + "', use 1 to 4");
+				continue;
+			}
+			Move move = ref(entry.getValue(), path, moves, files, parser);
+			if (move != null) keys.put(Integer.parseInt(entry.getKey()), move);
+		}
+		return Map.copyOf(keys);
+	}
+
+	@Nullable
+	private static Move ref(JsonElement json, String path, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, Parser parser) {
+		ResourceLocation id = id(json, path, parser);
+		if (id == null) return null;
+		Move move = moves.get(id);
+		if (move != null) return move;
+		return parser.fail(path, files.contains(id.withPrefix(MOVES)) ? "uses move " + id + ", which failed to load" : "unknown move '" + id + "'");
+	}
+
+	@Nullable
+	private static Move move(ResourceLocation file, JsonElement json, Predicate<ResourceLocation> animations, Predicate<ResourceLocation> functions, List<LoadError> errors) {
+		Parser parser = new Parser(file, errors);
+		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
+		unknownKeys(object, MOVE_KEYS, "", parser);
+
+		int cooldown = whole(object, "cooldown", 0, "", parser);
+		int length = 0;
+		if (object.get("length") instanceof JsonPrimitive p && p.isString() && p.getAsString().equals("attack_speed")) length = Move.ATTACK_SPEED;
+		else if (object.get("length") instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() > 0 && p.getAsInt() <= MAX_TICKS) length = p.getAsInt();
+		else if (object.has("length")) parser.fail("length", "expected ticks, 1 to " + MAX_TICKS + ", or \"attack_speed\"");
+
+		List<Move.Phase> phases = new ArrayList<>();
+		if (object.get("phases") instanceof JsonArray list && !list.isEmpty()) {
+			Set<String> names = new HashSet<>();
+			for (int i = 0; i < list.size(); i++) {
+				Move.Phase phase = phase(list.get(i), "phases[" + i + "]", length != 0, names, animations, functions, parser);
+				if (phase != null) phases.add(phase);
+			}
+		} else {
+			parser.fail("phases", object.has("phases") ? "needs a list of at least one phase" : "missing \"phases\"");
+		}
+		return parser.failed() ? null : new Move(file.withPath(file.getPath().substring(MOVES.length())), List.copyOf(phases), cooldown, length);
+	}
+
+	@Nullable
+	private static Move.Phase phase(JsonElement json, String path, boolean weights, Set<String> names, Predicate<ResourceLocation> animations, Predicate<ResourceLocation> functions,
+		Parser parser) {
+		if (!(json instanceof JsonObject object)) return parser.fail(path, "expected an object");
+		String at = path + ".";
+		unknownKeys(object, PHASE_KEYS, at, parser);
+		String name = object.get("name") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+		if (name.isEmpty()) parser.fail(at + "name", "expected a phase name");
+		else if (!names.add(name)) parser.fail(at + "name", "there's already a phase named '" + name + "'");
+
+		float duration = 0;
+		if (object.get("duration") instanceof JsonPrimitive p && p.isNumber() && inRange(p.getAsDouble(), 0, MAX_TICKS, false) && (weights || Parser.whole(p))) {
+			duration = p.getAsFloat();
+		} else {
+			parser.fail(at + "duration", !object.has("duration") ? "missing \"duration\"" : weights ? "expected a weight above 0, the move has a length" : "expected whole ticks, 1 to " + MAX_TICKS);
+		}
+
+		ResourceLocation animation = object.has("animation") ? id(object.get("animation"), at + "animation", parser) : null;
+		if (animation != null && !animations.test(animation)) parser.fail(at + "animation", "unknown animation '" + animation + "'");
+
+		Move.Movement movement = null;
+		if (object.get("movement") instanceof JsonObject movementJson) movement = movement(movementJson, at + "movement.", parser);
+		else if (object.has("movement")) parser.fail(at + "movement", "expected an object");
+
+		Move.Hit hit = null;
+		if (object.get("hit") instanceof JsonObject hitJson) hit = hit(hitJson, at + "hit.", parser);
+		else if (object.has("hit")) parser.fail(at + "hit", "expected an object");
+
+		boolean combo = flag(object, "combo", false, at, parser);
+
+		ResourceLocation[] scripts = new ResourceLocation[3];
+		if (object.get("scripts") instanceof JsonObject scriptsJson) {
+			unknownKeys(scriptsJson, SCRIPT_KEYS, at + "scripts.", parser);
+			scripts[0] = script(scriptsJson, "start", at + "scripts.", functions, parser);
+			scripts[1] = script(scriptsJson, "tick", at + "scripts.", functions, parser);
+			scripts[2] = script(scriptsJson, "hit", at + "scripts.", functions, parser);
+		} else if (object.has("scripts")) {
+			parser.fail(at + "scripts", "expected an object like {\"start\": \"mypack:dash\"}");
+		}
+		return new Move.Phase(name, duration, animation, movement, hit, combo, scripts[0], scripts[1], scripts[2]);
+	}
+
+	@Nullable
+	private static ResourceLocation script(JsonObject object, String key, String at, Predicate<ResourceLocation> functions, Parser parser) {
+		if (!object.has(key)) return null;
+		ResourceLocation id = id(object.get(key), at + key, parser);
+		if (id != null && !functions.test(id)) parser.fail(at + key, "unknown function '" + id + "', or it failed to load");
+		return id;
+	}
+
+	private static Move.Movement movement(JsonObject object, String at, Parser parser) {
+		unknownKeys(object, MOVEMENT_KEYS, at, parser);
+		Vec3 impulse = object.has("impulse") ? vector(object.get("impulse"), at + "impulse", MAX_IMPULSE, false, parser) : Vec3.ZERO;
+		boolean body = false;
+		if (object.has("relative")) {
+			String relative = object.get("relative") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+			if (relative.equals("body")) body = true;
+			else if (!relative.equals("look")) parser.fail(at + "relative", "expected \"look\" or \"body\"");
+		}
+		float input = number(object, "input", 1, MAX_IMPULSE, at, parser);
+		boolean turn = flag(object, "turn", true, at, parser);
+		return new Move.Movement(impulse, body, input, turn);
+	}
+
+	private static Move.Hit hit(JsonObject object, String at, Parser parser) {
+		unknownKeys(object, HIT_KEYS, at, parser);
+		Move.Shape shape = object.get("shape") instanceof JsonPrimitive p && p.isString() ? enumOf(Move.Shape.class, p.getAsString()) : null;
+		if (shape == null) parser.fail(at + "shape", object.has("shape") ? "expected \"arc\", \"box\" or \"sphere\"" : "missing \"shape\"");
+
+		float range = 0;
+		Vec3 size = Vec3.ZERO;
+		if (shape == Move.Shape.BOX) {
+			if (object.has("range")) parser.fail(at + "range", "box hits use size, not range");
+			if (object.has("size")) size = vector(object.get("size"), at + "size", MAX_RANGE, true, parser);
+			else parser.fail(at + "size", "missing \"size\", like [2, 2, 3]");
+		} else if (shape != null) {
+			if (object.has("size")) parser.fail(at + "size", "only box hits use size");
+			if (object.get("range") instanceof JsonPrimitive p && p.isNumber() && inRange(p.getAsFloat(), 0, MAX_RANGE, false)) range = p.getAsFloat();
+			else parser.fail(at + "range", object.has("range") ? "expected blocks above 0, up to " + (int) MAX_RANGE : "missing \"range\"");
+		}
+		float angle = 90;
+		if (shape == Move.Shape.ARC && object.has("angle")) {
+			if (object.get("angle") instanceof JsonPrimitive p && p.isNumber() && inRange(p.getAsFloat(), 0, 360, false)) angle = p.getAsFloat();
+			else parser.fail(at + "angle", "expected degrees, above 0 and up to 360");
+		} else if (shape != null && shape != Move.Shape.ARC && object.has("angle")) {
+			parser.fail(at + "angle", "only arc hits use angle");
+		}
+		float damage = number(object, "damage", 1, MAX_DAMAGE, at, parser);
+		float knockback = number(object, "knockback", 1, MAX_DAMAGE, at, parser);
+		int hitstun = whole(object, "hitstun", 0, at, parser);
+		boolean ignoreIframes = flag(object, "ignore_iframes", false, at, parser);
+		return new Move.Hit(shape, range, angle, size, damage, knockback, hitstun, ignoreIframes);
+	}
+
+	private static Vec3 vector(JsonElement json, String path, float max, boolean positive, Parser parser) {
+		if (json instanceof JsonArray array && array.size() == 3) {
+			double[] values = new double[3];
+			for (int i = 0; i < 3; i++) {
+				if (array.get(i) instanceof JsonPrimitive p && p.isNumber() && inRange(p.getAsDouble(), positive ? 0 : -max, max, !positive)) values[i] = p.getAsDouble();
+				else parser.fail(path + "[" + i + "]", (positive ? "expected a number above 0" : "expected a number from -" + (int) max) + ", up to " + (int) max);
+			}
+			return new Vec3(values[0], values[1], values[2]);
+		}
+		parser.fail(path, positive ? "expected [width, height, depth]" : "expected [forward, up, right]");
+		return Vec3.ZERO;
+	}
+
+	@Nullable
+	private static ResourceLocation id(JsonElement json, String path, Parser parser) {
+		ResourceLocation id = json instanceof JsonPrimitive p && p.isString() ? Parser.id(p.getAsString()) : null;
+		return id != null ? id : parser.fail(path, "expected an id like \"mypack:name\"");
+	}
+
+	private static boolean inRange(double value, double min, double max, boolean includeMin) {
+		return value <= max && (includeMin ? value >= min : value > min);
+	}
+
+	private static float number(JsonObject object, String key, float fallback, float max, String at, Parser parser) {
+		if (!object.has(key)) return fallback;
+		if (object.get(key) instanceof JsonPrimitive p && p.isNumber() && inRange(p.getAsFloat(), 0, max, true)) return p.getAsFloat();
+		parser.fail(at + key, "expected a number, 0 to " + (int) max);
+		return fallback;
+	}
+
+	private static int whole(JsonObject object, String key, int fallback, String at, Parser parser) {
+		if (!object.has(key)) return fallback;
+		if (object.get(key) instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() >= 0 && p.getAsInt() <= MAX_TICKS) return p.getAsInt();
+		parser.fail(at + key, "expected whole ticks, 0 to " + MAX_TICKS);
+		return fallback;
+	}
+
+	private static boolean flag(JsonObject object, String key, boolean fallback, String at, Parser parser) {
+		if (!object.has(key)) return fallback;
+		if (object.get(key) instanceof JsonPrimitive p && p.isBoolean()) return p.getAsBoolean();
+		parser.fail(at + key, "expected true or false");
+		return fallback;
+	}
+
+	@Nullable
+	private static <E extends Enum<E>> E enumOf(Class<E> type, String name) {
+		for (E value : type.getEnumConstants()) {
+			if (value.name().toLowerCase(Locale.ROOT).equals(name)) return value;
+		}
+		return null;
+	}
+
+	private static void unknownKeys(JsonObject object, Set<String> known, String at, Parser parser) {
+		for (String key : object.keySet()) {
+			if (!known.contains(key)) parser.fail(at + key, "unknown key '" + key + "'");
+		}
+	}
+}

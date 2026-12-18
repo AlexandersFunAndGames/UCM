@@ -17,6 +17,8 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
+import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.node.Nodes;
@@ -33,8 +35,10 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -47,10 +51,14 @@ import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.SweepAttackEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -82,16 +90,21 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("4")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("7")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorOpenPayload.TYPE, EditorOpenPayload.CODEC, EditorOpenPayload::handle)
 			.playToClient(EditorSourcePayload.TYPE, EditorSourcePayload.CODEC, EditorSourcePayload::handle)
 			.playToClient(EditorResultPayload.TYPE, EditorResultPayload.CODEC, EditorResultPayload::handle)
 			.playToClient(AnimationFilesPayload.TYPE, AnimationFilesPayload.CODEC, AnimationFilesPayload::handle)
+			.playToClient(MoveFilesPayload.TYPE, MoveFilesPayload.CODEC, MoveFilesPayload::handle)
 			.playToClient(AnimationPlayPayload.TYPE, AnimationPlayPayload.CODEC, AnimationPlayPayload::handle)
 			.playToClient(AnimationStopPayload.TYPE, AnimationStopPayload.CODEC, AnimationStopPayload::handle)
 			.playToClient(NativeStatePayload.TYPE, NativeStatePayload.CODEC, NativeStatePayload::handle)
 			.playToClient(TargetPayload.TYPE, TargetPayload.CODEC, TargetPayload::handle)
+			.playToClient(MoveCancelPayload.TYPE, MoveCancelPayload.CODEC, MoveCancelPayload::handle)
+			.playToClient(StunPayload.TYPE, StunPayload.CODEC, StunPayload::handle)
+			.playToServer(MoveStartPayload.TYPE, MoveStartPayload.CODEC, MoveStartPayload::handle)
+			.playToServer(MoveHitPayload.TYPE, MoveHitPayload.CODEC, MoveHitPayload::handle)
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
 			.playToServer(EditorDeletePayload.TYPE, EditorDeletePayload.CODEC, EditorDeletePayload::handle));
@@ -121,6 +134,20 @@ public class UCMNeoForge {
 					PacketDistributor.sendToPlayersTrackingEntity(mob, new TargetPayload(mob.getId(), has));
 				}
 			}
+		});
+		NeoForge.EVENT_BUS.addListener(PlayerTickEvent.Post.class, event -> {
+			if (!event.getEntity().level().isClientSide) PlayerMoves.tick(event.getEntity());
+		});
+		NeoForge.EVENT_BUS.addListener(AttackEntityEvent.class, event -> {
+			Player player = event.getEntity();
+			if (player.level().isClientSide || player instanceof FakePlayer || Hits.attacking()) return;
+			if (Hits.stunned(player) || Hits.fighter(event.getTarget()) && Scripts.current().moves().weapon(player.getMainHandItem()) != null) event.setCanceled(true);
+		});
+		NeoForge.EVENT_BUS.addListener(SweepAttackEvent.class, event -> {
+			if (!event.getEntity().level().isClientSide && Hits.attacking()) event.setSweeping(false);
+		});
+		NeoForge.EVENT_BUS.addListener(LivingKnockBackEvent.class, event -> {
+			if (!event.getEntity().level().isClientSide) event.setStrength(Hits.knockback(event.getEntity(), event.getStrength()));
 		});
 		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> DataStore.resyncDropped());
 		NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
@@ -198,7 +225,13 @@ public class UCMNeoForge {
 			Map<ResourceLocation, String> files = new HashMap<>();
 			Scripts.current().animationFiles().forEach((file, json) -> files.put(file, json.toString()));
 			AnimationFilesPayload payload = new AnimationFilesPayload(files);
-			event.getRelevantPlayers().forEach(player -> sendIfListening(player, payload));
+			Map<ResourceLocation, String> moveFiles = new HashMap<>();
+			Scripts.current().moves().files().forEach((file, json) -> moveFiles.put(file, json.toString()));
+			MoveFilesPayload moves = new MoveFilesPayload(moveFiles);
+			event.getRelevantPlayers().forEach(player -> {
+				sendIfListening(player, payload);
+				sendIfListening(player, moves);
+			});
 		});
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.StartTracking.class, event -> {
 			Entity target = event.getTarget();
@@ -208,7 +241,9 @@ public class UCMNeoForge {
 			if (target instanceof AiMob mob && mob.ucm$hasTarget()) sendIfListening((ServerPlayer) event.getEntity(), new TargetPayload(target.getId(), true));
 		});
 		NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, event -> {
-			if (!event.getLevel().isClientSide) Animator.forget(event.getEntity());
+			if (event.getLevel().isClientSide) return;
+			Animator.forget(event.getEntity());
+			if (event.getEntity() instanceof Player player && player.getRemovalReason() != Entity.RemovalReason.CHANGED_DIMENSION) PlayerMoves.forget(player);
 		});
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> resend((ServerPlayer) event.getEntity()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, event -> resend((ServerPlayer) event.getEntity()));

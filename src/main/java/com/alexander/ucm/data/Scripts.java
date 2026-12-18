@@ -10,6 +10,7 @@ import com.alexander.ucm.event.EventIndex;
 import com.alexander.ucm.event.ScriptEvent;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Expr;
@@ -55,6 +56,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public final class Scripts {
 	private static final String FUNCTIONS = "functions/";
@@ -86,10 +88,11 @@ public final class Scripts {
 	private final Map<EntityType<?>, List<AiEdit>> aiByType = new IdentityHashMap<>();
 	private final Map<ResourceLocation, Animation> animations;
 	private final Map<ResourceLocation, JsonElement> animationFiles;
+	private final Moves moves;
 	private final List<LoadError> errors;
 
 	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai,
-		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, JsonElement> animationFiles, List<LoadError> errors) {
+		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, List<LoadError> errors) {
 		this.functions = functions;
 		this.events = events;
 		this.keys = keys;
@@ -97,6 +100,7 @@ public final class Scripts {
 		this.ai = ai;
 		this.animations = animations;
 		this.animationFiles = animationFiles;
+		this.moves = moves;
 		this.errors = errors;
 	}
 
@@ -108,6 +112,7 @@ public final class Scripts {
 		current = this;
 		DataKey.use(keys);
 		events.forEach(Trigger::use);
+		moves.checkTies();
 	}
 
 	@Nullable
@@ -145,7 +150,12 @@ public final class Scripts {
 		return animationFiles;
 	}
 
+	public Moves moves() {
+		return moves;
+	}
+
 	public List<LoadError> errors() {
+		if (!moves.ties().isEmpty()) return Stream.concat(errors.stream(), moves.ties().stream()).toList();
 		return errors;
 	}
 
@@ -157,6 +167,7 @@ public final class Scripts {
 		Map<ResourceLocation, JsonElement> overrides = new TreeMap<>();
 		Map<ResourceLocation, AiEdit> ai = new TreeMap<>();
 		Map<ResourceLocation, JsonElement> animationFiles = new HashMap<>();
+		Map<ResourceLocation, JsonElement> moveFiles = new HashMap<>();
 		Map<ResourceLocation, DataKey> keys = new HashMap<>();
 		Set<ResourceLocation> broken = new HashSet<>();
 		files.forEach((file, json) -> {
@@ -177,6 +188,8 @@ public final class Scripts {
 				if (edit != null) ai.put(file, edit);
 			} else if (file.getPath().startsWith(ANIMATIONS)) {
 				animationFiles.put(file, json);
+			} else if (file.getPath().startsWith(Moves.MOVES) || file.getPath().startsWith(Moves.WEAPONS)) {
+				moveFiles.put(file, json);
 			} else if (file.getPath().startsWith(OVERRIDES)) {
 				overrides.put(file, json);
 			} else if (file.getPath().startsWith(DATA)) {
@@ -184,7 +197,7 @@ public final class Scripts {
 				DataKey key = DataKey.parse(file, id, json, errors);
 				if (key != null) keys.put(id, key);
 			} else {
-				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/animations/, ucm/overrides/ or ucm/data/"));
+				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/animations/, ucm/weapons/, ucm/moves/, ucm/overrides/ or ucm/data/"));
 			}
 		});
 
@@ -324,8 +337,9 @@ public final class Scripts {
 		Map<ResourceLocation, Animation> animations = Animations.load(animationFiles, errors);
 
 		failed.forEach(function -> functions.remove(function.id()));
+		Moves moves = Moves.load(moveFiles, animations::containsKey, functions::containsKey, errors);
 		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
-			Map.copyOf(animations), Map.copyOf(animationFiles), List.copyOf(errors));
+			Map.copyOf(animations), Map.copyOf(animationFiles), moves, List.copyOf(errors));
 	}
 
 	@Nullable
@@ -373,7 +387,7 @@ public final class Scripts {
 		Map<String, Integer> priorities = new LinkedHashMap<>();
 		if (object.get("set_priority") instanceof JsonObject declared) {
 			declared.entrySet().forEach(entry -> {
-				if (entry.getValue() instanceof JsonPrimitive p && GoalSource.whole(p)) priorities.put(entry.getKey(), p.getAsInt());
+				if (entry.getValue() instanceof JsonPrimitive p && Parser.whole(p)) priorities.put(entry.getKey(), p.getAsInt());
 				else parser.fail("set_priority." + entry.getKey(), "expected a whole number");
 			});
 		} else if (object.has("set_priority")) {
@@ -604,7 +618,7 @@ public final class Scripts {
 			}
 
 			int priority = 0;
-			if (object.get("priority") instanceof JsonPrimitive p && whole(p)) priority = p.getAsInt();
+			if (object.get("priority") instanceof JsonPrimitive p && Parser.whole(p)) priority = p.getAsInt();
 			else parser.fail("priority", object.has("priority") ? "expected a whole number" : "missing \"priority\"");
 
 			EnumSet<Goal.Flag> flags = EnumSet.noneOf(Goal.Flag.class);
@@ -684,12 +698,6 @@ public final class Scripts {
 				if (object.has(key)) roots.put(path + "." + key, parser.expr(object.get(key), path + "." + key));
 			}
 			return new PhaseSource(name, duration);
-		}
-
-		static boolean whole(JsonPrimitive p) {
-			if (!p.isNumber()) return false;
-			double value = p.getAsDouble();
-			return value == Math.rint(value) && value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE;
 		}
 	}
 }

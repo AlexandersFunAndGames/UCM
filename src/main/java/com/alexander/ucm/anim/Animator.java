@@ -15,19 +15,35 @@ public final class Animator {
 	private static final Map<Entity, List<Playing>> PLAYING = new HashMap<>();
 
 	public static void play(LivingEntity entity, Animation animation, float speed, int fadeIn, int fadeOut) {
+		PlatformHelper.getInstance().playAnimation(entity, add(entity, animation, speed, fadeIn, fadeOut));
+	}
+
+	public static void playToOthers(LivingEntity entity, Animation animation, int fade) {
+		PlatformHelper.getInstance().playAnimationToOthers(entity, add(entity, animation, 1, fade, fade));
+	}
+
+	private static Playing add(LivingEntity entity, Animation animation, float speed, int fadeIn, int fadeOut) {
 		List<Playing> list = PLAYING.computeIfAbsent(entity, e -> new ArrayList<>());
 		list.removeIf(playing -> playing.animation().id().equals(animation.id()));
 		Playing playing = new Playing(animation, entity.level().getGameTime(), speed, fadeIn, fadeOut);
 		list.add(playing);
-		PlatformHelper.getInstance().playAnimation(entity, playing);
+		return playing;
 	}
 
 	public static void stop(LivingEntity entity, @Nullable ResourceLocation id, int fade) {
+		if (remove(entity, id)) PlatformHelper.getInstance().stopAnimation(entity, id, fade);
+	}
+
+	public static void stopToOthers(LivingEntity entity, ResourceLocation id, int fade) {
+		if (remove(entity, id)) PlatformHelper.getInstance().stopAnimationToOthers(entity, id, fade);
+	}
+
+	private static boolean remove(LivingEntity entity, @Nullable ResourceLocation id) {
 		List<Playing> list = PLAYING.get(entity);
-		if (list == null) return;
-		if (id == null) PLAYING.remove(entity);
-		else if (!list.removeIf(playing -> playing.animation().id().equals(id))) return;
-		PlatformHelper.getInstance().stopAnimation(entity, id, fade);
+		if (list == null) return false;
+		if (id != null) return list.removeIf(playing -> playing.animation().id().equals(id));
+		PLAYING.remove(entity);
+		return true;
 	}
 
 	public static List<Playing> active(Entity entity) {

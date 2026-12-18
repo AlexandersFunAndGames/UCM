@@ -142,6 +142,26 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
+	public void playAnimationToOthers(LivingEntity entity, Playing playing) {
+		PacketDistributor.sendToPlayersTrackingEntity(entity, AnimationPlayPayload.of(entity, playing));
+	}
+
+	@Override
+	public void stopAnimationToOthers(LivingEntity entity, ResourceLocation id, int fade) {
+		PacketDistributor.sendToPlayersTrackingEntity(entity, new AnimationStopPayload(entity.getId(), Optional.of(id), fade));
+	}
+
+	@Override
+	public void cancelMove(ServerPlayer player, int sequence) {
+		PacketDistributor.sendToPlayer(player, new MoveCancelPayload(sequence));
+	}
+
+	@Override
+	public void stun(ServerPlayer player, int ticks) {
+		PacketDistributor.sendToPlayer(player, new StunPayload(ticks));
+	}
+
+	@Override
 	public void playNativeState(Entity entity, String name) {
 		PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, new NativeStatePayload(entity.getId(), name));
 	}

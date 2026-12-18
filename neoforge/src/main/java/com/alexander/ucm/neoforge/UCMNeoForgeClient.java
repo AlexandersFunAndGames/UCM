@@ -1,15 +1,23 @@
 package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelExport;
+import com.alexander.ucm.neoforge.client.move.ClientMoves;
+import com.alexander.ucm.neoforge.client.move.LocalMoves;
+import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
@@ -23,6 +31,17 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
 			EditorClient.clear();
 			ClientAnimations.reset();
+			ClientMoves.reset();
+			LocalMoves.reset();
+		});
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
+		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> LocalMoves.holdTurn());
+		NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, event -> LocalMoves.input(event.getInput()));
+		NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, event -> {
+			Minecraft mc = Minecraft.getInstance();
+			if (!event.isAttack() || !LocalMoves.handles(mc) && !Hits.stunned(mc.player)) return;
+			event.setCanceled(true);
+			event.setSwingHand(false);
 		});
 		NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent.class, event -> ModelExport.register(event.getDispatcher(), event.getBuildContext()));
 		NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, event -> {

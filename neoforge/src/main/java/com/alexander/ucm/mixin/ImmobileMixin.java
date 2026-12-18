@@ -1,8 +1,10 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.store.Behavior;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Fox;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.animal.horse.Llama;
@@ -15,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class ImmobileMixin {
 	@ModifyReturnValue(method = "isImmobile", at = @At("RETURN"))
 	private boolean ucm$immobile(boolean original) {
-		return Behavior.IMMOBILE.apply((LivingEntity) (Object) this, original);
+		LivingEntity entity = (LivingEntity) (Object) this;
+		return Behavior.IMMOBILE.apply(entity, original) || entity instanceof Mob && Hits.stunned(entity);
 	}
 }

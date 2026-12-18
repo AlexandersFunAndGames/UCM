@@ -1,0 +1,9 @@
+{
+	"length": "attack_speed",
+	"cooldown": 30,
+	"phases": [
+		{"name": "windup", "duration": 1, "animation": "ucmgametest:test.once", "movement": {"impulse": [0.4, 0, 0], "input": 0.3}},
+		{"name": "swing", "duration": 1, "hit": {"shape": "arc", "range": 3, "angle": 120, "damage": 1.2, "knockback": 0, "hitstun": 20}, "combo": true},
+		{"name": "recover", "duration": 2, "combo": true}
+	]
+}
