@@ -4,6 +4,8 @@ import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Ctx;
@@ -32,6 +34,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
@@ -43,6 +46,7 @@ import static com.alexander.ucm.script.ValueType.ENTITY;
 import static com.alexander.ucm.script.ValueType.LEVEL;
 import static com.alexander.ucm.script.ValueType.LIVING;
 import static com.alexander.ucm.script.ValueType.NUMBER;
+import static com.alexander.ucm.script.ValueType.PLAYER;
 import static com.alexander.ucm.script.ValueType.STRING;
 import static com.alexander.ucm.script.ValueType.VEC3;
 
@@ -57,13 +61,14 @@ public final class Effects {
 			.in("volume", NUMBER, 1).in("pitch", NUMBER, 1).side(Side.SERVER)
 			.build(Effects::playSound));
 		r.accept("play_animation", NodeType.action().in("of", LIVING).in("animation", STRING).in("speed", NUMBER, 1).in("fade_in", NUMBER, 3)
-			.in("fade_out", NUMBER, 3).side(Side.SERVER).build(Effects::playAnimation));
+			.in("fade_out", NUMBER, 3).optional("first_person", STRING).side(Side.SERVER).build(Effects::playAnimation));
 		r.accept("stop_animation", NodeType.action().in("of", LIVING).optional("animation", STRING).in("fade", NUMBER, 3).side(Side.SERVER)
 			.build(Effects::stopAnimation));
 		r.accept("play_native", NodeType.action().in("of", LIVING).in("move", STRING).optional("interrupt", BOOLEAN).side(Side.SERVER)
 			.build(Effects::playNative));
 		r.accept("native_playing", NodeType.value(BOOLEAN).in("of", LIVING).optional("move", STRING).side(Side.SERVER)
 			.build(Effects::nativePlaying));
+		r.accept("start_move", NodeType.value(BOOLEAN).in("of", PLAYER).in("move", STRING).side(Side.SERVER).build(Effects::startMove));
 	}
 
 	public static int particleCount(double count) {
@@ -150,6 +155,7 @@ public final class Effects {
 	private static ActionNode playAnimation(Args a) {
 		ValueNode<?> of = a.value("of"), name = a.value("animation");
 		NumberNode speed = a.number("speed"), fadeIn = a.number("fade_in"), fadeOut = a.number("fade_out");
+		ValueNode<?> companion = a.has("first_person") ? a.value("first_person") : null;
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
@@ -159,7 +165,18 @@ public final class Effects {
 			if (animation == null) throw new ScriptException("unknown animation " + id, where);
 			double s = speed.eval(c);
 			if (!Double.isFinite(s) || s <= 0) throw new ScriptException("animation speed can't be " + s, where);
-			Animator.play(e, animation, (float) s, ticks("fade_in", fadeIn, c, where), ticks("fade_out", fadeOut, c, where));
+			ResourceLocation firstPerson = null;
+			boolean model = false;
+			if (companion != null) {
+				String text = (String) companion.eval(c);
+				model = text.equals("model");
+				if (!model) {
+					firstPerson = animationId(text, where);
+					if (Scripts.current().animation(firstPerson) == null) throw new ScriptException("unknown animation " + firstPerson, where);
+					if (firstPerson.equals(id)) throw new ScriptException("first_person is the same as animation, first person needs its own file", where);
+				}
+			}
+			Animator.play(e, animation, (float) s, ticks("fade_in", fadeIn, c, where), ticks("fade_out", fadeOut, c, where), firstPerson, model);
 		};
 	}
 
@@ -207,6 +224,16 @@ public final class Effects {
 			} catch (NativeMoves.MoveException ex) {
 				throw failed(move == null ? "any move" : move.name(), e, ex, where);
 			}
+		};
+	}
+
+	private static BoolNode startMove(Args a) {
+		ValueNode<?> of = a.value("of"), name = a.value("move");
+		return c -> {
+			Player player = (Player) of.eval(c);
+			ResourceLocation id = Parser.id((String) name.eval(c));
+			Move move = id == null ? null : Scripts.current().moves().move(id);
+			return player != null && move != null && PlayerMoves.play(player, move);
 		};
 	}
 

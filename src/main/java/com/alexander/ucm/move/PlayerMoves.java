@@ -3,6 +3,9 @@ package com.alexander.ucm.move;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.ScriptException;
+import com.alexander.ucm.script.ScriptFunction;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import net.minecraft.resources.ResourceLocation;
@@ -29,6 +32,8 @@ public final class PlayerMoves {
 		@Nullable
 		private Timeline timeline;
 		@Nullable
+		private Timeline last;
+		@Nullable
 		private ResourceLocation animation;
 		@Nullable
 		private Weapon weapon;
@@ -36,24 +41,50 @@ public final class PlayerMoves {
 		private long ended;
 		private long started;
 		private int sequence;
+		private int played;
 	}
 
-	public static boolean start(Player player, Move move, int index, int sequence) {
-		if (!player.isAlive() || player.isSpectator() || Hits.stunned(player)) return false;
+	public static boolean start(Player player, Move move, int index, int sequence, int played) {
 		Weapon weapon = Scripts.current().moves().weapon(player.getMainHandItem());
 		if (weapon == null || !weapon.has(move, index)) return false;
 		State state = STATES.computeIfAbsent(player, p -> new State());
+		if (played < state.played) return false;
 		long now = player.level().getGameTime();
-		if (state.ready.getOrDefault(move.id(), 0L) - SLACK > now) return false;
 		boolean chained = index == state.next && weapon == state.weapon && (state.timeline != null || now - state.ended <= weapon.comboReset() + SLACK);
 		if (index != 0 && !chained) return false;
+		return run(player, state, move, sequence, weapon, index + 1);
+	}
+
+	public static boolean key(Player player, Move move, int key, int sequence, int played) {
+		Weapon weapon = Scripts.current().moves().weapon(player.getMainHandItem());
+		if (weapon == null || !move.equals(weapon.keys().get(key))) return false;
+		State state = STATES.computeIfAbsent(player, p -> new State());
+		if (played < state.played) return false;
+		return run(player, state, move, sequence, weapon, 0);
+	}
+
+	public static boolean play(Player player, Move move) {
+		State state = STATES.computeIfAbsent(player, p -> new State());
+		if (state.timeline != null && state.started == player.level().getGameTime()) return false;
+		Weapon weapon = Scripts.current().moves().weapon(player.getMainHandItem());
+		if (!run(player, state, move, -(state.played + 1), weapon, 0)) return false;
+		state.played++;
+		if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().playMove(serverPlayer, move.id(), state.played);
+		return true;
+	}
+
+	private static boolean run(Player player, State state, Move move, int sequence, @Nullable Weapon weapon, int next) {
+		if (!player.isAlive() || player.isSpectator() || Hits.stunned(player)) return false;
+		long now = player.level().getGameTime();
+		if (state.ready.getOrDefault(move.id(), 0L) - SLACK > now) return false;
 		if (state.timeline != null) {
 			if (!state.timeline.comboOpen(SLACK)) return false;
 			end(player, state);
 		}
 		state.timeline = new Timeline(move, player.getAttributeValue(Attributes.ATTACK_SPEED));
+		state.last = null;
 		state.weapon = weapon;
-		state.next = index + 1;
+		state.next = next;
 		state.started = now;
 		state.sequence = sequence;
 		state.hit.clear();
@@ -75,15 +106,28 @@ public final class PlayerMoves {
 			return;
 		}
 		if (state.started == player.level().getGameTime()) return;
-		if (state.timeline.advance()) phaseStarted(player, state);
-		if (state.timeline.done()) end(player, state);
+		Timeline timeline = state.timeline;
+		if (timeline.advance()) phaseStarted(player, state);
+		else if (!timeline.done()) script(timeline.move(), timeline.phase().tickScript(), player, null);
+		if (state.timeline == timeline && timeline.done()) {
+			end(player, state);
+			state.last = timeline;
+		}
+	}
+
+	private static boolean late(Player player, State state) {
+		return state.weapon == Scripts.current().moves().weapon(player.getMainHandItem());
 	}
 
 	public static void hit(Player player, int sequence, int phase, List<Integer> targets) {
 		if (!player.isAlive() || player.isSpectator()) return;
 		State state = STATES.get(player);
-		if (state == null || state.timeline == null || state.sequence != sequence || !state.timeline.near(phase, SLACK)) return;
-		Move.Hit hit = state.timeline.move().phases().get(phase).hit();
+		if (state == null || state.sequence != sequence) return;
+		Timeline running = state.timeline;
+		Timeline timeline = running != null ? running : player.level().getGameTime() - state.ended <= SLACK && late(player, state) ? state.last : null;
+		if (timeline == null || !timeline.near(phase, SLACK)) return;
+		Move.Phase hitPhase = timeline.move().phases().get(phase);
+		Move.Hit hit = hitPhase.hit();
 		if (hit == null) return;
 		Vec3 eye = player.getEyePosition();
 		AABB self = player.getBoundingBox();
@@ -91,6 +135,8 @@ public final class PlayerMoves {
 			if (!(player.level().getEntity(id) instanceof LivingEntity target) || !Hits.canTarget(player, target)) continue;
 			if (!Hits.inside(hit, eye, player.getYRot(), self, target.getBoundingBox().inflate(Hits.SLACK)) || !Hits.seen(player, target) || !state.hit.add(id)) continue;
 			Hits.attack(player, target, hit);
+			script(timeline.move(), hitPhase.hitScript(), player, target);
+			if (state.timeline != running) return;
 		}
 	}
 
@@ -108,11 +154,29 @@ public final class PlayerMoves {
 	}
 
 	private static void phaseStarted(Player player, State state) {
-		ResourceLocation id = state.timeline.phase().animation();
+		Timeline timeline = state.timeline;
+		Move.Phase phase = timeline.phase();
+		ResourceLocation id = phase.played();
+		if (id != null) {
+			if (state.animation != null && !state.animation.equals(id)) Animator.stopToOthers(player, state.animation, FADE);
+			Animator.playToOthers(player, Scripts.current().animation(id), FADE, phase.firstPerson(), phase.model());
+			state.animation = id;
+		}
+		script(timeline.move(), phase.startScript(), player, null);
+		if (state.timeline == timeline) script(timeline.move(), phase.tickScript(), player, null);
+	}
+
+	private static void script(Move move, @Nullable ResourceLocation id, Player player, @Nullable LivingEntity target) {
 		if (id == null) return;
-		if (state.animation != null && !state.animation.equals(id)) Animator.stopToOthers(player, state.animation, FADE);
-		Animator.playToOthers(player, Scripts.current().animation(id), FADE);
-		state.animation = id;
+		ScriptFunction function = Scripts.current().function(id);
+		Object[] args = new Object[function.params().size()];
+		int i = 0;
+		for (String name : function.params().keySet()) args[i++] = name.equals("target") ? target : player;
+		try {
+			function.invoke(new Ctx(0, PlatformHelper.getInstance().stepBudget()), args);
+		} catch (ScriptException e) {
+			Scripts.current().moves().fail(move.id(), e.getMessage());
+		}
 	}
 
 	private static void end(Player player, State state) {

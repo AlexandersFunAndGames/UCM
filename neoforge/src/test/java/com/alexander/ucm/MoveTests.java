@@ -1,20 +1,29 @@
 package com.alexander.ucm;
 
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.script.compile.LoadError;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class MoveTests {
 	private static Move move(int length, float... durations) {
 		List<Move.Phase> phases = new ArrayList<>();
-		for (int i = 0; i < durations.length; i++) phases.add(new Move.Phase("p" + i, durations[i], null, null, null, false, null, null, null));
+		for (int i = 0; i < durations.length; i++) phases.add(new Move.Phase("p" + i, durations[i], null, null, false, null, null, false, null, null, null));
 		return new Move(ResourceLocation.fromNamespaceAndPath("test", "move"), phases, 0, length);
 	}
 
@@ -48,5 +57,24 @@ class MoveTests {
 	@Test
 	void zeroSpeedIsCapped() {
 		assertEquals(1200, Arrays.stream(move(Move.ATTACK_SPEED, 1, 1).durations(0)).sum());
+	}
+
+	@Test
+	void betterCombatWeaponsStayVanilla() {
+		Map<ResourceLocation, JsonElement> files = Map.of(
+			ResourceLocation.fromNamespaceAndPath("test", "moves/slash"), JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 2}]}"),
+			ResourceLocation.fromNamespaceAndPath("test", "weapons/swords"), JsonParser.parseString("{\"items\": [\"minecraft:iron_sword\", \"minecraft:golden_sword\"], \"attacks\": [\"test:slash\"]}"));
+		List<LoadError> errors = new ArrayList<>();
+		Moves moves = Moves.load(files, id -> true, id -> Map.of(), errors);
+		assertEquals(List.of(), errors);
+		assertNotNull(moves.weapon(new ItemStack(Items.IRON_SWORD)));
+		Moves.betterCombat = stack -> stack.is(Items.IRON_SWORD);
+		try {
+			assertNull(moves.weapon(new ItemStack(Items.IRON_SWORD)));
+			assertNotNull(moves.weapon(new ItemStack(Items.GOLDEN_SWORD)));
+		} finally {
+			Moves.betterCombat = stack -> false;
+		}
+		assertNotNull(moves.weapon(new ItemStack(Items.IRON_SWORD)));
 	}
 }

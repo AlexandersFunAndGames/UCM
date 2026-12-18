@@ -1,13 +1,22 @@
 package com.alexander.ucm.anim;
 
-public record Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, long stoppedAt, int stopFade) {
+import net.minecraft.resources.ResourceLocation;
+
+import javax.annotation.Nullable;
+
+public record Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, long stoppedAt, int stopFade,
+	@Nullable ResourceLocation firstPerson, boolean model) {
 	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut) {
-		this(animation, start, speed, fadeIn, fadeOut, Long.MAX_VALUE, 0);
+		this(animation, start, speed, fadeIn, fadeOut, null, false);
+	}
+
+	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model) {
+		this(animation, start, speed, fadeIn, fadeOut, Long.MAX_VALUE, 0, firstPerson, model);
 	}
 
 	public Playing stop(long now, int fade) {
 		if (stoppedAt != Long.MAX_VALUE) return this;
-		return new Playing(animation, start, speed, fadeIn, fadeOut, now, fade);
+		return new Playing(animation, start, speed, fadeIn, fadeOut, now, fade, firstPerson, model);
 	}
 
 	public int elapsed(long now) {
@@ -15,7 +24,15 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 	}
 
 	public float seconds(float now) {
-		return animation.wrap((now - start) / 20 * speed);
+		return seconds(animation, now);
+	}
+
+	public float seconds(Animation of, float now) {
+		return of.wrap((now - start) / 20 * speed);
+	}
+
+	public boolean firstPersonOnly() {
+		return animation.id().equals(firstPerson);
 	}
 
 	public float weight(float now) {

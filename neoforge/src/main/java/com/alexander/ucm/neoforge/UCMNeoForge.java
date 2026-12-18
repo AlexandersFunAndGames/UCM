@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import com.alexander.ucm.Constants;
@@ -18,7 +19,9 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
 import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
+import com.alexander.ucm.neoforge.compat.BetterCombat;
 import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.node.Nodes;
@@ -53,6 +56,7 @@ import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.SweepAttackEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -73,6 +77,7 @@ import java.util.Map;
 public class UCMNeoForge {
 	public UCMNeoForge(IEventBus modEventBus, ModContainer container) {
 		UCM.init();
+		if (ModList.get().isLoaded("bettercombat")) Moves.betterCombat = BetterCombat::has;
 		container.registerConfig(ModConfig.Type.SERVER, UCMConfig.SPEC);
 		modEventBus.addListener(NewRegistryEvent.class, event -> {
 			event.register(ScriptRegistries.NODE_TYPES);
@@ -90,7 +95,7 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("7")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("8")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorOpenPayload.TYPE, EditorOpenPayload.CODEC, EditorOpenPayload::handle)
 			.playToClient(EditorSourcePayload.TYPE, EditorSourcePayload.CODEC, EditorSourcePayload::handle)
@@ -102,8 +107,10 @@ public class UCMNeoForge {
 			.playToClient(NativeStatePayload.TYPE, NativeStatePayload.CODEC, NativeStatePayload::handle)
 			.playToClient(TargetPayload.TYPE, TargetPayload.CODEC, TargetPayload::handle)
 			.playToClient(MoveCancelPayload.TYPE, MoveCancelPayload.CODEC, MoveCancelPayload::handle)
+			.playToClient(MovePlayPayload.TYPE, MovePlayPayload.CODEC, MovePlayPayload::handle)
 			.playToClient(StunPayload.TYPE, StunPayload.CODEC, StunPayload::handle)
 			.playToServer(MoveStartPayload.TYPE, MoveStartPayload.CODEC, MoveStartPayload::handle)
+			.playToServer(MoveKeyPayload.TYPE, MoveKeyPayload.CODEC, MoveKeyPayload::handle)
 			.playToServer(MoveHitPayload.TYPE, MoveHitPayload.CODEC, MoveHitPayload::handle)
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
@@ -145,6 +152,11 @@ public class UCMNeoForge {
 		});
 		NeoForge.EVENT_BUS.addListener(SweepAttackEvent.class, event -> {
 			if (!event.getEntity().level().isClientSide && Hits.attacking()) event.setSweeping(false);
+		});
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOW, CriticalHitEvent.class, event -> {
+			if (event.getEntity().level().isClientSide || !Hits.crit() || event.isCriticalHit()) return;
+			event.setCriticalHit(true);
+			event.setDamageMultiplier(1.5F);
 		});
 		NeoForge.EVENT_BUS.addListener(LivingKnockBackEvent.class, event -> {
 			if (!event.getEntity().level().isClientSide) event.setStrength(Hits.knockback(event.getEntity(), event.getStrength()));

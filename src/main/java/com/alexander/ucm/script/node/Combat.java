@@ -1,5 +1,6 @@
 package com.alexander.ucm.script.node;
 
+import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.NodeType;
@@ -62,6 +63,10 @@ final class Combat {
 				Entity t = (Entity) target.eval(c);
 				return e != null && t != null && e.hasLineOfSight(t);
 			};
+		}));
+		r.accept("is_stunned", NodeType.value(BOOLEAN).in("of", LIVING).side(Side.SERVER).build(a -> {
+			ValueNode<?> of = a.value("of");
+			return (BoolNode) c -> of.eval(c) instanceof LivingEntity e && Hits.stunned(e);
 		}));
 		r.accept("touching", NodeType.value(BOOLEAN).in("a", ENTITY).in("b", ENTITY).in("margin", NUMBER, 0).build(a -> {
 			ValueNode<?> first = a.value("a"), second = a.value("b");

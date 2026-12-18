@@ -27,12 +27,17 @@ public final class ClientAnimations {
 		animations = Animations.load(json, new ArrayList<>());
 	}
 
+	@Nullable
+	public static Animation animation(ResourceLocation id) {
+		return animations.get(id);
+	}
+
 	public static void play(Level level, AnimationPlayPayload payload) {
 		Animation animation = animations.get(payload.animation());
 		if (animation == null || level.getEntity(payload.entity()) == null) return;
 		List<Playing> list = PLAYING.computeIfAbsent(payload.entity(), id -> new ArrayList<>());
 		list.removeIf(playing -> playing.animation().id().equals(animation.id()));
-		list.add(new Playing(animation, level.getGameTime() - payload.elapsed(), payload.speed(), payload.fadeIn(), payload.fadeOut()));
+		list.add(new Playing(animation, level.getGameTime() - payload.elapsed(), payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null), payload.model()));
 	}
 
 	public static void stop(long now, int entity, @Nullable ResourceLocation id, int fade) {

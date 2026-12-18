@@ -14,15 +14,19 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 		ARC, BOX, SPHERE
 	}
 
-	public record Phase(String name, float duration, @Nullable ResourceLocation animation, @Nullable Movement movement, @Nullable Hit hit, boolean combo,
+	public record Phase(String name, float duration, @Nullable ResourceLocation animation, @Nullable ResourceLocation firstPerson, boolean model, @Nullable Movement movement, @Nullable Hit hit, boolean combo,
 		@Nullable ResourceLocation startScript, @Nullable ResourceLocation tickScript, @Nullable ResourceLocation hitScript) {
+		@Nullable
+		public ResourceLocation played() {
+			return animation != null ? animation : firstPerson;
+		}
 	}
 
 	// impulse is forward, up, right in blocks per tick
 	public record Movement(Vec3 impulse, boolean body, float input, boolean turn) {
 	}
 
-	public record Hit(Shape shape, float range, float angle, Vec3 size, float damage, float knockback, int hitstun, boolean ignoreIframes) {
+	public record Hit(Shape shape, float range, float angle, Vec3 size, float damage, float knockback, int hitstun, boolean ignoreIframes, boolean crit) {
 	}
 
 	public int[] durations(double attackSpeed) {

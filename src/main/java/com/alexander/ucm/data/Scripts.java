@@ -337,7 +337,7 @@ public final class Scripts {
 		Map<ResourceLocation, Animation> animations = Animations.load(animationFiles, errors);
 
 		failed.forEach(function -> functions.remove(function.id()));
-		Moves moves = Moves.load(moveFiles, animations::containsKey, functions::containsKey, errors);
+		Moves moves = Moves.load(moveFiles, animations::containsKey, id -> functions.containsKey(id) ? functions.get(id).params() : null, errors);
 		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
 			Map.copyOf(animations), Map.copyOf(animationFiles), moves, List.copyOf(errors));
 	}

@@ -157,6 +157,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
+	public void playMove(ServerPlayer player, ResourceLocation move, int played) {
+		PacketDistributor.sendToPlayer(player, new MovePlayPayload(move, played));
+	}
+
+	@Override
 	public void stun(ServerPlayer player, int ticks) {
 		PacketDistributor.sendToPlayer(player, new StunPayload(ticks));
 	}

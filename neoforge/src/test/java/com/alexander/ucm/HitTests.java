@@ -18,7 +18,7 @@ class HitTests {
 	}
 
 	private static Move.Hit hit(Move.Shape shape, float range, float angle, Vec3 size) {
-		return new Move.Hit(shape, range, angle, size, 1, 1, 0, false);
+		return new Move.Hit(shape, range, angle, size, 1, 1, 0, false, false);
 	}
 
 	private static boolean inside(Move.Hit hit, float yaw, AABB box) {

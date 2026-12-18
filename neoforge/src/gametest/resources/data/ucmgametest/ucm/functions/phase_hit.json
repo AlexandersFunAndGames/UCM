@@ -1,0 +1,4 @@
+{
+	"params": {"target": "living", "this": "player"},
+	"body": [{"type": "store", "key": "phase_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "phase_hits", "of": "$target"}, "b": 1}}]
+}

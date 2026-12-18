@@ -154,6 +154,10 @@ public final class Hits {
 		return hit != null;
 	}
 
+	public static boolean crit() {
+		return hit != null && hit.crit();
+	}
+
 	public static float knockback(LivingEntity entity, float strength) {
 		return hit != null && entity == target ? strength * hit.knockback() : strength;
 	}

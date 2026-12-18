@@ -68,6 +68,8 @@ public interface PlatformHelper {
 
 	void cancelMove(ServerPlayer player, int sequence);
 
+	void playMove(ServerPlayer player, ResourceLocation move, int played);
+
 	void stun(ServerPlayer player, int ticks);
 
 	void playNativeState(Entity entity, String name);

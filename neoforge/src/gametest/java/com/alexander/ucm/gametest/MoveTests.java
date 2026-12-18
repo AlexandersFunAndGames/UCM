@@ -1,25 +1,47 @@
 package com.alexander.ucm.gametest;
 
 import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.move.Weapon;
+import com.alexander.ucm.neoforge.MovePlayPayload;
+import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.ScriptException;
+import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.store.DataKey;
+import com.alexander.ucm.store.DataStore;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.commands.CommandSource;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.registration.ChannelAttributes;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -74,7 +96,8 @@ public class MoveTests {
 	@GameTest(template = "empty")
 	public static void badFieldsGiveErrors(GameTestHelper helper) {
 		Scripts scripts = load(helper, "moves/slash", SLASH, "moves/negative", """
-			{"cooldown": -1, "phases": [{"name": "a", "duration": 2}]}""", "moves/empty", """
+			{"cooldown": -1, "phases": [{"name": "a", "duration": 2}]}""", "moves/bad_crit", """
+			{"phases": [{"name": "a", "duration": 2, "hit": {"shape": "sphere", "range": 2, "crit": 1}}]}""", "moves/empty", """
 			{"phases": []}""", "moves/bad_shape", """
 			{"phases": [{"name": "a", "duration": 2, "hit": {"shape": "box", "range": 2, "size": [1, 1, 1]}}]}""", "moves/no_anim", """
 			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:nope"}]}""", "moves/weights", """
@@ -84,12 +107,65 @@ public class MoveTests {
 			{"items": ["minecraft:not_an_item"], "attacks": ["ucmgametest:slash"]}""", "weapons/bad_keys", """
 			{"items": ["minecraft:stick"], "attacks": ["ucmgametest:slash"], "keys": {"5": "ucmgametest:slash", "1": "ucmgametest:missing"}}""", "moves/huge", """
 			{"phases": [{"name": "a", "duration": 2, "movement": {"impulse": [0, 5, 0], "input": 9}, "hit": {"shape": "sphere", "range": 65, "damage": 101}}]}""");
-		helper.assertValueEqual(List.of("moves/bad_shape phases[0].hit.range", "moves/empty phases", "moves/huge phases[0].hit.damage", "moves/huge phases[0].hit.range",
+		helper.assertValueEqual(List.of("moves/bad_crit phases[0].hit.crit", "moves/bad_shape phases[0].hit.range", "moves/empty phases", "moves/huge phases[0].hit.damage", "moves/huge phases[0].hit.range",
 			"moves/huge phases[0].movement.impulse[1]", "moves/huge phases[0].movement.input", "moves/negative cooldown", "moves/no_anim phases[0].animation",
 			"moves/weights phases[1].duration", "weapons/bad_keys keys.1", "weapons/bad_keys keys.5", "weapons/broken attacks[0]", "weapons/no_item items[0]", "weapons/unknown attacks[0]"),
 			errors(scripts), "errors " + scripts.errors());
 		helper.assertTrue(scripts.moves().move(id("slash")) != null, "good move didn't load");
 		helper.assertValueEqual(List.of(id("moves/slash")), List.copyOf(scripts.moves().files().keySet()), "only good files sync");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void firstPersonCompanion(GameTestHelper helper) {
+		Scripts scripts = load(helper, "animations/fp", """
+			{"animations": {"animation.fp": {"animation_length": 1, "bones": {"right_arm": {"rotation": {"0": [0, 0, 0], "1": [-45, 0, 0]}}}}}}""", "moves/none", """
+			{"phases": [{"name": "a", "duration": 2}]}""", "moves/model", """
+			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": "model"}]}""", "moves/known", """
+			{"phases": [{"name": "a", "duration": 2, "first_person": "ucmgametest:fp"}]}""", "moves/unknown", """
+			{"phases": [{"name": "a", "duration": 2, "first_person": "ucmgametest:nope"}]}""", "moves/bad", """
+			{"phases": [{"name": "a", "duration": 2, "first_person": 4}]}""", "moves/model_alone", """
+			{"phases": [{"name": "a", "duration": 2, "first_person": "model"}]}""", "moves/same", """
+			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": "ucmgametest:fp"}]}""");
+		helper.assertValueEqual(List.of("moves/bad phases[0].first_person", "moves/model_alone phases[0].first_person", "moves/same phases[0].first_person",
+			"moves/unknown phases[0].first_person"), errors(scripts), "errors " + scripts.errors());
+		Move.Phase none = scripts.moves().move(id("none")).phases().get(0);
+		helper.assertTrue(none.firstPerson() == null && !none.model(), "none has a companion");
+		Move.Phase model = scripts.moves().move(id("model")).phases().get(0);
+		helper.assertTrue(model.firstPerson() == null && model.model(), "model phase " + model);
+		Move.Phase known = scripts.moves().move(id("known")).phases().get(0);
+		helper.assertValueEqual(id("fp"), known.firstPerson(), "first_person id");
+		helper.assertTrue(!known.model(), "known id set model");
+		helper.assertValueEqual(id("fp"), known.played(), "first person only phase plays the companion");
+		helper.assertTrue(new Playing(scripts.animation(id("fp")), 0, 1, 0, 0, id("fp"), false).firstPersonOnly(), "companion as the animation isn't first person only");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void playAnimationFirstPerson(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/play", """
+			{"params": {"e": "living", "fp": "string"},
+			 "body": [{"type": "play_animation", "of": "$e", "animation": "ucmgametest:test.loop", "first_person": "$fp"}]}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "play_animation with first_person didn't compile: " + scripts.errors());
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		scripts.function(id("play")).invoke(new Ctx(0, 100_000), zombie, "model");
+		Playing playing = Animator.active(zombie).get(0);
+		helper.assertTrue(playing.model() && playing.firstPerson() == null, "model playing " + playing);
+		scripts.function(id("play")).invoke(new Ctx(0, 100_000), zombie, "ucmgametest:test.once");
+		playing = Animator.active(zombie).get(0);
+		helper.assertValueEqual(id("test.once"), playing.firstPerson(), "companion id");
+		try {
+			scripts.function(id("play")).invoke(new Ctx(0, 100_000), zombie, "ucmgametest:test.loop");
+			helper.fail("played an animation as its own first person companion");
+		} catch (ScriptException e) {
+			helper.assertTrue(e.getMessage().contains("same as animation"), "error says why: " + e.getMessage());
+		}
+		try {
+			scripts.function(id("play")).invoke(new Ctx(0, 100_000), zombie, "ucmgametest:nope");
+			helper.fail("played a first person animation that doesn't exist");
+		} catch (ScriptException e) {
+			helper.assertTrue(e.getMessage().contains("ucmgametest:nope"), "error names the id: " + e.getMessage());
+		}
 		helper.succeed();
 	}
 
@@ -133,7 +209,7 @@ public class MoveTests {
 	@GameTest(template = "empty")
 	public static void syncedFilesParseToTheSameWeapon(GameTestHelper helper) {
 		Moves server = Scripts.current().moves();
-		Moves client = Moves.load(server.files(), id -> true, id -> true, new ArrayList<>());
+		Moves client = Moves.load(server.files(), id -> true, id -> Map.of(), new ArrayList<>());
 		ItemStack sword = new ItemStack(Items.IRON_SWORD);
 		helper.assertValueEqual(server.weapon(sword), client.weapon(sword), "weapon");
 		helper.assertValueEqual(server.move(id("slash")), client.move(id("slash")), "move");
@@ -146,29 +222,29 @@ public class MoveTests {
 		Move slash = Scripts.current().moves().move(id("slash"));
 		Player spectator = helper.makeMockPlayer(GameType.SPECTATOR);
 		spectator.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
-		helper.assertFalse(PlayerMoves.start(spectator, slash, 0, 1), "spectator started a move");
+		helper.assertFalse(PlayerMoves.start(spectator, slash, 0, 1, 0), "spectator started a move");
 		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
 		player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(0.5);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
-		helper.assertFalse(PlayerMoves.start(player, slash, 0, 1), "started with a stick");
+		helper.assertFalse(PlayerMoves.start(player, slash, 0, 1, 0), "started with a stick");
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
-		helper.assertFalse(PlayerMoves.start(player, slash, 2, 1), "index past the combo list");
-		helper.assertFalse(PlayerMoves.start(player, slash, 1, 1), "finisher without the first step");
-		helper.assertTrue(PlayerMoves.start(player, slash, 0, 1), "first step");
-		helper.assertFalse(PlayerMoves.start(player, slash, 1, 2), "started during the windup");
+		helper.assertFalse(PlayerMoves.start(player, slash, 2, 1, 0), "index past the combo list");
+		helper.assertFalse(PlayerMoves.start(player, slash, 1, 1, 0), "finisher without the first step");
+		helper.assertTrue(PlayerMoves.start(player, slash, 0, 1, 0), "first step");
+		helper.assertFalse(PlayerMoves.start(player, slash, 1, 2, 0), "started during the windup");
 		for (int i = 0; i < 10; i++) PlayerMoves.tick(player);
 		helper.assertTrue(PlayerMoves.timeline(player).phase() == slash.phases().get(0), "ticked on the tick it started");
 		helper.runAfterDelay(1, () -> {
 			for (int i = 0; i < 10; i++) PlayerMoves.tick(player);
-			helper.assertTrue(PlayerMoves.start(player, slash, 1, 3), "next step in the combo window");
+			helper.assertTrue(PlayerMoves.start(player, slash, 1, 3, 0), "next step in the combo window");
 		});
 		helper.runAfterDelay(2, () -> {
 			for (int i = 0; i < 40; i++) PlayerMoves.tick(player);
 			helper.assertTrue(PlayerMoves.timeline(player) == null, "move never ended");
-			helper.assertFalse(PlayerMoves.start(player, slash, 0, 4), "started on cooldown");
+			helper.assertFalse(PlayerMoves.start(player, slash, 0, 4, 0), "started on cooldown");
 		});
 		helper.runAfterDelay(33, () -> {
-			helper.assertTrue(PlayerMoves.start(player, slash, 0, 5), "cooldown never ended");
+			helper.assertTrue(PlayerMoves.start(player, slash, 0, 5, 0), "cooldown never ended");
 			PlayerMoves.forget(player);
 			Animator.forget(player);
 			helper.succeed();
@@ -180,7 +256,7 @@ public class MoveTests {
 		Move slash = Scripts.current().moves().move(id("slash"));
 		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
-		helper.assertTrue(PlayerMoves.start(player, slash, 0, 1), "first step");
+		helper.assertTrue(PlayerMoves.start(player, slash, 0, 1, 0), "first step");
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_SWORD));
 		PlayerMoves.tick(player);
 		helper.assertTrue(PlayerMoves.timeline(player) != null, "same weapon on another sword ended the move");
@@ -190,5 +266,194 @@ public class MoveTests {
 		PlayerMoves.forget(player);
 		Animator.forget(player);
 		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void keysStartTheirMove(GameTestHelper helper) {
+		Move slash = Scripts.current().moves().move(id("slash"));
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		helper.assertFalse(PlayerMoves.key(player, slash, 1, 1, 0), "key 1 has no move");
+		helper.assertTrue(PlayerMoves.key(player, slash, 2, 1, 0), "key 2");
+		PlayerMoves.forget(player);
+		Animator.forget(player);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void startsBeforeAPlayAreRejected(GameTestHelper helper) {
+		Move slash = Scripts.current().moves().move(id("slash"));
+		Move scripted = Scripts.current().moves().move(id("scripted"));
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		helper.assertTrue(PlayerMoves.play(player, scripted), "play didn't start");
+		helper.runAfterDelay(1, () -> {
+			for (int i = 0; i < 5; i++) PlayerMoves.tick(player);
+			helper.assertTrue(PlayerMoves.timeline(player) == null, "played move didn't end");
+			helper.assertFalse(PlayerMoves.start(player, slash, 0, 1, 0), "start sent before the play");
+			helper.assertFalse(PlayerMoves.key(player, slash, 2, 1, 0), "key sent before the play");
+			helper.assertTrue(PlayerMoves.start(player, slash, 0, 2, 1), "start that saw the play");
+			PlayerMoves.forget(player);
+			Animator.forget(player);
+			helper.succeed();
+		});
+	}
+
+	private static List<String> run(GameTestHelper helper, String command) {
+		List<String> lines = new ArrayList<>();
+		CommandSource output = new CommandSource() {
+			@Override
+			public void sendSystemMessage(Component message) {
+				lines.add(message.getString());
+			}
+
+			@Override
+			public boolean acceptsSuccess() {
+				return true;
+			}
+
+			@Override
+			public boolean acceptsFailure() {
+				return true;
+			}
+
+			@Override
+			public boolean shouldInformAdmins() {
+				return false;
+			}
+		};
+		MinecraftServer server = helper.getLevel().getServer();
+		server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSource(output), command);
+		return lines;
+	}
+
+	@GameTest(template = "empty")
+	public static void movesCommandLists(GameTestHelper helper) {
+		String weapons = String.join("\n", run(helper, "ucm moves"));
+		helper.assertTrue(weapons.contains("ucmgametest:swords (priority 0): #minecraft:swords"), "no swords weapon in " + weapons);
+		helper.assertTrue(weapons.contains("attacks: ucmgametest:slash, ucmgametest:slash") && weapons.contains("keys: 2 = ucmgametest:slash"), "swords moves missing in " + weapons);
+		List<String> slash = run(helper, "ucm moves ucmgametest:slash");
+		helper.assertValueEqual(List.of("ucmgametest:slash: 3 phases, cooldown 30, length attack_speed",
+			"  1. windup: weight 1, animation ucmgametest:test.once",
+			"  2. swing: weight 1, hit arc, combo",
+			"  3. recover: weight 2, combo"), slash, "slash");
+		helper.assertValueEqual(List.of("ucmgametest:scripted: 2 phases, cooldown 0, length 5 ticks",
+			"  1. charge: duration 3, scripts.start ucmgametest:phase_start, scripts.tick ucmgametest:phase_tick",
+			"  2. strike: duration 2, hit sphere, scripts.hit ucmgametest:phase_hit"), run(helper, "ucm moves ucmgametest:scripted"), "scripted");
+		helper.assertValueEqual(List.of("ucmgametest:jab: 1 phases, cooldown 0, length 3 ticks", "  1. jab: duration 3, hit sphere crit"), run(helper, "ucm moves ucmgametest:jab"), "jab");
+		helper.assertValueEqual(List.of("No move ucmgametest:nope, it isn't loaded"), run(helper, "ucm moves ucmgametest:nope"), "unknown move");
+		helper.succeed();
+	}
+
+	private static double count(Entity entity, String key) {
+		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(entity).get(DataKey.active(id(key)));
+		return entry == null ? 0 : (double) entry.value();
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void phaseScriptsRun(GameTestHelper helper) {
+		Move scripted = Scripts.current().moves().move(id("scripted"));
+		helper.assertTrue(scripted != null, "scripted didn't load: " + Scripts.current().errors());
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(2.5, 0, 3));
+		helper.assertTrue(PlayerMoves.play(player, scripted), "move didn't start");
+		helper.assertValueEqual(1.0, count(player, "phase_starts"), "start on the first tick");
+		helper.assertValueEqual(1.0, count(player, "phase_ticks"), "tick on the first tick");
+		helper.runAfterDelay(1, () -> {
+			PlayerMoves.tick(player);
+			PlayerMoves.tick(player);
+			helper.assertValueEqual(1.0, count(player, "phase_starts"), "start ran again mid phase");
+			helper.assertValueEqual(3.0, count(player, "phase_ticks"), "ticks in charge");
+			PlayerMoves.tick(player);
+			helper.assertValueEqual(3.0, count(player, "phase_ticks"), "charge tick ran in strike");
+			PlayerMoves.hit(player, -1, 1, List.of(zombie.getId(), zombie.getId()));
+			helper.assertValueEqual(1.0, count(zombie, "phase_hits"), "hit script per target");
+			helper.assertValueEqual(0.0, count(player, "phase_hits"), "hit script stored on $this, not $target");
+			PlayerMoves.tick(player);
+			PlayerMoves.tick(player);
+			helper.assertTrue(PlayerMoves.timeline(player) == null, "move didn't end");
+
+			helper.assertTrue(PlayerMoves.play(player, scripted), "second run didn't start");
+			helper.assertValueEqual(2.0, count(player, "phase_starts"), "start of the second run");
+		});
+		helper.runAfterDelay(2, () -> {
+			PlayerMoves.tick(player);
+			double ticks = count(player, "phase_ticks");
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+			PlayerMoves.tick(player);
+			helper.assertTrue(PlayerMoves.timeline(player) == null, "item switch didn't cancel");
+			for (int i = 0; i < 5; i++) PlayerMoves.tick(player);
+			helper.assertValueEqual(ticks, count(player, "phase_ticks"), "tick script after cancel");
+			PlayerMoves.forget(player);
+			Animator.forget(player);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void phaseScriptParams(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/takes_number", """
+			{"params": {"this": "number"}}""", "functions/takes_target", """
+			{"params": {"this": "player", "target": "living"}}""", "functions/takes_mob", """
+			{"params": {"target": "mob"}}""", "moves/bad", """
+			{"phases": [{"name": "a", "duration": 2, "scripts": {"start": "ucmgametest:takes_number", "tick": "ucmgametest:takes_target", "hit": "ucmgametest:takes_mob"}}]}""", "moves/good", """
+			{"phases": [{"name": "a", "duration": 2, "scripts": {"hit": "ucmgametest:takes_target"}}]}""");
+		helper.assertValueEqual(List.of("moves/bad phases[0].scripts.hit", "moves/bad phases[0].scripts.start", "moves/bad phases[0].scripts.tick"), errors(scripts),
+			"errors " + scripts.errors());
+		helper.assertTrue(scripts.moves().move(id("good")) != null, "hit script with $this and $target didn't load");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 60)
+	public static void startMoveNode(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/start", """
+			{"params": {"p": "player", "move": "string"}, "returns": "boolean", "value": {"type": "start_move", "of": "$p", "move": "$move"}}""", "functions/stunned", """
+			{"params": {"e": "living"}, "returns": "boolean", "value": {"type": "is_stunned", "of": "$e"}}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "nodes didn't compile: " + scripts.errors());
+		ScriptFunction start = scripts.function(id("start")), stunned = scripts.function(id("stunned"));
+
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(0.5);
+		Connection connection = player.connection.getConnection();
+		ChannelAttributes.getOrCreateCommonChannels(connection, ConnectionProtocol.PLAY).add(MovePlayPayload.TYPE.id());
+		helper.assertValueEqual(false, start.invoke(new Ctx(0, 100_000), player, "ucmgametest:nope"), "unknown move started");
+		helper.assertValueEqual(true, start.invoke(new Ctx(0, 100_000), player, "ucmgametest:slash"), "slash didn't start");
+		helper.assertValueEqual(id("slash"), PlayerMoves.timeline(player).move().id(), "server timeline");
+		List<MovePlayPayload> sent = new ArrayList<>();
+		for (Object message : ((EmbeddedChannel) connection.channel()).outboundMessages()) {
+			if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof MovePlayPayload play) sent.add(play);
+		}
+		helper.assertValueEqual(List.of(new MovePlayPayload(id("slash"), 1)), sent, "client wasn't told");
+
+		Player cooling = helper.makeMockPlayer(GameType.SURVIVAL);
+		helper.assertValueEqual(true, start.invoke(new Ctx(0, 100_000), cooling, "ucmgametest:slash"), "slash didn't start without a weapon");
+		Player stunnedPlayer = helper.makeMockPlayer(GameType.SURVIVAL);
+		Hits.stun(stunnedPlayer, 20);
+		helper.assertValueEqual(false, start.invoke(new Ctx(0, 100_000), stunnedPlayer, "ucmgametest:slash"), "stunned player started a move");
+		helper.assertValueEqual(true, stunned.invoke(new Ctx(0, 100_000), stunnedPlayer), "is_stunned on a stunned player");
+
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		helper.assertValueEqual(false, stunned.invoke(new Ctx(0, 100_000), zombie), "is_stunned before a hit");
+		Hits.stun(zombie, 3);
+		helper.assertValueEqual(true, stunned.invoke(new Ctx(0, 100_000), zombie), "is_stunned during hitstun");
+		helper.runAfterDelay(1, () -> {
+			helper.assertValueEqual(false, start.invoke(new Ctx(0, 100_000), player, "ucmgametest:slash"), "started during the windup");
+			for (int i = 0; i < 10; i++) PlayerMoves.tick(cooling);
+		});
+		helper.runAfterDelay(2, () -> {
+			for (int i = 0; i < 10; i++) PlayerMoves.tick(cooling);
+			helper.assertTrue(PlayerMoves.timeline(cooling) == null, "slash never ended");
+			helper.assertValueEqual(false, start.invoke(new Ctx(0, 100_000), cooling, "ucmgametest:slash"), "started on cooldown");
+		});
+		helper.runAfterDelay(5, () -> {
+			helper.assertValueEqual(false, stunned.invoke(new Ctx(0, 100_000), zombie), "is_stunned after hitstun");
+			for (Player p : List.of(player, cooling, stunnedPlayer)) {
+				PlayerMoves.forget(p);
+				Animator.forget(p);
+			}
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
 	}
 }

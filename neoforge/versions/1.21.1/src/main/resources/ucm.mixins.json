@@ -48,6 +48,8 @@
     "EntityModelSetMixin",
     "EntityRenderDispatcherMixin",
     "HumanoidArmorLayerMixin",
+    "ItemInHandLayerMixin",
+    "ItemInHandRendererMixin",
     "LayerDefinitionAccessor",
     "LevelRendererMixin",
     "LivingEntityRendererMixin",

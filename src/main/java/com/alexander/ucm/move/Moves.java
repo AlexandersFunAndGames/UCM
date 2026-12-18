@@ -1,5 +1,7 @@
 package com.alexander.ucm.move;
 
+import com.alexander.ucm.Constants;
+import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
@@ -22,11 +24,14 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 public final class Moves {
@@ -35,21 +40,41 @@ public final class Moves {
 	public static final Moves EMPTY = new Moves(Map.of(), List.of(), Map.of());
 	private static final Set<String> WEAPON_KEYS = Set.of("items", "priority", "attacks", "sprint", "air", "sneak", "combo_reset", "keys");
 	private static final Set<String> MOVE_KEYS = Set.of("phases", "cooldown", "length");
-	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "movement", "hit", "combo", "scripts");
+	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "first_person", "movement", "hit", "combo", "scripts");
 	private static final Set<String> MOVEMENT_KEYS = Set.of("impulse", "relative", "input", "turn");
-	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "knockback", "hitstun", "ignore_iframes");
+	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "knockback", "hitstun", "ignore_iframes", "crit");
 	private static final Set<String> SCRIPT_KEYS = Set.of("start", "tick", "hit");
 	private static final Set<String> KEY_NAMES = Set.of("1", "2", "3", "4");
 	private static final int MAX_TICKS = 72000;
 	private static final float MAX_RANGE = 64;
 	private static final float MAX_IMPULSE = 4;
 	private static final float MAX_DAMAGE = 100;
+	private static final Set<ResourceLocation> SHADOWED = ConcurrentHashMap.newKeySet();
+	public static Predicate<ItemStack> betterCombat = stack -> false;
 
 	private final Map<ResourceLocation, Move> moves;
 	private final List<Weapon> weapons;
 	private final Map<ResourceLocation, JsonElement> files;
 	private final Map<Item, Optional<Weapon>> byItem = new IdentityHashMap<>();
+	private final Map<ResourceLocation, Failure> failures = new LinkedHashMap<>();
 	private List<LoadError> ties = List.of();
+
+	public static final class Failure {
+		private final String first;
+		private int count;
+
+		private Failure(String first) {
+			this.first = first;
+		}
+
+		public String first() {
+			return first;
+		}
+
+		public int count() {
+			return count;
+		}
+	}
 
 	private Moves(Map<ResourceLocation, Move> moves, List<Weapon> weapons, Map<ResourceLocation, JsonElement> files) {
 		this.moves = moves;
@@ -62,10 +87,21 @@ public final class Moves {
 		return moves.get(id);
 	}
 
+	public Map<ResourceLocation, Move> moves() {
+		return moves;
+	}
+
+	public List<Weapon> weapons() {
+		return weapons;
+	}
+
 	@Nullable
 	public Weapon weapon(ItemStack stack) {
 		if (stack.isEmpty()) return null;
-		return byItem.computeIfAbsent(stack.getItem(), item -> weapons.stream().filter(weapon -> weapon.matches(stack)).findFirst()).orElse(null);
+		Weapon weapon = byItem.computeIfAbsent(stack.getItem(), item -> weapons.stream().filter(w -> w.matches(stack)).findFirst()).orElse(null);
+		if (weapon == null || !betterCombat.test(stack)) return weapon;
+		if (SHADOWED.add(weapon.id())) Constants.LOGGER.warn("Skipping UCM weapon {} for {} and other Better Combat weapons, Better Combat handles them", weapon.file(), BuiltInRegistries.ITEM.getKey(stack.getItem()));
+		return null;
 	}
 
 	public Map<ResourceLocation, JsonElement> files() {
@@ -74,6 +110,16 @@ public final class Moves {
 
 	public List<LoadError> ties() {
 		return ties;
+	}
+
+	public void fail(ResourceLocation move, String message) {
+		Failure failure = failures.computeIfAbsent(move, id -> new Failure(message));
+		if (failure.count++ > 0) return;
+		Constants.LOGGER.error("UCM move {} failed, further failures are only counted until the next reload: {}", move, message);
+	}
+
+	public Map<ResourceLocation, Failure> failures() {
+		return failures;
 	}
 
 	// needs bound tags, so it runs on install instead of load
@@ -105,7 +151,7 @@ public final class Moves {
 		ties = List.copyOf(found);
 	}
 
-	public static Moves load(Map<ResourceLocation, JsonElement> files, Predicate<ResourceLocation> animations, Predicate<ResourceLocation> functions, List<LoadError> errors) {
+	public static Moves load(Map<ResourceLocation, JsonElement> files, Predicate<ResourceLocation> animations, Function<ResourceLocation, Map<String, ValueType>> functions, List<LoadError> errors) {
 		Map<ResourceLocation, Move> moves = new HashMap<>();
 		Map<ResourceLocation, JsonElement> loaded = new HashMap<>();
 		Map<ResourceLocation, JsonElement> weaponFiles = new TreeMap<>();
@@ -204,7 +250,7 @@ public final class Moves {
 	}
 
 	@Nullable
-	private static Move move(ResourceLocation file, JsonElement json, Predicate<ResourceLocation> animations, Predicate<ResourceLocation> functions, List<LoadError> errors) {
+	private static Move move(ResourceLocation file, JsonElement json, Predicate<ResourceLocation> animations, Function<ResourceLocation, Map<String, ValueType>> functions, List<LoadError> errors) {
 		Parser parser = new Parser(file, errors);
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 		unknownKeys(object, MOVE_KEYS, "", parser);
@@ -229,7 +275,7 @@ public final class Moves {
 	}
 
 	@Nullable
-	private static Move.Phase phase(JsonElement json, String path, boolean weights, Set<String> names, Predicate<ResourceLocation> animations, Predicate<ResourceLocation> functions,
+	private static Move.Phase phase(JsonElement json, String path, boolean weights, Set<String> names, Predicate<ResourceLocation> animations, Function<ResourceLocation, Map<String, ValueType>> functions,
 		Parser parser) {
 		if (!(json instanceof JsonObject object)) return parser.fail(path, "expected an object");
 		String at = path + ".";
@@ -247,6 +293,19 @@ public final class Moves {
 
 		ResourceLocation animation = object.has("animation") ? id(object.get("animation"), at + "animation", parser) : null;
 		if (animation != null && !animations.test(animation)) parser.fail(at + "animation", "unknown animation '" + animation + "'");
+
+		ResourceLocation firstPerson = null;
+		boolean model = false;
+		if (object.has("first_person")) {
+			if (object.get("first_person") instanceof JsonPrimitive p && p.isString() && p.getAsString().equals("model")) {
+				model = true;
+			} else {
+				firstPerson = id(object.get("first_person"), at + "first_person", parser);
+				if (firstPerson != null && !animations.test(firstPerson)) parser.fail(at + "first_person", "unknown animation '" + firstPerson + "'");
+				else if (firstPerson != null && firstPerson.equals(animation)) parser.fail(at + "first_person", "same as \"animation\", first person needs its own file");
+			}
+			if (model && animation == null) parser.fail(at + "first_person", "\"model\" shows the body, it needs an \"animation\"");
+		}
 
 		Move.Movement movement = null;
 		if (object.get("movement") instanceof JsonObject movementJson) movement = movement(movementJson, at + "movement.", parser);
@@ -267,14 +326,21 @@ public final class Moves {
 		} else if (object.has("scripts")) {
 			parser.fail(at + "scripts", "expected an object like {\"start\": \"mypack:dash\"}");
 		}
-		return new Move.Phase(name, duration, animation, movement, hit, combo, scripts[0], scripts[1], scripts[2]);
+		return new Move.Phase(name, duration, animation, firstPerson, model, movement, hit, combo, scripts[0], scripts[1], scripts[2]);
 	}
 
 	@Nullable
-	private static ResourceLocation script(JsonObject object, String key, String at, Predicate<ResourceLocation> functions, Parser parser) {
+	private static ResourceLocation script(JsonObject object, String key, String at, Function<ResourceLocation, Map<String, ValueType>> functions, Parser parser) {
 		if (!object.has(key)) return null;
 		ResourceLocation id = id(object.get(key), at + key, parser);
-		if (id != null && !functions.test(id)) parser.fail(at + key, "unknown function '" + id + "', or it failed to load");
+		if (id == null) return null;
+		Map<String, ValueType> params = functions.apply(id);
+		if (params == null) return parser.fail(at + key, "unknown function '" + id + "', or it failed to load");
+		params.forEach((name, type) -> {
+			ValueType given = name.equals("this") ? ValueType.PLAYER : name.equals("target") && key.equals("hit") ? ValueType.LIVING : null;
+			if (given == null) parser.fail(at + key, id + " takes $" + name + ", " + key + " scripts only get $this" + (key.equals("hit") ? " and $target" : ""));
+			else if (!type.accepts(given)) parser.fail(at + key, id + " takes $" + name + " as " + type + ", it gets a " + given);
+		});
 		return id;
 	}
 
@@ -319,7 +385,8 @@ public final class Moves {
 		float knockback = number(object, "knockback", 1, MAX_DAMAGE, at, parser);
 		int hitstun = whole(object, "hitstun", 0, at, parser);
 		boolean ignoreIframes = flag(object, "ignore_iframes", false, at, parser);
-		return new Move.Hit(shape, range, angle, size, damage, knockback, hitstun, ignoreIframes);
+		boolean crit = flag(object, "crit", false, at, parser);
+		return new Move.Hit(shape, range, angle, size, damage, knockback, hitstun, ignoreIframes, crit);
 	}
 
 	private static Vec3 vector(JsonElement json, String path, float max, boolean positive, Parser parser) {

@@ -12,7 +12,10 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -29,22 +32,29 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.PlayLevelSoundEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import javax.annotation.Nullable;
 import java.util.List;
 
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
 public class HitTests {
-	private static boolean throwNext;
+	@Nullable
+	private static LivingEntity throwOn;
+	private static int critSounds;
 
 	static {
+		NeoForge.EVENT_BUS.addListener(PlayLevelSoundEvent.AtPosition.class, event -> {
+			if (event.getSound() != null && event.getSound().value() == SoundEvents.PLAYER_ATTACK_CRIT) critSounds++;
+		});
 		NeoForge.EVENT_BUS.addListener(LivingIncomingDamageEvent.class, event -> {
-			if (!throwNext) return;
-			throwNext = false;
+			if (event.getEntity() != throwOn) return;
+			throwOn = null;
 			throw new IllegalStateException("thrown mid hit");
 		});
 	}
@@ -58,13 +68,14 @@ public class HitTests {
 		player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
 		player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(0.5);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
-		helper.assertTrue(PlayerMoves.start(player, Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "slash")), 0, 1), "move didn't start");
+		helper.assertTrue(PlayerMoves.start(player, Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "slash")), 0, 1, 0), "move didn't start");
 		return player;
 	}
 
 	private static Zombie zombie(GameTestHelper helper, double x, double z) {
 		Zombie zombie = helper.spawn(EntityType.ZOMBIE, new Vec3(x, 0, z));
 		zombie.getAttribute(Attributes.ARMOR).setBaseValue(0);
+		zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
 		return zombie;
 	}
 
@@ -118,6 +129,64 @@ public class HitTests {
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void hitsLandAcrossThePhase(GameTestHelper helper) {
+		Player player = swinging(helper);
+		Zombie walkIn = zombie(helper, 2.5, 7.5);
+		Zombie slack = zombie(helper, 1.5, 3.0);
+		Zombie after = zombie(helper, 3.5, 3.0);
+		helper.runAfterDelay(1, () -> {
+			toSwing(player);
+			PlayerMoves.hit(player, 1, 1, List.of(walkIn.getId()));
+			helper.assertValueEqual(walkIn.getMaxHealth(), walkIn.getHealth(), "hit out of range");
+			for (int i = 0; i < 5; i++) PlayerMoves.tick(player);
+			walkIn.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 3.5)));
+			PlayerMoves.hit(player, 1, 1, List.of(walkIn.getId()));
+			helper.assertTrue(walkIn.getHealth() < walkIn.getMaxHealth(), "later tick of the phase didn't hit");
+			float health = walkIn.getHealth();
+			walkIn.invulnerableTime = 0;
+			PlayerMoves.hit(player, 1, 1, List.of(walkIn.getId()));
+			helper.assertValueEqual(health, walkIn.getHealth(), "second hit in one run");
+			for (int i = 0; i < 6; i++) PlayerMoves.tick(player);
+			PlayerMoves.hit(player, 1, 1, List.of(slack.getId()));
+			helper.assertTrue(slack.getHealth() < slack.getMaxHealth(), "hit inside the slack didn't land");
+			PlayerMoves.tick(player);
+			PlayerMoves.hit(player, 1, 1, List.of(after.getId()));
+			helper.assertValueEqual(after.getMaxHealth(), after.getHealth(), "hit after the phase");
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void critHitsAndLateHits(GameTestHelper helper) {
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		Zombie target = zombie(helper, 2.5, 3.5);
+		Zombie late = zombie(helper, 1.5, 3.0);
+		Zombie tooLate = zombie(helper, 3.5, 3.0);
+		Move jab = Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "jab"));
+		helper.runAfterDelay(1, () -> {
+			helper.assertTrue(PlayerMoves.play(player, jab), "jab didn't start");
+			float expected = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE) * 1.5F;
+			int sounds = critSounds;
+			PlayerMoves.hit(player, -1, 0, List.of(target.getId()));
+			helper.assertTrue(Math.abs(target.getMaxHealth() - target.getHealth() - expected) < 0.01F, "damage " + (target.getMaxHealth() - target.getHealth()) + ", expected " + expected);
+			helper.assertValueEqual(sounds + 1, critSounds, "crit sounds");
+		});
+		helper.runAfterDelay(2, () -> {
+			for (int i = 0; i < 3; i++) PlayerMoves.tick(player);
+			helper.assertTrue(PlayerMoves.timeline(player) == null, "jab didn't end");
+			PlayerMoves.hit(player, -1, 0, List.of(late.getId()));
+			helper.assertTrue(late.getHealth() < late.getMaxHealth(), "late hit didn't land");
+		});
+		helper.runAfterDelay(5, () -> {
+			PlayerMoves.hit(player, -1, 0, List.of(tooLate.getId()));
+			helper.assertValueEqual(tooLate.getMaxHealth(), tooLate.getHealth(), "hit long after the move");
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void wallBlocksHits(GameTestHelper helper) {
 		for (int x = 1; x <= 3; x++) {
 			helper.setBlock(x, 0, 2, Blocks.STONE);
@@ -153,12 +222,14 @@ public class HitTests {
 		Zombie second = zombie(helper, 1.5, 3.0);
 		helper.runAfterDelay(1, () -> {
 			toSwing(player);
-			throwNext = true;
+			throwOn = first;
 			boolean thrown = false;
 			try {
 				PlayerMoves.hit(player, 1, 1, List.of(first.getId()));
 			} catch (IllegalStateException e) {
 				thrown = true;
+			} finally {
+				throwOn = null;
 			}
 			helper.assertTrue(thrown, "listener didn't throw");
 			helper.assertFalse(Hits.attacking(), "hit state leaked");

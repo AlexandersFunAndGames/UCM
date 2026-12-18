@@ -11,19 +11,31 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-public record AnimationPlayPayload(int entity, ResourceLocation animation, int elapsed, float speed, int fadeIn, int fadeOut) implements CustomPacketPayload {
+import java.util.Optional;
+
+public record AnimationPlayPayload(int entity, ResourceLocation animation, int elapsed, float speed, int fadeIn, int fadeOut, Optional<ResourceLocation> firstPerson, boolean model) implements CustomPacketPayload {
 	public static final Type<AnimationPlayPayload> TYPE = new Type<>(Constants.id("animation_play"));
-	public static final StreamCodec<ByteBuf, AnimationPlayPayload> CODEC = StreamCodec.composite(
-		ByteBufCodecs.VAR_INT, AnimationPlayPayload::entity,
-		ResourceLocation.STREAM_CODEC, AnimationPlayPayload::animation,
-		ByteBufCodecs.VAR_INT, AnimationPlayPayload::elapsed,
-		ByteBufCodecs.FLOAT, AnimationPlayPayload::speed,
-		ByteBufCodecs.VAR_INT, AnimationPlayPayload::fadeIn,
-		ByteBufCodecs.VAR_INT, AnimationPlayPayload::fadeOut,
-		AnimationPlayPayload::new);
+	public static final StreamCodec<ByteBuf, AnimationPlayPayload> CODEC = StreamCodec.of(AnimationPlayPayload::write, AnimationPlayPayload::read);
+	private static final StreamCodec<ByteBuf, Optional<ResourceLocation>> COMPANION = ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs::optional);
+
+	private static void write(ByteBuf buf, AnimationPlayPayload payload) {
+		ByteBufCodecs.VAR_INT.encode(buf, payload.entity);
+		ResourceLocation.STREAM_CODEC.encode(buf, payload.animation);
+		ByteBufCodecs.VAR_INT.encode(buf, payload.elapsed);
+		ByteBufCodecs.FLOAT.encode(buf, payload.speed);
+		ByteBufCodecs.VAR_INT.encode(buf, payload.fadeIn);
+		ByteBufCodecs.VAR_INT.encode(buf, payload.fadeOut);
+		COMPANION.encode(buf, payload.firstPerson);
+		ByteBufCodecs.BOOL.encode(buf, payload.model);
+	}
+
+	private static AnimationPlayPayload read(ByteBuf buf) {
+		return new AnimationPlayPayload(ByteBufCodecs.VAR_INT.decode(buf), ResourceLocation.STREAM_CODEC.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.FLOAT.decode(buf),
+			ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), COMPANION.decode(buf), ByteBufCodecs.BOOL.decode(buf));
+	}
 
 	public static AnimationPlayPayload of(Entity entity, Playing playing) {
-		return new AnimationPlayPayload(entity.getId(), playing.animation().id(), playing.elapsed(entity.level().getGameTime()), playing.speed(), playing.fadeIn(), playing.fadeOut());
+		return new AnimationPlayPayload(entity.getId(), playing.animation().id(), playing.elapsed(entity.level().getGameTime()), playing.speed(), playing.fadeIn(), playing.fadeOut(), Optional.ofNullable(playing.firstPerson()), playing.model());
 	}
 
 	public void handle(IPayloadContext context) {

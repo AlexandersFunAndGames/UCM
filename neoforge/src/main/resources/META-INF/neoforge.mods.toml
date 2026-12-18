@@ -59,3 +59,11 @@ type = "optional"
 versionRange = "[3.1.11,)"
 ordering = "NONE"
 side = "CLIENT"
+
+# its weapons keep its attacks
+[[dependencies.${mod_id}]]
+modId = "bettercombat"
+type = "optional"
+versionRange = "[2,3)"
+ordering = "NONE"
+side = "BOTH"

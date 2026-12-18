@@ -12,6 +12,9 @@ import com.alexander.ucm.event.ScriptEvent;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.mixin.BrainAccessor;
+import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
@@ -24,8 +27,10 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.commands.synchronization.SuggestionProviders;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -33,6 +38,7 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -50,6 +56,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 public final class UCMCommand {
@@ -59,6 +66,10 @@ public final class UCMCommand {
 		dispatcher.register(Commands.literal(Constants.MOD_ID).requires(source -> source.hasPermission(2))
 			.then(Commands.literal("errors").executes(c -> errors(c.getSource())))
 			.then(Commands.literal("editor").executes(c -> editor(c.getSource())))
+			.then(Commands.literal("moves").executes(c -> weapons(c.getSource()))
+				.then(Commands.argument("move", ResourceLocationArgument.id())
+					.suggests((c, builder) -> SharedSuggestionProvider.suggestResource(Scripts.current().moves().moves().keySet(), builder))
+					.executes(c -> move(c.getSource(), ResourceLocationArgument.getId(c, "move")))))
 			.then(Commands.literal("data").then(Commands.argument("entity", EntityArgument.entity())
 				.executes(c -> data(c.getSource(), EntityArgument.getEntity(c, "entity")))))
 			.then(Commands.literal("goals").then(Commands.argument("entity", EntityArgument.entity())
@@ -77,7 +88,8 @@ public final class UCMCommand {
 			}
 		}
 		List<GoalScript> failingGoals = scripts.goals().stream().filter(goal -> goal.failures() > 0).toList();
-		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", scripts.errors().size(), failing.size(), failingGoals.size()), false);
+		Map<ResourceLocation, Moves.Failure> failingMoves = scripts.moves().failures();
+		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", scripts.errors().size(), failing.size(), failingGoals.size(), failingMoves.size()), false);
 		List<Component> lines = new ArrayList<>();
 		for (LoadError error : scripts.errors()) {
 			lines.add(copyable(Component.literal(error.toString()), error.toString()));
@@ -88,6 +100,7 @@ public final class UCMCommand {
 		for (GoalScript goal : failingGoals) {
 			lines.add(copyable(Component.translatable("commands.ucm.errors.goal", goal.failures(), goal.firstFailure()), goal.firstFailure()));
 		}
+		failingMoves.forEach((move, failure) -> lines.add(copyable(Component.translatable("commands.ucm.errors.move", move.toString(), failure.count(), failure.first()), failure.first())));
 		for (int i = 0; i < Math.min(lines.size(), MAX_LINES); i++) {
 			Component line = lines.get(i);
 			source.sendSuccess(() -> line, false);
@@ -99,6 +112,62 @@ public final class UCMCommand {
 	private static int editor(CommandSourceStack source) throws CommandSyntaxException {
 		PlatformHelper.getInstance().openEditor(source.getPlayerOrException(), EditorFiles.list(source.getServer()));
 		return 1;
+	}
+
+	private static int weapons(CommandSourceStack source) {
+		Moves moves = Scripts.current().moves();
+		source.sendSuccess(() -> Component.translatable("commands.ucm.moves", moves.weapons().size(), moves.moves().size()), false);
+		List<Component> lines = new ArrayList<>();
+		for (Weapon weapon : moves.weapons()) {
+			List<String> items = new ArrayList<>();
+			weapon.items().forEach(item -> items.add(BuiltInRegistries.ITEM.getKey(item).toString()));
+			weapon.tags().forEach(tag -> items.add("#" + tag.location()));
+			lines.add(Component.translatable("commands.ucm.moves.weapon", weapon.id().toString(), weapon.priority(), String.join(", ", items)));
+			Map<String, List<Move>> combos = new LinkedHashMap<>();
+			combos.put("attacks", weapon.attacks());
+			combos.put("sprint", weapon.sprint());
+			combos.put("air", weapon.air());
+			combos.put("sneak", weapon.sneak());
+			combos.forEach((state, list) -> {
+				if (!list.isEmpty()) lines.add(Component.translatable("commands.ucm.moves.combo", state, list.stream().map(move -> move.id().toString()).collect(Collectors.joining(", "))));
+			});
+			if (!weapon.keys().isEmpty()) {
+				String keys = new TreeMap<>(weapon.keys()).entrySet().stream().map(entry -> entry.getKey() + " = " + entry.getValue().id()).collect(Collectors.joining(", "));
+				lines.add(Component.translatable("commands.ucm.moves.combo", "keys", keys));
+			}
+		}
+		lines.forEach(line -> source.sendSuccess(() -> line, false));
+		return moves.weapons().size();
+	}
+
+	private static int move(CommandSourceStack source, ResourceLocation id) {
+		Move move = Scripts.current().moves().move(id);
+		if (move == null) {
+			source.sendFailure(Component.translatable("commands.ucm.moves.unknown", id.toString()));
+			return 0;
+		}
+		String length = switch (move.length()) {
+			case 0 -> Text.format(move.phases().stream().mapToDouble(Move.Phase::duration).sum()) + " ticks";
+			case Move.ATTACK_SPEED -> "attack_speed";
+			default -> move.length() + " ticks";
+		};
+		source.sendSuccess(() -> Component.translatable("commands.ucm.moves.move", id.toString(), move.phases().size(), move.cooldown(), length), false);
+		for (int i = 0; i < move.phases().size(); i++) {
+			Move.Phase phase = move.phases().get(i);
+			List<String> parts = new ArrayList<>();
+			parts.add((move.length() == 0 ? "duration " : "weight ") + Text.format((double) phase.duration()));
+			if (phase.animation() != null) parts.add("animation " + phase.animation());
+			if (phase.firstPerson() != null) parts.add("first_person " + phase.firstPerson());
+			if (phase.model()) parts.add("first_person model");
+			if (phase.hit() != null) parts.add("hit " + phase.hit().shape().name().toLowerCase(Locale.ROOT) + (phase.hit().crit() ? " crit" : ""));
+			if (phase.combo()) parts.add("combo");
+			if (phase.startScript() != null) parts.add("scripts.start " + phase.startScript());
+			if (phase.tickScript() != null) parts.add("scripts.tick " + phase.tickScript());
+			if (phase.hitScript() != null) parts.add("scripts.hit " + phase.hitScript());
+			Component line = Component.translatable("commands.ucm.moves.phase", i + 1, phase.name(), String.join(", ", parts));
+			source.sendSuccess(() -> line, false);
+		}
+		return move.phases().size();
 	}
 
 	private static int data(CommandSourceStack source, Entity entity) {

@@ -14,18 +14,18 @@ import java.util.Map;
 public final class Animator {
 	private static final Map<Entity, List<Playing>> PLAYING = new HashMap<>();
 
-	public static void play(LivingEntity entity, Animation animation, float speed, int fadeIn, int fadeOut) {
-		PlatformHelper.getInstance().playAnimation(entity, add(entity, animation, speed, fadeIn, fadeOut));
+	public static void play(LivingEntity entity, Animation animation, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model) {
+		PlatformHelper.getInstance().playAnimation(entity, add(entity, animation, speed, fadeIn, fadeOut, firstPerson, model));
 	}
 
-	public static void playToOthers(LivingEntity entity, Animation animation, int fade) {
-		PlatformHelper.getInstance().playAnimationToOthers(entity, add(entity, animation, 1, fade, fade));
+	public static void playToOthers(LivingEntity entity, Animation animation, int fade, @Nullable ResourceLocation firstPerson, boolean model) {
+		PlatformHelper.getInstance().playAnimationToOthers(entity, add(entity, animation, 1, fade, fade, firstPerson, model));
 	}
 
-	private static Playing add(LivingEntity entity, Animation animation, float speed, int fadeIn, int fadeOut) {
+	private static Playing add(LivingEntity entity, Animation animation, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model) {
 		List<Playing> list = PLAYING.computeIfAbsent(entity, e -> new ArrayList<>());
 		list.removeIf(playing -> playing.animation().id().equals(animation.id()));
-		Playing playing = new Playing(animation, entity.level().getGameTime(), speed, fadeIn, fadeOut);
+		Playing playing = new Playing(animation, entity.level().getGameTime(), speed, fadeIn, fadeOut, firstPerson, model);
 		list.add(playing);
 		return playing;
 	}

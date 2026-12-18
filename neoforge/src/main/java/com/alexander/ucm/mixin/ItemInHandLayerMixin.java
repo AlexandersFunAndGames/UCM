@@ -1,0 +1,41 @@
+package com.alexander.ucm.mixin;
+
+import com.alexander.ucm.neoforge.client.anim.FirstPerson;
+import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.model.ArmedModel;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import java.util.Map;
+
+@Mixin(ItemInHandLayer.class)
+public abstract class ItemInHandLayerMixin {
+	@Unique
+	private static final FirstPerson.Hand ucm$right = new FirstPerson.Hand(), ucm$left = new FirstPerson.Hand();
+	@Unique
+	private static final Map<String, FirstPerson.Hand> ucm$items = Map.of("right_item", ucm$right, "left_item", ucm$left);
+
+	@Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V", at = @At("HEAD"))
+	private void ucm$sampleItems(PoseStack pose, MultiBufferSource buffers, int light, LivingEntity entity, float limbSwing, float limbSwingAmount, float partialTick, float age,
+		float headYaw, float headPitch, CallbackInfo ci) {
+		ModelAnimator.hands(entity, partialTick, ucm$items, p -> p.firstPersonOnly() ? null : p.animation());
+	}
+
+	@WrapOperation(method = "renderArmWithItem", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/model/ArmedModel;translateToHand(Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;)V"))
+	private void ucm$animateItem(ArmedModel model, HumanoidArm side, PoseStack pose, Operation<Void> original) {
+		original.call(model, side, pose);
+		FirstPerson.Hand item = side == HumanoidArm.RIGHT ? ucm$right : ucm$left;
+		if (item.posed()) item.grip(pose, side);
+	}
+}

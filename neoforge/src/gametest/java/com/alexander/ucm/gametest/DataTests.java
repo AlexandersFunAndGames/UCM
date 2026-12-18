@@ -167,11 +167,14 @@ public class DataTests {
 
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
 		SimpleJsonResourceReloadListener.scanDirectory(helper.getLevel().getServer().getResourceManager(), "ucm", new Gson(), files);
-		Scripts installed = Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
 		files.remove(id("data/timer"));
+		Scripts before = Scripts.current();
 		Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess()).install();
-		for (int i = 0; i < 10; i++) store.tick();
-		installed.install();
+		try {
+			for (int i = 0; i < 10; i++) store.tick();
+		} finally {
+			before.install();
+		}
 
 		DataStore.Entry entry = store.get(DataKey.active(id("timer")));
 		helper.assertTrue(entry != null, "timer was dropped while its key was gone");

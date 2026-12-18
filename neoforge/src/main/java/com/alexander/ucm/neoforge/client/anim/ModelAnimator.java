@@ -20,12 +20,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 public final class ModelAnimator {
 	private static final List<BoneAdapter> ADAPTERS = List.of(new ModelPartBones(), new FieldBones(), new MethodBones());
 	private static final Map<Object, Map<String, Bone>> BONES = new MapMaker().weakKeys().makeMap();
 	private static final Map<EntityType<?>, Set<ResourceLocation>> WARNED = new HashMap<>();
 	private static final Vector3f VALUE = new Vector3f();
+	private static final Set<String> ITEMS = Set.of("right_item", "left_item");
 	private static final MolangContext MOLANG = new MolangContext();
 	@Nullable
 	private static Draw drawing;
@@ -55,13 +57,14 @@ public final class ModelAnimator {
 		Map<String, Bone> bones = bones(model);
 		List<Bone> touched = new ArrayList<>();
 		for (Playing p : playing) {
+			if (p.firstPersonOnly()) continue;
 			Animation animation = p.animation();
 			float seconds = p.seconds(now);
 			float weight = p.weight(now);
 			for (Map.Entry<String, Animation.Bone> entry : animation.bones().entrySet()) {
 				Bone bone = bones.get(entry.getKey());
 				if (bone == null) {
-					warn(entity, model, bones, animation);
+					if (!ITEMS.contains(entry.getKey())) warn(entity, model, bones, animation);
 					continue;
 				}
 				if (!touched.contains(bone)) {
@@ -125,6 +128,7 @@ public final class ModelAnimator {
 		if (name == null) return null;
 		Bone bone = null;
 		for (Playing p : drawing.playing()) {
+			if (p.firstPersonOnly()) continue;
 			Animation.Bone keys = p.animation().bones().get(name);
 			if (keys == null) continue;
 			if (bone == null) {
@@ -136,6 +140,27 @@ public final class ModelAnimator {
 		}
 		MOLANG.entity = null;
 		return bone;
+	}
+
+	public static void hands(Entity entity, float partialTick, Map<String, ? extends Bone> hands, Function<Playing, Animation> source) {
+		hands.values().forEach(Bone::restore);
+		float now = entity.level().getGameTime() + partialTick;
+		List<Playing> playing = ClientAnimations.playing(entity.getId(), now);
+		if (playing == null) return;
+		molang(entity, partialTick);
+		for (Playing p : playing) {
+			Animation animation = source.apply(p);
+			if (animation == null) continue;
+			float seconds = p.seconds(animation, now);
+			float weight = p.weight(now);
+			animation.bones().forEach((name, keys) -> {
+				Bone hand = hands.get(name);
+				if (hand == null) return;
+				hand.save();
+				apply(hand, keys, seconds, weight, animation.override());
+			});
+		}
+		MOLANG.entity = null;
 	}
 
 	private static void apply(Bone bone, Animation.Bone keys, float seconds, float weight, boolean override) {
@@ -165,7 +190,7 @@ public final class ModelAnimator {
 
 	private static void warn(Entity entity, Object model, Map<String, Bone> bones, Animation animation) {
 		if (!WARNED.computeIfAbsent(entity.getType(), type -> new HashSet<>()).add(animation.id())) return;
-		List<String> missing = animation.bones().keySet().stream().filter(name -> !bones.containsKey(name)).toList();
+		List<String> missing = animation.bones().keySet().stream().filter(name -> !bones.containsKey(name) && !ITEMS.contains(name)).toList();
 		Constants.LOGGER.warn("Animation {} skips bones {}, {} ({}) doesn't have them", animation.id(), missing, EntityType.getKey(entity.getType()), model.getClass().getSimpleName());
 	}
 
