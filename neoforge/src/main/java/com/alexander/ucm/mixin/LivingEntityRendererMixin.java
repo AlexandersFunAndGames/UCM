@@ -10,7 +10,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.layers.CapeLayer;
+import net.minecraft.client.renderer.entity.layers.ElytraLayer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.client.renderer.entity.layers.ParrotOnShoulderLayer;
 import net.minecraft.client.renderer.entity.layers.PlayerItemInHandLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.entity.Entity;
@@ -22,6 +25,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
@@ -33,6 +37,18 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
 
 	@Unique
 	private List<Bone> ucm$posed;
+
+	@ModifyArg(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Lnet/minecraft/world/entity/Entity;FFFFF)V"), index = 4)
+	private float ucm$firstPersonHeadYaw(Entity entity, float limbSwing, float limbSwingAmount, float age, float headYaw, float headPitch) {
+		return entity == FirstPerson.drawing ? 0 : headYaw;
+	}
+
+	@ModifyArg(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Lnet/minecraft/world/entity/Entity;FFFFF)V"), index = 5)
+	private float ucm$firstPersonHeadPitch(Entity entity, float limbSwing, float limbSwingAmount, float age, float headYaw, float headPitch) {
+		return entity == FirstPerson.drawing ? 0 : headPitch;
+	}
 
 	@Inject(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Lnet/minecraft/world/entity/Entity;FFFFF)V", shift = At.Shift.AFTER))
@@ -53,6 +69,20 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
 	private boolean ucm$firstPersonLayer(RenderLayer<?, ?> layer, PoseStack pose, MultiBufferSource buffers, int light, Entity entity,
 		float limbSwing, float limbSwingAmount, float partialTick, float age, float headYaw, float headPitch) {
 		return entity != FirstPerson.drawing || layer instanceof PlayerItemInHandLayer || layer instanceof HumanoidArmorLayer;
+	}
+
+	@WrapOperation(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/layers/RenderLayer;render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/Entity;FFFFFF)V"))
+	private void ucm$leanLayer(RenderLayer<?, ?> layer, PoseStack pose, MultiBufferSource buffers, int light, Entity entity,
+		float limbSwing, float limbSwingAmount, float partialTick, float age, float headYaw, float headPitch, Operation<Void> original) {
+		if (ucm$posed == null || !(layer instanceof CapeLayer || layer instanceof ElytraLayer || layer instanceof ParrotOnShoulderLayer)) {
+			original.call(layer, pose, buffers, light, entity, limbSwing, limbSwingAmount, partialTick, age, headYaw, headPitch);
+			return;
+		}
+		pose.pushPose();
+		ModelAnimator.followLean(pose, entity);
+		original.call(layer, pose, buffers, light, entity, limbSwing, limbSwingAmount, partialTick, age, headYaw, headPitch);
+		pose.popPose();
 	}
 
 	@WrapOperation(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",

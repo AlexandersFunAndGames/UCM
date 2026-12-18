@@ -37,7 +37,7 @@ public final class ClientAnimations {
 		if (animation == null || level.getEntity(payload.entity()) == null) return;
 		List<Playing> list = PLAYING.computeIfAbsent(payload.entity(), id -> new ArrayList<>());
 		list.removeIf(playing -> playing.animation().id().equals(animation.id()));
-		list.add(new Playing(animation, level.getGameTime() - payload.elapsed(), payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null), payload.model()));
+		list.add(new Playing(animation, level.getGameTime() - payload.elapsed(), payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null), payload.model(), payload.move()));
 	}
 
 	public static void stop(long now, int entity, @Nullable ResourceLocation id, int fade) {

@@ -13,7 +13,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.Optional;
 
-public record AnimationPlayPayload(int entity, ResourceLocation animation, int elapsed, float speed, int fadeIn, int fadeOut, Optional<ResourceLocation> firstPerson, boolean model) implements CustomPacketPayload {
+public record AnimationPlayPayload(int entity, ResourceLocation animation, int elapsed, float speed, int fadeIn, int fadeOut, Optional<ResourceLocation> firstPerson, boolean model, boolean move) implements CustomPacketPayload {
 	public static final Type<AnimationPlayPayload> TYPE = new Type<>(Constants.id("animation_play"));
 	public static final StreamCodec<ByteBuf, AnimationPlayPayload> CODEC = StreamCodec.of(AnimationPlayPayload::write, AnimationPlayPayload::read);
 	private static final StreamCodec<ByteBuf, Optional<ResourceLocation>> COMPANION = ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs::optional);
@@ -27,15 +27,16 @@ public record AnimationPlayPayload(int entity, ResourceLocation animation, int e
 		ByteBufCodecs.VAR_INT.encode(buf, payload.fadeOut);
 		COMPANION.encode(buf, payload.firstPerson);
 		ByteBufCodecs.BOOL.encode(buf, payload.model);
+		ByteBufCodecs.BOOL.encode(buf, payload.move);
 	}
 
 	private static AnimationPlayPayload read(ByteBuf buf) {
 		return new AnimationPlayPayload(ByteBufCodecs.VAR_INT.decode(buf), ResourceLocation.STREAM_CODEC.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.FLOAT.decode(buf),
-			ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), COMPANION.decode(buf), ByteBufCodecs.BOOL.decode(buf));
+			ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), COMPANION.decode(buf), ByteBufCodecs.BOOL.decode(buf), ByteBufCodecs.BOOL.decode(buf));
 	}
 
 	public static AnimationPlayPayload of(Entity entity, Playing playing) {
-		return new AnimationPlayPayload(entity.getId(), playing.animation().id(), playing.elapsed(entity.level().getGameTime()), playing.speed(), playing.fadeIn(), playing.fadeOut(), Optional.ofNullable(playing.firstPerson()), playing.model());
+		return new AnimationPlayPayload(entity.getId(), playing.animation().id(), playing.elapsed(entity.level().getGameTime()), playing.speed(), playing.fadeIn(), playing.fadeOut(), Optional.ofNullable(playing.firstPerson()), playing.model(), playing.move());
 	}
 
 	public void handle(IPayloadContext context) {

@@ -17,10 +17,12 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 public final class Animations {
 	private static final String[] UNSUPPORTED = {"start_delay", "loop_delay", "anim_time_update", "blend_weight"};
+	private static final Set<String> KEYFRAME_FIELDS = Set.of("pre", "post", "vector", "lerp_mode", "easing", "easingArgs");
 
 	private enum Kind {
 		ROTATION(Mth.DEG_TO_RAD, Mth.DEG_TO_RAD, Mth.DEG_TO_RAD), POSITION(1, -1, 1), SCALE(1, 1, 1);
@@ -113,9 +115,11 @@ public final class Animations {
 	@Nullable
 	private static Animation.Channel channel(JsonElement json, Where where, Kind kind) {
 		if (json == null) return null;
+		if (json instanceof JsonObject object && object.size() == 1 && object.has("vector") && !(object.get("vector") instanceof JsonObject)) return channel(object.get("vector"), where.child("vector"), kind);
 		if (!(json instanceof JsonObject keys)) {
 			Slots slots = vector(json, where, kind);
-			return new Animation.Channel(new float[] {0}, slots.values, slots.values, new byte[] {Animation.Channel.LINEAR}, slots.expressions, slots.expressions, slots.expressions == null ? null : kind.factor);
+			return new Animation.Channel(new float[] {0}, slots.values, slots.values, new byte[] {Animation.Channel.LINEAR}, slots.expressions, slots.expressions,
+				slots.expressions == null ? null : kind.factor, null, null);
 		}
 		if (keys.isEmpty()) throw new CompileException(where, "expected at least one keyframe");
 		TreeMap<Float, String> sorted = new TreeMap<>();
@@ -126,7 +130,11 @@ public final class Animations {
 		float[] times = new float[n], pre = new float[n * 3], post = new float[n * 3];
 		byte[] modes = new byte[n];
 		Molang[] preExpr = new Molang[n * 3], postExpr = new Molang[n * 3];
-		boolean molang = false;
+		Easing[] easings = new Easing[n];
+		float[] easingArgs = new float[n];
+		Arrays.fill(easings, Easing.LINEAR);
+		Arrays.fill(easingArgs, Float.NaN);
+		boolean molang = false, eased = false;
 		for (Map.Entry<Float, String> entry : sorted.entrySet()) {
 			Where at = where.child(entry.getValue());
 			JsonElement value = keys.get(entry.getValue());
@@ -134,13 +142,24 @@ public final class Animations {
 			Slots before, after;
 			if (value instanceof JsonObject key) {
 				for (String field : key.keySet()) {
-					if (!field.equals("pre") && !field.equals("post") && !field.equals("lerp_mode")) throw new CompileException(at.child(field), "unknown keyframe field, use pre, post or lerp_mode");
+					if (!KEYFRAME_FIELDS.contains(field)) throw new CompileException(at.child(field), "unknown keyframe field, use pre, post, vector, lerp_mode, easing or easingArgs");
 				}
-				if (!key.has("pre") && !key.has("post")) throw new CompileException(at, "a keyframe object needs pre or post");
-				before = key.has("pre") ? vector(key.get("pre"), at.child("pre"), kind) : null;
-				after = key.has("post") ? vector(key.get("post"), at.child("post"), kind) : before;
-				if (before == null) before = after;
+				if (key.has("vector")) {
+					if (key.has("pre") || key.has("post")) throw new CompileException(at.child("vector"), "use vector or pre and post, not both");
+					before = after = vector(key.get("vector"), at.child("vector"), kind);
+				} else {
+					if (!key.has("pre") && !key.has("post")) throw new CompileException(at, "a keyframe object needs pre, post or vector");
+					before = key.has("pre") ? vector(key.get("pre"), at.child("pre"), kind) : null;
+					after = key.has("post") ? vector(key.get("post"), at.child("post"), kind) : before;
+					if (before == null) before = after;
+				}
 				modes[i] = key.has("lerp_mode") ? lerpMode(key.get("lerp_mode"), at.child("lerp_mode")) : Animation.Channel.LINEAR;
+				if (key.has("easing")) {
+					easings[i] = easing(key.get("easing"), at.child("easing"));
+					eased = true;
+				}
+				if (key.has("easingArgs")) easingArgs[i] = easingArg(key.get("easingArgs"), at.child("easingArgs"));
+				if (easings[i] == Easing.STEP && easingArgs[i] < 2) throw new CompileException(at.child("easingArgs"), "step needs 2 or more steps");
 			} else {
 				before = after = vector(value, at, kind);
 			}
@@ -151,7 +170,8 @@ public final class Animations {
 			molang |= before.expressions != null || after.expressions != null;
 			i++;
 		}
-		return new Animation.Channel(times, pre, post, modes, molang ? preExpr : null, molang ? postExpr : null, molang ? kind.factor : null);
+		return new Animation.Channel(times, pre, post, modes, molang ? preExpr : null, molang ? postExpr : null, molang ? kind.factor : null,
+			eased ? easings : null, eased ? easingArgs : null);
 	}
 
 	private static float time(String key, Where where) {
@@ -171,6 +191,18 @@ public final class Animations {
 			case "step" -> Animation.Channel.STEP;
 			default -> throw new CompileException(where, "unknown lerp_mode " + json + ", use linear, catmullrom or step");
 		};
+	}
+
+	private static Easing easing(JsonElement json, Where where) {
+		Easing easing = json instanceof JsonPrimitive p && p.isString() ? Easing.byName(p.getAsString()) : null;
+		if (easing == null) throw new CompileException(where, "unknown easing " + json + ", use a GeckoLib easing like easeInQuad, easeOutBack or catmullrom");
+		return easing;
+	}
+
+	private static float easingArg(JsonElement json, Where where) {
+		if (!(json instanceof JsonArray array)) throw new CompileException(where, "expected a list of numbers, like [2]");
+		for (int i = 0; i < array.size(); i++) number(array.get(i), where.index(i));
+		return array.isEmpty() ? Float.NaN : number(array.get(0), where.index(0));
 	}
 
 	private static Slots vector(JsonElement json, Where where, Kind kind) {

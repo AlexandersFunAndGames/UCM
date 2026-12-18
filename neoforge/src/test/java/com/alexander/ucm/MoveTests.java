@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class MoveTests {
 	private static Move move(int length, float... durations) {
 		List<Move.Phase> phases = new ArrayList<>();
-		for (int i = 0; i < durations.length; i++) phases.add(new Move.Phase("p" + i, durations[i], null, null, false, null, null, false, null, null, null));
+		for (int i = 0; i < durations.length; i++) phases.add(new Move.Phase("p" + i, durations[i], null, null, false, null, null, false, null, null, null, null));
 		return new Move(ResourceLocation.fromNamespaceAndPath("test", "move"), phases, 0, length);
 	}
 

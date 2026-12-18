@@ -1,5 +1,6 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -21,6 +22,10 @@ public abstract class HumanoidArmorLayerMixin {
 			humanoid.body.visible = false;
 			humanoid.rightLeg.visible = false;
 			humanoid.leftLeg.visible = false;
+			if (!UCMClientConfig.FIRST_PERSON_ARMS.get()) {
+				humanoid.rightArm.visible = false;
+				humanoid.leftArm.visible = false;
+			}
 		}
 		return model;
 	}

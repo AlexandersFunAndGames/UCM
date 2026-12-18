@@ -13,6 +13,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -30,6 +31,7 @@ import net.neoforged.neoforge.event.level.LevelEvent;
 @Mod(value = Constants.MOD_ID, dist = Dist.CLIENT)
 public class UCMNeoForgeClient {
 	public UCMNeoForgeClient(IEventBus modEventBus, ModContainer container) {
+		container.registerConfig(ModConfig.Type.CLIENT, UCMClientConfig.SPEC);
 		container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
 		modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> {
 			for (KeyMapping key : LocalMoves.KEYS) event.register(key);

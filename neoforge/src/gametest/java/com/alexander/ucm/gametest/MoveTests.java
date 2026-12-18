@@ -39,6 +39,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.PlayLevelSoundEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
@@ -54,6 +56,13 @@ import java.util.Map;
 public class MoveTests {
 	private static final String SLASH = """
 		{"phases": [{"name": "swing", "duration": 4, "hit": {"shape": "sphere", "range": 2}}]}""";
+	private static final List<PlayLevelSoundEvent.AtPosition> SOUNDS = new ArrayList<>();
+
+	static {
+		NeoForge.EVENT_BUS.addListener(PlayLevelSoundEvent.AtPosition.class, event -> {
+			if (event.getSound() != null && event.getSound().value().getLocation().getNamespace().equals("ucmgametest")) SOUNDS.add(event);
+		});
+	}
 
 	private static ResourceLocation id(String path) {
 		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
@@ -120,7 +129,10 @@ public class MoveTests {
 	public static void firstPersonCompanion(GameTestHelper helper) {
 		Scripts scripts = load(helper, "animations/fp", """
 			{"animations": {"animation.fp": {"animation_length": 1, "bones": {"right_arm": {"rotation": {"0": [0, 0, 0], "1": [-45, 0, 0]}}}}}}""", "moves/none", """
-			{"phases": [{"name": "a", "duration": 2}]}""", "moves/model", """
+			{"phases": [{"name": "a", "duration": 2}]}""", "moves/default", """
+			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp"}]}""", "moves/vanilla", """
+			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": "vanilla"}]}""", "moves/word", """
+			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": "hands"}]}""", "moves/model", """
 			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": "model"}]}""", "moves/known", """
 			{"phases": [{"name": "a", "duration": 2, "first_person": "ucmgametest:fp"}]}""", "moves/unknown", """
 			{"phases": [{"name": "a", "duration": 2, "first_person": "ucmgametest:nope"}]}""", "moves/bad", """
@@ -128,16 +140,20 @@ public class MoveTests {
 			{"phases": [{"name": "a", "duration": 2, "first_person": "model"}]}""", "moves/same", """
 			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": "ucmgametest:fp"}]}""");
 		helper.assertValueEqual(List.of("moves/bad phases[0].first_person", "moves/model_alone phases[0].first_person", "moves/same phases[0].first_person",
-			"moves/unknown phases[0].first_person"), errors(scripts), "errors " + scripts.errors());
+			"moves/unknown phases[0].first_person", "moves/word phases[0].first_person"), errors(scripts), "errors " + scripts.errors());
 		Move.Phase none = scripts.moves().move(id("none")).phases().get(0);
 		helper.assertTrue(none.firstPerson() == null && !none.model(), "none has a companion");
+		Move.Phase fallback = scripts.moves().move(id("default")).phases().get(0);
+		helper.assertTrue(fallback.firstPerson() == null && fallback.model(), "animation without first_person isn't model " + fallback);
+		Move.Phase vanilla = scripts.moves().move(id("vanilla")).phases().get(0);
+		helper.assertTrue(vanilla.firstPerson() == null && !vanilla.model(), "vanilla phase " + vanilla);
 		Move.Phase model = scripts.moves().move(id("model")).phases().get(0);
 		helper.assertTrue(model.firstPerson() == null && model.model(), "model phase " + model);
 		Move.Phase known = scripts.moves().move(id("known")).phases().get(0);
 		helper.assertValueEqual(id("fp"), known.firstPerson(), "first_person id");
 		helper.assertTrue(!known.model(), "known id set model");
 		helper.assertValueEqual(id("fp"), known.played(), "first person only phase plays the companion");
-		helper.assertTrue(new Playing(scripts.animation(id("fp")), 0, 1, 0, 0, id("fp"), false).firstPersonOnly(), "companion as the animation isn't first person only");
+		helper.assertTrue(new Playing(scripts.animation(id("fp")), 0, 1, 0, 0, id("fp"), false, false).firstPersonOnly(), "companion as the animation isn't first person only");
 		helper.succeed();
 	}
 
@@ -334,7 +350,7 @@ public class MoveTests {
 		helper.assertTrue(weapons.contains("attacks: ucmgametest:slash, ucmgametest:slash") && weapons.contains("keys: 2 = ucmgametest:slash"), "swords moves missing in " + weapons);
 		List<String> slash = run(helper, "ucm moves ucmgametest:slash");
 		helper.assertValueEqual(List.of("ucmgametest:slash: 3 phases, cooldown 30, length attack_speed",
-			"  1. windup: weight 1, animation ucmgametest:test.once",
+			"  1. windup: weight 1, animation ucmgametest:test.once, first_person model",
 			"  2. swing: weight 1, hit arc, combo",
 			"  3. recover: weight 2, combo"), slash, "slash");
 		helper.assertValueEqual(List.of("ucmgametest:scripted: 2 phases, cooldown 0, length 5 ticks",
@@ -389,6 +405,43 @@ public class MoveTests {
 			Animator.forget(player);
 			helper.succeed();
 		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void phaseSoundsPlayAtPhaseStart(GameTestHelper helper) {
+		Scripts scripts = load(helper, "moves/loud", """
+			{"phases": [{"name": "windup", "duration": 2, "sound": "ucmgametest:windup"},
+				{"name": "strike", "duration": 1, "sound": {"id": "ucmgametest:strike", "volume": 0.5, "pitch": 1.5}}]}""", "moves/bad_sound", """
+			{"phases": [{"name": "a", "duration": 2, "sound": 5}, {"name": "b", "duration": 2, "sound": {"volume": 1}},
+				{"name": "c", "duration": 2, "sound": {"id": "ucmgametest:c", "pitch": 3, "loud": true}}]}""");
+		helper.assertValueEqual(List.of("moves/bad_sound phases[0].sound", "moves/bad_sound phases[1].sound.id", "moves/bad_sound phases[2].sound.loud",
+			"moves/bad_sound phases[2].sound.pitch"), errors(scripts), "errors " + scripts.errors());
+		Move loud = scripts.moves().move(id("loud"));
+		helper.assertTrue(loud != null, "loud didn't load");
+		helper.assertValueEqual(new Move.Sound(loud.phases().get(1).sound().event(), 0.5f, 1.5f), loud.phases().get(1).sound(), "strike sound");
+
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
+		SOUNDS.clear();
+		helper.assertTrue(PlayerMoves.play(player, loud), "move didn't start");
+		helper.assertValueEqual(List.of(id("windup")), played(), "sound on the first tick");
+		helper.runAfterDelay(1, () -> {
+			PlayerMoves.tick(player);
+			helper.assertValueEqual(List.of(id("windup")), played(), "sound again mid phase");
+			PlayerMoves.tick(player);
+			helper.assertValueEqual(List.of(id("windup"), id("strike")), played(), "strike sound");
+			PlayLevelSoundEvent.AtPosition strike = SOUNDS.get(1);
+			helper.assertValueEqual(0.5f, strike.getNewVolume(), "volume");
+			helper.assertValueEqual(1.5f, strike.getNewPitch(), "pitch");
+			helper.assertTrue(strike.getPosition().distanceTo(player.position()) < 1e-6, "sound isn't at the mover");
+			PlayerMoves.forget(player);
+			Animator.forget(player);
+			helper.succeed();
+		});
+	}
+
+	private static List<ResourceLocation> played() {
+		return SOUNDS.stream().map(event -> event.getSound().value().getLocation()).toList();
 	}
 
 	@GameTest(template = "empty")

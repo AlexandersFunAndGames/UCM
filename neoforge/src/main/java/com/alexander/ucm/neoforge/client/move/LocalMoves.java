@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.move;
 
+import com.alexander.ucm.mixin.KeyMappingAccessor;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.PlayerMoves;
@@ -9,7 +10,9 @@ import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.MoveHitPayload;
 import com.alexander.ucm.neoforge.MoveKeyPayload;
 import com.alexander.ucm.neoforge.MoveStartPayload;
+import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.mojang.blaze3d.platform.InputConstants;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
@@ -80,7 +83,7 @@ public final class LocalMoves {
 				if (!stunned) key(player, i + 1);
 			}
 		}
-		if (!stunned && (!handles(mc) || player.isUsingItem())) return;
+		if (!stunned && (player.isUsingItem() || ((KeyMappingAccessor) mc.options.keyAttack).ucm$getClickCount() == 0 || !handles(mc))) return;
 		Weapon held = ClientMoves.moves().weapon(player.getMainHandItem());
 		while (mc.options.keyAttack.consumeClick()) {
 			if (!stunned) click(player, held);
@@ -89,10 +92,22 @@ public final class LocalMoves {
 
 	public static boolean handles(Minecraft mc) {
 		LocalPlayer player = mc.player;
-		if (player.isSpectator() || ClientMoves.moves().weapon(player.getMainHandItem()) == null) return false;
+		Weapon held = ClientMoves.moves().weapon(player.getMainHandItem());
+		if (player.isSpectator() || held == null) return false;
 		if (mc.hitResult instanceof EntityHitResult hit) return Hits.fighter(hit.getEntity());
 		if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return true;
-		return mc.level.getBlockState(hit.getBlockPos()).getCollisionShape(mc.level, hit.getBlockPos()).isEmpty();
+		if (UCMClientConfig.SWING_THROUGH_GRASS.get() && mc.level.getBlockState(hit.getBlockPos()).getCollisionShape(mc.level, hit.getBlockPos()).isEmpty()) return true;
+		return !mc.gameMode.isDestroying() && UCMClientConfig.ATTACK_NEAR_ENEMIES.get() && enemyNear(player, held);
+	}
+
+	private static boolean enemyNear(LocalPlayer player, Weapon held) {
+		for (Move.Phase phase : held.combo(state(player)).get(0).phases()) {
+			if (phase.hit() == null) continue;
+			for (LivingEntity target : Hits.targets(player, phase.hit())) {
+				if (Hits.seen(player, target)) return true;
+			}
+		}
+		return false;
 	}
 
 	private static void click(LocalPlayer player, Weapon held) {
@@ -160,7 +175,8 @@ public final class LocalMoves {
 		timeline = new Timeline(move, player.getAttributeValue(Attributes.ATTACK_SPEED));
 		player.resetAttackStrengthTicker();
 		HIT.clear();
-		if (Minecraft.getInstance().options.getCameraType().isFirstPerson() && move.phases().stream().noneMatch(phase -> phase.firstPerson() != null || phase.model())) player.swing(InteractionHand.MAIN_HAND, false);
+		boolean model = UCMClientConfig.FIRST_PERSON_MODEL.get() && FirstPerson.allowed(player);
+		if (Minecraft.getInstance().options.getCameraType().isFirstPerson() && move.phases().stream().noneMatch(phase -> phase.firstPerson() != null || phase.model() && model)) player.swing(InteractionHand.MAIN_HAND, false);
 		phaseStarted(player);
 	}
 
@@ -171,9 +187,10 @@ public final class LocalMoves {
 		ResourceLocation played = phase.played();
 		if (played != null) {
 			if (animation != null && !animation.equals(played)) ClientAnimations.stop(player.level().getGameTime(), player.getId(), animation, PlayerMoves.FADE);
-			ClientAnimations.play(player.level(), new AnimationPlayPayload(player.getId(), played, 0, 1, PlayerMoves.FADE, PlayerMoves.FADE, Optional.ofNullable(phase.firstPerson()), phase.model()));
+			ClientAnimations.play(player.level(), new AnimationPlayPayload(player.getId(), played, 0, 1, PlayerMoves.FADE, PlayerMoves.FADE, Optional.ofNullable(phase.firstPerson()), phase.model(), true));
 			animation = played;
 		}
+		if (phase.sound() != null) phase.sound().play(player);
 		if (phase.movement() != null) player.addDeltaMovement(impulse(player, phase.movement()));
 		hits(player);
 	}

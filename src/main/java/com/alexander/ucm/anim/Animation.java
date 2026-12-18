@@ -35,8 +35,13 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 		private final Molang[] postExpr;
 		@Nullable
 		private final float[] factor;
+		@Nullable
+		private final Easing[] easings;
+		@Nullable
+		private final float[] easingArgs;
 
-		Channel(float[] times, float[] pre, float[] post, byte[] modes, @Nullable Molang[] preExpr, @Nullable Molang[] postExpr, @Nullable float[] factor) {
+		Channel(float[] times, float[] pre, float[] post, byte[] modes, @Nullable Molang[] preExpr, @Nullable Molang[] postExpr, @Nullable float[] factor,
+			@Nullable Easing[] easings, @Nullable float[] easingArgs) {
 			this.times = times;
 			this.pre = pre;
 			this.post = post;
@@ -44,6 +49,8 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 			this.preExpr = preExpr;
 			this.postExpr = postExpr;
 			this.factor = factor;
+			this.easings = easings;
+			this.easingArgs = easingArgs;
 		}
 
 		public float lastTime() {
@@ -68,7 +75,9 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 				return;
 			}
 			float alpha = (seconds - times[i]) / (times[i + 1] - times[i]);
-			if (modes[i] == CATMULLROM || modes[i + 1] == CATMULLROM) {
+			Easing easing = easings == null ? Easing.LINEAR : easings[i + 1];
+			if (easing != Easing.LINEAR) alpha = easing.apply(alpha, easingArgs[i + 1]);
+			if (modes[i] == CATMULLROM || modes[i + 1] == CATMULLROM || easing == Easing.CATMULLROM) {
 				int before = Math.max(0, i - 1), after = Math.min(last, i + 2);
 				out.set(catmullrom(alpha, before, i, after, 0, context), catmullrom(alpha, before, i, after, 1, context), catmullrom(alpha, before, i, after, 2, context));
 				return;

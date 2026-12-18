@@ -529,6 +529,10 @@
 	"ucm.property.ucm.z": "Z",
 	"ucm.property.ucm.z.desc": "The z coordinate of a vector",
 	"ucm.configuration.step_budget": "Script Step Budget",
+	"ucm.configuration.first_person_model": "First Person Model",
+	"ucm.configuration.first_person_arms": "First Person Arms",
+	"ucm.configuration.swing_through_grass": "Swing Through Grass",
+	"ucm.configuration.attack_near_enemies": "Attack Near Enemies",
 
 	"commands.ucm.export": "Exported %s to %s",
 	"commands.ucm.export.no_entity": "Can't export %s, the client can't create it",

@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.anim;
 
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -18,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class FirstPerson {
-	private static final boolean TR7ZW = ModList.get().isLoaded("firstperson");
+	private static final boolean FIRST_PERSON_MOD = ModList.get().isLoaded("firstperson");
 	private static final Hand RIGHT_ARM = new Hand(), LEFT_ARM = new Hand(), RIGHT_ITEM = new Hand(), LEFT_ITEM = new Hand();
 	private static final Map<String, Hand> HANDS = Map.of("right_arm", RIGHT_ARM, "left_arm", LEFT_ARM, "right_item", RIGHT_ITEM, "left_item", LEFT_ITEM);
 	private static final Quaternionf SCRATCH = new Quaternionf();
@@ -29,14 +30,19 @@ public final class FirstPerson {
 	public static boolean on() {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
-		if (player == null || TR7ZW) return false;
+		if (player == null || !UCMClientConfig.FIRST_PERSON_MODEL.get() || !allowed(player)) return false;
 		List<Playing> playing = ClientAnimations.playing(player.getId(), player.level().getGameTime() + mc.getTimer().getGameTimeDeltaPartialTick(true));
-		if (playing == null || mc.getCameraEntity() != player || mc.gameRenderer.getMainCamera().isDetached() || player.isSpectator() || player.isPassenger() || player.isScoping()
-			|| player.getPose() != Pose.STANDING && player.getPose() != Pose.CROUCHING) return false;
+		if (playing == null) return false;
 		for (Playing p : playing) {
 			if (p.model()) return true;
 		}
 		return false;
+	}
+
+	public static boolean allowed(LocalPlayer player) {
+		Minecraft mc = Minecraft.getInstance();
+		return !FIRST_PERSON_MOD && mc.getCameraEntity() == player && !mc.gameRenderer.getMainCamera().isDetached() && !player.isSpectator() && !player.isPassenger() && !player.isScoping()
+			&& (player.getPose() == Pose.STANDING || player.getPose() == Pose.CROUCHING);
 	}
 
 	public static void sample(LocalPlayer player, float partialTick) {

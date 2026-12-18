@@ -14,15 +14,36 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ItemInHandRenderer.class)
 public abstract class ItemInHandRendererMixin {
+	@Shadow
+	private float mainHandHeight;
+	@Shadow
+	private float oMainHandHeight;
+	@Shadow
+	private float offHandHeight;
+	@Shadow
+	private float oOffHandHeight;
+	@Unique
+	private boolean ucm$model;
+
 	@Inject(method = "renderHandsWithItems", at = @At("HEAD"))
 	private void ucm$sampleHands(float partialTick, PoseStack pose, MultiBufferSource.BufferSource buffers, LocalPlayer player, int light, CallbackInfo ci) {
 		FirstPerson.sample(player, partialTick);
+		boolean model = FirstPerson.on();
+		if (ucm$model && !model) {
+			mainHandHeight = 0;
+			oMainHandHeight = 0;
+			offHandHeight = 0;
+			oOffHandHeight = 0;
+		}
+		ucm$model = model;
 	}
 
 	@WrapOperation(method = "renderHandsWithItems", at = @At(value = "INVOKE",

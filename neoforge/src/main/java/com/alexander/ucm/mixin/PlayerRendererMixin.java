@@ -1,9 +1,11 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -34,6 +36,22 @@ public abstract class PlayerRendererMixin {
 		model.leftLeg.visible = false;
 		model.rightPants.visible = false;
 		model.leftPants.visible = false;
+		if (UCMClientConfig.FIRST_PERSON_ARMS.get()) return;
+		model.rightArm.visible = false;
+		model.leftArm.visible = false;
+		model.rightSleeve.visible = false;
+		model.leftSleeve.visible = false;
+	}
+
+	@Inject(method = "setupRotations(Lnet/minecraft/client/player/AbstractClientPlayer;Lcom/mojang/blaze3d/vertex/PoseStack;FFFF)V", at = @At("RETURN"))
+	private void ucm$followCamera(AbstractClientPlayer player, PoseStack pose, float bob, float bodyYaw, float partialTick, float scale, CallbackInfo ci) {
+		if (player != FirstPerson.drawing) return;
+		// pose is already scaled and the sneak offset sits under it
+		float eyes = (float) (player.getEyeHeight() - ((PlayerRenderer) (Object) this).getRenderOffset(player, partialTick).y) / scale;
+		pose.translate(0, eyes, 0);
+		pose.mulPose(Axis.YP.rotationDegrees(bodyYaw - player.getViewYRot(partialTick)));
+		pose.mulPose(Axis.XP.rotationDegrees(-player.getViewXRot(partialTick)));
+		pose.translate(0, -eyes, 0);
 	}
 
 	@Inject(method = "render(Lnet/minecraft/client/player/AbstractClientPlayer;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At("RETURN"))

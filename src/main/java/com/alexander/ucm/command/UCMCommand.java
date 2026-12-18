@@ -158,7 +158,8 @@ public final class UCMCommand {
 			parts.add((move.length() == 0 ? "duration " : "weight ") + Text.format((double) phase.duration()));
 			if (phase.animation() != null) parts.add("animation " + phase.animation());
 			if (phase.firstPerson() != null) parts.add("first_person " + phase.firstPerson());
-			if (phase.model()) parts.add("first_person model");
+			else if (phase.model()) parts.add("first_person model");
+			else if (phase.animation() != null) parts.add("first_person vanilla");
 			if (phase.hit() != null) parts.add("hit " + phase.hit().shape().name().toLowerCase(Locale.ROOT) + (phase.hit().crit() ? " crit" : ""));
 			if (phase.combo()) parts.add("combo");
 			if (phase.startScript() != null) parts.add("scripts.start " + phase.startScript());

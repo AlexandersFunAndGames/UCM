@@ -1,6 +1,9 @@
 package com.alexander.ucm.move;
 
+import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -15,10 +18,16 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 	}
 
 	public record Phase(String name, float duration, @Nullable ResourceLocation animation, @Nullable ResourceLocation firstPerson, boolean model, @Nullable Movement movement, @Nullable Hit hit, boolean combo,
-		@Nullable ResourceLocation startScript, @Nullable ResourceLocation tickScript, @Nullable ResourceLocation hitScript) {
+		@Nullable ResourceLocation startScript, @Nullable ResourceLocation tickScript, @Nullable ResourceLocation hitScript, @Nullable Sound sound) {
 		@Nullable
 		public ResourceLocation played() {
 			return animation != null ? animation : firstPerson;
+		}
+	}
+
+	public record Sound(Holder<SoundEvent> event, float volume, float pitch) {
+		public void play(Player player) {
+			player.level().playSound(player, player.getX(), player.getY(), player.getZ(), event, player.getSoundSource(), volume, pitch);
 		}
 	}
 

@@ -5,10 +5,13 @@ import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.anim.molang.MolangContext;
 import com.google.common.collect.MapMaker;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import org.joml.Vector3f;
@@ -31,6 +34,10 @@ public final class ModelAnimator {
 	private static final MolangContext MOLANG = new MolangContext();
 	@Nullable
 	private static Draw drawing;
+	@Nullable
+	private static Entity leaning;
+	private static float leanAngle, hipY, hipZ;
+	public static boolean preview;
 
 	public record Draw(List<Playing> playing, Entity entity, float partialTick, float at) {
 	}
@@ -56,27 +63,75 @@ public final class ModelAnimator {
 		molang(entity, partialTick);
 		Map<String, Bone> bones = bones(model);
 		List<Bone> touched = new ArrayList<>();
+		float lean = 0;
 		for (Playing p : playing) {
 			if (p.firstPersonOnly()) continue;
 			Animation animation = p.animation();
 			float seconds = p.seconds(now);
 			float weight = p.weight(now);
+			if (p.move()) lean = Math.max(lean, weight);
 			for (Map.Entry<String, Animation.Bone> entry : animation.bones().entrySet()) {
 				Bone bone = bones.get(entry.getKey());
 				if (bone == null) {
 					if (!ITEMS.contains(entry.getKey())) warn(entity, model, bones, animation);
 					continue;
 				}
-				if (!touched.contains(bone)) {
-					bone.save();
-					touched.add(bone);
-				}
+				touch(bone, touched);
 				apply(bone, entry.getValue(), seconds, weight, animation.override());
 			}
 		}
-		if (model instanceof PlayerModel<?> player) outerLayers(player, touched);
+		if (model instanceof PlayerModel<?> player) {
+			leaning = lean > 0 && leans(entity) ? entity : null;
+			if (leaning != null) lean(player, entity.getViewXRot(partialTick) * Mth.DEG_TO_RAD * lean, touched);
+			outerLayers(player, touched);
+		}
 		MOLANG.entity = null;
 		return touched;
+	}
+
+	private static boolean leans(Entity entity) {
+		Minecraft mc = Minecraft.getInstance();
+		return !preview && (entity != mc.getCameraEntity() || mc.gameRenderer.getMainCamera().isDetached());
+	}
+
+	private static void lean(PlayerModel<?> model, float pitch, List<Bone> touched) {
+		float lean = pitch * 0.75F;
+		ModelPart body = model.body;
+		leanAngle = lean;
+		hipY = body.y + Mth.cos(body.xRot) * 12;
+		hipZ = body.z + Mth.sin(body.xRot) * 12;
+		float cos = Mth.cos(lean), sin = Mth.sin(lean);
+		around(body, hipY, hipZ, cos, sin, touched);
+		around(model.head, hipY, hipZ, cos, sin, touched);
+		around(model.rightArm, hipY, hipZ, cos, sin, touched);
+		around(model.leftArm, hipY, hipZ, cos, sin, touched);
+		body.xRot += lean;
+		model.rightArm.xRot += pitch;
+		model.leftArm.xRot += pitch;
+	}
+
+	private static void around(ModelPart part, float y, float z, float cos, float sin, List<Bone> touched) {
+		touch(part, touched);
+		float dy = part.y - y, dz = part.z - z;
+		part.y = y + dy * cos - dz * sin;
+		part.z = z + dy * sin + dz * cos;
+	}
+
+	public static void followLean(PoseStack pose, Entity entity) {
+		if (entity != leaning) return;
+		pose.translate(0, hipY / 16, hipZ / 16);
+		pose.mulPose(Axis.XP.rotation(leanAngle));
+		pose.translate(0, -hipY / 16, -hipZ / 16);
+	}
+
+	private static void touch(ModelPart part, List<Bone> touched) {
+		if (!touches(touched, part)) touch(ModelPartBones.bone(part), touched);
+	}
+
+	private static void touch(Bone bone, List<Bone> touched) {
+		if (touched.contains(bone)) return;
+		bone.save();
+		touched.add(bone);
 	}
 
 	static void outerLayers(PlayerModel<?> model, List<Bone> touched) {
@@ -90,9 +145,7 @@ public final class ModelAnimator {
 
 	private static void outerLayer(ModelPart inner, ModelPart outer, List<Bone> touched) {
 		if (!touches(touched, inner) || touches(touched, outer)) return;
-		Bone bone = ModelPartBones.bone(outer);
-		bone.save();
-		touched.add(bone);
+		touch(outer, touched);
 		outer.copyFrom(inner);
 	}
 

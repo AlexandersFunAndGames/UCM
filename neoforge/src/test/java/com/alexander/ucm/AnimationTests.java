@@ -103,6 +103,8 @@ class AnimationTests {
 					"animation.bad.query": {"bones": {"head": {"rotation": ["math.sin(q.nope * 90)", 0, 0]}}},
 					"animation.bad.lerp": {"bones": {"head": {"position": {"0": {"post": [0, 1, 0], "lerp_mode": "bezier"}}}}},
 					"animation.bad.delay": {"loop": true, "loop_delay": 1, "bones": {"head": {"rotation": [0, 90, 0]}}},
+					"animation.bad.easing": {"bones": {"head": {"position": {"0": [0, 0, 0], "1": {"vector": [0, 1, 0], "easing": "easeInWobble"}}}}},
+					"animation.bad.mixed": {"bones": {"head": {"position": {"0": {"vector": [0, 1, 0], "post": [0, 1, 0]}}}}},
 					"animation.bad.fine": {"bones": {"head": {"rotation": [0, 90, 0]}}}
 				}}""",
 			"animations/empty", """
@@ -111,13 +113,16 @@ class AnimationTests {
 		List<String> errors = scripts.errors().stream().map(e -> e.file().getPath() + " " + e.path()).sorted().toList();
 		assertEquals(List.of(
 			"animations/bad animations.animation.bad.delay.loop_delay",
+			"animations/bad animations.animation.bad.easing.bones.head.position.1.easing",
 			"animations/bad animations.animation.bad.lerp.bones.head.position.0.lerp_mode",
+			"animations/bad animations.animation.bad.mixed.bones.head.position.0.vector",
 			"animations/bad animations.animation.bad.query.bones.head.rotation[0]",
 			"animations/empty animations"), errors, "errors " + scripts.errors());
 		assertTrue(scripts.errors().stream().anyMatch(e -> e.message().contains("q.nope")), "query message: " + scripts.errors());
 		assertNull(scripts.animation(id("bad.query")));
 		assertNull(scripts.animation(id("bad.lerp")));
 		assertNull(scripts.animation(id("bad.delay")));
+		assertNull(scripts.animation(id("bad.easing")));
 		assertNotNull(scripts.animation(id("bad.fine")));
 		assertNotNull(scripts.animation(id("zombie.wave")));
 	}
@@ -142,6 +147,50 @@ class AnimationTests {
 		assertSample(wave.bones().get("c").scale(), 0.5f, 1.5f, 1.5f, 1.5f);
 		// catmullrom(0.5, 0, 0, 20, 0) = 11.25 degrees
 		assertSample(wave.bones().get("d").rotation(), 0.25f, 0.19635f, 0, 0);
+	}
+
+	@Test
+	void easingShapesTheSegmentIntoItsKeyframe() {
+		Scripts scripts = load("animations/eased", """
+			{"animations": {"animation.e.moves": {"bones": {
+				"in_quad": {"position": {"0": [0, 0, 0], "1": {"vector": [10, 0, 0], "easing": "easeInQuad"}, "2": [20, 0, 0]}},
+				"out_quad": {"position": {"0": [0, 0, 0], "1": {"vector": [10, 0, 0], "easing": "EaseOutQuad"}}},
+				"in_out_sine": {"position": {"0": [0, 0, 0], "1": {"post": [10, 0, 0], "easing": "easeinoutsine"}}},
+				"back": {"position": {"0": [0, 0, 0], "1": {"vector": [10, 0, 0], "easing": "easeOutBack"}}},
+				"back_args": {"position": {"0": [0, 0, 0], "1": {"vector": [10, 0, 0], "easing": "easeOutBack", "easingArgs": [2]}}},
+				"vector": {"position": {"0": {"vector": [0, 2, 0]}, "1": {"vector": [4, 6, 8], "easing": "linear"}}},
+				"pre_post": {"position": {"0": {"pre": [0, 2, 0], "post": [0, 2, 0]}, "1": [4, 6, 8]}},
+				"static": {"position": {"vector": [1, 2, 3]}}
+			}}}}""");
+		assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Map<String, Animation.Bone> bones = scripts.animation(id("e.moves")).bones();
+		assertSample(bones.get("in_quad").position(), 0.5f, 2.5f, 0, 0);
+		// keyframe 2 has no easing, so 1 to 2 stays linear
+		assertSample(bones.get("in_quad").position(), 1.5f, 15, 0, 0);
+		assertSample(bones.get("out_quad").position(), 0.5f, 7.5f, 0, 0);
+		assertSample(bones.get("in_out_sine").position(), 0.5f, 5, 0, 0);
+		Vector3f back = new Vector3f(), backArgs = new Vector3f();
+		bones.get("back").position().sample(0.5f, new MolangContext(), back);
+		bones.get("back_args").position().sample(0.5f, new MolangContext(), backArgs);
+		assertTrue(back.x > 10 && backArgs.x > back.x, "back overshoot " + back.x + ", with args " + backArgs.x);
+		for (float t : new float[] {0, 0.3f, 0.5f, 1, 2}) {
+			Vector3f vector = new Vector3f(), prePost = new Vector3f();
+			bones.get("vector").position().sample(t, new MolangContext(), vector);
+			bones.get("pre_post").position().sample(t, new MolangContext(), prePost);
+			assertEquals(prePost, vector, "vector at " + t);
+		}
+		assertSample(bones.get("static").position(), 0.5f, 1, -2, 3);
+	}
+
+	@Test
+	void fadesEaseInAndOut() {
+		Animation animation = load("animations/zombie", ZOMBIE).animation(id("zombie.wave"));
+		Playing playing = new Playing(animation, 0, 1, 10, 0);
+		assertEquals(0.5f, playing.weight(5), 1e-5f);
+		assertTrue(playing.weight(2.5f) > 0 && playing.weight(2.5f) < 0.25f, "quarter fade in " + playing.weight(2.5f));
+		Playing stopped = playing.stop(100, 10);
+		assertEquals(0.5f, stopped.weight(105), 1e-5f);
+		assertTrue(stopped.weight(107.5f) > 0 && stopped.weight(107.5f) < 0.25f, "quarter fade out left " + stopped.weight(107.5f));
 	}
 
 	@Test

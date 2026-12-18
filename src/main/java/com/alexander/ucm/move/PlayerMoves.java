@@ -162,6 +162,7 @@ public final class PlayerMoves {
 			Animator.playToOthers(player, Scripts.current().animation(id), FADE, phase.firstPerson(), phase.model());
 			state.animation = id;
 		}
+		if (phase.sound() != null) phase.sound().play(player);
 		script(timeline.move(), phase.startScript(), player, null);
 		if (state.timeline == timeline) script(timeline.move(), phase.tickScript(), player, null);
 	}

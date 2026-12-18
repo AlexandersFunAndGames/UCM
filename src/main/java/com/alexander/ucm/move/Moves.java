@@ -8,10 +8,12 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -40,7 +42,8 @@ public final class Moves {
 	public static final Moves EMPTY = new Moves(Map.of(), List.of(), Map.of());
 	private static final Set<String> WEAPON_KEYS = Set.of("items", "priority", "attacks", "sprint", "air", "sneak", "combo_reset", "keys");
 	private static final Set<String> MOVE_KEYS = Set.of("phases", "cooldown", "length");
-	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "first_person", "movement", "hit", "combo", "scripts");
+	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "first_person", "movement", "hit", "combo", "scripts", "sound");
+	private static final Set<String> SOUND_KEYS = Set.of("id", "volume", "pitch");
 	private static final Set<String> MOVEMENT_KEYS = Set.of("impulse", "relative", "input", "turn");
 	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "knockback", "hitstun", "ignore_iframes", "crit");
 	private static final Set<String> SCRIPT_KEYS = Set.of("start", "tick", "hit");
@@ -295,11 +298,12 @@ public final class Moves {
 		if (animation != null && !animations.test(animation)) parser.fail(at + "animation", "unknown animation '" + animation + "'");
 
 		ResourceLocation firstPerson = null;
-		boolean model = false;
+		boolean model = animation != null && !object.has("first_person");
 		if (object.has("first_person")) {
-			if (object.get("first_person") instanceof JsonPrimitive p && p.isString() && p.getAsString().equals("model")) {
+			String mode = object.get("first_person") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+			if (mode.equals("model")) {
 				model = true;
-			} else {
+			} else if (!mode.equals("vanilla")) {
 				firstPerson = id(object.get("first_person"), at + "first_person", parser);
 				if (firstPerson != null && !animations.test(firstPerson)) parser.fail(at + "first_person", "unknown animation '" + firstPerson + "'");
 				else if (firstPerson != null && firstPerson.equals(animation)) parser.fail(at + "first_person", "same as \"animation\", first person needs its own file");
@@ -326,7 +330,27 @@ public final class Moves {
 		} else if (object.has("scripts")) {
 			parser.fail(at + "scripts", "expected an object like {\"start\": \"mypack:dash\"}");
 		}
-		return new Move.Phase(name, duration, animation, firstPerson, model, movement, hit, combo, scripts[0], scripts[1], scripts[2]);
+		Move.Sound sound = object.has("sound") ? sound(object.get("sound"), at + "sound", parser) : null;
+		return new Move.Phase(name, duration, animation, firstPerson, model, movement, hit, combo, scripts[0], scripts[1], scripts[2], sound);
+	}
+
+	@Nullable
+	private static Move.Sound sound(JsonElement json, String path, Parser parser) {
+		ResourceLocation id;
+		float volume = 1, pitch = 1;
+		if (json instanceof JsonPrimitive) {
+			id = id(json, path, parser);
+		} else if (json instanceof JsonObject object) {
+			String at = path + ".";
+			unknownKeys(object, SOUND_KEYS, at, parser);
+			id = object.has("id") ? id(object.get("id"), at + "id", parser) : parser.fail(at + "id", "missing \"id\"");
+			volume = number(object, "volume", 1, 10, at, parser);
+			pitch = number(object, "pitch", 1, 2, at, parser);
+			if (pitch < 0.5F) parser.fail(at + "pitch", "expected a number, 0.5 to 2");
+		} else {
+			return parser.fail(path, "expected a sound id, or {\"id\": \"mypack:swing\", \"volume\": 1, \"pitch\": 1}");
+		}
+		return id == null ? null : new Move.Sound(Holder.direct(SoundEvent.createVariableRangeEvent(id)), volume, pitch);
 	}
 
 	@Nullable
