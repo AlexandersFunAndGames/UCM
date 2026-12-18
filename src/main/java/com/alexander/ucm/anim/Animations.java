@@ -206,6 +206,7 @@ public final class Animations {
 	}
 
 	private static Slots vector(JsonElement json, Where where, Kind kind) {
+		if (json instanceof JsonObject object && object.has("vector")) return vector(object.get("vector"), where.child("vector"), kind);
 		float[] values = new float[3];
 		Molang[] expressions = new Molang[3];
 		boolean molang = false;

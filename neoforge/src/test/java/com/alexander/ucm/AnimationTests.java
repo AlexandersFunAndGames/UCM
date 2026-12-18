@@ -160,6 +160,7 @@ class AnimationTests {
 				"back_args": {"position": {"0": [0, 0, 0], "1": {"vector": [10, 0, 0], "easing": "easeOutBack", "easingArgs": [2]}}},
 				"vector": {"position": {"0": {"vector": [0, 2, 0]}, "1": {"vector": [4, 6, 8], "easing": "linear"}}},
 				"pre_post": {"position": {"0": {"pre": [0, 2, 0], "post": [0, 2, 0]}, "1": [4, 6, 8]}},
+				"wrapped": {"position": {"0": [0, 0, 0], "1": {"pre": {"vector": [4, 6, 8]}, "post": {"vector": [1, 2, 3]}, "lerp_mode": "catmullrom"}}},
 				"static": {"position": {"vector": [1, 2, 3]}}
 			}}}}""");
 		assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
@@ -173,6 +174,7 @@ class AnimationTests {
 		bones.get("back").position().sample(0.5f, new MolangContext(), back);
 		bones.get("back_args").position().sample(0.5f, new MolangContext(), backArgs);
 		assertTrue(back.x > 10 && backArgs.x > back.x, "back overshoot " + back.x + ", with args " + backArgs.x);
+		assertSample(bones.get("wrapped").position(), 1, 1, -2, 3);
 		for (float t : new float[] {0, 0.3f, 0.5f, 1, 2}) {
 			Vector3f vector = new Vector3f(), prePost = new Vector3f();
 			bones.get("vector").position().sample(t, new MolangContext(), vector);

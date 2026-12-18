@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.anim;
 
+import com.alexander.ucm.Constants;
 import com.alexander.ucm.mixin.CubeDefinitionAccessor;
 import com.alexander.ucm.mixin.CubeDeformationAccessor;
 import com.alexander.ucm.mixin.EntityModelSetAccessor;
@@ -10,6 +11,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelLayerLocation;
@@ -34,6 +36,8 @@ import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Vector3f;
 
 import java.io.IOException;
@@ -41,13 +45,18 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
 public final class ModelExport {
+	private static final ResourceLocation WIDE_SKIN = ResourceLocation.withDefaultNamespace("textures/entity/player/wide/steve.png");
+	private static final ResourceLocation PLUGIN = Constants.id("blockbench/ucm_first_person.js");
+
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
 		dispatcher.register(Commands.literal("ucm_export")
 			.then(Commands.argument("entity", ResourceArgument.resource(context, Registries.ENTITY_TYPE))
@@ -76,10 +85,40 @@ public final class ModelExport {
 	private static int exportPlayer(CommandSourceStack source, ResourceLocation id) {
 		Minecraft mc = Minecraft.getInstance();
 		Map<ModelLayerLocation, LayerDefinition> roots = ((EntityModelSetAccessor) mc.getEntityModels()).ucm$getRoots();
-		ResourceLocation skin = DefaultPlayerSkin.getDefaultTexture();
-		int wide = write(source, id, id.getPath(), roots.get(ModelLayers.PLAYER), skin);
-		int slim = write(source, id, id.getPath() + "_slim", roots.get(ModelLayers.PLAYER_SLIM), skin);
-		return Math.min(wide, slim);
+		int wide = write(source, id, id.getPath(), roots.get(ModelLayers.PLAYER), WIDE_SKIN);
+		int slim = write(source, id, id.getPath() + "_slim", roots.get(ModelLayers.PLAYER_SLIM), DefaultPlayerSkin.getDefaultTexture());
+		if (wide == 0 || slim == 0) return 0;
+		Path dir = mc.gameDirectory.toPath().resolve("ucm/exports").resolve(id.getNamespace());
+		Path project = dir.resolve("player.bbmodel"), geckolib = dir.resolve("player_geckolib.bbmodel"), plugin = dir.resolve("ucm_first_person.js");
+		try (InputStream in = mc.getResourceManager().open(WIDE_SKIN); NativeImage skin = NativeImage.read(in);
+			 InputStream js = mc.getResourceManager().open(PLUGIN)) {
+			ItemStack held = mc.player.getMainHandItem();
+			List<ItemStack> items = new ArrayList<>(List.of(held));
+			for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
+				ItemStack stack = mc.player.getInventory().getItem(slot);
+				if (items.stream().noneMatch(item -> ItemStack.isSameItemSameComponents(item, stack))) items.add(stack);
+			}
+			JsonObject json = PlayerProject.create(geometry("player", roots.get(ModelLayers.PLAYER)), skin, held, items);
+			json.getAsJsonObject("meta").addProperty("model_format", "geckolib_model");
+			Files.writeString(geckolib, json.toString());
+			// bedrock format drops easings, drop the path so it never saves over the datapack
+			json.getAsJsonObject("meta").addProperty("model_format", "bedrock");
+			json.getAsJsonArray("animations").forEach(animation -> animation.getAsJsonObject().remove("path"));
+			Files.writeString(project, json.toString());
+			Files.copy(js, plugin, StandardCopyOption.REPLACE_EXISTING);
+		} catch (IOException e) {
+			source.sendFailure(Component.translatable("commands.ucm.export.failed", "player.bbmodel", e.getMessage()));
+			return 0;
+		}
+		source.sendSuccess(() -> Component.translatable("commands.ucm.export.project", link(project)), false);
+		source.sendSuccess(() -> Component.translatable("commands.ucm.export.geckolib", link(geckolib)), false);
+		source.sendSuccess(() -> Component.translatable("commands.ucm.export.plugin", link(plugin)), false);
+		return 1;
+	}
+
+	private static Component link(Path file) {
+		String path = file.toAbsolutePath().normalize().toString();
+		return Component.literal(path).withStyle(style -> style.withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, path)));
 	}
 
 	private static int write(CommandSourceStack source, ResourceLocation id, String name, LayerDefinition definition, ResourceLocation texture) {
@@ -100,9 +139,7 @@ public final class ModelExport {
 			source.sendFailure(Component.translatable("commands.ucm.export.failed", name, e.getMessage()));
 			return 0;
 		}
-		String path = file.toAbsolutePath().normalize().toString();
-		Component link = Component.literal(path).withStyle(style -> style.withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, path)));
-		source.sendSuccess(() -> Component.translatable("commands.ucm.export", id.getNamespace() + ":" + name, link), false);
+		source.sendSuccess(() -> Component.translatable("commands.ucm.export", id.getNamespace() + ":" + name, link(file)), false);
 		if (png.isEmpty()) source.sendFailure(Component.translatable("commands.ucm.export.no_texture", texture.toString()));
 		Set<String> names = new HashSet<>();
 		Set<String> duplicates = new TreeSet<>();
@@ -134,6 +171,7 @@ public final class ModelExport {
 		return json;
 	}
 
+	// java parts are y down with the feet at y 24, bedrock is y up from the feet, x and z match
 	private static void bone(String name, String parent, PartDefinition part, float parentX, float parentY, float parentZ, JsonArray bones) {
 		PartPose pose = ((PartDefinitionAccessor) part).ucm$getPose();
 		float x = parentX + pose.x;
@@ -168,7 +206,7 @@ public final class ModelExport {
 		((PartDefinitionAccessor) part).ucm$getChildren().forEach((child, childPart) -> bone(child, name, childPart, x, y, z, bones));
 	}
 
-	private static JsonArray vec(float x, float y, float z) {
+	static JsonArray vec(float x, float y, float z) {
 		JsonArray array = new JsonArray();
 		array.add(round(x));
 		array.add(round(y));

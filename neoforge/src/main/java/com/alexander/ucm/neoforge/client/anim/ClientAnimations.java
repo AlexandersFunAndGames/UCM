@@ -19,12 +19,18 @@ import java.util.Map;
 
 public final class ClientAnimations {
 	private static final Int2ObjectMap<List<Playing>> PLAYING = new Int2ObjectOpenHashMap<>();
+	private static Map<ResourceLocation, JsonElement> files = Map.of();
 	private static Map<ResourceLocation, Animation> animations = Map.of();
 
-	public static void load(Map<ResourceLocation, String> files) {
+	public static void load(Map<ResourceLocation, String> sent) {
 		Map<ResourceLocation, JsonElement> json = new HashMap<>();
-		files.forEach((file, text) -> json.put(file, JsonParser.parseString(text)));
+		sent.forEach((file, text) -> json.put(file, JsonParser.parseString(text)));
+		files = json;
 		animations = Animations.load(json, new ArrayList<>());
+	}
+
+	public static Map<ResourceLocation, JsonElement> files() {
+		return files;
 	}
 
 	@Nullable
@@ -68,6 +74,7 @@ public final class ClientAnimations {
 
 	public static void reset() {
 		clear();
+		files = Map.of();
 		animations = Map.of();
 	}
 
