@@ -3,6 +3,7 @@ package com.alexander.ucm.editor;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -145,8 +146,48 @@ public final class EditorFiles {
 	}
 
 	public static void saveAnimation(MinecraftServer server, String id, String name, String json, String base, Consumer<Result> reply) {
+		change(server, id, "animations/", reply, (file, source, root) -> {
+			JsonElement animation = JsonParser.parseString(json);
+			if (!(source.get("animations") instanceof JsonObject from) || !(root.get("animations") instanceof JsonObject to)
+				|| !from.has(name) || Animations.parse(file, name, animation) == null) return "ucm.editor.bad_animation";
+			JsonElement replaced = to.has(name) ? to.get(name) : from.get(name);
+			if (changed(base, replaced, animation)) return CHANGED;
+			for (String other : from.keySet()) {
+				if (!to.has(other)) to.add(other, from.get(other));
+			}
+			to.add(name, animation);
+			return null;
+		});
+	}
+
+	public static void saveMove(ServerPlayer player, String id, String json, String base, Consumer<Result> reply) {
+		if (allowed(player)) saveMove(player.server, id, json, base, reply);
+		else reply.accept(fail(player.server, id, "ucm.editor.no_permission"));
+	}
+
+	public static void saveMove(MinecraftServer server, String id, String json, String base, Consumer<Result> reply) {
+		change(server, id, Moves.MOVES, reply, (file, source, root) -> {
+			JsonObject move = JsonParser.parseString(json).getAsJsonObject();
+			if (Moves.parse(file, move) == null) return "ucm.editor.bad_move";
+			if (changed(base, root, move)) return CHANGED;
+			List.copyOf(root.keySet()).forEach(root::remove);
+			move.entrySet().forEach(entry -> root.add(entry.getKey(), entry.getValue()));
+			return null;
+		});
+	}
+
+	private static boolean changed(String base, JsonElement disk, JsonElement saving) {
+		return !base.isEmpty() && !JsonParser.parseString(base).equals(disk) && !saving.equals(disk);
+	}
+
+	private interface Change {
+		@Nullable
+		String apply(ResourceLocation file, JsonObject source, JsonObject root);
+	}
+
+	private static void change(MinecraftServer server, String id, String folder, Consumer<Result> reply, Change change) {
 		ResourceLocation file = ResourceLocation.tryParse(id);
-		Resource resource = file == null || !file.getPath().startsWith("animations/") ? null : server.getResourceManager().getResource(FILES.idToFile(file)).orElse(null);
+		Resource resource = file == null || !file.getPath().startsWith(folder) ? null : server.getResourceManager().getResource(FILES.idToFile(file)).orElse(null);
 		if (resource == null) {
 			reply.accept(fail(server, id, "ucm.editor.not_found"));
 			return;
@@ -166,21 +207,11 @@ public final class EditorFiles {
 			}
 			JsonObject source = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
 			JsonObject root = Files.exists(path) ? JsonParser.parseString(Files.readString(path)).getAsJsonObject() : source;
-			JsonElement animation = JsonParser.parseString(json);
-			if (!(source.get("animations") instanceof JsonObject from) || !(root.get("animations") instanceof JsonObject to)
-				|| !from.has(name) || Animations.parse(file, name, animation) == null) {
-				reply.accept(fail(server, id, "ucm.editor.bad_animation"));
+			String refused = change.apply(file, source, root);
+			if (refused != null) {
+				reply.accept(fail(server, id, refused));
 				return;
 			}
-			JsonElement replaced = to.has(name) ? to.get(name) : from.get(name);
-			if (!base.isEmpty() && !JsonParser.parseString(base).equals(replaced) && !animation.equals(replaced)) {
-				reply.accept(fail(server, id, CHANGED));
-				return;
-			}
-			for (String other : from.keySet()) {
-				if (!to.has(other)) to.add(other, from.get(other));
-			}
-			to.add(name, animation);
 			Path meta = pack.resolve("pack.mcmeta");
 			if (!Files.exists(meta)) Files.writeString(meta, packMeta());
 			Files.writeString(path, pretty(root));
@@ -188,7 +219,7 @@ public final class EditorFiles {
 			reply.accept(fail(server, id, "ucm.editor.bad_json"));
 			return;
 		} catch (IOException e) {
-			Constants.LOGGER.warn("Couldn't save UCM animation {} to {}", name, path, e);
+			Constants.LOGGER.warn("Couldn't save {} from the UCM editor to {}", id, path, e);
 			reply.accept(fail(server, id, "ucm.editor.io_failed"));
 			return;
 		}

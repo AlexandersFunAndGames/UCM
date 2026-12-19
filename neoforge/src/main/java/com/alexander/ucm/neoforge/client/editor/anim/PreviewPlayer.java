@@ -179,7 +179,7 @@ final class PreviewPlayer extends RemotePlayer {
 
 	@Override
 	public boolean isModelPartShown(PlayerModelPart part) {
-		return self.isModelPartShown(part);
+		return part != PlayerModelPart.CAPE && self.isModelPartShown(part);
 	}
 
 	@Override

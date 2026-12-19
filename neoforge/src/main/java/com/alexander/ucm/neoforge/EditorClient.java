@@ -1,18 +1,16 @@
 package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.editor.EditorFiles;
-import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.neoforge.client.editor.EditorScreen;
 import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 public final class EditorClient {
 	public static List<EditorFiles.File> files = List.of();
@@ -22,7 +20,7 @@ public final class EditorClient {
 	public static EditorFiles.Result result;
 	@Nullable
 	public static Listener listener;
-	public static final Map<ResourceLocation, Clip> DRAFTS = new HashMap<>();
+	public static final List<Draft> DRAFTS = new ArrayList<>();
 
 	public interface Listener {
 		default void source(EditorFiles.Source source) {

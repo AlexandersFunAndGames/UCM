@@ -1,5 +1,7 @@
 package com.alexander.ucm.move;
 
+import net.minecraft.util.Mth;
+
 public final class Timeline {
 	private final Move move;
 	private final int[] ends;
@@ -26,8 +28,15 @@ public final class Timeline {
 
 	public boolean near(int index, int slack) {
 		if (index < 0 || index >= ends.length) return false;
-		int start = index == 0 ? 0 : ends[index - 1];
-		return tick >= start - slack && tick < ends[index] + slack;
+		return tick >= start(index) - slack && tick < ends[index] + slack;
+	}
+
+	public float progress(int index, int ticks) {
+		return Mth.clamp((float) (tick + ticks - start(index)) / (ends[index] - start(index)), 0, 1);
+	}
+
+	private int start(int index) {
+		return index == 0 ? 0 : ends[index - 1];
 	}
 
 	public boolean advance() {

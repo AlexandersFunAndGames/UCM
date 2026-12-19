@@ -116,6 +116,7 @@ public class UCMNeoForge {
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
 			.playToServer(EditorAnimationPayload.TYPE, EditorAnimationPayload.CODEC, EditorAnimationPayload::handle)
+			.playToServer(EditorMovePayload.TYPE, EditorMovePayload.CODEC, EditorMovePayload::handle)
 			.playToServer(EditorDeletePayload.TYPE, EditorDeletePayload.CODEC, EditorDeletePayload::handle));
 		NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> event.addListener(new ScriptReloadListener(event.getRegistryAccess())));
 		NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> UCMCommand.register(event.getDispatcher(), event.getBuildContext()));

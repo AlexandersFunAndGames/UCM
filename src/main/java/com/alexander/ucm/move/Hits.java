@@ -32,11 +32,15 @@ public final class Hits {
 	@Nullable
 	private static LivingEntity target;
 
-	public static List<LivingEntity> targets(Player player, Move.Hit hit) {
+	public static List<LivingEntity> targets(Player player, List<Move.Area> path) {
 		Vec3 eye = player.getEyePosition();
 		AABB self = player.getBoundingBox();
-		return player.level().getEntitiesOfClass(LivingEntity.class, reach(hit, eye, self),
-			e -> canTarget(player, e) && inside(hit, eye, player.getYRot(), self, e.getBoundingBox())).stream().limit(MAX_TARGETS).toList();
+		AABB reach = path.stream().map(area -> reach(area, eye, player.getYRot(), self)).reduce(AABB::minmax).orElseThrow();
+		return player.level().getEntitiesOfClass(LivingEntity.class, reach, e -> canTarget(player, e) && touches(player, path, e.getBoundingBox())).stream().limit(MAX_TARGETS).toList();
+	}
+
+	public static boolean touches(Player player, List<Move.Area> path, AABB box) {
+		return path.stream().anyMatch(area -> inside(area, player.getEyePosition(), player.getYRot(), player.getBoundingBox(), box));
 	}
 
 	public static boolean canTarget(Player player, LivingEntity entity) {
@@ -48,34 +52,38 @@ public final class Hits {
 		return entity instanceof LivingEntity && !(entity instanceof ArmorStand);
 	}
 
-	public static AABB reach(Move.Hit hit, Vec3 eye, AABB self) {
-		double range = hit.range();
-		return switch (hit.shape()) {
-			case SPHERE -> new AABB(eye, eye).inflate(range);
-			case ARC -> new AABB(eye.x - range, self.minY, eye.z - range, eye.x + range, self.maxY, eye.z + range);
-			case BOX -> {
-				double reach = Math.hypot(hit.size().x / 2, hit.size().z);
-				yield new AABB(eye, eye).inflate(reach, hit.size().y / 2, reach);
-			}
+	private static AABB reach(Move.Area area, Vec3 eye, float yaw, AABB self) {
+		Vec3 from = eye.add(turned(area.offset(), yaw));
+		double reach = area.reach();
+		return switch (area.shape()) {
+			case SPHERE -> new AABB(from, from).inflate(reach);
+			case ARC -> new AABB(from.x - reach, self.minY + area.offset().y, from.z - reach, from.x + reach, self.maxY + area.offset().y, from.z + reach);
+			case BOX -> new AABB(from, from).inflate(reach, area.size().y / 2, reach);
 		};
 	}
 
-	public static boolean inside(Move.Hit hit, Vec3 eye, float yaw, AABB self, AABB box) {
-		return switch (hit.shape()) {
-			case SPHERE -> closest(box, eye).distanceToSqr(eye) <= hit.range() * hit.range();
-			case ARC -> arc(hit, eye, yaw, self, box);
-			case BOX -> box(hit, eye, yaw, box);
+	private static Vec3 turned(Vec3 offset, float yaw) {
+		double sin = Math.sin(yaw * Mth.DEG_TO_RAD), cos = Math.cos(yaw * Mth.DEG_TO_RAD);
+		return new Vec3(-sin * offset.x - cos * offset.z, offset.y, cos * offset.x - sin * offset.z);
+	}
+
+	public static boolean inside(Move.Area area, Vec3 eye, float yaw, AABB self, AABB box) {
+		Vec3 from = eye.add(turned(area.offset(), yaw));
+		float facing = yaw + area.yaw();
+		return switch (area.shape()) {
+			case SPHERE -> closest(box, from).distanceToSqr(from) <= area.range() * area.range();
+			case ARC -> box.maxY >= self.minY + area.offset().y && box.minY <= self.maxY + area.offset().y && arc(area, from, facing, box);
+			case BOX -> box(area, from, facing, box);
 		};
 	}
 
-	private static boolean arc(Move.Hit hit, Vec3 eye, float yaw, AABB self, AABB box) {
-		if (box.maxY < self.minY || box.minY > self.maxY) return false;
+	private static boolean arc(Move.Area area, Vec3 eye, float yaw, AABB box) {
 		double x = Mth.clamp(eye.x, box.minX, box.maxX) - eye.x;
 		double z = Mth.clamp(eye.z, box.minZ, box.maxZ) - eye.z;
-		double range = hit.range();
+		double range = area.range();
 		if (x * x + z * z > range * range) return false;
 		if (x == 0 && z == 0) return true;
-		float half = hit.angle() / 2;
+		float half = area.angle() / 2;
 		if (Math.abs(Mth.wrapDegrees(Mth.atan2(-x, z) * Mth.RAD_TO_DEG - yaw)) <= half) return true;
 		return ray(eye, yaw - half, box, range) || ray(eye, yaw + half, box, range);
 	}
@@ -95,8 +103,8 @@ public final class Hits {
 		return t[0] <= t[1];
 	}
 
-	private static boolean box(Move.Hit hit, Vec3 eye, float yaw, AABB box) {
-		Vec3 size = hit.size();
+	private static boolean box(Move.Area area, Vec3 eye, float yaw, AABB box) {
+		Vec3 size = area.size();
 		if (box.maxY < eye.y - size.y / 2 || box.minY > eye.y + size.y / 2) return false;
 		double angle = yaw * Mth.DEG_TO_RAD;
 		double fx = -Math.sin(angle);

@@ -16,63 +16,33 @@ import org.joml.Vector3f;
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-public final class Clip {
-	private static final int UNDO_LIMIT = 200;
+public final class Clip extends Draft {
 	private static final float SAME_TIME = 0.0005F;
 
 	public record Track(String bone, Kind kind) {
 	}
 
-	private final ResourceLocation file;
 	private final String name;
-	private final Deque<JsonObject> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
-	private JsonObject json;
-	private JsonObject saved;
 	private Animation animation;
-	private boolean dragging;
 
 	public Clip(ResourceLocation file, String name, JsonObject json) {
-		this.file = file;
+		super(file, json);
 		this.name = name;
-		this.json = json.deepCopy();
-		saved = json.deepCopy();
-		animation = compile();
-	}
-
-	public ResourceLocation file() {
-		return file;
+		compile();
 	}
 
 	public String name() {
 		return name;
 	}
 
-	public JsonObject json() {
-		return json;
-	}
-
 	public Animation animation() {
 		return animation;
-	}
-
-	public boolean dirty() {
-		return !json.equals(saved);
-	}
-
-	public JsonObject saved() {
-		return saved;
-	}
-
-	public void saved(JsonObject sent) {
-		saved = sent;
 	}
 
 	public List<Float> times(String bone, Kind kind) {
@@ -231,16 +201,6 @@ public final class Clip {
 		return true;
 	}
 
-	private void grouped(Runnable edits) {
-		if (dragging) {
-			edits.run();
-			return;
-		}
-		startDrag();
-		edits.run();
-		endDrag();
-	}
-
 	public void length(float seconds) {
 		edit(() -> json.add("animation_length", number(seconds, 4)));
 	}
@@ -255,70 +215,18 @@ public final class Clip {
 		});
 	}
 
-	public void startDrag() {
-		if (dragging) return;
-		push();
-		dragging = true;
+	@Override
+	protected void edit(Runnable change) {
+		super.edit(() -> {
+			if (!json.has("animation_length")) json.add("animation_length", number(animation.length(), 4));
+			change.run();
+		});
 	}
 
-	public void endDrag() {
-		if (!dragging) return;
-		dragging = false;
-		if (json.equals(undo.peek())) {
-			undo.pop();
-			return;
-		}
-		redo.clear();
-		trim();
-	}
-
-	public boolean canUndo() {
-		return !undo.isEmpty();
-	}
-
-	public boolean canRedo() {
-		return !redo.isEmpty();
-	}
-
-	public void undo() {
-		endDrag();
-		if (undo.isEmpty()) return;
-		redo.push(json);
-		json = undo.pop();
-		animation = compile();
-	}
-
-	public void redo() {
-		endDrag();
-		if (redo.isEmpty()) return;
-		undo.push(json);
-		json = redo.pop();
-		animation = compile();
-	}
-
-	private void edit(Runnable change) {
-		if (!dragging) {
-			push();
-			redo.clear();
-			trim();
-		}
-		if (!json.has("animation_length")) json.add("animation_length", number(animation.length(), 4));
-		change.run();
-		animation = compile();
-	}
-
-	private void push() {
-		undo.push(json.deepCopy());
-	}
-
-	private void trim() {
-		if (undo.size() > UNDO_LIMIT) undo.removeLast();
-	}
-
-	private Animation compile() {
-		Animation compiled = Animations.parse(file, name, json);
-		if (compiled == null) throw new IllegalStateException(name + " in " + file + " doesn't load");
-		return compiled;
+	@Override
+	protected void compile() {
+		animation = Animations.parse(file(), name, json);
+		if (animation == null) throw new IllegalStateException(name + " in " + file() + " doesn't load");
 	}
 
 	@Nullable
@@ -389,7 +297,7 @@ public final class Clip {
 		return number(value, 3).getAsString();
 	}
 
-	private static JsonPrimitive number(float value, int digits) {
+	static JsonPrimitive number(float value, int digits) {
 		BigDecimal rounded = new BigDecimal(Float.toString(value)).setScale(digits, RoundingMode.HALF_UP).stripTrailingZeros();
 		return new JsonPrimitive(rounded.signum() == 0 ? BigDecimal.ZERO : new BigDecimal(rounded.toPlainString()));
 	}

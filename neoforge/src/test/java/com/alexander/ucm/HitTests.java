@@ -6,6 +6,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,17 +20,29 @@ class HitTests {
 		return new AABB(x - 0.3, 0, z - 0.3, x + 0.3, 1.8, z + 0.3);
 	}
 
-	private static Move.Hit hit(Move.Shape shape, float range, float angle, Vec3 size) {
-		return new Move.Hit(shape, range, angle, size, 1, 1, 0, false, false);
+	private static Move.Area hit(Move.Shape shape, float range, float angle, Vec3 size) {
+		return new Move.Area(shape, range, angle, size, Vec3.ZERO, 0);
 	}
 
-	private static boolean inside(Move.Hit hit, float yaw, AABB box) {
+	private static Move.Area box(Vec3 offset, float yaw) {
+		return new Move.Area(Move.Shape.BOX, 0, 90, new Vec3(0.2, 1, 3), offset, yaw);
+	}
+
+	private static Move.Hit hit(Move.Area area, Move.Key... keys) {
+		return new Move.Hit(area, List.of(keys), 1, 1, 0, false, false);
+	}
+
+	private static boolean passes(List<Move.Area> path, AABB box) {
+		return path.stream().anyMatch(area -> inside(area, 0, box));
+	}
+
+	private static boolean inside(Move.Area hit, float yaw, AABB box) {
 		return Hits.inside(hit, EYE, yaw, SELF, box);
 	}
 
 	@Test
 	void sphereUsesTheClosestPoint() {
-		Move.Hit sphere = hit(Move.Shape.SPHERE, 2, 0, Vec3.ZERO);
+		Move.Area sphere = hit(Move.Shape.SPHERE, 2, 0, Vec3.ZERO);
 		assertTrue(inside(sphere, 0, entity(0, 2.2)));
 		assertTrue(inside(sphere, 180, entity(0, 2.2)));
 		assertFalse(inside(sphere, 0, entity(0, 2.4)));
@@ -35,7 +50,7 @@ class HitTests {
 
 	@Test
 	void arcFollowsYawAndAngle() {
-		Move.Hit arc = hit(Move.Shape.ARC, 3, 90, Vec3.ZERO);
+		Move.Area arc = hit(Move.Shape.ARC, 3, 90, Vec3.ZERO);
 		assertTrue(inside(arc, 0, entity(0, 2)));
 		assertTrue(inside(arc, 0, entity(0, 3.2)));
 		assertFalse(inside(arc, 0, entity(0, 3.4)));
@@ -48,21 +63,21 @@ class HitTests {
 
 	@Test
 	void arcCatchesBoxesAcrossItsEdge() {
-		Move.Hit arc = hit(Move.Shape.ARC, 3, 90, Vec3.ZERO);
+		Move.Area arc = hit(Move.Shape.ARC, 3, 90, Vec3.ZERO);
 		assertTrue(inside(arc, 0, entity(-1.5, 1.2)));
 		assertTrue(inside(arc, 0, entity(1.5, 1.2)));
 	}
 
 	@Test
 	void arcIsAsTallAsTheAttacker() {
-		Move.Hit arc = hit(Move.Shape.ARC, 3, 90, Vec3.ZERO);
+		Move.Area arc = hit(Move.Shape.ARC, 3, 90, Vec3.ZERO);
 		assertFalse(inside(arc, 0, entity(0, 2).move(0, 2, 0)));
 		assertTrue(inside(arc, 0, entity(0, 2).move(0, 1.5, 0)));
 	}
 
 	@Test
 	void boxReachesForwardAlongYaw() {
-		Move.Hit box = hit(Move.Shape.BOX, 0, 0, new Vec3(1, 2, 4));
+		Move.Area box = hit(Move.Shape.BOX, 0, 0, new Vec3(1, 2, 4));
 		assertTrue(inside(box, 0, entity(0, 3.5)));
 		assertFalse(inside(box, 0, entity(0, 4.5)));
 		assertFalse(inside(box, 0, entity(1, 2)));
@@ -71,5 +86,50 @@ class HitTests {
 		assertTrue(inside(box, 45, entity(-2, 2)));
 		assertFalse(inside(box, 45, entity(2, 2)));
 		assertFalse(inside(box, 0, entity(0, 2).move(0, 3, 0)));
+	}
+
+	// right is -x when looking along +z
+	@Test
+	void offsetAndYawComeOnTopOfTheLook() {
+		Move.Area right = box(new Vec3(1, 0, 2), 0);
+		assertTrue(inside(right, 0, entity(-2, 2)));
+		assertFalse(inside(right, 0, entity(2, 2)));
+		assertTrue(inside(right, 90, entity(-2, -2)));
+		assertTrue(inside(box(Vec3.ZERO, 90), 0, entity(-2, 0)));
+		assertFalse(inside(box(Vec3.ZERO, 90), 0, entity(0, 2)));
+		assertFalse(inside(box(new Vec3(0, 3, 0), 0), 0, entity(0, 2)));
+		Move.Area high = new Move.Area(Move.Shape.ARC, 3, 90, Vec3.ZERO, new Vec3(0, 2, 0), 0);
+		assertFalse(inside(high, 0, entity(0, 2)));
+		assertTrue(inside(high, 0, entity(0, 2).move(0, 2.5, 0)));
+	}
+
+	@Test
+	void keysBlendAndHoldAtTheEnds() {
+		Move.Hit hit = hit(box(Vec3.ZERO, 0), new Move.Key(0.25F, box(Vec3.ZERO, -80)), new Move.Key(0.75F, box(new Vec3(2, 0, 0), 80)));
+		assertEquals(-80, hit.at(0).yaw());
+		assertEquals(0, hit.at(0.5F).yaw());
+		assertEquals(new Vec3(1, 0, 0), hit.at(0.5F).offset());
+		assertEquals(80, hit.at(1).yaw());
+		assertEquals(40, hit(box(Vec3.ZERO, 40)).at(0.5F).yaw());
+	}
+
+	@Test
+	void fastSwingsSkipNobody() {
+		Move.Hit hit = hit(box(Vec3.ZERO, 0), new Move.Key(0, box(Vec3.ZERO, -90)), new Move.Key(1, box(Vec3.ZERO, 90)));
+		List<Move.Area> first = hit.path(0, 0.5F), second = hit.path(0.5F, 1);
+		for (int yaw = -90; yaw <= 90; yaw += 5) {
+			double angle = Math.toRadians(yaw);
+			AABB target = entity(-Math.sin(angle) * 2.5, Math.cos(angle) * 2.5);
+			assertTrue(passes(yaw <= 0 ? first : second, target), "missed at " + yaw);
+		}
+		assertFalse(passes(first, entity(-2.5, 0)));
+		assertFalse(passes(second, entity(2.5, 0)));
+		assertFalse(passes(hit.path(0, 1), entity(0, -2)));
+	}
+
+	@Test
+	void pathGoesThroughTheKeys() {
+		Move.Hit hit = hit(box(Vec3.ZERO, 0), new Move.Key(0, box(Vec3.ZERO, 0)), new Move.Key(0.5F, box(new Vec3(5, 0, 0), 0)), new Move.Key(1, box(Vec3.ZERO, 0)));
+		assertTrue(passes(hit.path(0, 1), entity(0, 7.5)));
 	}
 }

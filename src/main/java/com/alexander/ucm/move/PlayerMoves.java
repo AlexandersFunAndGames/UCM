@@ -13,8 +13,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -129,11 +127,10 @@ public final class PlayerMoves {
 		Move.Phase hitPhase = timeline.move().phases().get(phase);
 		Move.Hit hit = hitPhase.hit();
 		if (hit == null) return;
-		Vec3 eye = player.getEyePosition();
-		AABB self = player.getBoundingBox();
+		List<Move.Area> path = hit.path(timeline.progress(phase, -SLACK), timeline.progress(phase, SLACK + 1));
 		for (int id : targets) {
 			if (!(player.level().getEntity(id) instanceof LivingEntity target) || !Hits.canTarget(player, target)) continue;
-			if (!Hits.inside(hit, eye, player.getYRot(), self, target.getBoundingBox().inflate(Hits.SLACK)) || !Hits.seen(player, target) || !state.hit.add(id)) continue;
+			if (!Hits.touches(player, path, target.getBoundingBox().inflate(Hits.SLACK)) || !Hits.seen(player, target) || !state.hit.add(id)) continue;
 			Hits.attack(player, target, hit);
 			script(timeline.move(), hitPhase.hitScript(), player, target);
 			if (state.timeline != running) return;

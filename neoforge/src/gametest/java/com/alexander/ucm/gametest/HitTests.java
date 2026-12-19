@@ -254,6 +254,29 @@ public class HitTests {
 		helper.succeed();
 	}
 
+	@GameTest(template = "empty", timeoutTicks = 60)
+	public static void keyedHitsFollowTheTime(GameTestHelper helper) {
+		Move turret = Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "turret"));
+		helper.assertTrue(turret != null, "turret didn't load: " + Scripts.current().errors());
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.moveTo(helper.absoluteVec(new Vec3(4.5, 0, 2.5)), 0, 0);
+		Zombie left = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(7.5, 0, 2.5)), right = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(1.5, 0, 2.5));
+		float full = left.getHealth();
+		helper.assertTrue(PlayerMoves.play(player, turret), "move didn't start");
+		List<Integer> both = List.of(left.getId(), right.getId());
+		PlayerMoves.hit(player, -1, 0, both);
+		helper.assertTrue(left.getHealth() < full, "left one missed at the start");
+		helper.assertValueEqual(full, right.getHealth(), "health on the right at the start");
+		helper.runAfterDelay(1, () -> {
+			for (int i = 0; i < 39; i++) PlayerMoves.tick(player);
+			float hurt = left.getHealth();
+			PlayerMoves.hit(player, -1, 0, both);
+			helper.assertTrue(right.getHealth() < full, "right one missed at the end");
+			helper.assertValueEqual(hurt, left.getHealth(), "health on the left at the end");
+			done(helper, player);
+		});
+	}
+
 	@GameTest(template = "empty")
 	public static void ownPetIsSafe(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -261,7 +284,7 @@ public class HitTests {
 		Wolf pet = helper.spawn(EntityType.WOLF, new Vec3(2.5, 0, 3.5));
 		pet.tame(player);
 		Wolf stray = helper.spawn(EntityType.WOLF, new Vec3(1.5, 0, 3.0));
-		List<LivingEntity> targets = Hits.targets(player, slash());
+		List<LivingEntity> targets = Hits.targets(player, slash().path(0, 1));
 		helper.assertFalse(targets.contains(pet), "own wolf targeted");
 		helper.assertTrue(targets.contains(stray), "stray wolf not targeted");
 		helper.getLevel().getServer().getPlayerList().remove(player);

@@ -3,10 +3,12 @@ package com.alexander.ucm.move;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 
 public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int length) {
@@ -35,7 +37,58 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 	public record Movement(Vec3 impulse, boolean body, float input, boolean turn) {
 	}
 
-	public record Hit(Shape shape, float range, float angle, Vec3 size, float damage, float knockback, int hitstun, boolean ignoreIframes, boolean crit) {
+	public record Area(Shape shape, float range, float angle, Vec3 size, Vec3 offset, float yaw) {
+		private static final float STEP = 0.5F;
+
+		private Area toward(Area to, float t) {
+			return new Area(shape, Mth.lerp(t, range, to.range), Mth.lerp(t, angle, to.angle), size.lerp(to.size, t), offset.lerp(to.offset, t), Mth.lerp(t, yaw, to.yaw));
+		}
+
+		public double reach() {
+			return shape == Shape.BOX ? Math.hypot(size.x / 2, size.z) : range;
+		}
+
+		private int steps(Area to) {
+			double turned = Math.abs(to.yaw - yaw) * Mth.DEG_TO_RAD * Math.max(reach(), to.reach());
+			return Math.max(1, Mth.ceil((turned + offset.distanceTo(to.offset)) / STEP));
+		}
+	}
+
+	public record Key(float at, Area area) {
+	}
+
+	public record Hit(Area area, List<Key> keys, float damage, float knockback, int hitstun, boolean ignoreIframes, boolean crit) {
+		public Area at(float progress) {
+			if (keys.isEmpty()) return area;
+			int next = 0;
+			while (next < keys.size() && keys.get(next).at <= progress) next++;
+			if (next == 0) return keys.getFirst().area;
+			Key before = keys.get(next - 1);
+			if (next == keys.size()) return before.area;
+			Key after = keys.get(next);
+			return before.area.toward(after.area, (progress - before.at) / (after.at - before.at));
+		}
+
+		public List<Area> path(float from, float to) {
+			if (keys.size() < 2) return List.of(at(from));
+			List<Area> stops = new ArrayList<>();
+			for (Key key : keys) {
+				if (key.at > from && key.at < to) stops.add(key.area);
+			}
+			stops.add(at(to));
+			Area last = at(from);
+			List<Area> path = new ArrayList<>(List.of(last));
+			for (Area stop : stops) {
+				int steps = last.steps(stop);
+				for (int i = 1; i <= steps; i++) path.add(last.toward(stop, (float) i / steps));
+				last = stop;
+			}
+			return path;
+		}
+	}
+
+	public double scaledLength(double attackSpeed) {
+		return length == ATTACK_SPEED ? Math.min(20 / attackSpeed, MAX_LENGTH) : length;
 	}
 
 	public int[] durations(double attackSpeed) {
@@ -44,14 +97,20 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 			for (int i = 0; i < ticks.length; i++) ticks[i] = (int) phases.get(i).duration();
 			return ticks;
 		}
-		double total = length == ATTACK_SPEED ? Math.min(20 / attackSpeed, MAX_LENGTH) : length;
-		double weights = 0;
-		for (Phase phase : phases) weights += phase.duration();
+		float[] weights = new float[ticks.length];
+		for (int i = 0; i < ticks.length; i++) weights[i] = phases.get(i).duration();
+		return scaled(weights, scaledLength(attackSpeed));
+	}
+
+	public static int[] scaled(float[] weights, double total) {
+		int[] ticks = new int[weights.length];
+		double all = 0;
+		for (float weight : weights) all += weight;
 		double sum = 0;
 		int used = 0;
 		for (int i = 0; i < ticks.length; i++) {
-			sum += phases.get(i).duration();
-			ticks[i] = Math.max(1, (int) Math.round(sum / weights * total) - used);
+			sum += weights[i];
+			ticks[i] = Math.max(1, (int) Math.round(sum / all * total) - used);
 			used += ticks[i];
 		}
 		return ticks;

@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge;
 
+import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 public final class UCMClientConfig {
@@ -24,6 +25,11 @@ public final class UCMClientConfig {
 		.comment("Clicking a block with a weapon swings its move instead of mining when a mob or player is in the move's reach")
 		.translation("ucm.configuration.attack_near_enemies")
 		.define("attack_near_enemies", true);
+
+	public static final ModConfigSpec.EnumValue<EditorTheme> EDITOR_THEME = BUILDER
+		.comment("Colors of the script and animation editors")
+		.translation("ucm.configuration.editor_theme")
+		.defineEnum("editor_theme", EditorTheme.DARK);
 
 	static final ModConfigSpec SPEC = BUILDER.build();
 

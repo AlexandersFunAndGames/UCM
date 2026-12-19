@@ -103,7 +103,7 @@ public final class LocalMoves {
 	private static boolean enemyNear(LocalPlayer player, Weapon held) {
 		for (Move.Phase phase : held.combo(state(player)).get(0).phases()) {
 			if (phase.hit() == null) continue;
-			for (LivingEntity target : Hits.targets(player, phase.hit())) {
+			for (LivingEntity target : Hits.targets(player, phase.hit().path(0, 1))) {
 				if (Hits.seen(player, target)) return true;
 			}
 		}
@@ -199,12 +199,13 @@ public final class LocalMoves {
 		Move.Hit hit = timeline.phase().hit();
 		if (hit == null || Hits.stunned(player)) return;
 		List<Integer> targets = new ArrayList<>();
-		for (LivingEntity target : Hits.targets(player, hit)) {
+		int phase = timeline.index();
+		for (LivingEntity target : Hits.targets(player, hit.path(timeline.progress(phase, 0), timeline.progress(phase, 1)))) {
 			if (HIT.contains(target.getId()) || !Hits.seen(player, target)) continue;
 			HIT.add(target.getId());
 			targets.add(target.getId());
 		}
-		if (!targets.isEmpty()) PacketDistributor.sendToServer(new MoveHitPayload(running, timeline.index(), targets));
+		if (!targets.isEmpty()) PacketDistributor.sendToServer(new MoveHitPayload(running, phase, targets));
 	}
 
 	private static Vec3 impulse(LocalPlayer player, Move.Movement movement) {

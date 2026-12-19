@@ -91,7 +91,7 @@ public class MoveTests {
 		helper.assertTrue(slash != null, "slash didn't load: " + Scripts.current().errors());
 		helper.assertValueEqual(Move.ATTACK_SPEED, slash.length(), "length");
 		helper.assertValueEqual(id("test.once"), slash.phases().get(0).animation(), "animation");
-		helper.assertValueEqual(Move.Shape.ARC, slash.phases().get(1).hit().shape(), "hit shape");
+		helper.assertValueEqual(Move.Shape.ARC, slash.phases().get(1).hit().area().shape(), "hit shape");
 		helper.assertValueEqual(20, slash.phases().get(1).hit().hitstun(), "hitstun");
 		helper.assertValueEqual("swords", weapon(moves, new ItemStack(Items.IRON_SWORD)), "iron sword weapon");
 		helper.assertValueEqual(15, moves.weapon(new ItemStack(Items.IRON_SWORD)).comboReset(), "combo_reset");
@@ -115,9 +115,12 @@ public class MoveTests {
 			{"items": ["minecraft:iron_sword"], "attacks": ["ucmgametest:empty"]}""", "weapons/no_item", """
 			{"items": ["minecraft:not_an_item"], "attacks": ["ucmgametest:slash"]}""", "weapons/bad_keys", """
 			{"items": ["minecraft:stick"], "attacks": ["ucmgametest:slash"], "keys": {"5": "ucmgametest:slash", "1": "ucmgametest:missing"}}""", "moves/huge", """
-			{"phases": [{"name": "a", "duration": 2, "movement": {"impulse": [0, 5, 0], "input": 9}, "hit": {"shape": "sphere", "range": 65, "damage": 101}}]}""");
+			{"phases": [{"name": "a", "duration": 2, "movement": {"impulse": [0, 5, 0], "input": 9}, "hit": {"shape": "sphere", "range": 65, "damage": 101}}]}""", "moves/keys", """
+			{"phases": [{"name": "a", "duration": 2, "hit": {"shape": "arc", "range": 2, "yaw": 400, "keys": {"2": {}, "start": {}, "0": {"size": [1, 1, 1], "damage": 2}, "1": {"offset": [0, 99, 0]}}}}]}""", "moves/no_keys", """
+			{"phases": [{"name": "a", "duration": 2, "hit": {"shape": "arc", "range": 2, "keys": []}}]}""");
 		helper.assertValueEqual(List.of("moves/bad_crit phases[0].hit.crit", "moves/bad_shape phases[0].hit.range", "moves/empty phases", "moves/huge phases[0].hit.damage", "moves/huge phases[0].hit.range",
-			"moves/huge phases[0].movement.impulse[1]", "moves/huge phases[0].movement.input", "moves/negative cooldown", "moves/no_anim phases[0].animation",
+			"moves/huge phases[0].movement.impulse[1]", "moves/huge phases[0].movement.input", "moves/keys phases[0].hit.keys.0.damage", "moves/keys phases[0].hit.keys.0.size",
+			"moves/keys phases[0].hit.keys.1.offset[1]", "moves/keys phases[0].hit.keys.2", "moves/keys phases[0].hit.keys.start", "moves/keys phases[0].hit.yaw", "moves/negative cooldown", "moves/no_anim phases[0].animation", "moves/no_keys phases[0].hit.keys",
 			"moves/weights phases[1].duration", "weapons/bad_keys keys.1", "weapons/bad_keys keys.5", "weapons/broken attacks[0]", "weapons/no_item items[0]", "weapons/unknown attacks[0]"),
 			errors(scripts), "errors " + scripts.errors());
 		helper.assertTrue(scripts.moves().move(id("slash")) != null, "good move didn't load");

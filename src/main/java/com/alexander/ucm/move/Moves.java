@@ -1,6 +1,7 @@
 package com.alexander.ucm.move;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
@@ -45,10 +46,11 @@ public final class Moves {
 	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "first_person", "movement", "hit", "combo", "scripts", "sound");
 	private static final Set<String> SOUND_KEYS = Set.of("id", "volume", "pitch");
 	private static final Set<String> MOVEMENT_KEYS = Set.of("impulse", "relative", "input", "turn");
-	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "knockback", "hitstun", "ignore_iframes", "crit");
+	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "knockback", "hitstun", "ignore_iframes", "crit", "offset", "yaw", "keys");
+	private static final Set<String> AREA_KEYS = Set.of("range", "angle", "size", "offset", "yaw");
 	private static final Set<String> SCRIPT_KEYS = Set.of("start", "tick", "hit");
 	private static final Set<String> KEY_NAMES = Set.of("1", "2", "3", "4");
-	private static final int MAX_TICKS = 72000;
+	public static final int MAX_TICKS = 72000;
 	private static final float MAX_RANGE = 64;
 	private static final float MAX_IMPULSE = 4;
 	private static final float MAX_DAMAGE = 100;
@@ -177,6 +179,11 @@ public final class Moves {
 		});
 		weapons.sort(Comparator.comparingInt(Weapon::priority).reversed());
 		return new Moves(Map.copyOf(moves), List.copyOf(weapons), Map.copyOf(loaded));
+	}
+
+	@Nullable
+	public static Move parse(ResourceLocation file, JsonElement json) {
+		return move(file, json, id -> true, id -> Map.of(), new ArrayList<>());
 	}
 
 	@Nullable
@@ -387,30 +394,60 @@ public final class Moves {
 		Move.Shape shape = object.get("shape") instanceof JsonPrimitive p && p.isString() ? enumOf(Move.Shape.class, p.getAsString()) : null;
 		if (shape == null) parser.fail(at + "shape", object.has("shape") ? "expected \"arc\", \"box\" or \"sphere\"" : "missing \"shape\"");
 
-		float range = 0;
-		Vec3 size = Vec3.ZERO;
-		if (shape == Move.Shape.BOX) {
-			if (object.has("range")) parser.fail(at + "range", "box hits use size, not range");
-			if (object.has("size")) size = vector(object.get("size"), at + "size", MAX_RANGE, true, parser);
-			else parser.fail(at + "size", "missing \"size\", like [2, 2, 3]");
-		} else if (shape != null) {
-			if (object.has("size")) parser.fail(at + "size", "only box hits use size");
-			if (object.get("range") instanceof JsonPrimitive p && p.isNumber() && inRange(p.getAsFloat(), 0, MAX_RANGE, false)) range = p.getAsFloat();
-			else parser.fail(at + "range", object.has("range") ? "expected blocks above 0, up to " + (int) MAX_RANGE : "missing \"range\"");
-		}
-		float angle = 90;
-		if (shape == Move.Shape.ARC && object.has("angle")) {
-			if (object.get("angle") instanceof JsonPrimitive p && p.isNumber() && inRange(p.getAsFloat(), 0, 360, false)) angle = p.getAsFloat();
-			else parser.fail(at + "angle", "expected degrees, above 0 and up to 360");
-		} else if (shape != null && shape != Move.Shape.ARC && object.has("angle")) {
-			parser.fail(at + "angle", "only arc hits use angle");
+		Move.Area area = area(object, new Move.Area(shape, 0, 90, Vec3.ZERO, Vec3.ZERO, 0), true, at, parser);
+		List<Move.Key> keys = new ArrayList<>();
+		if (object.get("keys") instanceof JsonObject list && list.size() > 0) {
+			list.entrySet().forEach(entry -> {
+				String path = at + "keys." + entry.getKey();
+				float time = Animations.isNumber(entry.getKey()) ? Float.parseFloat(entry.getKey()) : -1;
+				if (time < 0 || time > 1) {
+					parser.fail(path, "expected how far into the phase it is, 0 to 1");
+				} else if (keys.stream().anyMatch(key -> key.at() == time)) {
+					parser.fail(path, "there's already a key at that time");
+				} else if (entry.getValue() instanceof JsonObject key) {
+					unknownKeys(key, AREA_KEYS, path + ".", parser);
+					keys.add(new Move.Key(time, area(key, area, false, path + ".", parser)));
+				} else {
+					parser.fail(path, "expected an object");
+				}
+			});
+			keys.sort(Comparator.comparingDouble(Move.Key::at));
+		} else if (object.has("keys")) {
+			parser.fail(at + "keys", "expected keys by time, like {\"0\": {\"yaw\": -60}, \"1\": {\"yaw\": 60}}");
 		}
 		float damage = number(object, "damage", 1, MAX_DAMAGE, at, parser);
 		float knockback = number(object, "knockback", 1, MAX_DAMAGE, at, parser);
 		int hitstun = whole(object, "hitstun", 0, at, parser);
 		boolean ignoreIframes = flag(object, "ignore_iframes", false, at, parser);
 		boolean crit = flag(object, "crit", false, at, parser);
-		return new Move.Hit(shape, range, angle, size, damage, knockback, hitstun, ignoreIframes, crit);
+		return new Move.Hit(area, List.copyOf(keys), damage, knockback, hitstun, ignoreIframes, crit);
+	}
+
+	private static Move.Area area(JsonObject object, Move.Area base, boolean required, String at, Parser parser) {
+		Move.Shape shape = base.shape();
+		float range = base.range();
+		Vec3 size = base.size();
+		if (shape == Move.Shape.BOX) {
+			if (object.has("range")) parser.fail(at + "range", "box hits use size, not range");
+			if (object.has("size")) size = vector(object.get("size"), at + "size", MAX_RANGE, true, parser);
+			else if (required) parser.fail(at + "size", "missing \"size\", like [2, 2, 3]");
+		} else if (shape != null) {
+			if (object.has("size")) parser.fail(at + "size", "only box hits use size");
+			if (object.get("range") instanceof JsonPrimitive p && p.isNumber() && inRange(p.getAsFloat(), 0, MAX_RANGE, false)) range = p.getAsFloat();
+			else if (required || object.has("range")) parser.fail(at + "range", object.has("range") ? "expected blocks above 0, up to " + (int) MAX_RANGE : "missing \"range\"");
+		}
+		float angle = base.angle();
+		if (shape == Move.Shape.ARC && object.has("angle")) {
+			if (object.get("angle") instanceof JsonPrimitive p && p.isNumber() && inRange(p.getAsFloat(), 0, 360, false)) angle = p.getAsFloat();
+			else parser.fail(at + "angle", "expected degrees, above 0 and up to 360");
+		} else if (shape != null && shape != Move.Shape.ARC && object.has("angle")) {
+			parser.fail(at + "angle", "only arc hits use angle");
+		}
+		Vec3 offset = object.has("offset") ? vector(object.get("offset"), at + "offset", MAX_RANGE, false, parser) : base.offset();
+		float yaw = base.yaw();
+		if (object.get("yaw") instanceof JsonPrimitive p && p.isNumber() && Math.abs(p.getAsFloat()) <= 360) yaw = p.getAsFloat();
+		else if (object.has("yaw")) parser.fail(at + "yaw", "expected degrees, -360 to 360");
+		return new Move.Area(shape, range, angle, size, offset, yaw);
 	}
 
 	private static Vec3 vector(JsonElement json, String path, float max, boolean positive, Parser parser) {

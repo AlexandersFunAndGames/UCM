@@ -12,8 +12,8 @@ import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
-import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
-import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -25,11 +25,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextArea;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -83,7 +83,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	private Dialog dialog;
 
 	private EditorScreen(UIElement root) {
-		super(ModularUI.of(UI.of(root, StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.MC))), Component.translatable("ucm.editor.title"));
+		super(Themes.ui(root), Component.translatable("ucm.editor.title"));
 		this.root = root;
 		EditorClient.listener = this;
 
@@ -102,8 +102,11 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			delete,
 			blocks,
 			new Button().setText("ucm.editor.animations").setOnClick(e -> leave(AnimationScreen::open)),
+			Themes.button(() -> {
+			}),
 			new Button().setText("ucm.editor.close").setOnClick(e -> onClose()));
 
+		tree.getTreeListStyle().hoverTexture(DynamicTexture.of(() -> new ColorRectTexture(EditorTheme.current().pickedLane)));
 		tree.setFlattenRoot(true);
 		tree.setClickToExpand(true);
 		tree.setSelectableNodeFilter(node -> node.getContent() != null);
@@ -181,6 +184,11 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			}
 			if (saved == null || couldEdit != editable) showWorkspace();
 		}
+	}
+
+	@Override
+	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+		graphics.fill(0, 0, width, height, EditorTheme.current().back);
 	}
 
 	@Override

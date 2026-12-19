@@ -134,12 +134,12 @@ class BlockView extends ScrollerView {
 		Map<String, Slot> roots = file.roots();
 		if (file.kind() == ScriptFile.Kind.GOAL) goal(roots);
 		else roots.forEach((name, slot) -> {
-			addScrollViewChild(inputName(Component.literal(name)));
+			addScrollViewChild(plain(Component.literal(name)));
 			if (ACTION_ROOTS.contains(name)) addScrollViewChild(actions(name, slot instanceof ListOf list ? list : null));
 			else addScrollViewChild(value(name, slot, input(name), name.equals("replace") ? drag -> true : VALUES));
 		});
 		if (file.kind() == ScriptFile.Kind.FUNCTION && !roots.containsKey("result") && !roots.containsKey("value")) {
-			addScrollViewChild(inputName(Component.literal("result")));
+			addScrollViewChild(plain(Component.literal("result")));
 			addScrollViewChild(value("result", null, input("result"), VALUES));
 		}
 		if (selected != null && elements.containsKey(selected)) elements.get(selected).style(s -> s.overlay(OUTLINE));
@@ -147,17 +147,17 @@ class BlockView extends ScrollerView {
 
 	private void goal(Map<String, Slot> roots) {
 		for (String name : List.of("can_start", "can_continue")) {
-			addScrollViewChild(inputName(Component.literal(name)));
+			addScrollViewChild(plain(Component.literal(name)));
 			addScrollViewChild(value(name, roots.get(name), condition(name), VALUES));
 		}
 		Slot phases = roots.get("phases");
 		for (String name : List.of("start", "tick", "stop")) {
 			if (phases != null && !name.equals("stop") && !roots.containsKey(name)) continue;
-			addScrollViewChild(inputName(Component.literal(name)));
+			addScrollViewChild(plain(Component.literal(name)));
 			addScrollViewChild(actions(name, roots.get(name) instanceof ListOf list ? list : null));
 		}
 
-		addScrollViewChild(inputName(Component.literal("phases")));
+		addScrollViewChild(plain(Component.literal("phases")));
 		if (phases instanceof ListOf list) {
 			for (int i = 0; i < list.items().size(); i++) addScrollViewChild(phase(i, list.items().size(), list.items().get(i)));
 		} else if (phases != null) {
@@ -388,7 +388,7 @@ class BlockView extends ScrollerView {
 				edited(true);
 			});
 			toggle.setActive(editable);
-			row.addChildren(toggle, white(Component.translatable("ucm.editor.header.flags." + flag)));
+			row.addChildren(toggle, plain(Component.translatable("ucm.editor.header.flags." + flag)));
 		}
 		return row;
 	}
@@ -418,7 +418,7 @@ class BlockView extends ScrollerView {
 		}
 		if (!ids.isEmpty()) column.addChild(chips);
 		if (!editable) {
-			if (ids.isEmpty()) column.addChild(white(Component.translatable("ucm.editor.header.entities.hint")));
+			if (ids.isEmpty()) column.addChild(plain(Component.translatable("ucm.editor.header.entities.hint")));
 			return column;
 		}
 
@@ -918,6 +918,13 @@ class BlockView extends ScrollerView {
 		Label label = new Label();
 		label.setText(text);
 		label.textStyle(s -> s.textColor(0xFFFFFF).textShadow(true).adaptiveWidth(true).adaptiveHeight(true));
+		return label;
+	}
+
+	private static Label plain(Component text) {
+		Label label = new Label();
+		label.setText(text);
+		label.textStyle(s -> s.adaptiveWidth(true).adaptiveHeight(true));
 		return label;
 	}
 

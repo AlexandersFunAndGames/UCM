@@ -3,6 +3,8 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.move.Move;
+import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -16,16 +18,19 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 import javax.annotation.Nullable;
+import java.util.Comparator;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
 final class Timeline extends UIElement {
 	private static final ResourceLocation KEY = Constants.id("editor/keyframe"), SELECTED = Constants.id("editor/keyframe_selected"), LOCKED = Constants.id("editor/keyframe_locked");
+	private static final ResourceLocation FONT = ResourceLocation.fromNamespaceAndPath("ldlib2", "jetbrains_mono_bold");
 	private static final int NAMES = 64, ROW = 11;
 	private static final float SNAP = 0.025F;
 	private static final int INSET = 5;
@@ -33,6 +38,7 @@ final class Timeline extends UIElement {
 	private final AnimationScreen screen;
 	private final ScrollerView rows = new ScrollerView();
 	private final Phases phases = new Phases();
+	private final UIElement hits;
 	@Nullable
 	private Lane first;
 	private float left, width = 1;
@@ -42,13 +48,18 @@ final class Timeline extends UIElement {
 		rows.layout(l -> l.flex(1).widthPercent(100));
 		rows.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
 		rows.viewPort.layout(l -> l.paddingAll(0));
-		addChildren(new Ruler(), phases, rows);
+		Label name = new Label();
+		name.setText("ucm.animator.tab.attack").layout(l -> l.width(NAMES).paddingLeft(2));
+		name.addEventListener(UIEvents.MOUSE_DOWN, e -> screen.tab(true));
+		hits = line(name, new HitLane());
+		addChildren(new Ruler(), phases, hits, rows);
 	}
 
 	void rebuild() {
 		rows.clearAllScrollViewChildren();
 		first = null;
 		phases.setDisplay(!screen.bands().isEmpty());
+		hits.setDisplay(screen.bands().stream().anyMatch(AnimationScreen.Band::hit));
 		if (screen.clip() == null) return;
 		row(null, null);
 		for (String bone : PreviewPlayer.BONES) {
@@ -61,7 +72,7 @@ final class Timeline extends UIElement {
 	private void row(@Nullable String bone, @Nullable Kind kind) {
 		Component name = Component.translatable(bone == null ? "ucm.animator.all" : kind == null ? "ucm.animator.bone." + bone : "ucm.animator." + kind.key());
 		Label label = new Label();
-		label.setText(kind == null && screen.bone().equals(bone) ? name.copy().withStyle(s -> s.withColor(0xFACE48)) : name);
+		label.setText(kind == null && screen.bone().equals(bone) ? name.copy().withStyle(s -> s.withColor(EditorTheme.current().selected & 0xFFFFFF)) : name);
 		label.layout(l -> l.width(NAMES).paddingLeft(kind == null ? 2 : 10));
 		label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
 			if (bone != null) screen.select(bone);
@@ -69,8 +80,12 @@ final class Timeline extends UIElement {
 		});
 		Lane lane = new Lane(bone, kind);
 		if (first == null) first = lane;
+		rows.addScrollViewChild(line(label, lane));
+	}
+
+	private static UIElement line(UIElement label, UIElement lane) {
 		lane.layout(l -> l.flex(1).height(ROW));
-		rows.addScrollViewChild(new UIElement().layout(l -> l.widthPercent(100).height(ROW).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER)).addChildren(label, lane));
+		return new UIElement().layout(l -> l.widthPercent(100).height(ROW).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER)).addChildren(label, lane);
 	}
 
 	private float x(float time) {
@@ -90,12 +105,16 @@ final class Timeline extends UIElement {
 		return snap(time, fine ? 0.001F : SNAP);
 	}
 
+	private static Component text(MutableComponent text) {
+		return text.withStyle(s -> s.withFont(FONT));
+	}
+
 	static float snap(float time, float step) {
 		return Math.round(time / step) * step;
 	}
 
 	private void playhead(GUIContext context, UIElement in) {
-		DrawerHelper.drawSolidRect(context.graphics, Math.round(x(screen.time())), in.getPositionY(), 1, in.getSizeHeight(), 0xFFE05050);
+		DrawerHelper.drawSolidRect(context.graphics, Math.round(x(screen.time())), in.getPositionY(), 1, in.getSizeHeight(), EditorTheme.current().playhead);
 	}
 
 	private void scrub(UIElement element, UIEvent event) {
@@ -122,16 +141,52 @@ final class Timeline extends UIElement {
 			while (x(step) - x(0) < 24) step *= step < 0.1F || step > 0.4F ? 2 : 2.5F;
 			for (int i = 0; i * step <= screen.length() + 0.001F; i++) {
 				int x = Math.round(x(i * step));
-				String text = Clip.text(i * step);
-				graphics.drawString(font, text, Math.min(x - font.width(text) / 2, (int) (getPositionX() + getSizeWidth()) - font.width(text)), (int) getPositionY() + 1, 0xFF404040, false);
+				Component text = text(Component.literal(Clip.text(i * step)));
+				graphics.drawString(font, text, Math.min(x - font.width(text) / 2, (int) (getPositionX() + getSizeWidth()) - font.width(text)), (int) getPositionY() + 1, EditorTheme.current().text, false);
 			}
+			graphics.drawString(font, text(Component.translatable("ucm.animator.clock", Clip.text(screen.time()))), (int) getPositionX() + 2, (int) getPositionY() + 1, EditorTheme.current().selected, false);
 			playhead(context, this);
 		}
 	}
 
 	private final class Phases extends UIElement {
+		private record Dragged(AnimationScreen.Band band, Move move) {
+		}
+
 		Phases() {
 			layout(l -> l.widthPercent(100).height(10));
+			addChild(new Label().setText("ucm.animator.phases").layout(l -> l.width(NAMES).paddingLeft(2)).style(s -> s.tooltips(Component.translatable("ucm.animator.phases.tooltip"))));
+			addEventListener(UIEvents.MOUSE_DOWN, e -> {
+				if (e.button != 0 || first == null) return;
+				float mouse = getLocalMouse(e.x, e.y).x, at = time(mouse, true);
+				AnimationScreen.Band border = border(mouse);
+				if (border != null) {
+					screen.tab(true);
+					startDrag(new Dragged(border, screen.attack().move()), null);
+					return;
+				}
+				screen.bands().stream().filter(band -> band.at(at)).findFirst().ifPresent(screen::show);
+			});
+			addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {
+				if (!(e.dragHandler.getDraggingObject() instanceof Dragged drag)) return;
+				float from = drag.band.from();
+				float to = Math.abs(e.x - e.dragStartX) < 3 ? drag.band.to() : time(getLocalMouse(e.x, e.y).x, true);
+				screen.resizePhase(drag.move, drag.band.phase(), Math.min(Math.round((to - from) * 20), Mth.floor((screen.length() - from) * 20 + 0.01F)));
+			});
+		}
+
+		@Nullable
+		private AnimationScreen.Band border(float mouse) {
+			return screen.bands().stream().filter(band -> band.to() <= screen.length() + 0.0005F && movable(band) && distance(band, mouse) < Math.min(4, (x(band.to()) - x(band.from())) / 3))
+				.min(Comparator.comparingDouble(band -> distance(band, mouse))).orElse(null);
+		}
+
+		private float distance(AnimationScreen.Band band, float mouse) {
+			return Math.abs(x(band.to()) - mouse);
+		}
+
+		private boolean movable(AnimationScreen.Band band) {
+			return band != screen.bands().getLast() || screen.attack().move().length() == 0 && band.phase() == screen.attack().move().phases().size() - 1;
 		}
 
 		@Override
@@ -141,10 +196,84 @@ final class Timeline extends UIElement {
 			for (AnimationScreen.Band band : screen.bands()) {
 				if (band.from() >= screen.length()) break;
 				int from = Math.round(x(band.from())), to = Math.round(x(Math.min(band.to(), screen.length())));
-				DrawerHelper.drawSolidRect(context.graphics, from, getPositionY(), to - from - 1, getSizeHeight() - 1, band.hit() ? 0xFFC8553D : 0xFF6F7F93);
-				if (font.width(band.name()) < to - from - 4) context.graphics.drawString(font, band.name(), from + 2, (int) getPositionY() + 1, 0xFFFFFFFF, false);
+				DrawerHelper.drawSolidRect(context.graphics, from, getPositionY(), to - from - 1, getSizeHeight() - 1, band.hit() ? EditorTheme.current().hitPhase : EditorTheme.current().phase);
+				Component name = text(Component.literal(band.name())), full = text(Component.translatable("ucm.animator.phase", band.name(), Math.round((band.to() - band.from()) * 20)));
+				if (font.width(full) < to - from - 4) name = full;
+				if (font.width(name) < to - from - 4) context.graphics.drawString(font, name, from + 2, (int) getPositionY() + 1, 0xFFFFFFFF, false);
 			}
 			playhead(context, this);
+		}
+	}
+
+	private final class HitLane extends UIElement {
+		private record Dragged(AnimationScreen.Band band, float[] at) {
+		}
+
+		HitLane() {
+			addEventListener(UIEvents.MOUSE_DOWN, this::pressed);
+			addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::dragged);
+		}
+
+		private Stream<AnimationScreen.Band> hits() {
+			return screen.bands().stream().filter(AnimationScreen.Band::hit);
+		}
+
+		private void pressed(UIEvent event) {
+			if (event.button > 1 || first == null) return;
+			float mouse = getLocalMouse(event.x, event.y).x;
+			Dragged key = hits().flatMap(band -> screen.attack().times(band.phase()).stream().map(at -> new Dragged(band, new float[] {at})))
+				.min(Comparator.<Dragged>comparingDouble(near -> distance(near, mouse)).thenComparing(near -> near.band.phase() != screen.hitPhase())).filter(near -> distance(near, mouse) < 5).orElse(null);
+			screen.tab(true);
+			if (key != null) {
+				screen.hitPhase(key.band.phase());
+				screen.scrub(key.band.time(key.at[0]));
+				if (event.button == 1) screen.deleteHitKey();
+				else startDrag(key, null);
+			} else if (event.button == 0) {
+				float at = time(mouse, true);
+				hits().filter(band -> band.at(at)).findFirst().ifPresent(band -> screen.hitPhase(band.phase()));
+				scrub(this, event);
+				startDrag(this, null);
+			}
+		}
+
+		private float distance(Dragged key, float mouse) {
+			return Math.abs(x(key.band.time(key.at[0])) - mouse);
+		}
+
+		private void dragged(UIEvent event) {
+			if (!(event.dragHandler.getDraggingObject() instanceof Dragged key)) {
+				scrub(this, event);
+				return;
+			}
+			float time = key.band.time(key.at[0]);
+			if (Math.abs(event.x - event.dragStartX) < 3 && time == screen.time()) return;
+			float to = key.band.progress(time(getLocalMouse(event.x, event.y).x, event.isShiftDown()));
+			if (to == key.at[0] || !screen.attack().moveKey(key.band.phase(), key.at[0], to)) return;
+			key.at[0] = to;
+			screen.scrub(key.band.time(to));
+			screen.changedAttack(() -> {
+			});
+		}
+
+		@Override
+		public void drawBackgroundAdditional(GUIContext context) {
+			EditorTheme theme = EditorTheme.current();
+			DrawerHelper.drawSolidRect(context.graphics, getPositionX(), getPositionY(), getSizeWidth(), getSizeHeight() - 1, theme.lane);
+			if (first == null || screen.attack() == null) return;
+			hits().filter(band -> band.from() < screen.length()).forEach(band -> {
+				float from = x(band.from());
+				DrawerHelper.drawSolidRect(context.graphics, from, getPositionY(), x(Math.min(band.to(), screen.length())) - from, getSizeHeight() - 1, screen.onAttack() ? theme.hitPhase : theme.pickedLane);
+			});
+			playhead(context, this);
+			context.graphics.flush();
+			hits().forEach(band -> {
+				for (float at : screen.attack().times(band.phase())) {
+					if (band.time(at) > screen.length() + 0.0005F) continue;
+					boolean picked = screen.onAttack() && band.phase() == screen.hitPhase() && Math.abs(band.time(at) - screen.time()) < 0.0005F;
+					context.graphics.blitSprite(picked ? SELECTED : KEY, Math.round(x(band.time(at))) - 3, (int) getPositionY() + 1, 7, 7);
+				}
+			});
 		}
 	}
 
@@ -216,9 +345,10 @@ final class Timeline extends UIElement {
 		@Override
 		public void drawBackgroundAdditional(GUIContext context) {
 			boolean picked = screen.bone().equals(bone) && (kind == null || kind == screen.kind());
-			DrawerHelper.drawSolidRect(context.graphics, getPositionX(), getPositionY(), getSizeWidth(), getSizeHeight() - 1, picked ? 0x40FFFFFF : 0x30000000);
+			DrawerHelper.drawSolidRect(context.graphics, getPositionX(), getPositionY(), getSizeWidth(), getSizeHeight() - 1, picked ? EditorTheme.current().pickedLane : EditorTheme.current().lane);
 			if (screen.clip() == null) return;
 			playhead(context, this);
+			context.graphics.flush();
 			for (float key : times()) {
 				boolean at = picked && Math.abs(key - screen.time()) < 0.0005F;
 				boolean locked = kind != null && !screen.clip().editable(bone, kind);

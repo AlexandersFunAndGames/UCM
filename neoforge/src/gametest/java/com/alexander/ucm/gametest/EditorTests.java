@@ -242,6 +242,50 @@ public class EditorTests {
 			.thenSucceed();
 	}
 
+	private static final String POKE = "ucmgametest:moves/editor_poke";
+
+	@GameTest(template = "empty", batch = "ucm_editor_move", timeoutTicks = 300)
+	public static void saveMove(GameTestHelper helper) throws IOException {
+		MinecraftServer server = helper.getLevel().getServer();
+		Path pack = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_pokes");
+		Path file = pack.resolve("data/ucmgametest/ucm/moves/editor_poke.json");
+		String old = "{\"cooldown\": 4, \"phases\": [{\"name\": \"poke\", \"duration\": 3, \"hit\": {\"shape\": \"arc\", \"range\": 3}}]}";
+		String edited = old.replace("\"range\": 3", "\"range\": 5.5");
+		Files.createDirectories(file.getParent());
+		Files.writeString(pack.resolve("pack.mcmeta"), "{\"pack\": {\"pack_format\": 48, \"description\": \"\"}}");
+		Files.writeString(file, old);
+		server.getPackRepository().reload();
+		List<String> packs = new ArrayList<>(server.getPackRepository().getSelectedIds());
+		packs.add("file/ucm_pokes");
+		AtomicReference<Boolean> ready = new AtomicReference<>();
+		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>();
+		server.reloadResources(packs).whenComplete((done, error) -> ready.set(error == null));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> {
+				List<EditorFiles.Result> refused = new ArrayList<>();
+				EditorFiles.saveMove(server, SWINGS, edited, "", refused::add);
+				EditorFiles.saveMove(server, POKE, old.replace("\"range\": 3", "\"range\": -1"), old, refused::add);
+				EditorFiles.saveMove(server, POKE, "[", old, refused::add);
+				EditorFiles.saveMove(server, POKE, edited, edited.replace("5.5", "4"), refused::add);
+				ServerPlayer player = helper.makeMockServerPlayerInLevel();
+				EditorFiles.saveMove(player, POKE, edited, old, refused::add);
+				player.discard();
+				helper.assertValueEqual(List.of("ucm.editor.bad_move", "ucm.editor.bad_json", "ucm.editor.changed_on_disk", "ucm.editor.no_permission"),
+					refused.stream().skip(1).map(EditorFiles.Result::message).toList(), "reject messages");
+				helper.assertValueEqual("ucm.editor.not_found", refused.getFirst().message(), "saving over an animation");
+				helper.assertValueEqual(old, read(file), "file after refused saves");
+				EditorFiles.saveMove(server, POKE, edited, old, saved::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save reload"))
+			.thenExecute(() -> {
+				helper.assertValueEqual("ucm.editor.saved", saved.get().message(), "message");
+				helper.assertValueEqual(JsonParser.parseString(edited), JsonParser.parseString(read(file)), "saved file");
+				helper.assertValueEqual(5.5F, Scripts.current().moves().move(ResourceLocation.parse("ucmgametest:editor_poke")).phases().getFirst().hit().area().range(), "range in the game");
+			})
+			.thenSucceed();
+	}
+
 	@GameTest(template = "empty", batch = "ucm_editor_copy", timeoutTicks = 300)
 	public static void saveAnimationCopy(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
