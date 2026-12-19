@@ -3,7 +3,6 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.editor.anim.Flight;
 import com.alexander.ucm.move.Move;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
@@ -22,14 +21,12 @@ record Band(int phase, String name, float from, float to, boolean hit, float ful
 		return Mth.lerp(progress, from, full);
 	}
 
-	static List<Band> of(ResourceLocation id, Move move) {
+	static List<Band> of(int start, Move move) {
 		List<Band> bands = new ArrayList<>();
 		int[] durations = move.durations(AnimationScreen.attackSpeed());
 		float at = 0;
-		for (int i = 0; i < durations.length; i++) {
+		for (int i = start; i < durations.length; i++) {
 			Move.Phase phase = move.phases().get(i);
-			boolean plays = id.equals(phase.animation()) || id.equals(phase.firstPerson());
-			if (bands.isEmpty() && !plays) continue;
 			if (!bands.isEmpty() && phase.played() != null) break;
 			bands.add(new Band(i, phase.name(), at, at + durations[i] / 20F, phase.hit() != null, at + durations[i] / 20F));
 			at += durations[i] / 20F;

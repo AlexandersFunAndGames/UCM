@@ -85,16 +85,17 @@ final class ThirdPersonView extends SceneEditor {
 	protected void renderAfterWorld(MultiBufferSource buffers, float partialTicks) {
 		if (screen.whole()) {
 			drawMove(buffers);
-			transformGizmo.setEnabled(true);
+			transformGizmo.setEnabled(!screen.inFirstPerson());
 			super.renderAfterWorld(buffers, partialTicks);
 			return;
 		}
-		player.draw(screen.animation(), screen.time(), false, new PoseStack(), buffers);
+		AnimationScreen.Pose shown = screen.pose(false);
+		player.draw(shown.animation(), shown.seconds(), false, new PoseStack(), buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
 		if (trail) drawTrail(buffers.getBuffer(RenderType.debugQuads()));
 		if (screen.onBlade()) drawBlade(buffers);
 		else if (screen.shownHit() != null) drawHit(screen.shownHit().at(screen.hitTime()), Vec3.ZERO, screen.bands().stream().anyMatch(band -> band.phase() == screen.hitPhase() && band.at(screen.time())), buffers);
-		transformGizmo.setEnabled(screen.onAttack() ? screen.canShapeHit() && !screen.onBlade() : screen.canEdit());
+		transformGizmo.setEnabled(!screen.inFirstPerson() && (screen.onAttack() ? screen.canShapeHit() && !screen.onBlade() : screen.canEdit()));
 		super.renderAfterWorld(buffers, partialTicks);
 	}
 
@@ -107,7 +108,7 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	private void drawMove(MultiBufferSource buffers) {
-		AnimationScreen.Pose shown = screen.pose();
+		AnimationScreen.Pose shown = screen.pose(false);
 		Vector3f spot = ahead(shown.spot()), enemy = ahead(shown.enemy());
 		PoseStack pose = new PoseStack();
 		pose.translate(spot.x, spot.y, spot.z);
@@ -248,6 +249,11 @@ final class ThirdPersonView extends SceneEditor {
 
 	@Override
 	protected void onMouseDown(UIEvent event) {
+		if (event.button == 0 && screen.inFirstPerson()) {
+			screen.look(true, false);
+			event.stopPropagation();
+			return;
+		}
 		super.onMouseDown(event);
 		if (event.propagationStopped || event.button != 0 || event.target != scene || screen.whole() || !player.isPosed()) return;
 		getMouseRay().ifPresent(this::pick);

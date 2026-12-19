@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.resources.ResourceLocation;
 
+import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
@@ -103,6 +104,11 @@ public abstract class Draft {
 		undo.push(json);
 		json = redo.pop();
 		compile();
+	}
+
+	@Nullable
+	protected JsonObject before() {
+		return undo.peek();
 	}
 
 	private void push() {

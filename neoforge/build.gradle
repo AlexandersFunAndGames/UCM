@@ -89,8 +89,8 @@ def copyLdlib = { String task, String dir ->
 }
 def copyLdlibRun = copyLdlib('copyLdlib', 'run/mods')
 tasks.named('prepareClientRun') { dependsOn copyLdlibRun }
-// client and server share run/mods
+// client and server share run/mods. on runServer and not prepareServerRun cause ide sync runs that one too
 def dropLdlib = tasks.register('dropLdlib', Delete) {
 	delete fileTree(layout.projectDirectory.dir('run/mods')) { include 'ldlib2-*' }
 }
-tasks.named('prepareServerRun') { dependsOn dropLdlib }
+tasks.named('runServer') { dependsOn dropLdlib }

@@ -103,6 +103,10 @@ public final class Attack extends Draft {
 		return move.phases().stream().anyMatch(phase -> animation.equals(phase.animation()) || animation.equals(phase.firstPerson()));
 	}
 
+	public boolean lastAdded(ResourceLocation animation) {
+		return plays(animation) && before() != null && !before().toString().contains("\"" + animation + "\"");
+	}
+
 	public JsonElement firstPerson(int phase) {
 		JsonObject json = object(this.json.getAsJsonArray("phases"), phase);
 		return json.has("first_person") ? json.get("first_person") : BODY;

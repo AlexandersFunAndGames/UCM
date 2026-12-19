@@ -31,7 +31,6 @@ import java.util.stream.Stream;
 
 final class Timeline extends UIElement {
 	private static final ResourceLocation KEY = Constants.id("editor/keyframe"), SELECTED = Constants.id("editor/keyframe_selected"), LOCKED = Constants.id("editor/keyframe_locked");
-	private static final ResourceLocation FONT = ResourceLocation.fromNamespaceAndPath("ldlib2", "jetbrains_mono_bold");
 	private static final int NAMES = 64, ROW = 11;
 	private static final float SNAP = 0.025F;
 	private static final int INSET = 5;
@@ -120,7 +119,7 @@ final class Timeline extends UIElement {
 	}
 
 	private static Component text(MutableComponent text) {
-		return text.withStyle(s -> s.withFont(FONT));
+		return text.withStyle(s -> s.withFont(EditorTheme.current().font));
 	}
 
 	static float snap(float time, float step) {

@@ -80,7 +80,7 @@ final class PhasePanel extends UIElement {
 		firstPerson.setOnValueChanged(view -> screen.changeMove(() -> screen.attack().firstPerson(screen.movePhase(), view)));
 		firstPerson.style(s -> s.tooltips(Component.translatable("ucm.animator.move.first_person.tooltip")));
 		firstPerson.layout(l -> l.flex(1));
-		own.setOnClick(e -> screen.ownFirstPerson());
+		own.setOnClick(e -> screen.ownFirstPerson(screen.movePhase()));
 		own.style(s -> s.tooltips(Component.translatable("ucm.animator.move.first_person.own.tooltip")));
 		own.layout(l -> l.widthPercent(100));
 		views = new UIElement().layout(l -> l.widthPercent(100).gapAll(3)).addChildren(named("first_person", firstPerson), own);

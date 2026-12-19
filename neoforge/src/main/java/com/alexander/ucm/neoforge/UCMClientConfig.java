@@ -27,9 +27,9 @@ public final class UCMClientConfig {
 		.define("attack_near_enemies", true);
 
 	public static final ModConfigSpec.EnumValue<EditorTheme> EDITOR_THEME = BUILDER
-		.comment("Colors of the script and animation editors")
+		.comment("Look of the script and animation editors")
 		.translation("ucm.configuration.editor_theme")
-		.defineEnum("editor_theme", EditorTheme.DARK);
+		.defineEnum("editor_theme", EditorTheme.MINECRAFT);
 
 	static final ModConfigSpec SPEC = BUILDER.build();
 

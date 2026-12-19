@@ -9,20 +9,23 @@ import com.lowdragmc.lowdraglib2.gui.ui.style.Stylesheet;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
 import net.minecraft.network.chat.Component;
 
+import java.util.List;
+import java.util.Locale;
+
 public final class Themes {
 	public static ModularUI ui(UIElement root) {
-		return ModularUI.of(UI.of(root, sheet()));
+		return ModularUI.of(UI.of(root, sheets()));
 	}
 
 	public static Button button(Runnable changed) {
 		Button button = new Button();
 		button.setText(name()).style(s -> s.tooltips(Component.translatable("ucm.editor.theme.tooltip")));
 		button.setOnClick(e -> {
-			UCMClientConfig.EDITOR_THEME.set(EditorTheme.current() == EditorTheme.DARK ? EditorTheme.LIGHT : EditorTheme.DARK);
+			UCMClientConfig.EDITOR_THEME.set(EditorTheme.current().next());
 			UCMClientConfig.EDITOR_THEME.save();
 			var styles = button.getModularUI().getStyleEngine();
 			styles.clearAllStylesheets();
-			styles.addStylesheet(sheet());
+			styles.addStylesheets(sheets());
 			button.setText(name());
 			changed.run();
 		});
@@ -30,11 +33,11 @@ public final class Themes {
 	}
 
 	private static String name() {
-		return EditorTheme.current() == EditorTheme.DARK ? "ucm.editor.theme.dark" : "ucm.editor.theme.light";
+		return "ucm.editor.theme." + EditorTheme.current().name().toLowerCase(Locale.ROOT);
 	}
 
-	private static Stylesheet sheet() {
-		return StylesheetManager.INSTANCE.getStylesheetSafe(EditorTheme.current().sheet);
+	private static List<Stylesheet> sheets() {
+		return EditorTheme.current().sheets.stream().map(StylesheetManager.INSTANCE::getStylesheetSafe).toList();
 	}
 
 	public static void mark(Button button, boolean on) {

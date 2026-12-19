@@ -40,6 +40,10 @@ record Shortcuts(AnimationScreen screen, Picker picker) {
 			case GLFW.GLFW_KEY_K -> screen.keyPose();
 			case GLFW.GLFW_KEY_LEFT -> screen.scrub(Timeline.snap(screen.time(), 0.025F) - 0.025F);
 			case GLFW.GLFW_KEY_RIGHT -> screen.scrub(Timeline.snap(screen.time(), 0.025F) + 0.025F);
+			case GLFW.GLFW_KEY_V -> screen.flipView();
+			case GLFW.GLFW_KEY_B -> screen.flipBoth();
+			case GLFW.GLFW_KEY_PAGE_UP -> picker.step(-1);
+			case GLFW.GLFW_KEY_PAGE_DOWN -> picker.step(1);
 			case GLFW.GLFW_KEY_HOME -> screen.scrub(0);
 			case GLFW.GLFW_KEY_END -> screen.scrub(screen.length());
 			default -> {

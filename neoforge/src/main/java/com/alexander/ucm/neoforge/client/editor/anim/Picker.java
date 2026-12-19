@@ -3,12 +3,15 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.network.chat.Component;
 
@@ -18,7 +21,7 @@ import java.util.Locale;
 
 final class Picker extends UIElement {
 	private final AnimationScreen screen;
-	private final Button button = new Button();
+	private final Button button = new Button(), previous = new Button(), next = new Button();
 	private final UIElement list = new UIElement();
 	private final TextField search = new TextField();
 	private final ScrollerView rows = new ScrollerView();
@@ -32,8 +35,10 @@ final class Picker extends UIElement {
 			if (isOpen()) hide();
 			else show();
 		});
-		button.layout(l -> l.widthPercent(100).maxWidth(260));
-		addChild(button);
+		button.layout(l -> l.flex(1).maxWidth(260));
+		previous.noText().addPreIcon(Icons.LEFT).setOnClick(e -> step(-1)).style(s -> s.tooltips(Component.translatable("ucm.animator.previous")));
+		next.noText().addPreIcon(Icons.RIGHT).setOnClick(e -> step(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.next")));
+		layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2)).addChildren(button, previous, next);
 		button.style(s -> s.tooltips(Component.translatable("ucm.animator.search.tooltip")));
 		search.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.animator.search")));
 		search.setTextResponder(text -> fill());
@@ -55,6 +60,17 @@ final class Picker extends UIElement {
 	void entries(List<Entry> found) {
 		entries = found;
 		if (isOpen()) fill();
+	}
+
+	List<Entry> entries() {
+		return entries;
+	}
+
+	void step(int by) {
+		Entry open = screen.entry();
+		int i = entries.indexOf(open) + by;
+		while (i >= 0 && i < entries.size() && entries.get(i).samePart(open)) i += by;
+		if (i >= 0 && i < entries.size()) pick(entries.get(i));
 	}
 
 	boolean isOpen() {
@@ -91,7 +107,7 @@ final class Picker extends UIElement {
 		first = null;
 		String group = null;
 		for (Entry entry : entries) {
-			String text = entry.group().getString() + " " + entry.label().getString() + " " + entry.id();
+			String text = entry.group().getString() + " " + entry.title().getString() + " " + entry.id() + " " + entry.move();
 			if (!List.of(search.getText().toLowerCase(Locale.ROOT).split(" ")).stream().allMatch(text.toLowerCase(Locale.ROOT)::contains)) continue;
 			if (first == null) first = entry;
 			if (!entry.group().getString().equals(group)) {
@@ -115,6 +131,6 @@ final class Picker extends UIElement {
 		label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
 			if (e.button == 0) pick(entry);
 		});
-		return label.layout(l -> l.widthPercent(100).height(12).paddingLeft(8));
+		return label.layout(l -> l.widthPercent(100).height(12).paddingLeft(entry.phase() == null ? 8 : 18));
 	}
 }

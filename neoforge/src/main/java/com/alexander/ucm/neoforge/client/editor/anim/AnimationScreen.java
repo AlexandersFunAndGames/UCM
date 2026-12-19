@@ -9,13 +9,9 @@ import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.editor.anim.Flight;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
-import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.neoforge.EditorClient;
-import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.Themes;
-import com.alexander.ucm.neoforge.client.move.ClientMoves;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -30,7 +26,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -45,7 +40,6 @@ import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,6 +47,7 @@ import java.util.Optional;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 public class AnimationScreen extends ModularUIScreen implements EditorClient.Listener {
@@ -63,7 +58,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		BONES, HIT, MOVE
 	}
 
-	record Pose(Animation animation, float seconds, Vec3 spot, @Nullable Vec3 enemy) {
+	record Pose(Animation animation, float seconds, int phase, Vec3 spot, @Nullable Vec3 enemy) {
 	}
 
 	@Nullable
@@ -78,24 +73,21 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private final UIElement root;
 	private final Picker picker = new Picker(this);
 	private final Label status = new Label();
-	private final Button save = new Button(), undo = new Button(), redo = new Button(), play = new Button(), view = new Button();
+	private final Button save = new Button(), undo = new Button(), redo = new Button(), play = new Button();
 	private final Button theme = Themes.button(this::refresh);
 	private final ScrollerView scroller = new ScrollerView();
 	private final Button bones = new Button(), hits = new Button(), moving = new Button();
-	private final UIElement stage = new UIElement(), bottom = new UIElement(), left = new UIElement(), trail, space;
-	private final Label note = new Label();
+	private final UIElement bottom = new UIElement(), left = new UIElement();
 	private final PreviewPlayer player = new PreviewPlayer(Minecraft.getInstance().player);
-	private final ThirdPersonView thirdPerson;
-	private final FirstPersonView firstPerson;
+	private final Stage stage = new Stage(this, player, status);
+	private final ThirdPersonView thirdPerson = stage.thirdPerson;
 	private final Inspector inspector;
 	private final AttackPanel attackPanel;
 	private final PhasePanel phasePanel;
 	private final Timeline timeline;
 
-	private Map<ResourceLocation, JsonElement> files = Map.of();
-	private final Map<ResourceLocation, Clip> clips = new HashMap<>();
-	private final Map<ResourceLocation, Attack> attacks = new HashMap<>();
-	private Moves moves = Moves.EMPTY;
+	private final Drafts drafts = new Drafts();
+	private final Saving saving = drafts.saving;
 	@Nullable
 	private Entry entry;
 	@Nullable
@@ -104,11 +96,9 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private Attack attack;
 	private Tab tab = Tab.BONES;
 	private int hitPhase, movePhase;
-	private List<ResourceLocation> animations = List.of();
 	@Nullable
 	private List<Draft> pressed;
 	private int pressedButton;
-	private final Saving saving = new Saving();
 	@Nullable
 	private Component message;
 	private List<Band> bands = List.of();
@@ -121,7 +111,6 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private float time;
 	private float speed = 1;
 	private boolean playing;
-	private boolean throughEyes;
 	private long lastFrame;
 	@Nullable
 	private Dialog dialog;
@@ -130,10 +119,6 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		super(Themes.ui(root), Component.translatable("ucm.animator.title"));
 		this.root = root;
 		EditorClient.listener = this;
-		thirdPerson = new ThirdPersonView(this, player);
-		trail = thirdPerson.trailToggle();
-		space = thirdPerson.spaceButton();
-		firstPerson = new FirstPersonView(this, player);
 		inspector = new Inspector(this);
 		attackPanel = new AttackPanel(this);
 		phasePanel = new PhasePanel(this);
@@ -144,17 +129,6 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		redo.setText("ucm.animator.redo").setOnClick(e -> redo()).style(s -> s.tooltips(Component.literal("Ctrl+Y")));
 		save.setText("ucm.editor.save").setOnClick(e -> save()).style(s -> s.tooltips(Component.literal("Ctrl+S")));
 		UIElement top = row().addChildren(picker, undo, redo, save, theme, new Button().setText("ucm.editor.close").setOnClick(e -> onClose()));
-
-		view.setOnClick(e -> {
-			throughEyes = !throughEyes;
-			showView();
-		});
-		thirdPerson.layout(l -> l.widthPercent(100).flex(1));
-		firstPerson.layout(l -> l.widthPercent(100).flex(1));
-		UIElement tools = new UIElement().layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(0).top(1).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4))
-			.addChildren(view, space, trail);
-		UIElement notes = new UIElement().layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(1).widthPercent(95).gapAll(1)).addChildren(note, status);
-		stage.layout(l -> l.flex(1).widthPercent(100)).addChildren(thirdPerson, firstPerson, notes, tools);
 
 		play.setOnClick(e -> play(!playing));
 		play.layout(l -> l.width(36));
@@ -186,14 +160,8 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		UIElement middle = new UIElement().layout(l -> l.widthPercent(100).flex(1).flexDirection(FlexDirection.ROW)).addChildren(left, divider, side);
 		root.addClasses("panel_bg", "ucm_editor").layout(l -> l.widthPercent(100).heightPercent(100).gapAll(3)).addChildren(top, middle);
 
-		for (Draft draft : EditorClient.DRAFTS) {
-			if (draft instanceof Clip open) clips.put(open.animation().id(), open);
-			else if (draft instanceof Attack open) attacks.put(open.file(), open);
-		}
-		EditorClient.DRAFTS.clear();
 		entry = last;
 		reload();
-		showView();
 		play(false);
 	}
 
@@ -226,13 +194,8 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	private void reload() {
-		files = ClientAnimations.files();
-		moves = ClientMoves.moves();
-		saving.reloaded();
-		clips.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(json(open.file(), open.name())));
-		attacks.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(moves.files().get(open.file())));
-		List<Entry> entries = Entry.all();
-		animations = entries.stream().map(Entry::id).distinct().sorted().toList();
+		drafts.reload();
+		List<Entry> entries = Entry.all(drafts.moves(), drafts.animations());
 		picker.entries(entries);
 		Entry current = entry == null ? null : find(entries, entry);
 		if (current == null && !entries.isEmpty()) current = entries.getFirst();
@@ -248,41 +211,68 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 
 	@Nullable
 	private Entry find(List<Entry> entries, Entry old) {
-		return entries.stream().filter(entry -> entry.id().equals(old.id()) && Objects.equals(entry.move(), old.move())).findFirst()
-			.or(() -> Optional.of(old).filter(this::onlyHere))
+		if (entries.contains(old)) return old;
+		return entries.stream().filter(entry -> entry.plays(old)).findFirst()
+			.or(() -> Optional.of(old).filter(drafts::onlyHere))
 			.or(() -> entries.stream().filter(entry -> old.move() != null && old.move().equals(entry.move())).findFirst())
 			.or(() -> entries.stream().filter(entry -> entry.id().equals(old.id())).findFirst()).orElse(null);
-	}
-
-	private boolean onlyHere(Entry entry) {
-		Attack open = entry.move() == null ? null : attacks.get(entry.move().withPrefix(Moves.MOVES));
-		return open != null && open.dirty() && open.plays(entry.id()) && (clips.containsKey(entry.id()) || json(entry.file(), entry.name()) != null);
-	}
-
-	@Nullable
-	private static JsonElement json(ResourceLocation file, String name) {
-		return ClientAnimations.files().get(file) instanceof JsonObject object && object.get("animations") instanceof JsonObject list ? list.get(name) : null;
 	}
 
 	void open(Entry picked) {
 		boolean same = picked.equals(entry);
 		entry = last = picked;
-		Clip opened = clip(picked);
-		if (opened != clip) {
-			clip = opened;
-			time = Math.min(time, length());
-			if (!saving.busy()) message = null;
-		}
-		ResourceLocation file = picked.move() == null ? null : picked.move().withPrefix(Moves.MOVES);
-		attack = file == null ? null : attacks.computeIfAbsent(file, f -> new Attack(f, moves.files().get(f).getAsJsonObject()));
-		findBands();
+		attack = picked.move() == null ? null : drafts.attack(picked.move());
+		openVersion();
 		if (band() == null || !band().hit()) bands.stream().filter(Band::hit).findFirst().ifPresent(band -> hitPhase = band.phase());
 		refresh();
 		if (!same) fit();
 	}
 
-	private Clip clip(Entry of) {
-		return clips.computeIfAbsent(of.id(), id -> new Clip(of.file(), of.name(), json(of.file(), of.name()).getAsJsonObject()));
+	void openVersion() {
+		Move.Phase phase = phase(phase());
+		ResourceLocation own = phase == null || !stage.throughEyes() ? null : phase.firstPerson();
+		Clip opened = entry == null ? null : drafts.clip(own != null && drafts.canOpen(own) ? own : entry.id());
+		if (opened == clip) {
+			refreshValues();
+			return;
+		}
+		clip = opened;
+		if (!saving.busy()) message = null;
+		refresh();
+	}
+
+	private int phase() {
+		if (attack == null) return -1;
+		List<Move.Phase> phases = attack.move().phases();
+		int at = started(Math.min(movePhase, phases.size() - 1));
+		if (at >= 0 && entry.id().equals(phases.get(at).played())) return at;
+		return IntStream.range(0, phases.size()).filter(i -> entry.id().equals(phases.get(i).played())).findFirst().orElse(-1);
+	}
+
+	@Nullable
+	Move.Phase phase(int phase) {
+		return phase < 0 ? null : attack.move().phases().get(phase);
+	}
+
+	boolean onlyHands() {
+		Move.Phase phase = phase(phase());
+		return tab == Tab.BONES && phase != null && phase.animation() == null;
+	}
+
+	boolean inFirstPerson() {
+		return stage.throughEyes() || onlyHands();
+	}
+
+	void look(boolean both, boolean eyes) {
+		stage.look(both, eyes);
+	}
+
+	void flipView() {
+		look(stage.both(), !inFirstPerson());
+	}
+
+	void flipBoth() {
+		look(!stage.both(), inFirstPerson());
 	}
 
 	@Nullable
@@ -291,9 +281,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	boolean unsaved(Entry other) {
-		Clip open = clips.get(other.id());
-		Attack played = other.move() == null ? null : attacks.get(other.move().withPrefix(Moves.MOVES));
-		return open != null && open.dirty() || played != null && played.dirty();
+		return drafts.unsaved(other);
 	}
 
 	@Nullable
@@ -306,11 +294,11 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	List<ResourceLocation> animations() {
-		return animations;
+		return drafts.animations();
 	}
 
 	boolean canOpen(ResourceLocation id) {
-		return animations.contains(id) || clips.containsKey(id);
+		return drafts.canOpen(id);
 	}
 
 	boolean isPlaying() {
@@ -346,42 +334,36 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	boolean changeMove(Supplier<String> edit) {
 		String refused = edit.get();
 		if (!saving.busy()) message = refused == null ? null : Component.literal(refused);
-		leaveUnused();
+		follow();
 		refreshValues();
 		return refused == null;
 	}
 
-	void ownFirstPerson() {
-		Move.Phase phase = attack.move().phases().get(movePhase);
-		ResourceLocation own = phase.model() ? phase.firstPerson() : null;
-		float at = time - flight.starts()[movePhase] / 20F;
-		if (own == null) {
-			Clip from = clip(entry(phase.animation()));
-			String name = from.name() + ".first_person";
-			Clip made = from.copy(name);
-			for (int i = 2; shown(made.animation().id()) != null; i++) made = from.copy(name + i);
-			own = made.animation().id();
-			clips.put(own, made);
-			JsonObject view = Attack.ownBody(own);
-			if (!changeMove(() -> attack.firstPerson(movePhase, view))) return;
+	void ownFirstPerson(int phase) {
+		Move.Phase playing = phase(phase);
+		float at = whole() ? time - flight.starts()[phase] / 20F : time;
+		if (!playing.model() || playing.firstPerson() == null) {
+			JsonObject view = Attack.ownBody(drafts.copy(drafts.clip(playing.animation())).animation().id());
+			if (!changeMove(() -> attack.firstPerson(phase, view))) return;
 		}
 		tab(Tab.BONES);
-		open(entry(own));
+		movePhase = phase;
+		open(entry(playing.animation()));
+		look(stage.both(), true);
 		scrub(at);
-		throughEyes = true;
-		showView();
 	}
 
-	private void leaveUnused() {
-		if (clip == null || !isUnused(clip)) return;
-		int last = attack.move().phases().size() - 1;
-		Entry plays = plays(Math.min(movePhase, last));
-		if (plays == null) plays = plays(last);
-		if (plays != null) open(plays);
-	}
-
-	private boolean isUnused(Draft draft) {
-		return draft instanceof Clip open && open.isNew() && attacks.values().stream().noneMatch(other -> other.plays(open.animation().id()));
+	private void follow() {
+		if (attack != null && phase() < 0) {
+			int last = attack.move().phases().size() - 1;
+			Entry plays = plays(Math.min(movePhase, last));
+			if (plays == null) plays = plays(last);
+			if (plays != null) {
+				open(plays);
+				return;
+			}
+		}
+		openVersion();
 	}
 
 	void addPhase() {
@@ -405,6 +387,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		hitPhase = phase;
 		Entry plays = band() == null ? plays(phase) : null;
 		if (plays != null) {
+			movePhase = phase;
 			open(plays);
 			return;
 		}
@@ -423,10 +406,10 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 
 	@Nullable
 	private Entry entry(ResourceLocation id) {
-		List<Entry> playing = Entry.all().stream().filter(other -> other.id().equals(id)).toList();
-		return playing.stream().filter(other -> attack.move().id().equals(other.move())).findFirst()
-			.or(() -> playing.stream().findFirst().map(other -> new Entry(id, other.file(), other.name(), attack.move().id(), entry.group(), Component.literal(id.getPath()))))
-			.or(() -> Optional.ofNullable(clips.get(id)).map(open -> new Entry(id, open.file(), open.name(), attack.move().id(), entry.group(), Component.literal(id.getPath())))).orElse(null);
+		Entry row = new Entry(id, attack.move().id(), entry.group(), entry.slot(), null);
+		if (picker.entries().contains(row)) return row;
+		if (!drafts.canOpen(id)) return null;
+		return new Entry(id, row.move(), row.group(), row.slot(), attack.move().phases().stream().filter(phase -> id.equals(phase.played())).findFirst().orElseThrow().name());
 	}
 
 	@Nullable
@@ -479,7 +462,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	boolean bladeHits(float time) {
-		return onBlade() && inHit(time) && animation().id().equals(attack.move().phases().get(attack.move().swing(hitPhase)).animation());
+		return onBlade() && inHit(time) && entry.id().equals(attack.move().phases().get(attack.move().swing(hitPhase)).animation());
 	}
 
 	float reach() {
@@ -488,7 +471,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 
 	float reach(Move.Hit hit) {
 		LocalPlayer self = Minecraft.getInstance().player;
-		return Hits.reach(self, moves.weapon(self.getMainHandItem()), hit);
+		return Hits.reach(self, drafts.moves().weapon(self.getMainHandItem()), hit);
 	}
 
 	void tab(Tab picked) {
@@ -501,8 +484,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 			phase = started(flight.phase(time * 20));
 			at = phase < 0 ? 0 : time - flight.starts()[phase] / 20F;
 			Move.Phase playing = phase < 0 ? null : attack.move().phases().get(phase);
-			boolean open = playing != null && (entry.id().equals(playing.animation()) || entry.id().equals(playing.firstPerson()));
-			plays = open ? entry : plays(phase);
+			plays = playing != null && entry.id().equals(playing.played()) ? entry : plays(phase);
 		}
 		if (old == Tab.BONES) thirdPerson.zoomBack(false);
 		tab = picked;
@@ -542,21 +524,20 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		return phase;
 	}
 
-	Pose pose() {
-		if (!whole()) return new Pose(animation(), time, Vec3.ZERO, null);
+	Pose pose(boolean eyes) {
 		float tick = time * 20;
-		int phase = started(flight.phase(tick));
-		Move.Phase playing = phase < 0 ? null : attack.move().phases().get(phase);
-		ResourceLocation id = playing == null ? null : throughEyes && playing.firstPerson() != null ? playing.firstPerson() : playing.animation();
-		Animation shown = id == null ? null : shown(id);
-		float seconds = phase < 0 ? 0 : time - flight.starts()[phase] / 20F;
-		if (shown == null || shown.loop() == Animation.Loop.ONCE && seconds > shown.length()) shown = NOTHING;
-		return new Pose(shown, shown.wrap(seconds), flight.spot(tick), flight.enemy(tick));
-	}
-
-	@Nullable
-	Animation shown(ResourceLocation id) {
-		return clips.containsKey(id) ? clips.get(id).animation() : ClientAnimations.animation(id);
+		int at = whole() ? started(flight.phase(tick)) : phase();
+		Move.Phase playing = phase(at);
+		ResourceLocation id = playing != null ? playing.animation() : whole() || entry == null ? null : entry.id();
+		if (eyes && playing != null && playing.firstPerson() != null && drafts.shown(playing.firstPerson()) != null) id = playing.firstPerson();
+		Animation shown = id == null ? null : drafts.shown(id);
+		float seconds = !whole() ? time : at < 0 ? 0 : time - flight.starts()[at] / 20F;
+		if (shown == null || whole() && shown.loop() == Animation.Loop.ONCE && seconds > shown.length()) {
+			shown = NOTHING;
+			at = -1;
+		}
+		if (!whole()) return new Pose(shown, Math.min(seconds, shown.length()), at, Vec3.ZERO, null);
+		return new Pose(shown, shown.wrap(seconds), at, flight.spot(tick), flight.enemy(tick));
 	}
 
 	Vec3 phaseEnd() {
@@ -721,12 +702,14 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 
 	@Nullable
 	private Draft editing() {
-		return onAttack() ? attack : clip;
+		boolean made = clip != null && clip.isNew() && !clip.canUndo() && attack != null && attack.lastAdded(clip.animation().id());
+		return onAttack() || made ? attack : clip;
 	}
 
 	void undo() {
 		if (editing() == null) return;
 		modularUI.clearFocus();
+		endDrags();
 		editing().undo();
 		undone();
 	}
@@ -734,6 +717,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	void redo() {
 		if (editing() == null) return;
 		modularUI.clearFocus();
+		endDrags();
 		editing().redo();
 		undone();
 	}
@@ -741,20 +725,15 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private void undone() {
 		time = Math.min(time, length());
 		if (!saving.busy()) message = null;
-		leaveUnused();
+		follow();
 		refreshValues();
 	}
 
 	void save() {
-		List<Draft> drafts = toSave();
-		if (saving.busy() || drafts.isEmpty()) return;
-		message = saving.start(drafts);
+		List<Draft> unsaved = drafts.toSave(clip, attack);
+		if (saving.busy() || unsaved.isEmpty()) return;
+		message = saving.start(unsaved);
 		refreshValues();
-	}
-
-	private List<Draft> toSave() {
-		Stream<Clip> made = attack == null ? Stream.empty() : clips.values().stream().filter(open -> open.isNew() && attack.plays(open.animation().id()));
-		return Stream.concat(made, Stream.of(clip, attack).filter(Objects::nonNull)).distinct().filter(draft -> draft.dirty() && !isUnused(draft)).toList();
 	}
 
 	@Override
@@ -767,7 +746,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 
 	private void arrange() {
 		timelineHeight(timelineHeight);
-		trail.setDisplay(!throughEyes && !whole());
+		stage.refresh();
 	}
 
 	private void refresh() {
@@ -778,8 +757,8 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	private void findBands() {
-		flight = attack == null ? null : Flight.of(attack.move(), attackSpeed(), Flight.jump(attack.move().id(), moves.weapons()));
-		bands = clip == null || attack == null ? List.of() : whole() ? Band.whole(attack.move(), flight) : Band.of(animation().id(), attack.move());
+		flight = attack == null ? null : Flight.of(attack.move(), attackSpeed(), Flight.jump(attack.move().id(), drafts.moves().weapons()));
+		bands = clip == null || attack == null ? List.of() : whole() ? Band.whole(attack.move(), flight) : Band.of(phase(), attack.move());
 	}
 
 	private void refreshValues() {
@@ -790,9 +769,9 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		time = Math.min(time, length());
 		thirdPerson.target(kind, tab);
 		refreshPanel();
-		boolean dirty = !toSave().isEmpty();
+		boolean dirty = !drafts.toSave(clip, attack).isEmpty();
 		status.setText(message != null ? message : dirty ? Component.translatable("ucm.animator.unsaved") : Component.empty());
-		picker.name(entry == null ? Component.translatable("ucm.animator.none") : Component.translatable(dirty ? "ucm.animator.open.unsaved" : "ucm.animator.open", entry.group(), entry.label()));
+		picker.name(entry == null ? Component.translatable("ucm.animator.none") : Component.translatable(dirty ? "ucm.animator.open.unsaved" : "ucm.animator.open", entry.group(), entry.title()));
 		save.setActive(dirty && !saving.busy());
 		undo.setActive(editing() != null && editing().canUndo());
 		redo.setActive(editing() != null && editing().canRedo());
@@ -809,7 +788,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	private void refreshNumbers() {
-		note.setText(clip != null && throughEyes ? firstPerson.note() : Component.empty());
+		stage.refreshNote();
 		switch (tab) {
 			case BONES -> inspector.refresh();
 			case HIT -> attackPanel.refresh();
@@ -817,18 +796,10 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		}
 	}
 
-	private void showView() {
-		view.setText(throughEyes ? "ucm.animator.view.first" : "ucm.animator.view.third");
-		thirdPerson.setDisplay(!throughEyes);
-		firstPerson.setDisplay(throughEyes);
-		space.setDisplay(!throughEyes);
-		refresh();
-	}
-
 	@Override
 	public void tick() {
 		super.tick();
-		if (files != ClientAnimations.files() || moves != ClientMoves.moves()) reload();
+		if (drafts.outdated()) reload();
 	}
 
 	@Override
@@ -914,17 +885,13 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		if (key != null) scrub(key);
 	}
 
-	private List<Draft> unsaved() {
-		return Stream.concat(clips.values().stream(), attacks.values().stream()).filter(draft -> draft.dirty() && !isUnused(draft)).toList();
-	}
-
 	@Override
 	public void onClose() {
 		if (dialog != null && dialog.getParent() != null) {
 			dialog.close();
 			return;
 		}
-		List<String> unsaved = unsaved().stream().map(draft -> draft instanceof Clip open ? open.animation().id().getPath() : draft.file().getPath()).toList();
+		List<String> unsaved = drafts.unsaved().stream().map(draft -> draft instanceof Clip open ? open.animation().id().getPath() : draft.file().getPath()).toList();
 		if (unsaved.isEmpty()) {
 			super.onClose();
 			return;
@@ -933,8 +900,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		dialog.titleBar.setDisplay(false);
 		dialog.addContent(new Label().textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).setText(Component.translatable("ucm.editor.discard", String.join(", ", unsaved))).layout(l -> l.widthPercent(100)));
 		dialog.addButton(new Button().setText("ucm.editor.discard.confirm").setOnClick(e -> {
-			clips.clear();
-			attacks.clear();
+			drafts.clear();
 			super.onClose();
 		}));
 		dialog.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> dialog.close()));
@@ -944,7 +910,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	@Override
 	public void removed() {
 		if (EditorClient.listener == this) EditorClient.listener = null;
-		EditorClient.DRAFTS.addAll(unsaved());
+		EditorClient.DRAFTS.addAll(drafts.unsaved());
 		super.removed();
 	}
 }

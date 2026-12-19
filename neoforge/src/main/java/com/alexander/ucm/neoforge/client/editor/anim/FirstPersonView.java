@@ -1,65 +1,56 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
-import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
-import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexSorting;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 
-import javax.annotation.Nullable;
-
 final class FirstPersonView extends UIElement {
 	private final AnimationScreen screen;
 	private final PreviewPlayer player;
-
-	private record Source(boolean model, @Nullable ResourceLocation own) {
-	}
+	private final Label note = new Label();
+	private final Button own = new Button();
 
 	FirstPersonView(AnimationScreen screen, PreviewPlayer player) {
 		this.screen = screen;
 		this.player = player;
 		setOverflowVisible(false);
+		note.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		note.layout(l -> l.widthPercent(100));
+		own.setText("ucm.animator.move.first_person.make").setOnClick(e -> screen.ownFirstPerson(screen.pose(true).phase()));
+		own.style(s -> s.tooltips(Component.translatable("ucm.animator.move.first_person.own.tooltip")));
+		addChild(new UIElement().layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(12).widthPercent(95).alignItems(AlignItems.FLEX_START).gapAll(2)).addChildren(note, own));
+		addEventListener(UIEvents.MOUSE_DOWN, e -> {
+			if (e.button == 0 && !screen.inFirstPerson()) screen.look(true, true);
+		});
 	}
 
-	Component note() {
-		ResourceLocation id = screen.pose().animation().id();
-		Source source = source(id);
-		if (source.own == null) return source.model ? Component.empty() : Component.translatable("ucm.animator.vanilla");
-		return source.own.equals(id) ? Component.empty() : Component.translatable("ucm.animator.first_person.other", source.own.getPath());
-	}
-
-	private Source source(ResourceLocation animation) {
-		Source open = screen.attack() == null ? null : source(animation, screen.attack().move());
-		if (open != null) return open;
-		for (Move move : ClientMoves.moves().moves().values()) {
-			Source source = source(animation, move);
-			if (source != null) return source;
-		}
-		return new Source(true, null);
-	}
-
-	@Nullable
-	private static Source source(ResourceLocation animation, Move move) {
-		for (Move.Phase phase : move.phases()) {
-			if (animation.equals(phase.firstPerson()) || animation.equals(phase.animation())) return new Source(phase.model(), phase.firstPerson());
-		}
-		return null;
+	void refresh() {
+		Move.Phase phase = screen.phase(screen.pose(true).phase());
+		own.setDisplay(phase != null && phase.firstPerson() == null && screen.canOpen(phase.animation()));
+		if (phase == null) note.setText(screen.clip() == null || screen.whole() ? Component.empty() : Component.translatable("ucm.animator.first_person.shared"));
+		else if (phase.firstPerson() != null) note.setText(Component.translatable("ucm.animator.first_person.own", phase.firstPerson().getPath()));
+		else note.setText(phase.model() ? "ucm.animator.first_person.shared" : "ucm.animator.vanilla");
 	}
 
 	@Override
@@ -97,18 +88,17 @@ final class FirstPersonView extends UIElement {
 	private void draw(Matrix4fStack view) {
 		Minecraft mc = Minecraft.getInstance();
 		MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-		Animation animation = screen.pose().animation();
-		Source source = source(animation.id());
-		if (source.model) {
+		AnimationScreen.Pose shown = screen.pose(true);
+		Move.Phase phase = screen.phase(shown.phase());
+		if (phase == null || phase.model()) {
 			float eyes = player.getEyeHeight();
 			view.lookAt(0, eyes, 0, 0, eyes, 1, 0, 1, 0);
 			RenderSystem.applyModelViewMatrix();
-			Animation own = source.own == null ? null : screen.shown(source.own);
-			player.draw(own == null ? animation : own, screen.pose().seconds(), true, new PoseStack(), buffers);
+			player.draw(shown.animation(), shown.seconds(), true, new PoseStack(), buffers);
 		} else {
 			RenderSystem.applyModelViewMatrix();
-			Playing playing = new Playing(animation, mc.player.level().getGameTime(), 1, 0, 20, source.own, false, false);
-			ClientAnimations.preview(animation, mc.player.getId(), playing, () -> mc.gameRenderer.itemInHandRenderer.renderHandsWithItems(screen.pose().seconds() * 20, new PoseStack(), buffers, mc.player, LightTexture.FULL_BRIGHT));
+			Playing playing = new Playing(shown.animation(), mc.player.level().getGameTime(), 1, 0, 20, phase.firstPerson(), false, false);
+			ClientAnimations.preview(shown.animation(), mc.player.getId(), playing, () -> mc.gameRenderer.itemInHandRenderer.renderHandsWithItems(shown.seconds() * 20, new PoseStack(), buffers, mc.player, LightTexture.FULL_BRIGHT));
 		}
 		buffers.endBatch();
 	}
