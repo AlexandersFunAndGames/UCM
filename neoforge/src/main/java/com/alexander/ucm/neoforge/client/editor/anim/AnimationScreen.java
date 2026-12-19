@@ -7,6 +7,7 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.Attack;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
+import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.Weapon;
@@ -35,6 +36,7 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -57,12 +59,17 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class AnimationScreen extends ModularUIScreen implements EditorClient.Listener {
 	private static final Animation NOTHING = new Animation(ResourceLocation.withDefaultNamespace("empty"), 1, Animation.Loop.ONCE, false, Map.of());
 	private static final List<Float> SPEEDS = List.of(1F, 0.5F, 0.25F, 0.1F);
+
+	enum Tab {
+		BONES, HIT, MOVE
+	}
 
 	record Entry(ResourceLocation id, ResourceLocation file, String name, @Nullable ResourceLocation move, Component group, Component label) {
 	}
@@ -96,7 +103,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private final Button save = new Button(), undo = new Button(), redo = new Button(), play = new Button(), view = new Button();
 	private final Button theme = Themes.button(this::refresh);
 	private final ScrollerView scroller = new ScrollerView();
-	private final Button bones = new Button(), hits = new Button();
+	private final Button bones = new Button(), hits = new Button(), moving = new Button();
 	private final UIElement stage = new UIElement(), bottom = new UIElement(), left = new UIElement(), trail, space;
 	private final Label note = new Label();
 	private final PreviewPlayer player = new PreviewPlayer(Minecraft.getInstance().player);
@@ -104,6 +111,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private final FirstPersonView firstPerson;
 	private final Inspector inspector;
 	private final AttackPanel attackPanel;
+	private final PhasePanel phasePanel;
 	private final Timeline timeline;
 
 	private Map<ResourceLocation, JsonElement> files = Map.of();
@@ -116,8 +124,9 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private Clip clip;
 	@Nullable
 	private Attack attack;
-	private boolean onAttack;
-	private int hitPhase;
+	private Tab tab = Tab.BONES;
+	private int hitPhase, movePhase;
+	private List<ResourceLocation> animations = List.of();
 	@Nullable
 	private List<Draft> pressed;
 	private int pressedButton;
@@ -152,6 +161,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		firstPerson = new FirstPersonView(this, player);
 		inspector = new Inspector(this);
 		attackPanel = new AttackPanel(this);
+		phasePanel = new PhasePanel(this);
 		timeline = new Timeline(this);
 
 		picker.layout(l -> l.flex(1));
@@ -186,11 +196,12 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		bottom.layout(l -> l.widthPercent(100)).addChildren(new Divider(false, by -> timelineHeight(Math.max(timeline.getSizeHeight() - by, 42))), transport, timeline);
 		left.layout(l -> l.flex(1).heightPercent(100)).addChildren(stage, bottom);
 
-		bones.setText("ucm.animator.tab.bones").setOnClick(e -> tab(false)).layout(l -> l.flex(1));
-		hits.setText("ucm.animator.tab.attack").setOnClick(e -> tab(true)).layout(l -> l.flex(1));
+		bones.setText("ucm.animator.tab.bones").setOnClick(e -> tab(Tab.BONES)).layout(l -> l.flex(1));
+		hits.setText("ucm.animator.tab.attack").setOnClick(e -> tab(Tab.HIT)).layout(l -> l.flex(1));
+		moving.setText("ucm.animator.tab.move").setOnClick(e -> tab(Tab.MOVE)).layout(l -> l.flex(1));
 		scroller.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
-		scroller.addScrollViewChild(inspector).addScrollViewChild(attackPanel).layout(l -> l.widthPercent(100).flex(1));
-		UIElement side = new UIElement().layout(l -> l.width(sideWidth).minWidth(120).maxWidthPercent(60).heightPercent(100).gapAll(3)).addChildren(row().addChildren(bones, hits), scroller);
+		scroller.addScrollViewChild(inspector).addScrollViewChild(attackPanel).addScrollViewChild(phasePanel).layout(l -> l.widthPercent(100).flex(1));
+		UIElement side = new UIElement().layout(l -> l.width(sideWidth).minWidth(120).maxWidthPercent(60).heightPercent(100).gapAll(3)).addChildren(row().addChildren(bones, hits, moving), scroller);
 		Divider divider = new Divider(true, by -> {
 			sideWidth = Mth.clamp(side.getSizeWidth() - by, 120, getModularUI().getWidth() * 0.6F);
 			side.layout(l -> l.width(sideWidth));
@@ -244,6 +255,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		clips.values().removeIf(open -> open != saving && !open.dirty() && !open.json().equals(json(open.file(), open.name())));
 		attacks.values().removeIf(open -> open != saving && !open.dirty() && !open.json().equals(moves.files().get(open.file())));
 		List<Entry> entries = entries();
+		animations = entries.stream().map(Entry::id).distinct().sorted().toList();
 		picker.entries(entries);
 		Entry current = entry == null ? null : find(entries, entry);
 		if (current == null && !entries.isEmpty()) current = entries.getFirst();
@@ -260,6 +272,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	@Nullable
 	private static Entry find(List<Entry> entries, Entry old) {
 		return entries.stream().filter(entry -> entry.id().equals(old.id()) && Objects.equals(entry.move(), old.move())).findFirst()
+			.or(() -> entries.stream().filter(entry -> old.move() != null && old.move().equals(entry.move())).findFirst())
 			.or(() -> entries.stream().filter(entry -> entry.id().equals(old.id())).findFirst()).orElse(null);
 	}
 
@@ -348,7 +361,47 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	boolean onAttack() {
-		return onAttack;
+		return tab != Tab.BONES;
+	}
+
+	List<ResourceLocation> animations() {
+		return animations;
+	}
+
+	int movePhase() {
+		return movePhase;
+	}
+
+	boolean onPhase(Band band) {
+		return tab == Tab.MOVE && band.phase() == movePhase;
+	}
+
+	void movePhase(int phase) {
+		movePhase = phase;
+		Entry plays = bands.stream().anyMatch(band -> band.phase() == phase) ? null : plays(phase);
+		if (plays != null) open(plays);
+		bands.stream().filter(band -> band.phase() == phase).findFirst().ifPresent(band -> scrub(band.from()));
+		refreshValues();
+	}
+
+	boolean changeMove(Supplier<String> edit) {
+		String refused = edit.get();
+		if (saving == null) message = refused == null ? null : Component.literal(refused);
+		refreshValues();
+		return refused == null;
+	}
+
+	void addPhase() {
+		if (changeMove(() -> attack.addPhase(movePhase))) movePhase(movePhase + 1);
+	}
+
+	void toggleHit() {
+		if (attack.hit(movePhase) != null) {
+			changeMove(() -> attack.removeHit(movePhase));
+		} else if (changeMove(() -> attack.addHit(movePhase))) {
+			hitPhase = movePhase;
+			tab(Tab.HIT);
+		}
 	}
 
 	int hitPhase() {
@@ -370,7 +423,10 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private Entry plays(int phase) {
 		for (int i = phase; i >= 0; i--) {
 			ResourceLocation id = attack.move().phases().get(i).played();
-			if (id != null) return entries().stream().filter(other -> other.id().equals(id) && attack.move().id().equals(other.move())).findFirst().orElse(null);
+			if (id == null) continue;
+			List<Entry> playing = entries().stream().filter(other -> other.id().equals(id)).toList();
+			return playing.stream().filter(other -> attack.move().id().equals(other.move())).findFirst()
+				.or(() -> playing.stream().findFirst().map(other -> new Entry(id, other.file(), other.name(), attack.move().id(), entry.group(), Component.literal(id.getPath())))).orElse(null);
 		}
 		return null;
 	}
@@ -386,7 +442,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	boolean canKeyHit() {
-		return shownHit() != null && band() != null && time > band().from() - 0.0005F && time < band().to() + 0.0005F;
+		return shownHit() != null && !onBlade() && inHit(time);
 	}
 
 	boolean canShapeHit() {
@@ -413,25 +469,47 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 
 	@Nullable
 	Move.Hit shownHit() {
-		return onAttack && attack != null && attack.hits().contains(hitPhase) ? attack.hit(hitPhase) : null;
+		return tab == Tab.HIT && attack != null && attack.hits().contains(hitPhase) ? attack.hit(hitPhase) : null;
 	}
 
-	void tab(boolean attacking) {
-		if (onAttack == attacking) return;
-		onAttack = attacking;
+	boolean onBlade() {
+		return shownHit() != null && shownHit().area().shape() == Move.Shape.BLADE;
+	}
+
+	private boolean inHit(float time) {
+		return band() != null && time >= band().from() - 0.0005F && time < band().to() + 0.0005F;
+	}
+
+	boolean bladeHits(float time) {
+		return onBlade() && inHit(time) && animation().id().equals(attack.move().phases().get(attack.move().swing(hitPhase)).animation());
+	}
+
+	float reach() {
+		LocalPlayer self = Minecraft.getInstance().player;
+		return Hits.reach(self, moves.weapon(self.getMainHandItem()), shownHit());
+	}
+
+	void tab(Tab picked) {
+		if (tab == picked) return;
+		boolean zoomed = tab == Tab.HIT;
+		tab = picked;
 		refreshValues();
-		thirdPerson.zoomBack(!attacking);
+		if (zoomed || picked == Tab.HIT) thirdPerson.zoomBack(zoomed);
 		thirdPerson.fit(shownHit());
 	}
 
 	void show(Band band) {
 		scrub(band.from());
+		if (tab == Tab.MOVE) {
+			movePhase(band.phase());
+			return;
+		}
 		if (!band.hit()) return;
-		tab(true);
+		tab(Tab.HIT);
 		hitPhase(band.phase());
 	}
 
-	private static double attackSpeed() {
+	static double attackSpeed() {
 		return Minecraft.getInstance().player.getAttributeValue(Attributes.ATTACK_SPEED);
 	}
 
@@ -480,14 +558,14 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	void select(String picked) {
-		tab(false);
+		tab(Tab.BONES);
 		if (picked.equals(bone)) return;
 		bone = picked;
 		refresh();
 	}
 
 	void kind(Kind picked) {
-		tab(false);
+		tab(Tab.BONES);
 		if (picked == kind) return;
 		kind = picked;
 		refresh();
@@ -513,7 +591,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	void changed(Runnable edit) {
-		tab(false);
+		tab(Tab.BONES);
 		edit.run();
 		time = Math.min(time, length());
 		if (saving == null) message = null;
@@ -533,7 +611,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	void deleteKey() {
-		if (onAttack) {
+		if (onAttack()) {
 			deleteHitKey();
 			return;
 		}
@@ -551,7 +629,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	void keyPose() {
-		if (onAttack) {
+		if (onAttack()) {
 			addHitKey();
 			return;
 		}
@@ -581,7 +659,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 
 	@Nullable
 	private Draft editing() {
-		return onAttack ? attack : clip;
+		return onAttack() ? attack : clip;
 	}
 
 	private void undo() {
@@ -655,7 +733,9 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private void refreshValues() {
 		findBands();
 		if (attack != null && !attack.hits().contains(hitPhase) && !attack.hits().isEmpty()) hitPhase = attack.hits().getFirst();
-		thirdPerson.target(kind, onAttack);
+		if (attack != null) movePhase = Math.min(movePhase, attack.move().phases().size() - 1);
+		timeline.showPhases();
+		thirdPerson.target(kind, tab == Tab.HIT);
 		refreshPanel();
 		boolean dirty = clip != null && clip.dirty() || attack != null && attack.dirty();
 		status.setText(message != null ? message : dirty ? Component.translatable("ucm.animator.unsaved") : Component.empty());
@@ -666,16 +746,21 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	private void refreshPanel() {
-		Themes.mark(bones, !onAttack);
-		Themes.mark(hits, onAttack);
-		inspector.setDisplay(!onAttack);
-		attackPanel.setDisplay(onAttack);
+		Themes.mark(bones, tab == Tab.BONES);
+		Themes.mark(hits, tab == Tab.HIT);
+		Themes.mark(moving, tab == Tab.MOVE);
+		inspector.setDisplay(tab == Tab.BONES);
+		attackPanel.setDisplay(tab == Tab.HIT);
+		phasePanel.setDisplay(tab == Tab.MOVE);
 		refreshNumbers();
 	}
 
 	private void refreshNumbers() {
-		if (onAttack) attackPanel.refresh();
-		else inspector.refresh();
+		switch (tab) {
+			case BONES -> inspector.refresh();
+			case HIT -> attackPanel.refresh();
+			case MOVE -> phasePanel.refresh();
+		}
 	}
 
 	private void showView() {

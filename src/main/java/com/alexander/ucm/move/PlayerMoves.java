@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -26,7 +27,8 @@ public final class PlayerMoves {
 
 	private static final class State {
 		private final Map<ResourceLocation, Long> ready = new HashMap<>();
-		private final IntSet hit = new IntOpenHashSet();
+		private final Map<Integer, IntSet> hit = new HashMap<>();
+		private final Carry carry = new Carry();
 		@Nullable
 		private Timeline timeline;
 		@Nullable
@@ -103,7 +105,11 @@ public final class PlayerMoves {
 			state.next = 0;
 			return;
 		}
-		if (state.started == player.level().getGameTime()) return;
+		if (state.started != player.level().getGameTime()) advance(player, state);
+		if (state.timeline != null) state.carry.tick(player, state.timeline.phase().carry(), state.timeline.move().carries(state.timeline.index()));
+	}
+
+	private static void advance(Player player, State state) {
 		Timeline timeline = state.timeline;
 		if (timeline.advance()) phaseStarted(player, state);
 		else if (!timeline.done()) script(timeline.move(), timeline.phase().tickScript(), player, null);
@@ -111,6 +117,16 @@ public final class PlayerMoves {
 			end(player, state);
 			state.last = timeline;
 		}
+	}
+
+	public static void land(Player player, int sequence, int phase) {
+		State state = STATES.get(player);
+		if (state != null && state.timeline != null && state.sequence == sequence && state.timeline.near(phase, SLACK)) state.timeline.land(phase);
+	}
+
+	public static boolean softLanding(Player player) {
+		Timeline timeline = timeline(player);
+		return timeline != null && timeline.move().lands();
 	}
 
 	private static boolean late(Player player, State state) {
@@ -123,15 +139,21 @@ public final class PlayerMoves {
 		if (state == null || state.sequence != sequence) return;
 		Timeline running = state.timeline;
 		Timeline timeline = running != null ? running : player.level().getGameTime() - state.ended <= SLACK && late(player, state) ? state.last : null;
-		if (timeline == null || !timeline.near(phase, SLACK)) return;
+		if (timeline == null) return;
+		if (!timeline.near(phase, SLACK)) return;
 		Move.Phase hitPhase = timeline.move().phases().get(phase);
 		Move.Hit hit = hitPhase.hit();
 		if (hit == null) return;
-		List<Move.Area> path = hit.path(timeline.progress(phase, -SLACK), timeline.progress(phase, SLACK + 1));
+		List<Move.Area> path = hit.area().shape() == Move.Shape.BLADE ? List.of(new Move.Area(Move.Shape.BLADE, Hits.reach(player, state.weapon, hit), 0, Vec3.ZERO, Vec3.ZERO, 0))
+			: hit.path(timeline.progress(phase, -SLACK), timeline.progress(phase, SLACK + 1));
+		IntSet struck = state.hit.computeIfAbsent(timeline.move().round(phase), round -> new IntOpenHashSet());
 		for (int id : targets) {
 			if (!(player.level().getEntity(id) instanceof LivingEntity target) || !Hits.canTarget(player, target)) continue;
-			if (!Hits.touches(player, path, target.getBoundingBox().inflate(Hits.SLACK)) || !Hits.seen(player, target) || !state.hit.add(id)) continue;
-			Hits.attack(player, target, hit);
+			if (!Hits.touches(player, path, target.getBoundingBox().inflate(Hits.SLACK)) || !Hits.seen(player, target) || !struck.add(id)) continue;
+			if (Hits.attack(player, target, hit, struck.size() == 1) && state.timeline == timeline && timeline.move().carries(phase) && Carry.canCarry(target)) {
+				state.carry.add(player, target);
+				if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().carry(serverPlayer, sequence, id);
+			}
 			script(timeline.move(), hitPhase.hitScript(), player, target);
 			if (state.timeline != running) return;
 		}
@@ -182,6 +204,7 @@ public final class PlayerMoves {
 		state.ended = player.level().getGameTime();
 		if (move.cooldown() > 0) state.ready.put(move.id(), state.ended + move.cooldown());
 		if (state.animation != null) Animator.stopToOthers(player, state.animation, FADE);
+		state.carry.clear();
 		state.timeline = null;
 		state.animation = null;
 	}

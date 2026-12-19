@@ -5,6 +5,7 @@ import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -18,6 +19,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.animal.Wolf;
@@ -184,6 +186,150 @@ public class HitTests {
 			helper.assertValueEqual(tooLate.getMaxHealth(), tooLate.getHealth(), "hit long after the move");
 			done(helper, player);
 		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void bladeHitsTheFirstTargetHarder(GameTestHelper helper) {
+		Move cut = Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "cut"));
+		helper.assertTrue(cut != null, "cut didn't load: " + Scripts.current().errors());
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.moveTo(helper.absoluteVec(new Vec3(4.5, 0, 1.5)), 0, 0);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		for (int y = 0; y < 2; y++) helper.setBlock(3, y, 2, Blocks.STONE);
+		Zombie walled = zombie(helper, 2.5, 3.5), far = zombie(helper, 4.5, 6.5), first = zombie(helper, 4.5, 3.5), second = zombie(helper, 5.5, 3.5);
+		helper.runAfterDelay(1, () -> {
+			helper.assertTrue(PlayerMoves.play(player, cut), "cut didn't start");
+			float damage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+			PlayerMoves.hit(player, -1, 0, List.of(walled.getId(), far.getId(), first.getId(), second.getId()));
+			helper.assertValueEqual(walled.getMaxHealth(), walled.getHealth(), "health behind the wall");
+			helper.assertValueEqual(far.getMaxHealth(), far.getHealth(), "health past the reach");
+			helper.assertTrue(Math.abs(first.getMaxHealth() - first.getHealth() - damage) < 0.01F, "first took " + (first.getMaxHealth() - first.getHealth()) + ", not " + damage);
+			helper.assertTrue(Math.abs(second.getMaxHealth() - second.getHealth() - damage / 2) < 0.01F, "second took " + (second.getMaxHealth() - second.getHealth()) + ", not " + damage / 2);
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 30)
+	public static void launchTakesThemAlong(GameTestHelper helper) {
+		Move launch = Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "launch"));
+		helper.assertTrue(launch != null, "launch didn't load: " + Scripts.current().errors());
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		Vec3 ground = helper.absoluteVec(new Vec3(4.5, 0, 2.5));
+		player.moveTo(ground.x, ground.y, ground.z, 0, 0);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		Zombie target = zombie(helper, 4.5, 4.5);
+		Pig heavy = helper.spawn(EntityType.PIG, new Vec3(2.5, 0, 2.5));
+		heavy.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+		float[] health = new float[1];
+		helper.runAfterDelay(1, () -> {
+			helper.assertTrue(PlayerMoves.play(player, launch), "launch didn't start");
+			player.setOnGround(true);
+			PlayerMoves.hit(player, -1, 0, List.of(target.getId(), heavy.getId()));
+			health[0] = target.getHealth();
+			helper.assertTrue(health[0] < target.getMaxHealth() && heavy.getHealth() < heavy.getMaxHealth(), "launch didn't hurt");
+		});
+		for (int tick = 2; tick <= 9; tick++) {
+			double height = Math.min(tick - 1, 9 - tick);
+			helper.runAfterDelay(tick, () -> {
+				player.setPos(ground.add(0, height, 0));
+				PlayerMoves.tick(player);
+				if (height < 4) return;
+				helper.assertTrue(Math.abs(target.getY() - player.getY()) < 0.3, "target at " + (target.getY() - ground.y) + ", player at " + (player.getY() - ground.y));
+				helper.assertTrue(Hits.stunned(target), "held target isn't stunned");
+				helper.assertTrue(heavy.getY() - ground.y < 0.5, "heavy one went along");
+				PlayerMoves.hit(player, -1, 0, List.of(target.getId()));
+				helper.assertValueEqual(health[0], target.getHealth(), "health after a second hit on the way up");
+			});
+		}
+		helper.runAfterDelay(10, () -> {
+			helper.assertTrue(target.getY() - ground.y < 0.3 && target.getHealth() == health[0], "target came down at " + (target.getY() - ground.y) + " with " + target.getHealth());
+			helper.assertValueEqual("slam", PlayerMoves.timeline(player).phase().name(), "phase before landing");
+			PlayerMoves.land(player, -1, 1);
+			PlayerMoves.hit(player, -1, 2, List.of(target.getId()));
+			helper.assertTrue(target.getHealth() < health[0], "impact didn't hurt");
+			PlayerMoves.tick(player);
+			helper.assertValueEqual("impact", PlayerMoves.timeline(player).phase().name(), "phase after landing");
+			player.setPos(ground.add(0, 5, 0));
+			PlayerMoves.tick(player);
+		});
+		helper.runAfterDelay(12, () -> {
+			helper.assertTrue(target.getY() - ground.y < 2, "still held after the impact");
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void letGoWhenCutOff(GameTestHelper helper) {
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		Vec3 ground = helper.absoluteVec(new Vec3(4.5, 0, 2.5));
+		player.moveTo(ground.x, ground.y, ground.z, 0, 0);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		Zombie target = zombie(helper, 4.5, 4.5);
+		helper.runAfterDelay(1, () -> {
+			PlayerMoves.play(player, Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "launch")));
+			PlayerMoves.hit(player, -1, 0, List.of(target.getId()));
+		});
+		helper.runAfterDelay(2, () -> {
+			player.setPos(ground.add(0, 2, 0));
+			PlayerMoves.tick(player);
+			helper.assertTrue(target.getY() > ground.y + 0.5, "not held");
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+			PlayerMoves.tick(player);
+			player.setPos(ground.add(0, 8, 0));
+			PlayerMoves.tick(player);
+			helper.assertTrue(target.getY() < ground.y + 3, "still held after a weapon swap");
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void teleportLetsGo(GameTestHelper helper) {
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		Vec3 ground = helper.absoluteVec(new Vec3(4.5, 0, 2.5));
+		player.moveTo(ground.x, ground.y, ground.z, 0, 0);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		Zombie target = zombie(helper, 4.5, 4.5);
+		helper.runAfterDelay(1, () -> {
+			PlayerMoves.play(player, Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "launch")));
+			PlayerMoves.hit(player, -1, 0, List.of(target.getId()));
+		});
+		helper.runAfterDelay(2, () -> {
+			player.setPos(ground.add(0, 200, 0));
+			PlayerMoves.tick(player);
+			player.setPos(ground.add(0, 1, 0));
+			PlayerMoves.tick(player);
+			helper.assertTrue(target.position().distanceTo(helper.absoluteVec(new Vec3(4.5, 0, 4.5))) < 1.5, "went along to " + target.position().subtract(ground));
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void slamsLandSoftly(GameTestHelper helper) {
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		PlayerMoves.play(player, Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "jab")));
+		player.causeFallDamage(8, 1, player.damageSources().fall());
+		helper.assertTrue(player.getHealth() < player.getMaxHealth(), "jab stopped fall damage");
+		PlayerMoves.forget(player);
+		player.setHealth(player.getMaxHealth());
+		player.invulnerableTime = 0;
+		PlayerMoves.play(player, Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "launch")));
+		player.causeFallDamage(8, 1, player.damageSources().fall());
+		helper.assertValueEqual(player.getMaxHealth(), player.getHealth(), "health after a slam");
+		done(helper, player);
+	}
+
+	@GameTest(template = "empty")
+	public static void bladeReach(GameTestHelper helper) {
+		Moves moves = Scripts.current().moves();
+		Move.Hit hit = moves.move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "cut")).phases().getFirst().hit();
+		Player player = helper.makeMockPlayer(GameType.CREATIVE);
+		player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE).addTransientModifier(new AttributeModifier(ResourceLocation.withDefaultNamespace("creative_mode_entity_range"), 2, AttributeModifier.Operation.ADD_VALUE));
+		helper.assertValueEqual(3F, Hits.reach(player, null, hit), "reach in creative");
+		helper.assertValueEqual(3F, Hits.reach(player, moves.weapon(new ItemStack(Items.IRON_SWORD)), hit), "reach of a weapon that doesn't say");
+		helper.assertValueEqual(4.5F, Hits.reach(player, moves.weapon(new ItemStack(Items.TRIDENT)), hit), "trident reach");
+		helper.assertValueEqual(3F, Hits.reach(player, moves.weapon(new ItemStack(Items.TRIDENT)), slash()), "hit with its own range");
+		helper.succeed();
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 20)

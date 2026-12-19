@@ -21,11 +21,15 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
 
 public final class Hits {
 	public static final int MAX_TARGETS = 32;
 	public static final double SLACK = 1;
+	private static final ResourceLocation CREATIVE_REACH = ResourceLocation.withDefaultNamespace("creative_mode_entity_range");
 	private static final ResourceLocation DAMAGE = Constants.id("move_damage");
 	@Nullable
 	private static Move.Hit hit;
@@ -37,6 +41,33 @@ public final class Hits {
 		AABB self = player.getBoundingBox();
 		AABB reach = path.stream().map(area -> reach(area, eye, player.getYRot(), self)).reduce(AABB::minmax).orElseThrow();
 		return player.level().getEntitiesOfClass(LivingEntity.class, reach, e -> canTarget(player, e) && touches(player, path, e.getBoundingBox())).stream().limit(MAX_TARGETS).toList();
+	}
+
+	public static List<LivingEntity> struck(Player player, List<Blade> swing, double reach) {
+		Vec3 eye = player.getEyePosition();
+		List<LivingEntity> near = player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, eye).inflate(reach + 1), e -> canTarget(player, e));
+		if (near.isEmpty()) return near;
+		float scale = player.getScale();
+		List<Blade> scaled = swing.stream().map(blade -> new Blade(blade.hand().scale(scale), blade.tip().scale(scale))).toList();
+		return struck(eye, player.getXRot(), player.getYRot(), scaled, reach, near, Entity::getBoundingBox).stream().limit(MAX_TARGETS).toList();
+	}
+
+	public static <T> List<T> struck(Vec3 eye, float pitch, float yaw, List<Blade> swing, double reach, List<T> near, Function<T, AABB> box) {
+		List<T> left = new ArrayList<>(near), struck = new ArrayList<>();
+		left.sort(Comparator.comparingDouble(target -> box.apply(target).distanceToSqr(eye)));
+		for (Blade swept : Blade.swept(swing, reach)) {
+			Blade blade = swept.facing(eye, pitch, yaw);
+			left.removeIf(target -> blade.touches(box.apply(target), eye) && struck.add(target));
+		}
+		return struck;
+	}
+
+	public static float reach(Player player, @Nullable Weapon weapon, Move.Hit hit) {
+		if (hit.area().range() > 0) return hit.area().range();
+		if (weapon != null && weapon.reach() > 0) return weapon.reach();
+		AttributeInstance range = player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE);
+		AttributeModifier creative = range.getModifier(CREATIVE_REACH);
+		return (float) (creative == null ? range.getValue() : range.getValue() - creative.amount());
 	}
 
 	public static boolean touches(Player player, List<Move.Area> path, AABB box) {
@@ -56,7 +87,7 @@ public final class Hits {
 		Vec3 from = eye.add(turned(area.offset(), yaw));
 		double reach = area.reach();
 		return switch (area.shape()) {
-			case SPHERE -> new AABB(from, from).inflate(reach);
+			case SPHERE, BLADE -> new AABB(from, from).inflate(reach);
 			case ARC -> new AABB(from.x - reach, self.minY + area.offset().y, from.z - reach, from.x + reach, self.maxY + area.offset().y, from.z + reach);
 			case BOX -> new AABB(from, from).inflate(reach, area.size().y / 2, reach);
 		};
@@ -71,7 +102,7 @@ public final class Hits {
 		Vec3 from = eye.add(turned(area.offset(), yaw));
 		float facing = yaw + area.yaw();
 		return switch (area.shape()) {
-			case SPHERE -> closest(box, from).distanceToSqr(from) <= area.range() * area.range();
+			case SPHERE, BLADE -> closest(box, from).distanceToSqr(from) <= area.range() * area.range();
 			case ARC -> box.maxY >= self.minY + area.offset().y && box.minY <= self.maxY + area.offset().y && arc(area, from, facing, box);
 			case BOX -> box(area, from, facing, box);
 		};
@@ -137,10 +168,10 @@ public final class Hits {
 		return player.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS;
 	}
 
-	public static void attack(Player player, LivingEntity entity, Move.Hit with) {
+	public static boolean attack(Player player, LivingEntity entity, Move.Hit with, boolean first) {
 		if (with.ignoreIframes()) entity.invulnerableTime = 0;
 		AttributeInstance damage = player.getAttribute(Attributes.ATTACK_DAMAGE);
-		damage.addTransientModifier(new AttributeModifier(DAMAGE, with.damage() - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+		damage.addTransientModifier(new AttributeModifier(DAMAGE, with.damage() * (first ? 1 : with.cleave()) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 		((LivingEntityAccessor) player).ucm$setAttackStrengthTicker(Integer.MAX_VALUE / 2);
 		float before = entity.getHealth() + entity.getAbsorptionAmount();
 		Move.Hit outerHit = hit;
@@ -155,7 +186,9 @@ public final class Hits {
 			damage.removeModifier(DAMAGE);
 			player.resetAttackStrengthTicker();
 		}
-		if (with.hitstun() > 0 && entity.getHealth() + entity.getAbsorptionAmount() < before) stun(entity, with.hitstun());
+		boolean hurt = entity.getHealth() + entity.getAbsorptionAmount() < before;
+		if (hurt && with.hitstun() > 0) stun(entity, with.hitstun());
+		return hurt;
 	}
 
 	public static boolean attacking() {

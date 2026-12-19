@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.editor.anim.HitOutline;
+import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
@@ -29,6 +30,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
+import java.util.Comparator;
 import java.util.List;
 
 final class ThirdPersonView extends SceneEditor {
@@ -69,23 +71,46 @@ final class ThirdPersonView extends SceneEditor {
 		player.draw(screen.animation(), screen.time(), false, new PoseStack(), buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
 		if (trail) drawTrail(buffers.getBuffer(RenderType.debugQuads()));
-		if (screen.shownHit() != null) drawHit(screen.shownHit().at(screen.hitTime()), buffers);
-		transformGizmo.setEnabled(screen.onAttack() ? screen.canShapeHit() : screen.canEdit());
+		if (screen.onBlade()) drawBlade(buffers);
+		else if (screen.shownHit() != null) drawHit(screen.shownHit().at(screen.hitTime()), buffers);
+		transformGizmo.setEnabled(screen.onAttack() ? screen.canShapeHit() && !screen.onBlade() : screen.canEdit());
 		super.renderAfterWorld(buffers, partialTicks);
 	}
 
 	private void drawTrail(VertexConsumer quads) {
-		List<PreviewPlayer.Blade> swing = player.swing();
+		List<PreviewPlayer.Moment> swing = player.swing();
 		for (int i = 1; i < swing.size(); i++) {
-			PreviewPlayer.Blade from = swing.get(i - 1), to = swing.get(i);
+			PreviewPlayer.Moment from = swing.get(i - 1), to = swing.get(i);
 			float middle = (from.time() + to.time()) / 2;
+			if (screen.bladeHits(middle)) continue;
 			boolean hit = screen.bands().stream().anyMatch(band -> band.hit() && band.at(middle));
 			int color = hit ? 0xF0642A : EditorTheme.current().trail, alpha = hit ? 0xC0000000 : 0x80000000;
-			quads.addVertex(from.handle()).setColor(color | 0x10000000);
-			quads.addVertex(from.tip()).setColor(color | alpha);
-			quads.addVertex(to.tip()).setColor(color | alpha);
-			quads.addVertex(to.handle()).setColor(color | 0x10000000);
+			quads.addVertex(scene(from.blade().hand())).setColor(color | 0x10000000);
+			quads.addVertex(scene(from.blade().tip())).setColor(color | alpha);
+			quads.addVertex(scene(to.blade().tip())).setColor(color | alpha);
+			quads.addVertex(scene(to.blade().hand())).setColor(color | 0x10000000);
 		}
+	}
+
+	private Vector3f scene(Vec3 fromEyes) {
+		return fromEyes.add(0, player.getEyeHeight(), 0).toVector3f();
+	}
+
+	private void drawBlade(MultiBufferSource buffers) {
+		List<PreviewPlayer.Moment> swing = player.swing().stream().filter(moment -> screen.bladeHits(moment.time())).toList();
+		if (swing.isEmpty()) return;
+		List<Blade> swept = Blade.swept(swing.stream().map(PreviewPlayer.Moment::blade).toList(), screen.reach());
+		VertexConsumer quads = buffers.getBuffer(RenderType.debugQuads());
+		for (int i = 1; i < swept.size(); i++) {
+			Blade from = swept.get(i - 1), to = swept.get(i);
+			for (Vec3 corner : List.of(from.hand(), from.tip(), to.tip(), to.hand())) quads.addVertex(scene(corner)).setColor(0x58F0642A);
+		}
+		VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+		for (int i = 1; i < swept.size(); i++) line(lines, scene(swept.get(i - 1).tip()), scene(swept.get(i).tip()));
+		for (Blade side : List.of(swept.getFirst(), swept.getLast())) line(lines, scene(side.hand()), scene(side.tip()));
+		if (!screen.bladeHits(screen.time())) return;
+		Blade now = swing.stream().min(Comparator.comparingDouble(moment -> Math.abs(moment.time() - screen.time()))).orElseThrow().blade().reaching(screen.reach());
+		line(lines, scene(now.hand()), scene(now.tip()));
 	}
 
 	private void drawHit(Move.Area area, MultiBufferSource buffers) {
@@ -101,17 +126,18 @@ final class ThirdPersonView extends SceneEditor {
 		}
 		VertexConsumer lines = buffers.getBuffer(RenderType.lines());
 		for (List<Vec3> loop : loops) {
-			for (int i = 0; i < loop.size(); i++) line(lines, loop.get(i), loop.get((i + 1) % loop.size()));
+			for (int i = 0; i < loop.size(); i++) line(lines, loop.get(i).toVector3f(), loop.get((i + 1) % loop.size()).toVector3f());
 		}
 		if (area.shape() == Move.Shape.BOX) {
-			for (int i = 0; i < 4; i++) line(lines, loops.get(0).get(i), loops.get(1).get(i));
+			for (int i = 0; i < 4; i++) line(lines, loops.get(0).get(i).toVector3f(), loops.get(1).get(i).toVector3f());
 		}
 	}
 
-	private static void line(VertexConsumer lines, Vec3 from, Vec3 to) {
-		Vector3f along = to.subtract(from).normalize().toVector3f();
-		lines.addVertex(from.toVector3f()).setColor(0xFFFF8A50).setNormal(along.x, along.y, along.z);
-		lines.addVertex(to.toVector3f()).setColor(0xFFFF8A50).setNormal(along.x, along.y, along.z);
+	private static void line(VertexConsumer lines, Vector3f from, Vector3f to) {
+		if (from.equals(to)) return;
+		Vector3f along = new Vector3f(to).sub(from).normalize();
+		lines.addVertex(from).setColor(0xFFFF8A50).setNormal(along.x, along.y, along.z);
+		lines.addVertex(to).setColor(0xFFFF8A50).setNormal(along.x, along.y, along.z);
 	}
 
 	void zoomBack(boolean back) {
@@ -121,7 +147,7 @@ final class ThirdPersonView extends SceneEditor {
 
 	void fit(@Nullable Move.Hit hit) {
 		if (hit == null) return;
-		double reach = hit.path(0, 1).stream().mapToDouble(area -> area.reach() + area.offset().length()).max().orElseThrow();
+		double reach = screen.onBlade() ? screen.reach() : hit.path(0, 1).stream().mapToDouble(area -> area.reach() + area.offset().length()).max().orElseThrow();
 		scene.setZoom(Math.max(scene.camZoom(), 2 + 1.2F * (float) reach));
 	}
 

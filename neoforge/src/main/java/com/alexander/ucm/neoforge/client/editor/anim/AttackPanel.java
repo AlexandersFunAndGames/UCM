@@ -18,6 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 final class AttackPanel extends UIElement {
 	private static final int NAMES = 56;
@@ -40,7 +41,6 @@ final class AttackPanel extends UIElement {
 		phases.setCandidateUIProvider(phase -> new Label().setText(name(phase)));
 		phases.setOnValueChanged(screen::hitPhase);
 		phases.layout(l -> l.widthPercent(100));
-		shape.setCandidates(List.of(Move.Shape.values()));
 		shape.setCandidateUIProvider(s -> new Label().setText("ucm.animator.shape." + (s == null ? Move.Shape.ARC : s).name().toLowerCase(Locale.ROOT)));
 		shape.setOnValueChanged(picked -> screen.changedAttack(() -> screen.attack().shape(screen.hitPhase(), picked)));
 		shape.layout(l -> l.widthPercent(100));
@@ -58,9 +58,11 @@ final class AttackPanel extends UIElement {
 		key.layout(l -> l.widthPercent(100));
 		addChild(key);
 		number("damage", 0, 100);
+		number("cleave", 0, 100);
 		number("knockback", 0, 100);
 		row("hitstun", 0, 72000, value -> screen.changedAttack(() -> screen.attack().set(screen.hitPhase(), "hitstun", Math.round(value))));
 		rows.get("damage").style(s -> s.tooltips(Component.translatable("ucm.animator.hit.damage.tooltip")));
+		rows.get("cleave").style(s -> s.tooltips(Component.translatable("ucm.animator.hit.cleave.tooltip")));
 		rows.get("hitstun").style(s -> s.tooltips(Component.translatable("ucm.animator.hit.hitstun.tooltip")));
 	}
 
@@ -111,12 +113,17 @@ final class AttackPanel extends UIElement {
 		phases.setSelected(screen.hitPhase(), false);
 		Move.Hit hit = attack.hit(screen.hitPhase());
 		Move.Area area = area();
+		List<Move.Shape> shapes = Stream.of(Move.Shape.values()).filter(s -> s != Move.Shape.BLADE || attack.move().swing(screen.hitPhase()) >= 0).toList();
+		if (!shape.getCandidates().equals(shapes)) shape.setCandidates(shapes);
 		shape.setSelected(area.shape(), false);
-		boolean editable = screen.canShapeHit(), box = area.shape() == Move.Shape.BOX;
+		boolean editable = screen.canShapeHit(), box = area.shape() == Move.Shape.BOX, blade = screen.onBlade();
 		rows.get("range").setDisplay(!box);
 		rows.get("angle").setDisplay(area.shape() == Move.Shape.ARC);
 		for (String side : SIZE) rows.get(side).setDisplay(box);
-		rows.get("range").show(area.range(), 0.1F, 10, 0.1F, editable);
+		for (String placed : OFFSET) rows.get(placed).setDisplay(!blade);
+		rows.get("yaw").setDisplay(!blade);
+		key.setDisplay(!blade);
+		rows.get("range").show(blade ? screen.reach() : area.range(), 0.1F, 10, 0.1F, editable);
 		rows.get("angle").show(area.angle(), 1, 360, 5, editable);
 		rows.get("yaw").show(area.yaw(), -180, 180, 5, editable);
 		for (Direction.Axis axis : Direction.Axis.values()) {
@@ -126,6 +133,7 @@ final class AttackPanel extends UIElement {
 		key.setText(screen.onHitKey() ? "ucm.animator.key.delete" : "ucm.animator.key.add");
 		key.setActive(screen.canKeyHit());
 		rows.get("damage").show(hit.damage(), 0, 5, 0.05F, true);
+		rows.get("cleave").show(hit.cleave(), 0, 2, 0.05F, true);
 		rows.get("knockback").show(hit.knockback(), 0, 5, 0.05F, true);
 		rows.get("hitstun").show(hit.hitstun(), 0, 60, 1, true);
 	}

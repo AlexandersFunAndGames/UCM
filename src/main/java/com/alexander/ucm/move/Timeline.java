@@ -35,8 +35,19 @@ public final class Timeline {
 		return Mth.clamp((float) (tick + ticks - start(index)) / (ends[index] - start(index)), 0, 1);
 	}
 
+	public int since(int index) {
+		return tick - start(index);
+	}
+
 	private int start(int index) {
 		return index == 0 ? 0 : ends[index - 1];
+	}
+
+	public void land(int index) {
+		if (index < phase || index >= ends.length || !move.phases().get(index).land()) return;
+		int early = ends[index] - Math.max(tick, start(index)) - 1;
+		if (early <= 0) return;
+		for (int i = index; i < ends.length; i++) ends[i] -= early;
 	}
 
 	public boolean advance() {

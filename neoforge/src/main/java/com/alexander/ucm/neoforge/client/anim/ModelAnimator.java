@@ -59,7 +59,10 @@ public final class ModelAnimator {
 	public static List<Bone> apply(Object model, Entity entity, float partialTick) {
 		float now = entity.level().getGameTime() + partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), now);
-		if (playing == null) return null;
+		return playing == null ? null : pose(model, entity, playing, now, partialTick);
+	}
+
+	static List<Bone> pose(Object model, Entity entity, List<Playing> playing, float now, float partialTick) {
 		molang(entity, partialTick);
 		Map<String, Bone> bones = bones(model);
 		List<Bone> touched = new ArrayList<>();
@@ -196,10 +199,13 @@ public final class ModelAnimator {
 	}
 
 	public static void hands(Entity entity, float partialTick, Map<String, ? extends Bone> hands, Function<Playing, Animation> source) {
-		hands.values().forEach(Bone::restore);
 		float now = entity.level().getGameTime() + partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), now);
-		if (playing == null) return;
+		poseHands(entity, playing == null ? List.of() : playing, now, partialTick, hands, source);
+	}
+
+	static void poseHands(Entity entity, List<Playing> playing, float now, float partialTick, Map<String, ? extends Bone> hands, Function<Playing, Animation> source) {
+		hands.values().forEach(Bone::restore);
 		molang(entity, partialTick);
 		for (Playing p : playing) {
 			Animation animation = source.apply(p);

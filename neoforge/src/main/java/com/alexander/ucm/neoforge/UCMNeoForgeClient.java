@@ -26,6 +26,7 @@ import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
 @Mod(value = Constants.MOD_ID, dist = Dist.CLIENT)
@@ -43,6 +44,10 @@ public class UCMNeoForgeClient {
 			LocalMoves.reset();
 		});
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalMoves.carryAlong());
+		NeoForge.EVENT_BUS.addListener(LivingFallEvent.class, event -> {
+			if (event.getEntity() == Minecraft.getInstance().player && LocalMoves.timeline() != null && LocalMoves.timeline().move().lands()) event.setCanceled(true);
+		});
 		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> LocalMoves.holdTurn());
 		NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, event -> LocalMoves.input(event.getInput()));
 		NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, event -> {

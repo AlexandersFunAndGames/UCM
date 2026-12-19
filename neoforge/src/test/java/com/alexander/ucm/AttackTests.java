@@ -16,6 +16,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AttackTests {
@@ -87,6 +89,70 @@ class AttackTests {
 				assertFalse(Hits.inside(hit, new Vec3(0, 1.62, 0), 0, self, new AABB(out, out)), hit.shape() + " hits " + out);
 			}
 		}
+	}
+
+	@Test
+	void buildsASlam() {
+		Attack attack = phases("");
+		assertNull(attack.push(0, new Vec3(0, 1.1, 0)));
+		assertNull(attack.flag(0, "reset", true));
+		assertNull(attack.flag(0, "carry", true));
+		assertNull(attack.addHit(0));
+		assertNull(attack.addPhase(0));
+		assertNull(attack.rename(1, "slam"));
+		assertNull(attack.push(1, new Vec3(0, -2, 0)));
+		assertNull(attack.flag(1, "land", true));
+		assertNull(attack.duration(1, 40));
+		assertNull(attack.steer(1, 0));
+		assertNull(attack.animation(1, ResourceLocation.parse("ucmtest:dive")));
+		List<Move.Phase> phases = attack.move().phases();
+		assertEquals(List.of("a", "slam", "b", "c"), phases.stream().map(Move.Phase::name).toList());
+		assertEquals(List.of(0, 2), attack.hits());
+		assertTrue(phases.get(0).carry() && phases.get(0).movement().reset() && phases.get(1).land());
+		assertEquals(new Vec3(0, -2, 0), phases.get(1).movement().impulse());
+		assertEquals(0, phases.get(1).movement().input());
+		assertEquals(40, phases.get(1).duration());
+		assertEquals(ResourceLocation.parse("ucmtest:dive"), phases.get(1).animation());
+		while (attack.canUndo()) attack.undo();
+		assertFalse(attack.dirty());
+	}
+
+	@Test
+	void turningThingsOffLeavesNothingBehind() {
+		Attack attack = phases("");
+		attack.push(0, new Vec3(1, 0, 0));
+		attack.flag(0, "turn", false);
+		attack.flag(0, "carry", true);
+		attack.steer(0, 0.5F);
+		attack.push(0, Vec3.ZERO);
+		attack.flag(0, "turn", true);
+		attack.flag(0, "carry", false);
+		attack.steer(0, 1);
+		assertFalse(attack.dirty());
+	}
+
+	@Test
+	void refusesWhatTheGameWouldNotLoad() {
+		Attack attack = attack();
+		attack.shape(1, Move.Shape.BLADE);
+		JsonObject before = attack.json().deepCopy();
+		assertNotNull(attack.animation(0, null));
+		assertNotNull(attack.deletePhase(0));
+		assertNotNull(attack.rename(1, "windup"));
+		assertNotNull(attack.rename(1, ""));
+		assertEquals(before, attack.json());
+		attack.undo();
+		assertFalse(attack.canUndo());
+		assertNotNull(attack.deletePhase(0));
+		assertNull(attack.deletePhase(1));
+		assertNotNull(attack.deletePhase(0));
+	}
+
+	@Test
+	void newAnimationKeepsTheFirstPersonMode() {
+		Attack attack = new Attack(ResourceLocation.parse("ucmtest:moves/sweep"), JsonParser.parseString(JSON.replace("\"ucmtest:sweep\"", "\"ucmtest:sweep\", \"first_person\": \"vanilla\"")).getAsJsonObject());
+		assertNull(attack.animation(0, ResourceLocation.parse("ucmtest:stab")));
+		assertFalse(attack.move().phases().get(0).model());
 	}
 
 	@Test

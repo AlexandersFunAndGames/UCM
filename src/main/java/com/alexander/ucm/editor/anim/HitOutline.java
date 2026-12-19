@@ -12,7 +12,7 @@ public final class HitOutline {
 		List<List<Vec3>> loops = switch (area.shape()) {
 			case ARC -> List.of(arc(area, 0), arc(area, height));
 			case BOX -> List.of(box(area, eye - area.size().y / 2), box(area, eye + area.size().y / 2));
-			case SPHERE -> sphere(area.range(), eye);
+			case SPHERE, BLADE -> sphere(area.range(), eye);
 		};
 		Vec3 middle = middle(area);
 		return loops.stream().map(loop -> loop.stream().map(point -> point.yRot(-area.yaw() * Mth.DEG_TO_RAD).add(middle)).toList()).toList();

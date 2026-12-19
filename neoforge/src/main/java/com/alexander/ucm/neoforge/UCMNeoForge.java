@@ -53,6 +53,7 @@ import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
@@ -95,7 +96,7 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("10")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("11")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorOpenPayload.TYPE, EditorOpenPayload.CODEC, EditorOpenPayload::handle)
 			.playToClient(AnimationEditorPayload.TYPE, AnimationEditorPayload.CODEC, AnimationEditorPayload::handle)
@@ -108,10 +109,12 @@ public class UCMNeoForge {
 			.playToClient(NativeStatePayload.TYPE, NativeStatePayload.CODEC, NativeStatePayload::handle)
 			.playToClient(TargetPayload.TYPE, TargetPayload.CODEC, TargetPayload::handle)
 			.playToClient(MoveCancelPayload.TYPE, MoveCancelPayload.CODEC, MoveCancelPayload::handle)
+			.playToClient(MoveCarryPayload.TYPE, MoveCarryPayload.CODEC, MoveCarryPayload::handle)
 			.playToClient(MovePlayPayload.TYPE, MovePlayPayload.CODEC, MovePlayPayload::handle)
 			.playToClient(StunPayload.TYPE, StunPayload.CODEC, StunPayload::handle)
 			.playToServer(MoveStartPayload.TYPE, MoveStartPayload.CODEC, MoveStartPayload::handle)
 			.playToServer(MoveKeyPayload.TYPE, MoveKeyPayload.CODEC, MoveKeyPayload::handle)
+			.playToServer(MoveLandPayload.TYPE, MoveLandPayload.CODEC, MoveLandPayload::handle)
 			.playToServer(MoveHitPayload.TYPE, MoveHitPayload.CODEC, MoveHitPayload::handle)
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
@@ -160,6 +163,9 @@ public class UCMNeoForge {
 			if (event.getEntity().level().isClientSide || !Hits.crit() || event.isCriticalHit()) return;
 			event.setCriticalHit(true);
 			event.setDamageMultiplier(1.5F);
+		});
+		NeoForge.EVENT_BUS.addListener(LivingFallEvent.class, event -> {
+			if (event.getEntity() instanceof Player player && !player.level().isClientSide && PlayerMoves.softLanding(player)) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(LivingKnockBackEvent.class, event -> {
 			if (!event.getEntity().level().isClientSide) event.setStrength(Hits.knockback(event.getEntity(), event.getStrength()));

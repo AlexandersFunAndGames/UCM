@@ -1,6 +1,8 @@
 package com.alexander.ucm.neoforge.client.move;
 
+import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.mixin.KeyMappingAccessor;
+import com.alexander.ucm.move.Carry;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.PlayerMoves;
@@ -9,8 +11,10 @@ import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.MoveHitPayload;
 import com.alexander.ucm.neoforge.MoveKeyPayload;
+import com.alexander.ucm.neoforge.MoveLandPayload;
 import com.alexander.ucm.neoforge.MoveStartPayload;
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.alexander.ucm.neoforge.client.anim.BladeSampler;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -44,7 +48,8 @@ public final class LocalMoves {
 		.mapToObj(i -> new KeyMapping("key.ucm.move_" + i, InputConstants.UNKNOWN.getValue(), "key.categories.ucm"))
 		.toArray(KeyMapping[]::new);
 	private static final Map<ResourceLocation, Long> READY = new HashMap<>();
-	private static final IntSet HIT = new IntOpenHashSet();
+	private static final Map<Integer, IntSet> HIT = new HashMap<>();
+	private static final Carry CARRY = new Carry();
 	@Nullable
 	private static Timeline timeline;
 	@Nullable
@@ -72,6 +77,10 @@ public final class LocalMoves {
 			if (!player.isAlive() || ClientMoves.moves().weapon(player.getMainHandItem()) != weapon) {
 				drop(player);
 			} else {
+				if (timeline.phase().land() && (player.onGround() || player.isInLiquid())) {
+					timeline.land(timeline.index());
+					PacketDistributor.sendToServer(new MoveLandPayload(running, timeline.index()));
+				}
 				if (timeline.advance()) phaseStarted(player);
 				else if (!timeline.done()) hits(player);
 				if (timeline.done()) finish(player);
@@ -103,7 +112,9 @@ public final class LocalMoves {
 	private static boolean enemyNear(LocalPlayer player, Weapon held) {
 		for (Move.Phase phase : held.combo(state(player)).get(0).phases()) {
 			if (phase.hit() == null) continue;
-			for (LivingEntity target : Hits.targets(player, phase.hit().path(0, 1))) {
+			List<Move.Area> path = phase.hit().area().shape() == Move.Shape.BLADE ? List.of(new Move.Area(Move.Shape.ARC, Hits.reach(player, held, phase.hit()), 90, Vec3.ZERO, Vec3.ZERO, 0))
+				: phase.hit().path(0, 1);
+			for (LivingEntity target : Hits.targets(player, path)) {
 				if (Hits.seen(player, target)) return true;
 			}
 		}
@@ -191,7 +202,14 @@ public final class LocalMoves {
 			animation = played;
 		}
 		if (phase.sound() != null) phase.sound().play(player);
-		if (phase.movement() != null) player.addDeltaMovement(impulse(player, phase.movement()));
+		if (phase.land() && player.getAbilities().flying) {
+			player.getAbilities().flying = false;
+			player.onUpdateAbilities();
+		}
+		if (phase.movement() != null) {
+			if (phase.movement().reset()) player.setDeltaMovement(Vec3.ZERO);
+			player.addDeltaMovement(impulse(player, phase.movement()));
+		}
 		hits(player);
 	}
 
@@ -200,12 +218,21 @@ public final class LocalMoves {
 		if (hit == null || Hits.stunned(player)) return;
 		List<Integer> targets = new ArrayList<>();
 		int phase = timeline.index();
-		for (LivingEntity target : Hits.targets(player, hit.path(timeline.progress(phase, 0), timeline.progress(phase, 1)))) {
-			if (HIT.contains(target.getId()) || !Hits.seen(player, target)) continue;
-			HIT.add(target.getId());
+		IntSet struck = HIT.computeIfAbsent(timeline.move().round(phase), round -> new IntOpenHashSet());
+		for (LivingEntity target : hit.area().shape() == Move.Shape.BLADE ? struck(player, hit, phase) : Hits.targets(player, hit.path(timeline.progress(phase, 0), timeline.progress(phase, 1)))) {
+			if (struck.contains(target.getId()) || !Hits.seen(player, target)) continue;
+			struck.add(target.getId());
 			targets.add(target.getId());
 		}
 		if (!targets.isEmpty()) PacketDistributor.sendToServer(new MoveHitPayload(running, phase, targets));
+	}
+
+	private static List<LivingEntity> struck(LocalPlayer player, Move.Hit hit, int phase) {
+		int swing = timeline.move().swing(phase);
+		Animation animation = ClientAnimations.animation(timeline.move().phases().get(swing).animation());
+		float from = timeline.since(swing) / 20F;
+		if (animation == null || animation.loop() == Animation.Loop.ONCE && from >= animation.length()) return List.of();
+		return Hits.struck(player, BladeSampler.sample(player, animation, from, from + 0.05F, 8), Hits.reach(player, weapon, hit));
 	}
 
 	private static Vec3 impulse(LocalPlayer player, Move.Movement movement) {
@@ -229,7 +256,18 @@ public final class LocalMoves {
 		start(player, next, queuedIndex);
 	}
 
+	public static void carry(int sequence, int target) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (timeline != null && sequence == running && player.level().getEntity(target) instanceof LivingEntity taken) CARRY.add(player, taken);
+	}
+
+	public static void carryAlong() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null && !mc.isPaused()) CARRY.tick(mc.player, timeline != null && timeline.phase().carry(), timeline != null && timeline.move().carries(timeline.index()));
+	}
+
 	private static void stop(LocalPlayer player) {
+		CARRY.clear();
 		if (animation != null) ClientAnimations.stop(player.level().getGameTime(), player.getId(), animation, PlayerMoves.FADE);
 		timeline = null;
 		animation = null;
@@ -277,6 +315,7 @@ public final class LocalMoves {
 
 	public static void reset() {
 		READY.clear();
+		CARRY.clear();
 		timeline = null;
 		animation = null;
 		weapon = null;

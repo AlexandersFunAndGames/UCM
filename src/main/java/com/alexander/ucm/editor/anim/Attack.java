@@ -2,17 +2,24 @@ package com.alexander.ucm.editor.anim;
 
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 public final class Attack extends Draft {
@@ -45,6 +52,111 @@ public final class Attack extends Draft {
 
 	public void set(int phase, float at, String field, Vec3 value) {
 		edit(() -> area(phase, at).add(field, vector(value)));
+	}
+
+	@Nullable
+	private String attempt(Consumer<JsonArray> change) {
+		JsonObject changed = json.deepCopy();
+		change.accept(changed.getAsJsonArray("phases"));
+		List<LoadError> errors = new ArrayList<>();
+		Move parsed = Moves.parse(file(), changed, errors);
+		if (parsed == null) return errors.getFirst().message();
+		if (plays(move) && !plays(parsed)) return "the attack needs at least one animation";
+		edit(() -> json = changed);
+		return null;
+	}
+
+	private static boolean plays(Move move) {
+		return move.phases().stream().anyMatch(phase -> phase.played() != null);
+	}
+
+	@Nullable
+	public String rename(int phase, String name) {
+		return attempt(phases -> object(phases, phase).addProperty("name", name));
+	}
+
+	@Nullable
+	public String duration(int phase, float value) {
+		return attempt(phases -> object(phases, phase).add("duration", Clip.number(move.length() == 0 ? Math.max(1, Math.round(value)) : value, 3)));
+	}
+
+	@Nullable
+	public String animation(int phase, @Nullable ResourceLocation animation) {
+		return attempt(phases -> {
+			JsonObject json = object(phases, phase);
+			String mode = json.has("first_person") ? json.get("first_person").getAsString() : "";
+			if (!mode.equals("vanilla") && (animation == null || !mode.equals("model"))) json.remove("first_person");
+			if (animation == null) json.remove("animation");
+			else json.addProperty("animation", animation.toString());
+		});
+	}
+
+	@Nullable
+	public String push(int phase, Vec3 impulse) {
+		return movement(phase, "impulse", impulse.equals(Vec3.ZERO) ? null : vector(impulse));
+	}
+
+	@Nullable
+	public String steer(int phase, float input) {
+		return movement(phase, "input", input == 1 ? null : Clip.number(input, 3));
+	}
+
+	@Nullable
+	public String flag(int phase, String field, boolean on) {
+		if (field.equals("turn")) return movement(phase, field, on ? null : new JsonPrimitive(false));
+		if (field.equals("reset")) return movement(phase, field, on ? new JsonPrimitive(true) : null);
+		return attempt(phases -> {
+			if (on) object(phases, phase).addProperty(field, true);
+			else object(phases, phase).remove(field);
+		});
+	}
+
+	@Nullable
+	private String movement(int phase, String field, @Nullable JsonElement value) {
+		return attempt(phases -> {
+			JsonObject json = object(phases, phase);
+			if (!json.has("movement")) json.add("movement", new JsonObject());
+			JsonObject movement = json.getAsJsonObject("movement");
+			if (value == null) movement.remove(field);
+			else movement.add(field, value);
+			if (movement.isEmpty()) json.remove("movement");
+		});
+	}
+
+	@Nullable
+	public String addPhase(int after) {
+		Set<String> names = move.phases().stream().map(Move.Phase::name).collect(Collectors.toSet());
+		int number = names.size() + 1;
+		while (names.contains("phase_" + number)) number++;
+		JsonObject added = new JsonObject();
+		added.addProperty("name", "phase_" + number);
+		added.add("duration", Clip.number(move.length() == 0 ? 5 : move.phases().get(after).duration(), 3));
+		return attempt(phases -> {
+			List<JsonElement> list = phases.asList();
+			list.add(after + 1, added);
+		});
+	}
+
+	@Nullable
+	public String deletePhase(int phase) {
+		return attempt(phases -> phases.remove(phase));
+	}
+
+	@Nullable
+	public String addHit(int phase) {
+		JsonObject hit = new JsonObject();
+		hit.addProperty("shape", "sphere");
+		hit.addProperty("range", 3);
+		return attempt(phases -> object(phases, phase).add("hit", hit));
+	}
+
+	@Nullable
+	public String removeHit(int phase) {
+		return attempt(phases -> object(phases, phase).remove("hit"));
+	}
+
+	private static JsonObject object(JsonArray phases, int phase) {
+		return phases.get(phase).getAsJsonObject();
 	}
 
 	public void resize(Move from, int phase, int wanted, double attackSpeed) {
@@ -130,9 +242,11 @@ public final class Attack extends Draft {
 		if (shape == hit(phase).area().shape()) return;
 		edit(() -> {
 			JsonObject hit = json(phase);
+			if (hit(phase).area().shape() == Move.Shape.BLADE && !hit.has("range")) hit.addProperty("range", 3);
 			hit.addProperty("shape", shape.name().toLowerCase(Locale.ROOT));
 			reshape(hit, shape);
-			keys(phase).values().forEach(key -> reshape(key.getAsJsonObject(), shape));
+			if (shape == Move.Shape.BLADE) List.of("range", "offset", "yaw", "keys").forEach(hit::remove);
+			else keys(phase).values().forEach(key -> reshape(key.getAsJsonObject(), shape));
 		});
 	}
 

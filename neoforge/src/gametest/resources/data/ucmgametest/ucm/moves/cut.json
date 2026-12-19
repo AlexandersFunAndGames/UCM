@@ -1,0 +1,5 @@
+{
+	"phases": [
+		{"name": "cut", "duration": 4, "animation": "ucmgametest:test.once", "hit": {"shape": "blade", "knockback": 0}}
+	]
+}

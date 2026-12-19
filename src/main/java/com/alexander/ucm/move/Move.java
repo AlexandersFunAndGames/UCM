@@ -16,10 +16,10 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 	private static final int MAX_LENGTH = 1200;
 
 	public enum Shape {
-		ARC, BOX, SPHERE
+		ARC, BOX, SPHERE, BLADE
 	}
 
-	public record Phase(String name, float duration, @Nullable ResourceLocation animation, @Nullable ResourceLocation firstPerson, boolean model, @Nullable Movement movement, @Nullable Hit hit, boolean combo,
+	public record Phase(String name, float duration, @Nullable ResourceLocation animation, @Nullable ResourceLocation firstPerson, boolean model, @Nullable Movement movement, @Nullable Hit hit, boolean combo, boolean carry, boolean land,
 		@Nullable ResourceLocation startScript, @Nullable ResourceLocation tickScript, @Nullable ResourceLocation hitScript, @Nullable Sound sound) {
 		@Nullable
 		public ResourceLocation played() {
@@ -33,8 +33,7 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 		}
 	}
 
-	// impulse is forward, up, right in blocks per tick
-	public record Movement(Vec3 impulse, boolean body, float input, boolean turn) {
+	public record Movement(Vec3 impulse, boolean reset, boolean body, float input, boolean turn) {
 	}
 
 	public record Area(Shape shape, float range, float angle, Vec3 size, Vec3 offset, float yaw) {
@@ -57,7 +56,7 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 	public record Key(float at, Area area) {
 	}
 
-	public record Hit(Area area, List<Key> keys, float damage, float knockback, int hitstun, boolean ignoreIframes, boolean crit) {
+	public record Hit(Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, boolean crit) {
 		public Area at(float progress) {
 			if (keys.isEmpty()) return area;
 			int next = 0;
@@ -85,6 +84,46 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 			}
 			return path;
 		}
+	}
+
+	public int swing(int phase) {
+		for (int i = phase; i >= 0; i--) {
+			if (phases.get(i).played() != null) return phases.get(i).animation() != null ? i : -1;
+		}
+		return -1;
+	}
+
+	public boolean lands() {
+		return phases.stream().anyMatch(Phase::land);
+	}
+
+	public boolean carries(int phase) {
+		return phases.stream().skip(phase).anyMatch(Phase::carry);
+	}
+
+	public int round(int phase) {
+		int round = 0;
+		boolean carried = false;
+		for (int i = phase - 1; i >= 0; i--) {
+			carried |= phases.get(i).carry();
+			if (carried && phases.get(i).hit() != null) round++;
+		}
+		return round;
+	}
+
+	public double peak(double attackSpeed) {
+		int[] ticks = durations(attackSpeed);
+		double peak = 0, y = 0, speed = 0;
+		for (int i = 0; i < ticks.length; i++) {
+			Movement movement = phases.get(i).movement();
+			if (movement != null) speed = (movement.reset() ? 0 : speed) + movement.impulse().y;
+			for (int tick = 0; tick < ticks[i]; tick++) {
+				y = Math.max(0, y + speed);
+				peak = Math.max(peak, y);
+				speed = y == 0 ? 0 : (speed - 0.08) * 0.98;
+			}
+		}
+		return peak;
 	}
 
 	public double scaledLength(double attackSpeed) {

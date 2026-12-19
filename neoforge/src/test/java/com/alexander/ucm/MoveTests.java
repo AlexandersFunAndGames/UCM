@@ -2,6 +2,7 @@ package com.alexander.ucm;
 
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.Timeline;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
@@ -17,13 +18,15 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MoveTests {
 	private static Move move(int length, float... durations) {
 		List<Move.Phase> phases = new ArrayList<>();
-		for (int i = 0; i < durations.length; i++) phases.add(new Move.Phase("p" + i, durations[i], null, null, false, null, null, false, null, null, null, null));
+		for (int i = 0; i < durations.length; i++) phases.add(new Move.Phase("p" + i, durations[i], null, null, false, null, null, false, false, false, null, null, null, null));
 		return new Move(ResourceLocation.fromNamespaceAndPath("test", "move"), phases, 0, length);
 	}
 
@@ -57,6 +60,55 @@ class MoveTests {
 	@Test
 	void zeroSpeedIsCapped() {
 		assertEquals(1200, Arrays.stream(move(Move.ATTACK_SPEED, 1, 1).durations(0)).sum());
+	}
+
+	private static Move parsed(String phases) {
+		return Moves.parse(ResourceLocation.fromNamespaceAndPath("test", "moves/move"), JsonParser.parseString("{\"phases\": [" + phases + "]}"));
+	}
+
+	@Test
+	void landingCutsThePhaseShort() {
+		Timeline timeline = new Timeline(parsed("""
+			{"name": "rise", "duration": 2}, {"name": "slam", "duration": 40, "land": true}, {"name": "impact", "duration": 3}"""), 4);
+		timeline.land(0);
+		assertFalse(timeline.advance());
+		assertTrue(timeline.advance());
+		assertEquals(1, timeline.index());
+		for (int i = 0; i < 5; i++) assertFalse(timeline.advance());
+		assertFalse(timeline.near(2, 2));
+		timeline.land(1);
+		timeline.land(1);
+		assertTrue(timeline.near(2, 2));
+		assertTrue(timeline.advance());
+		assertEquals(2, timeline.index());
+		for (int i = 0; i < 3; i++) {
+			assertFalse(timeline.done());
+			timeline.advance();
+		}
+		assertTrue(timeline.done());
+	}
+
+	@Test
+	void landingBeforeThePhaseLeavesItOneTick() {
+		Timeline timeline = new Timeline(parsed("""
+			{"name": "rise", "duration": 2}, {"name": "slam", "duration": 40, "land": true}, {"name": "impact", "duration": 3}"""), 4);
+		timeline.land(1);
+		assertFalse(timeline.advance());
+		assertTrue(timeline.advance());
+		assertEquals(1, timeline.index());
+		assertTrue(timeline.advance());
+		assertEquals(2, timeline.index());
+	}
+
+	@Test
+	void carryingStartsANewRound() {
+		String hit = "\"duration\": 2, \"hit\": {\"shape\": \"sphere\", \"range\": 2}";
+		Move plain = parsed("{\"name\": \"a\", " + hit + "}, {\"name\": \"b\", " + hit + "}");
+		assertEquals(0, plain.round(1));
+		Move slam = parsed("{\"name\": \"a\", " + hit + "}, {\"name\": \"up\", \"duration\": 2, \"carry\": true}, {\"name\": \"b\", " + hit + "}, {\"name\": \"c\", " + hit + "}");
+		assertEquals(0, slam.round(0));
+		assertEquals(1, slam.round(2));
+		assertEquals(1, slam.round(3));
 	}
 
 	@Test

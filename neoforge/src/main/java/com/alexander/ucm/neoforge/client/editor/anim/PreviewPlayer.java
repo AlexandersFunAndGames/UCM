@@ -2,12 +2,13 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.move.Blade;
+import com.alexander.ucm.neoforge.client.anim.BladeSampler;
 import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -19,24 +20,21 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.resources.PlayerSkin;
-import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerModelPart;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 final class PreviewPlayer extends RemotePlayer {
 	static final List<String> BONES = List.of("head", "body", "right_arm", "right_item", "left_arm", "left_item", "right_leg", "left_leg");
@@ -45,11 +43,11 @@ final class PreviewPlayer extends RemotePlayer {
 	private final Map<String, Posed> posed = new HashMap<>();
 	private final FirstPerson.Hand rightItem = new FirstPerson.Hand(), leftItem = new FirstPerson.Hand();
 
-	private final List<Blade> swing = new ArrayList<>();
+	private List<Moment> swing = List.of();
 	private Animation swung;
 	private ItemStack swungItem = ItemStack.EMPTY;
 
-	record Blade(float time, Vector3f handle, Vector3f tip) {
+	record Moment(float time, Blade blade) {
 	}
 
 	record Posed(Matrix4f parent, Vector3f restPosition, Vector3f restRotation, Vector3f restScale, Vector3f position, Vector3f rotation, Vector3f scale, Vector3f min, Vector3f max) {
@@ -91,32 +89,15 @@ final class PreviewPlayer extends RemotePlayer {
 			if (animation != swung || !ItemStack.isSameItemSameComponents(getMainHandItem(), swungItem)) {
 				swung = animation;
 				swungItem = getMainHandItem().copy();
-				swing(animation, model);
+				int steps = Mth.clamp(Mth.ceil(animation.length() * 80), 1, 150);
+				List<Blade> blades = BladeSampler.sample(this, animation, 0, animation.length(), steps);
+				swing = IntStream.rangeClosed(0, steps).mapToObj(i -> new Moment(animation.length() * i / steps, blades.get(i))).toList();
 			}
 			measure(animation, model, ticks);
 		});
 	}
 
-	private void swing(Animation animation, PlayerModel<AbstractClientPlayer> model) {
-		swing.clear();
-		BakedModel item = Minecraft.getInstance().getItemRenderer().getModel(swungItem, level(), this, getId());
-		if (swungItem.isEmpty() || swungItem.getItem() instanceof BlockItem) return;
-		boolean right = getMainArm() == HumanoidArm.RIGHT;
-		PoseStack held = new PoseStack();
-		held.mulPose(Axis.XP.rotationDegrees(-90));
-		held.mulPose(Axis.YP.rotationDegrees(180));
-		item.applyTransform(right ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND, held, !right);
-		Matrix4f inHand = held.last().pose();
-		int steps = Mth.clamp(Mth.ceil(animation.length() * 80), 1, 150);
-		for (int i = 0; i <= steps; i++) {
-			float time = animation.length() * i / steps;
-			measure(animation, model, time * 20);
-			Matrix4f matrix = posed.get(right ? "right_item" : "left_item").matrix().mul(inHand);
-			swing.add(new Blade(time, matrix.transformPosition(new Vector3f(-0.2F, -0.2F, 0)), matrix.transformPosition(new Vector3f(0.5F, 0.5F, 0))));
-		}
-	}
-
-	List<Blade> swing() {
+	List<Moment> swing() {
 		return swing;
 	}
 
@@ -132,12 +113,11 @@ final class PreviewPlayer extends RemotePlayer {
 				rest.put(name, new Vector3f[] {position(part), rotation(part), scale(part).sub(1, 1, 1)});
 			}
 		});
-		Matrix4f root = new Matrix4f().rotateY(Mth.PI).scale(-0.9375F, -0.9375F, 0.9375F).translate(0, -1.501F, 0);
 		List<Bone> touched = ModelAnimator.apply(model, this, ticks);
 		parts.forEach((name, part) -> {
 			Vector3f[] from = rest.get(name);
 			ModelPart.Cube cube = part.getRandomCube(RandomSource.create(0));
-			posed.put(name, new Posed(root, from[0], from[1], from[2], position(part), rotation(part), scale(part),
+			posed.put(name, new Posed(BladeSampler.ROOT, from[0], from[1], from[2], position(part), rotation(part), scale(part),
 				new Vector3f(cube.minX, cube.minY, cube.minZ), new Vector3f(cube.maxX, cube.maxY, cube.maxZ)));
 		});
 		ModelAnimator.restore(touched);

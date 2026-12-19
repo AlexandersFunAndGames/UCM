@@ -50,7 +50,7 @@ final class Timeline extends UIElement {
 		rows.viewPort.layout(l -> l.paddingAll(0));
 		Label name = new Label();
 		name.setText("ucm.animator.tab.attack").layout(l -> l.width(NAMES).paddingLeft(2));
-		name.addEventListener(UIEvents.MOUSE_DOWN, e -> screen.tab(true));
+		name.addEventListener(UIEvents.MOUSE_DOWN, e -> screen.tab(AnimationScreen.Tab.HIT));
 		hits = line(name, new HitLane());
 		addChildren(new Ruler(), phases, hits, rows);
 	}
@@ -58,8 +58,6 @@ final class Timeline extends UIElement {
 	void rebuild() {
 		rows.clearAllScrollViewChildren();
 		first = null;
-		phases.setDisplay(!screen.bands().isEmpty());
-		hits.setDisplay(screen.bands().stream().anyMatch(AnimationScreen.Band::hit));
 		if (screen.clip() == null) return;
 		row(null, null);
 		for (String bone : PreviewPlayer.BONES) {
@@ -67,6 +65,11 @@ final class Timeline extends UIElement {
 			if (!bone.equals(screen.bone())) continue;
 			for (Kind kind : Kind.values()) row(bone, kind);
 		}
+	}
+
+	void showPhases() {
+		phases.setDisplay(!screen.bands().isEmpty());
+		hits.setDisplay(screen.bands().stream().anyMatch(AnimationScreen.Band::hit));
 	}
 
 	private void row(@Nullable String bone, @Nullable Kind kind) {
@@ -161,7 +164,7 @@ final class Timeline extends UIElement {
 				float mouse = getLocalMouse(e.x, e.y).x, at = time(mouse, true);
 				AnimationScreen.Band border = border(mouse);
 				if (border != null) {
-					screen.tab(true);
+					if (!screen.onAttack()) screen.tab(AnimationScreen.Tab.HIT);
 					startDrag(new Dragged(border, screen.attack().move()), null);
 					return;
 				}
@@ -197,9 +200,10 @@ final class Timeline extends UIElement {
 				if (band.from() >= screen.length()) break;
 				int from = Math.round(x(band.from())), to = Math.round(x(Math.min(band.to(), screen.length())));
 				DrawerHelper.drawSolidRect(context.graphics, from, getPositionY(), to - from - 1, getSizeHeight() - 1, band.hit() ? EditorTheme.current().hitPhase : EditorTheme.current().phase);
-				Component name = text(Component.literal(band.name())), full = text(Component.translatable("ucm.animator.phase", band.name(), Math.round((band.to() - band.from()) * 20)));
+				Component name = text(Component.literal(band.name())), full = text(Component.translatable(screen.attack().move().phases().get(band.phase()).land() ? "ucm.animator.phase.land" : "ucm.animator.phase", band.name(), Math.round((band.to() - band.from()) * 20)));
 				if (font.width(full) < to - from - 4) name = full;
 				if (font.width(name) < to - from - 4) context.graphics.drawString(font, name, from + 2, (int) getPositionY() + 1, 0xFFFFFFFF, false);
+				if (screen.onPhase(band)) DrawerHelper.drawSolidRect(context.graphics, from, getPositionY() + getSizeHeight() - 2, to - from - 1, 1, EditorTheme.current().selected);
 			}
 			playhead(context, this);
 		}
@@ -223,7 +227,7 @@ final class Timeline extends UIElement {
 			float mouse = getLocalMouse(event.x, event.y).x;
 			Dragged key = hits().flatMap(band -> screen.attack().times(band.phase()).stream().map(at -> new Dragged(band, new float[] {at})))
 				.min(Comparator.<Dragged>comparingDouble(near -> distance(near, mouse)).thenComparing(near -> near.band.phase() != screen.hitPhase())).filter(near -> distance(near, mouse) < 5).orElse(null);
-			screen.tab(true);
+			screen.tab(AnimationScreen.Tab.HIT);
 			if (key != null) {
 				screen.hitPhase(key.band.phase());
 				screen.scrub(key.band.time(key.at[0]));

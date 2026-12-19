@@ -253,6 +253,7 @@ public class AiEditTests {
 		CompoundTag tag = new CompoundTag();
 		tag.putBoolean("CanBreakDoors", true);
 		tag.putInt("DrownedConversionTime", 0);
+		tag.putBoolean("PersistenceRequired", true);
 		husk.readAdditionalSaveData(tag);
 		helper.assertValueEqual(1L, count(husk, BreakDoorGoal.class), "husk break door goal");
 		helper.succeedWhen(() -> {
