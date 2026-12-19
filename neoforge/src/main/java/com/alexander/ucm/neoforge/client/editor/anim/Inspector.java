@@ -25,7 +25,7 @@ final class Inspector extends UIElement {
 	private static final String[] AXES = {"X", "Y", "Z"};
 
 	private final AnimationScreen screen;
-	private final Label title = new Label(), formula = new Label();
+	private final Label title = new Label(), noHandles = new Label(), formula = new Label();
 	private final Map<Kind, Button> kinds = new EnumMap<>(Kind.class);
 	private final NumberRow[] axes = new NumberRow[3];
 	private final Selector<Easing> easing = new Selector<>();
@@ -46,7 +46,9 @@ final class Inspector extends UIElement {
 			kinds.put(kind, tab);
 			tabs.addChild(tab);
 		}
-		addChildren(title, tabs);
+		noHandles.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		noHandles.layout(l -> l.widthPercent(100));
+		addChildren(title, tabs, noHandles);
 		for (int i = 0; i < 3; i++) {
 			int axis = i;
 			axes[i] = new NumberRow(Component.empty(), 8, -3600, 3600, (value, typed) -> {
@@ -114,7 +116,10 @@ final class Inspector extends UIElement {
 		Kind kind = screen.kind();
 		Clip clip = screen.clip();
 		boolean editable = screen.canEdit();
-		title.setText(Component.translatable("ucm.animator.bone." + screen.bone()));
+		title.setText(Preview.name(screen.bone()));
+		Preview preview = screen.preview();
+		noHandles.setText(preview.isPosed() ? "ucm.animator.no_handles.bone" : "ucm.animator.no_handles");
+		noHandles.setDisplay(screen.mob() != null && preview.bones().contains(screen.bone()) && preview.posed(screen.bone()) == null);
 		kinds.forEach((k, tab) -> Themes.mark(tab, k == kind));
 		hasKey = clip != null && !Float.isNaN(clip.keyAt(screen.bone(), kind, screen.time()));
 		float[] values = clip == null ? new float[3] : clip.value(screen.bone(), kind, screen.time());

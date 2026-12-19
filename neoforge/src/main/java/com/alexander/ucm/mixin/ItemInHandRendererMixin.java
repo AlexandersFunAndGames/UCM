@@ -50,6 +50,7 @@ public abstract class ItemInHandRendererMixin {
 		target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;renderArmWithItem(Lnet/minecraft/client/player/AbstractClientPlayer;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
 	private void ucm$animateHand(ItemInHandRenderer renderer, AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand, float swing, ItemStack stack, float equip,
 		PoseStack pose, MultiBufferSource buffers, int light, Operation<Void> original) {
+		if (FirstPerson.held != null && hand == InteractionHand.MAIN_HAND) stack = FirstPerson.held;
 		HumanoidArm side = hand == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
 		FirstPerson.Hand arm = FirstPerson.arm(side);
 		if (arm == null && FirstPerson.item(side) == null) {

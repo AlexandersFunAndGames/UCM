@@ -44,8 +44,12 @@ public final class ModelPartBones implements BoneAdapter {
 	@Nullable
 	@Override
 	public Map<String, Bone> bones(Object model) {
-		if (!(model instanceof Model)) return null;
 		Map<String, Bone> bones = new HashMap<>();
+		if (model instanceof ModelPart parts) {
+			children(parts, bones);
+			return bones;
+		}
+		if (!(model instanceof Model)) return null;
 		ModelPart root = root(model);
 		if (root != null) {
 			if (model instanceof HierarchicalModel) bones.put("root", new PartBone(root));
@@ -62,7 +66,7 @@ public final class ModelPartBones implements BoneAdapter {
 	}
 
 	@Nullable
-	private static ModelPart root(Object model) {
+	static ModelPart root(Object model) {
 		if (model instanceof HierarchicalModel<?> hierarchical) return hierarchical.root();
 		for (Field field : FIELDS.computeIfAbsent(model.getClass(), ModelPartBones::fields)) {
 			ModelPart part = part(field, model);

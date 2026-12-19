@@ -127,6 +127,11 @@ selector:host:hovered {
   text-shadow: true;
 }
 
+// room for the button behind the selected file
+tree-list label {
+  height: 12;
+}
+
 tree-list {
   collapse-icon: vanilla-sprite(ucm:editor/arrow_right);
   expand-icon: vanilla-sprite(ucm:editor/arrow_down);

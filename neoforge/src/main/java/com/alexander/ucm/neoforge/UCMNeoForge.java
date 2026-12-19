@@ -96,7 +96,7 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("11")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("12")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorOpenPayload.TYPE, EditorOpenPayload.CODEC, EditorOpenPayload::handle)
 			.playToClient(AnimationEditorPayload.TYPE, AnimationEditorPayload.CODEC, AnimationEditorPayload::handle)

@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.editor.model.ScriptFile;
@@ -12,7 +13,6 @@ import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
-import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -94,7 +94,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			blockMode = !showingBlocks();
 			showWorkspace();
 		});
-		title.layout(l -> l.flex(1));
+		title.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flex(1));
 		UIElement top = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(
 			title,
 			new Button().setText("ucm.editor.new").setOnClick(e -> newFile()),
@@ -106,11 +106,11 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			}),
 			new Button().setText("ucm.editor.close").setOnClick(e -> onClose()));
 
-		tree.getTreeListStyle().hoverTexture(DynamicTexture.of(() -> new ColorRectTexture(EditorTheme.current().pickedLane)));
+		tree.getTreeListStyle().hoverTexture(DynamicTexture.of(Themes::picked));
 		tree.setFlattenRoot(true);
 		tree.setClickToExpand(true);
 		tree.setSelectableNodeFilter(node -> node.getContent() != null);
-		tree.setNodeUISupplier(TreeList.textTemplate(EditorScreen::label));
+		tree.setNodeUISupplier(node -> TreeList.textTemplate(EditorScreen::label).apply(node).style(s -> s.tooltips(label(node))));
 		tree.setOnSelectedChanged(selected -> {
 			if (selected.isEmpty()) return;
 			EditorFiles.File picked = selected.iterator().next().getContent();
@@ -127,7 +127,8 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		files.layout(l -> l.widthPercent(30));
 
 		json.setLinesResponder(this::edited);
-		json.layout(l -> l.flex(1).widthPercent(100));
+		json.layout(l -> l.flex(1).widthPercent(100).heightPercent(100));
+		json.textAreaStyle(s -> s.font(Constants.id("json")));
 		workspace.layout(l -> l.flex(1).flexDirection(FlexDirection.ROW).gapAll(4));
 		UIElement middle = new UIElement().layout(l -> l.flex(1).flexDirection(FlexDirection.ROW).gapAll(4)).addChildren(files, workspace);
 

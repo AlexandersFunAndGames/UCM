@@ -2,6 +2,7 @@ package com.alexander.ucm.mixin;
 
 import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
+import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -20,6 +21,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.IEventBus;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -34,6 +36,10 @@ import java.util.List;
 public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extends EntityModel<T>> {
 	@Shadow
 	protected M model;
+
+	@Shadow
+	@Final
+	protected List<RenderLayer<T, M>> layers;
 
 	@Unique
 	private List<Bone> ucm$posed;
@@ -56,6 +62,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
 		ModelAnimator.skipParts();
 		if (ucm$posed != null) return;
 		ucm$posed = ModelAnimator.apply(model, entity, partialTick);
+		MobPose.posed(model, entity, pose, layers);
 	}
 
 	@Inject(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At("TAIL"))

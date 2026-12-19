@@ -19,7 +19,7 @@ final class PathHandle extends MoveHandle {
 
 	@Override
 	public Vector3f position() {
-		return ThirdPersonView.ahead(keyed() ? start().add(screen.moveKeys().shown()) : screen.phaseEnd());
+		return ThirdPersonView.ahead(keyed() ? start().add(screen.moveKeys().shown()) : screen.flight().spots().get(screen.flight().starts()[screen.movePhase() + 1]));
 	}
 
 	@Override

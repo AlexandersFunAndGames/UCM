@@ -1,6 +1,9 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -13,6 +16,8 @@ import java.util.List;
 import java.util.Locale;
 
 public final class Themes {
+	private static final IGuiTexture RAISED = VanillaSpriteTexture.of("widget/button");
+
 	public static ModularUI ui(UIElement root) {
 		return ModularUI.of(UI.of(root, sheets()));
 	}
@@ -30,6 +35,10 @@ public final class Themes {
 			changed.run();
 		});
 		return button;
+	}
+
+	public static IGuiTexture picked() {
+		return EditorTheme.current() == EditorTheme.MINECRAFT ? RAISED : new ColorRectTexture(EditorTheme.current().pickedLane);
 	}
 
 	private static String name() {

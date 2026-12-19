@@ -2,6 +2,7 @@ package com.alexander.ucm.mixin;
 
 import com.alexander.ucm.neoforge.client.anim.BakedPart;
 import com.alexander.ucm.neoforge.client.anim.Bone;
+import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.anim.ModelPartBones;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -71,6 +72,7 @@ public abstract class ModelPartMixin implements BakedPart {
 
 	@Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V", at = @At("HEAD"))
 	private void ucm$pose(PoseStack pose, VertexConsumer buffer, int light, int overlay, int color, CallbackInfo ci) {
+		MobPose.drawn((ModelPart) (Object) this, pose);
 		Bone posed = ModelAnimator.pose((ModelPart) (Object) this);
 		if (posed != null) ucm$posed = posed;
 	}

@@ -1,0 +1,56 @@
+package com.alexander.ucm.neoforge.client.editor.anim;
+
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.List;
+import java.util.function.Function;
+
+final class Dialogs {
+	static Dialog discard(List<String> unsaved, Runnable close) {
+		Dialog dialog = new Dialog();
+		dialog.titleBar.setDisplay(false);
+		dialog.addContent(text(Component.translatable("ucm.editor.discard", String.join(", ", unsaved))));
+		dialog.addButton(new Button().setText("ucm.editor.discard.confirm").setOnClick(e -> close.run()));
+		dialog.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> dialog.close()));
+		return dialog;
+	}
+
+	static void name(AnimationScreen screen, Component title, String start, Function<String, Component> make) {
+		Dialog dialog = new Dialog();
+		dialog.titleBar.setDisplay(false);
+		TextField name = new TextField();
+		name.setText(start, false);
+		name.layout(l -> l.widthPercent(100).height(16));
+		Label refused = text(Component.empty());
+		Runnable done = () -> {
+			Component why = make.apply(name.getText());
+			if (why == null) dialog.close();
+			else refused.setText(why);
+		};
+		name.addEventListener(UIEvents.KEY_DOWN, e -> {
+			if (e.keyCode == GLFW.GLFW_KEY_ENTER) done.run();
+		});
+		dialog.addContent(text(title)).addContent(name).addContent(refused);
+		dialog.addButton(new Button().setText("ucm.animator.new.create").setOnClick(e -> done.run()));
+		dialog.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> dialog.close()));
+		screen.show(dialog);
+		name.focus();
+	}
+
+	private static Label text(Component text) {
+		Label label = new Label();
+		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		label.setText(text).layout(l -> l.widthPercent(100));
+		return label;
+	}
+
+	private Dialogs() {
+	}
+}

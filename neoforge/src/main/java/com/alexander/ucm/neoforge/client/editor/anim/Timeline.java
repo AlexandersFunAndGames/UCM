@@ -7,6 +7,7 @@ import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -37,11 +38,15 @@ final class Timeline extends UIElement {
 
 	private final AnimationScreen screen;
 	private final ScrollerView rows = new ScrollerView();
+	private final Label phaseNames = new Label();
 	private final Phases phases = new Phases();
 	private final UIElement hits, moves;
 	@Nullable
 	private Lane first;
 	private float left, width = 1;
+	private List<String> bones = List.of();
+	@Nullable
+	private Clip sorted;
 
 	Timeline(AnimationScreen screen) {
 		this.screen = screen;
@@ -63,25 +68,36 @@ final class Timeline extends UIElement {
 		first = null;
 		if (screen.clip() == null) return;
 		row(null, null);
-		for (String bone : PreviewPlayer.BONES) {
+		sort();
+		for (String bone : bones) {
 			row(bone, null);
 			if (!bone.equals(screen.bone())) continue;
 			for (Kind kind : Kind.values()) row(bone, kind);
 		}
 	}
 
+	private void sort() {
+		List<String> all = screen.preview().bones();
+		if (screen.clip() == sorted && bones.size() == all.size() && all.containsAll(bones)) return;
+		sorted = screen.clip();
+		bones = screen.mob() == null ? all : all.stream().sorted(Comparator.comparing(bone -> !sorted.animation().bones().containsKey(bone))).toList();
+	}
+
 	void showPhases() {
 		rows.setDisplay(!screen.whole());
 		phases.setDisplay(!screen.bands().isEmpty());
+		phaseNames.style(s -> s.tooltips(Component.translatable("ucm.animator.phases.words"), Component.translatable(screen.mob() == null ? "ucm.animator.phases.tooltip" : "ucm.animator.phases.mob")));
 		moves.setDisplay(screen.whole());
 		hits.setDisplay(screen.bands().stream().anyMatch(Band::hit));
 	}
 
 	private void row(@Nullable String bone, @Nullable Kind kind) {
-		Component name = Component.translatable(bone == null ? "ucm.animator.all" : kind == null ? "ucm.animator.bone." + bone : "ucm.animator." + kind.key());
+		Component name = bone != null && kind == null ? Preview.name(bone) : Component.translatable(bone == null ? "ucm.animator.all" : "ucm.animator." + kind.key());
 		Label label = new Label();
 		label.setText(kind == null && screen.bone().equals(bone) ? name.copy().withStyle(s -> s.withColor(EditorTheme.current().selected & 0xFFFFFF)) : name);
 		label.layout(l -> l.width(NAMES).paddingLeft(kind == null ? 2 : 10));
+		label.textStyle(s -> s.textWrap(TextWrap.HIDE));
+		if (bone != null && screen.mob() != null) label.style(s -> s.tooltips(Component.literal(bone)));
 		label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
 			if (bone != null) screen.select(bone);
 			if (kind != null) screen.kind(kind);
@@ -168,7 +184,7 @@ final class Timeline extends UIElement {
 
 		Phases() {
 			layout(l -> l.widthPercent(100).height(10));
-			addChild(new Label().setText("ucm.animator.phases").layout(l -> l.width(NAMES).paddingLeft(2)).style(s -> s.tooltips(Component.translatable("ucm.animator.phases.tooltip"))));
+			addChild(phaseNames.setText("ucm.animator.phases").layout(l -> l.width(NAMES).paddingLeft(2)));
 			addEventListener(UIEvents.MOUSE_DOWN, e -> {
 				if (e.button != 0 || first == null) return;
 				float mouse = getLocalMouse(e.x, e.y).x, at = time(mouse, true);
@@ -190,6 +206,7 @@ final class Timeline extends UIElement {
 
 		@Nullable
 		private Band border(float mouse) {
+			if (screen.attack() == null) return null;
 			return screen.bands().stream().filter(band -> band.to() <= screen.length() + 0.0005F && movable(band) && distance(band, mouse) < Math.min(4, (x(band.to()) - x(band.from())) / 3))
 				.min(Comparator.comparingDouble(band -> distance(band, mouse))).orElse(null);
 		}
@@ -211,7 +228,7 @@ final class Timeline extends UIElement {
 				if (band.from() >= screen.length()) break;
 				int from = Math.round(x(band.from())), to = Math.round(x(Math.min(band.to(), screen.length())));
 				DrawerHelper.drawSolidRect(context.graphics, from, getPositionY(), to - from - 1, getSizeHeight() - 1, band.hit() ? EditorTheme.current().hitPhase : EditorTheme.current().phase);
-				Component name = text(Component.literal(band.name())), full = text(Component.translatable(!screen.whole() && screen.attack().move().phases().get(band.phase()).land() ? "ucm.animator.phase.land" : "ucm.animator.phase", band.name(), Math.round((band.to() - band.from()) * 20)));
+				Component name = text(Component.literal(band.name())), full = band.full() == Float.POSITIVE_INFINITY ? name : text(Component.translatable(!screen.whole() && screen.attack() != null && screen.attack().move().phases().get(band.phase()).land() ? "ucm.animator.phase.land" : "ucm.animator.phase", band.name(), Math.round((band.to() - band.from()) * 20)));
 				if (font.width(full) < to - from - 4) name = full;
 				if (font.width(name) < to - from - 4) context.graphics.drawString(font, name, from + 2, (int) getPositionY() + 1, 0xFFFFFFFF, false);
 				if (screen.onPhase(band)) DrawerHelper.drawSolidRect(context.graphics, from, getPositionY() + getSizeHeight() - 2, to - from - 1, 1, EditorTheme.current().selected);
@@ -247,7 +264,7 @@ final class Timeline extends UIElement {
 			if (key != null) {
 				screen.hitPhase(key.band.phase());
 				screen.scrub(key.band.time(key.at[0]));
-				if (event.button == 1) screen.deleteHitKey();
+				if (event.button == 1) screen.hitKeys().delete();
 				else startDrag(key, null);
 			} else if (event.button == 0) {
 				float at = time(mouse, true);

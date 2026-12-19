@@ -48,6 +48,7 @@ public final class EditorFiles {
 	private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]+");
 	private static final Pattern PATH = Pattern.compile("[a-z0-9_./-]+");
 	private static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "goals", "ai");
+	private static final Set<String> ANIMATED = Set.of("animations", "moves");
 	private static boolean saving;
 
 	public record File(String id, String pack, boolean editable, int errors) {
@@ -88,8 +89,8 @@ public final class EditorFiles {
 		Resource resource = server.getResourceManager().getResource(FILES.idToFile(file)).orElse(null);
 		if (resource == null) return null;
 		String json;
-		try (InputStream in = resource.open()) {
-			json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		try {
+			json = read(resource);
 		} catch (IOException e) {
 			Constants.LOGGER.warn("Couldn't read UCM file {}", id, e);
 			return null;
@@ -147,10 +148,14 @@ public final class EditorFiles {
 	}
 
 	public static void saveAnimation(MinecraftServer server, String id, String name, String json, String base, Consumer<Result> reply) {
-		change(server, id, "animations/", reply, (file, source, root) -> {
+		JsonObject empty = new JsonObject();
+		empty.addProperty("format_version", "1.8.0");
+		empty.add("animations", new JsonObject());
+		change(server, id, "animations/", base.equals("null") ? empty : null, reply, (file, source, root) -> {
 			JsonElement animation = JsonParser.parseString(json);
 			if (!(source.get("animations") instanceof JsonObject from) || !(root.get("animations") instanceof JsonObject to)
 				|| !from.has(name) && !to.has(name) && !base.equals("null") || Animations.parse(file, name, animation) == null) return "ucm.editor.bad_animation";
+			if (!from.has(name) && !to.has(name) && Scripts.current().animation(Animations.parse(file, name, animation).id()) != null) return "ucm.editor.name_taken";
 			JsonElement replaced = to.has(name) ? to.get(name) : from.has(name) ? from.get(name) : JsonNull.INSTANCE;
 			if (changed(base, replaced, animation)) return CHANGED;
 			for (String other : from.keySet()) {
@@ -167,7 +172,7 @@ public final class EditorFiles {
 	}
 
 	public static void saveMove(MinecraftServer server, String id, String json, String base, Consumer<Result> reply) {
-		change(server, id, Moves.MOVES, reply, (file, source, root) -> {
+		change(server, id, Moves.MOVES, null, reply, (file, source, root) -> {
 			JsonObject move = JsonParser.parseString(json).getAsJsonObject();
 			if (Moves.parse(file, move) == null) return "ucm.editor.bad_move";
 			if (changed(base, root, move)) return CHANGED;
@@ -186,28 +191,31 @@ public final class EditorFiles {
 		String apply(ResourceLocation file, JsonObject source, JsonObject root);
 	}
 
-	private static void change(MinecraftServer server, String id, String folder, Consumer<Result> reply, Change change) {
+	private static void change(MinecraftServer server, String id, String folder, @Nullable JsonObject empty, Consumer<Result> reply, Change change) {
 		ResourceLocation file = ResourceLocation.tryParse(id);
-		Resource resource = file == null || !file.getPath().startsWith(folder) ? null : server.getResourceManager().getResource(FILES.idToFile(file)).orElse(null);
-		if (resource == null) {
-			reply.accept(fail(server, id, "ucm.editor.not_found"));
+		boolean fits = file != null && file.getPath().startsWith(folder);
+		Resource resource = fits ? server.getResourceManager().getResource(FILES.idToFile(file)).orElse(null) : null;
+		Path added = fits ? path(server, id, ANIMATED) : null;
+		if (resource == null && (added == null || empty == null && !Files.exists(added))) {
+			reply.accept(fail(server, id, empty == null ? "ucm.editor.not_found" : "ucm.editor.bad_id"));
 			return;
 		}
 		if (saving) {
 			reply.accept(fail(server, id, "ucm.editor.busy"));
 			return;
 		}
-		Path own = folderPack(server, resource.sourcePackId());
+		Path own = resource == null ? null : folderPack(server, resource.sourcePackId());
 		Path pack = own == null ? packDir(server) : own;
 		Path path = pack.resolve("data").resolve(file.getNamespace()).resolve(Constants.MOD_ID).resolve(file.getPath() + ".json").normalize();
-		try (InputStream in = resource.open()) {
+		try {
 			Files.createDirectories(path.getParent());
 			if (!inside(pack, path) || Files.isSymbolicLink(path)) {
 				reply.accept(fail(server, id, "ucm.editor.bad_id"));
 				return;
 			}
-			JsonObject source = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
-			JsonObject root = Files.exists(path) ? JsonParser.parseString(Files.readString(path)).getAsJsonObject() : source;
+			JsonObject disk = Files.exists(path) ? JsonParser.parseString(Files.readString(path)).getAsJsonObject() : null;
+			JsonObject source = resource != null ? JsonParser.parseString(read(resource)).getAsJsonObject() : empty != null ? empty : disk;
+			JsonObject root = disk == null ? source : disk;
 			String refused = change.apply(file, source, root);
 			if (refused != null) {
 				reply.accept(fail(server, id, refused));
@@ -225,7 +233,13 @@ public final class EditorFiles {
 			return;
 		}
 		if (own != null) reload(server, id, "ucm.editor.saved", reply);
-		else reloadCopy(server, id, "ucm.editor.copied", reply);
+		else reloadCopy(server, id, resource == null ? "ucm.editor.saved" : "ucm.editor.copied", reply);
+	}
+
+	private static String read(Resource resource) throws IOException {
+		try (InputStream in = resource.open()) {
+			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		}
 	}
 
 	@Nullable
@@ -272,12 +286,17 @@ public final class EditorFiles {
 
 	@Nullable
 	public static Path path(MinecraftServer server, String id) {
+		return path(server, id, FOLDERS);
+	}
+
+	@Nullable
+	private static Path path(MinecraftServer server, String id, Set<String> folders) {
 		int colon = id.indexOf(':');
 		if (colon < 0 || id.length() > MAX_ID) return null;
 		String namespace = id.substring(0, colon), path = id.substring(colon + 1);
 		if (!NAMESPACE.matcher(namespace).matches() || !PATH.matcher(path).matches()) return null;
 		String[] segments = path.split("/", -1);
-		if (segments.length < 2 || !FOLDERS.contains(segments[0])) return null;
+		if (segments.length < 2 || !folders.contains(segments[0])) return null;
 		for (String segment : segments) {
 			if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) return null;
 		}

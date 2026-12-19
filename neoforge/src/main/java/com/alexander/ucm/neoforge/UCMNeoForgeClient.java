@@ -23,6 +23,7 @@ import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.RenderTooltipEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
@@ -66,6 +67,9 @@ public class UCMNeoForgeClient {
 		});
 		NeoForge.EVENT_BUS.addListener(RenderHandEvent.class, event -> {
 			if (FirstPerson.on()) event.setCanceled(true);
+		});
+		NeoForge.EVENT_BUS.addListener(RenderTooltipEvent.Pre.class, event -> {
+			if (EditorClient.listener != null && EditorClient.listener == Minecraft.getInstance().screen && event.getY() < 24) event.setY(event.getY() + 24);
 		});
 		NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
 			if (event.getLevel().isClientSide()) ClientAnimations.clear();

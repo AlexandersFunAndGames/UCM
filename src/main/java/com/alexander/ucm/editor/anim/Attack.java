@@ -107,6 +107,14 @@ public final class Attack extends Draft {
 		return plays(animation) && before() != null && !before().toString().contains("\"" + animation + "\"");
 	}
 
+	@Nullable
+	public ResourceLocation nextAdded(int phase) {
+		if (after() == null) return null;
+		JsonArray phases = after().getAsJsonArray("phases");
+		if (phases.size() != move.phases().size() || !(object(phases, phase).get("first_person") instanceof JsonObject view) || view.equals(firstPerson(phase))) return null;
+		return ResourceLocation.parse(view.get("model").getAsString());
+	}
+
 	public JsonElement firstPerson(int phase) {
 		JsonObject json = object(this.json.getAsJsonArray("phases"), phase);
 		return json.has("first_person") ? json.get("first_person") : BODY;

@@ -51,6 +51,22 @@ class AttackTests {
 	}
 
 	@Test
+	void knowsWhatRedoBringsBack() {
+		Attack attack = attack();
+		ResourceLocation own = ResourceLocation.parse("ucmtest:sweep.first_person");
+		attack.firstPerson(0, Attack.ownBody(own));
+		assertNull(attack.nextAdded(0));
+		attack.undo();
+		assertEquals(own, attack.nextAdded(0));
+		assertNull(attack.nextAdded(1));
+		attack.redo();
+		assertNull(attack.nextAdded(0));
+		attack.addPhase(1);
+		attack.undo();
+		assertNull(attack.nextAdded(0));
+	}
+
+	@Test
 	void shapesKeepTheReach() {
 		Attack attack = attack();
 		attack.shape(1, Move.Shape.BOX);

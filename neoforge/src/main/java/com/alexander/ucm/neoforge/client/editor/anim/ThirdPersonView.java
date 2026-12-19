@@ -28,12 +28,14 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Intersectionf;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
+import org.joml.Vector2i;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
@@ -47,12 +49,14 @@ final class ThirdPersonView extends SceneEditor {
 	private final PathHandle path;
 	private final Zombie dummy;
 	private boolean trail = true;
-	private float zoom = 3.6F;
+	private float zoom = 3.6F, middle = 1;
+	@Nullable
+	private Vector2i grabbed;
 
 	ThirdPersonView(AnimationScreen screen, PreviewPlayer player) {
 		this.screen = screen;
 		this.player = player;
-		bone = new BoneHandle(screen, player);
+		bone = new BoneHandle(screen);
 		hit = new HitHandle(screen, player);
 		path = new PathHandle(screen);
 		dummy = EntityType.ZOMBIE.create(player.level());
@@ -68,7 +72,10 @@ final class ThirdPersonView extends SceneEditor {
 		scene.setCenter(new Vector3f(0, 1, 0)).setZoom(zoom).setCameraYawAndPitch(125, 15);
 		setTransformGizmoTarget(bone);
 		transformGizmo.setMode(TransformGizmo.Mode.ROTATE);
-		addEventListener(UIEvents.DRAG_END, e -> transformGizmo.onMouseRelease(null));
+		addEventListener(UIEvents.DRAG_END, e -> {
+			transformGizmo.onMouseRelease(null);
+			isCameraMoving = false;
+		});
 	}
 
 	void target(Kind kind, AnimationScreen.Tab tab) {
@@ -79,6 +86,13 @@ final class ThirdPersonView extends SceneEditor {
 			case POSITION -> TransformGizmo.Mode.TRANSLATE;
 			case SCALE -> TransformGizmo.Mode.SCALE;
 		});
+		if (target == bone && !canGrab()) transformGizmo.setEnabled(false);
+	}
+
+	private boolean canGrab() {
+		if (screen.inFirstPerson()) return false;
+		if (screen.onAttack()) return screen.hitKeys().canShape() && !screen.onBlade();
+		return screen.canEdit() && screen.preview().posed(screen.bone()) != null;
 	}
 
 	@Override
@@ -90,12 +104,12 @@ final class ThirdPersonView extends SceneEditor {
 			return;
 		}
 		AnimationScreen.Pose shown = screen.pose(false);
-		player.draw(shown.animation(), shown.seconds(), false, new PoseStack(), buffers);
+		screen.preview().draw(shown.animation(), shown.seconds(), new PoseStack(), buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
-		if (trail) drawTrail(buffers.getBuffer(RenderType.debugQuads()));
+		if (trail && screen.mob() == null) drawTrail(buffers.getBuffer(RenderType.debugQuads()));
 		if (screen.onBlade()) drawBlade(buffers);
-		else if (screen.shownHit() != null) drawHit(screen.shownHit().at(screen.hitTime()), Vec3.ZERO, screen.bands().stream().anyMatch(band -> band.phase() == screen.hitPhase() && band.at(screen.time())), buffers);
-		transformGizmo.setEnabled(!screen.inFirstPerson() && (screen.onAttack() ? screen.canShapeHit() && !screen.onBlade() : screen.canEdit()));
+		else if (screen.shownHit() != null) drawHit(screen.shownHit().at(screen.hitKeys().time()), Vec3.ZERO, screen.bands().stream().anyMatch(band -> band.phase() == screen.hitPhase() && band.at(screen.time())), buffers);
+		transformGizmo.setEnabled(canGrab());
 		super.renderAfterWorld(buffers, partialTicks);
 	}
 
@@ -216,8 +230,22 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	void zoomBack(boolean back) {
-		if (back) scene.setCenter(new Vector3f(0, 1, 0)).setZoom(zoom);
+		if (back) scene.setCenter(new Vector3f(0, middle, 0)).setZoom(zoom);
 		else zoom = scene.camZoom();
+	}
+
+	void fit(EntityDimensions size) {
+		float high = size.height(), wide = size.width();
+		for (String name : screen.preview().bones()) {
+			Preview.Posed posed = screen.preview().posed(name);
+			if (posed == null || posed.min().equals(posed.max())) continue;
+			Vector3f pivot = posed.matrix().getTranslation(new Vector3f());
+			high = Math.max(high, pivot.y);
+			wide = Math.max(wide, 2 * Math.max(Math.abs(pivot.x), Math.abs(pivot.z)));
+		}
+		middle = high / 1.8F;
+		zoom = 1 + 2.6F * Math.max(high, wide) / 1.8F;
+		zoomBack(true);
 	}
 
 	void fit(Flight flight) {
@@ -250,22 +278,31 @@ final class ThirdPersonView extends SceneEditor {
 	@Override
 	protected void onMouseDown(UIEvent event) {
 		if (event.button == 0 && screen.inFirstPerson()) {
-			screen.look(true, false);
+			screen.look(false);
 			event.stopPropagation();
 			return;
 		}
 		super.onMouseDown(event);
-		if (event.propagationStopped || event.button != 0 || event.target != scene || screen.whole() || !player.isPosed()) return;
+		if (event.button == 0) grabbed = event.propagationStopped && !screen.onAttack() ? new Vector2i((int) event.x, (int) event.y) : null;
+		if (event.propagationStopped || event.button != 0 || event.target != scene || screen.whole() || !screen.preview().isPosed()) return;
 		getMouseRay().ifPresent(this::pick);
+	}
+
+	@Override
+	protected void onMouseUp(UIEvent event) {
+		super.onMouseUp(event);
+		if (event.button != 0) return;
+		if (grabbed != null && grabbed.equals((int) event.x, (int) event.y)) getMouseRay().ifPresent(this::pick);
+		grabbed = null;
 	}
 
 	private void pick(Ray ray) {
 		String closest = null;
 		float distance = Float.MAX_VALUE;
 		Vector2f hit = new Vector2f();
-		for (String bone : PreviewPlayer.BONES) {
-			PreviewPlayer.Posed posed = player.posed(bone);
-			if (bone.endsWith("_item") && !screen.holds(bone)) continue;
+		for (String bone : screen.preview().bones()) {
+			Preview.Posed posed = screen.preview().posed(bone);
+			if (posed == null || screen.mob() == null && bone.endsWith("_item") && !player.holds(bone)) continue;
 			Matrix4f inverse = posed.matrix().scale(1 / 16F).invert();
 			Vector3f from = inverse.transformPosition(new Vector3f(ray.startPos()));
 			Vector3f along = inverse.transformDirection(new Vector3f(ray.endPos()).sub(ray.startPos()));

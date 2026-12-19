@@ -10,15 +10,13 @@ import org.joml.Vector3f;
 
 final class BoneHandle implements ITransform {
 	private final AnimationScreen screen;
-	private final PreviewPlayer player;
 
-	BoneHandle(AnimationScreen screen, PreviewPlayer player) {
+	BoneHandle(AnimationScreen screen) {
 		this.screen = screen;
-		this.player = player;
 	}
 
-	private PreviewPlayer.Posed bone() {
-		return player.posed(screen.bone());
+	private Preview.Posed bone() {
+		return screen.preview().posed(screen.bone());
 	}
 
 	@Override

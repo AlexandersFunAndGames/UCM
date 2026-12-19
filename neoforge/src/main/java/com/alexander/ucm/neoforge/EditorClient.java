@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.Draft;
+import com.alexander.ucm.editor.anim.MobAttack;
 import com.alexander.ucm.neoforge.client.editor.EditorScreen;
 import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import net.minecraft.client.Minecraft;
@@ -20,6 +21,7 @@ public final class EditorClient {
 	public static EditorFiles.Result result;
 	@Nullable
 	public static Listener listener;
+	public static List<MobAttack> mobAttacks = List.of();
 	public static final List<Draft> DRAFTS = new ArrayList<>();
 
 	public interface Listener {
@@ -53,6 +55,7 @@ public final class EditorClient {
 
 	static void clear() {
 		DRAFTS.clear();
+		mobAttacks = List.of();
 		files = List.of();
 		source = null;
 		result = null;

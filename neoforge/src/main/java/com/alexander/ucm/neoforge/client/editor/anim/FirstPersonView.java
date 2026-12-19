@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -30,6 +31,7 @@ final class FirstPersonView extends UIElement {
 	private final PreviewPlayer player;
 	private final Label note = new Label();
 	private final Button own = new Button();
+	private final UIElement info = new UIElement();
 
 	FirstPersonView(AnimationScreen screen, PreviewPlayer player) {
 		this.screen = screen;
@@ -39,17 +41,21 @@ final class FirstPersonView extends UIElement {
 		note.layout(l -> l.widthPercent(100));
 		own.setText("ucm.animator.move.first_person.make").setOnClick(e -> screen.ownFirstPerson(screen.pose(true).phase()));
 		own.style(s -> s.tooltips(Component.translatable("ucm.animator.move.first_person.own.tooltip")));
-		addChild(new UIElement().layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(12).widthPercent(95).alignItems(AlignItems.FLEX_START).gapAll(2)).addChildren(note, own));
+		addChild(info.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(12).widthPercent(95).alignItems(AlignItems.FLEX_START).gapAll(2)).addChildren(note, own));
 		addEventListener(UIEvents.MOUSE_DOWN, e -> {
-			if (e.button == 0 && !screen.inFirstPerson()) screen.look(true, true);
+			if (e.button == 0 && !screen.inFirstPerson()) screen.look(true);
 		});
+	}
+
+	void info(boolean shown, float width) {
+		info.setDisplay(shown).layout(l -> l.widthPercent(width));
 	}
 
 	void refresh() {
 		Move.Phase phase = screen.phase(screen.pose(true).phase());
 		own.setDisplay(phase != null && phase.firstPerson() == null && screen.canOpen(phase.animation()));
 		if (phase == null) note.setText(screen.clip() == null || screen.whole() ? Component.empty() : Component.translatable("ucm.animator.first_person.shared"));
-		else if (phase.firstPerson() != null) note.setText(Component.translatable("ucm.animator.first_person.own", phase.firstPerson().getPath()));
+		else if (screen.ownVersion(phase) != null) note.setText(Component.translatable("ucm.animator.first_person.own", phase.firstPerson().getPath()));
 		else note.setText(phase.model() ? "ucm.animator.first_person.shared" : "ucm.animator.vanilla");
 	}
 
@@ -98,7 +104,12 @@ final class FirstPersonView extends UIElement {
 		} else {
 			RenderSystem.applyModelViewMatrix();
 			Playing playing = new Playing(shown.animation(), mc.player.level().getGameTime(), 1, 0, 20, phase.firstPerson(), false, false);
-			ClientAnimations.preview(shown.animation(), mc.player.getId(), playing, () -> mc.gameRenderer.itemInHandRenderer.renderHandsWithItems(shown.seconds() * 20, new PoseStack(), buffers, mc.player, LightTexture.FULL_BRIGHT));
+			FirstPerson.held = player.getMainHandItem();
+			try {
+				ClientAnimations.preview(shown.animation(), mc.player.getId(), playing, () -> mc.gameRenderer.itemInHandRenderer.renderHandsWithItems(shown.seconds() * 20, new PoseStack(), buffers, mc.player, LightTexture.FULL_BRIGHT));
+			} finally {
+				FirstPerson.held = null;
+			}
 		}
 		buffers.endBatch();
 	}

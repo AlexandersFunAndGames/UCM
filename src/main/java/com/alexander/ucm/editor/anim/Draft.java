@@ -111,6 +111,11 @@ public abstract class Draft {
 		return undo.peek();
 	}
 
+	@Nullable
+	protected JsonObject after() {
+		return redo.peek();
+	}
+
 	private void push() {
 		undo.push(json.deepCopy());
 	}

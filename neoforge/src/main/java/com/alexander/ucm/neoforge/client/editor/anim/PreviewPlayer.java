@@ -36,8 +36,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 
-final class PreviewPlayer extends RemotePlayer {
-	static final List<String> BONES = List.of("head", "body", "right_arm", "right_item", "left_arm", "left_item", "right_leg", "left_leg");
+final class PreviewPlayer extends RemotePlayer implements Preview {
+	private static final List<String> BONES = List.of("head", "body", "right_arm", "right_item", "left_arm", "left_item", "right_leg", "left_leg");
 
 	private final LocalPlayer self;
 	private final Map<String, Posed> posed = new HashMap<>();
@@ -45,16 +45,9 @@ final class PreviewPlayer extends RemotePlayer {
 
 	private List<Moment> swing = List.of();
 	private Animation drawn, swung;
-	private ItemStack swungItem = ItemStack.EMPTY;
+	private ItemStack swungItem = ItemStack.EMPTY, armedWith = ItemStack.EMPTY;
 
 	record Moment(float time, Blade blade) {
-	}
-
-	record Posed(Matrix4f parent, Vector3f restPosition, Vector3f restRotation, Vector3f restScale, Vector3f position, Vector3f rotation, Vector3f scale, Vector3f min, Vector3f max) {
-		Matrix4f matrix() {
-			return new Matrix4f(parent).translate(position.x / 16, position.y / 16, position.z / 16)
-				.rotate(new Quaternionf().rotationZYX(rotation.z, rotation.y, rotation.x)).scale(scale);
-		}
 	}
 
 	PreviewPlayer(LocalPlayer self) {
@@ -62,12 +55,24 @@ final class PreviewPlayer extends RemotePlayer {
 		this.self = self;
 	}
 
-	Posed posed(String bone) {
+	@Override
+	public List<String> bones() {
+		return BONES;
+	}
+
+	@Override
+	public Posed posed(String bone) {
 		return posed.get(bone);
 	}
 
-	boolean isPosed() {
+	@Override
+	public boolean isPosed() {
 		return !posed.isEmpty();
+	}
+
+	@Override
+	public void draw(Animation animation, float seconds, PoseStack pose, MultiBufferSource buffers) {
+		draw(animation, seconds, false, pose, buffers);
 	}
 
 	void draw(Animation animation, float seconds, boolean firstPerson, PoseStack pose, MultiBufferSource buffers) {
@@ -131,8 +136,8 @@ final class PreviewPlayer extends RemotePlayer {
 
 	private void item(String name, String arm, FirstPerson.Hand hand, float x, float slim) {
 		Posed holder = posed.get(arm);
-		Matrix4f grip = new Matrix4f(holder.parent).translate((holder.position.x + slim) / 16, holder.position.y / 16, holder.position.z / 16)
-			.rotate(new Quaternionf().rotationZYX(holder.rotation.z, holder.rotation.y, holder.rotation.x)).scale(holder.scale).translate(x / 16, 0.625F, -0.125F);
+		Matrix4f grip = new Matrix4f(holder.parent()).translate((holder.position().x + slim) / 16, holder.position().y / 16, holder.position().z / 16)
+			.rotate(new Quaternionf().rotationZYX(holder.rotation().z, holder.rotation().y, holder.rotation().x)).scale(holder.scale()).translate(x / 16, 0.625F, -0.125F);
 		posed.put(name, new Posed(grip, new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f(hand.position), new Vector3f(hand.rotation), new Vector3f(hand.scale),
 			new Vector3f(-1, -3, -14), new Vector3f(1, 3, 0)));
 	}
@@ -149,9 +154,32 @@ final class PreviewPlayer extends RemotePlayer {
 		return new Vector3f(part.xScale, part.yScale, part.zScale);
 	}
 
+	boolean holds(String item) {
+		HumanoidArm side = item.startsWith("right") ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
+		return !(getMainArm() == side ? getMainHandItem() : getOffhandItem()).isEmpty();
+	}
+
 	@Override
 	public ItemStack getItemBySlot(EquipmentSlot slot) {
-		return self == null ? ItemStack.EMPTY : self.getItemBySlot(slot);
+		if (self == null) return ItemStack.EMPTY;
+		return slot == EquipmentSlot.MAINHAND ? HeldItem.player() : self.getItemBySlot(slot);
+	}
+
+	PreviewPlayer armed() {
+		disarm(armedWith);
+		getAttributes().assignAllValues(self.getAttributes());
+		disarm(self.getMainHandItem());
+		armedWith = getMainHandItem().copy();
+		armedWith.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+			if (getAttribute(attribute) != null) getAttribute(attribute).addOrUpdateTransientModifier(modifier);
+		});
+		return this;
+	}
+
+	private void disarm(ItemStack stack) {
+		stack.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+			if (getAttribute(attribute) != null) getAttribute(attribute).removeModifier(modifier);
+		});
 	}
 
 	@Override

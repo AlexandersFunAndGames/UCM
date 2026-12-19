@@ -5,8 +5,11 @@ import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorBorderTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
+import com.mojang.blaze3d.platform.Lighting;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
@@ -14,57 +17,79 @@ import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.network.chat.Component;
 
 final class Stage extends UIElement {
-	private static boolean both, throughEyes;
+	private static Mode mode = Mode.ONE;
+	private static boolean throughEyes;
+
+	private enum Mode {
+		ONE, BOTH, MINI
+	}
 
 	private final AnimationScreen screen;
 	final ThirdPersonView thirdPerson;
 	private final FirstPersonView firstPerson;
-	private final Button third = new Button(), first = new Button(), split = new Button();
-	private final UIElement tools = new UIElement(), space, trail;
+	final HeldItem item;
+	private final MiniView mini;
+	private final Button third = new Button(), first = new Button(), split = new Button(), small = new Button();
+	private final UIElement tools = new UIElement(), views = new UIElement(), space, trail;
+	private final Label problem = new Label();
 
 	Stage(AnimationScreen screen, PreviewPlayer player, Label status) {
 		this.screen = screen;
 		thirdPerson = new ThirdPersonView(screen, player);
 		firstPerson = new FirstPersonView(screen, player);
+		item = new HeldItem(screen);
+		mini = new MiniView(screen, this::refresh);
 		space = thirdPerson.spaceButton();
 		trail = thirdPerson.trailToggle();
-		third.setText("ucm.animator.view.third").setOnClick(e -> look(false, false)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.third.tooltip")));
-		first.setText("ucm.animator.view.first").setOnClick(e -> look(false, true)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.first.tooltip")));
-		split.setText("ucm.animator.view.both").setOnClick(e -> look(true, throughEyes)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.both.tooltip")));
+		third.setText("ucm.animator.view.third").setOnClick(e -> look(Mode.ONE, false)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.third.tooltip")));
+		first.setText("ucm.animator.view.first").setOnClick(e -> look(Mode.ONE, true)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.first.tooltip")));
+		split.setText("ucm.animator.view.both").setOnClick(e -> look(Mode.BOTH, throughEyes)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.both.tooltip")));
+		small.setText("ucm.animator.view.mini").setOnClick(e -> look(Mode.MINI, throughEyes)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.mini.tooltip")));
 		thirdPerson.layout(l -> l.heightPercent(100).flex(1));
 		firstPerson.layout(l -> l.heightPercent(100).flex(1));
-		UIElement views = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW)).addChildren(third, first, split);
-		tools.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(1).top(1).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(4))
-			.addChildren(views, space, trail);
-		status.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(1).widthPercent(95));
-		layout(l -> l.flex(1).widthPercent(100).flexDirection(FlexDirection.ROW)).addChildren(thirdPerson, firstPerson, status, tools);
-	}
-
-	boolean both() {
-		return both;
+		views.layout(l -> l.flexDirection(FlexDirection.ROW)).addChildren(third, first, split, small);
+		tools.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(1).top(1).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(4)).style(s -> s.zIndex(1))
+			.addChildren(views, space, trail, item);
+		status.setAllowHitTest(false).style(s -> s.zIndex(1)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(1).widthPercent(95));
+		problem.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).topPercent(45).widthPercent(95));
+		layout(l -> l.flex(1).widthPercent(100).flexDirection(FlexDirection.ROW)).addChildren(mini.back, thirdPerson, firstPerson, mini, problem, status, tools);
 	}
 
 	boolean throughEyes() {
 		return throughEyes;
 	}
 
-	void look(boolean atBoth, boolean eyes) {
-		both = atBoth;
+	void look(boolean eyes) {
+		look(mode, eyes);
+	}
+
+	void flipBoth() {
+		look(mode == Mode.BOTH ? Mode.ONE : Mode.BOTH, screen.inFirstPerson());
+	}
+
+	private void look(Mode picked, boolean eyes) {
+		mode = picked;
 		throughEyes = eyes;
 		screen.openVersion();
 		refresh();
 	}
 
 	void refresh() {
-		boolean eyes = screen.inFirstPerson();
+		boolean eyes = screen.inFirstPerson(), player = screen.mob() == null;
+		boolean both = player && mode == Mode.BOTH, inset = player && mode == Mode.MINI;
+		views.setDisplay(player);
 		third.setActive(!screen.onlyHands());
-		Themes.mark(third, !both && !eyes);
-		Themes.mark(first, !both && eyes);
+		Themes.mark(third, !both && !inset && !eyes);
+		Themes.mark(first, !both && !inset && eyes);
 		Themes.mark(split, both);
-		thirdPerson.setDisplay(both || !eyes);
-		firstPerson.setDisplay(both || eyes);
+		Themes.mark(small, inset);
+		thirdPerson.setDisplay(both || inset || !eyes);
+		firstPerson.setDisplay(both || inset || eyes);
+		mini.hold(!inset ? null : eyes ? thirdPerson : firstPerson);
+		firstPerson.info(!inset || eyes, inset ? MiniView.room() - 2 : 95);
+		item.refresh();
 		space.setDisplay(both || !eyes);
-		trail.setDisplay((both || !eyes) && !screen.whole());
+		trail.setDisplay((both || inset || !eyes) && !screen.whole() && player);
 		tools.layout(l -> {
 			if (both) l.widthPercent(50);
 			else l.widthAuto();
@@ -74,7 +99,16 @@ final class Stage extends UIElement {
 		firstPerson.style(s -> s.overlayTexture(both && eyes ? edited : IGuiTexture.EMPTY));
 	}
 
+	@Override
+	protected void drawChildren(GUIContext context) {
+		Lighting.setupLevel();
+		super.drawChildren(context);
+		Lighting.setupFor3DItems();
+	}
+
 	void refreshNote() {
 		firstPerson.refresh();
+		Component why = screen.preview().problem();
+		problem.setText(why == null ? Component.empty() : why);
 	}
 }

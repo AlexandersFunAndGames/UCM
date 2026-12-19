@@ -31,6 +31,7 @@ public final class Clip extends Draft {
 
 	private final String name;
 	private Animation animation;
+	private boolean version;
 
 	public Clip(ResourceLocation file, String name, JsonObject json) {
 		super(file, json);
@@ -45,7 +46,21 @@ public final class Clip extends Draft {
 	public Clip copy(String as) {
 		Clip copy = new Clip(file(), as, json);
 		copy.saved(JsonNull.INSTANCE);
+		copy.version = true;
 		return copy;
+	}
+
+	public static Clip empty(ResourceLocation file, String name) {
+		JsonObject json = new JsonObject();
+		json.add("animation_length", number(1, 1));
+		json.add("bones", new JsonObject());
+		Clip made = new Clip(file, name, json);
+		made.saved(JsonNull.INSTANCE);
+		return made;
+	}
+
+	public boolean isVersion() {
+		return version;
 	}
 
 	public boolean isNew() {

@@ -17,7 +17,7 @@ final class HitHandle extends MoveHandle {
 	}
 
 	private Move.Area area() {
-		return screen.shownHit().at(screen.hitTime());
+		return screen.shownHit().at(screen.hitKeys().time());
 	}
 
 	@Override
@@ -29,7 +29,7 @@ final class HitHandle extends MoveHandle {
 	public void position(Vector3f to) {
 		Vec3 old = area().offset(), offset = new Vec3(round(to.z), round(to.y - player.getEyeHeight()), round(-to.x));
 		if (offset.distanceTo(old) < 0.01) return;
-		screen.shapeHit(at -> screen.attack().set(screen.hitPhase(), at, "offset", offset));
+		screen.hitKeys().shape(at -> screen.attack().set(screen.hitPhase(), at, "offset", offset));
 	}
 
 	private static double round(float value) {

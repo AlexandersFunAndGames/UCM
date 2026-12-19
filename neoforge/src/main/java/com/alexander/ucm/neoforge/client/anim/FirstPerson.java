@@ -10,6 +10,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -27,6 +28,8 @@ public final class FirstPerson {
 	private static float weight;
 	@Nullable
 	public static Entity drawing;
+	@Nullable
+	public static ItemStack held;
 
 	public static boolean on() {
 		Minecraft mc = Minecraft.getInstance();

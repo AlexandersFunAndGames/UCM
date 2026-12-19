@@ -1,5 +1,6 @@
 package com.alexander.ucm.data;
 
+import com.alexander.ucm.Constants;
 import com.alexander.ucm.ai.Activities;
 import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
@@ -15,6 +16,7 @@ import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.Node;
+import com.alexander.ucm.script.NodeSpec;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
@@ -66,6 +68,7 @@ public final class Scripts {
 	private static final String GOALS = "goals/";
 	private static final String AI = "ai/";
 	private static final String ANIMATIONS = "animations/";
+	private static final ResourceLocation PLAY_ANIMATION = Constants.id("play_animation");
 	private static final Set<String> EVENT_KEYS = Set.of("trigger", "entities", "key", "priority", "actions");
 	private static final Set<String> GOAL_KEYS = Set.of("entities", "selector", "activity", "priority", "flags", "interruptible", "pause_brain", "cooldown", "state",
 		"can_start", "can_continue", "phases", "start", "tick", "stop");
@@ -312,13 +315,13 @@ public final class Scripts {
 			if (canContinue == null && source.phases().isEmpty()) canContinue = canStart;
 			List<GoalScript.Phase> phases = new ArrayList<>();
 			if (source.phases().isEmpty()) {
-				phases.add(new GoalScript.Phase("", -1, null, actions(compiler, parts.get("start")), actions(compiler, parts.get("tick"))));
+				phases.add(new GoalScript.Phase("", -1, null, actions(compiler, parts.get("start")), actions(compiler, parts.get("tick")), played(parts.get("start"))));
 			}
 			for (int p = 0; p < source.phases().size(); p++) {
 				PhaseSource phase = source.phases().get(p);
 				String at = "phases[" + p + "].";
 				BoolNode until = parts.containsKey(at + "until") ? (BoolNode) compiler.value(parts.get(at + "until"), ValueType.BOOLEAN) : null;
-				phases.add(new GoalScript.Phase(phase.name(), phase.duration(), until, actions(compiler, parts.get(at + "start")), actions(compiler, parts.get(at + "tick"))));
+				phases.add(new GoalScript.Phase(phase.name(), phase.duration(), until, actions(compiler, parts.get(at + "start")), actions(compiler, parts.get(at + "tick")), played(parts.get(at + "start"))));
 			}
 			ActionNode stop = actions(compiler, parts.get("stop"));
 			if (compiler.failed()) {
@@ -472,6 +475,19 @@ public final class Scripts {
 
 	private static ActionNode actions(Compiler compiler, @Nullable Expr expr) {
 		return expr == null ? c -> {} : compiler.actions(expr);
+	}
+
+	private static List<ResourceLocation> played(@Nullable Expr start) {
+		List<ResourceLocation> played = new ArrayList<>();
+		if (start == null) return played;
+		start.map(expr -> {
+			if (expr instanceof NodeSpec node && node.type().equals(PLAY_ANIMATION) && node.args().get("animation") instanceof Expr.Literal name) {
+				ResourceLocation id = ResourceLocation.tryParse(name.value().getAsString());
+				if (id != null && !played.contains(id)) played.add(id);
+			}
+			return expr;
+		});
+		return played;
 	}
 
 	private static void blameOverrides(ResourceLocation file, List<LoadError> errors, int from) {

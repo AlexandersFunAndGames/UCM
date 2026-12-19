@@ -30,7 +30,7 @@ public final class ModelAnimator {
 	private static final Map<Object, Map<String, Bone>> BONES = new MapMaker().weakKeys().makeMap();
 	private static final Map<EntityType<?>, Set<ResourceLocation>> WARNED = new HashMap<>();
 	private static final Vector3f VALUE = new Vector3f();
-	private static final Set<String> ITEMS = Set.of("right_item", "left_item");
+	public static final Set<String> ITEMS = Set.of("right_item", "left_item");
 	private static final MolangContext MOLANG = new MolangContext();
 	@Nullable
 	private static Draw drawing;
@@ -43,7 +43,7 @@ public final class ModelAnimator {
 	}
 
 	public static Map<String, Bone> bones(Object model) {
-		return BONES.computeIfAbsent(model, ModelAnimator::resolve);
+		return model instanceof ModelPart ? resolve(model) : BONES.computeIfAbsent(model, ModelAnimator::resolve);
 	}
 
 	private static Map<String, Bone> resolve(Object model) {
@@ -57,6 +57,7 @@ public final class ModelAnimator {
 
 	@Nullable
 	public static List<Bone> apply(Object model, Entity entity, float partialTick) {
+		MobPose.start(model, entity);
 		float now = entity.level().getGameTime() + partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), now);
 		return playing == null ? null : pose(model, entity, playing, now, partialTick);
@@ -182,6 +183,7 @@ public final class ModelAnimator {
 		BakedPart baked = (BakedPart) (Object) part;
 		String name = baked.ucm$name();
 		if (name == null) return null;
+		MobPose.start(baked.ucm$root(), drawing.entity());
 		Bone bone = null;
 		for (Playing p : drawing.playing()) {
 			if (p.firstPersonOnly()) continue;

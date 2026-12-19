@@ -63,7 +63,7 @@ final class PhasePanel extends UIElement {
 		none.setText("ucm.animator.move.no_attack");
 		phases.setCandidateUIProvider(phase -> new Label().setText(phaseName(phase)));
 		phases.setOnValueChanged(screen::movePhase);
-		phases.layout(l -> l.widthPercent(100));
+		phases.layout(l -> l.widthPercent(100)).style(s -> s.tooltips(Component.translatable("ucm.animator.phases.words")));
 		name.setAnyString();
 		name.setTextResponder(text -> {
 			if (text.equals(phase().name())) return;
@@ -228,7 +228,7 @@ final class PhasePanel extends UIElement {
 		key.setText(!keyed ? "ucm.animator.move.use_keys" : current == null ? "ucm.animator.key.add" : "ucm.animator.key.delete");
 		steer.show(phase.movement() == null ? 1 : phase.movement().input(), 0, 1, 0.05F, true);
 		flags.forEach((toggle, of) -> toggle.setOn(of.apply(phase), false));
-		double peak = screen.peak();
+		double peak = screen.flight().peak();
 		height.setDisplay(peak > 0.1);
 		height.setText(Component.translatable("ucm.animator.move.height", String.format("%.1f", peak)));
 		hit.setText(phase.hit() == null ? "ucm.animator.move.hit.add" : "ucm.animator.move.hit.remove");

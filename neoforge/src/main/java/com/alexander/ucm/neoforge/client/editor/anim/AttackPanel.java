@@ -51,8 +51,8 @@ final class AttackPanel extends UIElement {
 		keyed("yaw", -360, 360);
 		vector("offset", OFFSET, -64, Move.Area::offset);
 		key.setOnClick(e -> {
-			if (screen.onHitKey()) screen.deleteHitKey();
-			else screen.addHitKey();
+			if (screen.hitKeys().onKey()) screen.hitKeys().delete();
+			else screen.hitKeys().add();
 		});
 		key.style(s -> s.tooltips(Component.translatable("ucm.animator.hit.key.tooltip")));
 		key.layout(l -> l.widthPercent(100));
@@ -67,12 +67,12 @@ final class AttackPanel extends UIElement {
 	}
 
 	private void keyed(String key, float min, float max) {
-		row(key, min, max, value -> screen.shapeHit(at -> screen.attack().set(screen.hitPhase(), at, key, value)));
+		row(key, min, max, value -> screen.hitKeys().shape(at -> screen.attack().set(screen.hitPhase(), at, key, value)));
 	}
 
 	private void vector(String key, String[] names, float min, Function<Move.Area, Vec3> of) {
 		for (Direction.Axis axis : Direction.Axis.values()) {
-			row(names[axis.ordinal()], min, 64, value -> screen.shapeHit(at -> screen.attack().set(screen.hitPhase(), at, key, of.apply(area()).with(axis, value))));
+			row(names[axis.ordinal()], min, 64, value -> screen.hitKeys().shape(at -> screen.attack().set(screen.hitPhase(), at, key, of.apply(area()).with(axis, value))));
 		}
 	}
 
@@ -94,7 +94,7 @@ final class AttackPanel extends UIElement {
 	}
 
 	private Move.Area area() {
-		return screen.attack().hit(screen.hitPhase()).at(screen.hitTime());
+		return screen.attack().hit(screen.hitPhase()).at(screen.hitKeys().time());
 	}
 
 	void refresh() {
@@ -116,7 +116,7 @@ final class AttackPanel extends UIElement {
 		List<Move.Shape> shapes = Stream.of(Move.Shape.values()).filter(s -> s != Move.Shape.BLADE || attack.move().swing(screen.hitPhase()) >= 0).toList();
 		if (!shape.getCandidates().equals(shapes)) shape.setCandidates(shapes);
 		shape.setSelected(area.shape(), false);
-		boolean editable = screen.canShapeHit(), box = area.shape() == Move.Shape.BOX, blade = screen.onBlade();
+		boolean editable = screen.hitKeys().canShape(), box = area.shape() == Move.Shape.BOX, blade = screen.onBlade();
 		rows.get("range").setDisplay(!box);
 		rows.get("angle").setDisplay(area.shape() == Move.Shape.ARC);
 		for (String side : SIZE) rows.get(side).setDisplay(box);
@@ -130,8 +130,8 @@ final class AttackPanel extends UIElement {
 			rows.get(SIZE[axis.ordinal()]).show((float) area.size().get(axis), 0.1F, 10, 0.1F, editable);
 			rows.get(OFFSET[axis.ordinal()]).show((float) area.offset().get(axis), -5, 5, 0.1F, editable);
 		}
-		key.setText(screen.onHitKey() ? "ucm.animator.key.delete" : "ucm.animator.key.add");
-		key.setActive(screen.canKeyHit());
+		key.setText(screen.hitKeys().onKey() ? "ucm.animator.key.delete" : "ucm.animator.key.add");
+		key.setActive(screen.hitKeys().canKey());
 		rows.get("damage").show(hit.damage(), 0, 5, 0.05F, true);
 		rows.get("cleave").show(hit.cleave(), 0, 2, 0.05F, true);
 		rows.get("knockback").show(hit.knockback(), 0, 5, 0.05F, true);

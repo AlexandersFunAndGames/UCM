@@ -16,6 +16,7 @@ import javax.annotation.Nullable;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 
 public final class GoalScript {
@@ -47,7 +48,7 @@ public final class GoalScript {
 	private String firstFailure;
 	private final Set<EntityType<?>> warned = Collections.newSetFromMap(new IdentityHashMap<>());
 
-	public record Phase(String name, int duration, @Nullable BoolNode until, ActionNode start, ActionNode tick) {
+	public record Phase(String name, int duration, @Nullable BoolNode until, ActionNode start, ActionNode tick, List<ResourceLocation> animations) {
 	}
 
 	public GoalScript(ResourceLocation file, EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
@@ -77,6 +78,10 @@ public final class GoalScript {
 
 	public ResourceLocation file() {
 		return file;
+	}
+
+	public List<Phase> phases() {
+		return List.of(phases);
 	}
 
 	public boolean matches(EntityType<?> type) {
