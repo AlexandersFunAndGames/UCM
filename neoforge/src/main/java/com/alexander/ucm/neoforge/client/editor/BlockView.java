@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
@@ -889,7 +890,7 @@ class BlockView extends ScrollerView {
 		JsonObject json = new JsonObject();
 		json.addProperty("target", fileId + "#" + block.id());
 		json.add("replace", block.encode().deepCopy());
-		screen.open(fileId.getNamespace() + ":overrides/" + fileId.getPath() + "/" + block.id(), EditorScreen.pretty(json));
+		screen.open(fileId.getNamespace() + ":overrides/" + fileId.getPath() + "/" + block.id(), EditorFiles.pretty(json));
 	}
 
 	IGuiTexture dragTexture(Slot slot) {

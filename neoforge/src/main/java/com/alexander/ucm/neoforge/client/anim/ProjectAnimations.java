@@ -16,7 +16,6 @@ import javax.annotation.Nullable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -33,7 +32,7 @@ final class ProjectAnimations {
 			if (!(json instanceof JsonObject root) || !(root.get("animations") instanceof JsonObject list)) return;
 			String path = path(file);
 			for (Map.Entry<String, JsonElement> entry : list.entrySet()) {
-				Animation animation = parse(file, entry);
+				Animation animation = Animations.parse(file, entry.getKey(), entry.getValue());
 				if (animation == null || !ids.add(animation.id())) continue;
 				if (animation.bones().isEmpty() || !groups.keySet().containsAll(animation.bones().keySet())) continue;
 				JsonObject project = animation(entry.getKey(), animation, entry.getValue().getAsJsonObject().getAsJsonObject("bones"), groups);
@@ -42,15 +41,6 @@ final class ProjectAnimations {
 			}
 		});
 		return animations;
-	}
-
-	@Nullable
-	private static Animation parse(ResourceLocation file, Map.Entry<String, JsonElement> entry) {
-		JsonObject list = new JsonObject();
-		list.add(entry.getKey(), entry.getValue());
-		JsonObject root = new JsonObject();
-		root.add("animations", list);
-		return Animations.load(Map.of(file, root), new ArrayList<>()).values().stream().findFirst().orElse(null);
 	}
 
 	private static JsonObject animation(String name, Animation animation, JsonObject bones, Map<String, JsonObject> groups) {
@@ -95,13 +85,15 @@ final class ProjectAnimations {
 			JsonElement before = entry.getValue(), after = before;
 			JsonObject key = before instanceof JsonObject object ? object : new JsonObject();
 			if (key.has("vector")) {
-				before = after = key.get("vector");
+				before = key.get("vector");
+				after = before;
 			} else if (!key.isEmpty()) {
 				before = key.has("pre") ? key.get("pre") : key.get("post");
 				after = key.has("post") ? key.get("post") : before;
 			}
 			JsonObject keyframe = keyframe(channel, entry.getKey(), held == null ? before : held, after);
 			String mode = key.has("lerp_mode") ? key.get("lerp_mode").getAsString() : "linear";
+			// the geckolib plugin turns step keys linear, hold the value up to the next key instead
 			held = mode.equals("step") ? after : null;
 			if (mode.equals("catmullrom")) keyframe.addProperty("interpolation", mode);
 			if (key.has("easing")) easing(keyframe, Easing.byName(key.get("easing").getAsString()), key.get("easingArgs"));
@@ -163,7 +155,8 @@ final class ProjectAnimations {
 		String data = "ucm/" + file.getPath() + ".json";
 		String pack = server.getResourceManager().getResource(file.withPath(data)).map(resource -> resource.sourcePackId()).orElse("");
 		if (!pack.startsWith("file/")) return null;
-		Path path = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(pack.substring("file/".length())).resolve("data").resolve(file.getNamespace()).resolve(data);
+		Path folder = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(pack.substring("file/".length()));
+		Path path = folder.resolve("data").resolve(file.getNamespace()).resolve(data);
 		return Files.isRegularFile(path) ? path.toAbsolutePath().normalize().toString() : null;
 	}
 

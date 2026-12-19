@@ -1,13 +1,18 @@
 package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.neoforge.client.editor.EditorScreen;
+import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class EditorClient {
 	public static List<EditorFiles.File> files = List.of();
@@ -17,9 +22,11 @@ public final class EditorClient {
 	public static EditorFiles.Result result;
 	@Nullable
 	public static Listener listener;
+	public static final Map<ResourceLocation, Clip> DRAFTS = new HashMap<>();
 
 	public interface Listener {
-		void source(EditorFiles.Source source);
+		default void source(EditorFiles.Source source) {
+		}
 
 		void result(EditorFiles.Result result);
 	}
@@ -27,6 +34,11 @@ public final class EditorClient {
 	static void open(List<EditorFiles.File> files) {
 		EditorClient.files = files;
 		if (ModList.get().isLoaded("ldlib2")) openEditor();
+		else needsLdlib();
+	}
+
+	public static void openAnimations() {
+		if (ModList.get().isLoaded("ldlib2")) openAnimationEditor();
 		else needsLdlib();
 	}
 
@@ -42,6 +54,7 @@ public final class EditorClient {
 	}
 
 	static void clear() {
+		DRAFTS.clear();
 		files = List.of();
 		source = null;
 		result = null;
@@ -49,6 +62,10 @@ public final class EditorClient {
 
 	private static void openEditor() {
 		EditorScreen.open();
+	}
+
+	private static void openAnimationEditor() {
+		AnimationScreen.open();
 	}
 
 	private static void needsLdlib() {

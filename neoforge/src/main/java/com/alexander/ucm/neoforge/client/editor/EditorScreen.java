@@ -7,13 +7,10 @@ import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorDeletePayload;
 import com.alexander.ucm.neoforge.EditorLoadPayload;
 import com.alexander.ucm.neoforge.EditorSavePayload;
+import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import com.alexander.ucm.script.compile.LoadError;
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
-import com.google.gson.stream.JsonWriter;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
@@ -38,7 +35,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
-import java.io.StringWriter;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -48,7 +44,6 @@ import java.util.function.Consumer;
 
 public class EditorScreen extends ModularUIScreen implements EditorClient.Listener {
 	private static final List<String> FOLDERS = List.of("events", "functions", "overrides", "data", "goals", "ai");
-	private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
 	private final UIElement root;
 	private final Label title = new Label();
@@ -106,6 +101,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			save,
 			delete,
 			blocks,
+			new Button().setText("ucm.editor.animations").setOnClick(e -> leave(AnimationScreen::open)),
 			new Button().setText("ucm.editor.close").setOnClick(e -> onClose()));
 
 		tree.setFlattenRoot(true);
@@ -199,9 +195,13 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			dialog.close();
 			return;
 		}
+		leave(super::onClose);
+	}
+
+	private void leave(Runnable then) {
 		blockView.flush();
-		if (dirty) confirm(Component.translatable("ucm.editor.discard", id), "ucm.editor.discard.confirm", super::onClose);
-		else super.onClose();
+		if (dirty) confirm(Component.translatable("ucm.editor.discard", id), "ucm.editor.discard.confirm", then);
+		else then.run();
 	}
 
 	@Override
@@ -260,7 +260,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	void blocksEdited() {
 		edits++;
 		dirty = true;
-		json.setValue(pretty(file.encode()).split("\n", -1), false);
+		json.setValue(EditorFiles.pretty(file.encode()).split("\n", -1), false);
 		refreshTitle();
 	}
 
@@ -270,14 +270,6 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 
 	void copyToPack() {
 		open(id, String.join("\n", json.getValue()));
-	}
-
-	static String pretty(JsonElement element) {
-		StringWriter out = new StringWriter();
-		JsonWriter writer = new JsonWriter(out);
-		writer.setIndent("\t");
-		GSON.toJson(element, writer);
-		return out.toString();
 	}
 
 	private void save() {

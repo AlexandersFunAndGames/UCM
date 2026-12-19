@@ -58,6 +58,8 @@ public interface PlatformHelper {
 
 	void openEditor(ServerPlayer player, List<EditorFiles.File> files);
 
+	void openAnimationEditor(ServerPlayer player);
+
 	void playAnimation(LivingEntity entity, Playing playing);
 
 	void stopAnimation(LivingEntity entity, @Nullable ResourceLocation id, int fade);

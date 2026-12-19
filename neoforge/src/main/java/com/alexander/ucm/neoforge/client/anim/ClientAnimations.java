@@ -21,6 +21,8 @@ public final class ClientAnimations {
 	private static final Int2ObjectMap<List<Playing>> PLAYING = new Int2ObjectOpenHashMap<>();
 	private static Map<ResourceLocation, JsonElement> files = Map.of();
 	private static Map<ResourceLocation, Animation> animations = Map.of();
+	@Nullable
+	private static Animation edited;
 
 	public static void load(Map<ResourceLocation, String> sent) {
 		Map<ResourceLocation, JsonElement> json = new HashMap<>();
@@ -35,7 +37,19 @@ public final class ClientAnimations {
 
 	@Nullable
 	public static Animation animation(ResourceLocation id) {
-		return animations.get(id);
+		return edited != null && edited.id().equals(id) ? edited : animations.get(id);
+	}
+
+	public static void preview(Animation animation, int entity, Playing playing, Runnable draw) {
+		List<Playing> before = PLAYING.put(entity, new ArrayList<>(List.of(playing)));
+		edited = animation;
+		try {
+			draw.run();
+		} finally {
+			edited = null;
+			if (before == null) PLAYING.remove(entity);
+			else PLAYING.put(entity, before);
+		}
 	}
 
 	public static void play(Level level, AnimationPlayPayload payload) {

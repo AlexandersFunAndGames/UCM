@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -24,13 +25,30 @@ public final class Animations {
 	private static final String[] UNSUPPORTED = {"start_delay", "loop_delay", "anim_time_update", "blend_weight"};
 	private static final Set<String> KEYFRAME_FIELDS = Set.of("pre", "post", "vector", "lerp_mode", "easing", "easingArgs");
 
-	private enum Kind {
+	public enum Kind {
 		ROTATION(Mth.DEG_TO_RAD, Mth.DEG_TO_RAD, Mth.DEG_TO_RAD), POSITION(1, -1, 1), SCALE(1, 1, 1);
 
 		private final float[] factor;
 
 		Kind(float... factor) {
 			this.factor = factor;
+		}
+
+		public float factor(int axis) {
+			return factor[axis];
+		}
+
+		public String key() {
+			return name().toLowerCase(Locale.ROOT);
+		}
+
+		@Nullable
+		public Animation.Channel of(Animation.Bone bone) {
+			return switch (this) {
+				case ROTATION -> bone.rotation();
+				case POSITION -> bone.position();
+				case SCALE -> bone.scale();
+			};
 		}
 	}
 
@@ -48,6 +66,15 @@ public final class Animations {
 			}
 		});
 		return animations;
+	}
+
+	@Nullable
+	public static Animation parse(ResourceLocation file, String name, JsonElement json) {
+		JsonObject list = new JsonObject();
+		list.add(name, json);
+		JsonObject root = new JsonObject();
+		root.add("animations", list);
+		return load(Map.of(file, root), new ArrayList<>()).values().stream().findFirst().orElse(null);
 	}
 
 	private static List<Animation> parse(ResourceLocation file, JsonElement json, List<LoadError> errors) {
@@ -241,7 +268,7 @@ public final class Animations {
 		return Molang.compile(p.getAsString(), where);
 	}
 
-	private static boolean isNumber(String text) {
+	public static boolean isNumber(String text) {
 		try {
 			return Float.isFinite(Float.parseFloat(text.trim()));
 		} catch (NumberFormatException e) {

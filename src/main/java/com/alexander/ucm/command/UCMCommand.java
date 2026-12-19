@@ -65,7 +65,8 @@ public final class UCMCommand {
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
 		dispatcher.register(Commands.literal(Constants.MOD_ID).requires(source -> source.hasPermission(2))
 			.then(Commands.literal("errors").executes(c -> errors(c.getSource())))
-			.then(Commands.literal("editor").executes(c -> editor(c.getSource())))
+			.then(Commands.literal("editor").executes(c -> editor(c.getSource()))
+				.then(Commands.literal("animations").executes(c -> animationEditor(c.getSource()))))
 			.then(Commands.literal("moves").executes(c -> weapons(c.getSource()))
 				.then(Commands.argument("move", ResourceLocationArgument.id())
 					.suggests((c, builder) -> SharedSuggestionProvider.suggestResource(Scripts.current().moves().moves().keySet(), builder))
@@ -111,6 +112,11 @@ public final class UCMCommand {
 
 	private static int editor(CommandSourceStack source) throws CommandSyntaxException {
 		PlatformHelper.getInstance().openEditor(source.getPlayerOrException(), EditorFiles.list(source.getServer()));
+		return 1;
+	}
+
+	private static int animationEditor(CommandSourceStack source) throws CommandSyntaxException {
+		PlatformHelper.getInstance().openAnimationEditor(source.getPlayerOrException());
 		return 1;
 	}
 

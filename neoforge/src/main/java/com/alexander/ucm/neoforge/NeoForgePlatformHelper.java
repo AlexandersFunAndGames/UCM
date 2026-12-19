@@ -132,6 +132,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
+	public void openAnimationEditor(ServerPlayer player) {
+		PacketDistributor.sendToPlayer(player, new AnimationEditorPayload());
+	}
+
+	@Override
 	public void playAnimation(LivingEntity entity, Playing playing) {
 		PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, AnimationPlayPayload.of(entity, playing));
 	}

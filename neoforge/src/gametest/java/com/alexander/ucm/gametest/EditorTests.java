@@ -1,11 +1,13 @@
 package com.alexander.ucm.gametest;
 
+import com.alexander.ucm.anim.molang.MolangContext;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.script.Side;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -17,6 +19,7 @@ import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -182,5 +185,107 @@ public class EditorTests {
 		helper.assertTrue(scripts.errors().isEmpty(), "starter errors: " + scripts.errors());
 		helper.assertValueEqual(1, scripts.goals().size(), "loaded starter goals");
 		helper.succeed();
+	}
+
+	private static final String SWINGS = "ucmgametest:animations/editor_swings";
+	private static final String SWINGS_JSON = """
+		{"format_version": "1.8.0", "animations": {
+			"animation.editor_a": {"animation_length": 1, "bones": {"head": {"rotation": [10, 0, 0]}}},
+			"animation.editor_b": {"animation_length": 2, "bones": {"body": {"rotation": {"0": [0, 0, 0], "1.50": ["math.sin(1)", 0, 0]}}}}}}""";
+
+	@GameTest(template = "empty", batch = "ucm_editor", timeoutTicks = 300)
+	public static void saveAnimation(GameTestHelper helper) throws IOException {
+		MinecraftServer server = helper.getLevel().getServer();
+		Path pack = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_swings");
+		Path file = pack.resolve("data/ucmgametest/ucm/animations/editor_swings.json");
+		Path copy = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm/data/ucmgametest/ucm/animations/editor_swings.json");
+		Files.createDirectories(file.getParent());
+		Files.writeString(pack.resolve("pack.mcmeta"), "{\"pack\": {\"pack_format\": 48, \"description\": \"\"}}");
+		Files.writeString(file, SWINGS_JSON);
+		server.getPackRepository().reload();
+		List<String> packs = new ArrayList<>(server.getPackRepository().getSelectedIds());
+		packs.add("file/ucm_swings");
+		AtomicReference<Boolean> ready = new AtomicReference<>();
+		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>();
+		server.reloadResources(packs).whenComplete((done, error) -> ready.set(error == null));
+		String edited = "{\"animation_length\": 1, \"bones\": {\"head\": {\"rotation\": [45, 0, 0]}}}";
+		JsonElement other = JsonParser.parseString(SWINGS_JSON).getAsJsonObject().getAsJsonObject("animations").get("animation.editor_b");
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> {
+				List<EditorFiles.Result> refused = new ArrayList<>();
+				EditorFiles.saveAnimation(server, "ucmgametest:animations/../../../x", "animation.editor_a", edited, "", refused::add);
+				EditorFiles.saveAnimation(server, "ucmgametest:moves/editor_swings", "animation.editor_a", edited, "", refused::add);
+				EditorFiles.saveAnimation(server, SWINGS, "animation.nope", edited, "", refused::add);
+				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", "{\"bones\": {\"head\": {\"rotation\": [1]}}}", "", refused::add);
+				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", "{\"bones\": ", "", refused::add);
+				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", edited, edited, refused::add);
+				ServerPlayer player = helper.makeMockServerPlayerInLevel();
+				EditorFiles.saveAnimation(player, SWINGS, "animation.editor_a", edited, "", refused::add);
+				player.discard();
+				helper.assertValueEqual(List.of("ucm.editor.not_found", "ucm.editor.not_found", "ucm.editor.bad_animation", "ucm.editor.bad_animation", "ucm.editor.bad_json", "ucm.editor.changed_on_disk", "ucm.editor.no_permission"),
+					refused.stream().map(EditorFiles.Result::message).toList(), "reject messages");
+				helper.assertValueEqual(SWINGS_JSON, read(file), "file after refused saves");
+				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", edited, "", saved::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save reload"))
+			.thenExecute(() -> {
+				helper.assertTrue(saved.get().ok() && saved.get().message().equals("ucm.editor.saved"), "save failed: " + saved.get().message());
+				JsonElement written = JsonParser.parseString(read(file)).getAsJsonObject().get("animations");
+				helper.assertValueEqual(JsonParser.parseString(edited), written.getAsJsonObject().get("animation.editor_a"), "saved animation");
+				helper.assertValueEqual(other.toString(), written.getAsJsonObject().get("animation.editor_b").toString(), "the other animation");
+				helper.assertFalse(Files.exists(copy), "also wrote a copy to the ucm pack");
+				Vector3f head = new Vector3f();
+				Scripts.current().animation(ResourceLocation.parse("ucmgametest:editor_a")).bones().get("head").rotation().sample(0, new MolangContext(), head);
+				helper.assertTrue(Math.abs(head.x - Math.toRadians(45)) < 1e-4, "the reload still has the old pose");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_copy", timeoutTicks = 300)
+	public static void saveAnimationCopy(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		Path copy = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm/data/ucmgametest/ucm/animations/test.json");
+		List<String> packs = new ArrayList<>(server.getPackRepository().getSelectedIds());
+		packs.remove("file/ucm");
+		AtomicReference<Boolean> off = new AtomicReference<>(), cleaned = new AtomicReference<>();
+		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>();
+		String mine = "{\"animation_length\": 3, \"bones\": {}}", edited = "{\"animation_length\": 1, \"bones\": {\"head\": {\"rotation\": [45, 0, 0]}}}";
+		server.reloadResources(packs).whenComplete((done, error) -> off.set(error == null));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(off.get() != null, "waiting for the pack to turn off"))
+			.thenExecute(() -> {
+				try {
+					Files.createDirectories(copy.getParent());
+					Files.writeString(copy, "{\"animations\": {\"animation.mine\": " + mine + "}}");
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+				EditorFiles.saveAnimation(server, "ucmgametest:animations/test", "animation.test.once", edited, "", saved::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save reload"))
+			.thenExecute(() -> {
+				JsonObject written = JsonParser.parseString(read(copy)).getAsJsonObject().getAsJsonObject("animations");
+				try {
+					Files.delete(copy);
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+				server.reloadResources(server.getPackRepository().getSelectedIds()).whenComplete((done, error) -> cleaned.set(error == null));
+				helper.assertValueEqual("ucm.editor.copied", saved.get().message(), "message");
+				helper.assertValueEqual(JsonParser.parseString(mine), written.get("animation.mine"), "the animation that was already there");
+				helper.assertValueEqual(JsonParser.parseString(edited), written.get("animation.test.once"), "saved animation");
+				helper.assertTrue(written.has("animation.test.loop"), "the jar's other animation is missing");
+			})
+			.thenWaitUntil(() -> helper.assertTrue(cleaned.get() != null, "waiting for the cleanup reload"))
+			.thenSucceed();
+	}
+
+	private static String read(Path file) {
+		try {
+			return Files.readString(file);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 }
