@@ -8,6 +8,7 @@ import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
@@ -149,8 +150,8 @@ public final class EditorFiles {
 		change(server, id, "animations/", reply, (file, source, root) -> {
 			JsonElement animation = JsonParser.parseString(json);
 			if (!(source.get("animations") instanceof JsonObject from) || !(root.get("animations") instanceof JsonObject to)
-				|| !from.has(name) || Animations.parse(file, name, animation) == null) return "ucm.editor.bad_animation";
-			JsonElement replaced = to.has(name) ? to.get(name) : from.get(name);
+				|| !from.has(name) && !to.has(name) && !base.equals("null") || Animations.parse(file, name, animation) == null) return "ucm.editor.bad_animation";
+			JsonElement replaced = to.has(name) ? to.get(name) : from.has(name) ? from.get(name) : JsonNull.INSTANCE;
 			if (changed(base, replaced, animation)) return CHANGED;
 			for (String other : from.keySet()) {
 				if (!to.has(other)) to.add(other, from.get(other));

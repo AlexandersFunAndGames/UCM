@@ -2,13 +2,12 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.anim.HitOutline;
 import com.alexander.ucm.move.Move;
-import com.lowdragmc.lowdraglib2.math.ITransform;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-final class HitHandle implements ITransform {
+final class HitHandle extends MoveHandle {
 	private final AnimationScreen screen;
 	private final PreviewPlayer player;
 
@@ -40,37 +39,5 @@ final class HitHandle implements ITransform {
 	@Override
 	public Quaternionf rotation() {
 		return new Quaternionf().rotationY(-area().yaw() * Mth.DEG_TO_RAD);
-	}
-
-	@Override
-	public void rotation(Quaternionf rotation) {
-	}
-
-	@Override
-	public Vector3f localPosition() {
-		return position();
-	}
-
-	@Override
-	public void localPosition(Vector3f to) {
-		position(to);
-	}
-
-	@Override
-	public Quaternionf localRotation() {
-		return rotation();
-	}
-
-	@Override
-	public void localRotation(Quaternionf rotation) {
-	}
-
-	@Override
-	public Vector3f localScale() {
-		return new Vector3f(1);
-	}
-
-	@Override
-	public void localScale(Vector3f scale) {
 	}
 }

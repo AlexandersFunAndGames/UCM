@@ -14,6 +14,7 @@ import com.mojang.blaze3d.vertex.VertexSorting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
@@ -27,7 +28,7 @@ final class FirstPersonView extends UIElement {
 	private final AnimationScreen screen;
 	private final PreviewPlayer player;
 
-	private record Source(boolean model, @Nullable ResourceLocation hands) {
+	private record Source(boolean model, @Nullable ResourceLocation own) {
 	}
 
 	FirstPersonView(AnimationScreen screen, PreviewPlayer player) {
@@ -36,18 +37,29 @@ final class FirstPersonView extends UIElement {
 		setOverflowVisible(false);
 	}
 
-	static boolean isVanilla(ResourceLocation animation) {
-		Source source = source(animation);
-		return !source.model && source.hands == null;
+	Component note() {
+		ResourceLocation id = screen.pose().animation().id();
+		Source source = source(id);
+		if (source.own == null) return source.model ? Component.empty() : Component.translatable("ucm.animator.vanilla");
+		return source.own.equals(id) ? Component.empty() : Component.translatable("ucm.animator.first_person.other", source.own.getPath());
 	}
 
-	private static Source source(ResourceLocation animation) {
+	private Source source(ResourceLocation animation) {
+		Source open = screen.attack() == null ? null : source(animation, screen.attack().move());
+		if (open != null) return open;
 		for (Move move : ClientMoves.moves().moves().values()) {
-			for (Move.Phase phase : move.phases()) {
-				if (animation.equals(phase.firstPerson()) || animation.equals(phase.animation())) return new Source(phase.model(), phase.firstPerson());
-			}
+			Source source = source(animation, move);
+			if (source != null) return source;
 		}
 		return new Source(true, null);
+	}
+
+	@Nullable
+	private static Source source(ResourceLocation animation, Move move) {
+		for (Move.Phase phase : move.phases()) {
+			if (animation.equals(phase.firstPerson()) || animation.equals(phase.animation())) return new Source(phase.model(), phase.firstPerson());
+		}
+		return null;
 	}
 
 	@Override
@@ -85,17 +97,18 @@ final class FirstPersonView extends UIElement {
 	private void draw(Matrix4fStack view) {
 		Minecraft mc = Minecraft.getInstance();
 		MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-		Animation animation = screen.animation();
+		Animation animation = screen.pose().animation();
 		Source source = source(animation.id());
 		if (source.model) {
 			float eyes = player.getEyeHeight();
 			view.lookAt(0, eyes, 0, 0, eyes, 1, 0, 1, 0);
 			RenderSystem.applyModelViewMatrix();
-			player.draw(animation, screen.time(), true, new PoseStack(), buffers);
+			Animation own = source.own == null ? null : screen.shown(source.own);
+			player.draw(own == null ? animation : own, screen.pose().seconds(), true, new PoseStack(), buffers);
 		} else {
 			RenderSystem.applyModelViewMatrix();
-			Playing playing = new Playing(animation, mc.player.level().getGameTime(), 1, 0, 20, source.hands, false, false);
-			ClientAnimations.preview(animation, mc.player.getId(), playing, () -> mc.gameRenderer.itemInHandRenderer.renderHandsWithItems(screen.time() * 20, new PoseStack(), buffers, mc.player, LightTexture.FULL_BRIGHT));
+			Playing playing = new Playing(animation, mc.player.level().getGameTime(), 1, 0, 20, source.own, false, false);
+			ClientAnimations.preview(animation, mc.player.getId(), playing, () -> mc.gameRenderer.itemInHandRenderer.renderHandsWithItems(screen.pose().seconds() * 20, new PoseStack(), buffers, mc.player, LightTexture.FULL_BRIGHT));
 		}
 		buffers.endBatch();
 	}

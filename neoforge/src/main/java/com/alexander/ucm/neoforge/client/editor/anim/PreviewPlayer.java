@@ -44,7 +44,7 @@ final class PreviewPlayer extends RemotePlayer {
 	private final FirstPerson.Hand rightItem = new FirstPerson.Hand(), leftItem = new FirstPerson.Hand();
 
 	private List<Moment> swing = List.of();
-	private Animation swung;
+	private Animation drawn, swung;
 	private ItemStack swungItem = ItemStack.EMPTY;
 
 	record Moment(float time, Blade blade) {
@@ -86,18 +86,20 @@ final class PreviewPlayer extends RemotePlayer {
 			}
 			if (firstPerson) return;
 			PlayerModel<AbstractClientPlayer> model = ((PlayerRenderer) dispatcher.<AbstractClientPlayer>getRenderer(this)).getModel();
-			if (animation != swung || !ItemStack.isSameItemSameComponents(getMainHandItem(), swungItem)) {
-				swung = animation;
-				swungItem = getMainHandItem().copy();
-				int steps = Mth.clamp(Mth.ceil(animation.length() * 80), 1, 150);
-				List<Blade> blades = BladeSampler.sample(this, animation, 0, animation.length(), steps);
-				swing = IntStream.rangeClosed(0, steps).mapToObj(i -> new Moment(animation.length() * i / steps, blades.get(i))).toList();
-			}
+			drawn = animation;
 			measure(animation, model, ticks);
 		});
 	}
 
 	List<Moment> swing() {
+		if (drawn != null && (drawn != swung || !ItemStack.isSameItemSameComponents(getMainHandItem(), swungItem))) {
+			swung = drawn;
+			swungItem = getMainHandItem().copy();
+			float length = drawn.length();
+			int steps = Mth.clamp(Mth.ceil(length * 80), 1, 150);
+			List<Blade> blades = BladeSampler.sample(this, drawn, 0, length, steps);
+			swing = IntStream.rangeClosed(0, steps).mapToObj(i -> new Moment(length * i / steps, blades.get(i))).toList();
+		}
 		return swing;
 	}
 

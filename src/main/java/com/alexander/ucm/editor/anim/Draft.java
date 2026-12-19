@@ -1,5 +1,6 @@
 package com.alexander.ucm.editor.anim;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.resources.ResourceLocation;
 
@@ -12,7 +13,7 @@ public abstract class Draft {
 	private final ResourceLocation file;
 	private final Deque<JsonObject> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
 	protected JsonObject json;
-	private JsonObject saved;
+	private JsonElement saved;
 	private boolean dragging;
 
 	protected Draft(ResourceLocation file, JsonObject json) {
@@ -35,11 +36,11 @@ public abstract class Draft {
 		return !json.equals(saved);
 	}
 
-	public JsonObject saved() {
+	public JsonElement saved() {
 		return saved;
 	}
 
-	public void saved(JsonObject sent) {
+	public void saved(JsonElement sent) {
 		saved = sent;
 	}
 

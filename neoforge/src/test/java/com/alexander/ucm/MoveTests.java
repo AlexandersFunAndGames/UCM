@@ -27,7 +27,7 @@ class MoveTests {
 	private static Move move(int length, float... durations) {
 		List<Move.Phase> phases = new ArrayList<>();
 		for (int i = 0; i < durations.length; i++) phases.add(new Move.Phase("p" + i, durations[i], null, null, false, null, null, false, false, false, null, null, null, null));
-		return new Move(ResourceLocation.fromNamespaceAndPath("test", "move"), phases, 0, length);
+		return new Move(ResourceLocation.fromNamespaceAndPath("test", "move"), phases, 0, length, false);
 	}
 
 	@Test
@@ -109,6 +109,42 @@ class MoveTests {
 		assertEquals(0, slam.round(0));
 		assertEquals(1, slam.round(2));
 		assertEquals(1, slam.round(3));
+	}
+
+	private static List<Boolean> windows(String phases) {
+		return parsed(phases).phases().stream().map(Move.Phase::combo).toList();
+	}
+
+	@Test
+	void windowOpensAfterTheLastHit() {
+		String hit = "\"duration\": 2, \"hit\": {\"shape\": \"sphere\", \"range\": 2}";
+		assertEquals(List.of(false, false, false, true, true), windows("{\"name\": \"a\", " + hit + "}, {\"name\": \"b\", \"duration\": 2}, {\"name\": \"c\", " + hit + "}, {\"name\": \"d\", \"duration\": 2}, {\"name\": \"e\", \"duration\": 2}"));
+		assertEquals(List.of(true, false), windows("{\"name\": \"a\", \"combo\": true, " + hit + "}, {\"name\": \"b\", \"duration\": 2, \"combo\": false}"));
+		assertEquals(List.of(false, false), windows("{\"name\": \"a\", \"duration\": 2}, {\"name\": \"b\", \"duration\": 2}"));
+	}
+
+	@Test
+	void serverWindowIsTwoTicksWider() {
+		Timeline timeline = new Timeline(parsed("""
+			{"name": "windup", "duration": 5}, {"name": "cancel", "duration": 2, "combo": true}, {"name": "strike", "duration": 10, "hit": {"shape": "sphere", "range": 2}},
+			{"name": "recover", "duration": 6}"""), 4);
+		List<Integer> open = new ArrayList<>();
+		for (int tick = 0; !timeline.done(); tick++) {
+			if (timeline.comboOpen(2)) open.add(tick);
+			timeline.advance();
+		}
+		assertEquals(List.of(3, 4, 5, 6, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22), open);
+	}
+
+	@Test
+	void comboFieldsParse() {
+		JsonElement slash = JsonParser.parseString("{\"early_clicks\": true, \"phases\": [{\"name\": \"a\", \"duration\": 2}]}");
+		ResourceLocation file = ResourceLocation.fromNamespaceAndPath("test", "moves/slash");
+		assertTrue(Moves.parse(file, slash).earlyClicks());
+		assertFalse(parsed("{\"name\": \"a\", \"duration\": 2}").earlyClicks());
+		Moves moves = Moves.load(Map.of(file, slash, ResourceLocation.fromNamespaceAndPath("test", "weapons/sword"), JsonParser.parseString("{\"items\": [\"minecraft:iron_sword\"], \"attacks\": [\"test:slash\"]}")),
+			id -> true, id -> Map.of(), new ArrayList<>());
+		assertEquals(10, moves.weapons().getFirst().comboReset());
 	}
 
 	@Test

@@ -68,9 +68,9 @@ public final class ModelAnimator {
 		List<Bone> touched = new ArrayList<>();
 		float lean = 0;
 		for (Playing p : playing) {
-			if (p.firstPersonOnly()) continue;
-			Animation animation = p.animation();
-			float seconds = p.seconds(now);
+			Animation animation = FirstPerson.body(p, entity);
+			if (animation == null) continue;
+			float seconds = p.seconds(animation, now);
 			float weight = p.weight(now);
 			if (p.move()) lean = Math.max(lean, weight);
 			for (Map.Entry<String, Animation.Bone> entry : animation.bones().entrySet()) {

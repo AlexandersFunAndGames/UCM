@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.anim;
 
+import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -45,14 +46,21 @@ public final class FirstPerson {
 			&& (player.getPose() == Pose.STANDING || player.getPose() == Pose.CROUCHING);
 	}
 
+	@Nullable
+	public static Animation body(Playing p, Entity entity) {
+		if (p.firstPersonOnly()) return null;
+		Animation own = entity == drawing && p.model() && p.firstPerson() != null ? ClientAnimations.animation(p.firstPerson()) : null;
+		return own == null ? p.animation() : own;
+	}
+
 	public static void sample(LocalPlayer player, float partialTick) {
-		ModelAnimator.hands(player, partialTick, HANDS, p -> p.firstPerson() == null ? null : ClientAnimations.animation(p.firstPerson()));
+		ModelAnimator.hands(player, partialTick, HANDS, p -> p.firstPerson() == null || p.model() ? null : ClientAnimations.animation(p.firstPerson()));
 		weight = 0;
 		float now = player.level().getGameTime() + partialTick;
 		List<Playing> playing = ClientAnimations.playing(player.getId(), now);
 		if (playing == null) return;
 		for (Playing p : playing) {
-			if (p.firstPerson() != null) weight = Math.max(weight, p.weight(now));
+			if (p.firstPerson() != null && !p.model()) weight = Math.max(weight, p.weight(now));
 		}
 	}
 

@@ -78,7 +78,7 @@ public final class PlayerMoves {
 		long now = player.level().getGameTime();
 		if (state.ready.getOrDefault(move.id(), 0L) - SLACK > now) return false;
 		if (state.timeline != null) {
-			if (!state.timeline.comboOpen(SLACK)) return false;
+			if (!state.timeline.comboOpen(SLACK) || move.cooldown() > 0 && state.timeline.move().id().equals(move.id())) return false;
 			end(player, state);
 		}
 		state.timeline = new Timeline(move, player.getAttributeValue(Attributes.ATTACK_SPEED));

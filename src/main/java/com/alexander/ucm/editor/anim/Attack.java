@@ -1,5 +1,6 @@
 package com.alexander.ucm.editor.anim;
 
+import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.compile.LoadError;
@@ -23,6 +24,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 public final class Attack extends Draft {
+	public static final JsonPrimitive BODY = new JsonPrimitive("model"), HANDS = new JsonPrimitive("vanilla");
+
 	private Move move;
 
 	public Attack(ResourceLocation file, JsonObject json) {
@@ -56,8 +59,13 @@ public final class Attack extends Draft {
 
 	@Nullable
 	private String attempt(Consumer<JsonArray> change) {
+		return attemptAll(json -> change.accept(json.getAsJsonArray("phases")));
+	}
+
+	@Nullable
+	private String attemptAll(Consumer<JsonObject> change) {
 		JsonObject changed = json.deepCopy();
-		change.accept(changed.getAsJsonArray("phases"));
+		change.accept(changed);
 		List<LoadError> errors = new ArrayList<>();
 		Move parsed = Moves.parse(file(), changed, errors);
 		if (parsed == null) return errors.getFirst().message();
@@ -84,16 +92,63 @@ public final class Attack extends Draft {
 	public String animation(int phase, @Nullable ResourceLocation animation) {
 		return attempt(phases -> {
 			JsonObject json = object(phases, phase);
-			String mode = json.has("first_person") ? json.get("first_person").getAsString() : "";
+			String mode = json.get("first_person") instanceof JsonPrimitive view ? view.getAsString() : "";
 			if (!mode.equals("vanilla") && (animation == null || !mode.equals("model"))) json.remove("first_person");
 			if (animation == null) json.remove("animation");
 			else json.addProperty("animation", animation.toString());
 		});
 	}
 
+	public boolean plays(ResourceLocation animation) {
+		return move.phases().stream().anyMatch(phase -> animation.equals(phase.animation()) || animation.equals(phase.firstPerson()));
+	}
+
+	public JsonElement firstPerson(int phase) {
+		JsonObject json = object(this.json.getAsJsonArray("phases"), phase);
+		return json.has("first_person") ? json.get("first_person") : BODY;
+	}
+
+	@Nullable
+	public String firstPerson(int phase, JsonElement view) {
+		return attempt(phases -> {
+			if (view.equals(BODY)) object(phases, phase).remove("first_person");
+			else object(phases, phase).add("first_person", view);
+		});
+	}
+
+	public static JsonObject ownBody(ResourceLocation animation) {
+		JsonObject view = new JsonObject();
+		view.addProperty("model", animation.toString());
+		return view;
+	}
+
 	@Nullable
 	public String push(int phase, Vec3 impulse) {
 		return movement(phase, "impulse", impulse.equals(Vec3.ZERO) ? null : vector(impulse));
+	}
+
+	public List<Move.Spot> spots(int phase) {
+		Move.Movement movement = move.phases().get(phase).movement();
+		return movement == null ? List.of() : movement.keys();
+	}
+
+	@Nullable
+	public String path(int phase, List<Move.Spot> spots) {
+		return attempt(phases -> {
+			JsonObject json = object(phases, phase);
+			if (!json.has("movement")) json.add("movement", new JsonObject());
+			JsonObject movement = json.getAsJsonObject("movement"), keys = new JsonObject();
+			movement.remove("impulse");
+			for (Move.Spot spot : spots) {
+				JsonObject eased = new JsonObject();
+				eased.add("to", vector(spot.to()));
+				eased.addProperty("easing", Clip.name(spot.easing()));
+				keys.add(Clip.number(spot.at(), 6).getAsString(), spot.easing() == Easing.LINEAR ? vector(spot.to()) : eased);
+			}
+			if (keys.isEmpty()) movement.remove("keys");
+			else movement.add("keys", keys);
+			if (movement.isEmpty()) json.remove("movement");
+		});
 	}
 
 	@Nullable
@@ -105,9 +160,18 @@ public final class Attack extends Draft {
 	public String flag(int phase, String field, boolean on) {
 		if (field.equals("turn")) return movement(phase, field, on ? null : new JsonPrimitive(false));
 		if (field.equals("reset")) return movement(phase, field, on ? new JsonPrimitive(true) : null);
+		boolean usual = field.equals("combo") && !hits().isEmpty() && phase > hits().getLast();
 		return attempt(phases -> {
-			if (on) object(phases, phase).addProperty(field, true);
-			else object(phases, phase).remove(field);
+			if (on == usual) object(phases, phase).remove(field);
+			else object(phases, phase).addProperty(field, on);
+		});
+	}
+
+	@Nullable
+	public String earlyClicks(boolean on) {
+		return attemptAll(json -> {
+			if (on) json.addProperty("early_clicks", true);
+			else json.remove("early_clicks");
 		});
 	}
 

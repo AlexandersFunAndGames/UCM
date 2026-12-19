@@ -28,7 +28,7 @@ public abstract class ItemInHandLayerMixin {
 	@Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V", at = @At("HEAD"))
 	private void ucm$sampleItems(PoseStack pose, MultiBufferSource buffers, int light, LivingEntity entity, float limbSwing, float limbSwingAmount, float partialTick, float age,
 		float headYaw, float headPitch, CallbackInfo ci) {
-		ModelAnimator.hands(entity, partialTick, ucm$items, p -> p.firstPersonOnly() ? null : p.animation());
+		ModelAnimator.hands(entity, partialTick, ucm$items, p -> FirstPerson.body(p, entity));
 	}
 
 	@WrapOperation(method = "renderArmWithItem", at = @At(value = "INVOKE",

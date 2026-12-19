@@ -1,6 +1,6 @@
 {
 	"items": ["#minecraft:swords"],
-	"attacks": ["ucmgametest:slash", "ucmgametest:slash"],
+	"attacks": ["ucmgametest:slash", "ucmgametest:jab"],
 	"keys": {"2": "ucmgametest:slash"},
 	"combo_reset": 15
 }

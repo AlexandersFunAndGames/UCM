@@ -220,10 +220,11 @@ public class EditorTests {
 				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", "{\"bones\": {\"head\": {\"rotation\": [1]}}}", "", refused::add);
 				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", "{\"bones\": ", "", refused::add);
 				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", edited, edited, refused::add);
+				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", edited, "null", refused::add);
 				ServerPlayer player = helper.makeMockServerPlayerInLevel();
 				EditorFiles.saveAnimation(player, SWINGS, "animation.editor_a", edited, "", refused::add);
 				player.discard();
-				helper.assertValueEqual(List.of("ucm.editor.not_found", "ucm.editor.not_found", "ucm.editor.bad_animation", "ucm.editor.bad_animation", "ucm.editor.bad_json", "ucm.editor.changed_on_disk", "ucm.editor.no_permission"),
+				helper.assertValueEqual(List.of("ucm.editor.not_found", "ucm.editor.not_found", "ucm.editor.bad_animation", "ucm.editor.bad_animation", "ucm.editor.bad_json", "ucm.editor.changed_on_disk", "ucm.editor.changed_on_disk", "ucm.editor.no_permission"),
 					refused.stream().map(EditorFiles.Result::message).toList(), "reject messages");
 				helper.assertValueEqual(SWINGS_JSON, read(file), "file after refused saves");
 				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", edited, "", saved::set);
@@ -238,6 +239,14 @@ public class EditorTests {
 				Vector3f head = new Vector3f();
 				Scripts.current().animation(ResourceLocation.parse("ucmgametest:editor_a")).bones().get("head").rotation().sample(0, new MolangContext(), head);
 				helper.assertTrue(Math.abs(head.x - Math.toRadians(45)) < 1e-4, "the reload still has the old pose");
+				saved.set(null);
+				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a.first_person", edited, "null", saved::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the new animation"))
+			.thenExecute(() -> {
+				helper.assertTrue(saved.get().ok(), "new animation refused: " + saved.get().message());
+				helper.assertTrue(Scripts.current().animation(ResourceLocation.parse("ucmgametest:editor_a.first_person")) != null, "new animation didn't load");
+				helper.assertValueEqual(3, JsonParser.parseString(read(file)).getAsJsonObject().getAsJsonObject("animations").size(), "animations in the file");
 			})
 			.thenSucceed();
 	}

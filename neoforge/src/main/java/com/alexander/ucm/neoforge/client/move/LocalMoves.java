@@ -58,14 +58,19 @@ public final class LocalMoves {
 	private static Weapon weapon;
 	@Nullable
 	private static List<Move> list;
-	@Nullable
-	private static Move queued;
-	private static int queuedIndex;
+	private static int early = -1;
 	private static int combo;
 	private static long ended;
 	private static int sequence;
 	private static int played;
 	private static int running;
+	private static boolean jumped;
+	private static boolean following;
+	private static boolean floats;
+	private static Vec3 reached = Vec3.ZERO;
+	private static Vec3 aimed = Vec3.ZERO;
+	private static int aimedTick;
+	private static float heading;
 	private static float yaw;
 	private static float pitch;
 
@@ -73,6 +78,7 @@ public final class LocalMoves {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
 		if (player == null || mc.isPaused()) return;
+		if (player.onGround() && player.getDeltaMovement().y <= 0) jumped = false;
 		if (timeline != null) {
 			if (!player.isAlive() || ClientMoves.moves().weapon(player.getMainHandItem()) != weapon) {
 				drop(player);
@@ -82,11 +88,21 @@ public final class LocalMoves {
 					PacketDistributor.sendToServer(new MoveLandPayload(running, timeline.index()));
 				}
 				if (timeline.advance()) phaseStarted(player);
-				else if (!timeline.done()) hits(player);
+				else if (!timeline.done()) {
+					follow(player);
+					hits(player);
+				}
 				if (timeline.done()) finish(player);
 			}
 		}
 		boolean stunned = Hits.stunned(player);
+		if (early >= 0 && open()) {
+			int kept = early;
+			early = -1;
+			Weapon held = ClientMoves.moves().weapon(player.getMainHandItem());
+			if (kept > 0) key(player, kept);
+			else if (held != null && !player.isUsingItem()) click(player, held);
+		}
 		for (int i = 0; i < KEYS.length; i++) {
 			while (KEYS[i].consumeClick()) {
 				if (!stunned) key(player, i + 1);
@@ -121,8 +137,19 @@ public final class LocalMoves {
 		return false;
 	}
 
+	private static boolean open() {
+		return timeline == null || timeline.phase().combo();
+	}
+
+	private static boolean cooling(Move move, long now) {
+		return READY.getOrDefault(move.id(), 0L) > now || timeline != null && move.cooldown() > 0 && timeline.move().id().equals(move.id());
+	}
+
 	private static void click(LocalPlayer player, Weapon held) {
-		if (queued != null || timeline != null && !timeline.phase().combo()) return;
+		if (!open()) {
+			if (timeline.move().earlyClicks()) early = 0;
+			return;
+		}
 		long now = player.level().getGameTime();
 		List<Move> current = held.combo(state(player));
 		if (current != list || timeline == null && now - ended > held.comboReset()) combo = 0;
@@ -130,22 +157,24 @@ public final class LocalMoves {
 		list = current;
 		int index = combo % current.size();
 		Move move = current.get(index);
-		if (READY.getOrDefault(move.id(), 0L) > now) return;
+		if (cooling(move, now)) return;
+		replace(player);
 		combo = index + 1;
-		if (timeline == null) {
-			start(player, move, index);
-		} else {
-			queued = move;
-			queuedIndex = index;
-		}
+		running = ++sequence;
+		PacketDistributor.sendToServer(new MoveStartPayload(move.id(), index, running, played));
+		run(player, move);
 	}
 
 	private static void key(LocalPlayer player, int number) {
 		Weapon held = ClientMoves.moves().weapon(player.getMainHandItem());
 		if (held == null || player.isSpectator() || player.isUsingItem()) return;
 		Move move = held.keys().get(number);
-		if (move == null || queued != null || timeline != null && !timeline.phase().combo()) return;
-		if (READY.getOrDefault(move.id(), 0L) > player.level().getGameTime()) return;
+		if (move == null) return;
+		if (!open()) {
+			if (timeline.move().earlyClicks()) early = number;
+			return;
+		}
+		if (cooling(move, player.level().getGameTime())) return;
 		replace(player);
 		weapon = held;
 		running = ++sequence;
@@ -154,16 +183,9 @@ public final class LocalMoves {
 	}
 
 	private static Weapon.State state(LocalPlayer player) {
-		if (!player.onGround() && !player.isInWater()) return Weapon.State.AIR;
+		if (!player.onGround() && !player.isInWater()) return jumped && player.getDeltaMovement().y > 0 && !player.getAbilities().flying && !player.isFallFlying() ? Weapon.State.JUMP : Weapon.State.AIR;
 		if (player.isSprinting()) return Weapon.State.SPRINT;
 		return player.isShiftKeyDown() ? Weapon.State.SNEAK : Weapon.State.ATTACK;
-	}
-
-	private static void start(LocalPlayer player, Move move, int index) {
-		if (Hits.stunned(player) || READY.getOrDefault(move.id(), 0L) > player.level().getGameTime()) return;
-		running = ++sequence;
-		PacketDistributor.sendToServer(new MoveStartPayload(move.id(), index, running, played));
-		run(player, move);
 	}
 
 	public static void play(ResourceLocation id, int number) {
@@ -187,7 +209,7 @@ public final class LocalMoves {
 		player.resetAttackStrengthTicker();
 		HIT.clear();
 		boolean model = UCMClientConfig.FIRST_PERSON_MODEL.get() && FirstPerson.allowed(player);
-		if (Minecraft.getInstance().options.getCameraType().isFirstPerson() && move.phases().stream().noneMatch(phase -> phase.firstPerson() != null || phase.model() && model)) player.swing(InteractionHand.MAIN_HAND, false);
+		if (Minecraft.getInstance().options.getCameraType().isFirstPerson() && move.phases().stream().noneMatch(phase -> phase.model() ? model : phase.firstPerson() != null)) player.swing(InteractionHand.MAIN_HAND, false);
 		phaseStarted(player);
 	}
 
@@ -206,11 +228,37 @@ public final class LocalMoves {
 			player.getAbilities().flying = false;
 			player.onUpdateAbilities();
 		}
+		if (following) settle(player);
+		reached = aimed = Vec3.ZERO;
 		if (phase.movement() != null) {
+			heading = phase.movement().body() ? player.yBodyRot : yaw;
+			floats = phase.movement().floats(player.onGround());
 			if (phase.movement().reset()) player.setDeltaMovement(Vec3.ZERO);
 			player.addDeltaMovement(impulse(player, phase.movement()));
 		}
+		follow(player);
 		hits(player);
+	}
+
+	private static void follow(LocalPlayer player) {
+		Move.Movement movement = timeline.phase().movement();
+		float from = timeline.progress(timeline.index(), 0);
+		if (movement == null || !movement.moves(from)) {
+			if (following) settle(player);
+			return;
+		}
+		if (player.tickCount != aimedTick) reached = aimed;
+		aimedTick = player.tickCount;
+		aimed = movement.at(timeline.progress(timeline.index(), 1));
+		Vec3 step = aimed.subtract(reached);
+		Vec3 turned = new Vec3(-step.z, step.y, step.x).yRot(-heading * Mth.DEG_TO_RAD);
+		player.setDeltaMovement(turned.x, floats ? turned.y : player.getDeltaMovement().y, turned.z);
+		following = true;
+	}
+
+	private static void settle(LocalPlayer player) {
+		player.setDeltaMovement(0, floats ? 0 : player.getDeltaMovement().y, 0);
+		following = false;
 	}
 
 	private static void hits(LocalPlayer player) {
@@ -248,12 +296,13 @@ public final class LocalMoves {
 		Move move = timeline.move();
 		long now = player.level().getGameTime();
 		if (move.cooldown() > 0) READY.put(move.id(), now + move.cooldown());
+		if (following) settle(player);
 		stop(player);
 		ended = now;
-		if (queued == null) return;
-		Move next = queued;
-		queued = null;
-		start(player, next, queuedIndex);
+	}
+
+	public static void jumped() {
+		jumped = true;
 	}
 
 	public static void carry(int sequence, int target) {
@@ -268,14 +317,16 @@ public final class LocalMoves {
 
 	private static void stop(LocalPlayer player) {
 		CARRY.clear();
+		following = false;
 		if (animation != null) ClientAnimations.stop(player.level().getGameTime(), player.getId(), animation, PlayerMoves.FADE);
 		timeline = null;
 		animation = null;
 	}
 
 	private static void drop(LocalPlayer player) {
+		if (following) settle(player);
 		stop(player);
-		queued = null;
+		early = -1;
 		combo = 0;
 	}
 
@@ -284,6 +335,7 @@ public final class LocalMoves {
 	}
 
 	public static void stunned() {
+		following = false;
 		drop(Minecraft.getInstance().player);
 	}
 
@@ -298,7 +350,7 @@ public final class LocalMoves {
 		float scale = timeline.phase().movement().input();
 		input.forwardImpulse *= scale;
 		input.leftImpulse *= scale;
-		if (scale == 0) input.jumping = false;
+		if (scale == 0 || following) input.jumping = false;
 	}
 
 	public static void holdTurn() {
@@ -316,11 +368,12 @@ public final class LocalMoves {
 	public static void reset() {
 		READY.clear();
 		CARRY.clear();
+		following = false;
 		timeline = null;
 		animation = null;
 		weapon = null;
 		list = null;
-		queued = null;
+		early = -1;
 		combo = 0;
 		ended = 0;
 	}

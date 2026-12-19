@@ -62,6 +62,9 @@ public final class Timeline {
 	}
 
 	public boolean comboOpen(int slack) {
-		return phase().combo() || ends[ends.length - 1] - tick <= slack;
+		for (int i = 0; i < ends.length; i++) {
+			if (move.phases().get(i).combo() && near(i, slack)) return true;
+		}
+		return ends[ends.length - 1] - tick <= slack;
 	}
 }

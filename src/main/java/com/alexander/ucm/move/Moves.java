@@ -2,6 +2,7 @@ package com.alexander.ucm.move;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
@@ -41,11 +42,12 @@ public final class Moves {
 	public static final String MOVES = "moves/";
 	public static final String WEAPONS = "weapons/";
 	public static final Moves EMPTY = new Moves(Map.of(), List.of(), Map.of());
-	private static final Set<String> WEAPON_KEYS = Set.of("items", "priority", "attacks", "sprint", "air", "sneak", "combo_reset", "keys", "reach");
-	private static final Set<String> MOVE_KEYS = Set.of("phases", "cooldown", "length");
+	private static final Set<String> WEAPON_KEYS = Set.of("items", "priority", "attacks", "sprint", "jump", "air", "sneak", "combo_reset", "keys", "reach");
+	private static final Set<String> MOVE_KEYS = Set.of("phases", "cooldown", "length", "early_clicks");
 	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "first_person", "movement", "hit", "combo", "carry", "land", "scripts", "sound");
 	private static final Set<String> SOUND_KEYS = Set.of("id", "volume", "pitch");
-	private static final Set<String> MOVEMENT_KEYS = Set.of("impulse", "reset", "relative", "input", "turn");
+	private static final Set<String> MOVEMENT_KEYS = Set.of("impulse", "keys", "reset", "relative", "input", "turn");
+	private static final Set<String> SPOT_KEYS = Set.of("to", "easing");
 	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "cleave", "knockback", "hitstun", "ignore_iframes", "crit", "offset", "yaw", "keys");
 	private static final Set<String> AREA_KEYS = Set.of("range", "angle", "size", "offset", "yaw");
 	private static final Set<String> SCRIPT_KEYS = Set.of("start", "tick", "hit");
@@ -220,12 +222,13 @@ public final class Moves {
 		if (!object.has("attacks")) parser.fail("attacks", "missing \"attacks\"");
 		List<Move> attacks = combo(object, "attacks", moves, files, parser);
 		List<Move> sprint = combo(object, "sprint", moves, files, parser);
+		List<Move> jump = combo(object, "jump", moves, files, parser);
 		List<Move> air = combo(object, "air", moves, files, parser);
 		List<Move> sneak = combo(object, "sneak", moves, files, parser);
 		Map<Integer, Move> keys = keys(object, moves, files, parser);
-		int comboReset = whole(object, "combo_reset", 20, "", parser);
+		int comboReset = whole(object, "combo_reset", 10, "", parser);
 		float reach = number(object, "reach", 0, MAX_RANGE, "", parser);
-		return parser.failed() ? null : new Weapon(file.withPath(file.getPath().substring(WEAPONS.length())), Set.copyOf(items), List.copyOf(tags), priority, attacks, sprint, air, sneak, keys,
+		return parser.failed() ? null : new Weapon(file.withPath(file.getPath().substring(WEAPONS.length())), Set.copyOf(items), List.copyOf(tags), priority, attacks, sprint, jump, air, sneak, keys,
 			comboReset, reach);
 	}
 
@@ -272,6 +275,7 @@ public final class Moves {
 		unknownKeys(object, MOVE_KEYS, "", parser);
 
 		int cooldown = whole(object, "cooldown", 0, "", parser);
+		boolean earlyClicks = flag(object, "early_clicks", false, "", parser);
 		int length = 0;
 		if (object.get("length") instanceof JsonPrimitive p && p.isString() && p.getAsString().equals("attack_speed")) length = Move.ATTACK_SPEED;
 		else if (object.get("length") instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() > 0 && p.getAsInt() <= MAX_TICKS) length = p.getAsInt();
@@ -280,15 +284,17 @@ public final class Moves {
 		List<Move.Phase> phases = new ArrayList<>();
 		if (object.get("phases") instanceof JsonArray list && !list.isEmpty()) {
 			Set<String> names = new HashSet<>();
+			int lastHit = list.size() - 1;
+			while (lastHit >= 0 && !(list.get(lastHit) instanceof JsonObject phase && phase.has("hit"))) lastHit--;
 			for (int i = 0; i < list.size(); i++) {
-				Move.Phase phase = phase(list.get(i), "phases[" + i + "]", length != 0, names, animations, functions, parser);
+				Move.Phase phase = phase(list.get(i), "phases[" + i + "]", length != 0, lastHit >= 0 && i > lastHit, names, animations, functions, parser);
 				if (phase != null) phases.add(phase);
 			}
 		} else {
 			parser.fail("phases", object.has("phases") ? "needs a list of at least one phase" : "missing \"phases\"");
 		}
 		if (parser.failed()) return null;
-		Move move = new Move(file.withPath(file.getPath().substring(MOVES.length())), List.copyOf(phases), cooldown, length);
+		Move move = new Move(file.withPath(file.getPath().substring(MOVES.length())), List.copyOf(phases), cooldown, length, earlyClicks);
 		for (int i = 0; i < phases.size(); i++) {
 			Move.Hit hit = phases.get(i).hit();
 			if (hit != null && hit.area().shape() == Move.Shape.BLADE && move.swing(i) < 0) parser.fail("phases[" + i + "].hit.shape", "\"blade\" needs an \"animation\" on this phase or one before it");
@@ -297,7 +303,7 @@ public final class Moves {
 	}
 
 	@Nullable
-	private static Move.Phase phase(JsonElement json, String path, boolean weights, Set<String> names, Predicate<ResourceLocation> animations, Function<ResourceLocation, Map<String, ValueType>> functions,
+	private static Move.Phase phase(JsonElement json, String path, boolean weights, boolean afterHits, Set<String> names, Predicate<ResourceLocation> animations, Function<ResourceLocation, Map<String, ValueType>> functions,
 		Parser parser) {
 		if (!(json instanceof JsonObject object)) return parser.fail(path, "expected an object");
 		String at = path + ".";
@@ -319,13 +325,17 @@ public final class Moves {
 		ResourceLocation firstPerson = null;
 		boolean model = animation != null && !object.has("first_person");
 		if (object.has("first_person")) {
-			String mode = object.get("first_person") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
-			if (mode.equals("model")) {
-				model = true;
-			} else if (!mode.equals("vanilla")) {
-				firstPerson = id(object.get("first_person"), at + "first_person", parser);
+			JsonElement view = object.get("first_person");
+			String mode = view instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+			model = mode.equals("model") || view instanceof JsonObject;
+			if (view instanceof JsonObject body) {
+				unknownKeys(body, Set.of("model"), at + "first_person.", parser);
+				view = body.get("model");
+			}
+			if (!mode.equals("model") && !mode.equals("vanilla")) {
+				firstPerson = id(view, at + "first_person", parser);
 				if (firstPerson != null && !animations.test(firstPerson)) parser.fail(at + "first_person", "unknown animation '" + firstPerson + "'");
-				else if (firstPerson != null && firstPerson.equals(animation)) parser.fail(at + "first_person", "same as \"animation\", first person needs its own file");
+				else if (firstPerson != null && firstPerson.equals(animation)) parser.fail(at + "first_person", "same as \"animation\", first person needs its own one");
 			}
 			if (model && animation == null) parser.fail(at + "first_person", "\"model\" shows the body, it needs an \"animation\"");
 		}
@@ -338,7 +348,7 @@ public final class Moves {
 		if (object.get("hit") instanceof JsonObject hitJson) hit = hit(hitJson, at + "hit.", parser);
 		else if (object.has("hit")) parser.fail(at + "hit", "expected an object");
 
-		boolean combo = flag(object, "combo", false, at, parser);
+		boolean combo = flag(object, "combo", afterHits, at, parser);
 		boolean carry = flag(object, "carry", false, at, parser);
 		boolean land = flag(object, "land", false, at, parser);
 
@@ -400,7 +410,36 @@ public final class Moves {
 		}
 		float input = number(object, "input", 1, MAX_IMPULSE, at, parser);
 		boolean turn = flag(object, "turn", true, at, parser);
-		return new Move.Movement(impulse, flag(object, "reset", false, at, parser), body, input, turn);
+		List<Move.Spot> keys = new ArrayList<>();
+		if (object.get("keys") instanceof JsonObject list && list.size() > 0) {
+			if (object.has("impulse")) parser.fail(at + "keys", "use impulse or keys, not both");
+			list.entrySet().forEach(entry -> spot(entry.getKey(), entry.getValue(), keys, at + "keys." + entry.getKey(), parser));
+			keys.sort(Comparator.comparingDouble(Move.Spot::at));
+		} else if (object.has("keys")) {
+			parser.fail(at + "keys", "expected keys by time, like {\"0.5\": [0, 3, 0], \"1\": [2, 3, 0]}");
+		}
+		return new Move.Movement(impulse, List.copyOf(keys), flag(object, "reset", false, at, parser), body, input, turn);
+	}
+
+	private static void spot(String name, JsonElement json, List<Move.Spot> keys, String path, Parser parser) {
+		float time = Animations.isNumber(name) ? Float.parseFloat(name) : 0;
+		if (time <= 0 || time > 1) {
+			parser.fail(path, "expected how far into the phase it is, above 0 up to 1");
+			return;
+		}
+		if (keys.stream().anyMatch(key -> key.at() == time)) {
+			parser.fail(path, "there's already a key at that time");
+			return;
+		}
+		Easing easing = Easing.LINEAR;
+		if (json instanceof JsonObject key) {
+			unknownKeys(key, SPOT_KEYS, path + ".", parser);
+			if (key.has("easing")) easing = key.get("easing") instanceof JsonPrimitive p && p.isString() ? Easing.byName(p.getAsString()) : null;
+			if (easing == null || easing == Easing.STEP || easing == Easing.CATMULLROM) parser.fail(path + ".easing", "expected an easing like \"easeOutQuad\"");
+			json = key.get("to");
+			path += ".to";
+		}
+		keys.add(new Move.Spot(time, vector(json, path, MAX_RANGE, false, parser), easing));
 	}
 
 	private static Move.Hit hit(JsonObject object, String at, Parser parser) {

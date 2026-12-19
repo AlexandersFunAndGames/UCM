@@ -8,6 +8,7 @@ import com.alexander.ucm.anim.molang.MolangContext;
 import com.google.common.base.CaseFormat;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
@@ -39,6 +40,16 @@ public final class Clip extends Draft {
 
 	public String name() {
 		return name;
+	}
+
+	public Clip copy(String as) {
+		Clip copy = new Clip(file(), as, json);
+		copy.saved(JsonNull.INSTANCE);
+		return copy;
+	}
+
+	public boolean isNew() {
+		return saved().isJsonNull();
 	}
 
 	public Animation animation() {

@@ -1,5 +1,6 @@
 package com.alexander.ucm.move;
 
+import com.alexander.ucm.anim.Easing;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
@@ -11,7 +12,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int length) {
+public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int length, boolean earlyClicks) {
 	public static final int ATTACK_SPEED = -1;
 	private static final int MAX_LENGTH = 1200;
 
@@ -33,7 +34,28 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 		}
 	}
 
-	public record Movement(Vec3 impulse, boolean reset, boolean body, float input, boolean turn) {
+	public record Spot(float at, Vec3 to, Easing easing) {
+	}
+
+	public record Movement(Vec3 impulse, List<Spot> keys, boolean reset, boolean body, float input, boolean turn) {
+		public Vec3 at(float progress) {
+			Vec3 from = Vec3.ZERO;
+			float start = 0;
+			for (Spot key : keys) {
+				if (progress < key.at) return from.lerp(key.to, key.easing.apply((progress - start) / (key.at - start), Float.NaN));
+				from = key.to;
+				start = key.at;
+			}
+			return from;
+		}
+
+		public boolean moves(float progress) {
+			return !keys.isEmpty() && progress < keys.getLast().at - 0.000002F;
+		}
+
+		public boolean floats(boolean onGround) {
+			return !onGround || keys.stream().anyMatch(key -> key.to.y != 0);
+		}
 	}
 
 	public record Area(Shape shape, float range, float angle, Vec3 size, Vec3 offset, float yaw) {
@@ -109,21 +131,6 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 			if (carried && phases.get(i).hit() != null) round++;
 		}
 		return round;
-	}
-
-	public double peak(double attackSpeed) {
-		int[] ticks = durations(attackSpeed);
-		double peak = 0, y = 0, speed = 0;
-		for (int i = 0; i < ticks.length; i++) {
-			Movement movement = phases.get(i).movement();
-			if (movement != null) speed = (movement.reset() ? 0 : speed) + movement.impulse().y;
-			for (int tick = 0; tick < ticks[i]; tick++) {
-				y = Math.max(0, y + speed);
-				peak = Math.max(peak, y);
-				speed = y == 0 ? 0 : (speed - 0.08) * 0.98;
-			}
-		}
-		return peak;
 	}
 
 	public double scaledLength(double attackSpeed) {

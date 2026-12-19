@@ -132,6 +132,7 @@ public final class UCMCommand {
 			Map<String, List<Move>> combos = new LinkedHashMap<>();
 			combos.put("attacks", weapon.attacks());
 			combos.put("sprint", weapon.sprint());
+			combos.put("jump", weapon.jump());
 			combos.put("air", weapon.air());
 			combos.put("sneak", weapon.sneak());
 			combos.forEach((state, list) -> {
@@ -163,7 +164,7 @@ public final class UCMCommand {
 			List<String> parts = new ArrayList<>();
 			parts.add((move.length() == 0 ? "duration " : "weight ") + Text.format((double) phase.duration()));
 			if (phase.animation() != null) parts.add("animation " + phase.animation());
-			if (phase.firstPerson() != null) parts.add("first_person " + phase.firstPerson());
+			if (phase.firstPerson() != null) parts.add((phase.model() ? "first_person model " : "first_person ") + phase.firstPerson());
 			else if (phase.model()) parts.add("first_person model");
 			else if (phase.animation() != null) parts.add("first_person vanilla");
 			if (phase.hit() != null) parts.add("hit " + phase.hit().area().shape().name().toLowerCase(Locale.ROOT) + (phase.hit().crit() ? " crit" : ""));

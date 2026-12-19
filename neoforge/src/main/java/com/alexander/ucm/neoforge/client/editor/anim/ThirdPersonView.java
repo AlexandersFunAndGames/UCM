@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.editor.anim.HitOutline;
+import com.alexander.ucm.editor.anim.Flight;
 import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
@@ -18,11 +19,17 @@ import com.lowdragmc.lowdraglib2.utils.data.BlockInfo;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Intersectionf;
 import org.joml.Matrix4f;
@@ -37,6 +44,8 @@ final class ThirdPersonView extends SceneEditor {
 	private final AnimationScreen screen;
 	private final PreviewPlayer player;
 	private final ITransform bone, hit;
+	private final PathHandle path;
+	private final Zombie dummy;
 	private boolean trail = true;
 	private float zoom = 3.6F;
 
@@ -45,6 +54,11 @@ final class ThirdPersonView extends SceneEditor {
 		this.player = player;
 		bone = new BoneHandle(screen, player);
 		hit = new HitHandle(screen, player);
+		path = new PathHandle(screen);
+		dummy = EntityType.ZOMBIE.create(player.level());
+		dummy.setYBodyRot(180);
+		dummy.setYHeadRot(180);
+		dummy.yBodyRotO = dummy.yHeadRotO = 180;
 		topBar.setDisplay(false);
 		gizmoBar.setDisplay(false);
 		TrackedDummyWorld world = new TrackedDummyWorld();
@@ -57,9 +71,10 @@ final class ThirdPersonView extends SceneEditor {
 		addEventListener(UIEvents.DRAG_END, e -> transformGizmo.onMouseRelease(null));
 	}
 
-	void target(Kind kind, boolean hitbox) {
-		if (transformGizmo.getTargetTransform() != (hitbox ? hit : bone)) setTransformGizmoTarget(hitbox ? hit : bone);
-		transformGizmo.setMode(hitbox ? TransformGizmo.Mode.TRANSLATE : switch (kind) {
+	void target(Kind kind, AnimationScreen.Tab tab) {
+		ITransform target = tab == AnimationScreen.Tab.HIT ? hit : screen.whole() ? path : bone;
+		if (transformGizmo.getTargetTransform() != target) setTransformGizmoTarget(target);
+		transformGizmo.setMode(target != bone ? TransformGizmo.Mode.TRANSLATE : switch (kind) {
 			case ROTATION -> TransformGizmo.Mode.ROTATE;
 			case POSITION -> TransformGizmo.Mode.TRANSLATE;
 			case SCALE -> TransformGizmo.Mode.SCALE;
@@ -68,13 +83,67 @@ final class ThirdPersonView extends SceneEditor {
 
 	@Override
 	protected void renderAfterWorld(MultiBufferSource buffers, float partialTicks) {
+		if (screen.whole()) {
+			drawMove(buffers);
+			transformGizmo.setEnabled(true);
+			super.renderAfterWorld(buffers, partialTicks);
+			return;
+		}
 		player.draw(screen.animation(), screen.time(), false, new PoseStack(), buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
 		if (trail) drawTrail(buffers.getBuffer(RenderType.debugQuads()));
 		if (screen.onBlade()) drawBlade(buffers);
-		else if (screen.shownHit() != null) drawHit(screen.shownHit().at(screen.hitTime()), buffers);
+		else if (screen.shownHit() != null) drawHit(screen.shownHit().at(screen.hitTime()), Vec3.ZERO, screen.bands().stream().anyMatch(band -> band.phase() == screen.hitPhase() && band.at(screen.time())), buffers);
 		transformGizmo.setEnabled(screen.onAttack() ? screen.canShapeHit() && !screen.onBlade() : screen.canEdit());
 		super.renderAfterWorld(buffers, partialTicks);
+	}
+
+	void release() {
+		path.release();
+	}
+
+	static Vector3f ahead(Vec3 spot) {
+		return new Vector3f((float) -spot.z, (float) spot.y, (float) spot.x);
+	}
+
+	private void drawMove(MultiBufferSource buffers) {
+		AnimationScreen.Pose shown = screen.pose();
+		Vector3f spot = ahead(shown.spot()), enemy = ahead(shown.enemy());
+		PoseStack pose = new PoseStack();
+		pose.translate(spot.x, spot.y, spot.z);
+		player.draw(shown.animation(), shown.seconds(), false, pose, buffers);
+		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+		dispatcher.setRenderShadow(false);
+		dispatcher.render(dummy, enemy.x, enemy.y, enemy.z, 0, 1, new PoseStack(), buffers, LightTexture.FULL_BRIGHT);
+		dispatcher.setRenderShadow(true);
+		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
+		for (Band band : screen.bands()) {
+			if (!band.hit() || !band.at(screen.time())) continue;
+			Move.Hit hit = screen.attack().hit(band.phase());
+			if (hit.area().shape() != Move.Shape.BLADE) {
+				drawHit(hit.at(band.progress(screen.time())), shown.spot(), true, buffers);
+				continue;
+			}
+			Blade now = player.swing().stream().min(Comparator.comparingDouble(moment -> Math.abs(moment.time() - shown.seconds()))).orElseThrow().blade().reaching(screen.reach(hit));
+			line(buffers.getBuffer(RenderType.lines()), scene(now.hand()).add(spot), scene(now.tip()).add(spot));
+		}
+		VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+		Flight flight = screen.flight();
+		for (Band band : screen.bands()) {
+			if (band.phase() < 0) continue;
+			Vec3 start = flight.spots().get(flight.starts()[band.phase()]);
+			for (Move.Spot key : screen.attack().spots(band.phase())) {
+				if (band.time(key.at()) > band.to() + 0.0005F) continue;
+				boolean current = band.phase() == screen.movePhase() && key.equals(screen.moveKeys().current());
+				Vector3f at = ahead(start.add(key.to()));
+				float shade = current ? 0.3F : 1;
+				LevelRenderer.renderLineBox(new PoseStack(), lines, at.x - 0.12, at.y - 0.12, at.z - 0.12, at.x + 0.12, at.y + 0.12, at.z + 0.12, 1, current ? 0.8F : 1, shade, 1);
+			}
+		}
+		for (int i = 1; i < flight.spots().size(); i++) {
+			boolean picked = flight.phase(i - 1) == screen.movePhase();
+			line(lines, ahead(flight.spots().get(i - 1)), ahead(flight.spots().get(i)), picked ? EditorTheme.current().selected : 0xFF000000 | EditorTheme.current().trail);
+		}
 	}
 
 	private void drawTrail(VertexConsumer quads) {
@@ -113,9 +182,10 @@ final class ThirdPersonView extends SceneEditor {
 		line(lines, scene(now.hand()), scene(now.tip()));
 	}
 
-	private void drawHit(Move.Area area, MultiBufferSource buffers) {
-		List<List<Vec3>> loops = HitOutline.loops(area, player.getEyeHeight(), player.getBbHeight());
-		int alpha = screen.bands().stream().anyMatch(band -> band.phase() == screen.hitPhase() && band.at(screen.time())) ? 0x58000000 : 0x28000000;
+	private void drawHit(Move.Area area, Vec3 from, boolean hitting, MultiBufferSource buffers) {
+		Vec3 at = new Vec3(ahead(from));
+		List<List<Vec3>> loops = HitOutline.loops(area, player.getEyeHeight(), player.getBbHeight()).stream().map(loop -> loop.stream().map(at::add).toList()).toList();
+		int alpha = hitting ? 0x58000000 : 0x28000000;
 		if (area.shape() != Move.Shape.SPHERE) {
 			VertexConsumer quads = buffers.getBuffer(RenderType.debugQuads());
 			List<Vec3> low = loops.get(0), high = loops.get(1);
@@ -134,15 +204,25 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	private static void line(VertexConsumer lines, Vector3f from, Vector3f to) {
+		line(lines, from, to, 0xFFFF8A50);
+	}
+
+	private static void line(VertexConsumer lines, Vector3f from, Vector3f to, int color) {
 		if (from.equals(to)) return;
 		Vector3f along = new Vector3f(to).sub(from).normalize();
-		lines.addVertex(from).setColor(0xFFFF8A50).setNormal(along.x, along.y, along.z);
-		lines.addVertex(to).setColor(0xFFFF8A50).setNormal(along.x, along.y, along.z);
+		lines.addVertex(from).setColor(color).setNormal(along.x, along.y, along.z);
+		lines.addVertex(to).setColor(color).setNormal(along.x, along.y, along.z);
 	}
 
 	void zoomBack(boolean back) {
-		if (back) scene.setZoom(zoom);
+		if (back) scene.setCenter(new Vector3f(0, 1, 0)).setZoom(zoom);
 		else zoom = scene.camZoom();
+	}
+
+	void fit(Flight flight) {
+		Vector3f far = ahead(flight.spots().getLast());
+		float high = (float) flight.peak();
+		scene.setCenter(new Vector3f(far.x / 2, 1 + high / 2, far.z / 2)).setZoom(4 + 1.1F * Math.max(high, far.length()));
 	}
 
 	void fit(@Nullable Move.Hit hit) {
@@ -169,7 +249,7 @@ final class ThirdPersonView extends SceneEditor {
 	@Override
 	protected void onMouseDown(UIEvent event) {
 		super.onMouseDown(event);
-		if (event.propagationStopped || event.button != 0 || event.target != scene || !player.isPosed()) return;
+		if (event.propagationStopped || event.button != 0 || event.target != scene || screen.whole() || !player.isPosed()) return;
 		getMouseRay().ifPresent(this::pick);
 	}
 

@@ -95,7 +95,7 @@ public class MoveTests {
 		helper.assertValueEqual(20, slash.phases().get(1).hit().hitstun(), "hitstun");
 		helper.assertValueEqual("swords", weapon(moves, new ItemStack(Items.IRON_SWORD)), "iron sword weapon");
 		helper.assertValueEqual(15, moves.weapon(new ItemStack(Items.IRON_SWORD)).comboReset(), "combo_reset");
-		helper.assertValueEqual(List.of(slash, slash), moves.weapon(new ItemStack(Items.IRON_SWORD)).attacks(), "attacks");
+		helper.assertValueEqual(List.of(slash, moves.move(id("jab"))), moves.weapon(new ItemStack(Items.IRON_SWORD)).attacks(), "attacks");
 		helper.assertValueEqual(Map.of(2, slash), moves.weapon(new ItemStack(Items.IRON_SWORD)).keys(), "keys");
 		helper.assertTrue(moves.weapon(new ItemStack(Items.STICK)) == null, "stick has a weapon");
 		helper.assertTrue(moves.files().containsKey(id("weapons/swords")) && moves.files().containsKey(id("moves/slash")), "synced files " + moves.files().keySet());
@@ -141,8 +141,15 @@ public class MoveTests {
 			{"phases": [{"name": "a", "duration": 2, "first_person": "ucmgametest:nope"}]}""", "moves/bad", """
 			{"phases": [{"name": "a", "duration": 2, "first_person": 4}]}""", "moves/model_alone", """
 			{"phases": [{"name": "a", "duration": 2, "first_person": "model"}]}""", "moves/same", """
-			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": "ucmgametest:fp"}]}""");
-		helper.assertValueEqual(List.of("moves/bad phases[0].first_person", "moves/model_alone phases[0].first_person", "moves/same phases[0].first_person",
+			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": "ucmgametest:fp"}]}""", "animations/own", """
+			{"animations": {"animation.own": {"animation_length": 1, "bones": {"right_arm": {"rotation": [5, 0, 0]}}}}}""", "moves/own", """
+			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": {"model": "ucmgametest:own"}}]}""", "moves/own_alone", """
+			{"phases": [{"name": "a", "duration": 2, "first_person": {"model": "ucmgametest:own"}}]}""", "moves/own_empty", """
+			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": {}}]}""", "moves/own_key", """
+			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": {"model": "ucmgametest:own", "hands": 1}}]}""", "moves/own_unknown", """
+			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": {"model": "ucmgametest:nope"}}]}""");
+		helper.assertValueEqual(List.of("moves/bad phases[0].first_person", "moves/model_alone phases[0].first_person", "moves/own_alone phases[0].first_person", "moves/own_empty phases[0].first_person",
+			"moves/own_key phases[0].first_person.hands", "moves/own_unknown phases[0].first_person", "moves/same phases[0].first_person",
 			"moves/unknown phases[0].first_person", "moves/word phases[0].first_person"), errors(scripts), "errors " + scripts.errors());
 		Move.Phase none = scripts.moves().move(id("none")).phases().get(0);
 		helper.assertTrue(none.firstPerson() == null && !none.model(), "none has a companion");
@@ -152,6 +159,8 @@ public class MoveTests {
 		helper.assertTrue(vanilla.firstPerson() == null && !vanilla.model(), "vanilla phase " + vanilla);
 		Move.Phase model = scripts.moves().move(id("model")).phases().get(0);
 		helper.assertTrue(model.firstPerson() == null && model.model(), "model phase " + model);
+		Move.Phase own = scripts.moves().move(id("own")).phases().get(0);
+		helper.assertTrue(own.model() && id("own").equals(own.firstPerson()) && id("fp").equals(own.played()), "own version phase " + own);
 		Move.Phase known = scripts.moves().move(id("known")).phases().get(0);
 		helper.assertValueEqual(id("fp"), known.firstPerson(), "first_person id");
 		helper.assertTrue(!known.model(), "known id set model");
@@ -239,6 +248,7 @@ public class MoveTests {
 	@GameTest(template = "empty", timeoutTicks = 100)
 	public static void serverChecksMoveStarts(GameTestHelper helper) {
 		Move slash = Scripts.current().moves().move(id("slash"));
+		Move jab = Scripts.current().moves().move(id("jab"));
 		Player spectator = helper.makeMockPlayer(GameType.SPECTATOR);
 		spectator.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
 		helper.assertFalse(PlayerMoves.start(spectator, slash, 0, 1, 0), "spectator started a move");
@@ -248,14 +258,17 @@ public class MoveTests {
 		helper.assertFalse(PlayerMoves.start(player, slash, 0, 1, 0), "started with a stick");
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
 		helper.assertFalse(PlayerMoves.start(player, slash, 2, 1, 0), "index past the combo list");
-		helper.assertFalse(PlayerMoves.start(player, slash, 1, 1, 0), "finisher without the first step");
+		helper.assertFalse(PlayerMoves.start(player, jab, 1, 1, 0), "finisher without the first step");
 		helper.assertTrue(PlayerMoves.start(player, slash, 0, 1, 0), "first step");
-		helper.assertFalse(PlayerMoves.start(player, slash, 1, 2, 0), "started during the windup");
+		helper.assertFalse(PlayerMoves.start(player, jab, 1, 2, 0), "started during the windup");
 		for (int i = 0; i < 10; i++) PlayerMoves.tick(player);
 		helper.assertTrue(PlayerMoves.timeline(player).phase() == slash.phases().get(0), "ticked on the tick it started");
 		helper.runAfterDelay(1, () -> {
-			for (int i = 0; i < 10; i++) PlayerMoves.tick(player);
-			helper.assertTrue(PlayerMoves.start(player, slash, 1, 3, 0), "next step in the combo window");
+			for (int i = 0; i < 7; i++) PlayerMoves.tick(player);
+			helper.assertFalse(PlayerMoves.start(player, jab, 1, 3, 0), "started 3 ticks before the combo window");
+			PlayerMoves.tick(player);
+			helper.assertFalse(PlayerMoves.key(player, slash, 2, 3, 0), "slash chained into itself past its cooldown");
+			helper.assertTrue(PlayerMoves.start(player, jab, 1, 3, 0), "next step 2 ticks before the combo window");
 		});
 		helper.runAfterDelay(2, () -> {
 			for (int i = 0; i < 40; i++) PlayerMoves.tick(player);
@@ -350,7 +363,7 @@ public class MoveTests {
 	public static void movesCommandLists(GameTestHelper helper) {
 		String weapons = String.join("\n", run(helper, "ucm moves"));
 		helper.assertTrue(weapons.contains("ucmgametest:swords (priority 0): #minecraft:swords"), "no swords weapon in " + weapons);
-		helper.assertTrue(weapons.contains("attacks: ucmgametest:slash, ucmgametest:slash") && weapons.contains("keys: 2 = ucmgametest:slash"), "swords moves missing in " + weapons);
+		helper.assertTrue(weapons.contains("attacks: ucmgametest:slash, ucmgametest:jab") && weapons.contains("keys: 2 = ucmgametest:slash"), "swords moves missing in " + weapons);
 		List<String> slash = run(helper, "ucm moves ucmgametest:slash");
 		helper.assertValueEqual(List.of("ucmgametest:slash: 3 phases, cooldown 30, length attack_speed",
 			"  1. windup: weight 1, animation ucmgametest:test.once, first_person model",

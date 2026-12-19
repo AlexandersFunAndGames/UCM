@@ -22,9 +22,9 @@ final class Picker extends UIElement {
 	private final UIElement list = new UIElement();
 	private final TextField search = new TextField();
 	private final ScrollerView rows = new ScrollerView();
-	private List<AnimationScreen.Entry> entries = List.of();
+	private List<Entry> entries = List.of();
 	@Nullable
-	private AnimationScreen.Entry first;
+	private Entry first;
 
 	Picker(AnimationScreen screen) {
 		this.screen = screen;
@@ -52,7 +52,7 @@ final class Picker extends UIElement {
 		button.setText(name);
 	}
 
-	void entries(List<AnimationScreen.Entry> found) {
+	void entries(List<Entry> found) {
 		entries = found;
 		if (isOpen()) fill();
 	}
@@ -81,7 +81,7 @@ final class Picker extends UIElement {
 		if (first != null) pick(first);
 	}
 
-	private void pick(AnimationScreen.Entry entry) {
+	private void pick(Entry entry) {
 		hide();
 		screen.open(entry);
 	}
@@ -90,7 +90,7 @@ final class Picker extends UIElement {
 		rows.clearAllScrollViewChildren();
 		first = null;
 		String group = null;
-		for (AnimationScreen.Entry entry : entries) {
+		for (Entry entry : entries) {
 			String text = entry.group().getString() + " " + entry.label().getString() + " " + entry.id();
 			if (!List.of(search.getText().toLowerCase(Locale.ROOT).split(" ")).stream().allMatch(text.toLowerCase(Locale.ROOT)::contains)) continue;
 			if (first == null) first = entry;
@@ -105,7 +105,7 @@ final class Picker extends UIElement {
 		if (first == null) rows.addScrollViewChild(new Label().setText("ucm.animator.search.nothing"));
 	}
 
-	private UIElement row(AnimationScreen.Entry entry) {
+	private UIElement row(Entry entry) {
 		Label label = new Label();
 		label.setText(screen.unsaved(entry) ? Component.translatable("ucm.animator.unsaved.mark", entry.label()) : entry.label());
 		IGuiTexture plain = entry.equals(screen.entry()) ? new ColorRectTexture(EditorTheme.current().pickedLane) : IGuiTexture.EMPTY;

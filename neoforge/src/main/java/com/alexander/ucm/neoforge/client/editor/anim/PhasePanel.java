@@ -1,7 +1,11 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Attack;
+import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.move.Move;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -16,7 +20,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +35,7 @@ final class PhasePanel extends UIElement {
 	private static final ResourceLocation KEEP = ResourceLocation.withDefaultNamespace("keep");
 
 	private final AnimationScreen screen;
-	private final Label title = new Label(), none = new Label(), height = new Label();
+	private final Label title = new Label(), none = new Label(), moving = new Label(), height = new Label();
 	private final UIElement all = new UIElement();
 	private final Selector<Integer> phases = new Selector<>();
 	private List<String> listed = List.of();
@@ -37,14 +43,20 @@ final class PhasePanel extends UIElement {
 	private final NumberRow ticks, steer;
 	private final NumberRow[] push = new NumberRow[3];
 	private final Selector<ResourceLocation> animation = new Selector<>();
+	private final Selector<JsonElement> firstPerson = new Selector<>();
+	private final Button own = new Button();
+	private final UIElement views;
 	private final Map<Toggle, Function<Move.Phase, Boolean>> flags = new LinkedHashMap<>();
-	private final Button delete = new Button(), hit = new Button();
+	private final Toggle early = new Toggle();
+	private final Selector<Easing> easing = new Selector<>();
+	private final UIElement eased;
+	private final Button delete = new Button(), key = new Button(), hit = new Button();
 
 	PhasePanel(AnimationScreen screen) {
 		this.screen = screen;
 		layout(l -> l.widthPercent(100));
 		all.layout(l -> l.widthPercent(100).gapAll(3));
-		for (Label text : List.of(none, height)) {
+		for (Label text : List.of(none, moving, height)) {
 			text.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 			text.layout(l -> l.widthPercent(100));
 		}
@@ -64,18 +76,46 @@ final class PhasePanel extends UIElement {
 		animation.setOnValueChanged(id -> screen.changeMove(() -> screen.attack().animation(screen.movePhase(), id.equals(KEEP) ? null : id)));
 		animation.style(s -> s.tooltips(Component.translatable("ucm.animator.move.animation.tooltip")));
 		animation.layout(l -> l.flex(1));
-		all.addChildren(title, phases, named("name", name), ticks, named("animation", animation));
+		firstPerson.setCandidateUIProvider(view -> new Label().setText(viewName(view)));
+		firstPerson.setOnValueChanged(view -> screen.changeMove(() -> screen.attack().firstPerson(screen.movePhase(), view)));
+		firstPerson.style(s -> s.tooltips(Component.translatable("ucm.animator.move.first_person.tooltip")));
+		firstPerson.layout(l -> l.flex(1));
+		own.setOnClick(e -> screen.ownFirstPerson());
+		own.style(s -> s.tooltips(Component.translatable("ucm.animator.move.first_person.own.tooltip")));
+		own.layout(l -> l.widthPercent(100));
+		views = new UIElement().layout(l -> l.widthPercent(100).gapAll(3)).addChildren(named("first_person", firstPerson), own);
+		early.setText("ucm.animator.move.early_clicks").setOnToggleChanged(on -> screen.changeMove(() -> screen.attack().earlyClicks(on)));
+		early.style(s -> s.tooltips(Component.translatable("ucm.animator.move.early_clicks.tooltip")));
+		early.layout(l -> l.widthPercent(100));
+		all.addChildren(title, early, phases, named("name", name), ticks, named("animation", animation), views, moving);
 		for (Direction.Axis axis : Direction.Axis.values()) {
-			push[axis.ordinal()] = row(PUSH[axis.ordinal()], -4, 4, value -> screen.attack().push(screen.movePhase(), impulse().with(axis, value)));
+			push[axis.ordinal()] = new NumberRow(Component.translatable("ucm.animator.move." + PUSH[axis.ordinal()]), NAMES, -64, 64, (value, typed) -> {
+				if (typed) screen.attack().startDrag();
+				if (keyed()) screen.moveKeys().set(screen.moveKeys().shown().with(axis, value));
+				else screen.changeMove(() -> screen.attack().push(screen.movePhase(), impulse().with(axis, value)));
+			});
+			push[axis.ordinal()].style(s -> s.tooltips(Component.translatable("ucm.animator.move." + PUSH[axis.ordinal()] + ".tooltip")));
 			all.addChild(push[axis.ordinal()]);
 		}
-		all.addChild(height);
+		easing.setCandidates(Arrays.stream(Easing.values()).filter(e -> e != Easing.STEP && e != Easing.CATMULLROM).toList());
+		easing.setCandidateUIProvider(e -> new Label().setText(Component.literal(Clip.name(e == null ? Easing.LINEAR : e))));
+		easing.setOnValueChanged(e -> screen.moveKeys().ease(e));
+		easing.layout(l -> l.flex(1));
+		eased = line().addChildren(new Label().setText("ucm.animator.easing").layout(l -> l.width(NAMES)), easing);
+		eased.style(s -> s.tooltips(Component.translatable("ucm.animator.move.easing.tooltip")));
+		key.setOnClick(e -> {
+			if (screen.moveKeys().current() == null) screen.moveKeys().add();
+			else screen.moveKeys().delete();
+		});
+		key.layout(l -> l.widthPercent(100));
+		all.addChildren(eased, key, height);
 		flag("reset", phase -> phase.movement() != null && phase.movement().reset());
 		steer = row("input", 0, 4, value -> screen.attack().steer(screen.movePhase(), value));
 		all.addChild(steer);
 		flag("turn", phase -> phase.movement() == null || phase.movement().turn());
 		flag("carry", Move.Phase::carry);
 		flag("land", Move.Phase::land);
+		flag("combo", Move.Phase::combo);
 		Button add = new Button();
 		add.setText("ucm.animator.move.add").setOnClick(e -> screen.addPhase());
 		delete.setText("ucm.animator.move.delete").setOnClick(e -> screen.changeMove(() -> screen.attack().deletePhase(screen.movePhase())));
@@ -112,6 +152,33 @@ final class PhasePanel extends UIElement {
 		all.addChild(toggle);
 	}
 
+	private Component viewName(@Nullable JsonElement view) {
+		if (view == null || view.equals(Attack.BODY)) return Component.translatable("ucm.animator.move.first_person.same");
+		if (view.equals(Attack.HANDS)) return Component.translatable("ucm.animator.move.first_person.vanilla");
+		if (view instanceof JsonObject body) {
+			String path = path(body.get("model")), made = phase().animation() == null ? "" : phase().animation().getPath() + ".first_person";
+			return !made.isEmpty() && path.startsWith(made) ? Component.translatable("ucm.animator.move.first_person.own", path.substring(made.length())) : Component.literal(path);
+		}
+		return Component.translatable("ucm.animator.move.first_person.hands", path(view));
+	}
+
+	private static String path(JsonElement id) {
+		return ResourceLocation.parse(id.getAsString()).getPath();
+	}
+
+	private void refreshViews(Attack attack, Move.Phase phase) {
+		views.setDisplay(phase.animation() != null);
+		if (phase.animation() == null) return;
+		JsonElement view = attack.firstPerson(screen.movePhase());
+		List<JsonElement> all = new ArrayList<>(List.of(Attack.BODY, Attack.HANDS));
+		screen.animations().stream().filter(id -> !id.equals(phase.animation())).map(Attack::ownBody).forEach(all::add);
+		if (!all.contains(view)) all.add(view);
+		if (!firstPerson.getCandidates().equals(all)) firstPerson.setCandidates(all);
+		firstPerson.setSelected(view, false);
+		own.setText(view instanceof JsonObject ? "ucm.animator.move.first_person.open" : "ucm.animator.move.first_person.make");
+		own.setActive(screen.canOpen(view instanceof JsonObject ? phase.firstPerson() : phase.animation()));
+	}
+
 	private Component phaseName(Integer phase) {
 		return phase == null || screen.attack() == null || phase >= screen.attack().move().phases().size() ? Component.empty() : Component.literal(screen.attack().move().phases().get(phase).name());
 	}
@@ -124,6 +191,10 @@ final class PhasePanel extends UIElement {
 		return phase().movement() == null ? Vec3.ZERO : phase().movement().impulse();
 	}
 
+	private boolean keyed() {
+		return !screen.moveKeys().list().isEmpty();
+	}
+
 	void refresh() {
 		Attack attack = screen.attack();
 		none.setDisplay(attack == null);
@@ -132,6 +203,7 @@ final class PhasePanel extends UIElement {
 		Move move = attack.move();
 		Move.Phase phase = phase();
 		title.setText(Component.literal(move.id().getPath()));
+		early.setOn(move.earlyClicks(), false);
 		List<String> names = move.phases().stream().map(Move.Phase::name).toList();
 		if (!names.equals(listed)) phases.setCandidates(IntStream.range(0, names.size()).boxed().toList());
 		listed = names;
@@ -145,10 +217,18 @@ final class PhasePanel extends UIElement {
 		if (phase.animation() != null && !animations.contains(phase.animation())) animations.add(phase.animation());
 		if (!animation.getCandidates().equals(animations)) animation.setCandidates(animations);
 		animation.setSelected(phase.animation() == null ? KEEP : phase.animation(), false);
-		for (Direction.Axis axis : Direction.Axis.values()) push[axis.ordinal()].show((float) impulse().get(axis), -2, 2, 0.05F, true);
+		refreshViews(attack, phase);
+		boolean keyed = keyed();
+		Move.Spot current = screen.whole() ? screen.moveKeys().current() : null;
+		Vec3 shown = keyed ? screen.moveKeys().shown() : impulse();
+		for (Direction.Axis axis : Direction.Axis.values()) push[axis.ordinal()].show((float) shown.get(axis), keyed ? -10 : -2, keyed ? 10 : 2, 0.05F, true);
+		moving.setText(keyed ? Component.translatable(current == null ? "ucm.animator.move.between" : "ucm.animator.move.on_key", screen.moveKeys().tick()) : Component.translatable("ucm.animator.move.push"));
+		eased.setDisplay(current != null);
+		if (current != null) easing.setSelected(current.easing(), false);
+		key.setText(!keyed ? "ucm.animator.move.use_keys" : current == null ? "ucm.animator.key.add" : "ucm.animator.key.delete");
 		steer.show(phase.movement() == null ? 1 : phase.movement().input(), 0, 1, 0.05F, true);
 		flags.forEach((toggle, of) -> toggle.setOn(of.apply(phase), false));
-		double peak = move.peak(AnimationScreen.attackSpeed());
+		double peak = screen.peak();
 		height.setDisplay(peak > 0.1);
 		height.setText(Component.translatable("ucm.animator.move.height", String.format("%.1f", peak)));
 		hit.setText(phase.hit() == null ? "ucm.animator.move.hit.add" : "ucm.animator.move.hit.remove");

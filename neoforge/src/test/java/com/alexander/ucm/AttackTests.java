@@ -1,6 +1,10 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Attack;
+import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.editor.anim.Flight;
 import com.alexander.ucm.editor.anim.HitOutline;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
@@ -132,6 +136,81 @@ class AttackTests {
 	}
 
 	@Test
+	void comboWindowToggles() {
+		Attack attack = new Attack(ResourceLocation.parse("ucmtest:moves/sweep"), JsonParser.parseString(JSON.replace("\"crit\": true}}]", "\"crit\": true}}, {\"name\": \"recover\", \"duration\": 6}]")).getAsJsonObject());
+		assertTrue(attack.move().phases().get(2).combo());
+		assertNull(attack.flag(2, "combo", false));
+		assertNull(attack.flag(1, "combo", true));
+		assertNull(attack.earlyClicks(true));
+		assertEquals(List.of(false, true, false), attack.move().phases().stream().map(Move.Phase::combo).toList());
+		assertTrue(attack.move().earlyClicks());
+		attack.flag(2, "combo", true);
+		attack.flag(1, "combo", false);
+		attack.earlyClicks(false);
+		assertFalse(attack.dirty());
+		while (attack.canUndo()) attack.undo();
+		assertTrue(attack.move().phases().get(2).combo());
+	}
+
+	@Test
+	void flightGoesUpAndLands() {
+		Attack attack = new Attack(ResourceLocation.parse("ucmtest:moves/slam"), JsonParser.parseString("""
+			{"phases": [{"name": "rise", "duration": 11, "carry": true, "movement": {"impulse": [0, 1.05, 0], "reset": true}, "hit": {"shape": "sphere", "range": 3}},
+				{"name": "slam", "duration": 40, "carry": true, "land": true, "movement": {"impulse": [0, -1.8, 0], "reset": true}},
+				{"name": "impact", "duration": 2}]}""").getAsJsonObject());
+		Flight flight = Flight.of(attack.move(), 1.6, 3);
+		assertEquals(3, flight.starts()[0]);
+		assertEquals(14, flight.starts()[1]);
+		assertTrue(flight.peak() > 5 && flight.peak() < 8, "peak " + flight.peak());
+		assertTrue(flight.starts()[2] < 20, "landed at " + flight.starts()[2]);
+		assertEquals(0, flight.spots().get(flight.starts()[2]).y);
+		assertEquals(flight.peak(), flight.enemy(14).y, 0.1);
+		assertEquals(-1, flight.phase(2));
+		assertEquals(1, flight.phase(14));
+		Vec3 end = flight.spots().get(14), moved = new Vec3(2, 1, -1);
+		attack.push(0, new Vec3(0, 1.05, 0).add(flight.push(0, end.add(moved))));
+		assertTrue(Flight.of(attack.move(), 1.6, 3).spots().get(14).distanceTo(end.add(moved)) < 0.05);
+	}
+
+	@Test
+	void movementKeys() {
+		Attack attack = phases("");
+		List<Move.Spot> keys = List.of(new Move.Spot(0.4F, new Vec3(0, 2, 0), Easing.LINEAR), new Move.Spot(1, new Vec3(3, 2, -1), Easing.EASE_OUT_QUAD));
+		assertNull(attack.path(0, keys));
+		assertEquals(keys, attack.spots(0));
+		Flight flight = Flight.of(attack.move(), 1.6, 0);
+		assertEquals(0, flight.spots().get(2).distanceTo(new Vec3(0, 2, 0)), 1e-6);
+		assertEquals(0, flight.spots().get(5).distanceTo(new Vec3(3, 2, -1)), 1e-6);
+		assertEquals(3, flight.spots().get(6).x, 1e-6);
+		attack.push(0, new Vec3(0, 1, 0));
+		assertEquals(keys, attack.spots(0));
+		assertNull(attack.path(0, List.of()));
+		assertTrue(attack.spots(0).isEmpty());
+	}
+
+	@Test
+	void pushTurnsIntoKeys() {
+		Attack attack = phases("");
+		attack.push(0, new Vec3(0.5, 0.8, 0));
+		Flight before = Flight.of(attack.move(), 1.6, 0);
+		assertNull(attack.path(0, before.corners(0).stream().map(tick -> new Move.Spot(tick / 5F, before.spots().get(tick), Easing.LINEAR)).toList()));
+		Flight after = Flight.of(attack.move(), 1.6, 0);
+		for (int tick = 0; tick <= 5; tick++) assertTrue(after.spots().get(tick).distanceTo(before.spots().get(tick)) < 0.16, "tick " + tick);
+	}
+
+	@Test
+	void draggingOffTheGround() {
+		Attack attack = phases("");
+		Flight flight = Flight.of(attack.move(), 1.6, 0);
+		assertEquals(0, flight.push(0, new Vec3(1, -3, 0)).y);
+		Vec3 end = new Vec3(1, 2, 0);
+		attack.push(0, flight.push(0, end));
+		assertTrue(Flight.of(attack.move(), 1.6, 0).spots().get(5).distanceTo(end) < 0.05);
+		attack.push(0, new Vec3(0, 0.5, 0));
+		assertEquals(0.4216, Flight.of(attack.move(), 1.6, 0).spots().get(1).y, 1e-4);
+	}
+
+	@Test
 	void refusesWhatTheGameWouldNotLoad() {
 		Attack attack = attack();
 		attack.shape(1, Move.Shape.BLADE);
@@ -153,6 +232,38 @@ class AttackTests {
 		Attack attack = new Attack(ResourceLocation.parse("ucmtest:moves/sweep"), JsonParser.parseString(JSON.replace("\"ucmtest:sweep\"", "\"ucmtest:sweep\", \"first_person\": \"vanilla\"")).getAsJsonObject());
 		assertNull(attack.animation(0, ResourceLocation.parse("ucmtest:stab")));
 		assertFalse(attack.move().phases().get(0).model());
+	}
+
+	@Test
+	void firstPersonVersions() {
+		Attack attack = attack();
+		JsonObject before = attack.json().deepCopy();
+		ResourceLocation own = ResourceLocation.parse("ucmtest:sweep.first_person");
+		assertEquals(Attack.BODY, attack.firstPerson(0));
+		assertNull(attack.firstPerson(0, Attack.ownBody(own)));
+		assertTrue(attack.move().phases().get(0).model() && attack.plays(own));
+		assertNotNull(attack.firstPerson(0, Attack.ownBody(ResourceLocation.parse("ucmtest:sweep"))));
+		assertNotNull(attack.firstPerson(1, Attack.ownBody(own)));
+		assertEquals(Attack.ownBody(own), attack.firstPerson(0));
+		assertNull(attack.firstPerson(0, Attack.HANDS));
+		assertFalse(attack.move().phases().get(0).model());
+		assertNull(attack.firstPerson(0, Attack.BODY));
+		assertEquals(before, attack.json());
+		attack.firstPerson(0, Attack.ownBody(own));
+		assertNull(attack.animation(0, ResourceLocation.parse("ucmtest:stab")));
+		assertFalse(attack.plays(own));
+	}
+
+	@Test
+	void copiedClipIsNewUntilSaved() {
+		Clip clip = new Clip(ResourceLocation.parse("ucmtest:animations/combat"), "animation.sweep", JsonParser.parseString("{\"animation_length\": 1, \"bones\": {\"head\": {\"rotation\": [5, 0, 0]}}}").getAsJsonObject());
+		Clip copy = clip.copy("animation.sweep.first_person");
+		assertEquals(ResourceLocation.parse("ucmtest:sweep.first_person"), copy.animation().id());
+		assertTrue(copy.isNew() && copy.dirty() && !clip.dirty());
+		copy.set("head", Animations.Kind.ROTATION, 0, 9, 0, 0);
+		assertEquals(5, clip.value("head", Animations.Kind.ROTATION, 0)[0], 0.001F);
+		copy.saved(copy.json().deepCopy());
+		assertFalse(copy.isNew() || copy.dirty());
 	}
 
 	@Test
