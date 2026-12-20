@@ -20,7 +20,7 @@ public final class GeckoJson {
 		from.addProperty("file", original.file().toString());
 		from.addProperty("animation", original.animation());
 		copy.add("copy_of", from);
-		copy.addProperty("override_previous_animation", true);
+		copy.addProperty("override_previous_animation", !original.recorded());
 		if (copy.get("loop") instanceof JsonPrimitive loop && loop.isString()) {
 			switch (loop.getAsString()) {
 				case "loop", "true" -> copy.addProperty("loop", true);
@@ -37,6 +37,7 @@ public final class GeckoJson {
 		return copy;
 	}
 
+	// blockbench can leave a lone "-" or NaN in formulas, both are 0
 	private static JsonElement mended(JsonElement value) {
 		if (value instanceof JsonObject object) {
 			object.entrySet().forEach(entry -> entry.setValue(mended(entry.getValue())));
@@ -57,6 +58,7 @@ public final class GeckoJson {
 			if (key.has("easing")) ease(copy, key.get("easing"), key.get("easingArgs"), unknown);
 			return copy;
 		}
+		// lerp_mode eases into post, a pre only adds 1ms between
 		if (key.has("post") && !key.has("pre") && key.has("lerp_mode")) {
 			copy.add("vector", vector(key.get("post")));
 			ease(copy, key.get("lerp_mode"), null, unknown);
@@ -78,12 +80,14 @@ public final class GeckoJson {
 		if (args != null) key.add("easingArgs", args);
 	}
 
+	// geckolib skips easing on pre/post keys and wants three numbers
 	public static JsonObject toGecko(JsonObject copy) {
 		JsonObject json = copy.deepCopy();
 		channels(json, channel -> {
 			if (channel.has("vector")) return axes(channel);
 			JsonObject keys = new JsonObject();
 			for (Map.Entry<String, JsonElement> entry : channel.entrySet()) {
+				// geckolib reads a time like " 1" as 0
 				BigDecimal time = new BigDecimal(Float.toString(Float.parseFloat(entry.getKey())));
 				if (!(entry.getValue() instanceof JsonObject key)) {
 					keys.add(text(time), axes(entry.getValue()));

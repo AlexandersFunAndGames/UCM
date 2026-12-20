@@ -21,6 +21,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -45,19 +46,20 @@ import java.util.stream.Stream;
 final class Timeline extends UIElement {
 	private static final ResourceLocation KEY = Constants.id("editor/keyframe"), SELECTED = Constants.id("editor/keyframe_selected"), LOCKED = Constants.id("editor/keyframe_locked");
 	private static final VanillaSpriteTexture OPEN = VanillaSpriteTexture.of(Constants.id("editor/arrow_down")), CLOSED = VanillaSpriteTexture.of(Constants.id("editor/arrow_right"));
-	private static final int NAMES = 64, ROW = 11;
+	private static final int NAMES = 64, WIDEST = 110, ROW = 11;
 	private static final int MANY = 20;
 	private static final float SNAP = 0.025F;
 	private static final int INSET = 5;
 
 	private final AnimationScreen screen;
 	private final ScrollerView rows = new ScrollerView();
-	private final Label phaseNames = new Label();
+	private final Label phaseNames = new Label(), attackName = new Label(), movementName = new Label();
 	private final Phases phases = new Phases();
 	private final UIElement hits, moves;
 	@Nullable
 	private Lane first;
 	private float left, width = 1;
+	private int names = NAMES;
 	private List<String> bones = List.of();
 	private Map<String, String> parents = Map.of();
 	private Set<String> folders = Set.of();
@@ -74,13 +76,11 @@ final class Timeline extends UIElement {
 		rows.layout(l -> l.flex(1).widthPercent(100));
 		rows.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
 		rows.viewPort.layout(l -> l.paddingAll(0));
-		Label name = new Label();
-		name.setText("ucm.animator.tab.attack").layout(l -> l.width(NAMES).paddingLeft(2));
-		name.addEventListener(UIEvents.MOUSE_DOWN, e -> screen.tab(AnimationScreen.Tab.HIT));
-		hits = line(name, new HitLane());
-		Label movement = new Label();
-		movement.setText("ucm.animator.movement").layout(l -> l.width(NAMES).paddingLeft(2)).style(s -> s.tooltips(Component.translatable("ucm.animator.movement.tooltip")));
-		moves = line(movement, new MoveLane());
+		attackName.setText("ucm.animator.tab.attack").layout(l -> l.width(NAMES).paddingLeft(2));
+		attackName.addEventListener(UIEvents.MOUSE_DOWN, e -> screen.tab(AnimationScreen.Tab.HIT));
+		hits = line(attackName, new HitLane());
+		movementName.setText("ucm.animator.movement").layout(l -> l.width(NAMES).paddingLeft(2)).style(s -> s.tooltips(Component.translatable("ucm.animator.movement.tooltip")));
+		moves = line(movementName, new MoveLane());
 		addChildren(new Ruler(), phases, hits, moves, rows);
 	}
 
@@ -90,8 +90,9 @@ final class Timeline extends UIElement {
 		first = null;
 		target = null;
 		if (screen.clip() == null) return;
-		row(null, null);
 		sort();
+		widen();
+		row(null, null);
 		boolean moved = reveal();
 		for (String bone : bones) {
 			if (isHidden(bone)) continue;
@@ -115,6 +116,16 @@ final class Timeline extends UIElement {
 		List<String> order = screen.mob() == null ? all : all.stream().sorted(Comparator.comparing(bone -> keyed.stream().noneMatch(key -> key.equals(bone) || MobPose.under(parents, key, bone)))).toList();
 		bones = new ArrayList<>();
 		nest(null, order);
+	}
+
+	private void widen() {
+		names = NAMES;
+		if (screen.mob() != null && !folders.isEmpty()) {
+			Minecraft mc = Minecraft.getInstance();
+			int widest = bones.stream().mapToInt(bone -> indent(bone) + mc.font.width(text(Preview.name(bone).copy())) + 3).max().orElse(0);
+			names = Mth.clamp(widest, NAMES, Math.max(NAMES, Math.min(WIDEST, mc.getWindow().getGuiScaledWidth() / 4)));
+		}
+		Stream.of(phaseNames, attackName, movementName).forEach(label -> label.layout(l -> l.width(names)));
 	}
 
 	private void nest(@Nullable String parent, List<String> order) {
@@ -161,7 +172,7 @@ final class Timeline extends UIElement {
 		Label label = new Label();
 		label.setText(kind == null && screen.bone().equals(bone) ? name.copy().withStyle(s -> s.withColor(EditorTheme.current().selected & 0xFFFFFF)) : name);
 		int indent = bone == null ? 2 : indent(bone);
-		label.layout(l -> l.width(NAMES).paddingLeft(kind == null ? indent : Math.min(indent + 8, 30)));
+		label.layout(l -> l.width(names).paddingLeft(kind == null ? indent : Math.min(indent + 8, 30)));
 		if (bone != null && kind == null && folders.contains(bone)) label.addChild(arrow(bone, indent - 8));
 		label.textStyle(s -> s.textWrap(TextWrap.HIDE));
 		if (bone != null && screen.mob() != null) label.style(s -> s.tooltips(Component.literal(bone)));
@@ -206,8 +217,8 @@ final class Timeline extends UIElement {
 
 	private void measure() {
 		if (screen.whole()) {
-			left = getContentX() + NAMES + INSET;
-			width = getContentWidth() - NAMES - INSET * 2;
+			left = getContentX() + names + INSET;
+			width = getContentWidth() - names - INSET * 2;
 			return;
 		}
 		if (first == null || first.getContentWidth() <= 0) return;

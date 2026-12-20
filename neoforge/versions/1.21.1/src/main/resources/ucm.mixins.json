@@ -42,6 +42,7 @@
     "VoicePitchMixin"
   ],
   "client": [
+    "AnimationStateAccessor",
     "CubeDefinitionAccessor",
     "CubeDeformationAccessor",
     "EntityModelSetAccessor",
@@ -51,9 +52,11 @@
     "InventoryScreenMixin",
     "ItemInHandLayerMixin",
     "ItemInHandRendererMixin",
+    "KeyframeAnimationsMixin",
     "KeyMappingAccessor",
     "LayerDefinitionAccessor",
     "LevelRendererMixin",
+    "LivingEntityRendererAccessor",
     "LivingEntityRendererMixin",
     "MaterialDefinitionAccessor",
     "ModelPartAccessor",
@@ -61,7 +64,8 @@
     "PartDefinitionAccessor",
     "PlayerRendererMixin",
     "RenderLayerMixin",
-    "SlimeOuterLayerMixin"
+    "SlimeOuterLayerMixin",
+    "TimerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

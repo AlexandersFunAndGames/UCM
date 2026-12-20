@@ -5,6 +5,7 @@ import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelExport;
+import com.alexander.ucm.neoforge.client.anim.RecordedCopies;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.neoforge.client.move.LocalMoves;
 import net.minecraft.client.KeyMapping;
@@ -17,6 +18,7 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
@@ -39,6 +41,7 @@ public class UCMNeoForgeClient {
 		modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> {
 			for (KeyMapping key : LocalMoves.KEYS) event.register(key);
 		});
+		modEventBus.addListener(EntityRenderersEvent.AddLayers.class, event -> RecordedCopies.remeasure());
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
 			EditorClient.clear();
 			ClientAnimations.reset();

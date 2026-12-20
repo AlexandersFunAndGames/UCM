@@ -11,6 +11,9 @@ import java.util.Map;
 
 public record Animation(ResourceLocation id, float length, Loop loop, boolean override, Map<String, Bone> bones, @Nullable Original copyOf, boolean replaces) {
 	public record Original(ResourceLocation file, String animation) {
+		public boolean recorded() {
+			return !file.getPath().endsWith(".json");
+		}
 	}
 
 	public enum Loop {

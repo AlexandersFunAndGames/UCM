@@ -4,9 +4,11 @@ import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
+import com.alexander.ucm.neoforge.client.anim.RecordedCopies;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -54,6 +56,19 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Lnet/minecraft/world/entity/Entity;FFFFF)V"), index = 5)
 	private float ucm$firstPersonHeadPitch(Entity entity, float limbSwing, float limbSwingAmount, float age, float headYaw, float headPitch) {
 		return entity == FirstPerson.drawing ? 0 : headPitch;
+	}
+
+	@WrapWithCondition(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;prepareMobModel(Lnet/minecraft/world/entity/Entity;FFF)V"))
+	private boolean ucm$prepareCopied(EntityModel<T> model, Entity entity, float limbSwing, float limbSwingAmount, float partialTick) {
+		return ucm$posed != null || !RecordedCopies.prepareMobModel(model, (T) entity, limbSwing, limbSwingAmount, partialTick);
+	}
+
+	@WrapWithCondition(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Lnet/minecraft/world/entity/Entity;FFFFF)V"))
+	private boolean ucm$setupCopied(EntityModel<T> model, Entity entity, float limbSwing, float limbSwingAmount, float age, float headYaw, float headPitch,
+		@Local(argsOnly = true, ordinal = 1) float partialTick) {
+		return ucm$posed != null || !RecordedCopies.setupAnim(model, (T) entity, limbSwing, limbSwingAmount, age, headYaw, headPitch, partialTick);
 	}
 
 	@Inject(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",

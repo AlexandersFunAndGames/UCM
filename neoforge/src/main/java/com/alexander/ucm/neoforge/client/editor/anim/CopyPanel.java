@@ -9,6 +9,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
@@ -79,19 +80,19 @@ final class CopyPanel extends UIElement {
 		easings.setDisplay(original != null && !original.easings().isEmpty());
 		if (of != null) from.style(s -> s.tooltips(Component.literal(of.file().toString())));
 		if (original != null) {
-			from.setText(clip == null ? Component.translatable("ucm.animator.native.refused", original.refused()) : Component.translatable("ucm.animator.native"));
+			from.setText(clip == null ? Component.translatable("ucm.animator.native.refused", original.refused()) : Component.translatable(drafts.originals().get(screen.entry().id()).recorded() ? "ucm.animator.native.recorded" : "ucm.animator.native"));
 			easings.setText(Component.translatable("ucm.animator.copy.easings", String.join(", ", original.easings())));
 		} else {
-			from.setText(Component.translatable("ucm.animator.copy.of", of.animation()));
+			from.setText(Component.translatable("ucm.animator.copy.of", Native.name(of)));
 			replaces.setOn(screen.animation().replaces(), false);
-			replaces.style(s -> s.tooltips(Component.translatable("ucm.animator.copy.replaces.tooltip", of.file().toString())));
+			replaces.style(s -> s.tooltips(replacesTooltip(of)));
 		}
 		ResourceLocation rival = original == null ? drafts.rival(screen.animation()) : null;
 		boolean both = rival != null && screen.animation().replaces();
 		replaces.setActive(rival == null || both);
 		taken.setDisplay(rival != null);
 		if (rival != null) taken.setText(Component.translatable(both ? "ucm.animator.copy.both" : "ucm.animator.copy.taken", rival.getPath()));
-		boolean unread = of != null && ModList.get().isLoaded("geckolib") && Float.isNaN(GeckoAnimations.length(of));
+		boolean unread = of != null && !of.recorded() && ModList.get().isLoaded("geckolib") && Float.isNaN(GeckoAnimations.length(of));
 		broken.setDisplay(unread);
 		timing.setDisplay(original == null && !unread && isOtherLength(of));
 		if (clip == checked && clip != null) return;
@@ -101,6 +102,12 @@ final class CopyPanel extends UIElement {
 	}
 
 	private boolean isOtherLength(Animation.Original of) {
-		return ModList.get().isLoaded("geckolib") && Math.abs(GeckoAnimations.length(of) - screen.animation().length()) > 0.001F;
+		if (Native.loops(of) || !of.recorded() && !ModList.get().isLoaded("geckolib")) return false;
+		return Math.abs((of.recorded() ? drafts.length(of) : GeckoAnimations.length(of)) - screen.animation().length()) > 0.001F;
+	}
+
+	private static Component replacesTooltip(Animation.Original of) {
+		if (!of.recorded()) return Component.translatable("ucm.animator.copy.replaces.tooltip", of.file().toString());
+		return Component.translatable("ucm.animator.copy.replaces.recorded", BuiltInRegistries.ENTITY_TYPE.get(of.file()).getDescription());
 	}
 }

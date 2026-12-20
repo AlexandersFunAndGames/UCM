@@ -7,8 +7,11 @@ import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.anim.GeckoAnimations;
+import com.alexander.ucm.neoforge.client.anim.MobInputs;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
+import com.alexander.ucm.neoforge.client.anim.RecordedAnimations;
+import com.google.common.base.Suppliers;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.ReportedException;
@@ -32,9 +35,11 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 final class PreviewMob implements Preview {
@@ -48,6 +53,8 @@ final class PreviewMob implements Preview {
 	private Set<String> doubles = Set.of();
 	@Nullable
 	private Component problem;
+	@Nullable
+	private Map<Animation.Original, Supplier<JsonObject>> originals;
 
 	PreviewMob(EntityType<?> type, Level level) {
 		this.type = type;
@@ -116,12 +123,32 @@ final class PreviewMob implements Preview {
 		if (problem != null) return;
 		if (bones.contains("right_item")) ((LivingEntity) entity).setItemInHand(InteractionHand.MAIN_HAND, HeldItem.mob());
 		float ticks = seconds * 20;
+		if (animation.copyOf() != null && animation.copyOf().recorded()) {
+			drawStance(animation, ticks, pose, buffers);
+			return;
+		}
 		Animation held = animation.hold();
-		Playing playing = new Playing(held, entity.level().getGameTime(), 1, 0, 20, null, false, false);
+		draw(animation, held, new Playing(held, entity.level().getGameTime(), 1, 0, 20), ticks, pose, buffers);
+	}
+
+	private void drawStance(Animation animation, float ticks, PoseStack pose, MultiBufferSource buffers) {
+		Animation held = new Animation(animation.id(), animation.length(), Animation.Loop.HOLD, animation.override(), animation.bones(), null, false);
+		MobInputs inputs = MobInputs.of(entity);
+		inputs.leaveOut(entity, null, 0);
+		MobInputs.partialTick = 0;
+		try {
+			draw(animation, held, new Playing(held, entity.level().getGameTime() - 1, ticks, 0, 20), 0, pose, buffers);
+		} finally {
+			MobInputs.partialTick = Float.NaN;
+			inputs.restore(entity);
+		}
+	}
+
+	private void draw(Animation animation, Animation held, Playing playing, float partialTick, PoseStack pose, MultiBufferSource buffers) {
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		dispatcher.setRenderShadow(false);
 		try {
-			ClientAnimations.preview(held, entity.getId(), playing, () -> measure(animation, MobPose.of(entity, () -> dispatcher.render(entity, 0, 0, 0, 0, ticks, pose, buffers, LightTexture.FULL_BRIGHT))));
+			ClientAnimations.preview(held, entity.getId(), playing, () -> measure(animation, MobPose.of(entity, () -> dispatcher.render(entity, 0, 0, 0, 0, partialTick, pose, buffers, LightTexture.FULL_BRIGHT))));
 		} catch (ReportedException e) {
 			Constants.LOGGER.warn("The animation editor can't draw a {}", EntityType.getKey(type), e);
 			posed.clear();
@@ -132,8 +159,13 @@ final class PreviewMob implements Preview {
 	}
 
 	@Override
-	public Map<Animation.Original, JsonObject> originals() {
-		return entity != null && ModList.get().isLoaded("geckolib") ? GeckoAnimations.originals(entity) : Map.of();
+	public Map<Animation.Original, Supplier<JsonObject>> originals() {
+		if (entity == null) return Map.of();
+		if (originals != null) return originals;
+		originals = new LinkedHashMap<>();
+		if (ModList.get().isLoaded("geckolib")) GeckoAnimations.originals(entity).forEach((original, json) -> originals.put(original, () -> json));
+		if (originals.isEmpty()) RecordedAnimations.originals(entity).forEach(original -> originals.put(original, Suppliers.memoize(() -> RecordedAnimations.json(entity, original.animation()))));
+		return originals;
 	}
 
 	private void measure(Animation animation, MobPose drawn) {

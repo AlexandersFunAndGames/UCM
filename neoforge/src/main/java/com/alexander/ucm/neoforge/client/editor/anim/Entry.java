@@ -56,7 +56,8 @@ record Entry(ResourceLocation id, @Nullable ResourceLocation move, @Nullable Res
 		}
 		String from = EntityType.getKey(mob).getNamespace();
 		Component mod = Component.translatable("ucm.animator.group.native", ModList.get().getModContainerById(from).map(container -> container.getModInfo().getDisplayName().strip()).orElse(from));
-		drafts.originals().forEach((id, original) -> entries.add(new Entry(id, null, null, mod, Component.literal(original.animation()), null, null)));
+		drafts.originals().entrySet().stream().sorted(Comparator.comparing(original -> !Native.loops(original.getValue())))
+			.forEach(original -> entries.add(new Entry(original.getKey(), null, null, mod, Native.name(original.getValue()), null, null)));
 		return entries;
 	}
 

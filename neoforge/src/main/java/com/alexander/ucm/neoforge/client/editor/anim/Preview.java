@@ -48,7 +48,7 @@ interface Preview {
 		return null;
 	}
 
-	default Map<Animation.Original, JsonObject> originals() {
+	default Map<Animation.Original, Supplier<JsonObject>> originals() {
 		return Map.of();
 	}
 

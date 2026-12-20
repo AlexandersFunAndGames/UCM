@@ -173,6 +173,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 			under.addChild(bottom);
 		}
 		timelineHeight(timelineHeight);
+		timeline.rebuild();
 	}
 
 	private void timelineHeight(float picked) {

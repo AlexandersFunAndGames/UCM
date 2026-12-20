@@ -93,7 +93,7 @@ public final class BladeSampler {
 
 	private static Blade blade(AbstractClientPlayer player, PlayerModel<AbstractClientPlayer> model, List<Playing> playing, float ticks, boolean right, Matrix4f inHand) {
 		model.setupAnim(player, 0, 0, 0, 0, 0);
-		List<Bone> touched = ModelAnimator.pose(model, player, playing, ticks, 0);
+		List<Bone> touched = ModelAnimator.pose(model, player, playing, ticks, 0, new ArrayList<>());
 		PoseStack pose = new PoseStack();
 		pose.mulPose(ROOT);
 		HumanoidArm side = right ? HumanoidArm.RIGHT : HumanoidArm.LEFT;

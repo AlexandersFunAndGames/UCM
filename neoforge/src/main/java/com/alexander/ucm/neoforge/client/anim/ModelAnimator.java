@@ -59,41 +59,45 @@ public final class ModelAnimator {
 
 	@Nullable
 	public static List<Bone> apply(Object model, Entity entity, float partialTick) {
+		List<Bone> copied = RecordedCopies.takeTouched();
 		MobPose.start(model, entity);
 		float now = entity.level().getGameTime() + partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), now);
-		return playing == null ? null : pose(model, entity, playing, now, partialTick);
+		return playing == null ? copied : pose(model, entity, playing, now, partialTick, copied == null ? new ArrayList<>() : copied);
 	}
 
-	static List<Bone> pose(Object model, Entity entity, List<Playing> playing, float now, float partialTick) {
+	static List<Bone> pose(Object model, Entity entity, List<Playing> playing, float now, float partialTick, List<Bone> touched) {
 		molang(entity, partialTick);
-		Map<String, Bone> bones = bones(model);
-		List<Bone> touched = new ArrayList<>();
 		float lean = 0;
-		if (ClientAnimations.previewsCopy()) bones.values().forEach(bone -> rest(bone, touched));
+		if (ClientAnimations.previewsCopy()) bones(model).values().forEach(bone -> rest(bone, touched));
 		for (Playing p : playing) {
 			Animation animation = FirstPerson.body(p, entity);
 			if (animation == null) continue;
 			float seconds = p.seconds(animation, now);
 			float weight = p.weight(now);
 			if (p.move()) lean = Math.max(lean, weight);
-			for (Map.Entry<String, Animation.Bone> entry : animation.bones().entrySet()) {
-				Bone bone = bones.get(entry.getKey());
-				if (bone == null) {
-					if (!ITEMS.contains(entry.getKey())) warn(entity, model, bones, animation);
-					continue;
-				}
-				touch(bone, touched);
-				apply(bone, entry.getValue(), seconds, weight, animation.override());
-			}
+			add(model, entity, animation, seconds, weight, touched);
 		}
 		if (model instanceof PlayerModel<?> player) {
 			leaning = lean > 0 && leans(entity) ? entity : null;
 			if (leaning != null) lean(player, entity.getViewXRot(partialTick) * Mth.DEG_TO_RAD * lean, touched);
 			outerLayers(player, touched);
 		}
-		MOLANG.entity = null;
+		molangDone();
 		return touched;
+	}
+
+	static void add(Object model, Entity entity, Animation animation, float seconds, float weight, List<Bone> touched) {
+		Map<String, Bone> bones = bones(model);
+		for (Map.Entry<String, Animation.Bone> entry : animation.bones().entrySet()) {
+			Bone bone = bones.get(entry.getKey());
+			if (bone == null) {
+				if (!ITEMS.contains(entry.getKey())) warn(entity, model, bones, animation);
+				continue;
+			}
+			touch(bone, touched);
+			apply(bone, entry.getValue(), seconds, weight, animation.override());
+		}
 	}
 
 	private static void rest(Bone bone, List<Bone> touched) {
@@ -249,10 +253,14 @@ public final class ModelAnimator {
 		else bone.add(channel, VALUE.x * weight, VALUE.y * weight, VALUE.z * weight);
 	}
 
-	private static void molang(Entity entity, float partialTick) {
+	static void molang(Entity entity, float partialTick) {
 		MOLANG.entity = entity;
 		MOLANG.partialTick = partialTick;
 		MOLANG.deltaTime = Minecraft.getInstance().getTimer().getRealtimeDeltaTicks() / 20;
+	}
+
+	static void molangDone() {
+		MOLANG.entity = null;
 	}
 
 	public static void restore(@Nullable List<Bone> touched) {

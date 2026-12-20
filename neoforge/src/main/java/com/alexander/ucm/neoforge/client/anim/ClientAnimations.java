@@ -33,7 +33,9 @@ public final class ClientAnimations {
 		files = json;
 		Map<Original, JsonObject> replacing = new HashMap<>();
 		animations = Animations.load(json, new ArrayList<>(), replacing);
+		replacing.keySet().removeIf(Original::recorded);
 		replace(replacing);
+		RecordedCopies.replace(animations.values());
 	}
 
 	private static void replace(Map<Original, JsonObject> copies) {
@@ -104,6 +106,7 @@ public final class ClientAnimations {
 		files = Map.of();
 		animations = Map.of();
 		replace(Map.of());
+		RecordedCopies.replace(List.of());
 	}
 
 	private ClientAnimations() {

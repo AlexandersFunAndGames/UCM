@@ -1,0 +1,194 @@
+package com.alexander.ucm.neoforge.client.anim;
+
+import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.Animation.Original;
+import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.NativeMoves.Kind;
+import com.alexander.ucm.anim.NativeMoves.Move;
+import com.alexander.ucm.mixin.AnimationStateAccessor;
+import com.google.gson.JsonObject;
+import net.minecraft.client.animation.AnimationDefinition;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.AnimationState;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+public final class RecordedCopies {
+	private static Map<EntityType<?>, Copied> copied = Map.of();
+	@Nullable
+	private static Copied posing;
+	@Nullable
+	private static Entity posed;
+	@Nullable
+	private static List<Bone> touched;
+
+	private record State(Move move, Animation copy, @Nullable AnimationDefinition definition) {
+	}
+
+	private static final class Copied {
+		private final Map<String, Animation> copies = new HashMap<>();
+		private final Set<String> leftOut = new HashSet<>();
+		private final List<State> states = new ArrayList<>();
+		@Nullable
+		private MobInputs inputs;
+		@Nullable
+		private Animation idle, walk, ownIdle;
+		@Nullable
+		private float[] swings;
+
+		// only what the mob has, the copy can be from another version of its mod
+		private void measure(Entity entity) {
+			inputs = MobInputs.of(entity);
+			Entity fresh = entity.getType().create(entity.level());
+			if (fresh == null) return;
+			Set<String> names = new HashSet<>();
+			RecordedAnimations.originals(fresh).forEach(original -> names.add(original.animation()));
+			names.retainAll(copies.keySet());
+			for (String name : names) {
+				Animation copy = copies.get(name);
+				Move move = inputs.moves().get(name);
+				AnimationDefinition definition = move != null && move.kind() == Kind.STATE ? RecordedAnimations.definition(fresh, name) : null;
+				if (move != null && move.kind() == Kind.STATE) states.add(new State(move, copy, definition));
+				if (definition == null) leftOut.add(name);
+			}
+			if (names.contains(MobInputs.WALK)) {
+				swings = RecordedAnimations.swings(fresh);
+				if (swings == null) leftOut.remove(MobInputs.WALK);
+				else walk = copies.get(MobInputs.WALK);
+			}
+			if (!names.contains(MobInputs.IDLE)) return;
+			idle = copies.get(MobInputs.IDLE);
+			JsonObject recorded = inputs.countsFrames() ? RecordedAnimations.json(fresh, MobInputs.IDLE) : null;
+			if (recorded != null) ownIdle = Animations.parse(idle.copyOf().file(), MobInputs.IDLE, recorded);
+		}
+
+		private float swing(float amount) {
+			float at = Math.min(amount, 1) * (swings.length - 1);
+			int i = Math.min((int) at, swings.length - 2);
+			return Mth.lerp(at - i, swings[i], swings[i + 1]);
+		}
+	}
+
+	static void replace(Collection<Animation> animations) {
+		Map<EntityType<?>, Copied> byType = new IdentityHashMap<>();
+		for (Animation animation : animations) {
+			if (!animation.replaces() || !animation.copyOf().recorded()) continue;
+			Original original = animation.copyOf();
+			BuiltInRegistries.ENTITY_TYPE.getOptional(original.file())
+				.ifPresent(type -> byType.computeIfAbsent(type, t -> new Copied()).copies.put(original.animation(), animation));
+		}
+		copied = byType;
+	}
+
+	public static void remeasure() {
+		List<Animation> animations = new ArrayList<>();
+		copied.values().forEach(mob -> animations.addAll(mob.copies.values()));
+		replace(animations);
+	}
+
+	@Nullable
+	private static Copied of(Entity entity) {
+		Copied mob = copied.get(entity.getType());
+		// partialTick is set while recording and for the editor, both need the bare stance
+		if (mob == null || !Float.isNaN(MobInputs.partialTick)) return null;
+		if (mob.inputs == null) mob.measure(entity);
+		return mob.leftOut.isEmpty() && mob.states.isEmpty() ? null : mob;
+	}
+
+	public static <T extends Entity> boolean prepareMobModel(EntityModel<T> model, T entity, float limbSwing, float limbSwingAmount, float partialTick) {
+		Copied mob = of(entity);
+		if (mob == null) return false;
+		boolean walks = mob.walk == null;
+		leaveOut(mob, entity, entity.tickCount + partialTick);
+		try {
+			model.prepareMobModel(entity, walks ? limbSwing : 0, walks ? limbSwingAmount : 0, partialTick);
+		} finally {
+			putBack(mob, entity);
+		}
+		return true;
+	}
+
+	public static <T extends Entity> boolean setupAnim(EntityModel<T> model, T entity, float limbSwing, float limbSwingAmount, float age,
+														float headYaw, float headPitch, float partialTick) {
+		Copied mob = of(entity);
+		if (mob == null) return false;
+		boolean walks = mob.walk == null;
+		float modelAge = leaveOut(mob, entity, age);
+		try {
+			model.setupAnim(entity, walks ? limbSwing : 0, walks ? limbSwingAmount : 0, modelAge, headYaw, headPitch);
+		} finally {
+			putBack(mob, entity);
+		}
+		touched = new ArrayList<>();
+		ModelAnimator.molang(entity, partialTick);
+		if (mob.idle != null) {
+			play(model, entity, mob.idle, around(mob.idle, age), 1);
+			// subtract the idle the model still played under the attack
+			if (mob.ownIdle != null && modelAge > 0) play(model, entity, mob.ownIdle, around(mob.ownIdle, modelAge), -1);
+		}
+		if (mob.walk != null) play(model, entity, mob.walk, around(mob.walk, limbSwing), mob.swing(limbSwingAmount));
+		Animation attack = mob.copies.get(mob.inputs.playing(entity));
+		if (attack != null) play(model, entity, attack, attack.wrap((mob.inputs.tick(entity) + partialTick) / 20), 1);
+		for (State state : mob.states) {
+			AnimationState running = MobInputs.state(entity, state.move);
+			if (!running.isStarted()) continue;
+			// states are stopped for the model, add the time since lastTime ourselves
+			long since = Mth.lfloor(age * 50) - ((AnimationStateAccessor) running).ucm$getLastTime();
+			play(model, entity, state.copy, state.copy.wrap(Math.max(0, running.getAccumulatedTime() + since) / 1000F), 1);
+		}
+		ModelAnimator.molangDone();
+		return true;
+	}
+
+	private static float leaveOut(Copied mob, Entity entity, float age) {
+		posing = mob;
+		posed = entity;
+		return mob.inputs.leaveOut(entity, mob.leftOut, age);
+	}
+
+	private static void putBack(Copied mob, Entity entity) {
+		posing = null;
+		posed = null;
+		mob.inputs.restore(entity);
+	}
+
+	private static float around(Animation animation, float ticks) {
+		return animation.length() > 0 ? Mth.positiveModulo(ticks / 20, animation.length()) : 0;
+	}
+
+	private static void play(Object model, Entity entity, Animation animation, float seconds, float weight) {
+		ModelAnimator.add(model, entity, animation, seconds, weight, touched);
+	}
+
+	@Nullable
+	static List<Bone> takeTouched() {
+		List<Bone> bones = touched;
+		touched = null;
+		return bones;
+	}
+
+	public static boolean skips(AnimationDefinition definition, long time) {
+		if (posing == null) return false;
+		for (State state : posing.states) {
+			if (state.definition != definition) continue;
+			AnimationState running = MobInputs.state(posed, state.move);
+			if (running.isStarted() && running.getAccumulatedTime() == time) return true;
+		}
+		return false;
+	}
+
+	private RecordedCopies() {
+	}
+}

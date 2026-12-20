@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 final class Drafts {
@@ -39,7 +40,7 @@ final class Drafts {
 	private Map<ResourceLocation, Source> sources = Map.of();
 	private List<ResourceLocation> animations = List.of();
 	private final Map<ResourceLocation, Original> originals = new TreeMap<>();
-	private Map<Original, JsonObject> originalJson = Map.of();
+	private Map<Original, Supplier<JsonObject>> originalJson = Map.of();
 	private final Map<ResourceLocation, Native> natives = new HashMap<>();
 	private Moves moves = Moves.EMPTY;
 	@Nullable
@@ -73,7 +74,7 @@ final class Drafts {
 		});
 	}
 
-	void fit(Collection<String> bones, @Nullable ResourceLocation own, Map<Original, JsonObject> theirs) {
+	void fit(Collection<String> bones, @Nullable ResourceLocation own, Map<Original, Supplier<JsonObject>> theirs) {
 		originalJson = theirs;
 		originals.clear();
 		natives.clear();
@@ -106,7 +107,16 @@ final class Drafts {
 	@Nullable
 	Native original(ResourceLocation id) {
 		Original original = originals.get(id);
-		return original == null ? null : natives.computeIfAbsent(id, i -> Native.open(original, originalJson.get(original)));
+		return original == null ? null : natives.computeIfAbsent(id, i -> Native.open(original, originalJson.get(original).get()));
+	}
+
+	float length(Original original) {
+		for (Map.Entry<ResourceLocation, Original> entry : originals.entrySet()) {
+			if (!entry.getValue().equals(original)) continue;
+			Clip open = original(entry.getKey()).clip();
+			return open == null ? Float.NaN : open.animation().length();
+		}
+		return Float.NaN;
 	}
 
 	boolean hasOwn(EntityType<?> mob) {
