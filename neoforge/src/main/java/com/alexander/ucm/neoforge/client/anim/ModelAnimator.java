@@ -184,6 +184,7 @@ public final class ModelAnimator {
 		String name = baked.ucm$name();
 		if (name == null) return null;
 		MobPose.start(baked.ucm$root(), drawing.entity());
+		MobPose.before(part);
 		Bone bone = null;
 		for (Playing p : drawing.playing()) {
 			if (p.firstPersonOnly()) continue;

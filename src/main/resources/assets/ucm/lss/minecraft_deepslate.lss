@@ -1,0 +1,87 @@
+// goes on top of minecraft.lss, same shapes in the colors of Ember's Questing's Deepslate
+// ldlib2 loads sheets by file name and the later one wins, so this has to sort after minecraft.lss
+
+.panel_bg, .__dialog_overlay__ {
+  background: built-in(ui-mc:RECT) color(#4f4f56);
+}
+
+text, label,
+.__scroller_view_view-port__ Inspector label, .__scroller_view_view-port__ AttackPanel label, .__scroller_view_view-port__ PhasePanel label {
+  text-color: #e4e4ea;
+}
+
+// wells
+.__scroller_view_view-port__, Timeline, .__selector_list-view__, .__selector_scroller-view__ {
+  background: sprite(ucm:textures/gui/well.png, 0, 0, 18, 18, 1, 1, 1, 1) color(#62626c);
+}
+
+ThirdPersonView, FirstPersonView {
+  background: sprite(ucm:textures/gui/view.png, 0, 0, 18, 18, 1, 1, 1, 1) color(#62626c);
+}
+
+// buttons
+button:host {
+  base-background: vanilla-sprite(minecraft:widget/button) color(#8c8c96);
+  hover-background: vanilla-sprite(minecraft:widget/button_highlighted) color(#b4b4c0);
+  pressed-background: vanilla-sprite(minecraft:widget/button_highlighted) color(#70707a);
+}
+
+button:disabled:host {
+  base-background: vanilla-sprite(minecraft:widget/button_disabled) color(#8c8c96);
+  hover-background: vanilla-sprite(minecraft:widget/button_disabled) color(#8c8c96);
+  pressed-background: vanilla-sprite(minecraft:widget/button_disabled) color(#8c8c96);
+}
+
+.__confirm-button__ {
+  base-background: sprite(ucm:textures/gui/well.png, 0, 0, 18, 18, 1, 1, 1, 1) color(#62626c);
+  hover-background: sprite(ucm:textures/gui/well.png, 0, 0, 18, 18, 1, 1, 1, 1) color(#62626c);
+  pressed-background: sprite(ucm:textures/gui/well.png, 0, 0, 18, 18, 1, 1, 1, 1) color(#62626c);
+}
+
+// dropdowns
+selector:host {
+  background: vanilla-sprite(minecraft:widget/button) color(#8c8c96);
+}
+
+selector:host:hovered {
+  background: vanilla-sprite(minecraft:widget/button_highlighted) color(#b4b4c0);
+}
+
+.__selector_dialog__, .__search-component_dialog__ {
+  background: built-in(ui-mc:RECT_THIN) color(#4f4f56);
+}
+
+// checkboxes
+.__toggle_button__ {
+  base-background: built-in(ui-mc:RECT_1) color(#6e6e78);
+  hover-background: group(built-in(ui-mc:RECT_1) color(#6e6e78), built-in(ui-mc:RECT_6));
+  pressed-background: built-in(ui-mc:RECT_1) color(#6e6e78);
+}
+
+switch:host {
+  base-background: built-in(ui-mc:RECT_1) color(#6e6e78);
+}
+
+// sliders
+slider-horizontal .__slider_handle__ {
+  base-background: vanilla-sprite(minecraft:widget/slider_handle) color(#b4b4c0);
+  hover-background: vanilla-sprite(minecraft:widget/slider_handle_highlighted) color(#b4b4c0);
+  pressed-background: vanilla-sprite(minecraft:widget/slider_handle_highlighted) color(#9c9ca6);
+}
+
+// scrollbars
+.__scroller_scroll_container__ {
+  background: built-in(ui-mc:RECT_1) color(#6e6e78);
+}
+
+scroller-horizontal .__scroller_scroll_bar__ {
+  base-background: built-in(ui-mc:SCROLLER_H) color(#b4b4c0);
+  hover-background: built-in(ui-mc:SCROLLER_H_DARK) color(#b4b4c0);
+  pressed-background: built-in(ui-mc:SCROLLER_H_DARK) color(#9c9ca6);
+}
+
+scroller-vertical .__scroller_scroll_bar__ {
+  base-background: built-in(ui-mc:SCROLLER_V) color(#b4b4c0);
+  hover-background: built-in(ui-mc:SCROLLER_V_DARK) color(#b4b4c0);
+  pressed-background: built-in(ui-mc:SCROLLER_V_DARK) color(#9c9ca6);
+}

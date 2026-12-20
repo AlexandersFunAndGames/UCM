@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.anim;
 
 import com.alexander.ucm.Constants;
 import net.minecraft.util.Mth;
+import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.lang.invoke.MethodHandles;
@@ -9,6 +10,7 @@ import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -20,8 +22,11 @@ public final class FieldBones implements BoneAdapter {
 	private static final List<String> POSE = List.of("rotateAngleX", "rotateAngleY", "rotateAngleZ", "rotationPointX", "rotationPointY", "rotationPointZ");
 	private static final List<List<String>> SCALES = List.of(List.of("scaleX", "scaleY", "scaleZ"), List.of("xScale", "yScale", "zScale"));
 	private static final List<String> DEFAULTS = List.of("defaultRotationX", "defaultRotationY", "defaultRotationZ", "defaultPositionX", "defaultPositionY", "defaultPositionZ");
+	private static final List<String> CORNERS = List.of("posX1", "posY1", "posZ1", "posX2", "posY2", "posZ2");
 	private static final Map<Class<?>, List<Field>> FIELDS = new HashMap<>();
 	private static final Map<Class<?>, Optional<Family>> FAMILIES = new HashMap<>();
+	private static final Map<Class<?>, Optional<VarHandle[]>> CUBES = new HashMap<>();
+	private static final Map<Class<?>, Optional<Field>> SHAPES = new HashMap<>();
 
 	@Nullable
 	@Override
@@ -64,6 +69,48 @@ public final class FieldBones implements BoneAdapter {
 		return FAMILIES.computeIfAbsent(box.getClass(), Family::of).orElse(null);
 	}
 
+	static List<Vector3f> corners(Object box) {
+		List<Vector3f> corners = new ArrayList<>();
+		cubes(box, cube -> CUBES.computeIfAbsent(cube.getClass(), FieldBones::corners).ifPresent(at -> {
+			corners.add(vector(at, 0, cube));
+			corners.add(vector(at, 3, cube));
+		}));
+		return corners;
+	}
+
+	static List<Vector3f> faces(Object box) {
+		List<Vector3f> faces = new ArrayList<>();
+		cubes(box, cube -> each(shape(cube, "quads"), quad -> each(shape(quad, "vertexPositions"), vertex -> {
+			if (shape(vertex, "position") instanceof Vector3f at) faces.add(new Vector3f(at));
+		})));
+		return faces;
+	}
+
+	private static void cubes(Object box, Consumer<Object> action) {
+		VarHandle cubes = family(box).cubes, hidden = family(box).hidden;
+		if (cubes != null && (hidden == null || !(boolean) hidden.get(box))) each(cubes.get(box), action);
+	}
+
+	@Nullable
+	private static Object shape(Object owner, String name) {
+		Optional<Field> found = SHAPES.computeIfAbsent(owner.getClass(), type -> Arrays.stream(type.getDeclaredFields()).filter(field -> field.getName().equals(name) && field.trySetAccessible()).findFirst());
+		return found.isEmpty() ? null : get(found.get(), owner);
+	}
+
+	private static Optional<VarHandle[]> corners(Class<?> cube) {
+		try {
+			Map<String, Field> fields = new HashMap<>();
+			for (String name : CORNERS) fields.put(name, cube.getField(name));
+			return Optional.of(Family.handles(CORNERS, fields));
+		} catch (NoSuchFieldException | IllegalAccessException e) {
+			return Optional.empty();
+		}
+	}
+
+	private static Vector3f vector(VarHandle[] handles, int from, Object target) {
+		return new Vector3f((float) handles[from].get(target), (float) handles[from + 1].get(target), (float) handles[from + 2].get(target));
+	}
+
 	private static void each(@Nullable Object value, Consumer<Object> action) {
 		if (value instanceof Iterable<?> list) list.forEach(action);
 		else if (value instanceof Object[] array) for (Object o : array) action.accept(o);
@@ -95,16 +142,18 @@ public final class FieldBones implements BoneAdapter {
 		}
 	}
 
-	record Family(VarHandle[] pose, @Nullable VarHandle[] defaults, @Nullable VarHandle name, List<VarHandle> children) {
+	record Family(VarHandle[] pose, @Nullable VarHandle[] defaults, @Nullable VarHandle name, List<VarHandle> children, @Nullable VarHandle cubes, @Nullable VarHandle hidden) {
 		static Optional<Family> of(Class<?> type) {
 			Map<String, Field> floats = new HashMap<>();
 			Map<String, Field> strings = new HashMap<>();
 			List<Field> lists = new ArrayList<>();
+			Field hidden = null;
 			for (Class<?> c = type; c != Object.class; c = c.getSuperclass()) {
 				for (Field field : c.getDeclaredFields()) {
 					if (Modifier.isStatic(field.getModifiers())) continue;
 					if (field.getType() == float.class && !Modifier.isFinal(field.getModifiers())) floats.putIfAbsent(field.getName(), field);
 					else if (field.getType() == String.class) strings.putIfAbsent(field.getName(), field);
+					else if (field.getType() == boolean.class && field.getName().equals("isHidden")) hidden = field;
 					else if (container(field.getType()) && !Map.class.isAssignableFrom(field.getType())) lists.add(field);
 				}
 			}
@@ -116,7 +165,8 @@ public final class FieldBones implements BoneAdapter {
 				Field name = strings.getOrDefault("boxName", strings.get("name"));
 				List<VarHandle> children = new ArrayList<>();
 				for (Field list : lists) children.add(handle(list));
-				return Optional.of(new Family(handles(pose, floats), defaults, name == null ? null : handle(name), children));
+				Field cubes = lists.stream().filter(list -> list.getName().equals("cubeList")).findFirst().orElse(null);
+				return Optional.of(new Family(handles(pose, floats), defaults, name == null ? null : handle(name), children, cubes == null ? null : handle(cubes), hidden == null ? null : handle(hidden)));
 			} catch (IllegalAccessException e) {
 				Constants.LOGGER.warn("{} looks like a model part but its fields can't be reached, animations skip it", type.getName(), e);
 				return Optional.empty();
@@ -134,7 +184,7 @@ public final class FieldBones implements BoneAdapter {
 		}
 	}
 
-	static final class BoxBone implements Bone {
+	static final class BoxBone implements DrawnBone {
 		private final Family family;
 		private final Object box;
 		private final float[] saved;
@@ -143,6 +193,22 @@ public final class FieldBones implements BoneAdapter {
 			this.family = family;
 			this.box = box;
 			saved = new float[family.pose.length];
+		}
+
+		@Override
+		public Object part() {
+			return box;
+		}
+
+		@Override
+		public MobPose.Values now() {
+			return new MobPose.Values(vector(family.pose, 3, box), vector(family.pose, 0, box), family.pose.length > 6 ? vector(family.pose, 6, box) : new Vector3f(1));
+		}
+
+		@Override
+		public MobPose.Values initial() {
+			if (family.defaults == null) return new MobPose.Values(new Vector3f(), new Vector3f(), new Vector3f(1));
+			return new MobPose.Values(vector(family.defaults, 3, box), vector(family.defaults, 0, box), new Vector3f(1));
 		}
 
 		@Override

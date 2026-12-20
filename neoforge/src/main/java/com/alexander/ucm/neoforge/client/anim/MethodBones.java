@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.anim;
 
 import net.minecraft.util.Mth;
+import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.lang.invoke.MethodHandle;
@@ -130,7 +131,7 @@ public final class MethodBones implements BoneAdapter {
 		}
 	}
 
-	static final class MethodBone implements Bone {
+	static final class MethodBone implements DrawnBone {
 		private final Shape shape;
 		private final Object bone;
 		private final float[] saved = new float[POSE.size()];
@@ -139,6 +140,25 @@ public final class MethodBones implements BoneAdapter {
 		MethodBone(Shape shape, Object bone) {
 			this.shape = shape;
 			this.bone = bone;
+		}
+
+		@Override
+		public Object part() {
+			return bone;
+		}
+
+		@Override
+		public MobPose.Values now() {
+			return new MobPose.Values(vector(shape.get, 3, bone), vector(shape.get, 0, bone), vector(shape.get, 6, bone));
+		}
+
+		@Override
+		public MobPose.Values initial() {
+			return new MobPose.Values(new Vector3f(), vector(shape.initialRot, 0, object(shape.initial, bone)), new Vector3f(1));
+		}
+
+		private static Vector3f vector(MethodHandle[] getters, int from, Object target) {
+			return new Vector3f(SIGNS[from] * MethodBones.get(getters[from], target), SIGNS[from + 1] * MethodBones.get(getters[from + 1], target), SIGNS[from + 2] * MethodBones.get(getters[from + 2], target));
 		}
 
 		@Override

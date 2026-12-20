@@ -10,9 +10,10 @@ import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.function.Supplier;
 
 interface Preview {
-	record Posed(Matrix4f parent, Vector3f restPosition, Vector3f restRotation, Vector3f restScale, Vector3f position, Vector3f rotation, Vector3f scale, Vector3f min, Vector3f max) {
+	record Posed(Matrix4f parent, Vector3f restPosition, Vector3f restRotation, Vector3f restScale, Vector3f position, Vector3f rotation, Vector3f scale, Vector3f min, Vector3f max, Supplier<List<Vector3f>> faces) {
 		Matrix4f matrix() {
 			return new Matrix4f(parent).translate(position.x / 16, position.y / 16, position.z / 16)
 				.rotate(new Quaternionf().rotationZYX(rotation.z, rotation.y, rotation.x)).scale(scale);

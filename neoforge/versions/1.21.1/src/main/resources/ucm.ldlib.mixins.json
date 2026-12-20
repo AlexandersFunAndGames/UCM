@@ -5,7 +5,11 @@
   "plugin": "com.alexander.ucm.neoforge.CompatMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "LDLibFontsMixin"
+    "LDLibFontsMixin",
+    "ScrollerViewMixin",
+    "SelectorMixin",
+    "TextAreaMixin",
+    "TextFieldMixin"
   ],
   "injectors": {
     "defaultRequire": 0

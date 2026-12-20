@@ -1,9 +1,13 @@
 package com.alexander.ucm.neoforge.client.anim;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import mod.azure.azurelib.common.model.AzBakedModel;
 import mod.azure.azurelib.common.model.AzBone;
 import mod.azure.azurelib.common.model.AzBoneMetadata;
+import mod.azure.azurelib.common.util.client.RenderUtils;
 import net.minecraft.util.Mth;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -16,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MethodBonesTests {
+	// same methods as geckolib's GeoBone and BoneSnapshot, setters mark the bone like GeoBone
 	public static class FakeBone {
 		private final String name;
 		private final List<FakeBone> children = new ArrayList<>();
@@ -69,6 +74,7 @@ class MethodBonesTests {
 		public List<FakeBone> topLevelBones() { return roots; }
 	}
 
+	// geckolib wants rad(-30) + initial rotation and position 2 from blockbench [30, 0, 0] and [0, 2, 0]
 	@Test
 	void geckolibAxes() {
 		FakeBone head = new FakeBone("head");
@@ -92,6 +98,7 @@ class MethodBonesTests {
 		assertEquals(1.5F, head.scaleX, 1e-6);
 	}
 
+	// azurelib also wants rad(-x) rad(-y) rad(z) on the initial rotation, position is absolute
 	@Test
 	void azurelibAxes() {
 		AzBone head = new AzBone(new AzBoneMetadata(false, 0.0, false, "head", null, false));
@@ -114,6 +121,37 @@ class MethodBonesTests {
 		assertEquals(1, head.getPosY());
 		assertFalse(head.hasRotationChanged());
 		assertFalse(head.hasPositionChanged());
+	}
+
+	// azurelib's own matrices and the editor's have to agree
+	@Test
+	void drawnWhereTheLibraryDrawsIt() {
+		AzBone head = new AzBone(new AzBoneMetadata(false, 0.0, false, "head", null, false));
+		head.updatePivot(3, 20, -2);
+		head.updateRotation(0.4F, -0.7F, 0.2F);
+		head.updatePosition(1, 2, 3);
+		head.updateScale(1.5F, 1, 0.5F);
+		head.saveInitialSnapshot();
+		AzBakedModel model = new AzBakedModel(List.of(head));
+		PoseStack pose = new PoseStack();
+		pose.translate(1, 2, 3);
+		pose.mulPose(new Matrix4f().rotateXYZ(0.3F, 0.5F, 0.1F));
+		Vector3f corner = new Vector3f(0.3F, 1.5F, -0.2F);
+
+		MobPose drawn = MobPose.of(null, () -> {
+			MobPose.start(model, null);
+			MobPose.drawn(head, pose, new Vector3f(head.getPivotX(), head.getPivotY(), head.getPivotZ()), List.of(new Vector3f(corner)));
+		});
+		MobPose.Part part = drawn.parts().get("head");
+		RenderUtils.prepMatrixForBone(pose, head);
+		Vector3f there = pose.last().pose().transformPosition(new Vector3f(corner));
+		assertTrue(there.distance(drawn(part).transformPosition(new Vector3f(part.min()).div(16))) < 1e-4, there.toString());
+		assertEquals(part.min(), part.max());
+	}
+
+	static Matrix4f drawn(MobPose.Part part) {
+		MobPose.Values at = part.posed();
+		return new Matrix4f(part.parent()).translate(new Vector3f(at.position()).div(16)).rotateZYX(at.rotation().z, at.rotation().y, at.rotation().x).scale(at.scale());
 	}
 
 	@Test

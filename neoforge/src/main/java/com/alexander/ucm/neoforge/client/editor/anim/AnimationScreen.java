@@ -221,8 +221,8 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 
 	void show(Dialog asking) {
 		dialog = asking;
-		dialog.style(s -> s.zIndex(2));
 		dialog.show(root);
+		dialog.style(s -> s.zIndex(2));
 	}
 
 	boolean make(String name) {

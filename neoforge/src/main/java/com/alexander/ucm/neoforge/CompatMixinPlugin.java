@@ -12,6 +12,8 @@ import java.util.Set;
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
 	private static final Map<String, String> MODS = Map.of("com.alexander.ucm.mixin.ldlib", "ldlib2", "com.alexander.ucm.mixin.geckolib", "geckolib",
 		"com.alexander.ucm.mixin.azurelib", "azurelib");
+	private static final Map<String, String> BOXES = Map.of("com.github.alexthe666.citadel", "citadel", "com.github.L_Ender.lionfishapi", "lionfishapi",
+		"com.ilexiconn.llibrary", "mowziesmobs");
 	private String mod;
 
 	@Override
@@ -26,6 +28,11 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+		if (mod != null) return isThere(mod);
+		return BOXES.entrySet().stream().anyMatch(box -> targetClassName.startsWith(box.getKey()) && isThere(box.getValue()));
+	}
+
+	private static boolean isThere(String mod) {
 		return LoadingModList.get().getModFileById(mod) != null;
 	}
 

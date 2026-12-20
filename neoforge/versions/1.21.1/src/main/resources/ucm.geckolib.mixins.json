@@ -6,7 +6,8 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "GeoEntityRendererMixin",
-    "GeoReplacedEntityRendererMixin"
+    "GeoReplacedEntityRendererMixin",
+    "RenderUtilMixin"
   ],
   "injectors": {
     "defaultRequire": 0

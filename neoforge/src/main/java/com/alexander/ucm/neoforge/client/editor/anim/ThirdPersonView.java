@@ -5,6 +5,7 @@ import com.alexander.ucm.editor.anim.HitOutline;
 import com.alexander.ucm.editor.anim.Flight;
 import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
@@ -106,6 +107,12 @@ final class ThirdPersonView extends SceneEditor {
 		AnimationScreen.Pose shown = screen.pose(false);
 		screen.preview().draw(shown.animation(), shown.seconds(), new PoseStack(), buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
+		Preview.Posed selected = screen.onAttack() ? null : screen.preview().posed(screen.bone());
+		if (selected != null) {
+			List<Vector3f> corners = Highlight.corners(selected);
+			if (!ModelAnimator.ITEMS.contains(screen.bone())) Highlight.tint(corners, buffers);
+			Highlight.outline(Highlight.edges(corners, ModelAnimator.ITEMS.contains(screen.bone())), buffers);
+		}
 		if (trail && screen.mob() == null) drawTrail(buffers.getBuffer(RenderType.debugQuads()));
 		if (screen.onBlade()) drawBlade(buffers);
 		else if (screen.shownHit() != null) drawHit(screen.shownHit().at(screen.hitKeys().time()), Vec3.ZERO, screen.bands().stream().anyMatch(band -> band.phase() == screen.hitPhase() && band.at(screen.time())), buffers);
@@ -222,7 +229,7 @@ final class ThirdPersonView extends SceneEditor {
 		line(lines, from, to, 0xFFFF8A50);
 	}
 
-	private static void line(VertexConsumer lines, Vector3f from, Vector3f to, int color) {
+	static void line(VertexConsumer lines, Vector3f from, Vector3f to, int color) {
 		if (from.equals(to)) return;
 		Vector3f along = new Vector3f(to).sub(from).normalize();
 		lines.addVertex(from).setColor(color).setNormal(along.x, along.y, along.z);

@@ -1,12 +1,14 @@
 package com.alexander.ucm.neoforge.client.anim;
 
 import com.alexander.ucm.mixin.ModelPartAccessor;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.util.Mth;
+import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.lang.reflect.Field;
@@ -27,6 +29,27 @@ public final class ModelPartBones implements BoneAdapter {
 
 	public static Bone bone(ModelPart part) {
 		return new PartBone(part);
+	}
+
+	static List<Vector3f> corners(ModelPart part) {
+		List<Vector3f> corners = new ArrayList<>();
+		for (ModelPart.Cube cube : ((ModelPartAccessor) (Object) part).ucm$getCubes()) {
+			corners.add(new Vector3f(cube.minX, cube.minY, cube.minZ));
+			corners.add(new Vector3f(cube.maxX, cube.maxY, cube.maxZ));
+		}
+		return corners;
+	}
+
+	public static List<Vector3f> faces(ModelPart part) {
+		List<Vector3f> faces = new ArrayList<>();
+		((ModelPartAccessor) (Object) part).ucm$getCubes().forEach(cube -> faces(cube, faces));
+		return faces;
+	}
+
+	public static void faces(ModelPart.Cube cube, List<Vector3f> faces) {
+		PoseStack pixels = new PoseStack();
+		pixels.scale(16, 16, 16);
+		cube.compile(pixels.last(), new Corners(faces), 0, 0, 0);
 	}
 
 	@Nullable
@@ -100,12 +123,28 @@ public final class ModelPartBones implements BoneAdapter {
 		return fields;
 	}
 
-	private static final class PartBone implements Bone {
+	private static final class PartBone implements DrawnBone {
 		private final ModelPart part;
 		private float x, y, z, xRot, yRot, zRot, xScale, yScale, zScale;
 
 		PartBone(ModelPart part) {
 			this.part = part;
+		}
+
+		@Override
+		public Object part() {
+			return part;
+		}
+
+		@Override
+		public MobPose.Values now() {
+			return new MobPose.Values(new Vector3f(part.x, part.y, part.z), new Vector3f(part.xRot, part.yRot, part.zRot), new Vector3f(part.xScale, part.yScale, part.zScale));
+		}
+
+		@Override
+		public MobPose.Values initial() {
+			PartPose pose = part.getInitialPose();
+			return new MobPose.Values(new Vector3f(pose.x, pose.y, pose.z), new Vector3f(pose.xRot, pose.yRot, pose.zRot), new Vector3f(1));
 		}
 
 		@Override

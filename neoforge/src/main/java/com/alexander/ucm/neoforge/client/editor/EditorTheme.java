@@ -8,6 +8,8 @@ import java.util.List;
 public enum EditorTheme {
 	MINECRAFT(List.of("ldlib2:lss/mc.lss", "ucm:lss/minecraft.lss"), "minecraft:default", 0xFFFFFFFF, 0xFFFFFF55, 0xFF5A5A5A, 0xFF3A3A3A, 0xFF46627F, 0xFFA63A22, 0xFFFFFFFF, 0x55FFFF,
 		0xFF000000, 0xAA0000, 0x0A5C0A, 0x2A3FA8),
+	DEEPSLATE(List.of("ldlib2:lss/mc.lss", "ucm:lss/minecraft.lss", "ucm:lss/minecraft_deepslate.lss"), "minecraft:default", 0xFFFFFFFF, 0xFFFFFF55, 0xFF38383E, 0xFF6A6A72, 0xFF46627F, 0xFFA63A22, 0xFFFFFFFF,
+		0x55FFFF, 0xFF000000, 0xFF8A8A, 0x7CE660, 0x8FB0FF),
 	DARK(List.of("ldlib2:lss/dusk.lss"), "ldlib2:jetbrains_mono_bold", 0xFFE7EAF2, 0xFFFFC94D, 0xFF222733, 0xFF38415A, 0xFF39465E, 0xFFA63A22, 0xFFFF5C5C, 0x7C9CFF,
 		0xFF171A21, 0xFF7070, 0x60E060, 0x86A0FF),
 	LIGHT(List.of("ldlib2:lss/paper.lss"), "ldlib2:jetbrains_mono_bold", 0xFF1B1E24, 0xFF8A4B00, 0xFFD3D8E1, 0xFFB4C3E6, 0xFF4F6079, 0xFFA63A22, 0xFFD01F1F, 0x2F55B8,

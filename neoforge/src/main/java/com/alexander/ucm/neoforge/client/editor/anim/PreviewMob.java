@@ -3,16 +3,14 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
-import com.alexander.ucm.mixin.ModelPartAccessor;
 import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.ReportedException;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
@@ -28,6 +26,7 @@ import net.minecraft.world.level.Level;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -55,7 +54,7 @@ final class PreviewMob implements Preview {
 		entity.yRotO = 0;
 		if (entity instanceof LivingEntity living) living.yBodyRot = living.yBodyRotO = living.yHeadRot = living.yHeadRotO = 0;
 		if (entity instanceof Vindicator || entity instanceof Illusioner) ((Mob) entity).setAggressive(true);
-		draw(AnimationScreen.NOTHING, 0, new PoseStack(), layer -> new Nowhere());
+		draw(AnimationScreen.NOTHING, 0, new PoseStack(), layer -> new Corners(new ArrayList<>()));
 	}
 
 	@Nullable
@@ -119,51 +118,7 @@ final class PreviewMob implements Preview {
 		posed.clear();
 		drawn.parts().forEach((name, part) -> {
 			MobPose.Values rest = animation.override() ? part.initial() : part.vanilla(), now = part.posed();
-			Vector3f min = new Vector3f(), max = new Vector3f();
-			bounds(part.part(), min, max);
-			posed.put(name, new Posed(part.parent(), rest.position(), rest.rotation(), new Vector3f(rest.scale()).sub(1, 1, 1), now.position(), now.rotation(), now.scale(), min, max));
+			posed.put(name, new Posed(part.parent(), rest.position(), rest.rotation(), new Vector3f(rest.scale()).sub(1, 1, 1), now.position(), now.rotation(), now.scale(), part.min(), part.max(), part.faces()));
 		});
-	}
-
-	private static void bounds(ModelPart part, Vector3f min, Vector3f max) {
-		if (!part.visible || part.skipDraw || part.isEmpty()) return;
-		min.set(Float.MAX_VALUE);
-		max.set(-Float.MAX_VALUE);
-		for (ModelPart.Cube cube : ((ModelPartAccessor) (Object) part).ucm$getCubes()) {
-			min.min(new Vector3f(cube.minX, cube.minY, cube.minZ));
-			max.max(new Vector3f(cube.maxX, cube.maxY, cube.maxZ));
-		}
-	}
-
-	private static final class Nowhere implements VertexConsumer {
-		@Override
-		public VertexConsumer addVertex(float x, float y, float z) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setColor(int red, int green, int blue, int alpha) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setUv(float u, float v) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setUv1(int u, int v) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setUv2(int u, int v) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setNormal(float x, float y, float z) {
-			return this;
-		}
 	}
 }

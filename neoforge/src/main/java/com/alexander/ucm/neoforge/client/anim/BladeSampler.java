@@ -52,7 +52,7 @@ public final class BladeSampler {
 		return held.isEmpty() ? HumanoidModel.ArmPose.EMPTY : HumanoidModel.ArmPose.ITEM;
 	}
 
-	private static Matrix4f inHand(AbstractClientPlayer player, ItemStack item, boolean right) {
+	public static Matrix4f inHand(AbstractClientPlayer player, ItemStack item, boolean right) {
 		PoseStack pose = new PoseStack();
 		pose.mulPose(Axis.XP.rotationDegrees(-90));
 		pose.mulPose(Axis.YP.rotationDegrees(180));

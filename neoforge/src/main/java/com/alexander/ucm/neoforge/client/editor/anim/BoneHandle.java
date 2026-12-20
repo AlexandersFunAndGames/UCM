@@ -71,7 +71,8 @@ final class BoneHandle implements ITransform {
 	}
 
 	private Quaternionf parentRotation() {
-		return bone().parent().getNormalizedRotation(new Quaternionf());
+		Quaternionf rotation = bone().parent().getUnnormalizedRotation(new Quaternionf());
+		return rotation.isFinite() ? rotation : rotation.identity();
 	}
 
 	private void write(Kind kind, Vector3f value) {

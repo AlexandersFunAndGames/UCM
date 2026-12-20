@@ -27,7 +27,7 @@ public final class UCMClientConfig {
 		.define("attack_near_enemies", true);
 
 	public static final ModConfigSpec.EnumValue<EditorTheme> EDITOR_THEME = BUILDER
-		.comment("Look of the script and animation editors")
+		.comment("Look of the script and animation editors. Deepslate is a darker Minecraft")
 		.translation("ucm.configuration.editor_theme")
 		.defineEnum("editor_theme", EditorTheme.MINECRAFT);
 

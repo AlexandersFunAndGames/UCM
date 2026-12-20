@@ -17,9 +17,17 @@ import java.util.Locale;
 
 public final class Themes {
 	private static final IGuiTexture RAISED = VanillaSpriteTexture.of("widget/button");
+	private static final IGuiTexture RAISED_DARK = VanillaSpriteTexture.of("widget/button").setColor(0xFF8C8C96);
 
 	public static ModularUI ui(UIElement root) {
-		return ModularUI.of(UI.of(root, sheets()));
+		ModularUI ui = ModularUI.of(UI.of(root, sheets()));
+		ui.getTaffyTree().enableRounding();
+		return ui;
+	}
+
+	public static boolean isEditor(UIElement element) {
+		ModularUI ui = element.getModularUI();
+		return ui != null && ui.ui.rootElement.hasClass("ucm_editor");
 	}
 
 	public static Button button(Runnable changed) {
@@ -38,7 +46,11 @@ public final class Themes {
 	}
 
 	public static IGuiTexture picked() {
-		return EditorTheme.current() == EditorTheme.MINECRAFT ? RAISED : new ColorRectTexture(EditorTheme.current().pickedLane);
+		return switch (EditorTheme.current()) {
+			case MINECRAFT -> RAISED;
+			case DEEPSLATE -> RAISED_DARK;
+			default -> new ColorRectTexture(EditorTheme.current().pickedLane);
+		};
 	}
 
 	private static String name() {

@@ -809,6 +809,7 @@
 	"ucm.editor.blocks": "Blocks",
 	"ucm.editor.animations": "Animations",
 	"ucm.editor.theme.minecraft": "Minecraft",
+	"ucm.editor.theme.deepslate": "Deepslate",
 	"ucm.editor.theme.dark": "Dark",
 	"ucm.editor.theme.light": "Light",
 	"ucm.editor.theme.tooltip": "Switch to the next editor theme",

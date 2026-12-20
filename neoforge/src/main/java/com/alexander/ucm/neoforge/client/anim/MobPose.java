@@ -3,7 +3,6 @@ package com.alexander.ucm.neoforge.client.anim;
 import com.alexander.ucm.mixin.ModelPartAccessor;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.entity.Entity;
@@ -12,8 +11,10 @@ import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 public final class MobPose {
 	@Nullable
@@ -23,22 +24,21 @@ public final class MobPose {
 	@Nullable
 	private Object model;
 	private Map<String, Bone> bones = Map.of();
-	private final Map<ModelPart, Values> before = new HashMap<>();
+	private final Map<Object, DrawnBone> drawable = new IdentityHashMap<>();
+	private final Map<Object, Values> before = new IdentityHashMap<>();
 	private final Map<ModelPart, Matrix4f> parents = new HashMap<>();
+	private final Map<Object, Part> drawn = new IdentityHashMap<>();
 	private final Map<String, Part> parts = new HashMap<>();
 	private boolean holdsItems;
 
 	public record Values(Vector3f position, Vector3f rotation, Vector3f scale) {
-		private static Values now(ModelPart part) {
-			return new Values(new Vector3f(part.x, part.y, part.z), new Vector3f(part.xRot, part.yRot, part.zRot), new Vector3f(part.xScale, part.yScale, part.zScale));
-		}
-
-		private static Values initial(PartPose pose) {
-			return new Values(new Vector3f(pose.x, pose.y, pose.z), new Vector3f(pose.xRot, pose.yRot, pose.zRot), new Vector3f(1));
+		private Values from(Vector3f pivot) {
+			position.add(pivot);
+			return this;
 		}
 	}
 
-	public record Part(ModelPart part, Matrix4f parent, Values initial, Values vanilla, Values posed) {
+	public record Part(Matrix4f parent, Values initial, Values vanilla, Values posed, Vector3f min, Vector3f max, Supplier<List<Vector3f>> faces) {
 	}
 
 	private MobPose(Entity entity) {
@@ -53,6 +53,9 @@ public final class MobPose {
 		} finally {
 			drawing = null;
 		}
+		pose.bones.forEach((name, bone) -> {
+			if (bone instanceof DrawnBone found && pose.drawn.containsKey(found.part())) pose.parts.put(name, pose.drawn.get(found.part()));
+		});
 		return pose;
 	}
 
@@ -73,8 +76,9 @@ public final class MobPose {
 		drawing.model = model;
 		drawing.bones = ModelAnimator.bones(model);
 		for (Bone bone : drawing.bones.values()) {
-			ModelPart part = ModelPartBones.part(bone);
-			if (part != null) drawing.before.put(part, Values.now(part));
+			if (!(bone instanceof DrawnBone found)) continue;
+			drawing.drawable.put(found.part(), found);
+			drawing.before.put(found.part(), found.now());
 		}
 	}
 
@@ -85,24 +89,57 @@ public final class MobPose {
 		if (root == null) return;
 		PoseStack at = new PoseStack();
 		at.mulPose(pose.last().pose());
-		Map<ModelPart, Matrix4f> parents = drawing.parents;
-		walk(root, at, parents);
-		drawing.bones.forEach((name, bone) -> {
-			ModelPart part = ModelPartBones.part(bone);
-			if (parents.containsKey(part)) drawing.parts.put(name, new Part(part, parents.get(part), Values.initial(part.getInitialPose()), drawing.before.get(part), Values.now(part)));
-		});
+		drawing.walk(root, at, true);
+	}
+
+	static void before(ModelPart part) {
+		if (!measures(part) || !(drawing.model instanceof ModelPart)) return;
+		drawing.before.put(part, drawing.drawable.get(part).now());
 	}
 
 	public static void drawn(ModelPart part, PoseStack pose) {
-		Matrix4f parent = drawing == null ? null : drawing.parents.remove(part);
+		if (drawing == null) return;
+		Matrix4f parent = drawing.parents.remove(part);
 		if (parent != null) parent.set(pose.last().pose());
+		else if (measures(part) && drawing.model instanceof ModelPart) drawing.add(part, new Matrix4f(pose.last().pose()), true);
 	}
 
-	private static void walk(ModelPart part, PoseStack at, Map<ModelPart, Matrix4f> parents) {
-		parents.put(part, new Matrix4f(at.last().pose()));
+	public static void drawn(Object box, PoseStack pose) {
+		if (measures(box)) drawing.add(box, new Matrix4f(pose.last().pose()), new Vector3f(), FieldBones.corners(box), () -> FieldBones.faces(box));
+	}
+
+	public static void drawn(Object bone, PoseStack pose, Vector3f pivot, List<Vector3f> corners) {
+		corners.forEach(corner -> corner.mul(16).sub(pivot).mul(-1, -1, 1));
+		drawing.add(bone, new Matrix4f(pose.last().pose()).scale(-1, -1, 1), pivot.mul(-1, -1, 1), corners, () -> corners);
+	}
+
+	public static boolean measures(Object part) {
+		return drawing != null && drawing.drawable.containsKey(part) && !drawing.drawn.containsKey(part);
+	}
+
+	private void add(ModelPart part, Matrix4f parent, boolean shown) {
+		boolean draws = shown && part.visible && !part.skipDraw;
+		add(part, parent, new Vector3f(), draws ? ModelPartBones.corners(part) : List.of(), draws ? () -> ModelPartBones.faces(part) : List::of);
+	}
+
+	private void add(Object part, Matrix4f parent, Vector3f pivot, List<Vector3f> corners, Supplier<List<Vector3f>> faces) {
+		DrawnBone bone = drawable.get(part);
+		if (bone == null) return;
+		Vector3f min = new Vector3f(corners.isEmpty() ? 0 : Float.MAX_VALUE), max = new Vector3f(corners.isEmpty() ? 0 : -Float.MAX_VALUE);
+		for (Vector3f corner : corners) {
+			min.min(corner);
+			max.max(corner);
+		}
+		drawn.put(part, new Part(parent, bone.initial().from(pivot), before.get(part).from(pivot), bone.now().from(pivot), min, max, faces));
+	}
+
+	private void walk(ModelPart part, PoseStack at, boolean shown) {
+		Matrix4f parent = new Matrix4f(at.last().pose());
+		parents.put(part, parent);
+		add(part, parent, shown);
 		at.pushPose();
 		part.translateAndRotate(at);
-		((ModelPartAccessor) (Object) part).ucm$getChildren().values().forEach(child -> walk(child, at, parents));
+		((ModelPartAccessor) (Object) part).ucm$getChildren().values().forEach(child -> walk(child, at, shown && part.visible));
 		at.popPose();
 	}
 }
