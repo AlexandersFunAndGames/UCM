@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -76,13 +77,13 @@ final class Picker extends SearchList {
 
 	private void askName() {
 		Component title = Component.translatable("ucm.animator.new.title", screen.mob().getDescription());
-		Dialogs.name(screen, title, EntityType.getKey(screen.mob()).getPath() + "_", this::refused);
+		Dialogs.name(screen, title, EntityType.getKey(screen.mob()).getPath() + "_", name -> refused(name, screen::make));
 	}
 
 	@Nullable
-	private Component refused(String name) {
+	static Component refused(String name, Predicate<String> make) {
 		if (!NAME.matcher(name).matches()) return Component.translatable("ucm.animator.new.bad_name");
-		return screen.make(name) ? null : Component.translatable("ucm.animator.new.taken", name);
+		return make.test(name) ? null : Component.translatable("ucm.animator.new.taken", name);
 	}
 
 	void entries(List<Entry> found) {
@@ -109,6 +110,7 @@ final class Picker extends SearchList {
 	@Override
 	protected void fill() {
 		rows(entries, screen.mob());
+		if (screen.mob() != null && search.getText().isBlank() && filter != Filter.ATTACKS && drafts.originals().isEmpty()) note("ucm.animator.native.none");
 		if (screen.mob() != null || search.getText().isBlank()) return;
 		mobRows = 0;
 		EditorClient.mobAttacks.stream().flatMap(attack -> attack.types().stream()).distinct().filter(Who::isMob).sorted(Comparator.comparing(mob -> mob.getDescription().getString()))

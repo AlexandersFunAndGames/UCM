@@ -20,6 +20,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,6 +32,7 @@ public final class ModelAnimator {
 	private static final Map<EntityType<?>, Set<ResourceLocation>> WARNED = new HashMap<>();
 	private static final Vector3f VALUE = new Vector3f();
 	public static final Set<String> ITEMS = Set.of("right_item", "left_item");
+	static final Map<String, String> OUTER = Map.of("right_sleeve", "right_arm", "left_sleeve", "left_arm", "right_pants", "right_leg", "left_pants", "left_leg", "jacket", "body", "hat", "head");
 	private static final MolangContext MOLANG = new MolangContext();
 	@Nullable
 	private static Draw drawing;
@@ -47,7 +49,7 @@ public final class ModelAnimator {
 	}
 
 	private static Map<String, Bone> resolve(Object model) {
-		Map<String, Bone> bones = new HashMap<>();
+		Map<String, Bone> bones = new LinkedHashMap<>();
 		for (BoneAdapter adapter : ADAPTERS) {
 			Map<String, Bone> found = adapter.bones(model);
 			if (found != null) found.forEach(bones::putIfAbsent);
@@ -68,6 +70,7 @@ public final class ModelAnimator {
 		Map<String, Bone> bones = bones(model);
 		List<Bone> touched = new ArrayList<>();
 		float lean = 0;
+		if (ClientAnimations.previewsCopy()) bones.values().forEach(bone -> rest(bone, touched));
 		for (Playing p : playing) {
 			Animation animation = FirstPerson.body(p, entity);
 			if (animation == null) continue;
@@ -91,6 +94,13 @@ public final class ModelAnimator {
 		}
 		MOLANG.entity = null;
 		return touched;
+	}
+
+	private static void rest(Bone bone, List<Bone> touched) {
+		touch(bone, touched);
+		bone.blend(Bone.ROTATION, 0, 0, 0, 1);
+		bone.blend(Bone.POSITION, 0, 0, 0, 1);
+		bone.blend(Bone.SCALE, 1, 1, 1, 1);
 	}
 
 	private static boolean leans(Entity entity) {

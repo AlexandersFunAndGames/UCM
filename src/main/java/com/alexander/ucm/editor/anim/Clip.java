@@ -44,9 +44,14 @@ public final class Clip extends Draft {
 	}
 
 	public Clip copy(String as) {
-		Clip copy = new Clip(file(), as, json);
-		copy.saved(JsonNull.INSTANCE);
+		Clip copy = copy(file(), as);
 		copy.version = true;
+		return copy;
+	}
+
+	public Clip copy(ResourceLocation file, String as) {
+		Clip copy = new Clip(file, as, json);
+		copy.saved(JsonNull.INSTANCE);
 		return copy;
 	}
 
@@ -241,10 +246,17 @@ public final class Clip extends Draft {
 		});
 	}
 
+	public void replaces(boolean on) {
+		edit(() -> {
+			if (on) json.addProperty("replaces_original", true);
+			else json.remove("replaces_original");
+		});
+	}
+
 	@Override
 	protected void edit(Runnable change) {
 		super.edit(() -> {
-			if (!json.has("animation_length")) json.add("animation_length", number(animation.length(), 4));
+			if (!json.has("animation_length") && animation.length() > 0) json.add("animation_length", number(animation.length(), 4));
 			change.run();
 		});
 	}

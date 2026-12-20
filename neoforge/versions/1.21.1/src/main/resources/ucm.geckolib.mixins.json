@@ -5,9 +5,13 @@
   "plugin": "com.alexander.ucm.neoforge.CompatMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "AnimationControllerAccessor",
+    "EntityRenderDispatcherAccessor",
     "GeoEntityRendererMixin",
+    "GeoModelMixin",
     "GeoReplacedEntityRendererMixin",
-    "RenderUtilMixin"
+    "RenderUtilMixin",
+    "SingletonAnimatableInstanceCacheAccessor"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -100,7 +100,10 @@ abstract class SearchList extends UIElement {
 	}
 
 	protected void note(String text) {
-		rows.addScrollViewChild(new Label().setText(text));
+		Label note = new Label();
+		note.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		note.setText(text);
+		rows.addScrollViewChild(note.layout(l -> l.widthPercent(100)));
 	}
 
 	protected boolean matches(String text) {
@@ -110,7 +113,7 @@ abstract class SearchList extends UIElement {
 	protected void header(Component name) {
 		Label header = new Label();
 		header.setText(name.copy().withStyle(s -> s.withColor(EditorTheme.current().selected & 0xFFFFFF)));
-		rows.addScrollViewChild(header.layout(l -> l.widthPercent(100).height(12).paddingLeft(2)));
+		rows.addScrollViewChild(header.layout(l -> l.widthPercent(100).height(12).paddingLeft(2).marginTop(first == null ? 0 : 5)));
 	}
 
 	protected void row(Component name, String id, boolean open, int indent, Runnable pick) {

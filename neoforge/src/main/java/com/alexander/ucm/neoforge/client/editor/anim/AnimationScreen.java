@@ -48,7 +48,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 public class AnimationScreen extends ModularUIScreen implements EditorClient.Listener {
-	static final Animation NOTHING = new Animation(ResourceLocation.withDefaultNamespace("empty"), 1, Animation.Loop.ONCE, false, Map.of());
+	static final Animation NOTHING = new Animation(ResourceLocation.withDefaultNamespace("empty"), 1, Animation.Loop.ONCE, false, Map.of(), null, false);
 	private static final List<Float> SPEEDS = List.of(1F, 0.5F, 0.25F, 0.1F);
 
 	enum Tab {
@@ -79,6 +79,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private final Who who = new Who(this, player);
 	private final Stage stage = new Stage(this, player, status);
 	private final ThirdPersonView thirdPerson = stage.thirdPerson;
+	private final CopyPanel copyPanel;
 	private final Inspector inspector;
 	private final AttackPanel attackPanel;
 	private final PhasePanel phasePanel;
@@ -117,6 +118,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		super(Themes.ui(root), Component.translatable("ucm.animator.title"));
 		this.root = root;
 		EditorClient.listener = this;
+		copyPanel = new CopyPanel(this, drafts);
 		inspector = new Inspector(this);
 		attackPanel = new AttackPanel(this);
 		phasePanel = new PhasePanel(this);
@@ -149,7 +151,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		hits.setText("ucm.animator.tab.attack").setOnClick(e -> tab(Tab.HIT)).layout(l -> l.flexGrow(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.tab.attack.tooltip")));
 		moving.setText("ucm.animator.tab.move").setOnClick(e -> tab(Tab.MOVE)).layout(l -> l.flexGrow(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.tab.move.tooltip")));
 		scroller.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
-		scroller.addScrollViewChild(inspector).addScrollViewChild(attackPanel).addScrollViewChild(phasePanel).layout(l -> l.widthPercent(100).flex(1));
+		scroller.addScrollViewChild(copyPanel).addScrollViewChild(inspector).addScrollViewChild(attackPanel).addScrollViewChild(phasePanel).layout(l -> l.widthPercent(100).flex(1));
 		UIElement side = new UIElement().layout(l -> l.width(sideWidth).minWidth(120).maxWidthPercent(60).heightPercent(100).gapAll(3)).addChildren(row().addChildren(bones, hits, moving), scroller);
 		Divider divider = new Divider(true, by -> {
 			sideWidth = Mth.clamp(side.getSizeWidth() - by, 120, getModularUI().getWidth() * 0.6F);
@@ -232,12 +234,19 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		return true;
 	}
 
+	boolean makeCopy(String name) {
+		Clip made = drafts.copy(clip, who.file(), name);
+		if (made == null) return false;
+		openNew(made);
+		return true;
+	}
+
 	private void openNew(Clip made) {
 		list().stream().filter(row -> row.id().equals(made.animation().id())).findFirst().ifPresent(this::open);
 	}
 
 	private List<Entry> list() {
-		drafts.fit(preview().bones(), who.file());
+		drafts.fit(preview().bones(), who.file(), preview().originals());
 		return rows();
 	}
 
@@ -651,6 +660,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 
 	void changed(Runnable edit) {
 		tab(Tab.BONES);
+		if (copyPanel.asksFirst()) return;
 		edit.run();
 		time = Math.min(time, length());
 		if (!saving.busy()) message = null;
@@ -658,7 +668,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	boolean moveKeys(List<Clip.Track> tracks, float from, float to) {
-		if (clip == null || from == to || tracks.isEmpty() || !clip.move(tracks, from, to)) return false;
+		if (clip == null || from == to || tracks.isEmpty() || copyPanel.asksFirst() || !clip.move(tracks, from, to)) return false;
 		time = to;
 		changed(() -> {
 		});
@@ -820,6 +830,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 
 	private void refreshNumbers() {
 		stage.refreshNote();
+		copyPanel.refresh();
 		switch (tab) {
 			case BONES -> inspector.refresh();
 			case HIT -> attackPanel.refresh();

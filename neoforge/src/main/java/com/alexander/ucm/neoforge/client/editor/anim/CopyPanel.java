@@ -1,0 +1,106 @@
+package com.alexander.ucm.neoforge.client.editor.anim;
+
+import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.neoforge.client.anim.GeckoAnimations;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.neoforged.fml.ModList;
+
+import javax.annotation.Nullable;
+import java.util.stream.Stream;
+
+final class CopyPanel extends UIElement {
+	private final AnimationScreen screen;
+	private final Drafts drafts;
+	private final Label from = text(), taken = text(), easings = text(), formulas = text(), effects = text(), timing = text(), broken = text();
+	private final Button copy = new Button();
+	private final Toggle replaces = new Toggle();
+	@Nullable
+	private Clip checked;
+	@Nullable
+	private Dialog asking;
+
+	CopyPanel(AnimationScreen screen, Drafts drafts) {
+		this.screen = screen;
+		this.drafts = drafts;
+		layout(l -> l.widthPercent(100).gapAll(3).paddingBottom(4));
+		copy.setText("ucm.animator.copy").setOnClick(e -> ask());
+		copy.layout(l -> l.widthPercent(100));
+		replaces.setText("ucm.animator.copy.replaces").setOnToggleChanged(on -> screen.changed(() -> screen.clip().replaces(on)));
+		replaces.layout(l -> l.widthPercent(100));
+		formulas.setText("ucm.animator.copy.formulas");
+		effects.setText("ucm.animator.copy.effects");
+		timing.setText("ucm.animator.copy.timing");
+		broken.setText("ucm.animator.copy.broken");
+		addChildren(from, broken, copy, replaces, taken, timing, easings, formulas, effects);
+	}
+
+	private static Label text() {
+		Label label = new Label();
+		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		label.layout(l -> l.widthPercent(100));
+		return label;
+	}
+
+	@Nullable
+	private Native original() {
+		return screen.entry() == null ? null : drafts.original(screen.entry().id());
+	}
+
+	boolean asksFirst() {
+		if (original() == null) return false;
+		if (asking == null || asking.getParent() == null) ask();
+		screen.refreshValues();
+		return true;
+	}
+
+	private void ask() {
+		String start = EntityType.getKey(screen.mob()).getPath() + "_" + screen.clip().name().replace('/', '_');
+		asking = Dialogs.name(screen, Component.translatable("ucm.animator.copy.title", screen.entry().slot()), start, name -> Picker.refused(name, screen::makeCopy));
+	}
+
+	void refresh() {
+		Native original = original();
+		Clip clip = screen.clip();
+		Animation.Original of = screen.animation().copyOf();
+		boolean shown = !screen.onAttack() && (original != null || of != null);
+		setDisplay(shown);
+		if (!shown) return;
+		copy.setDisplay(original != null && clip != null);
+		replaces.setDisplay(original == null);
+		easings.setDisplay(original != null && !original.easings().isEmpty());
+		if (of != null) from.style(s -> s.tooltips(Component.literal(of.file().toString())));
+		if (original != null) {
+			from.setText(clip == null ? Component.translatable("ucm.animator.native.refused", original.refused()) : Component.translatable("ucm.animator.native"));
+			easings.setText(Component.translatable("ucm.animator.copy.easings", String.join(", ", original.easings())));
+		} else {
+			from.setText(Component.translatable("ucm.animator.copy.of", of.animation()));
+			replaces.setOn(screen.animation().replaces(), false);
+			replaces.style(s -> s.tooltips(Component.translatable("ucm.animator.copy.replaces.tooltip", of.file().toString())));
+		}
+		ResourceLocation rival = original == null ? drafts.rival(screen.animation()) : null;
+		boolean both = rival != null && screen.animation().replaces();
+		replaces.setActive(rival == null || both);
+		taken.setDisplay(rival != null);
+		if (rival != null) taken.setText(Component.translatable(both ? "ucm.animator.copy.both" : "ucm.animator.copy.taken", rival.getPath()));
+		boolean unread = of != null && ModList.get().isLoaded("geckolib") && Float.isNaN(GeckoAnimations.length(of));
+		broken.setDisplay(unread);
+		timing.setDisplay(original == null && !unread && isOtherLength(of));
+		if (clip == checked && clip != null) return;
+		checked = clip;
+		formulas.setDisplay(clip != null && clip.tracks().stream().anyMatch(track -> !clip.editable(track.bone(), track.kind())));
+		effects.setDisplay(clip != null && Stream.of("sound_effects", "particle_effects", "timeline").anyMatch(clip.json()::has));
+	}
+
+	private boolean isOtherLength(Animation.Original of) {
+		return ModList.get().isLoaded("geckolib") && Math.abs(GeckoAnimations.length(of) - screen.animation().length()) > 0.001F;
+	}
+}

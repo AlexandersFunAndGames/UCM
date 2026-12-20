@@ -2,18 +2,25 @@ package com.alexander.ucm.neoforge.client.anim;
 
 import com.alexander.ucm.mixin.ModelPartAccessor;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 public final class MobPose {
@@ -29,6 +36,7 @@ public final class MobPose {
 	private final Map<ModelPart, Matrix4f> parents = new HashMap<>();
 	private final Map<Object, Part> drawn = new IdentityHashMap<>();
 	private final Map<String, Part> parts = new HashMap<>();
+	private final Map<String, Part> items = new HashMap<>();
 	private boolean holdsItems;
 
 	public record Values(Vector3f position, Vector3f rotation, Vector3f scale) {
@@ -63,8 +71,54 @@ public final class MobPose {
 		return bones;
 	}
 
+	public Set<String> doubles() {
+		Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+		Set<String> doubles = new HashSet<>();
+		bones.forEach((name, bone) -> {
+			if (bone instanceof DrawnBone found && !seen.add(found.part())) doubles.add(name);
+		});
+		return doubles;
+	}
+
+	public Map<String, String> parents() {
+		Map<Object, String> names = new IdentityHashMap<>();
+		bones.forEach((name, bone) -> {
+			if (bone instanceof DrawnBone found) names.putIfAbsent(found.part(), name);
+		});
+		Map<String, String> parents = new HashMap<>();
+		Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+		bones.forEach((name, bone) -> {
+			if (bone instanceof DrawnBone found) adopt(found, names.get(found.part()), names, parents, seen);
+		});
+		if (model instanceof PlayerModel<?>) parents.putAll(ModelAnimator.OUTER);
+		if (holdsItems) {
+			parents.put("right_item", "right_arm");
+			parents.put("left_item", "left_arm");
+		}
+		parents.values().removeIf(parent -> !bones.containsKey(parent));
+		return parents;
+	}
+
+	private static void adopt(DrawnBone bone, String parent, Map<Object, String> names, Map<String, String> parents, Set<Object> seen) {
+		if (!seen.add(bone.part())) return;
+		for (DrawnBone child : bone.children()) {
+			String name = names.get(child.part());
+			if (name == null) adopt(child, parent, names, parents, seen);
+			else if (!name.equals(parent) && !under(parents, parent, name)) parents.putIfAbsent(name, parent);
+		}
+	}
+
+	public static boolean under(Map<String, String> parents, String bone, String above) {
+		for (String at = parents.get(bone); at != null; at = parents.get(at)) if (at.equals(above)) return true;
+		return false;
+	}
+
 	public Map<String, Part> parts() {
 		return parts;
+	}
+
+	public Map<String, Part> items() {
+		return items;
 	}
 
 	public boolean holdsItems() {
@@ -111,6 +165,14 @@ public final class MobPose {
 	public static void drawn(Object bone, PoseStack pose, Vector3f pivot, List<Vector3f> corners) {
 		corners.forEach(corner -> corner.mul(16).sub(pivot).mul(-1, -1, 1));
 		drawing.add(bone, new Matrix4f(pose.last().pose()).scale(-1, -1, 1), pivot.mul(-1, -1, 1), corners, () -> corners);
+	}
+
+	public static void held(LivingEntity entity, ItemStack stack, HumanoidArm side, PoseStack pose, FirstPerson.Hand hand) {
+		if (drawing == null || drawing.entity != entity) return;
+		boolean right = side == HumanoidArm.RIGHT;
+		Matrix4f grip = new Matrix4f(pose.last().pose()).translate((right ? -1 : 1) / 16F, 0.625F, -0.125F);
+		Values rest = new Values(new Vector3f(), new Vector3f(), new Vector3f(1)), now = new Values(new Vector3f(hand.position), new Vector3f(hand.rotation), new Vector3f(hand.scale));
+		drawing.items.put(right ? "right_item" : "left_item", new Part(grip, rest, rest, now, new Vector3f(), new Vector3f(), () -> BladeSampler.corners(entity, stack, right)));
 	}
 
 	public static boolean measures(Object part) {

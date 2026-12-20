@@ -18,6 +18,7 @@ public final class MethodBones implements BoneAdapter {
 	private static final List<String> ROOTS = List.of("topLevelBones", "getTopLevelBones");
 	private static final List<String> POSE = List.of("RotX", "RotY", "RotZ", "PosX", "PosY", "PosZ", "ScaleX", "ScaleY", "ScaleZ");
 	private static final List<String> CHANNELS = List.of("Rotation", "Position", "Scale");
+	// keys are in vanilla units, geckolib negates blockbench x and y rotation but not y position
 	private static final float[] SIGNS = {-1, -1, 1, 1, -1, 1, 1, 1, 1};
 	private static final MethodType GETTER = MethodType.methodType(float.class, Object.class);
 	private static final MethodType SETTER = MethodType.methodType(void.class, Object.class, float.class);
@@ -95,6 +96,7 @@ public final class MethodBones implements BoneAdapter {
 		}
 	}
 
+	// initial is the bind pose snapshot, geckolib adds its rotation to rotation keys
 	record Shape(MethodHandle name, MethodHandle children, MethodHandle initial, MethodHandle[] initialRot, MethodHandle[] get, MethodHandle[] set,
 				 MethodHandle[] changed, MethodHandle[] mark, MethodHandle reset) {
 		static Optional<Shape> of(Class<?> type) {
@@ -116,7 +118,9 @@ public final class MethodBones implements BoneAdapter {
 					.findFirst().orElseThrow(NoSuchMethodException::new);
 				MethodHandle[] initialRot = new MethodHandle[3];
 				for (int i = 0; i < 3; i++) initialRot[i] = handle(initial.getReturnType(), float.class, "get" + POSE.get(i)).asType(GETTER);
-				return Optional.of(new Shape(handle(type, String.class, "getName").asType(OBJECT), handle(type, List.class, "getChildBones").asType(OBJECT),
+				MethodHandle name = handle(type, String.class, "getName").asType(OBJECT);
+				MethodHandle children = handle(type, List.class, "getChildBones").asType(OBJECT);
+				return Optional.of(new Shape(name, children,
 					MethodHandles.lookup().unreflect(initial).asType(OBJECT), initialRot, get, set, changed, mark,
 					handle(type, void.class, "resetStateChanges").asType(ACTION)));
 			} catch (NoSuchMethodException | IllegalAccessException e) {
@@ -124,7 +128,8 @@ public final class MethodBones implements BoneAdapter {
 			}
 		}
 
-		private static MethodHandle handle(Class<?> type, Class<?> returns, String name, Class<?>... params) throws NoSuchMethodException, IllegalAccessException {
+		private static MethodHandle handle(Class<?> type, Class<?> returns, String name, Class<?>... params)
+				throws NoSuchMethodException, IllegalAccessException {
 			Method method = type.getMethod(name, params);
 			if (!returns.isAssignableFrom(method.getReturnType())) throw new NoSuchMethodException(name);
 			return MethodHandles.lookup().unreflect(method);
@@ -148,6 +153,12 @@ public final class MethodBones implements BoneAdapter {
 		}
 
 		@Override
+		public List<DrawnBone> children() {
+			if (!(object(shape.children, bone) instanceof List<?> children)) return List.of();
+			return children.stream().<DrawnBone>map(child -> new MethodBone(shape, child)).toList();
+		}
+
+		@Override
 		public MobPose.Values now() {
 			return new MobPose.Values(vector(shape.get, 3, bone), vector(shape.get, 0, bone), vector(shape.get, 6, bone));
 		}
@@ -158,7 +169,9 @@ public final class MethodBones implements BoneAdapter {
 		}
 
 		private static Vector3f vector(MethodHandle[] getters, int from, Object target) {
-			return new Vector3f(SIGNS[from] * MethodBones.get(getters[from], target), SIGNS[from + 1] * MethodBones.get(getters[from + 1], target), SIGNS[from + 2] * MethodBones.get(getters[from + 2], target));
+			return new Vector3f(SIGNS[from] * MethodBones.get(getters[from], target),
+				SIGNS[from + 1] * MethodBones.get(getters[from + 1], target),
+				SIGNS[from + 2] * MethodBones.get(getters[from + 2], target));
 		}
 
 		@Override
@@ -167,6 +180,7 @@ public final class MethodBones implements BoneAdapter {
 			for (int i = 0; i < changed.length; i++) changed[i] = check(shape.changed[i], bone);
 		}
 
+		// setters mark the bone changed, geckolib would not reset it next frame
 		@Override
 		public void restore() {
 			for (int i = 0; i < saved.length; i++) set(shape.set[i], bone, saved[i]);
@@ -193,6 +207,7 @@ public final class MethodBones implements BoneAdapter {
 			blend(channel * 3 + 2, z, initial, weight);
 		}
 
+		// like geckolib, rotation is relative to the bind pose, the rest absolute
 		private void blend(int i, float value, @Nullable Object initial, float weight) {
 			float target = SIGNS[i] * value + (initial != null ? get(shape.initialRot[i], initial) : 0);
 			set(shape.set[i], bone, Mth.lerp(weight, get(shape.get[i], bone), target));

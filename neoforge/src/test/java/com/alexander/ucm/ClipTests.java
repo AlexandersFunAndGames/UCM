@@ -272,6 +272,17 @@ class ClipTests {
 	}
 
 	@Test
+	void easingASplitKeyLeavesTheNextSegmentAlone() {
+		Clip clip = new Clip(FILE, "animation.swing", json("""
+			{"animation_length": 3, "bones": {"head": {"rotation": {
+				"0": [0, 0, 0], "1": {"pre": [10, 0, 0], "post": [10, 0, 0], "lerp_mode": "catmullrom"}, "2": [30, 0, 0], "3": [30, 0, 0]}}}}"""));
+		Animation.Channel before = loaded(clip).bones().get("head").rotation();
+		clip.easing("head", Kind.ROTATION, 1, Easing.EASE_IN_QUAD);
+		Animation.Channel after = loaded(clip).bones().get("head").rotation();
+		for (float time = 1; time <= 3; time += 0.05F) assertEquals(0, sample(before, time).distance(sample(after, time)), 1e-5, "at " + time);
+	}
+
+	@Test
 	void pastedPoseLooksTheSame() {
 		Clip from = clip(), to = new Clip(FILE, "animation.swing", json("""
 			{"animation_length": 1, "bones": {"left_leg": {"rotation": {"0": [30, 0, 0], "1": [60, 0, 0]}}}}"""));

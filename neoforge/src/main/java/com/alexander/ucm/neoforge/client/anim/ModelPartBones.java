@@ -15,6 +15,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -67,7 +68,7 @@ public final class ModelPartBones implements BoneAdapter {
 	@Nullable
 	@Override
 	public Map<String, Bone> bones(Object model) {
-		Map<String, Bone> bones = new HashMap<>();
+		Map<String, Bone> bones = new LinkedHashMap<>();
 		if (model instanceof ModelPart parts) {
 			children(parts, bones);
 			return bones;
@@ -134,6 +135,11 @@ public final class ModelPartBones implements BoneAdapter {
 		@Override
 		public Object part() {
 			return part;
+		}
+
+		@Override
+		public List<DrawnBone> children() {
+			return ((ModelPartAccessor) (Object) part).ucm$getChildren().values().stream().<DrawnBone>map(PartBone::new).toList();
 		}
 
 		@Override

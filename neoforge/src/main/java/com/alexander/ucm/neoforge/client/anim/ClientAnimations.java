@@ -1,15 +1,18 @@
 package com.alexander.ucm.neoforge.client.anim;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
+import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -28,7 +31,13 @@ public final class ClientAnimations {
 		Map<ResourceLocation, JsonElement> json = new HashMap<>();
 		sent.forEach((file, text) -> json.put(file, JsonParser.parseString(text)));
 		files = json;
-		animations = Animations.load(json, new ArrayList<>());
+		Map<Original, JsonObject> replacing = new HashMap<>();
+		animations = Animations.load(json, new ArrayList<>(), replacing);
+		replace(replacing);
+	}
+
+	private static void replace(Map<Original, JsonObject> copies) {
+		if (ModList.get().isLoaded("geckolib")) GeckoAnimations.replace(copies);
 	}
 
 	public static Map<ResourceLocation, JsonElement> files() {
@@ -38,6 +47,10 @@ public final class ClientAnimations {
 	@Nullable
 	public static Animation animation(ResourceLocation id) {
 		return edited != null && edited.id().equals(id) ? edited : animations.get(id);
+	}
+
+	static boolean previewsCopy() {
+		return edited != null && edited.copyOf() != null;
 	}
 
 	public static void preview(Animation animation, int entity, Playing playing, Runnable draw) {
@@ -90,6 +103,7 @@ public final class ClientAnimations {
 		clear();
 		files = Map.of();
 		animations = Map.of();
+		replace(Map.of());
 	}
 
 	private ClientAnimations() {

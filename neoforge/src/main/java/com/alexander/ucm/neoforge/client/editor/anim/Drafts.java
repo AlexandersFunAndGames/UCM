@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.editor.anim.Attack;
 import com.alexander.ucm.editor.anim.Clip;
@@ -28,7 +29,7 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 
 final class Drafts {
-	private record Source(ResourceLocation file, String name, Set<String> bones) {
+	private record Source(ResourceLocation file, String name, Animation animation) {
 	}
 
 	final Saving saving = new Saving();
@@ -37,6 +38,9 @@ final class Drafts {
 	private Map<ResourceLocation, JsonElement> files = Map.of();
 	private Map<ResourceLocation, Source> sources = Map.of();
 	private List<ResourceLocation> animations = List.of();
+	private final Map<ResourceLocation, Original> originals = new TreeMap<>();
+	private Map<Original, JsonObject> originalJson = Map.of();
+	private final Map<ResourceLocation, Native> natives = new HashMap<>();
 	private Moves moves = Moves.EMPTY;
 	@Nullable
 	private Clip removed;
@@ -64,21 +68,45 @@ final class Drafts {
 			if (!(json instanceof JsonObject object) || !(object.get("animations") instanceof JsonObject list)) return;
 			for (String name : list.keySet()) {
 				Animation animation = Animations.parse(file, name, list.get(name));
-				if (animation != null) sources.putIfAbsent(animation.id(), new Source(file, name, animation.bones().keySet()));
+				if (animation != null) sources.putIfAbsent(animation.id(), new Source(file, name, animation));
 			}
 		});
 	}
 
-	void fit(Collection<String> bones, @Nullable ResourceLocation own) {
+	void fit(Collection<String> bones, @Nullable ResourceLocation own, Map<Original, JsonObject> theirs) {
+		originalJson = theirs;
+		originals.clear();
+		natives.clear();
+		for (Original original : theirs.keySet()) {
+			ResourceLocation id = original.file().withSuffix("/" + Native.path(original));
+			while (originals.containsKey(id)) id = id.withSuffix("_");
+			originals.put(id, original);
+		}
 		Set<ResourceLocation> fitting = new TreeSet<>();
 		sources.forEach((id, source) -> {
-			if (bones.containsAll(source.bones) && (own == null || own.equals(source.file) || !source.bones.isEmpty())) fitting.add(id);
+			Set<String> keyed = source.animation.bones().keySet();
+			if (isTheirs(source.animation) || bones.containsAll(keyed) && (own == null || own.equals(source.file) || !keyed.isEmpty())) fitting.add(id);
 		});
 		clips.forEach((id, open) -> {
 			Set<String> keyed = open.animation().bones().keySet();
-			if (!sources.containsKey(id) && !open.isVersion() && bones.containsAll(keyed) && (open.file().equals(own) || !keyed.isEmpty())) fitting.add(id);
+			if (sources.containsKey(id) || open.isVersion()) return;
+			if (isTheirs(open.animation()) || bones.containsAll(keyed) && (open.file().equals(own) || !keyed.isEmpty())) fitting.add(id);
 		});
 		animations = List.copyOf(fitting);
+	}
+
+	private boolean isTheirs(Animation animation) {
+		return animation.copyOf() != null && originals.values().stream().anyMatch(original -> original.file().equals(animation.copyOf().file()));
+	}
+
+	Map<ResourceLocation, Original> originals() {
+		return originals;
+	}
+
+	@Nullable
+	Native original(ResourceLocation id) {
+		Original original = originals.get(id);
+		return original == null ? null : natives.computeIfAbsent(id, i -> Native.open(original, originalJson.get(original)));
 	}
 
 	boolean hasOwn(EntityType<?> mob) {
@@ -107,7 +135,9 @@ final class Drafts {
 		return clips.containsKey(id) && clips.get(id).isNew();
 	}
 
+	@Nullable
 	Clip clip(ResourceLocation id) {
+		if (originals.containsKey(id)) return original(id).clip();
 		return clips.computeIfAbsent(id, i -> {
 			Source of = sources.get(i);
 			return new Clip(of.file, of.name, json(of.file, of.name).getAsJsonObject());
@@ -124,12 +154,27 @@ final class Drafts {
 
 	@Nullable
 	Clip make(ResourceLocation file, String name) {
-		Clip made = Clip.empty(file, "animation." + name);
+		return add(Clip.empty(file, "animation." + name));
+	}
+
+	@Nullable
+	Clip copy(Clip original, ResourceLocation file, String name) {
+		return add(original.copy(file, "animation." + name));
+	}
+
+	@Nullable
+	private Clip add(Clip made) {
 		ResourceLocation id = made.animation().id();
 		if (sources.containsKey(id) || clips.containsKey(id)) return null;
 		clips.put(id, made);
 		removed = null;
 		return made;
+	}
+
+	@Nullable
+	ResourceLocation rival(Animation copy) {
+		return Stream.concat(sources.values().stream().map(Source::animation), clips.values().stream().map(Clip::animation))
+			.filter(other -> other.replaces() && other.copyOf().equals(copy.copyOf()) && !other.id().equals(copy.id())).map(Animation::id).findFirst().orElse(null);
 	}
 
 	boolean canRemove(@Nullable Clip open, @Nullable ResourceLocation file) {
@@ -164,7 +209,8 @@ final class Drafts {
 
 	@Nullable
 	Animation shown(ResourceLocation id) {
-		return clips.containsKey(id) ? clips.get(id).animation() : ClientAnimations.animation(id);
+		Clip open = originals.containsKey(id) ? original(id).clip() : clips.get(id);
+		return open == null ? ClientAnimations.animation(id) : open.animation();
 	}
 
 	@Nullable

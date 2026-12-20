@@ -13,15 +13,19 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+// Citadel and Lionfish boxes keep the old MCP ModelRenderer field names
 public final class FieldBones implements BoneAdapter {
-	private static final List<String> POSE = List.of("rotateAngleX", "rotateAngleY", "rotateAngleZ", "rotationPointX", "rotationPointY", "rotationPointZ");
+	private static final List<String> POSE = List.of("rotateAngleX", "rotateAngleY", "rotateAngleZ",
+		"rotationPointX", "rotationPointY", "rotationPointZ");
 	private static final List<List<String>> SCALES = List.of(List.of("scaleX", "scaleY", "scaleZ"), List.of("xScale", "yScale", "zScale"));
-	private static final List<String> DEFAULTS = List.of("defaultRotationX", "defaultRotationY", "defaultRotationZ", "defaultPositionX", "defaultPositionY", "defaultPositionZ");
+	private static final List<String> DEFAULTS = List.of("defaultRotationX", "defaultRotationY", "defaultRotationZ",
+		"defaultPositionX", "defaultPositionY", "defaultPositionZ");
 	private static final List<String> CORNERS = List.of("posX1", "posY1", "posZ1", "posX2", "posY2", "posZ2");
 	private static final Map<Class<?>, List<Field>> FIELDS = new HashMap<>();
 	private static final Map<Class<?>, Optional<Family>> FAMILIES = new HashMap<>();
@@ -31,20 +35,22 @@ public final class FieldBones implements BoneAdapter {
 	@Nullable
 	@Override
 	public Map<String, Bone> bones(Object model) {
-		Map<String, Bone> bones = new HashMap<>();
+		Map<String, Bone> bones = new LinkedHashMap<>();
 		Map<Object, Bone> seen = new IdentityHashMap<>();
 		List<Object> found = new ArrayList<>();
+		// field names and map keys go first, they win over box names
 		for (Field field : FIELDS.computeIfAbsent(model.getClass(), FieldBones::fields)) {
 			Object value = get(field, model);
 			if (add(field.getName(), value, bones, seen, found)) continue;
 			if (value instanceof Map<?, ?> map) map.forEach((key, box) -> add(key instanceof String name ? name : null, box, bones, seen, found));
 			else each(value, box -> add(null, box, bones, seen, found));
 		}
+		// Tabula and many other models only keep boxes in a parent's child list
 		for (int i = 0; i < found.size(); i++) {
 			Object box = found.get(i);
 			Family family = family(box);
 			Bone bone = seen.get(box);
-			if (family.name != null && family.name.get(box) instanceof String own && !own.isEmpty()) bones.putIfAbsent(own, bone);
+			if (family.name != null && family.name.get(box) instanceof String boxName && !boxName.isEmpty()) bones.putIfAbsent(boxName, bone);
 			for (VarHandle children : family.children) each(children.get(box), child -> add(null, child, bones, seen, found));
 		}
 		return bones.isEmpty() ? null : bones;
@@ -88,12 +94,15 @@ public final class FieldBones implements BoneAdapter {
 
 	private static void cubes(Object box, Consumer<Object> action) {
 		VarHandle cubes = family(box).cubes, hidden = family(box).hidden;
+		// isHidden only skips the own cubes of a box, it still turns
 		if (cubes != null && (hidden == null || !(boolean) hidden.get(box))) each(cubes.get(box), action);
 	}
 
 	@Nullable
 	private static Object shape(Object owner, String name) {
-		Optional<Field> found = SHAPES.computeIfAbsent(owner.getClass(), type -> Arrays.stream(type.getDeclaredFields()).filter(field -> field.getName().equals(name) && field.trySetAccessible()).findFirst());
+		Optional<Field> found = SHAPES.computeIfAbsent(owner.getClass(), type -> Arrays.stream(type.getDeclaredFields())
+			.filter(field -> field.getName().equals(name) && field.trySetAccessible())
+			.findFirst());
 		return found.isEmpty() ? null : get(found.get(), owner);
 	}
 
@@ -126,7 +135,8 @@ public final class FieldBones implements BoneAdapter {
 			for (Field field : c.getDeclaredFields()) {
 				Class<?> t = field.getType();
 				if (Modifier.isStatic(field.getModifiers()) || t.isPrimitive()) continue;
-				if (!container(t) && (t.isArray() || t.getPackageName().startsWith("java.") || t.getPackageName().startsWith("net.minecraft."))) continue;
+				String pack = t.getPackageName();
+				if (!container(t) && (t.isArray() || pack.startsWith("java.") || pack.startsWith("net.minecraft."))) continue;
 				if (field.trySetAccessible()) fields.add(field);
 			}
 		}
@@ -142,7 +152,8 @@ public final class FieldBones implements BoneAdapter {
 		}
 	}
 
-	record Family(VarHandle[] pose, @Nullable VarHandle[] defaults, @Nullable VarHandle name, List<VarHandle> children, @Nullable VarHandle cubes, @Nullable VarHandle hidden) {
+	record Family(VarHandle[] pose, @Nullable VarHandle[] defaults, @Nullable VarHandle name, List<VarHandle> children,
+				  @Nullable VarHandle cubes, @Nullable VarHandle hidden) {
 		static Optional<Family> of(Class<?> type) {
 			Map<String, Field> floats = new HashMap<>();
 			Map<String, Field> strings = new HashMap<>();
@@ -165,8 +176,10 @@ public final class FieldBones implements BoneAdapter {
 				Field name = strings.getOrDefault("boxName", strings.get("name"));
 				List<VarHandle> children = new ArrayList<>();
 				for (Field list : lists) children.add(handle(list));
+				// the first cubeList is from the subclass, it hides an empty superclass one
 				Field cubes = lists.stream().filter(list -> list.getName().equals("cubeList")).findFirst().orElse(null);
-				return Optional.of(new Family(handles(pose, floats), defaults, name == null ? null : handle(name), children, cubes == null ? null : handle(cubes), hidden == null ? null : handle(hidden)));
+				return Optional.of(new Family(handles(pose, floats), defaults, name == null ? null : handle(name), children,
+					cubes == null ? null : handle(cubes), hidden == null ? null : handle(hidden)));
 			} catch (IllegalAccessException e) {
 				Constants.LOGGER.warn("{} looks like a model part but its fields can't be reached, animations skip it", type.getName(), e);
 				return Optional.empty();
@@ -201,8 +214,21 @@ public final class FieldBones implements BoneAdapter {
 		}
 
 		@Override
+		public List<DrawnBone> children() {
+			List<DrawnBone> found = new ArrayList<>();
+			for (VarHandle children : family.children) {
+				each(children.get(box), child -> {
+					Family childFamily = child == null ? null : family(child);
+					if (childFamily != null) found.add(new BoxBone(childFamily, child));
+				});
+			}
+			return found;
+		}
+
+		@Override
 		public MobPose.Values now() {
-			return new MobPose.Values(vector(family.pose, 3, box), vector(family.pose, 0, box), family.pose.length > 6 ? vector(family.pose, 6, box) : new Vector3f(1));
+			Vector3f scale = family.pose.length > 6 ? vector(family.pose, 6, box) : new Vector3f(1);
+			return new MobPose.Values(vector(family.pose, 3, box), vector(family.pose, 0, box), scale);
 		}
 
 		@Override

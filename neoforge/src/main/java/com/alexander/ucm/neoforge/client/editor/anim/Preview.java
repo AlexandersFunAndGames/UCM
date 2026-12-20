@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Animation;
+import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.network.chat.Component;
@@ -10,6 +11,8 @@ import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 interface Preview {
@@ -25,6 +28,17 @@ interface Preview {
 	@Nullable
 	Posed posed(String bone);
 
+	@Nullable
+	default Posed seen(String bone) {
+		return posed(bone);
+	}
+
+	Map<String, String> parents();
+
+	default Set<String> doubles() {
+		return Set.of();
+	}
+
 	boolean isPosed();
 
 	void draw(Animation animation, float seconds, PoseStack pose, MultiBufferSource buffers);
@@ -32,6 +46,10 @@ interface Preview {
 	@Nullable
 	default Component problem() {
 		return null;
+	}
+
+	default Map<Animation.Original, JsonObject> originals() {
+		return Map.of();
 	}
 
 	static Component name(String bone) {

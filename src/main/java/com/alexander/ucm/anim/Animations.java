@@ -1,5 +1,6 @@
 package com.alexander.ucm.anim;
 
+import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.CompileException;
@@ -15,6 +16,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -56,37 +58,56 @@ public final class Animations {
 	}
 
 	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors) {
+		return load(files, errors, new HashMap<>());
+	}
+
+	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Original, JsonObject> replacing) {
 		Map<ResourceLocation, Animation> animations = new HashMap<>();
 		Map<ResourceLocation, ResourceLocation> fileOf = new HashMap<>();
-		new TreeMap<>(files).forEach((file, json) -> {
-			for (Animation animation : parse(file, json, errors)) {
-				ResourceLocation other = fileOf.putIfAbsent(animation.id(), file);
-				if (other == null) animations.put(animation.id(), animation);
-				else errors.add(new LoadError(file, "animations", "animation " + animation.id() + " is already defined in " + other));
+		Map<Original, ResourceLocation> copies = new HashMap<>();
+		new TreeMap<>(files).forEach((file, json) -> parse(file, json, errors).forEach((name, animation) -> {
+			ResourceLocation other = fileOf.putIfAbsent(animation.id(), file);
+			if (other != null) {
+				errors.add(new LoadError(file, "animations", "animation " + animation.id() + " is already defined in " + other));
+				return;
 			}
-		});
+			if (animation.replaces()) {
+				ResourceLocation copy = copies.putIfAbsent(animation.copyOf(), animation.id());
+				if (copy != null) {
+					errors.add(new LoadError(new Where(file, "animations").child(name).child("replaces_original"), copy + " already replaces " + animation.copyOf().animation() + " in " + animation.copyOf().file()));
+					return;
+				}
+				replacing.put(animation.copyOf(), json.getAsJsonObject().getAsJsonObject("animations").getAsJsonObject(name));
+			}
+			animations.put(animation.id(), animation);
+		}));
 		return animations;
 	}
 
 	@Nullable
 	public static Animation parse(ResourceLocation file, String name, JsonElement json) {
+		return parse(file, name, json, new ArrayList<>());
+	}
+
+	@Nullable
+	public static Animation parse(ResourceLocation file, String name, JsonElement json, List<LoadError> errors) {
 		JsonObject list = new JsonObject();
 		list.add(name, json);
 		JsonObject root = new JsonObject();
 		root.add("animations", list);
-		return load(Map.of(file, root), new ArrayList<>()).values().stream().findFirst().orElse(null);
+		return load(Map.of(file, root), errors).values().stream().findFirst().orElse(null);
 	}
 
-	private static List<Animation> parse(ResourceLocation file, JsonElement json, List<LoadError> errors) {
+	private static Map<String, Animation> parse(ResourceLocation file, JsonElement json, List<LoadError> errors) {
 		Where where = new Where(file, "animations");
 		if (!(json instanceof JsonObject root) || !(root.get("animations") instanceof JsonObject list) || list.isEmpty()) {
 			errors.add(new LoadError(where, "expected an object of animations, like a Blockbench \"Bedrock animation\" export"));
-			return List.of();
+			return Map.of();
 		}
-		List<Animation> animations = new ArrayList<>();
+		Map<String, Animation> animations = new LinkedHashMap<>();
 		for (Map.Entry<String, JsonElement> entry : list.entrySet()) {
 			try {
-				animations.add(animation(file, entry.getKey(), entry.getValue(), where.child(entry.getKey())));
+				animations.put(entry.getKey(), animation(file, entry.getKey(), entry.getValue(), where.child(entry.getKey())));
 			} catch (CompileException e) {
 				errors.add(new LoadError(e.where(), e.getMessage()));
 			}
@@ -111,13 +132,10 @@ public final class Animations {
 			else if (p.isString() && p.getAsString().equals("hold_on_last_frame")) loop = Animation.Loop.HOLD;
 			else throw new CompileException(where.child("loop"), "expected true, false or \"hold_on_last_frame\"");
 		}
-		boolean override = false;
-		if (object.has("override_previous_animation")) {
-			if (!(object.get("override_previous_animation") instanceof JsonPrimitive p) || !p.isBoolean()) {
-				throw new CompileException(where.child("override_previous_animation"), "expected true or false");
-			}
-			override = p.getAsBoolean();
-		}
+		boolean override = bool(object, "override_previous_animation", where);
+		Original copyOf = object.has("copy_of") ? original(object.get("copy_of"), where.child("copy_of")) : null;
+		boolean replaces = bool(object, "replaces_original", where);
+		if (replaces && copyOf == null) throw new CompileException(where.child("replaces_original"), "only works with copy_of");
 
 		Map<String, Animation.Bone> bones = new HashMap<>();
 		float lastKey = 0;
@@ -126,9 +144,9 @@ public final class Animations {
 		for (Map.Entry<String, JsonElement> bone : boneList.entrySet()) {
 			Where at = where.child("bones").child(bone.getKey());
 			if (!(bone.getValue() instanceof JsonObject channels)) throw new CompileException(at, "expected an object with rotation, position or scale");
-			Animation.Channel rotation = channel(channels.get("rotation"), at.child("rotation"), Kind.ROTATION);
-			Animation.Channel position = channel(channels.get("position"), at.child("position"), Kind.POSITION);
-			Animation.Channel scale = channel(channels.get("scale"), at.child("scale"), Kind.SCALE);
+			Animation.Channel rotation = channel(channels.get("rotation"), at.child("rotation"), Kind.ROTATION, copyOf != null);
+			Animation.Channel position = channel(channels.get("position"), at.child("position"), Kind.POSITION, copyOf != null);
+			Animation.Channel scale = channel(channels.get("scale"), at.child("scale"), Kind.SCALE, copyOf != null);
 			for (Animation.Channel channel : new Animation.Channel[] {rotation, position, scale}) {
 				if (channel != null) lastKey = Math.max(lastKey, channel.lastTime());
 			}
@@ -136,17 +154,31 @@ public final class Animations {
 		}
 		float length = object.has("animation_length") ? number(object.get("animation_length"), where.child("animation_length")) : lastKey;
 		if (length < 0) throw new CompileException(where.child("animation_length"), "can't be negative");
-		return new Animation(id, length, loop, override, Map.copyOf(bones));
+		return new Animation(id, length, loop, override, Map.copyOf(bones), copyOf, replaces);
+	}
+
+	private static boolean bool(JsonObject object, String field, Where where) {
+		if (!object.has(field)) return false;
+		if (!(object.get(field) instanceof JsonPrimitive p) || !p.isBoolean()) throw new CompileException(where.child(field), "expected true or false");
+		return p.getAsBoolean();
+	}
+
+	private static Original original(JsonElement json, Where where) {
+		if (json instanceof JsonObject object && object.get("file") instanceof JsonPrimitive path && object.get("animation") instanceof JsonPrimitive name) {
+			ResourceLocation file = ResourceLocation.tryParse(path.getAsString());
+			if (file != null) return new Original(file, name.getAsString());
+		}
+		throw new CompileException(where, "expected a file and an animation, like {\"file\": \"somemod:animations/mob.animation.json\", \"animation\": \"attack\"}");
 	}
 
 	@Nullable
-	private static Animation.Channel channel(JsonElement json, Where where, Kind kind) {
+	private static Animation.Channel channel(JsonElement json, Where where, Kind kind, boolean copy) {
 		if (json == null) return null;
-		if (json instanceof JsonObject object && object.size() == 1 && object.has("vector") && !(object.get("vector") instanceof JsonObject)) return channel(object.get("vector"), where.child("vector"), kind);
+		if (json instanceof JsonObject object && object.size() == 1 && object.has("vector") && !(object.get("vector") instanceof JsonObject)) return channel(object.get("vector"), where.child("vector"), kind, copy);
 		if (!(json instanceof JsonObject keys)) {
 			Slots slots = vector(json, where, kind);
 			return new Animation.Channel(new float[] {0}, slots.values, slots.values, new byte[] {Animation.Channel.LINEAR}, slots.expressions, slots.expressions,
-				slots.expressions == null ? null : kind.factor, null, null);
+				slots.expressions == null ? null : kind.factor, null, null, null);
 		}
 		if (keys.isEmpty()) throw new CompileException(where, "expected at least one keyframe");
 		TreeMap<Float, String> sorted = new TreeMap<>();
@@ -159,6 +191,7 @@ public final class Animations {
 		Molang[] preExpr = new Molang[n * 3], postExpr = new Molang[n * 3];
 		Easing[] easings = new Easing[n];
 		float[] easingArgs = new float[n];
+		boolean[] split = new boolean[n];
 		Arrays.fill(easings, Easing.LINEAR);
 		Arrays.fill(easingArgs, Float.NaN);
 		boolean molang = false, eased = false;
@@ -179,6 +212,7 @@ public final class Animations {
 					before = key.has("pre") ? vector(key.get("pre"), at.child("pre"), kind) : null;
 					after = key.has("post") ? vector(key.get("post"), at.child("post"), kind) : before;
 					if (before == null) before = after;
+					split[i] = copy && key.has("pre") && key.has("post");
 				}
 				modes[i] = key.has("lerp_mode") ? lerpMode(key.get("lerp_mode"), at.child("lerp_mode")) : Animation.Channel.LINEAR;
 				if (key.has("easing")) {
@@ -198,7 +232,7 @@ public final class Animations {
 			i++;
 		}
 		return new Animation.Channel(times, pre, post, modes, molang ? preExpr : null, molang ? postExpr : null, molang ? kind.factor : null,
-			eased ? easings : null, eased ? easingArgs : null);
+			eased ? easings : null, eased ? easingArgs : null, eased ? split : null);
 	}
 
 	private static float time(String key, Where where) {

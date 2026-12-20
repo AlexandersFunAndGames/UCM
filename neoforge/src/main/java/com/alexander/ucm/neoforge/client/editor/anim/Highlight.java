@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -11,6 +12,7 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,15 +22,28 @@ import java.util.Set;
 
 final class Highlight {
 	private static final int COLOR = 0xFFFF55;
-	private static final RenderType TINT = tint("ucm_highlight", RenderStateShard.LEQUAL_DEPTH_TEST), TINT_BEHIND = tint("ucm_highlight_behind", RenderStateShard.GREATER_DEPTH_TEST);
+	private static final RenderType TINT = tint("ucm_highlight", RenderStateShard.LEQUAL_DEPTH_TEST);
+	private static final RenderType TINT_BEHIND = tint("ucm_highlight_behind", RenderStateShard.GREATER_DEPTH_TEST);
 	private static final RenderType EDGE = lines("ucm_highlight_edge", 6, RenderStateShard.LEQUAL_DEPTH_TEST);
-	private static final RenderType LINES = lines("ucm_highlight_lines", 3, RenderStateShard.LEQUAL_DEPTH_TEST), LINES_BEHIND = lines("ucm_highlight_lines_behind", 3, RenderStateShard.GREATER_DEPTH_TEST);
+	private static final RenderType LINES = lines("ucm_highlight_lines", 3, RenderStateShard.LEQUAL_DEPTH_TEST);
+	private static final RenderType LINES_BEHIND = lines("ucm_highlight_lines_behind", 3, RenderStateShard.GREATER_DEPTH_TEST);
+
+	private static final RenderType MOVED = tint("ucm_moved", RenderStateShard.LEQUAL_DEPTH_TEST);
+	private static final RenderType MOVED_LINES = lines("ucm_moved_lines", 2, RenderStateShard.LEQUAL_DEPTH_TEST);
+	private static final RenderType MOVED_BEHIND = lines("ucm_moved_lines_behind", 2, RenderStateShard.GREATER_DEPTH_TEST);
 
 	static List<Vector3f> corners(Preview.Posed posed) {
 		Matrix4f matrix = posed.matrix().scale(1 / 16F);
 		List<Vector3f> corners = new ArrayList<>();
 		for (Vector3f corner : posed.faces().get()) corners.add(matrix.transformPosition(corner, new Vector3f()));
 		return corners;
+	}
+
+	static List<Vector3f> placed(List<Vector3f> edges, Preview.Posed posed) {
+		Matrix4f matrix = posed.matrix();
+		List<Vector3f> placed = new ArrayList<>();
+		for (Vector3f edge : edges) placed.add(matrix.transformPosition(edge, new Vector3f()));
+		return placed;
 	}
 
 	static void tint(List<Vector3f> corners, MultiBufferSource buffers) {
@@ -40,6 +55,13 @@ final class Highlight {
 		outline(buffers.getBuffer(LINES_BEHIND), edges, 0x50000000 | COLOR);
 		outline(buffers.getBuffer(EDGE), edges, 0xFF202020);
 		outline(buffers.getBuffer(LINES), edges, 0xFF000000 | COLOR);
+	}
+
+	static void moved(List<Vector3f> cubes, List<Vector3f> edges, MultiBufferSource buffers) {
+		int color = EditorTheme.current().moved;
+		fill(buffers.getBuffer(MOVED), cubes, 0x38000000 | color);
+		outline(buffers.getBuffer(MOVED_BEHIND), edges, 0x38000000 | color);
+		outline(buffers.getBuffer(MOVED_LINES), edges, 0xC0000000 | color);
 	}
 
 	private static void fill(VertexConsumer quads, List<Vector3f> corners, int color) {
@@ -59,36 +81,33 @@ final class Highlight {
 	private record Edge(Point a, Point b) {
 	}
 
-	private record Segment(Vector3f from, Vector3f to, Vector3f normal) {
+	private record Segment(Vector3f from, Vector3f to) {
 	}
 
-	static List<Vector3f> edges(List<Vector3f> corners, boolean held) {
+	static List<Vector3f> edges(List<Vector3f> corners) {
 		Map<Edge, Segment> seen = new LinkedHashMap<>();
-		Set<Edge> inside = new HashSet<>(), shared = new HashSet<>();
-		List<List<Edge>> quads = new ArrayList<>();
+		Map<Edge, List<Vector3f>> around = new HashMap<>();
+		Set<Edge> inside = new HashSet<>();
 		Set<Set<Point>> done = new HashSet<>();
 		for (int i = 0; i + 3 < corners.size(); i += 4) {
+			// obj triangles repeat their last corner
 			Set<Point> points = new HashSet<>();
 			for (Vector3f corner : corners.subList(i, i + 4)) points.add(Point.of(corner));
 			Vector3f normal = new Vector3f(corners.get(i + 2)).sub(corners.get(i)).cross(new Vector3f(corners.get(i + 3)).sub(corners.get(i + 1)));
 			if (normal.lengthSquared() < 1e-12F || !done.add(points)) continue;
 			normal.normalize();
-			List<Edge> quad = new ArrayList<>();
 			for (int j = 0; j < 4; j++) {
 				Vector3f from = corners.get(i + j), to = corners.get(i + (j + 1) % 4);
 				Point a = Point.of(from), b = Point.of(to);
 				if (a.equals(b)) continue;
 				boolean flip = a.x != b.x ? a.x > b.x : a.y != b.y ? a.y > b.y : a.z > b.z;
 				Edge edge = flip ? new Edge(b, a) : new Edge(a, b);
-				quad.add(edge);
-				Segment old = seen.putIfAbsent(edge, flip ? new Segment(to, from, normal) : new Segment(from, to, normal));
-				if (old == null) continue;
-				shared.add(edge);
-				if (old.normal.dot(normal) > 0.999F) inside.add(edge);
+				seen.putIfAbsent(edge, flip ? new Segment(to, from) : new Segment(from, to));
+				List<Vector3f> normals = around.computeIfAbsent(edge, key -> new ArrayList<>());
+				if (normals.stream().anyMatch(other -> other.dot(normal) > 0.999F)) inside.add(edge);
+				normals.add(normal);
 			}
-			quads.add(quad);
 		}
-		if (held && !shared.isEmpty()) quads.stream().filter(quad -> quad.stream().noneMatch(shared::contains)).forEach(inside::addAll);
 		Map<List<Integer>, List<Segment>> lines = new LinkedHashMap<>();
 		seen.forEach((edge, segment) -> {
 			if (inside.contains(edge)) return;
@@ -117,16 +136,28 @@ final class Highlight {
 		return edges;
 	}
 
+	// view offset layering avoids z fighting with the model
 	private static RenderType tint(String name, RenderStateShard.DepthTestStateShard depth) {
 		return RenderType.create(name, DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 1536, RenderType.CompositeState.builder()
-			.setShaderState(RenderStateShard.POSITION_COLOR_SHADER).setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY).setLayeringState(RenderStateShard.VIEW_OFFSET_Z_LAYERING)
-			.setDepthTestState(depth).setWriteMaskState(RenderStateShard.COLOR_WRITE).setCullState(RenderStateShard.NO_CULL).createCompositeState(false));
+			.setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
+			.setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+			.setLayeringState(RenderStateShard.VIEW_OFFSET_Z_LAYERING)
+			.setDepthTestState(depth)
+			.setWriteMaskState(RenderStateShard.COLOR_WRITE)
+			.setCullState(RenderStateShard.NO_CULL)
+			.createCompositeState(false));
 	}
 
 	private static RenderType lines(String name, double width, RenderStateShard.DepthTestStateShard depth) {
 		return RenderType.create(name, DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 1536, RenderType.CompositeState.builder()
-			.setShaderState(RenderStateShard.RENDERTYPE_LINES_SHADER).setLineState(new RenderStateShard.LineStateShard(OptionalDouble.of(width))).setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
-			.setLayeringState(RenderStateShard.VIEW_OFFSET_Z_LAYERING).setDepthTestState(depth).setWriteMaskState(RenderStateShard.COLOR_WRITE).setCullState(RenderStateShard.NO_CULL).createCompositeState(false));
+			.setShaderState(RenderStateShard.RENDERTYPE_LINES_SHADER)
+			.setLineState(new RenderStateShard.LineStateShard(OptionalDouble.of(width)))
+			.setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+			.setLayeringState(RenderStateShard.VIEW_OFFSET_Z_LAYERING)
+			.setDepthTestState(depth)
+			.setWriteMaskState(RenderStateShard.COLOR_WRITE)
+			.setCullState(RenderStateShard.NO_CULL)
+			.createCompositeState(false));
 	}
 
 	private Highlight() {

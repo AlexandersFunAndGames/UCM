@@ -9,12 +9,19 @@ import org.joml.Vector3f;
 import javax.annotation.Nullable;
 import java.util.Map;
 
-public record Animation(ResourceLocation id, float length, Loop loop, boolean override, Map<String, Bone> bones) {
+public record Animation(ResourceLocation id, float length, Loop loop, boolean override, Map<String, Bone> bones, @Nullable Original copyOf, boolean replaces) {
+	public record Original(ResourceLocation file, String animation) {
+	}
+
 	public enum Loop {
 		ONCE, LOOP, HOLD
 	}
 
 	public record Bone(@Nullable Channel rotation, @Nullable Channel position, @Nullable Channel scale) {
+	}
+
+	public Animation hold() {
+		return new Animation(id, length, Loop.HOLD, override, bones, copyOf, replaces);
 	}
 
 	public float wrap(float seconds) {
@@ -39,9 +46,11 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 		private final Easing[] easings;
 		@Nullable
 		private final float[] easingArgs;
+		@Nullable
+		private final boolean[] split;
 
 		Channel(float[] times, float[] pre, float[] post, byte[] modes, @Nullable Molang[] preExpr, @Nullable Molang[] postExpr, @Nullable float[] factor,
-			@Nullable Easing[] easings, @Nullable float[] easingArgs) {
+			@Nullable Easing[] easings, @Nullable float[] easingArgs, @Nullable boolean[] split) {
 			this.times = times;
 			this.pre = pre;
 			this.post = post;
@@ -51,6 +60,7 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 			this.factor = factor;
 			this.easings = easings;
 			this.easingArgs = easingArgs;
+			this.split = split;
 		}
 
 		public float lastTime() {
@@ -78,8 +88,12 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 			Easing easing = easings == null ? Easing.LINEAR : easings[i + 1];
 			if (easing != Easing.LINEAR) alpha = easing.apply(alpha, easingArgs[i + 1]);
 			if (modes[i] == CATMULLROM || modes[i + 1] == CATMULLROM || easing == Easing.CATMULLROM) {
-				int before = Math.max(0, i - 1), after = Math.min(last, i + 2);
-				out.set(catmullrom(alpha, before, i, after, 0, context), catmullrom(alpha, before, i, after, 1, context), catmullrom(alpha, before, i, after, 2, context));
+				int after = Math.min(last, i + 2);
+				boolean fromPre = easing == Easing.CATMULLROM && split[i];
+				for (int axis = 0; axis < 3; axis++) {
+					float before = fromPre ? pre(i * 3 + axis, context) : post(Math.max(0, i - 1) * 3 + axis, context);
+					out.setComponent(axis, Mth.catmullrom(alpha, before, post(i * 3 + axis, context), pre((i + 1) * 3 + axis, context), pre(after * 3 + axis, context)));
+				}
 				return;
 			}
 			int a = i * 3, b = a + 3;
@@ -94,10 +108,6 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 		private float post(int slot, MolangContext context) {
 			if (postExpr == null || postExpr[slot] == null) return post[slot];
 			return postExpr[slot].eval(context) * factor[slot % 3];
-		}
-
-		private float catmullrom(float alpha, int before, int i, int after, int axis, MolangContext context) {
-			return Mth.catmullrom(alpha, post(before * 3 + axis, context), post(i * 3 + axis, context), pre((i + 1) * 3 + axis, context), pre(after * 3 + axis, context));
 		}
 
 		private void set(Vector3f out, int key, MolangContext context, boolean after) {

@@ -22,7 +22,7 @@ final class Dialogs {
 		return dialog;
 	}
 
-	static void name(AnimationScreen screen, Component title, String start, Function<String, Component> make) {
+	static Dialog name(AnimationScreen screen, Component title, String start, Function<String, Component> make) {
 		Dialog dialog = new Dialog();
 		dialog.titleBar.setDisplay(false);
 		TextField name = new TextField();
@@ -42,6 +42,7 @@ final class Dialogs {
 		dialog.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> dialog.close()));
 		screen.show(dialog);
 		name.focus();
+		return dialog;
 	}
 
 	private static Label text(Component text) {

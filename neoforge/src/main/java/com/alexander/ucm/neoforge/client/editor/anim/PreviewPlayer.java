@@ -6,7 +6,6 @@ import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.neoforge.client.anim.BladeSampler;
 import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
-import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.anim.ModelPartBones;
@@ -20,24 +19,19 @@ import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.PlayerSkin;
-import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerModelPart;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +39,7 @@ import java.util.stream.IntStream;
 
 final class PreviewPlayer extends RemotePlayer implements Preview {
 	private static final List<String> BONES = List.of("head", "body", "right_arm", "right_item", "left_arm", "left_item", "right_leg", "left_leg");
+	private static final Map<String, String> PARENTS = Map.of("right_item", "right_arm", "left_item", "left_arm");
 
 	private final LocalPlayer self;
 	private final Map<String, Posed> posed = new HashMap<>();
@@ -74,6 +69,11 @@ final class PreviewPlayer extends RemotePlayer implements Preview {
 	}
 
 	@Override
+	public Map<String, String> parents() {
+		return PARENTS;
+	}
+
+	@Override
 	public boolean isPosed() {
 		return !posed.isEmpty();
 	}
@@ -85,7 +85,7 @@ final class PreviewPlayer extends RemotePlayer implements Preview {
 
 	void draw(Animation animation, float seconds, boolean firstPerson, PoseStack pose, MultiBufferSource buffers) {
 		float ticks = seconds * 20;
-		Animation held = new Animation(animation.id(), animation.length(), Animation.Loop.HOLD, animation.override(), animation.bones());
+		Animation held = animation.hold();
 		Playing playing = new Playing(held, level().getGameTime(), 1, 0, 20, null, firstPerson, false);
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		ClientAnimations.preview(held, getId(), playing, () -> {
@@ -149,24 +149,7 @@ final class PreviewPlayer extends RemotePlayer implements Preview {
 		Matrix4f grip = new Matrix4f(holder.parent()).translate((holder.position().x + slim) / 16, holder.position().y / 16, holder.position().z / 16)
 			.rotate(new Quaternionf().rotationZYX(holder.rotation().z, holder.rotation().y, holder.rotation().x)).scale(holder.scale()).translate(x / 16, 0.625F, -0.125F);
 		posed.put(name, new Posed(grip, new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f(hand.position), new Vector3f(hand.rotation), new Vector3f(hand.scale),
-			new Vector3f(-1, -3, -14), new Vector3f(1, 3, 0), () -> around(name, x)));
-	}
-
-	private List<Vector3f> around(String name, float x) {
-		List<Vector3f> drawn = new ArrayList<>();
-		ItemStack held = held(name);
-		if (held.isEmpty()) return drawn;
-		boolean right = name.equals("right_item");
-		ItemDisplayContext hand = right ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
-		ItemRenderer renderer = Minecraft.getInstance().getItemRenderer();
-		BakedModel model = renderer.getModel(held, level(), this, getId());
-		PoseStack turned = new PoseStack(), back = new PoseStack();
-		model.applyTransform(hand, turned, !right);
-		back.mulPose(turned.last().pose().invert());
-		renderer.render(held, hand, !right, back, layer -> new Corners(drawn), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, model);
-		Matrix4f grip = new Matrix4f().scale(16).translate(-x / 16, -0.625F, 0.125F).mul(BladeSampler.inHand(this, held, right));
-		drawn.forEach(grip::transformPosition);
-		return drawn;
+			new Vector3f(-1, -3, -14), new Vector3f(1, 3, 0), () -> BladeSampler.corners(this, held(name), name.equals("right_item"))));
 	}
 
 	private static Vector3f position(ModelPart part) {

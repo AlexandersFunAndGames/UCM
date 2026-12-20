@@ -6,8 +6,10 @@ import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.Corners;
+import com.alexander.ucm.neoforge.client.anim.GeckoAnimations;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
+import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.ReportedException;
 import net.minecraft.client.Minecraft;
@@ -23,6 +25,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Illusioner;
 import net.minecraft.world.entity.monster.Vindicator;
 import net.minecraft.world.level.Level;
+import net.neoforged.fml.ModList;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
@@ -31,15 +34,18 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 final class PreviewMob implements Preview {
 	private final EntityType<?> type;
 	@Nullable
 	private final Entity entity;
-	private final Map<String, Posed> posed = new HashMap<>();
+	private final Map<String, Posed> posed = new HashMap<>(), items = new HashMap<>();
 	private Map<String, Bone> found = Map.of();
 	private List<String> bones = List.of();
+	private Map<String, String> parents = Map.of();
+	private Set<String> doubles = Set.of();
 	@Nullable
 	private Component problem;
 
@@ -78,6 +84,22 @@ final class PreviewMob implements Preview {
 		return posed.get(bone);
 	}
 
+	@Nullable
+	@Override
+	public Posed seen(String bone) {
+		return items.getOrDefault(bone, posed.get(bone));
+	}
+
+	@Override
+	public Map<String, String> parents() {
+		return parents;
+	}
+
+	@Override
+	public Set<String> doubles() {
+		return doubles;
+	}
+
 	@Override
 	public boolean isPosed() {
 		return !posed.isEmpty();
@@ -94,7 +116,7 @@ final class PreviewMob implements Preview {
 		if (problem != null) return;
 		if (bones.contains("right_item")) ((LivingEntity) entity).setItemInHand(InteractionHand.MAIN_HAND, HeldItem.mob());
 		float ticks = seconds * 20;
-		Animation held = new Animation(animation.id(), animation.length(), Animation.Loop.HOLD, animation.override(), animation.bones());
+		Animation held = animation.hold();
 		Playing playing = new Playing(held, entity.level().getGameTime(), 1, 0, 20, null, false, false);
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		dispatcher.setRenderShadow(false);
@@ -109,16 +131,27 @@ final class PreviewMob implements Preview {
 		}
 	}
 
+	@Override
+	public Map<Animation.Original, JsonObject> originals() {
+		return entity != null && ModList.get().isLoaded("geckolib") ? GeckoAnimations.originals(entity) : Map.of();
+	}
+
 	private void measure(Animation animation, MobPose drawn) {
 		if (drawn.bones() != found) {
 			found = drawn.bones();
-			Stream<String> parts = found.keySet().stream().sorted(Comparator.comparing((String bone) -> bone.equals("hat")).thenComparing(Comparator.naturalOrder()));
+			parents = drawn.parents();
+			doubles = drawn.doubles();
+			Stream<String> parts = found.keySet().stream().sorted(Comparator.comparing((String bone) -> bone.equals("hat") || doubles.contains(bone)).thenComparing(Comparator.naturalOrder()));
 			bones = Stream.concat(parts, drawn.holdsItems() ? ModelAnimator.ITEMS.stream().sorted(Comparator.reverseOrder()) : Stream.empty()).distinct().toList();
 		}
 		posed.clear();
-		drawn.parts().forEach((name, part) -> {
-			MobPose.Values rest = animation.override() ? part.initial() : part.vanilla(), now = part.posed();
-			posed.put(name, new Posed(part.parent(), rest.position(), rest.rotation(), new Vector3f(rest.scale()).sub(1, 1, 1), now.position(), now.rotation(), now.scale(), part.min(), part.max(), part.faces()));
-		});
+		items.clear();
+		drawn.parts().forEach((name, part) -> posed.put(name, posed(part, animation.override())));
+		drawn.items().forEach((name, part) -> items.put(name, posed(part, false)));
+	}
+
+	private static Posed posed(MobPose.Part part, boolean override) {
+		MobPose.Values rest = override ? part.initial() : part.vanilla(), now = part.posed();
+		return new Posed(part.parent(), rest.position(), rest.rotation(), new Vector3f(rest.scale()).sub(1, 1, 1), now.position(), now.rotation(), now.scale(), part.min(), part.max(), part.faces());
 	}
 }

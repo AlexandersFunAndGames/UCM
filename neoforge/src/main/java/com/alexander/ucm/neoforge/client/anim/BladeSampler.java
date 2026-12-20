@@ -9,10 +9,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -28,6 +33,10 @@ import java.util.Map;
 public final class BladeSampler {
 	public static final Matrix4f ROOT = new Matrix4f().rotateY(Mth.PI).scale(-0.9375F, -0.9375F, 0.9375F).translate(0, -1.501F, 0);
 	private static final FirstPerson.Hand RIGHT = new FirstPerson.Hand(), LEFT = new FirstPerson.Hand();
+	private static final Shape[] SHAPES = new Shape[2];
+
+	private record Shape(BakedModel model, List<Vector3f> corners) {
+	}
 
 	public static List<Blade> sample(AbstractClientPlayer player, Animation animation, float from, float to, int steps) {
 		PlayerModel<AbstractClientPlayer> model = ((PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().<AbstractClientPlayer>getRenderer(player)).getModel();
@@ -40,7 +49,7 @@ public final class BladeSampler {
 		model.rightArmPose = armPose(right ? item : player.getOffhandItem());
 		model.leftArmPose = armPose(right ? player.getOffhandItem() : item);
 		Matrix4f inHand = item.isEmpty() || item.getItem() instanceof BlockItem ? null : inHand(player, item, right);
-		Animation held = new Animation(animation.id(), animation.length(), Animation.Loop.HOLD, animation.override(), animation.bones());
+		Animation held = animation.hold();
 		List<Playing> playing = List.of(new Playing(held, 0, 1, 0, 0));
 		float start = animation.wrap(from);
 		List<Blade> swing = new ArrayList<>();
@@ -52,7 +61,7 @@ public final class BladeSampler {
 		return held.isEmpty() ? HumanoidModel.ArmPose.EMPTY : HumanoidModel.ArmPose.ITEM;
 	}
 
-	public static Matrix4f inHand(AbstractClientPlayer player, ItemStack item, boolean right) {
+	private static Matrix4f inHand(LivingEntity player, ItemStack item, boolean right) {
 		PoseStack pose = new PoseStack();
 		pose.mulPose(Axis.XP.rotationDegrees(-90));
 		pose.mulPose(Axis.YP.rotationDegrees(180));
@@ -60,6 +69,26 @@ public final class BladeSampler {
 		BakedModel model = Minecraft.getInstance().getItemRenderer().getModel(item, player.level(), player, player.getId());
 		model.applyTransform(right ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND, pose, !right);
 		return pose.last().pose();
+	}
+
+	public static List<Vector3f> corners(LivingEntity holder, ItemStack held, boolean right) {
+		if (held.isEmpty()) return new ArrayList<>();
+		ItemRenderer renderer = Minecraft.getInstance().getItemRenderer();
+		BakedModel model = renderer.getModel(held, holder.level(), holder, holder.getId());
+		Shape last = SHAPES[right ? 0 : 1];
+		if (last != null && last.model == model && !model.isCustomRenderer()) return last.corners;
+		ItemDisplayContext hand = right ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
+		List<Vector3f> drawn = new ArrayList<>();
+		PoseStack turned = new PoseStack(), back = new PoseStack();
+		boolean sprite = !model.applyTransform(hand, turned, !right).isGui3d();
+		back.mulPose(turned.last().pose().invert());
+		ItemStack plain = held.copy();
+		plain.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false);
+		renderer.render(plain, hand, !right, back, layer -> new Corners(drawn, sprite), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, model);
+		Matrix4f grip = new Matrix4f().scale(16).translate((right ? 1 : -1) / 16F, -0.625F, 0.125F).mul(inHand(holder, held, right));
+		drawn.forEach(grip::transformPosition);
+		SHAPES[right ? 0 : 1] = new Shape(model, drawn);
+		return drawn;
 	}
 
 	private static Blade blade(AbstractClientPlayer player, PlayerModel<AbstractClientPlayer> model, List<Playing> playing, float ticks, boolean right, Matrix4f inHand) {

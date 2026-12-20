@@ -4,8 +4,11 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.neoforge.client.anim.MobPose;
+import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -14,25 +17,36 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
 final class Timeline extends UIElement {
 	private static final ResourceLocation KEY = Constants.id("editor/keyframe"), SELECTED = Constants.id("editor/keyframe_selected"), LOCKED = Constants.id("editor/keyframe_locked");
+	private static final VanillaSpriteTexture OPEN = VanillaSpriteTexture.of(Constants.id("editor/arrow_down")), CLOSED = VanillaSpriteTexture.of(Constants.id("editor/arrow_right"));
 	private static final int NAMES = 64, ROW = 11;
+	private static final int MANY = 20;
 	private static final float SNAP = 0.025F;
 	private static final int INSET = 5;
 
@@ -45,8 +59,15 @@ final class Timeline extends UIElement {
 	private Lane first;
 	private float left, width = 1;
 	private List<String> bones = List.of();
+	private Map<String, String> parents = Map.of();
+	private Set<String> folders = Set.of();
 	@Nullable
 	private Clip sorted;
+	private final Map<EntityType<?>, Set<String>> opened = new HashMap<>();
+	private Set<String> open = Set.of();
+	private String shown = "";
+	@Nullable
+	private UIElement target;
 
 	Timeline(AnimationScreen screen) {
 		this.screen = screen;
@@ -64,23 +85,67 @@ final class Timeline extends UIElement {
 	}
 
 	void rebuild() {
+		float scrolled = rows.verticalScroller.getNormalizedValue() * Math.max(0, rows.getContainerHeight() - rows.viewPort.getContentHeight());
 		rows.clearAllScrollViewChildren();
 		first = null;
+		target = null;
 		if (screen.clip() == null) return;
 		row(null, null);
 		sort();
+		boolean moved = reveal();
 		for (String bone : bones) {
-			row(bone, null);
+			if (isHidden(bone)) continue;
+			UIElement row = row(bone, null);
 			if (!bone.equals(screen.bone())) continue;
+			if (moved) target = row;
 			for (Kind kind : Kind.values()) row(bone, kind);
 		}
+		float hidden = rows.viewContainer.getChildren().size() * ROW - rows.viewPort.getContentHeight();
+		rows.verticalScroller.setNormalizedValue(hidden <= 0 ? 0 : Math.min(1, scrolled / hidden));
 	}
 
 	private void sort() {
-		List<String> all = screen.preview().bones();
+		Set<String> doubles = screen.preview().doubles(), keyed = screen.clip().animation().bones().keySet();
+		List<String> all = screen.preview().bones().stream().filter(bone -> !doubles.contains(bone) || keyed.contains(bone)).toList();
 		if (screen.clip() == sorted && bones.size() == all.size() && all.containsAll(bones)) return;
 		sorted = screen.clip();
-		bones = screen.mob() == null ? all : all.stream().sorted(Comparator.comparing(bone -> !sorted.animation().bones().containsKey(bone))).toList();
+		parents = new HashMap<>(screen.preview().parents());
+		parents.keySet().removeAll(ModelAnimator.ITEMS);
+		folders = new HashSet<>(parents.values());
+		List<String> order = screen.mob() == null ? all : all.stream().sorted(Comparator.comparing(bone -> keyed.stream().noneMatch(key -> key.equals(bone) || MobPose.under(parents, key, bone)))).toList();
+		bones = new ArrayList<>();
+		nest(null, order);
+	}
+
+	private void nest(@Nullable String parent, List<String> order) {
+		for (String bone : order) {
+			if (!Objects.equals(parents.get(bone), parent)) continue;
+			bones.add(bone);
+			nest(bone, order);
+		}
+	}
+
+	private boolean reveal() {
+		Set<String> before = open;
+		List<String> roots = bones.stream().filter(bone -> !parents.containsKey(bone)).toList();
+		open = opened.computeIfAbsent(screen.mob(), mob -> new HashSet<>(bones.size() <= MANY ? folders : roots.size() == 1 ? roots : List.of()));
+		if (open == before && shown.equals(screen.bone())) return false;
+		shown = screen.bone();
+		for (String at = parents.get(shown); at != null; at = parents.get(at)) open.add(at);
+		return true;
+	}
+
+	private boolean isHidden(String bone) {
+		for (String at = parents.get(bone); at != null; at = parents.get(at)) if (!open.contains(at)) return true;
+		return false;
+	}
+
+	@Override
+	public void screenTick() {
+		super.screenTick();
+		if (target == null || target.getSizeHeight() <= 0) return;
+		rows.scrollToChild(target);
+		target = null;
 	}
 
 	void showPhases() {
@@ -91,11 +156,13 @@ final class Timeline extends UIElement {
 		hits.setDisplay(screen.bands().stream().anyMatch(Band::hit));
 	}
 
-	private void row(@Nullable String bone, @Nullable Kind kind) {
+	private UIElement row(@Nullable String bone, @Nullable Kind kind) {
 		Component name = bone != null && kind == null ? Preview.name(bone) : Component.translatable(bone == null ? "ucm.animator.all" : "ucm.animator." + kind.key());
 		Label label = new Label();
 		label.setText(kind == null && screen.bone().equals(bone) ? name.copy().withStyle(s -> s.withColor(EditorTheme.current().selected & 0xFFFFFF)) : name);
-		label.layout(l -> l.width(NAMES).paddingLeft(kind == null ? 2 : 10));
+		int indent = bone == null ? 2 : indent(bone);
+		label.layout(l -> l.width(NAMES).paddingLeft(kind == null ? indent : Math.min(indent + 8, 30)));
+		if (bone != null && kind == null && folders.contains(bone)) label.addChild(arrow(bone, indent - 8));
 		label.textStyle(s -> s.textWrap(TextWrap.HIDE));
 		if (bone != null && screen.mob() != null) label.style(s -> s.tooltips(Component.literal(bone)));
 		label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -104,7 +171,27 @@ final class Timeline extends UIElement {
 		});
 		Lane lane = new Lane(bone, kind);
 		if (first == null) first = lane;
-		rows.addScrollViewChild(line(label, lane));
+		UIElement row = line(label, lane);
+		rows.addScrollViewChild(row);
+		return row;
+	}
+
+	private int indent(String bone) {
+		if (parents.isEmpty()) return 2;
+		int depth = 0;
+		for (String at = parents.get(bone); at != null && depth < 8; at = parents.get(at)) depth++;
+		return 9 + depth * 2;
+	}
+
+	private UIElement arrow(String bone, int left) {
+		UIElement arrow = new UIElement().layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(left).top(2).width(7).height(7));
+		arrow.style(s -> s.backgroundTexture((open.contains(bone) ? OPEN : CLOSED).copy().setColor(EditorTheme.current().text)));
+		arrow.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+			e.stopPropagation();
+			if (!open.remove(bone)) open.add(bone);
+			rebuild();
+		});
+		return arrow;
 	}
 
 	private static UIElement line(UIElement label, UIElement lane) {
@@ -456,11 +543,20 @@ final class Timeline extends UIElement {
 			if (screen.clip() == null) return;
 			playhead(context, this);
 			context.graphics.flush();
+			if (bone != null && kind == null && folders.contains(bone) && !open.contains(bone)) drawInside(context.graphics);
 			for (float key : times()) {
 				boolean at = picked && Math.abs(key - screen.time()) < 0.0005F;
 				boolean locked = kind != null && !screen.clip().editable(bone, kind);
 				context.graphics.blitSprite(locked ? LOCKED : at ? SELECTED : KEY, Math.round(x(key)) - 3, (int) getPositionY() + 1, 7, 7);
 			}
+		}
+
+		private void drawInside(GuiGraphics graphics) {
+			RenderSystem.enableBlend();
+			graphics.setColor(1, 1, 1, 0.4F);
+			screen.clip().tracks().stream().filter(track -> MobPose.under(parents, track.bone(), bone)).flatMap(track -> screen.clip().times(track.bone(), track.kind()).stream()).distinct()
+				.forEach(key -> graphics.blitSprite(KEY, Math.round(x(key)) - 3, (int) getPositionY() + 1, 7, 7));
+			graphics.setColor(1, 1, 1, 1);
 		}
 	}
 }

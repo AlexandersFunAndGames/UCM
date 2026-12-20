@@ -5,6 +5,7 @@ import com.alexander.ucm.editor.anim.HitOutline;
 import com.alexander.ucm.editor.anim.Flight;
 import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
@@ -40,8 +41,11 @@ import org.joml.Vector2i;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 final class ThirdPersonView extends SceneEditor {
 	private final AnimationScreen screen;
@@ -53,6 +57,10 @@ final class ThirdPersonView extends SceneEditor {
 	private float zoom = 3.6F, middle = 1;
 	@Nullable
 	private Vector2i grabbed;
+	private final Map<String, Shape> shapes = new HashMap<>();
+
+	private record Shape(List<Vector3f> faces, List<Vector3f> edges) {
+	}
 
 	ThirdPersonView(AnimationScreen screen, PreviewPlayer player) {
 		this.screen = screen;
@@ -107,17 +115,40 @@ final class ThirdPersonView extends SceneEditor {
 		AnimationScreen.Pose shown = screen.pose(false);
 		screen.preview().draw(shown.animation(), shown.seconds(), new PoseStack(), buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
-		Preview.Posed selected = screen.onAttack() ? null : screen.preview().posed(screen.bone());
+		Preview.Posed selected = screen.onAttack() ? null : screen.preview().seen(screen.bone());
+		if (!screen.onAttack()) drawMoved(buffers);
 		if (selected != null) {
-			List<Vector3f> corners = Highlight.corners(selected);
-			if (!ModelAnimator.ITEMS.contains(screen.bone())) Highlight.tint(corners, buffers);
-			Highlight.outline(Highlight.edges(corners, ModelAnimator.ITEMS.contains(screen.bone())), buffers);
+			if (!ModelAnimator.ITEMS.contains(screen.bone())) Highlight.tint(Highlight.corners(selected), buffers);
+			Highlight.outline(edges(screen.bone(), selected), buffers);
 		}
 		if (trail && screen.mob() == null) drawTrail(buffers.getBuffer(RenderType.debugQuads()));
 		if (screen.onBlade()) drawBlade(buffers);
 		else if (screen.shownHit() != null) drawHit(screen.shownHit().at(screen.hitKeys().time()), Vec3.ZERO, screen.bands().stream().anyMatch(band -> band.phase() == screen.hitPhase() && band.at(screen.time())), buffers);
 		transformGizmo.setEnabled(canGrab());
 		super.renderAfterWorld(buffers, partialTicks);
+	}
+
+	private void drawMoved(MultiBufferSource buffers) {
+		List<Vector3f> cubes = new ArrayList<>(), edges = new ArrayList<>();
+		Map<String, String> parents = screen.preview().parents();
+		for (String name : parents.keySet()) {
+			if (!MobPose.under(parents, name, screen.bone())) continue;
+			Preview.Posed along = screen.preview().seen(name);
+			if (along == null) continue;
+			if (!ModelAnimator.ITEMS.contains(name)) cubes.addAll(Highlight.corners(along));
+			edges.addAll(edges(name, along));
+		}
+		if (!edges.isEmpty()) Highlight.moved(cubes, edges, buffers);
+	}
+
+	private List<Vector3f> edges(String name, Preview.Posed posed) {
+		List<Vector3f> faces = posed.faces().get();
+		Shape shape = shapes.get(name);
+		if (shape == null || !shape.faces.equals(faces)) {
+			shape = new Shape(faces, Highlight.edges(faces.stream().map(face -> new Vector3f(face).div(16)).toList()));
+			shapes.put(name, shape);
+		}
+		return Highlight.placed(shape.edges, posed);
 	}
 
 	void release() {

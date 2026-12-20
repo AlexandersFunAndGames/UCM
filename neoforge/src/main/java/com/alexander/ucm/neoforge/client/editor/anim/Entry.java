@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
+import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -53,6 +54,9 @@ record Entry(ResourceLocation id, @Nullable ResourceLocation move, @Nullable Res
 		for (ResourceLocation id : drafts.animations()) {
 			if (goals.stream().noneMatch(goal -> goal.plays(id))) entries.add(new Entry(id, null, null, Component.translatable("ucm.animator.group.animations"), Component.literal(id.toString()), null, null));
 		}
+		String from = EntityType.getKey(mob).getNamespace();
+		Component mod = Component.translatable("ucm.animator.group.native", ModList.get().getModContainerById(from).map(container -> container.getModInfo().getDisplayName().strip()).orElse(from));
+		drafts.originals().forEach((id, original) -> entries.add(new Entry(id, null, null, mod, Component.literal(original.animation()), null, null)));
 		return entries;
 	}
 
