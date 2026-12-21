@@ -52,7 +52,7 @@ public final class Moves {
 	private static final Set<String> SOUND_KEYS = Set.of("id", "volume", "pitch");
 	private static final Set<String> MOVEMENT_KEYS = Set.of("impulse", "keys", "reset", "relative", "input", "turn");
 	private static final Set<String> SPOT_KEYS = Set.of("to", "easing");
-	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "cleave", "knockback", "hitstun", "ignore_iframes", "crit", "offset", "yaw", "keys", "interrupt");
+	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "cleave", "knockback", "hitstun", "ignore_iframes", "crit", "offset", "yaw", "keys", "interrupt", "start", "end", "from", "to", "sound", "particle");
 	private static final Set<String> INTERRUPT_KEYS = Set.of("damage", "hitstun", "sound", "particle");
 	private static final Move.Sound INTERRUPT_SOUND = new Move.Sound(Holder.direct(SoundEvent.createVariableRangeEvent(ResourceLocation.withDefaultNamespace("item.shield.break"))), 1, 1);
 	private static final ResourceLocation INTERRUPT_PARTICLE = ResourceLocation.withDefaultNamespace("enchanted_hit");
@@ -325,9 +325,14 @@ public final class Moves {
 		}
 		if (parser.failed()) return null;
 		Move move = new Move(file.withPath(file.getPath().substring(MOVES.length())), List.copyOf(phases), cooldown, length, earlyClicks);
+		JsonArray list = object.getAsJsonArray("phases");
 		for (int i = 0; i < phases.size(); i++) {
-			Move.Hit hit = phases.get(i).hit();
-			if (hit != null && hit.area().shape() == Move.Shape.BLADE && move.swing(i) < 0) parser.fail("phases[" + i + "].hit.shape", "\"blade\" needs an \"animation\" on this phase or one before it");
+			List<Move.Hit> hits = phases.get(i).hits();
+			boolean listed = list.get(i).getAsJsonObject().get("hit") instanceof JsonArray;
+			for (int j = 0; j < hits.size(); j++) {
+				String at = "phases[" + i + "].hit" + (listed ? "[" + j + "]" : "") + ".shape";
+				if (hits.get(j).area().shape() == Move.Shape.BLADE && move.swing(i) < 0) parser.fail(at, "\"blade\" needs an \"animation\" on this phase or one before it");
+			}
 		}
 		return parser.failed() ? null : move;
 	}
@@ -374,9 +379,19 @@ public final class Moves {
 		if (object.get("movement") instanceof JsonObject movementJson) movement = movement(movementJson, at + "movement.", parser);
 		else if (object.has("movement")) parser.fail(at + "movement", "expected an object");
 
-		Move.Hit hit = null;
-		if (object.get("hit") instanceof JsonObject hitJson) hit = hit(hitJson, at + "hit.", parser);
-		else if (object.has("hit")) parser.fail(at + "hit", "expected an object");
+		List<Move.Hit> hits = new ArrayList<>();
+		if (object.get("hit") instanceof JsonObject hitJson) {
+			hits.add(hit(hitJson, at + "hit.", parser));
+		} else if (object.get("hit") instanceof JsonArray list && !list.isEmpty()) {
+			for (int i = 0; i < list.size(); i++) {
+				if (list.get(i) instanceof JsonObject hitJson) hits.add(hit(hitJson, at + "hit[" + i + "].", parser));
+				else parser.fail(at + "hit[" + i + "]", "expected an object");
+			}
+		} else if (object.get("hit") instanceof JsonArray) {
+			parser.fail(at + "hit", "needs at least one hitbox");
+		} else if (object.has("hit")) {
+			parser.fail(at + "hit", "expected an object or a list of them");
+		}
 
 		boolean combo = flag(object, "combo", afterHits, at, parser);
 		boolean carry = flag(object, "carry", false, at, parser);
@@ -393,7 +408,7 @@ public final class Moves {
 		}
 		Move.Sound sound = object.has("sound") ? sound(object.get("sound"), at + "sound", parser) : null;
 		List<Move.Branch> branches = branches(object, at, false, parser);
-		return new Move.Phase(name, duration, animation, firstPerson, model, movement, hit, combo, carry, land, scripts[0], scripts[1], scripts[2], sound, branches);
+		return new Move.Phase(name, duration, animation, firstPerson, model, movement, List.copyOf(hits), combo, carry, land, scripts[0], scripts[1], scripts[2], sound, branches);
 	}
 
 	private static List<Move.Branch> branches(JsonObject object, String at, boolean weapon, Parser parser) {
@@ -586,7 +601,18 @@ public final class Moves {
 		} else if (object.has("interrupt")) {
 			parser.fail(at + "interrupt", "expected an object like {\"damage\": 1.5, \"hitstun\": 10}");
 		}
-		return new Move.Hit(area, List.copyOf(keys), damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt);
+		if (shape != Move.Shape.BLADE) {
+			for (String key : List.of("from", "to")) {
+				if (object.has(key)) parser.fail(at + key, "only blade hits use " + key);
+			}
+		}
+		float start = number(object, "start", 0, 1, at, parser), end = number(object, "end", 1, 1, at, parser);
+		float from = number(object, "from", 0, 1, at, parser), to = number(object, "to", 1, 1, at, parser);
+		if (start >= end) parser.fail(at + "end", "has to be above \"start\"");
+		if (from >= to) parser.fail(at + "to", "has to be above \"from\"");
+		Move.Sound sound = object.has("sound") ? sound(object.get("sound"), at + "sound", parser) : null;
+		ResourceLocation particle = object.has("particle") ? particle(object.get("particle"), at + "particle", parser) : null;
+		return new Move.Hit(area, List.copyOf(keys), damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, start, end, from, to, sound, particle);
 	}
 
 	private static Move.Area area(JsonObject object, Move.Area base, boolean required, String at, Parser parser) {

@@ -184,15 +184,15 @@ class BranchTests {
 	@Test
 	void interruptTurnsOnTunesAndOff() {
 		Attack attack = sweep();
-		assertNull(attack.interrupt(1, true));
-		assertNull(attack.interrupt(1, "damage", 2));
-		assertNull(attack.interrupt(1, "hitstun", 12));
+		assertNull(attack.interrupt(1, 0, true));
+		assertNull(attack.interrupt(1, 0, "damage", 2));
+		assertNull(attack.interrupt(1, 0, "hitstun", 12));
 		assertEquals(JsonParser.parseString("{\"damage\": 2, \"hitstun\": 12}"), attack.json().getAsJsonArray("phases").get(1).getAsJsonObject().getAsJsonObject("hit").get("interrupt"));
-		assertEquals(new Move.Interrupt(2, 12, attack.hit(1).interrupt().sound(), attack.hit(1).interrupt().particle()), attack.hit(1).interrupt());
-		assertNull(attack.interrupt(1, "damage", 1));
-		assertNull(attack.interrupt(1, "hitstun", 0));
+		assertEquals(new Move.Interrupt(2, 12, attack.hit(1, 0).interrupt().sound(), attack.hit(1, 0).interrupt().particle()), attack.hit(1, 0).interrupt());
+		assertNull(attack.interrupt(1, 0, "damage", 1));
+		assertNull(attack.interrupt(1, 0, "hitstun", 0));
 		assertEquals(JsonParser.parseString("{}"), attack.json().getAsJsonArray("phases").get(1).getAsJsonObject().getAsJsonObject("hit").get("interrupt"));
-		assertNull(attack.interrupt(1, false));
+		assertNull(attack.interrupt(1, 0, false));
 		assertEquals(JsonParser.parseString(SWEEP), attack.json());
 	}
 }

@@ -13,9 +13,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -163,21 +165,43 @@ public final class PlayerMoves {
 		if (timeline == null) return;
 		if (!timeline.near(phase, SLACK)) return;
 		Move.Phase hitPhase = timeline.move().phases().get(phase);
-		Move.Hit hit = hitPhase.hit();
-		if (hit == null) return;
-		List<Move.Area> path = hit.area().shape() == Move.Shape.BLADE ? List.of(new Move.Area(Move.Shape.BLADE, Hits.reach(player, state.weapon, hit), 0, Vec3.ZERO, Vec3.ZERO, 0))
-			: hit.path(timeline.progress(phase, -SLACK), timeline.progress(phase, SLACK + 1));
+		List<Move.Hit> hits = hitPhase.hits();
+		if (hits.isEmpty()) return;
+		float since = timeline.progress(phase, -SLACK), until = timeline.progress(phase, SLACK + 1);
+		List<List<Move.Area>> paths = new ArrayList<>();
+		for (Move.Hit hit : hits) {
+			if (!hit.active(since, until)) paths.add(List.of());
+			else if (hit.area().shape() == Move.Shape.BLADE) paths.add(List.of(new Move.Area(Move.Shape.BLADE, Hits.reach(player, state.weapon, hit), 0, Vec3.ZERO, Vec3.ZERO, 0)));
+			else paths.add(hit.path(Math.max(since, hit.start()), Math.min(until, hit.end())));
+		}
 		IntSet struck = state.hit.computeIfAbsent(timeline.move().round(phase), round -> new IntOpenHashSet());
 		for (int id : targets) {
 			if (!(player.level().getEntity(id) instanceof LivingEntity target) || !Hits.canTarget(player, target)) continue;
-			if (!Hits.touches(player, path, target.getBoundingBox().inflate(Hits.SLACK)) || !Hits.seen(player, target) || !struck.add(id)) continue;
-			if (Hits.attack(player, target, hit, struck.size() == 1) && state.timeline == timeline && timeline.move().carries(phase) && Carry.canCarry(target)) {
+			Move.Hit landed = landed(player, hits, paths, target);
+			if (landed == null || !Hits.seen(player, target) || !struck.add(id)) continue;
+			if (Hits.attack(player, target, landed, struck.size() == 1) && state.timeline == timeline && timeline.move().carries(phase) && Carry.canCarry(target)) {
 				state.carry.add(player, target);
 				if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().carry(serverPlayer, sequence, id);
 			}
 			script(timeline.move(), hitPhase.hitScript(), player, target);
 			if (state.timeline != running) return;
 		}
+	}
+
+	@Nullable
+	private static Move.Hit landed(Player player, List<Move.Hit> hits, List<List<Move.Area>> paths, LivingEntity target) {
+		AABB box = target.getBoundingBox();
+		Move.Hit loose = null;
+		for (int i = 0; i < hits.size(); i++) {
+			List<Move.Area> path = paths.get(i);
+			Move.Hit hit = hits.get(i);
+			if (path.isEmpty()) continue;
+			boolean blade = path.getFirst().shape() == Move.Shape.BLADE;
+			double reach = path.getFirst().range();
+			if ((!blade || Hits.along(player, hit, reach, box, 0)) && Hits.touches(player, path, box)) return hit;
+			if (loose == null && (!blade || Hits.along(player, hit, reach, box, Hits.SLACK)) && Hits.touches(player, path, box.inflate(Hits.SLACK))) loose = hit;
+		}
+		return loose;
 	}
 
 	public static void interrupt(Player player) {
@@ -192,7 +216,7 @@ public final class PlayerMoves {
 		if (timeline == null) return false;
 		List<Move.Phase> phases = timeline.move().phases();
 		for (int i = 0; i < phases.size(); i++) {
-			if (phases.get(i).hit() != null) return timeline.index() < i;
+			if (!phases.get(i).hits().isEmpty()) return timeline.index() < i;
 		}
 		return false;
 	}

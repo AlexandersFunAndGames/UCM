@@ -365,7 +365,7 @@ final class PhasePanel extends UIElement {
 		double peak = screen.flight().peak();
 		height.setDisplay(peak > 0.1);
 		height.setText(Component.translatable("ucm.animator.move.height", String.format("%.1f", peak)));
-		hit.setText(phase.hit() == null ? "ucm.animator.move.hit.add" : "ucm.animator.move.hit.remove");
+		hit.setText(phase.hits().isEmpty() ? "ucm.animator.move.hit.add" : "ucm.animator.move.hit.remove");
 		delete.setActive(move.phases().size() > 1);
 		refreshBranches(phase);
 	}

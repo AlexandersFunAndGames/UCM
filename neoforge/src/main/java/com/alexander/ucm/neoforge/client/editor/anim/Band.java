@@ -31,7 +31,7 @@ record Band(int phase, String name, float from, float to, boolean hit, float ful
 		for (int i = start; i < durations.length; i++) {
 			Move.Phase phase = move.phases().get(i);
 			if (!bands.isEmpty() && phase.played() != null) break;
-			bands.add(new Band(i, phase.name(), at, at + durations[i] / 20F, phase.hit() != null, at + durations[i] / 20F));
+			bands.add(new Band(i, phase.name(), at, at + durations[i] / 20F, !phase.hits().isEmpty(), at + durations[i] / 20F));
 			at += durations[i] / 20F;
 		}
 		return bands;
@@ -60,7 +60,7 @@ record Band(int phase, String name, float from, float to, boolean hit, float ful
 		if (starts[0] > 0) bands.add(new Band(-1, Component.translatable("ucm.animator.move.jump").getString(), 0, starts[0] / 20F, false, starts[0] / 20F));
 		for (int i = 0; i < starts.length - 1; i++) {
 			Move.Phase phase = move.phases().get(i);
-			bands.add(new Band(i, phase.name(), starts[i] / 20F, starts[i + 1] / 20F, phase.hit() != null, (starts[i] + durations[i]) / 20F));
+			bands.add(new Band(i, phase.name(), starts[i] / 20F, starts[i + 1] / 20F, !phase.hits().isEmpty(), (starts[i] + durations[i]) / 20F));
 		}
 		return bands;
 	}

@@ -91,8 +91,8 @@ public class MoveTests {
 		helper.assertTrue(slash != null, "slash didn't load: " + Scripts.current().errors());
 		helper.assertValueEqual(Move.ATTACK_SPEED, slash.length(), "length");
 		helper.assertValueEqual(id("test.once"), slash.phases().get(0).animation(), "animation");
-		helper.assertValueEqual(Move.Shape.ARC, slash.phases().get(1).hit().area().shape(), "hit shape");
-		helper.assertValueEqual(20, slash.phases().get(1).hit().hitstun(), "hitstun");
+		helper.assertValueEqual(Move.Shape.ARC, slash.phases().get(1).hits().getFirst().area().shape(), "hit shape");
+		helper.assertValueEqual(20, slash.phases().get(1).hits().getFirst().hitstun(), "hitstun");
 		helper.assertValueEqual("swords", weapon(moves, new ItemStack(Items.IRON_SWORD)), "iron sword weapon");
 		helper.assertValueEqual(15, moves.weapon(new ItemStack(Items.IRON_SWORD)).comboReset(), "combo_reset");
 		helper.assertValueEqual(List.of(slash, moves.move(id("jab"))), moves.weapon(new ItemStack(Items.IRON_SWORD)).attacks(), "attacks");

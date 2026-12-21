@@ -31,7 +31,7 @@ class InterruptTests {
 	private static Move.Interrupt interrupt(String block) {
 		Move move = Moves.parse(FILE, JsonParser.parseString(move(block)));
 		assertNotNull(move);
-		return move.phases().get(1).hit().interrupt();
+		return move.phases().get(1).hits().getFirst().interrupt();
 	}
 
 	private static LoadError error(String block) {

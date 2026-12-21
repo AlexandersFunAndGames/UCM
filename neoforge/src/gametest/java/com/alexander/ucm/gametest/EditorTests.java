@@ -291,7 +291,7 @@ public class EditorTests {
 			.thenExecute(() -> {
 				helper.assertValueEqual("ucm.editor.saved", saved.get().message(), "message");
 				helper.assertValueEqual(JsonParser.parseString(edited), JsonParser.parseString(read(file)), "saved file");
-				helper.assertValueEqual(5.5F, Scripts.current().moves().move(ResourceLocation.parse("ucmgametest:editor_poke")).phases().getFirst().hit().area().range(), "range in the game");
+				helper.assertValueEqual(5.5F, Scripts.current().moves().move(ResourceLocation.parse("ucmgametest:editor_poke")).phases().getFirst().hits().getFirst().area().range(), "range in the game");
 			})
 			.thenSucceed();
 	}

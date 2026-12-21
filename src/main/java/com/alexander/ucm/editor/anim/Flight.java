@@ -40,7 +40,7 @@ public record Flight(List<Vec3> spots, List<Vec3> taken, int[] starts, double[] 
 			if (walk.following) walk.settle();
 			if (movement != null) walk.speed = (movement.reset() ? Vec3.ZERO : walk.speed).add(movement.impulse());
 			launches[i] = walk.speed.y;
-			hit |= phase.hit() != null;
+			hit |= !phase.hits().isEmpty();
 			boolean floats = movement != null && movement.floats(walk.at().y == 0);
 			for (int tick = 0; tick < ticks[i]; tick++) {
 				float progress = (float) tick / ticks[i];

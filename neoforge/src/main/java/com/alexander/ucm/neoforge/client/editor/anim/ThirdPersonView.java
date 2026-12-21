@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 
 final class ThirdPersonView extends SceneEditor {
+	private static final int OTHER_FILL = 0x14C8C8C8, OTHER_LINE = 0x90C8C8C8;
 	private final AnimationScreen screen;
 	private final PreviewPlayer player;
 	private final ITransform bone, hit;
@@ -123,7 +124,7 @@ final class ThirdPersonView extends SceneEditor {
 		}
 		if (trail && screen.mob() == null) drawTrail(buffers.getBuffer(RenderType.debugQuads()));
 		if (screen.onBlade()) drawBlade(buffers);
-		else if (screen.shownHit() != null) drawHit(screen.shownHit().at(screen.hitKeys().time()), Vec3.ZERO, screen.bands().stream().anyMatch(band -> band.phase() == screen.hitPhase() && band.at(screen.time())), buffers);
+		else if (screen.shownHit() != null) drawHits(buffers);
 		transformGizmo.setEnabled(canGrab());
 		super.renderAfterWorld(buffers, partialTicks);
 	}
@@ -172,13 +173,17 @@ final class ThirdPersonView extends SceneEditor {
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
 		for (Band band : screen.bands()) {
 			if (!band.hit() || !band.at(screen.time())) continue;
-			Move.Hit hit = screen.attack().hit(band.phase());
-			if (hit.area().shape() != Move.Shape.BLADE) {
-				drawHit(hit.at(band.progress(screen.time())), shown.spot(), true, buffers);
-				continue;
+			float progress = band.progress(screen.time());
+			for (Move.Hit hit : screen.attack().move().phases().get(band.phase()).hits()) {
+				if (!hit.active(progress, progress)) continue;
+				if (hit.area().shape() != Move.Shape.BLADE) {
+					drawHit(hit.at(progress), shown.spot(), 0x58F0642A, 0xFFFF8A50, buffers);
+					continue;
+				}
+				Blade now = player.swing().stream().min(Comparator.comparingDouble(moment -> Math.abs(moment.time() - shown.seconds()))).orElseThrow().blade();
+				float reach = screen.reach(hit);
+				line(buffers.getBuffer(RenderType.lines()), scene(now.reaching(reach * hit.from()).tip()).add(spot), scene(now.reaching(reach * hit.to()).tip()).add(spot));
 			}
-			Blade now = player.swing().stream().min(Comparator.comparingDouble(moment -> Math.abs(moment.time() - shown.seconds()))).orElseThrow().blade().reaching(screen.reach(hit));
-			line(buffers.getBuffer(RenderType.lines()), scene(now.hand()).add(spot), scene(now.tip()).add(spot));
 		}
 		VertexConsumer lines = buffers.getBuffer(RenderType.lines());
 		Flight flight = screen.flight();
@@ -204,7 +209,7 @@ final class ThirdPersonView extends SceneEditor {
 		for (int i = 1; i < swing.size(); i++) {
 			PreviewPlayer.Moment from = swing.get(i - 1), to = swing.get(i);
 			float middle = (from.time() + to.time()) / 2;
-			if (screen.bladeHits(middle)) continue;
+			if (screen.bladeHits(screen.shownHit(), middle)) continue;
 			boolean hit = screen.bands().stream().anyMatch(band -> band.hit() && band.at(middle));
 			int color = hit ? 0xF0642A : EditorTheme.current().trail, alpha = hit ? 0xC0000000 : 0x80000000;
 			quads.addVertex(scene(from.blade().hand())).setColor(color | 0x10000000);
@@ -219,40 +224,70 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	private void drawBlade(MultiBufferSource buffers) {
-		List<PreviewPlayer.Moment> swing = player.swing().stream().filter(moment -> screen.bladeHits(moment.time())).toList();
-		if (swing.isEmpty()) return;
-		List<Blade> swept = Blade.swept(swing.stream().map(PreviewPlayer.Moment::blade).toList(), screen.reach());
+		if (player.swing().isEmpty()) return;
+		Blade now = player.swing().stream().min(Comparator.comparingDouble(moment -> Math.abs(moment.time() - screen.time()))).orElseThrow().blade();
 		VertexConsumer quads = buffers.getBuffer(RenderType.debugQuads());
-		for (int i = 1; i < swept.size(); i++) {
-			Blade from = swept.get(i - 1), to = swept.get(i);
-			for (Vec3 corner : List.of(from.hand(), from.tip(), to.tip(), to.hand())) quads.addVertex(scene(corner)).setColor(0x58F0642A);
+		List<Move.Hit> all = screen.attack().move().phases().get(screen.hitPhase()).hits();
+		for (int i = 0; i < all.size(); i++) {
+			Move.Hit other = all.get(i);
+			if (i == screen.hitKeys().box() || other.area().shape() != Move.Shape.BLADE) continue;
+			float reach = screen.reach(other);
+			sweep(quads, swept(other, reach), reach * other.from(), reach * other.to(), OTHER_FILL);
+			if (screen.bladeHits(other, screen.time())) line(buffers.getBuffer(RenderType.lines()), scene(now.reaching(reach * other.from()).tip()), scene(now.reaching(reach * other.to()).tip()), OTHER_LINE);
 		}
+		Move.Hit hit = screen.shownHit();
+		float reach = screen.reach(hit), near = reach * hit.from(), far = reach * hit.to();
+		List<Blade> swept = swept(hit, reach);
+		if (swept.isEmpty()) return;
+		sweep(quads, swept, near, far, 0x58F0642A);
 		VertexConsumer lines = buffers.getBuffer(RenderType.lines());
-		for (int i = 1; i < swept.size(); i++) line(lines, scene(swept.get(i - 1).tip()), scene(swept.get(i).tip()));
-		for (Blade side : List.of(swept.getFirst(), swept.getLast())) line(lines, scene(side.hand()), scene(side.tip()));
-		if (!screen.bladeHits(screen.time())) return;
-		Blade now = swing.stream().min(Comparator.comparingDouble(moment -> Math.abs(moment.time() - screen.time()))).orElseThrow().blade().reaching(screen.reach());
-		line(lines, scene(now.hand()), scene(now.tip()));
+		for (int i = 1; i < swept.size(); i++) line(lines, scene(swept.get(i - 1).reaching(far).tip()), scene(swept.get(i).reaching(far).tip()));
+		for (Blade side : List.of(swept.getFirst(), swept.getLast())) line(lines, scene(side.reaching(near).tip()), scene(side.reaching(far).tip()));
+		if (screen.bladeHits(hit, screen.time())) line(lines, scene(now.reaching(near).tip()), scene(now.reaching(far).tip()));
 	}
 
-	private void drawHit(Move.Area area, Vec3 from, boolean hitting, MultiBufferSource buffers) {
+	private List<Blade> swept(Move.Hit hit, float reach) {
+		return Blade.swept(player.swing().stream().filter(moment -> screen.bladeHits(hit, moment.time())).map(PreviewPlayer.Moment::blade).toList(), reach);
+	}
+
+	private void sweep(VertexConsumer quads, List<Blade> swept, float near, float far, int color) {
+		for (int i = 1; i < swept.size(); i++) {
+			Blade from = swept.get(i - 1), to = swept.get(i);
+			for (Blade corner : List.of(from.reaching(near), from.reaching(far), to.reaching(far), to.reaching(near))) quads.addVertex(scene(corner.tip())).setColor(color);
+		}
+	}
+
+	private void drawHits(MultiBufferSource buffers) {
+		float progress = screen.hitKeys().time();
+		List<Move.Hit> all = screen.attack().move().phases().get(screen.hitPhase()).hits();
+		for (int i = 0; i < all.size(); i++) {
+			Move.Hit other = all.get(i);
+			if (i != screen.hitKeys().box() && other.area().shape() != Move.Shape.BLADE && other.active(progress, progress)) drawHit(other.at(progress), Vec3.ZERO, OTHER_FILL, OTHER_LINE, buffers);
+		}
+		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch(RenderType.lines());
+		Band band = screen.hitBand();
+		float now = band == null ? -1 : band.progress(screen.time());
+		boolean hitting = band != null && band.at(screen.time()) && screen.shownHit().active(now, now);
+		drawHit(screen.shownHit().at(progress), Vec3.ZERO, hitting ? 0x58F0642A : 0x28F0642A, 0xFFFF8A50, buffers);
+	}
+
+	private void drawHit(Move.Area area, Vec3 from, int fill, int edge, MultiBufferSource buffers) {
 		Vec3 at = new Vec3(ahead(from));
 		List<List<Vec3>> loops = HitOutline.loops(area, player.getEyeHeight(), player.getBbHeight()).stream().map(loop -> loop.stream().map(at::add).toList()).toList();
-		int alpha = hitting ? 0x58000000 : 0x28000000;
 		if (area.shape() != Move.Shape.SPHERE) {
 			VertexConsumer quads = buffers.getBuffer(RenderType.debugQuads());
 			List<Vec3> low = loops.get(0), high = loops.get(1);
 			for (int i = 0; i < low.size(); i++) {
 				int next = (i + 1) % low.size();
-				for (Vec3 corner : List.of(low.get(i), low.get(next), high.get(next), high.get(i))) quads.addVertex(corner.toVector3f()).setColor(0xF0642A | alpha);
+				for (Vec3 corner : List.of(low.get(i), low.get(next), high.get(next), high.get(i))) quads.addVertex(corner.toVector3f()).setColor(fill);
 			}
 		}
 		VertexConsumer lines = buffers.getBuffer(RenderType.lines());
 		for (List<Vec3> loop : loops) {
-			for (int i = 0; i < loop.size(); i++) line(lines, loop.get(i).toVector3f(), loop.get((i + 1) % loop.size()).toVector3f());
+			for (int i = 0; i < loop.size(); i++) line(lines, loop.get(i).toVector3f(), loop.get((i + 1) % loop.size()).toVector3f(), edge);
 		}
 		if (area.shape() == Move.Shape.BOX) {
-			for (int i = 0; i < 4; i++) line(lines, loops.get(0).get(i).toVector3f(), loops.get(1).get(i).toVector3f());
+			for (int i = 0; i < 4; i++) line(lines, loops.get(0).get(i).toVector3f(), loops.get(1).get(i).toVector3f(), edge);
 		}
 	}
 
@@ -294,7 +329,7 @@ final class ThirdPersonView extends SceneEditor {
 
 	void fit(@Nullable Move.Hit hit) {
 		if (hit == null) return;
-		double reach = screen.onBlade() ? screen.reach() : hit.path(0, 1).stream().mapToDouble(area -> area.reach() + area.offset().length()).max().orElseThrow();
+		double reach = screen.onBlade() ? screen.reach(hit) : hit.path(0, 1).stream().mapToDouble(area -> area.reach() + area.offset().length()).max().orElseThrow();
 		scene.setZoom(Math.max(scene.camZoom(), 2 + 1.2F * (float) reach));
 	}
 

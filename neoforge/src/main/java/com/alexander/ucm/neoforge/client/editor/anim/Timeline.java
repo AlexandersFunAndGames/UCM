@@ -45,7 +45,7 @@ import java.util.stream.Stream;
 
 final class Timeline extends UIElement {
 	private static final ResourceLocation KEY = Constants.id("editor/keyframe"), SELECTED = Constants.id("editor/keyframe_selected"), LOCKED = Constants.id("editor/keyframe_locked");
-	private static final VanillaSpriteTexture OPEN = VanillaSpriteTexture.of(Constants.id("editor/arrow_down")), CLOSED = VanillaSpriteTexture.of(Constants.id("editor/arrow_right"));
+	static final VanillaSpriteTexture OPEN = VanillaSpriteTexture.of(Constants.id("editor/arrow_down")), CLOSED = VanillaSpriteTexture.of(Constants.id("editor/arrow_right"));
 	private static final int NAMES = 64, WIDEST = 110, ROW = 11;
 	private static final int MANY = 20;
 	private static final float SNAP = 0.025F;
@@ -55,9 +55,10 @@ final class Timeline extends UIElement {
 	private final ScrollerView rows = new ScrollerView();
 	private final Label phaseNames = new Label(), attackName = new Label(), movementName = new Label();
 	private final Phases phases = new Phases();
+	private final HitLane hitLane = new HitLane(-1);
 	private final UIElement hits, moves;
 	@Nullable
-	private Lane first;
+	private UIElement first;
 	private float left, width = 1;
 	private int names = NAMES;
 	private List<String> bones = List.of();
@@ -68,6 +69,8 @@ final class Timeline extends UIElement {
 	private final Map<EntityType<?>, Set<String>> opened = new HashMap<>();
 	private Set<String> open = Set.of();
 	private String shown = "";
+	private List<Integer> boxes = List.of();
+	private final List<Label> boxNames = new ArrayList<>();
 	@Nullable
 	private UIElement target;
 
@@ -78,7 +81,7 @@ final class Timeline extends UIElement {
 		rows.viewPort.layout(l -> l.paddingAll(0));
 		attackName.setText("ucm.animator.tab.attack").layout(l -> l.width(NAMES).paddingLeft(2));
 		attackName.addEventListener(UIEvents.MOUSE_DOWN, e -> screen.tab(AnimationScreen.Tab.HIT));
-		hits = line(attackName, new HitLane());
+		hits = line(attackName, hitLane);
 		movementName.setText("ucm.animator.movement").layout(l -> l.width(NAMES).paddingLeft(2)).style(s -> s.tooltips(Component.translatable("ucm.animator.movement.tooltip")));
 		moves = line(movementName, new MoveLane());
 		addChildren(new Ruler(), phases, hits, moves, rows);
@@ -89,17 +92,23 @@ final class Timeline extends UIElement {
 		rows.clearAllScrollViewChildren();
 		first = null;
 		target = null;
+		boxNames.clear();
+		boxes = boxes();
 		if (screen.clip() == null) return;
 		sort();
 		widen();
-		row(null, null);
-		boolean moved = reveal();
-		for (String bone : bones) {
-			if (isHidden(bone)) continue;
-			UIElement row = row(bone, null);
-			if (!bone.equals(screen.bone())) continue;
-			if (moved) target = row;
-			for (Kind kind : Kind.values()) row(bone, kind);
+		if (screen.shownHit() != null) {
+			for (int i = 0; i < boxes.get(1); i++) boxRow(i);
+		} else if (!screen.onHits()) {
+			row(null, null);
+			boolean moved = reveal();
+			for (String bone : bones) {
+				if (isHidden(bone)) continue;
+				UIElement row = row(bone, null);
+				if (!bone.equals(screen.bone())) continue;
+				if (moved) target = row;
+				for (Kind kind : Kind.values()) row(bone, kind);
+			}
 		}
 		float hidden = rows.viewContainer.getChildren().size() * ROW - rows.viewPort.getContentHeight();
 		rows.verticalScroller.setNormalizedValue(hidden <= 0 ? 0 : Math.min(1, scrolled / hidden));
@@ -165,6 +174,29 @@ final class Timeline extends UIElement {
 		phaseNames.style(s -> s.tooltips(Component.translatable("ucm.animator.phases.words"), Component.translatable(screen.mob() == null ? "ucm.animator.phases.tooltip" : "ucm.animator.phases.mob")));
 		moves.setDisplay(screen.whole());
 		hits.setDisplay(screen.bands().stream().anyMatch(Band::hit));
+		if (!boxes().equals(boxes)) rebuild();
+		for (int i = 0; i < boxNames.size(); i++) boxNames.get(i).setText(boxName(i));
+	}
+
+	private Component boxName(int box) {
+		Component name = Component.translatable("ucm.animator.hitbox", box + 1);
+		return screen.hitKeys().box() == box ? name.copy().withStyle(s -> s.withColor(EditorTheme.current().selected & 0xFFFFFF)) : name;
+	}
+
+	private List<Integer> boxes() {
+		return screen.shownHit() == null ? List.of() : List.of(screen.hitPhase(), screen.attack().move().phases().get(screen.hitPhase()).hits().size());
+	}
+
+	private void boxRow(int box) {
+		Label label = new Label();
+		label.setText(boxName(box));
+		boxNames.add(label);
+		label.layout(l -> l.width(names).paddingLeft(2));
+		label.textStyle(s -> s.textWrap(TextWrap.HIDE));
+		label.addEventListener(UIEvents.MOUSE_DOWN, e -> screen.hitKeys().pick(box));
+		HitLane lane = new HitLane(box);
+		if (first == null) first = lane;
+		rows.addScrollViewChild(line(label, lane));
 	}
 
 	private UIElement row(@Nullable String bone, @Nullable Kind kind) {
@@ -336,16 +368,23 @@ final class Timeline extends UIElement {
 	}
 
 	private final class HitLane extends UIElement {
+		private final int box;
+
 		private record Dragged(Band band, float[] at) {
 		}
 
-		HitLane() {
+		HitLane(int box) {
+			this.box = box;
 			addEventListener(UIEvents.MOUSE_DOWN, this::pressed);
 			addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::dragged);
 		}
 
 		private Stream<Band> hits() {
-			return screen.bands().stream().filter(Band::hit);
+			return screen.bands().stream().filter(band -> band.hit() && (box < 0 || band.phase() == screen.hitPhase()));
+		}
+
+		private int box(Band band) {
+			return box >= 0 ? box : band.phase() == screen.hitPhase() ? screen.hitKeys().box() : 0;
 		}
 
 		private void pressed(UIEvent event) {
@@ -356,19 +395,21 @@ final class Timeline extends UIElement {
 				return;
 			}
 			float mouse = getLocalMouse(event.x, event.y).x;
-			Dragged key = hits().flatMap(band -> screen.attack().times(band.phase()).stream().map(at -> new Dragged(band, new float[] {at})))
+			Dragged key = hits().flatMap(band -> screen.attack().times(band.phase(), box(band)).stream().map(at -> new Dragged(band, new float[] {at})))
 				.min(Comparator.<Dragged>comparingDouble(near -> distance(near, mouse)).thenComparing(near -> near.band.phase() != screen.hitPhase())).filter(near -> distance(near, mouse) < 5).orElse(null);
 			screen.tab(AnimationScreen.Tab.HIT);
 			if (key != null) {
 				screen.hitPhase(key.band.phase());
 				screen.scrub(key.band.time(key.at[0]));
+				if (event.button == 0) startDrag(key, null);
+				if (box >= 0) screen.hitKeys().pick(box);
 				if (event.button == 1) screen.hitKeys().delete();
-				else startDrag(key, null);
 			} else if (event.button == 0) {
 				float at = time(mouse, true);
 				hits().filter(band -> band.at(at)).findFirst().ifPresent(band -> screen.hitPhase(band.phase()));
 				scrub(this, event);
 				startDrag(this, null);
+				if (box >= 0) screen.hitKeys().pick(box);
 			}
 		}
 
@@ -384,7 +425,7 @@ final class Timeline extends UIElement {
 			float time = key.band.time(key.at[0]);
 			if (Math.abs(event.x - event.dragStartX) < 3 && time == screen.time()) return;
 			float to = key.band.progress(time(getLocalMouse(event.x, event.y).x, event.isShiftDown()));
-			if (to == key.at[0] || !screen.attack().moveKey(key.band.phase(), key.at[0], to)) return;
+			if (to == key.at[0] || !screen.attack().moveKey(key.band.phase(), box(key.band), key.at[0], to)) return;
 			key.at[0] = to;
 			screen.scrub(key.band.time(to));
 			screen.changedAttack(() -> {
@@ -396,17 +437,18 @@ final class Timeline extends UIElement {
 			EditorTheme theme = EditorTheme.current();
 			DrawerHelper.drawSolidRect(context.graphics, getPositionX(), getPositionY(), getSizeWidth(), getSizeHeight() - 1, theme.lane);
 			if (first == null || screen.attack() == null) return;
+			boolean picked = screen.onAttack() && (box < 0 || screen.hitKeys().box() == box);
 			hits().filter(band -> band.from() < screen.length()).forEach(band -> {
 				float from = x(band.from());
-				DrawerHelper.drawSolidRect(context.graphics, from, getPositionY(), x(Math.min(band.to(), screen.length())) - from, getSizeHeight() - 1, screen.onAttack() ? theme.hitPhase : theme.pickedLane);
+				DrawerHelper.drawSolidRect(context.graphics, from, getPositionY(), x(Math.min(band.to(), screen.length())) - from, getSizeHeight() - 1, picked ? theme.hitPhase : theme.pickedLane);
 			});
 			playhead(context, this);
 			context.graphics.flush();
 			hits().forEach(band -> {
-				for (float at : screen.attack().times(band.phase())) {
+				for (float at : screen.attack().times(band.phase(), box(band))) {
 					if (band.time(at) > Math.min(band.to(), screen.length()) + 0.0005F) continue;
-					boolean picked = screen.onAttack() && band.phase() == screen.hitPhase() && Math.abs(band.time(at) - screen.time()) < 0.0005F;
-					context.graphics.blitSprite(picked ? SELECTED : KEY, Math.round(x(band.time(at))) - 3, (int) getPositionY() + 1, 7, 7);
+					boolean now = picked && band.phase() == screen.hitPhase() && Math.abs(band.time(at) - screen.time()) < 0.0005F;
+					context.graphics.blitSprite(now ? SELECTED : KEY, Math.round(x(band.time(at))) - 3, (int) getPositionY() + 1, 7, 7);
 				}
 			});
 		}

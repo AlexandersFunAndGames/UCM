@@ -8,6 +8,7 @@ import com.alexander.ucm.editor.anim.Flight;
 import com.alexander.ucm.editor.anim.HitOutline;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
@@ -38,16 +39,16 @@ class AttackTests {
 	void editsOnlyTheHit() {
 		Attack attack = attack();
 		assertEquals(List.of(1), attack.hits());
-		attack.set(1, 0, "range", 4.5F);
-		attack.set(1, "hitstun", 8);
-		assertEquals(4.5F, attack.hit(1).area().range());
-		assertEquals(8, attack.hit(1).hitstun());
+		attack.set(1, 0, 0, "range", 4.5F);
+		attack.set(1, 0, "hitstun", 8);
+		assertEquals(4.5F, attack.hit(1, 0).area().range());
+		assertEquals(8, attack.hit(1, 0).hitstun());
 		JsonObject expected = JsonParser.parseString(JSON.replace("\"range\": 3", "\"range\": 4.5").replace("\"crit\": true", "\"crit\": true, \"hitstun\": 8")).getAsJsonObject();
 		assertEquals(expected, attack.json());
 		attack.undo();
 		attack.undo();
 		assertFalse(attack.dirty());
-		assertEquals(3, attack.hit(1).area().range());
+		assertEquals(3, attack.hit(1, 0).area().range());
 	}
 
 	@Test
@@ -69,23 +70,33 @@ class AttackTests {
 	@Test
 	void shapesKeepTheReach() {
 		Attack attack = attack();
-		attack.shape(1, Move.Shape.BOX);
-		assertEquals(3, attack.hit(1).area().size().z);
-		attack.set(1, 0, "size", new Vec3(2, 2, 5));
-		assertEquals(new Vec3(2, 2, 5), attack.hit(1).area().size());
-		attack.shape(1, Move.Shape.SPHERE);
-		assertEquals(5, attack.hit(1).area().range());
-		attack.shape(1, Move.Shape.ARC);
-		assertEquals(90, attack.hit(1).area().angle());
-		assertTrue(attack.hit(1).crit());
+		attack.shape(1, 0, Move.Shape.BOX);
+		assertEquals(3, attack.hit(1, 0).area().size().z);
+		attack.set(1, 0, 0, "size", new Vec3(2, 2, 5));
+		assertEquals(new Vec3(2, 2, 5), attack.hit(1, 0).area().size());
+		attack.shape(1, 0, Move.Shape.SPHERE);
+		assertEquals(5, attack.hit(1, 0).area().range());
+		attack.shape(1, 0, Move.Shape.ARC);
+		assertEquals(90, attack.hit(1, 0).area().angle());
+		assertTrue(attack.hit(1, 0).crit());
+	}
+
+	@Test
+	void leavingTheBladeDropsItsPart() {
+		Attack attack = attack();
+		attack.shape(1, 0, Move.Shape.BLADE);
+		assertNull(attack.span(1, 0, "from", 0.75F));
+		attack.shape(1, 0, Move.Shape.SPHERE);
+		assertEquals(Move.Shape.SPHERE, attack.hit(1, 0).area().shape());
+		assertFalse(attack.json().getAsJsonArray("phases").get(1).getAsJsonObject().getAsJsonObject("hit").has("from"));
 	}
 
 	@Test
 	void tinyHitsStillLoad() {
 		Attack attack = new Attack(ResourceLocation.parse("ucmtest:moves/sweep"), JsonParser.parseString(JSON.replace("\"range\": 3", "\"range\": 0.0004")).getAsJsonObject());
-		attack.shape(1, Move.Shape.BOX);
-		attack.shape(1, Move.Shape.SPHERE);
-		assertTrue(attack.hit(1).area().range() > 0);
+		attack.shape(1, 0, Move.Shape.BOX);
+		attack.shape(1, 0, Move.Shape.SPHERE);
+		assertTrue(attack.hit(1, 0).area().range() > 0);
 	}
 
 	@Test
@@ -229,7 +240,7 @@ class AttackTests {
 	@Test
 	void refusesWhatTheGameWouldNotLoad() {
 		Attack attack = attack();
-		attack.shape(1, Move.Shape.BLADE);
+		attack.shape(1, 0, Move.Shape.BLADE);
 		JsonObject before = attack.json().deepCopy();
 		assertNotNull(attack.animation(0, null));
 		assertNotNull(attack.deletePhase(0));
@@ -285,19 +296,19 @@ class AttackTests {
 	@Test
 	void editsLandOnTheKey() {
 		Attack attack = attack();
-		attack.addKey(1, 0);
-		attack.set(1, 0, "yaw", -60);
-		attack.set(1, 1, "yaw", 60);
-		assertEquals(List.of(0F, 1F), attack.times(1));
-		assertEquals(0, attack.hit(1).at(0.5F).yaw());
-		assertEquals(0, attack.hit(1).area().yaw());
-		attack.set(1, 0.5F, "offset", new Vec3(1, 0, 0));
-		assertEquals(List.of(0F, 0.5F, 1F), attack.times(1));
-		assertEquals(0, attack.hit(1).at(0.5F).yaw());
-		assertEquals(new Vec3(0.5, 0, 0), attack.hit(1).at(0.25F).offset());
-		assertFalse(attack.moveKey(1, 0.5F, 1));
-		assertTrue(attack.moveKey(1, 0.5F, 0.25F));
-		assertEquals(List.of(0F, 0.25F, 1F), attack.times(1));
+		attack.addKey(1, 0, 0);
+		attack.set(1, 0, 0, "yaw", -60);
+		attack.set(1, 0, 1, "yaw", 60);
+		assertEquals(List.of(0F, 1F), attack.times(1, 0));
+		assertEquals(0, attack.hit(1, 0).at(0.5F).yaw());
+		assertEquals(0, attack.hit(1, 0).area().yaw());
+		attack.set(1, 0, 0.5F, "offset", new Vec3(1, 0, 0));
+		assertEquals(List.of(0F, 0.5F, 1F), attack.times(1, 0));
+		assertEquals(0, attack.hit(1, 0).at(0.5F).yaw());
+		assertEquals(new Vec3(0.5, 0, 0), attack.hit(1, 0).at(0.25F).offset());
+		assertFalse(attack.moveKey(1, 0, 0.5F, 1));
+		assertTrue(attack.moveKey(1, 0, 0.5F, 0.25F));
+		assertEquals(List.of(0F, 0.25F, 1F), attack.times(1, 0));
 		while (attack.canUndo()) attack.undo();
 		assertFalse(attack.dirty());
 	}
@@ -305,27 +316,27 @@ class AttackTests {
 	@Test
 	void lastKeyLeavesTheHitWhereItWas() {
 		Attack attack = attack();
-		attack.addKey(1, 0.5F);
-		attack.set(1, 0.5F, "range", 5);
-		attack.set(1, 0.5F, "offset", new Vec3(0, 1, 0));
-		Move.Area before = attack.hit(1).at(0);
-		attack.deleteKey(1, 0.5F);
-		assertEquals(List.of(), attack.times(1));
-		assertEquals(before, attack.hit(1).area());
+		attack.addKey(1, 0, 0.5F);
+		attack.set(1, 0, 0.5F, "range", 5);
+		attack.set(1, 0, 0.5F, "offset", new Vec3(0, 1, 0));
+		Move.Area before = attack.hit(1, 0).at(0);
+		attack.deleteKey(1, 0, 0.5F);
+		assertEquals(List.of(), attack.times(1, 0));
+		assertEquals(before, attack.hit(1, 0).area());
 	}
 
 	@Test
 	void shapesKeepTheKeys() {
 		Attack attack = attack();
-		attack.addKey(1, 0);
-		attack.set(1, 0, "yaw", -60);
-		attack.set(1, 1, "range", 6);
-		attack.shape(1, Move.Shape.BOX);
-		assertEquals(3, attack.hit(1).at(0).size().z);
-		assertEquals(6, attack.hit(1).at(1).size().z);
-		assertEquals(-60, attack.hit(1).at(0).yaw());
-		attack.shape(1, Move.Shape.ARC);
-		assertEquals(6, attack.hit(1).at(1).range());
+		attack.addKey(1, 0, 0);
+		attack.set(1, 0, 0, "yaw", -60);
+		attack.set(1, 0, 1, "range", 6);
+		attack.shape(1, 0, Move.Shape.BOX);
+		assertEquals(3, attack.hit(1, 0).at(0).size().z);
+		assertEquals(6, attack.hit(1, 0).at(1).size().z);
+		assertEquals(-60, attack.hit(1, 0).at(0).yaw());
+		attack.shape(1, 0, Move.Shape.ARC);
+		assertEquals(6, attack.hit(1, 0).at(1).range());
 	}
 
 	private static void border(Attack attack, int phase, double speed) {
@@ -385,5 +396,68 @@ class AttackTests {
 		Attack weighted = phases("\"length\": 20,");
 		weighted.resize(weighted.move(), 2, 12, 1.6);
 		assertFalse(weighted.dirty());
+	}
+
+	@Test
+	void hitboxesGoInAList() {
+		Attack attack = attack();
+		JsonObject single = attack.json().getAsJsonArray("phases").get(1).getAsJsonObject().getAsJsonObject("hit").deepCopy();
+		assertNull(attack.addHitbox(1));
+		assertEquals(2, attack.move().phases().get(1).hits().size());
+		attack.set(1, 1, "damage", 2);
+		attack.set(1, 1, 0, "range", 1.5F);
+		assertEquals(single, hitJson(attack).get(0));
+		assertEquals(2, attack.hit(1, 1).damage());
+		assertEquals(1.5F, attack.hit(1, 1).area().range());
+		assertEquals(3, attack.hit(1, 0).area().range());
+		assertNull(attack.moveHitbox(1, 1, 0));
+		assertEquals(2, attack.hit(1, 0).damage());
+		assertEquals(single, hitJson(attack).get(1));
+		assertNull(attack.removeHitbox(1, 0));
+		assertEquals(single, attack.json().getAsJsonArray("phases").get(1).getAsJsonObject().get("hit"));
+		assertNotNull(attack.removeHitbox(1, 0));
+	}
+
+	private static JsonArray hitJson(Attack attack) {
+		return attack.json().getAsJsonArray("phases").get(1).getAsJsonObject().getAsJsonArray("hit");
+	}
+
+	@Test
+	void keysStayOnTheirHitbox() {
+		Attack attack = attack();
+		attack.addHitbox(1);
+		attack.addKey(1, 1, 0);
+		attack.addKey(1, 1, 1);
+		attack.set(1, 1, 1, "range", 5);
+		assertEquals(List.of(0F, 1F), attack.times(1, 1));
+		assertEquals(List.of(), attack.times(1, 0));
+		assertTrue(Float.isNaN(attack.keyAt(1, 0, 1)));
+		assertTrue(attack.moveKey(1, 1, 1, 0.5F));
+		assertEquals(List.of(0F, 0.5F), attack.times(1, 1));
+		assertEquals(5, attack.hit(1, 1).at(0.5F).range());
+		attack.deleteKey(1, 1, 0);
+		attack.deleteKey(1, 1, 0.5F);
+		assertEquals(List.of(), attack.times(1, 1));
+		assertEquals(5, attack.hit(1, 1).area().range());
+		attack.shape(1, 1, Move.Shape.BOX);
+		assertEquals(Move.Shape.ARC, attack.hit(1, 0).area().shape());
+		assertNull(attack.interrupt(1, 1, true));
+		assertNull(attack.hit(1, 0).interrupt());
+		assertNotNull(attack.hit(1, 1).interrupt());
+	}
+
+	@Test
+	void spansLeaveDefaultsOut() {
+		Attack attack = attack();
+		attack.addHitbox(1);
+		assertNull(attack.span(1, 1, "start", 0.5F));
+		assertEquals(0.5F, attack.hit(1, 1).start());
+		assertEquals(0, attack.hit(1, 0).start());
+		JsonObject before = attack.json().deepCopy();
+		assertNotNull(attack.span(1, 1, "end", 0.25F));
+		assertNotNull(attack.span(1, 1, "from", 0.5F));
+		assertEquals(before, attack.json());
+		assertNull(attack.span(1, 1, "start", 0));
+		assertFalse(hitJson(attack).get(1).getAsJsonObject().has("start"));
 	}
 }

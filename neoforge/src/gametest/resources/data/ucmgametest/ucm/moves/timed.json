@@ -1,0 +1,5 @@
+{
+	"phases": [
+		{"name": "timed", "duration": 20, "hit": {"shape": "sphere", "range": 4, "start": 0.5, "damage": 2, "knockback": 0}}
+	]
+}

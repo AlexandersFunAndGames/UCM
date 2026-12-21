@@ -66,7 +66,7 @@ public class HitTests {
 	}
 
 	private static Move.Hit slash() {
-		return Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "slash")).phases().get(1).hit();
+		return Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "slash")).phases().get(1).hits().getFirst();
 	}
 
 	private static Player swinging(GameTestHelper helper) {
@@ -106,8 +106,8 @@ public class HitTests {
 		helper.runAfterDelay(1, () -> {
 			toSwing(player);
 			Move.Phase swing = PlayerMoves.timeline(player).phase();
-			helper.assertTrue(swing.hit() != null, "not in the hit phase");
-			float expected = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE) * swing.hit().damage();
+			helper.assertTrue(!swing.hits().isEmpty(), "not in the hit phase");
+			float expected = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE) * swing.hits().getFirst().damage();
 			PlayerMoves.hit(player, 1, 1, List.of(target.getId(), far.getId()));
 			helper.assertTrue(Math.abs(target.getMaxHealth() - target.getHealth() - expected) < 0.01F, "damage " + (target.getMaxHealth() - target.getHealth()) + ", expected " + expected);
 			helper.assertTrue(Hits.stunned(target), "target isn't stunned");
@@ -144,7 +144,7 @@ public class HitTests {
 		winding.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
 		ChannelAttributes.getOrCreateCommonChannels(winding.connection.getConnection(), ConnectionProtocol.PLAY).addAll(List.of(MovePlayPayload.TYPE.id(), StunPayload.TYPE.id()));
 		Player swinging = swinging(helper);
-		Move.Hit hit = Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "stagger")).phases().get(1).hit();
+		Move.Hit hit = Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "stagger")).phases().get(1).hits().getFirst();
 		helper.runAfterDelay(65, () -> {
 			helper.assertTrue(PlayerMoves.start(winding, Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "slash")), 0, 1, 0), "move didn't start");
 			toSwing(swinging);
@@ -246,6 +246,84 @@ public class HitTests {
 			helper.assertTrue(Math.abs(first.getMaxHealth() - first.getHealth() - damage) < 0.01F, "first took " + (first.getMaxHealth() - first.getHealth()) + ", not " + damage);
 			helper.assertTrue(Math.abs(second.getMaxHealth() - second.getHealth() - damage / 2) < 0.01F, "second took " + (second.getMaxHealth() - second.getHealth()) + ", not " + damage / 2);
 			done(helper, player);
+		});
+	}
+
+	private static Player striker(GameTestHelper helper, String move) {
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		Move played = Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", move));
+		helper.assertTrue(played != null, move + " didn't load: " + Scripts.current().errors());
+		helper.assertTrue(PlayerMoves.play(player, played), move + " didn't start");
+		return player;
+	}
+
+	private static float lost(LivingEntity entity) {
+		return entity.getMaxHealth() - entity.getHealth();
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void firstHitboxThatTouchesLands(GameTestHelper helper) {
+		Player player = striker(helper, "crate");
+		Zombie middle = zombie(helper, 2.5, 3.0), side = zombie(helper, 3.5, 3.0);
+		helper.runAfterDelay(1, () -> {
+			float damage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+			PlayerMoves.hit(player, -1, 0, List.of(middle.getId(), side.getId()));
+			PlayerMoves.tick(player);
+			PlayerMoves.hit(player, -1, 0, List.of(middle.getId(), side.getId()));
+			helper.assertTrue(Math.abs(lost(middle) - damage * 2) < 0.01F, "middle took " + lost(middle) + ", not " + damage * 2);
+			helper.assertTrue(Math.abs(lost(side) - damage / 2) < 0.01F, "side took " + lost(side) + ", not " + damage / 2);
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void hitboxesWaitForTheirStart(GameTestHelper helper) {
+		Player player = striker(helper, "timed");
+		Zombie zombie = zombie(helper, 2.5, 3.0);
+		helper.runAfterDelay(1, () -> {
+			float damage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+			PlayerMoves.hit(player, -1, 0, List.of(zombie.getId()));
+			helper.assertTrue(lost(zombie) == 0, "took " + lost(zombie) + " before the hitbox was out");
+			for (int i = 0; i < 10; i++) PlayerMoves.tick(player);
+			PlayerMoves.hit(player, -1, 0, List.of(zombie.getId()));
+			helper.assertTrue(Math.abs(lost(zombie) - damage * 2) < 0.01F, "took " + lost(zombie) + " once out, not " + damage * 2);
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void bladeHitboxesSplitTheReach(GameTestHelper helper) {
+		Player player = striker(helper, "edge");
+		Zombie near = zombie(helper, 2.5, 2.5), tip = zombie(helper, 2.5, 4.2);
+		helper.runAfterDelay(1, () -> {
+			float damage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+			PlayerMoves.hit(player, -1, 0, List.of(near.getId(), tip.getId()));
+			helper.assertTrue(Math.abs(lost(near) - damage / 2) < 0.01F, "near took " + lost(near) + ", not " + damage / 2);
+			helper.assertTrue(Math.abs(lost(tip) - damage * 2) < 0.01F, "tip took " + lost(tip) + ", not " + damage * 2);
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void bladeSlackOnlyWhenNothingTouches(GameTestHelper helper) {
+		Player tip = striker(helper, "tip");
+		Zombie first = zombie(helper, 2.5, 3.95);
+		helper.runAfterDelay(1, () -> {
+			float damage = (float) tip.getAttributeValue(Attributes.ATTACK_DAMAGE);
+			PlayerMoves.hit(tip, -1, 0, List.of(first.getId()));
+			helper.assertTrue(Math.abs(lost(first) - damage * 2) < 0.01F, "alone the tip took " + lost(first) + ", not " + damage * 2);
+			first.discard();
+			PlayerMoves.forget(tip);
+			Animator.forget(tip);
+			Player edge = striker(helper, "edge");
+			Zombie other = zombie(helper, 2.5, 3.95);
+			helper.runAfterDelay(1, () -> {
+				PlayerMoves.hit(edge, -1, 0, List.of(other.getId()));
+				helper.assertTrue(Math.abs(lost(other) - damage / 2) < 0.01F, "the hilt part should win, took " + lost(other) + ", not " + damage / 2);
+				done(helper, edge);
+			});
 		});
 	}
 
@@ -362,7 +440,7 @@ public class HitTests {
 	@GameTest(template = "empty")
 	public static void bladeReach(GameTestHelper helper) {
 		Moves moves = Scripts.current().moves();
-		Move.Hit hit = moves.move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "cut")).phases().getFirst().hit();
+		Move.Hit hit = moves.move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "cut")).phases().getFirst().hits().getFirst();
 		Player player = helper.makeMockPlayer(GameType.CREATIVE);
 		player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE).addTransientModifier(new AttributeModifier(ResourceLocation.withDefaultNamespace("creative_mode_entity_range"), 2, AttributeModifier.Operation.ADD_VALUE));
 		helper.assertValueEqual(3F, Hits.reach(player, null, hit), "reach in creative");

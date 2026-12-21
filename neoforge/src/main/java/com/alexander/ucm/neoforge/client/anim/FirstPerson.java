@@ -55,13 +55,21 @@ public final class FirstPerson {
 	public static float bodyWeight() {
 		if (!on()) return 0;
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.options.hideGui) return 1;
-		double now = now(mc.player);
+		return mc.options.hideGui ? 1 : moveWeight(mc.player);
+	}
+
+	private static float moveWeight(LocalPlayer player) {
+		double now = now(player);
 		float sum = 0;
-		for (Playing p : ClientAnimations.playing(mc.player.getId(), now)) {
+		for (Playing p : ClientAnimations.playing(player.getId(), now)) {
 			if (p.model()) sum += p.weight(now);
 		}
 		return sum > 0.9999F ? 1 : sum;
+	}
+
+	public static float idleBob(Entity entity) {
+		if (entity != drawing) return 1;
+		return entity instanceof LocalPlayer player ? 1 - moveWeight(player) : 0;
 	}
 
 	private static double now(LocalPlayer player) {

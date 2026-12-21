@@ -152,9 +152,10 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		moving.setText("ucm.animator.tab.move").setOnClick(e -> tab(Tab.MOVE)).layout(l -> l.flexGrow(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.tab.move.tooltip")));
 		scroller.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
 		scroller.addScrollViewChild(copyPanel).addScrollViewChild(inspector).addScrollViewChild(attackPanel).addScrollViewChild(phasePanel).layout(l -> l.widthPercent(100).flex(1));
-		UIElement side = new UIElement().layout(l -> l.width(sideWidth).minWidth(120).maxWidthPercent(60).heightPercent(100).gapAll(3)).addChildren(row().addChildren(bones, hits, moving), scroller);
+		float least = Math.max(120, Stream.of("bones", "attack", "move").mapToInt(tab -> Minecraft.getInstance().font.width(Component.translatable("ucm.animator.tab." + tab)) + 12).sum() + 6);
+		UIElement side = new UIElement().layout(l -> l.width(sideWidth).minWidth(least).maxWidthPercent(60).heightPercent(100).gapAll(3)).addChildren(row().addChildren(bones, hits, moving), scroller);
 		Divider divider = new Divider(true, by -> {
-			sideWidth = Mth.clamp(side.getSizeWidth() - by, 120, getModularUI().getWidth() * 0.6F);
+			sideWidth = Mth.clamp(side.getSizeWidth() - by, least, getModularUI().getWidth() * 0.6F);
 			side.layout(l -> l.width(sideWidth));
 		});
 		UIElement middle = new UIElement().layout(l -> l.widthPercent(100).flex(1).flexDirection(FlexDirection.ROW)).addChildren(left, divider, side);
@@ -352,6 +353,10 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		return tab != Tab.BONES;
 	}
 
+	boolean onHits() {
+		return tab == Tab.HIT;
+	}
+
 	List<ResourceLocation> animations() {
 		return drafts.animations();
 	}
@@ -437,7 +442,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	void toggleHit() {
-		if (attack.hit(movePhase) != null) {
+		if (!attack.move().phases().get(movePhase).hits().isEmpty()) {
 			changeMove(() -> attack.removeHit(movePhase));
 		} else if (changeMove(() -> attack.addHit(movePhase))) {
 			tab(Tab.HIT);
@@ -485,7 +490,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 
 	@Nullable
 	Move.Hit shownHit() {
-		return tab == Tab.HIT && attack != null && attack.hits().contains(hitPhase) ? attack.hit(hitPhase) : null;
+		return tab == Tab.HIT && attack != null && attack.hits().contains(hitPhase) ? attack.hit(hitPhase, hitKeys.box()) : null;
 	}
 
 	boolean onBlade() {
@@ -496,12 +501,8 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		return hitBand() != null && time >= hitBand().from() - 0.0005F && time < hitBand().to() + 0.0005F;
 	}
 
-	boolean bladeHits(float time) {
-		return onBlade() && inHit(time) && entry.id().equals(attack.move().phases().get(attack.move().swing(hitPhase)).animation());
-	}
-
-	float reach() {
-		return reach(shownHit());
+	boolean bladeHits(Move.Hit hit, float time) {
+		return onBlade() && inHit(time) && hit.active(hitBand().progress(time), hitBand().progress(time)) && entry.id().equals(attack.move().phases().get(attack.move().swing(hitPhase)).animation());
 	}
 
 	float reach(Move.Hit hit) {
@@ -923,7 +924,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		if (clip == null) return;
 		TreeSet<Float> keys = new TreeSet<>();
 		if (whole()) keys.addAll(moveKeys.times());
-		else if (shownHit() != null && hitBand() != null) attack.times(hitPhase).forEach(at -> keys.add(hitBand().time(at)));
+		else if (shownHit() != null && hitBand() != null) attack.times(hitPhase, hitKeys.box()).forEach(at -> keys.add(hitBand().time(at)));
 		else clip.tracks().forEach(track -> keys.addAll(clip.times(track.bone(), track.kind())));
 		Float key = forward ? keys.higher(time + 0.0005F) : keys.lower(time - 0.0005F);
 		if (key != null) scrub(key);

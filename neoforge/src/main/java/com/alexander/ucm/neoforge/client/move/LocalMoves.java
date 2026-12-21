@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.move;
 
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.mixin.KeyMappingAccessor;
+import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Carry;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
@@ -147,11 +148,12 @@ public final class LocalMoves {
 
 	private static boolean enemyNear(LocalPlayer player, Weapon held) {
 		for (Move.Phase phase : held.combo(state(player)).get(0).phases()) {
-			if (phase.hit() == null) continue;
-			List<Move.Area> path = phase.hit().area().shape() == Move.Shape.BLADE ? List.of(new Move.Area(Move.Shape.ARC, Hits.reach(player, held, phase.hit()), 90, Vec3.ZERO, Vec3.ZERO, 0))
-				: phase.hit().path(0, 1);
-			for (LivingEntity target : Hits.targets(player, path)) {
-				if (Hits.seen(player, target)) return true;
+			for (Move.Hit hit : phase.hits()) {
+				List<Move.Area> path = hit.area().shape() == Move.Shape.BLADE ? List.of(new Move.Area(Move.Shape.ARC, Hits.reach(player, held, hit), 90, Vec3.ZERO, Vec3.ZERO, 0))
+					: hit.path(hit.start(), hit.end());
+				for (LivingEntity target : Hits.targets(player, path)) {
+					if (Hits.seen(player, target)) return true;
+				}
 			}
 		}
 		return false;
@@ -365,17 +367,27 @@ public final class LocalMoves {
 	}
 
 	private static void hits(LocalPlayer player) {
-		Move.Hit hit = timeline.phase().hit();
-		if (hit == null || Hits.stunned(player)) return;
+		List<Move.Hit> hits = timeline.phase().hits();
+		if (hits.isEmpty() || Hits.stunned(player)) return;
 		List<Integer> targets = new ArrayList<>();
 		int phase = timeline.index();
 		IntSet struck = HIT.computeIfAbsent(timeline.move().round(phase), round -> new IntOpenHashSet());
 		long now = player.level().getGameTime();
-		for (LivingEntity target : hit.area().shape() == Move.Shape.BLADE ? struck(player, hit, phase) : Hits.targets(player, hit.path(timeline.progress(phase, 0), timeline.progress(phase, 1)))) {
-			if (struck.contains(target.getId()) || !Hits.seen(player, target)) continue;
-			struck.add(target.getId());
-			targets.add(target.getId());
-			LANDED.add(now);
+		float since = timeline.progress(phase, 0), until = timeline.progress(phase, 1);
+		List<Blade> swing = null;
+		for (Move.Hit hit : hits) {
+			if (!hit.active(since, until)) continue;
+			boolean blade = hit.area().shape() == Move.Shape.BLADE;
+			float reach = blade ? Hits.reach(player, weapon, hit) : 0;
+			if (blade && swing == null) swing = swing(player, phase);
+			List<LivingEntity> found = !blade ? Hits.targets(player, hit.path(Math.max(since, hit.start()), Math.min(until, hit.end())))
+				: swing.isEmpty() ? List.of() : Hits.struck(player, swing, reach);
+			for (LivingEntity target : found) {
+				if (struck.contains(target.getId()) || blade && !Hits.along(player, hit, reach, target.getBoundingBox(), 0) || !Hits.seen(player, target)) continue;
+				struck.add(target.getId());
+				targets.add(target.getId());
+				LANDED.add(now);
+			}
 		}
 		if (targets.isEmpty()) return;
 		hitNow = true;
@@ -385,12 +397,12 @@ public final class LocalMoves {
 		LANDED.removeElements(0, old);
 	}
 
-	private static List<LivingEntity> struck(LocalPlayer player, Move.Hit hit, int phase) {
+	private static List<Blade> swing(LocalPlayer player, int phase) {
 		int swing = timeline.move().swing(phase);
 		Animation animation = ClientAnimations.animation(timeline.move().phases().get(swing).animation());
 		float from = timeline.since(swing) / 20F;
 		if (animation == null || animation.loop() == Animation.Loop.ONCE && from >= animation.length()) return List.of();
-		return Hits.struck(player, BladeSampler.sample(player, animation, from, from + 0.05F, 8), Hits.reach(player, weapon, hit));
+		return BladeSampler.sample(player, animation, from, from + 0.05F, 8);
 	}
 
 	private static Vec3 impulse(LocalPlayer player, Move.Movement movement) {

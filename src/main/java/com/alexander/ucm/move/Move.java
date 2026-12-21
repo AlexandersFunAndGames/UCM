@@ -24,7 +24,7 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 		CLICK, HOLD, RELEASE, USE, KEY_1, KEY_2, KEY_3, KEY_4, HIT, LAND
 	}
 
-	public record Phase(String name, float duration, @Nullable ResourceLocation animation, @Nullable ResourceLocation firstPerson, boolean model, @Nullable Movement movement, @Nullable Hit hit, boolean combo, boolean carry, boolean land,
+	public record Phase(String name, float duration, @Nullable ResourceLocation animation, @Nullable ResourceLocation firstPerson, boolean model, @Nullable Movement movement, List<Hit> hits, boolean combo, boolean carry, boolean land,
 		@Nullable ResourceLocation startScript, @Nullable ResourceLocation tickScript, @Nullable ResourceLocation hitScript, @Nullable Sound sound, List<Branch> branches) {
 		@Nullable
 		public ResourceLocation played() {
@@ -92,7 +92,12 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 	public record Interrupt(float damage, int hitstun, Sound sound, ResourceLocation particle) {
 	}
 
-	public record Hit(Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, boolean crit, @Nullable Interrupt interrupt) {
+	public record Hit(Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, boolean crit, @Nullable Interrupt interrupt,
+		float start, float end, float from, float to, @Nullable Sound sound, @Nullable ResourceLocation particle) {
+		public boolean active(float since, float until) {
+			return start <= until && end >= since;
+		}
+
 		public Area at(float progress) {
 			if (keys.isEmpty()) return area;
 			int next = 0;
@@ -142,7 +147,7 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 		boolean carried = false;
 		for (int i = phase - 1; i >= 0; i--) {
 			carried |= phases.get(i).carry();
-			if (carried && phases.get(i).hit() != null) round++;
+			if (carried && !phases.get(i).hits().isEmpty()) round++;
 		}
 		return round;
 	}

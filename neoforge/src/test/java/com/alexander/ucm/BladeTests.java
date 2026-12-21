@@ -88,17 +88,17 @@ class BladeTests {
 	void editorSwitchesToBladeAndBack() {
 		Attack attack = new Attack(ResourceLocation.parse("test:moves/cut"), JsonParser.parseString("""
 			{"phases": [{"name": "swing", "duration": 4, "animation": "test:cut", "hit": {"shape": "arc", "range": 4, "angle": 90, "yaw": 10, "keys": {"0": {"yaw": -40}, "1": {"yaw": 40}}}}]}""").getAsJsonObject());
-		attack.shape(0, Move.Shape.BLADE);
+		attack.shape(0, 0, Move.Shape.BLADE);
 		assertEquals(JsonParser.parseString("{\"shape\": \"blade\"}"), attack.json().getAsJsonArray("phases").get(0).getAsJsonObject().get("hit"));
-		assertEquals(0.5F, attack.hit(0).cleave());
+		assertEquals(0.5F, attack.hit(0, 0).cleave());
 		attack.undo();
 		assertFalse(attack.dirty());
 		attack.redo();
-		attack.shape(0, Move.Shape.BOX);
-		assertEquals(3, attack.hit(0).area().size().z);
-		attack.shape(0, Move.Shape.BLADE);
-		attack.shape(0, Move.Shape.ARC);
-		assertEquals(3, attack.hit(0).area().range());
+		attack.shape(0, 0, Move.Shape.BOX);
+		assertEquals(3, attack.hit(0, 0).area().size().z);
+		attack.shape(0, 0, Move.Shape.BLADE);
+		attack.shape(0, 0, Move.Shape.ARC);
+		assertEquals(3, attack.hit(0, 0).area().range());
 		assertTrue(attack.dirty());
 	}
 }

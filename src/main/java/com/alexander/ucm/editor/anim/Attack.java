@@ -38,23 +38,23 @@ public final class Attack extends Draft {
 	}
 
 	public List<Integer> hits() {
-		return IntStream.range(0, move.phases().size()).filter(i -> move.phases().get(i).hit() != null).boxed().toList();
+		return IntStream.range(0, move.phases().size()).filter(i -> !move.phases().get(i).hits().isEmpty()).boxed().toList();
 	}
 
-	public Move.Hit hit(int phase) {
-		return move.phases().get(phase).hit();
+	public Move.Hit hit(int phase, int box) {
+		return move.phases().get(phase).hits().get(box);
 	}
 
-	public void set(int phase, String field, float value) {
-		edit(() -> json(phase).add(field, Clip.number(value, 3)));
+	public void set(int phase, int box, String field, float value) {
+		edit(() -> json(phase, box).add(field, Clip.number(value, 3)));
 	}
 
-	public void set(int phase, float at, String field, float value) {
-		edit(() -> area(phase, at).add(field, Clip.number(value, 3)));
+	public void set(int phase, int box, float at, String field, float value) {
+		edit(() -> area(phase, box, at).add(field, Clip.number(value, 3)));
 	}
 
-	public void set(int phase, float at, String field, Vec3 value) {
-		edit(() -> area(phase, at).add(field, vector(value)));
+	public void set(int phase, int box, float at, String field, Vec3 value) {
+		edit(() -> area(phase, box, at).add(field, vector(value)));
 	}
 
 	@Nullable
@@ -220,15 +220,55 @@ public final class Attack extends Draft {
 
 	@Nullable
 	public String addHit(int phase) {
+		return attempt(phases -> object(phases, phase).add("hit", sphere()));
+	}
+
+	private static JsonObject sphere() {
 		JsonObject hit = new JsonObject();
 		hit.addProperty("shape", "sphere");
 		hit.addProperty("range", 3);
-		return attempt(phases -> object(phases, phase).add("hit", hit));
+		return hit;
 	}
 
 	@Nullable
 	public String removeHit(int phase) {
 		return attempt(phases -> object(phases, phase).remove("hit"));
+	}
+
+	@Nullable
+	public String addHitbox(int phase) {
+		return hitboxes(phase, boxes -> boxes.add(sphere()));
+	}
+
+	@Nullable
+	public String removeHitbox(int phase, int box) {
+		return hitboxes(phase, boxes -> boxes.remove(box));
+	}
+
+	@Nullable
+	public String moveHitbox(int phase, int from, int to) {
+		return hitboxes(phase, boxes -> boxes.add(to, boxes.remove(from)));
+	}
+
+	@Nullable
+	private String hitboxes(int phase, Consumer<List<JsonElement>> change) {
+		return attempt(phases -> {
+			JsonObject json = object(phases, phase);
+			List<JsonElement> boxes = new ArrayList<>(json.get("hit") instanceof JsonArray list ? list.asList() : List.of(json.get("hit")));
+			change.accept(boxes);
+			JsonArray list = new JsonArray();
+			boxes.forEach(list::add);
+			json.add("hit", boxes.size() == 1 ? boxes.getFirst() : list);
+		});
+	}
+
+	@Nullable
+	public String span(int phase, int box, String field, float value) {
+		return attempt(phases -> {
+			JsonObject hit = hit(object(phases, phase), box);
+			if (value == (field.equals("start") || field.equals("from") ? 0 : 1)) hit.remove(field);
+			else hit.add(field, Clip.number(value, 3));
+		});
 	}
 
 	@Nullable
@@ -340,18 +380,18 @@ public final class Attack extends Draft {
 	}
 
 	@Nullable
-	public String interrupt(int phase, boolean on) {
+	public String interrupt(int phase, int box, boolean on) {
 		return attempt(phases -> {
-			JsonObject hit = object(phases, phase).getAsJsonObject("hit");
+			JsonObject hit = hit(object(phases, phase), box);
 			if (on) hit.add("interrupt", new JsonObject());
 			else hit.remove("interrupt");
 		});
 	}
 
 	@Nullable
-	public String interrupt(int phase, String field, float value) {
+	public String interrupt(int phase, int box, String field, float value) {
 		return attempt(phases -> {
-			JsonObject interrupt = object(phases, phase).getAsJsonObject("hit").getAsJsonObject("interrupt");
+			JsonObject interrupt = hit(object(phases, phase), box).getAsJsonObject("interrupt");
 			if (value == (field.equals("damage") ? 1 : 0)) interrupt.remove(field);
 			else interrupt.add(field, Clip.number(value, 3));
 		});
@@ -401,54 +441,58 @@ public final class Attack extends Draft {
 		return Arrays.equals(Move.scaled(weights, total), ticks);
 	}
 
-	public List<Float> times(int phase) {
-		return hit(phase).keys().stream().map(Move.Key::at).toList();
+	public List<Float> times(int phase, int box) {
+		return hit(phase, box).keys().stream().map(Move.Key::at).toList();
 	}
 
-	public float keyAt(int phase, float at) {
-		return times(phase).stream().filter(key -> Math.abs(key - at) < 0.0005F).findFirst().orElse(Float.NaN);
+	public float keyAt(int phase, int box, float at) {
+		return times(phase, box).stream().filter(key -> Math.abs(key - at) < 0.0005F).findFirst().orElse(Float.NaN);
 	}
 
-	public void addKey(int phase, float at) {
-		if (!Float.isNaN(keyAt(phase, at))) return;
+	public void addKey(int phase, int box, float at) {
+		if (!Float.isNaN(keyAt(phase, box, at))) return;
 		edit(() -> {
-			TreeMap<Float, JsonElement> keys = keys(phase);
-			keys.put(at, full(hit(phase).at(at)));
-			write(phase, keys);
+			TreeMap<Float, JsonElement> keys = keys(phase, box);
+			keys.put(at, full(hit(phase, box).at(at)));
+			write(phase, box, keys);
 		});
 	}
 
-	public void deleteKey(int phase, float at) {
-		float key = keyAt(phase, at);
+	public void deleteKey(int phase, int box, float at) {
+		float key = keyAt(phase, box, at);
 		if (Float.isNaN(key)) return;
 		edit(() -> {
-			TreeMap<Float, JsonElement> keys = keys(phase);
+			TreeMap<Float, JsonElement> keys = keys(phase, box);
 			JsonElement removed = keys.remove(key);
-			write(phase, keys);
-			if (keys.isEmpty()) removed.getAsJsonObject().entrySet().forEach(field -> json(phase).add(field.getKey(), field.getValue()));
+			write(phase, box, keys);
+			if (keys.isEmpty()) removed.getAsJsonObject().entrySet().forEach(field -> json(phase, box).add(field.getKey(), field.getValue()));
 		});
 	}
 
-	public boolean moveKey(int phase, float from, float to) {
-		float key = keyAt(phase, from), other = keyAt(phase, to);
+	public boolean moveKey(int phase, int box, float from, float to) {
+		float key = keyAt(phase, box, from), other = keyAt(phase, box, to);
 		if (Float.isNaN(key) || !Float.isNaN(other) && other != key) return false;
 		edit(() -> {
-			TreeMap<Float, JsonElement> keys = keys(phase);
+			TreeMap<Float, JsonElement> keys = keys(phase, box);
 			keys.put(to, keys.remove(key));
-			write(phase, keys);
+			write(phase, box, keys);
 		});
 		return true;
 	}
 
-	public void shape(int phase, Move.Shape shape) {
-		if (shape == hit(phase).area().shape()) return;
+	public void shape(int phase, int box, Move.Shape shape) {
+		if (shape == hit(phase, box).area().shape()) return;
 		edit(() -> {
-			JsonObject hit = json(phase);
-			if (hit(phase).area().shape() == Move.Shape.BLADE && !hit.has("range")) hit.addProperty("range", 3);
+			JsonObject hit = json(phase, box);
+			if (hit(phase, box).area().shape() == Move.Shape.BLADE && !hit.has("range")) hit.addProperty("range", 3);
 			hit.addProperty("shape", shape.name().toLowerCase(Locale.ROOT));
 			reshape(hit, shape);
 			if (shape == Move.Shape.BLADE) List.of("range", "offset", "yaw", "keys").forEach(hit::remove);
-			else keys(phase).values().forEach(key -> reshape(key.getAsJsonObject(), shape));
+			else {
+				hit.remove("from");
+				hit.remove("to");
+				keys(phase, box).values().forEach(key -> reshape(key.getAsJsonObject(), shape));
+			}
 		});
 	}
 
@@ -458,14 +502,14 @@ public final class Attack extends Draft {
 		else if (shape != Move.Shape.BOX && area.has("size")) area.add("range", Clip.number(reach(area.remove("size").getAsJsonArray().get(2).getAsFloat()), 3));
 	}
 
-	private JsonObject area(int phase, float at) {
-		TreeMap<Float, JsonElement> keys = keys(phase);
-		if (keys.isEmpty()) return json(phase);
-		float key = keyAt(phase, at);
+	private JsonObject area(int phase, int box, float at) {
+		TreeMap<Float, JsonElement> keys = keys(phase, box);
+		if (keys.isEmpty()) return json(phase, box);
+		float key = keyAt(phase, box, at);
 		if (!Float.isNaN(key)) return keys.get(key).getAsJsonObject();
-		JsonObject added = full(hit(phase).at(at));
+		JsonObject added = full(hit(phase, box).at(at));
 		keys.put(at, added);
-		write(phase, keys);
+		write(phase, box, keys);
 		return added;
 	}
 
@@ -485,24 +529,28 @@ public final class Attack extends Draft {
 		return vector;
 	}
 
-	private TreeMap<Float, JsonElement> keys(int phase) {
+	private TreeMap<Float, JsonElement> keys(int phase, int box) {
 		TreeMap<Float, JsonElement> keys = new TreeMap<>();
-		if (json(phase).get("keys") instanceof JsonObject list) list.entrySet().forEach(key -> keys.put(Float.parseFloat(key.getKey()), key.getValue()));
+		if (json(phase, box).get("keys") instanceof JsonObject list) list.entrySet().forEach(key -> keys.put(Float.parseFloat(key.getKey()), key.getValue()));
 		return keys;
 	}
 
-	private void write(int phase, TreeMap<Float, JsonElement> keys) {
+	private void write(int phase, int box, TreeMap<Float, JsonElement> keys) {
 		if (keys.isEmpty()) {
-			json(phase).remove("keys");
+			json(phase, box).remove("keys");
 			return;
 		}
 		JsonObject list = new JsonObject();
 		keys.forEach((at, key) -> list.add(Clip.number(at, 4).getAsString(), key));
-		json(phase).add("keys", list);
+		json(phase, box).add("keys", list);
 	}
 
-	private JsonObject json(int phase) {
-		return json.getAsJsonArray("phases").get(phase).getAsJsonObject().getAsJsonObject("hit");
+	private JsonObject json(int phase, int box) {
+		return hit(json.getAsJsonArray("phases").get(phase).getAsJsonObject(), box);
+	}
+
+	private static JsonObject hit(JsonObject phase, int box) {
+		return (phase.get("hit") instanceof JsonArray list ? list.get(box) : phase.get("hit")).getAsJsonObject();
 	}
 
 	private static float reach(float value) {

@@ -173,6 +173,12 @@ public final class Hits {
 		return player.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS;
 	}
 
+	public static boolean along(Player player, Move.Hit hit, double reach, AABB box, double slack) {
+		Vec3 eye = player.getEyePosition();
+		double share = Mth.clamp(closest(box, eye).distanceTo(eye) / reach, 0, 1);
+		return share >= hit.from() - slack / reach && share <= hit.to() + slack / reach;
+	}
+
 	public static boolean attack(Player player, LivingEntity entity, Move.Hit with, boolean first) {
 		if (with.ignoreIframes()) entity.invulnerableTime = 0;
 		AttributeInstance damage = player.getAttribute(Attributes.ATTACK_DAMAGE);
@@ -199,16 +205,16 @@ public final class Hits {
 		int hitstun = open ? Math.max(with.hitstun(), interrupt.hitstun()) : with.hitstun();
 		if (open && entity instanceof Player) hitstun = Math.max(hitstun, 1);
 		if (open && entity instanceof Mob mob && mob.isAlive()) ScriptGoal.interrupt(mob);
-		if (open) interrupted(player, entity, interrupt);
+		if (open) feedback(player, entity, interrupt.sound(), interrupt.particle());
+		feedback(player, entity, with.sound(), with.particle());
 		if (hitstun > 0) stun(entity, hitstun);
 		return true;
 	}
 
-	private static void interrupted(Player player, LivingEntity entity, Move.Interrupt interrupt) {
+	private static void feedback(Player player, LivingEntity entity, @Nullable Move.Sound sound, @Nullable ResourceLocation id) {
 		ServerLevel level = (ServerLevel) entity.level();
-		Move.Sound sound = interrupt.sound();
-		level.playSound(null, entity.getX(), entity.getY(), entity.getZ(), sound.event(), player.getSoundSource(), sound.volume(), sound.pitch());
-		if (BuiltInRegistries.PARTICLE_TYPE.get(interrupt.particle()) instanceof SimpleParticleType particle) {
+		if (sound != null) level.playSound(null, entity.getX(), entity.getY(), entity.getZ(), sound.event(), player.getSoundSource(), sound.volume(), sound.pitch());
+		if (id != null && BuiltInRegistries.PARTICLE_TYPE.get(id) instanceof SimpleParticleType particle) {
 			level.sendParticles(particle, entity.getX(), entity.getY(0.5), entity.getZ(), 20, entity.getBbWidth() / 2, entity.getBbHeight() / 4, entity.getBbWidth() / 2, 0.3);
 		}
 	}

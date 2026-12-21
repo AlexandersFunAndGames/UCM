@@ -49,6 +49,7 @@
     "EntityModelSetMixin",
     "EntityRenderDispatcherMixin",
     "HumanoidArmorLayerMixin",
+    "HumanoidModelMixin",
     "InventoryScreenMixin",
     "ItemInHandLayerMixin",
     "ItemInHandRendererMixin",

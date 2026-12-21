@@ -142,7 +142,7 @@ public class GoalTests {
 		replace(winding, bite(helper, ", \"windup\": true"));
 		replace(plain, bite(helper, ""));
 		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
-		Move.Hit hit = Scripts.current().moves().move(id("stagger")).phases().get(1).hit();
+		Move.Hit hit = Scripts.current().moves().move(id("stagger")).phases().get(1).hits().getFirst();
 		helper.runAfterDelay(5, () -> {
 			helper.assertTrue(running(winding) && running(plain), "goals aren't running");
 			float base = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
