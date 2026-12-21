@@ -6,6 +6,7 @@ import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelExport;
 import com.alexander.ucm.neoforge.client.anim.RecordedCopies;
+import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.neoforge.client.move.LocalMoves;
 import net.minecraft.client.KeyMapping;
@@ -25,6 +26,7 @@ import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderTooltipEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
@@ -42,11 +44,13 @@ public class UCMNeoForgeClient {
 			for (KeyMapping key : LocalMoves.KEYS) event.register(key);
 		});
 		modEventBus.addListener(EntityRenderersEvent.AddLayers.class, event -> RecordedCopies.remeasure());
+		modEventBus.addListener(SeeThrough::register);
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
 			EditorClient.clear();
 			ClientAnimations.reset();
 			ClientMoves.reset();
 			LocalMoves.reset();
+			SeeThrough.free();
 		});
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalMoves.carryAlong());
@@ -67,6 +71,10 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent.class, event -> ModelExport.register(event.getDispatcher(), event.getBuildContext()));
 		NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, event -> {
 			if (event.getLevel().isClientSide) ClientAnimations.remove(event.getEntity().getId());
+		});
+		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, event -> {
+			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) SeeThrough.composite();
+			if (event.getStage() == (Minecraft.useShaderTransparency() ? RenderLevelStageEvent.Stage.AFTER_LEVEL : RenderLevelStageEvent.Stage.AFTER_PARTICLES)) SeeThrough.cover();
 		});
 		NeoForge.EVENT_BUS.addListener(RenderHandEvent.class, event -> {
 			if (FirstPerson.bodyWeight() == 1) event.setCanceled(true);

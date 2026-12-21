@@ -531,6 +531,8 @@
 	"ucm.configuration.step_budget": "Script Step Budget",
 	"ucm.configuration.first_person_model": "First Person Model",
 	"ucm.configuration.first_person_arms": "First Person Arms",
+	"ucm.configuration.see_through": "See-Through Attacks",
+	"ucm.configuration.see_through_opacity": "See-Through Opacity",
 	"ucm.configuration.swing_through_grass": "Swing Through Grass",
 	"ucm.configuration.attack_near_enemies": "Attack Near Enemies",
 	"ucm.configuration.editor_theme": "Editor Theme",

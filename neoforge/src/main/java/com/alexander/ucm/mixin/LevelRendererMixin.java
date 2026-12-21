@@ -1,6 +1,7 @@
 package com.alexander.ucm.mixin;
 
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
+import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -27,8 +28,10 @@ public abstract class LevelRendererMixin {
 			return;
 		}
 		FirstPerson.drawing = entity;
+		boolean layer = SeeThrough.on();
 		try {
-			original.call(renderer, entity, x, y, z, partialTick, pose, buffers);
+			original.call(renderer, entity, x, y, z, partialTick, pose, layer ? SeeThrough.begin(buffers) : buffers);
+			if (layer) SeeThrough.end();
 		} finally {
 			FirstPerson.drawing = null;
 		}

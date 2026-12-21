@@ -1,0 +1,17 @@
+{
+  "vertex": "ucm:see_through",
+  "fragment": "ucm:see_through_front",
+  "samplers": [
+    { "name": "Color" },
+    { "name": "Depth" },
+    { "name": "Opaque" },
+    { "name": "Layer0" },
+    { "name": "Layer1" },
+    { "name": "Layer2" },
+    { "name": "Layer3" },
+    { "name": "Layer4" }
+  ],
+  "uniforms": [
+    { "name": "Alpha", "type": "float", "count": 1, "values": [ 1.0 ] }
+  ]
+}

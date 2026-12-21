@@ -16,6 +16,16 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.first_person_arms")
 		.define("first_person_arms", false);
 
+	public static final ModConfigSpec.BooleanValue SEE_THROUGH = BUILDER
+		.comment("Your arms and weapon turn see-through while a first person model attack swings them across the middle of the screen")
+		.translation("ucm.configuration.see_through")
+		.define("see_through", true);
+
+	public static final ModConfigSpec.DoubleValue SEE_THROUGH_OPACITY = BUILDER
+		.comment("How solid they stay at their most see-through. 1 keeps them solid")
+		.translation("ucm.configuration.see_through_opacity")
+		.defineInRange("see_through_opacity", 0.4, 0, 1);
+
 	public static final ModConfigSpec.BooleanValue SWING_THROUGH_GRASS = BUILDER
 		.comment("Clicking grass, flowers and other blocks without collision with a weapon attacks instead of breaking them")
 		.translation("ucm.configuration.swing_through_grass")

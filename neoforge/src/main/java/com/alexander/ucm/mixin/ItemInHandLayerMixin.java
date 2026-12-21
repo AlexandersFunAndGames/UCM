@@ -3,6 +3,7 @@ package com.alexander.ucm.mixin;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
+import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -36,6 +37,7 @@ public abstract class ItemInHandLayerMixin {
 	private void ucm$sampleItems(PoseStack pose, MultiBufferSource buffers, int light, LivingEntity entity, float limbSwing, float limbSwingAmount, float partialTick, float age,
 		float headYaw, float headPitch, CallbackInfo ci) {
 		ModelAnimator.hands(entity, partialTick, ucm$items, p -> FirstPerson.body(p, entity));
+		if (entity == FirstPerson.drawing) SeeThrough.arms(pose, (ArmedModel) ((ItemInHandLayer<?, ?>) (Object) this).getParentModel());
 	}
 
 	@WrapOperation(method = "renderArmWithItem", at = @At(value = "INVOKE",
@@ -50,6 +52,9 @@ public abstract class ItemInHandLayerMixin {
 	@WrapWithCondition(method = "renderArmWithItem", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
 	private boolean ucm$bodyHolds(ItemInHandRenderer renderer, LivingEntity entity, ItemStack stack, ItemDisplayContext context, boolean left, PoseStack pose, MultiBufferSource buffers, int light) {
-		return entity != FirstPerson.drawing || entity != Minecraft.getInstance().player || FirstPerson.holds(stack, left, pose);
+		if (entity != FirstPerson.drawing || entity != Minecraft.getInstance().player) return true;
+		if (!FirstPerson.holds(stack, left, pose)) return false;
+		SeeThrough.item(entity, stack, context, left, pose);
+		return true;
 	}
 }
