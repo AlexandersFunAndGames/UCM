@@ -12,6 +12,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -27,6 +28,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -42,13 +44,18 @@ public final class Moves {
 	public static final String MOVES = "moves/";
 	public static final String WEAPONS = "weapons/";
 	public static final Moves EMPTY = new Moves(Map.of(), List.of(), Map.of());
-	private static final Set<String> WEAPON_KEYS = Set.of("items", "priority", "attacks", "sprint", "jump", "air", "sneak", "combo_reset", "keys", "reach");
+	private static final Set<String> WEAPON_KEYS = Set.of("items", "priority", "attacks", "sprint", "jump", "air", "sneak", "combo_reset", "keys", "reach", "branches");
 	private static final Set<String> MOVE_KEYS = Set.of("phases", "cooldown", "length", "early_clicks");
-	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "first_person", "movement", "hit", "combo", "carry", "land", "scripts", "sound");
+	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "first_person", "movement", "hit", "combo", "carry", "land", "scripts", "sound", "branches");
+	private static final Set<String> BRANCH_KEYS = Set.of("on", "move", "stop", "after", "before", "if");
+	private static final Set<String> IF_KEYS = Set.of("ground", "sprinting", "sneaking", "falling", "held", "recent_hits", "within");
 	private static final Set<String> SOUND_KEYS = Set.of("id", "volume", "pitch");
 	private static final Set<String> MOVEMENT_KEYS = Set.of("impulse", "keys", "reset", "relative", "input", "turn");
 	private static final Set<String> SPOT_KEYS = Set.of("to", "easing");
-	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "cleave", "knockback", "hitstun", "ignore_iframes", "crit", "offset", "yaw", "keys");
+	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "cleave", "knockback", "hitstun", "ignore_iframes", "crit", "offset", "yaw", "keys", "interrupt");
+	private static final Set<String> INTERRUPT_KEYS = Set.of("damage", "hitstun", "sound", "particle");
+	private static final Move.Sound INTERRUPT_SOUND = new Move.Sound(Holder.direct(SoundEvent.createVariableRangeEvent(ResourceLocation.withDefaultNamespace("item.shield.break"))), 1, 1);
+	private static final ResourceLocation INTERRUPT_PARTICLE = ResourceLocation.withDefaultNamespace("enchanted_hit");
 	private static final Set<String> AREA_KEYS = Set.of("range", "angle", "size", "offset", "yaw");
 	private static final Set<String> SCRIPT_KEYS = Set.of("start", "tick", "hit");
 	private static final Set<String> KEY_NAMES = Set.of("1", "2", "3", "4");
@@ -172,6 +179,19 @@ public final class Moves {
 			moves.put(move.id(), move);
 			loaded.put(file, json);
 		});
+		boolean dropped = true;
+		while (dropped) {
+			dropped = false;
+			for (Iterator<Move> it = moves.values().iterator(); it.hasNext(); ) {
+				Move move = it.next();
+				Parser parser = new Parser(move.id().withPrefix(MOVES), errors);
+				for (int i = 0; i < move.phases().size(); i++) targets(move.phases().get(i).branches(), "phases[" + i + "].", moves, files.keySet(), parser);
+				if (!parser.failed()) continue;
+				it.remove();
+				loaded.remove(move.id().withPrefix(MOVES));
+				dropped = true;
+			}
+		}
 		List<Weapon> weapons = new ArrayList<>();
 		weaponFiles.forEach((file, json) -> {
 			Weapon weapon = weapon(file, json, moves, files.keySet(), errors);
@@ -228,8 +248,18 @@ public final class Moves {
 		Map<Integer, Move> keys = keys(object, moves, files, parser);
 		int comboReset = whole(object, "combo_reset", 10, "", parser);
 		float reach = number(object, "reach", 0, MAX_RANGE, "", parser);
+		List<Move.Branch> branches = branches(object, "", true, parser);
+		if (!parser.failed()) targets(branches, "", moves, files, parser);
 		return parser.failed() ? null : new Weapon(file.withPath(file.getPath().substring(WEAPONS.length())), Set.copyOf(items), List.copyOf(tags), priority, attacks, sprint, jump, air, sneak, keys,
-			comboReset, reach);
+			comboReset, reach, branches);
+	}
+
+	private static void targets(List<Move.Branch> branches, String at, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, Parser parser) {
+		for (int i = 0; i < branches.size(); i++) {
+			ResourceLocation id = branches.get(i).move();
+			if (id == null || moves.containsKey(id)) continue;
+			parser.fail(at + "branches[" + i + "].move", files.contains(id.withPrefix(MOVES)) ? "uses move " + id + ", which failed to load" : "unknown move '" + id + "'");
+		}
 	}
 
 	private static List<Move> combo(JsonObject object, String key, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, Parser parser) {
@@ -362,7 +392,67 @@ public final class Moves {
 			parser.fail(at + "scripts", "expected an object like {\"start\": \"mypack:dash\"}");
 		}
 		Move.Sound sound = object.has("sound") ? sound(object.get("sound"), at + "sound", parser) : null;
-		return new Move.Phase(name, duration, animation, firstPerson, model, movement, hit, combo, carry, land, scripts[0], scripts[1], scripts[2], sound);
+		List<Move.Branch> branches = branches(object, at, false, parser);
+		return new Move.Phase(name, duration, animation, firstPerson, model, movement, hit, combo, carry, land, scripts[0], scripts[1], scripts[2], sound, branches);
+	}
+
+	private static List<Move.Branch> branches(JsonObject object, String at, boolean weapon, Parser parser) {
+		if (!object.has("branches")) return List.of();
+		if (!(object.get("branches") instanceof JsonArray list)) return parser.fail(at + "branches", "expected a list like [{\"on\": \"click\", \"move\": \"mypack:kick\"}]");
+		List<Move.Branch> branches = new ArrayList<>();
+		for (int i = 0; i < list.size(); i++) {
+			Move.Branch branch = branch(list.get(i), at + "branches[" + i + "]", weapon, parser);
+			if (branch != null) branches.add(branch);
+		}
+		return List.copyOf(branches);
+	}
+
+	@Nullable
+	private static Move.Branch branch(JsonElement json, String path, boolean weapon, Parser parser) {
+		if (!(json instanceof JsonObject object)) return parser.fail(path, "expected an object like {\"on\": \"click\", \"move\": \"mypack:kick\"}");
+		String at = path + ".";
+		unknownKeys(object, BRANCH_KEYS, at, parser);
+		Move.Trigger on = object.get("on") instanceof JsonPrimitive p && p.isString() ? enumOf(Move.Trigger.class, p.getAsString()) : null;
+		if (on == null) parser.fail(at + "on", object.has("on") ? "expected click, hold, release, use, key_1 to key_4, hit or land" : "missing \"on\"");
+		else if (weapon && on != Move.Trigger.CLICK && !on.name().startsWith("KEY_")) parser.fail(at + "on", "weapon branches only start on click or key_1 to key_4");
+
+		boolean stop = flag(object, "stop", false, at, parser);
+		ResourceLocation move = object.has("move") ? id(object.get("move"), at + "move", parser) : null;
+		if (stop && object.has("move")) parser.fail(at + "stop", "use move or stop, not both");
+		else if (!stop && !object.has("move")) parser.fail(path, "needs a \"move\" or \"stop\": true");
+		else if (stop && weapon) parser.fail(at + "stop", "weapon branches can't stop, there's no move running");
+
+		if (weapon) {
+			for (String key : List.of("after", "before")) {
+				if (object.has(key)) parser.fail(at + key, "weapon branches have no phase to time");
+			}
+		}
+		float after = number(object, "after", 0, 1, at, parser);
+		float before = number(object, "before", 1, 1, at, parser);
+		if (after >= before) parser.fail(at + "before", "has to come after \"after\"");
+
+		Move.Conditions conditions = Move.Conditions.NONE;
+		if (object.get("if") instanceof JsonObject check) conditions = conditions(check, at + "if.", parser);
+		else if (object.has("if")) parser.fail(at + "if", "expected an object like {\"ground\": false}");
+		return new Move.Branch(on, move, after, before, conditions);
+	}
+
+	private static Move.Conditions conditions(JsonObject object, String at, Parser parser) {
+		unknownKeys(object, IF_KEYS, at, parser);
+		int held = whole(object, "held", 0, at, parser);
+		int recentHits = 0;
+		if (object.get("recent_hits") instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() > 0) recentHits = p.getAsInt();
+		else if (object.has("recent_hits")) parser.fail(at + "recent_hits", "expected a whole number above 0");
+		int within = whole(object, "within", 100, at, parser);
+		if (object.has("within") && !object.has("recent_hits")) parser.fail(at + "within", "only goes with \"recent_hits\"");
+		else if (within == 0) parser.fail(at + "within", "expected whole ticks, 1 to " + MAX_TICKS);
+		return new Move.Conditions(state(object, "ground", at, parser), state(object, "sprinting", at, parser), state(object, "sneaking", at, parser), state(object, "falling", at, parser), held, recentHits,
+			within);
+	}
+
+	@Nullable
+	private static Boolean state(JsonObject object, String key, String at, Parser parser) {
+		return object.has(key) ? flag(object, key, false, at, parser) : null;
 	}
 
 	@Nullable
@@ -382,6 +472,13 @@ public final class Moves {
 			return parser.fail(path, "expected a sound id, or {\"id\": \"mypack:swing\", \"volume\": 1, \"pitch\": 1}");
 		}
 		return id == null ? null : new Move.Sound(Holder.direct(SoundEvent.createVariableRangeEvent(id)), volume, pitch);
+	}
+
+	@Nullable
+	private static ResourceLocation particle(JsonElement json, String path, Parser parser) {
+		ResourceLocation id = id(json, path, parser);
+		if (id != null && !(BuiltInRegistries.PARTICLE_TYPE.get(id) instanceof SimpleParticleType)) return parser.fail(path, "unknown particle '" + id + "', or one that needs settings like dust");
+		return id;
 	}
 
 	@Nullable
@@ -479,7 +576,17 @@ public final class Moves {
 		int hitstun = whole(object, "hitstun", 0, at, parser);
 		boolean ignoreIframes = flag(object, "ignore_iframes", false, at, parser);
 		boolean crit = flag(object, "crit", false, at, parser);
-		return new Move.Hit(area, List.copyOf(keys), damage, cleave, knockback, hitstun, ignoreIframes, crit);
+		Move.Interrupt interrupt = null;
+		if (object.get("interrupt") instanceof JsonObject block) {
+			String path = at + "interrupt.";
+			unknownKeys(block, INTERRUPT_KEYS, path, parser);
+			Move.Sound sound = block.has("sound") ? sound(block.get("sound"), path + "sound", parser) : INTERRUPT_SOUND;
+			ResourceLocation particle = block.has("particle") ? particle(block.get("particle"), path + "particle", parser) : INTERRUPT_PARTICLE;
+			interrupt = new Move.Interrupt(number(block, "damage", 1, MAX_DAMAGE, path, parser), whole(block, "hitstun", 0, path, parser), sound, particle);
+		} else if (object.has("interrupt")) {
+			parser.fail(at + "interrupt", "expected an object like {\"damage\": 1.5, \"hitstun\": 10}");
+		}
+		return new Move.Hit(area, List.copyOf(keys), damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt);
 	}
 
 	private static Move.Area area(JsonObject object, Move.Area base, boolean required, String at, Parser parser) {

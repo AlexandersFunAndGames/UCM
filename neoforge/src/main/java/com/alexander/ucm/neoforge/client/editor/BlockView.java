@@ -65,14 +65,9 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 class BlockView extends ScrollerView {
-	private static final ResourceLocation SHEET = Constants.id("textures/gui/editor.png");
 	private static final IGuiTexture OUTLINE = sprite(32, 1, 0xFFFFFF);
 	private static final IGuiTexture DROP = sprite(48, 0, 0xFFFFA0);
 	private static final IGuiTexture EMPTY_LIST = sprite(64, 2, 0xE0E0E0);
-	private static final IGuiTexture REMOVE = icon(80, 0);
-	private static final IGuiTexture ADD = icon(96, 0);
-	private static final IGuiTexture UP = icon(0, 16);
-	private static final IGuiTexture DOWN = icon(16, 16);
 	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body");
 	private static final Set<String> NUMBERS = Set.of("priority", "cooldown");
 	private static final List<String> SELECTORS = List.of("goal", "target", "brain");
@@ -164,7 +159,7 @@ class BlockView extends ScrollerView {
 			addScrollViewChild(raw("phases", phases.encode()));
 			return;
 		}
-		if (editable) addScrollViewChild(button(ADD, "ucm.editor.phase.add", () -> screen.prompt("ucm.editor.phase.name", "", ".*", name -> {
+		if (editable) addScrollViewChild(button(Themes.ADD, "ucm.editor.phase.add", () -> screen.prompt("ucm.editor.phase.name", "", ".*", name -> {
 			if (name.isBlank()) return;
 			file.addPhase(name.trim());
 			edited(true);
@@ -181,10 +176,19 @@ class BlockView extends ScrollerView {
 		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
 		row.addChildren(inputName(Component.literal("name")), phaseField(path, "name", phase.entries().get("name"), ".*"));
 		row.addChildren(inputName(Component.literal("duration")), phaseField(path, "duration", phase.entries().get("duration"), "[0-9.]*"));
+		Switch windup = new Switch().setOn(phase.entries().get("windup") instanceof Raw raw && raw.encode().equals(new JsonPrimitive(true)), false);
+		windup.setOnSwitchChanged(on -> {
+			flush();
+			file.set(path + ".windup", on ? new Raw(new JsonPrimitive(true)) : null);
+			edited(false);
+		});
+		windup.setActive(editable);
+		windup.style(s -> s.tooltips(Component.translatable("ucm.editor.phase.windup.tooltip")));
+		row.addChildren(inputName(Component.literal("windup")), windup);
 		if (editable) {
-			if (index > 0) row.addChild(button(UP, "ucm.editor.phase.up", () -> movePhase(index, index - 1)));
-			if (index < count - 1) row.addChild(button(DOWN, "ucm.editor.phase.down", () -> movePhase(index, index + 1)));
-			row.addChild(button(REMOVE, "ucm.editor.phase.remove", () -> remove(path)));
+			if (index > 0) row.addChild(button(Themes.UP, "ucm.editor.phase.up", () -> movePhase(index, index - 1)));
+			if (index < count - 1) row.addChild(button(Themes.DOWN, "ucm.editor.phase.down", () -> movePhase(index, index + 1)));
+			row.addChild(button(Themes.REMOVE, "ucm.editor.phase.remove", () -> remove(path)));
 		}
 		frame.addChild(row);
 
@@ -409,7 +413,7 @@ class BlockView extends ScrollerView {
 			UIElement chip = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2).height(14).paddingHorizontal(3));
 			chip.style(s -> s.background(sprite(16, 1, 0x404040)));
 			chip.addChild(white(entityName(id)));
-			if (editable) chip.addChild(button(REMOVE, "ucm.editor.header.entities.remove", () -> {
+			if (editable) chip.addChild(button(Themes.REMOVE, "ucm.editor.header.entities.remove", () -> {
 				List<String> left = new ArrayList<>(ids);
 				left.remove(id);
 				setEntities(left);
@@ -677,9 +681,9 @@ class BlockView extends ScrollerView {
 			Slot item = list.items().get(i);
 			if (editable && !(item instanceof Block)) row.addChild(grip(at, item));
 			row.addChild(value(at, item, input(at), VALUES));
-			if (editable) row.addChild(button(REMOVE, "ucm.editor.list.remove", () -> remove(at)));
+			if (editable) row.addChild(button(Themes.REMOVE, "ucm.editor.list.remove", () -> remove(at)));
 		}
-		if (editable) row.addChild(button(ADD, "ucm.editor.list.add", () -> {
+		if (editable) row.addChild(button(Themes.ADD, "ucm.editor.list.add", () -> {
 			file.insert(path, size, new Literal(new JsonPrimitive("")));
 			edited(true);
 		}));
@@ -711,10 +715,10 @@ class BlockView extends ScrollerView {
 				screen.later(this::rebuild);
 			});
 			row.addChildren(name, value(path + "." + key, slot, input(key), VALUES));
-			if (editable) row.addChild(button(REMOVE, "ucm.editor.arg.remove", () -> remove(map.entries().size() == 1 ? path : path + "." + key)));
+			if (editable) row.addChild(button(Themes.REMOVE, "ucm.editor.arg.remove", () -> remove(map.entries().size() == 1 ? path : path + "." + key)));
 			column.addChild(row);
 		});
-		if (editable) column.addChild(button(ADD, "ucm.editor.arg.add", () -> screen.prompt("ucm.editor.arg.name", "", "[a-z0-9_]*", name -> {
+		if (editable) column.addChild(button(Themes.ADD, "ucm.editor.arg.add", () -> screen.prompt("ucm.editor.arg.name", "", "[a-z0-9_]*", name -> {
 			if (!Parser.isName(name)) return;
 			Slot empty = new Literal(new JsonPrimitive(""));
 			if (file.get(path) instanceof MapOf current) {
@@ -899,11 +903,7 @@ class BlockView extends ScrollerView {
 	}
 
 	static IGuiTexture sprite(int u, int border, int color) {
-		return SpriteTexture.of(SHEET).setSprite(u, 0, 16, 16).setBorder(border).setColor(0xFF000000 | color);
-	}
-
-	private static IGuiTexture icon(int u, int v) {
-		return SpriteTexture.of(SHEET).setSprite(u, v, 10, 10);
+		return SpriteTexture.of(Themes.SHEET).setSprite(u, 0, 16, 16).setBorder(border).setColor(0xFF000000 | color);
 	}
 
 	static int color(String category) {

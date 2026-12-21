@@ -7,10 +7,13 @@ import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
+import com.alexander.ucm.neoforge.MovePlayPayload;
+import com.alexander.ucm.neoforge.StunPayload;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -39,6 +42,7 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.registration.ChannelAttributes;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -127,6 +131,42 @@ public class HitTests {
 		helper.runAfterDelay(24, () -> {
 			helper.assertFalse(Hits.stunned(target), "stun never ended");
 			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 100)
+	public static void interruptCutsAPlayersWindup(GameTestHelper helper) {
+		Player attacker = helper.makeMockPlayer(GameType.SURVIVAL);
+		ServerPlayer winding = helper.makeMockServerPlayerInLevel();
+		winding.setGameMode(GameType.SURVIVAL);
+		winding.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
+		winding.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(0.5);
+		winding.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		ChannelAttributes.getOrCreateCommonChannels(winding.connection.getConnection(), ConnectionProtocol.PLAY).addAll(List.of(MovePlayPayload.TYPE.id(), StunPayload.TYPE.id()));
+		Player swinging = swinging(helper);
+		Move.Hit hit = Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "stagger")).phases().get(1).hit();
+		helper.runAfterDelay(65, () -> {
+			helper.assertTrue(PlayerMoves.start(winding, Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "slash")), 0, 1, 0), "move didn't start");
+			toSwing(swinging);
+			helper.assertTrue(PlayerMoves.winding(winding) && !PlayerMoves.winding(swinging), "windup check");
+			float base = (float) attacker.getAttributeValue(Attributes.ATTACK_DAMAGE);
+			// the test server has pvp off
+			boolean pvp = helper.getLevel().getServer().isPvpAllowed();
+			helper.getLevel().getServer().setPvpAllowed(true);
+			boolean hurt = Hits.attack(attacker, winding, hit, true);
+			helper.getLevel().getServer().setPvpAllowed(pvp);
+			helper.assertTrue(hurt, "interrupt hit didn't hurt");
+			helper.assertTrue(Hits.attack(attacker, swinging, hit, true), "plain hit didn't hurt");
+			helper.assertTrue(Math.abs(swinging.getMaxHealth() - swinging.getHealth() - base) < 0.01F, "plain damage " + (swinging.getMaxHealth() - swinging.getHealth()));
+			helper.assertTrue(Math.abs(winding.getMaxHealth() - winding.getHealth() - base * 3) < 0.01F, "interrupt damage " + (winding.getMaxHealth() - winding.getHealth()));
+			helper.assertTrue(PlayerMoves.timeline(winding) == null, "interrupted move kept running");
+		});
+		helper.runAfterDelay(76, () -> {
+			helper.assertTrue(Hits.stunned(winding), "interrupt stun ended with the hit's own");
+			helper.assertFalse(Hits.stunned(swinging), "plain stun lasted past the hit's own");
+			for (Player player : List.of(winding, swinging)) PlayerMoves.forget(player);
+			helper.getLevel().getServer().getPlayerList().remove(winding);
+			helper.succeed();
 		});
 	}
 

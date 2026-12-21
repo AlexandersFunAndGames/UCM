@@ -231,6 +231,132 @@ public final class Attack extends Draft {
 		return attempt(phases -> object(phases, phase).remove("hit"));
 	}
 
+	@Nullable
+	public String addBranch(int phase, int after) {
+		JsonObject added = new JsonObject();
+		added.addProperty("on", "click");
+		added.addProperty("stop", true);
+		return attempt(phases -> {
+			JsonObject json = object(phases, phase);
+			if (!json.has("branches")) json.add("branches", new JsonArray());
+			json.getAsJsonArray("branches").asList().add(after + 1, added);
+		});
+	}
+
+	@Nullable
+	public String deleteBranch(int phase, int index) {
+		return attempt(phases -> {
+			JsonObject json = object(phases, phase);
+			json.getAsJsonArray("branches").remove(index);
+			if (json.getAsJsonArray("branches").isEmpty()) json.remove("branches");
+		});
+	}
+
+	@Nullable
+	public String moveBranch(int phase, int from, int to) {
+		return attempt(phases -> {
+			List<JsonElement> list = object(phases, phase).getAsJsonArray("branches").asList();
+			list.add(to, list.remove(from));
+		});
+	}
+
+	@Nullable
+	public String branchOn(int phase, int index, Move.Trigger on) {
+		return branch(phase, index, branch -> branch.addProperty("on", on.name().toLowerCase(Locale.ROOT)));
+	}
+
+	@Nullable
+	public String branchTarget(int phase, int index, @Nullable ResourceLocation target) {
+		return branch(phase, index, branch -> {
+			if (target == null) {
+				branch.remove("move");
+				branch.addProperty("stop", true);
+			} else {
+				branch.remove("stop");
+				branch.addProperty("move", target.toString());
+			}
+		});
+	}
+
+	@Nullable
+	public String branchAfter(int phase, int index, float after) {
+		return branch(phase, index, branch -> {
+			if (after == 0) branch.remove("after");
+			else branch.add("after", Clip.number(after, 3));
+		});
+	}
+
+	@Nullable
+	public String branchBefore(int phase, int index, float before) {
+		return branch(phase, index, branch -> {
+			if (before == 1) branch.remove("before");
+			else branch.add("before", Clip.number(before, 3));
+		});
+	}
+
+	@Nullable
+	public String branchState(int phase, int index, String field, @Nullable Boolean state) {
+		return condition(phase, index, field, state == null ? null : new JsonPrimitive(state));
+	}
+
+	@Nullable
+	public String branchHeld(int phase, int index, int ticks) {
+		return condition(phase, index, "held", ticks == 0 ? null : new JsonPrimitive(ticks));
+	}
+
+	@Nullable
+	public String branchRecentHits(int phase, int index, int hits) {
+		return branch(phase, index, branch -> {
+			if (hits == 0) {
+				change(branch, "recent_hits", null);
+				change(branch, "within", null);
+			} else {
+				change(branch, "recent_hits", new JsonPrimitive(hits));
+			}
+		});
+	}
+
+	@Nullable
+	public String branchWithin(int phase, int index, int ticks) {
+		return condition(phase, index, "within", ticks == 100 ? null : new JsonPrimitive(ticks));
+	}
+
+	@Nullable
+	private String condition(int phase, int index, String field, @Nullable JsonElement value) {
+		return branch(phase, index, branch -> change(branch, field, value));
+	}
+
+	private static void change(JsonObject branch, String field, @Nullable JsonElement value) {
+		if (!branch.has("if")) branch.add("if", new JsonObject());
+		JsonObject conditions = branch.getAsJsonObject("if");
+		if (value == null) conditions.remove(field);
+		else conditions.add(field, value);
+		if (conditions.isEmpty()) branch.remove("if");
+	}
+
+	@Nullable
+	private String branch(int phase, int index, Consumer<JsonObject> change) {
+		return attempt(phases -> change.accept(object(phases, phase).getAsJsonArray("branches").get(index).getAsJsonObject()));
+	}
+
+	@Nullable
+	public String interrupt(int phase, boolean on) {
+		return attempt(phases -> {
+			JsonObject hit = object(phases, phase).getAsJsonObject("hit");
+			if (on) hit.add("interrupt", new JsonObject());
+			else hit.remove("interrupt");
+		});
+	}
+
+	@Nullable
+	public String interrupt(int phase, String field, float value) {
+		return attempt(phases -> {
+			JsonObject interrupt = object(phases, phase).getAsJsonObject("hit").getAsJsonObject("interrupt");
+			if (value == (field.equals("damage") ? 1 : 0)) interrupt.remove(field);
+			else interrupt.add(field, Clip.number(value, 3));
+		});
+	}
+
 	private static JsonObject object(JsonArray phases, int phase) {
 		return phases.get(phase).getAsJsonObject();
 	}

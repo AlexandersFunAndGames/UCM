@@ -7,6 +7,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
@@ -31,6 +32,7 @@ final class AttackPanel extends UIElement {
 	@Nullable
 	private Attack listed;
 	private final Button key = new Button();
+	private final Toggle interrupt = new Toggle();
 	private final Map<String, NumberRow> rows = new LinkedHashMap<>();
 
 	AttackPanel(AnimationScreen screen) {
@@ -61,6 +63,14 @@ final class AttackPanel extends UIElement {
 		number("cleave", 0, 100);
 		number("knockback", 0, 100);
 		row("hitstun", 0, 72000, value -> screen.changedAttack(() -> screen.attack().set(screen.hitPhase(), "hitstun", Math.round(value))));
+		interrupt.setText("ucm.animator.hit.interrupt").setOnToggleChanged(on -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), on)));
+		interrupt.style(s -> s.tooltips(Component.translatable("ucm.animator.hit.interrupt.tooltip")));
+		interrupt.layout(l -> l.widthPercent(100));
+		addChild(interrupt);
+		row("interrupt_damage", 1, 10, value -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), "damage", value)));
+		row("interrupt_hitstun", 0, 72000, value -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), "hitstun", Math.round(value))));
+		rows.get("interrupt_damage").style(s -> s.tooltips(Component.translatable("ucm.animator.hit.interrupt_damage.tooltip")));
+		rows.get("interrupt_hitstun").style(s -> s.tooltips(Component.translatable("ucm.animator.hit.interrupt_hitstun.tooltip")));
 		rows.get("damage").style(s -> s.tooltips(Component.translatable("ucm.animator.hit.damage.tooltip")));
 		rows.get("cleave").style(s -> s.tooltips(Component.translatable("ucm.animator.hit.cleave.tooltip")));
 		rows.get("hitstun").style(s -> s.tooltips(Component.translatable("ucm.animator.hit.hitstun.tooltip")));
@@ -106,6 +116,7 @@ final class AttackPanel extends UIElement {
 		phases.setDisplay(hits && attack.hits().size() > 1);
 		shape.setDisplay(hits);
 		key.setDisplay(hits);
+		interrupt.setDisplay(hits);
 		rows.values().forEach(row -> row.setDisplay(hits));
 		if (!hits) return;
 		if (attack != listed || !phases.getCandidates().equals(attack.hits())) phases.setCandidates(attack.hits());
@@ -136,5 +147,11 @@ final class AttackPanel extends UIElement {
 		rows.get("cleave").show(hit.cleave(), 0, 2, 0.05F, true);
 		rows.get("knockback").show(hit.knockback(), 0, 5, 0.05F, true);
 		rows.get("hitstun").show(hit.hitstun(), 0, 60, 1, true);
+		interrupt.setOn(hit.interrupt() != null, false);
+		rows.get("interrupt_damage").setDisplay(hit.interrupt() != null);
+		rows.get("interrupt_hitstun").setDisplay(hit.interrupt() != null);
+		if (hit.interrupt() == null) return;
+		rows.get("interrupt_damage").show(hit.interrupt().damage(), 1, 3, 0.05F, true);
+		rows.get("interrupt_hitstun").show(hit.interrupt().hitstun(), 0, 60, 1, true);
 	}
 }

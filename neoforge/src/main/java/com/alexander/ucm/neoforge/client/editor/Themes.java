@@ -1,8 +1,10 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.Constants;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
@@ -11,6 +13,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.style.Stylesheet;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +21,12 @@ import java.util.Locale;
 public final class Themes {
 	private static final IGuiTexture RAISED = VanillaSpriteTexture.of("widget/button");
 	private static final IGuiTexture RAISED_DARK = VanillaSpriteTexture.of("widget/button").setColor(0xFF8C8C96);
+	public static final ResourceLocation SHEET = Constants.id("textures/gui/editor.png");
+	public static final IGuiTexture REMOVE = icon(80, 0), ADD = icon(96, 0), UP = icon(0, 16), DOWN = icon(16, 16);
+
+	private static IGuiTexture icon(int u, int v) {
+		return SpriteTexture.of(SHEET).setSprite(u, v, 10, 10);
+	}
 
 	public static ModularUI ui(UIElement root) {
 		ModularUI ui = ModularUI.of(UI.of(root, sheets()));

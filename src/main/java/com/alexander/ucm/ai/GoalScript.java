@@ -48,7 +48,7 @@ public final class GoalScript {
 	private String firstFailure;
 	private final Set<EntityType<?>> warned = Collections.newSetFromMap(new IdentityHashMap<>());
 
-	public record Phase(String name, int duration, @Nullable BoolNode until, ActionNode start, ActionNode tick, List<ResourceLocation> animations) {
+	public record Phase(String name, int duration, boolean windup, @Nullable BoolNode until, ActionNode start, ActionNode tick, List<ResourceLocation> animations) {
 	}
 
 	public GoalScript(ResourceLocation file, EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,

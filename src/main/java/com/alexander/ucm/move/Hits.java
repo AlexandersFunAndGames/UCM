@@ -1,9 +1,14 @@
 package com.alexander.ucm.move;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.ai.ScriptGoal;
+import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
 import com.alexander.ucm.platform.PlatformHelper;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -171,7 +176,10 @@ public final class Hits {
 	public static boolean attack(Player player, LivingEntity entity, Move.Hit with, boolean first) {
 		if (with.ignoreIframes()) entity.invulnerableTime = 0;
 		AttributeInstance damage = player.getAttribute(Attributes.ATTACK_DAMAGE);
-		damage.addTransientModifier(new AttributeModifier(DAMAGE, with.damage() * (first ? 1 : with.cleave()) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+		Move.Interrupt interrupt = with.interrupt();
+		boolean open = interrupt != null && open(entity);
+		float bonus = open ? interrupt.damage() : 1;
+		damage.addTransientModifier(new AttributeModifier(DAMAGE, with.damage() * bonus * (first ? 1 : with.cleave()) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 		((LivingEntityAccessor) player).ucm$setAttackStrengthTicker(Integer.MAX_VALUE / 2);
 		float before = entity.getHealth() + entity.getAbsorptionAmount();
 		Move.Hit outerHit = hit;
@@ -187,8 +195,33 @@ public final class Hits {
 			player.resetAttackStrengthTicker();
 		}
 		boolean hurt = entity.getHealth() + entity.getAbsorptionAmount() < before;
-		if (hurt && with.hitstun() > 0) stun(entity, with.hitstun());
-		return hurt;
+		if (!hurt) return false;
+		int hitstun = open ? Math.max(with.hitstun(), interrupt.hitstun()) : with.hitstun();
+		if (open && entity instanceof Player) hitstun = Math.max(hitstun, 1);
+		if (open && entity instanceof Mob mob && mob.isAlive()) ScriptGoal.interrupt(mob);
+		if (open) interrupted(player, entity, interrupt);
+		if (hitstun > 0) stun(entity, hitstun);
+		return true;
+	}
+
+	private static void interrupted(Player player, LivingEntity entity, Move.Interrupt interrupt) {
+		ServerLevel level = (ServerLevel) entity.level();
+		Move.Sound sound = interrupt.sound();
+		level.playSound(null, entity.getX(), entity.getY(), entity.getZ(), sound.event(), player.getSoundSource(), sound.volume(), sound.pitch());
+		if (BuiltInRegistries.PARTICLE_TYPE.get(interrupt.particle()) instanceof SimpleParticleType particle) {
+			level.sendParticles(particle, entity.getX(), entity.getY(0.5), entity.getZ(), 20, entity.getBbWidth() / 2, entity.getBbHeight() / 4, entity.getBbWidth() / 2, 0.3);
+		}
+	}
+
+	private static boolean open(LivingEntity entity) {
+		if (entity instanceof Player player) return PlayerMoves.winding(player);
+		if (!(entity instanceof Mob mob)) return false;
+		if (ScriptGoal.winding(mob)) return true;
+		try {
+			return NativeMoves.playing(mob, null);
+		} catch (NativeMoves.MoveException e) {
+			return false;
+		}
 	}
 
 	public static boolean attacking() {

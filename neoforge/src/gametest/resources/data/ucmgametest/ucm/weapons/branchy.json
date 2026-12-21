@@ -1,0 +1,5 @@
+{
+	"items": ["minecraft:golden_hoe"],
+	"attacks": ["ucmgametest:charge", "ucmgametest:slash"],
+	"branches": [{"on": "key_1", "move": "ucmgametest:jab"}]
+}

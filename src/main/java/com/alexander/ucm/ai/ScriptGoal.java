@@ -45,6 +45,29 @@ public class ScriptGoal extends Goal {
 		return script;
 	}
 
+	public static boolean winding(Mob mob) {
+		for (WrappedGoal wrapped : mob.goalSelector.getAvailableGoals()) {
+			if (wrapped.isRunning() && wrapped.getGoal() instanceof ScriptGoal goal && goal.winding()) return true;
+		}
+		List<ScriptBehavior> behaviors = ((AiMob) mob).ucm$brainBehaviors();
+		return behaviors != null && behaviors.stream().anyMatch(ScriptBehavior::winding);
+	}
+
+	public static void interrupt(Mob mob) {
+		for (WrappedGoal wrapped : mob.goalSelector.getAvailableGoals()) {
+			if (wrapped.isRunning() && wrapped.getGoal() instanceof ScriptGoal goal && goal.winding()) wrapped.stop();
+		}
+		List<ScriptBehavior> behaviors = ((AiMob) mob).ucm$brainBehaviors();
+		if (behaviors == null) return;
+		for (ScriptBehavior behavior : behaviors) {
+			if (behavior.winding()) behavior.doStop((ServerLevel) mob.level(), mob, mob.level().getGameTime());
+		}
+	}
+
+	boolean winding() {
+		return !done && script.phases[phase].windup();
+	}
+
 	public static void add(Mob mob, Scripts scripts) {
 		for (GoalScript script : scripts.goals(mob.getType())) {
 			if (script.activity != null) continue;

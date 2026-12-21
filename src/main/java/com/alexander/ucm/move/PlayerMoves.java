@@ -64,6 +64,26 @@ public final class PlayerMoves {
 		return run(player, state, move, sequence, weapon, 0);
 	}
 
+	public static boolean branch(Player player, int from, int phase, int branch, int sequence, int played) {
+		Weapon weapon = Scripts.current().moves().weapon(player.getMainHandItem());
+		if (weapon == null) return false;
+		State state = STATES.computeIfAbsent(player, p -> new State());
+		if (played < state.played) return false;
+		if (from == 0) {
+			if (branch < 0 || branch >= weapon.branches().size()) return false;
+			return run(player, state, Scripts.current().moves().move(weapon.branches().get(branch).move()), sequence, weapon, 0);
+		}
+		Timeline timeline = state.timeline != null ? state.timeline : player.level().getGameTime() - state.ended <= SLACK && late(player, state) ? state.last : null;
+		if (timeline == null || state.sequence != from || !timeline.near(phase, SLACK)) return false;
+		List<Move.Branch> branches = timeline.move().phases().get(phase).branches();
+		if (branch < 0 || branch >= branches.size()) return false;
+		Move.Branch taken = branches.get(branch);
+		if (taken.on() == Move.Trigger.HIT && state.hit.values().stream().allMatch(IntSet::isEmpty)) return false;
+		if (state.timeline != null) end(player, state);
+		if (taken.move() == null) return true;
+		return run(player, state, Scripts.current().moves().move(taken.move()), sequence, weapon, state.next);
+	}
+
 	public static boolean play(Player player, Move move) {
 		State state = STATES.computeIfAbsent(player, p -> new State());
 		if (state.timeline != null && state.started == player.level().getGameTime()) return false;
@@ -165,6 +185,16 @@ public final class PlayerMoves {
 		if (state == null || state.timeline == null) return;
 		end(player, state);
 		state.next = 0;
+	}
+
+	public static boolean winding(Player player) {
+		Timeline timeline = timeline(player);
+		if (timeline == null) return false;
+		List<Move.Phase> phases = timeline.move().phases();
+		for (int i = 0; i < phases.size(); i++) {
+			if (phases.get(i).hit() != null) return timeline.index() < i;
+		}
+		return false;
 	}
 
 	@Nullable

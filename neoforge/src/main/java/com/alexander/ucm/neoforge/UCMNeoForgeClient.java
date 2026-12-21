@@ -64,6 +64,11 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, event -> LocalMoves.input(event.getInput()));
 		NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, event -> {
 			Minecraft mc = Minecraft.getInstance();
+			if (event.isUseItem() && LocalMoves.blocksUse()) {
+				event.setCanceled(true);
+				event.setSwingHand(false);
+				return;
+			}
 			if (!event.isAttack() || !LocalMoves.handles(mc) && !Hits.stunned(mc.player)) return;
 			event.setCanceled(true);
 			event.setSwingHand(false);

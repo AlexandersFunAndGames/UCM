@@ -1,8 +1,10 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
+import com.alexander.ucm.script.Side;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
@@ -13,6 +15,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -300,5 +303,20 @@ class EditorModelTests {
 		assertEquals(JsonParser.parseString(json), file.encode());
 		file.redo();
 		assertEquals(List.of("can_start", "stop", "phases"), List.copyOf(file.roots().keySet()));
+	}
+
+	@Test
+	void windupTogglesOnAGoalPhase() {
+		String goal = """
+			{"entities": "minecraft:pig", "priority": 0, "can_start": true, "phases": [{"name": "wind", "duration": 1}, {"name": "strike", "duration": 1}]}""";
+		ScriptFile file = decode("goals/bite", goal);
+		file.set("phases[0].windup", new Slot.Raw(new JsonPrimitive(true)));
+		JsonElement on = file.encode();
+		assertEquals(JsonParser.parseString(goal.replace("\"wind\", \"duration\": 1", "\"wind\", \"duration\": 1, \"windup\": true")), on);
+		Scripts marked = Scripts.load(Map.of(id("goals/bite"), on), Side.SERVER, null);
+		assertTrue(marked.errors().isEmpty(), marked.errors().toString());
+		assertTrue(marked.goals().getFirst().phases().getFirst().windup());
+		file.set("phases[0].windup", null);
+		assertEquals(JsonParser.parseString(goal), file.encode());
 	}
 }

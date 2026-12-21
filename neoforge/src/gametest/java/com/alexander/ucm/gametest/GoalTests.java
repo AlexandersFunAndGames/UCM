@@ -4,6 +4,8 @@ import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.Move;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.store.DataKey;
@@ -16,9 +18,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Husk;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -113,6 +118,52 @@ public class GoalTests {
 			helper.assertValueEqual(List.of(id("goals/b")), ours(pig), "goals after b");
 			helper.assertValueEqual(1.0, count(pig, "goal_stops"), "a's stop actions");
 			helper.assertValueEqual(vanilla, goals(pig).filter(goal -> !(goal.getGoal() instanceof ScriptGoal)).count(), "vanilla goal count");
+		});
+	}
+
+	private static Scripts bite(GameTestHelper helper, String windup) {
+		Scripts scripts = load(helper, "goals/bite", """
+			{"entities": "minecraft:pig", "priority": 0, "cooldown": 10, "can_start": true, "phases": [
+				{"name": "wind", "duration": 0.5%s, "start": [%s]},
+				{"name": "strike", "duration": 3, "tick": [%s]}],
+			"stop": [%s]}""".formatted(windup, counter("goal_starts"), counter("goal_ticks"), counter("goal_stops")));
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		return scripts;
+	}
+
+	private static boolean running(Mob mob) {
+		return goals(mob).anyMatch(goal -> goal.isRunning() && goal.getGoal() instanceof ScriptGoal);
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 60)
+	public static void interruptEndsAWindup(GameTestHelper helper) {
+		Pig winding = helper.spawn(EntityType.PIG, 2, 1, 2);
+		Pig plain = helper.spawn(EntityType.PIG, 4, 1, 2);
+		replace(winding, bite(helper, ", \"windup\": true"));
+		replace(plain, bite(helper, ""));
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		Move.Hit hit = Scripts.current().moves().move(id("stagger")).phases().get(1).hit();
+		helper.runAfterDelay(5, () -> {
+			helper.assertTrue(running(winding) && running(plain), "goals aren't running");
+			float base = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+			helper.assertTrue(Hits.attack(player, winding, hit, true), "interrupt hit didn't hurt");
+			helper.assertTrue(Hits.attack(player, plain, hit, true), "plain hit didn't hurt");
+			helper.assertTrue(Math.abs(plain.getMaxHealth() - plain.getHealth() - base) < 0.01F, "plain damage " + (plain.getMaxHealth() - plain.getHealth()));
+			helper.assertTrue(Math.abs(winding.getMaxHealth() - winding.getHealth() - base * 3) < 0.01F, "interrupt damage " + (winding.getMaxHealth() - winding.getHealth()));
+			helper.assertFalse(running(winding), "windup goal kept running");
+			helper.assertValueEqual(1.0, count(winding, "goal_stops"), "stop actions");
+			helper.assertTrue(running(plain), "plain goal was stopped");
+			helper.assertValueEqual(0.0, count(plain, "goal_stops"), "plain stop actions");
+		});
+		helper.runAfterDelay(12, () -> {
+			helper.assertTrue(Hits.stunned(winding), "interrupt stun ended with the hit's own");
+			helper.assertFalse(Hits.stunned(plain), "plain stun lasted past the hit's own");
+		});
+		helper.runAfterDelay(40, () -> {
+			helper.assertValueEqual(0.0, count(winding, "goal_ticks"), "strike phase ran after the interrupt");
+			helper.assertValueEqual(1.0, count(winding, "goal_starts"), "goal restarted through the cooldown");
+			helper.assertTrue(count(plain, "goal_ticks") > 0, "plain goal never reached its strike");
+			helper.succeed();
 		});
 	}
 

@@ -20,12 +20,23 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 		ARC, BOX, SPHERE, BLADE
 	}
 
+	public enum Trigger {
+		CLICK, HOLD, RELEASE, USE, KEY_1, KEY_2, KEY_3, KEY_4, HIT, LAND
+	}
+
 	public record Phase(String name, float duration, @Nullable ResourceLocation animation, @Nullable ResourceLocation firstPerson, boolean model, @Nullable Movement movement, @Nullable Hit hit, boolean combo, boolean carry, boolean land,
-		@Nullable ResourceLocation startScript, @Nullable ResourceLocation tickScript, @Nullable ResourceLocation hitScript, @Nullable Sound sound) {
+		@Nullable ResourceLocation startScript, @Nullable ResourceLocation tickScript, @Nullable ResourceLocation hitScript, @Nullable Sound sound, List<Branch> branches) {
 		@Nullable
 		public ResourceLocation played() {
 			return animation != null ? animation : firstPerson;
 		}
+	}
+
+	public record Branch(Trigger on, @Nullable ResourceLocation move, float after, float before, Conditions conditions) {
+	}
+
+	public record Conditions(@Nullable Boolean ground, @Nullable Boolean sprinting, @Nullable Boolean sneaking, @Nullable Boolean falling, int held, int recentHits, int within) {
+		public static final Conditions NONE = new Conditions(null, null, null, null, 0, 0, 100);
 	}
 
 	public record Sound(Holder<SoundEvent> event, float volume, float pitch) {
@@ -78,7 +89,10 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 	public record Key(float at, Area area) {
 	}
 
-	public record Hit(Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, boolean crit) {
+	public record Interrupt(float damage, int hitstun, Sound sound, ResourceLocation particle) {
+	}
+
+	public record Hit(Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, boolean crit, @Nullable Interrupt interrupt) {
 		public Area at(float progress) {
 			if (keys.isEmpty()) return area;
 			int next = 0;

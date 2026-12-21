@@ -284,6 +284,52 @@ public class MoveTests {
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void serverChecksBranches(GameTestHelper helper) {
+		Move charge = Scripts.current().moves().move(id("charge"));
+		Move jab = Scripts.current().moves().move(id("jab"));
+		Move slash = Scripts.current().moves().move(id("slash"));
+		helper.assertTrue(charge != null, "charge didn't load: " + Scripts.current().errors());
+		List<Player> players = new ArrayList<>();
+		for (int i = 0; i < 3; i++) {
+			Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+			player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GOLDEN_HOE));
+			helper.assertTrue(PlayerMoves.start(player, charge, 0, 1, 0), "charge didn't start");
+			players.add(player);
+		}
+		Player clicker = players.get(0), hitter = players.get(1), stopper = players.get(2);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(2.5, 0, 3));
+		helper.assertFalse(PlayerMoves.branch(clicker, 1, 1, 0, 2, 0), "branch on a phase that isn't near");
+		helper.assertFalse(PlayerMoves.branch(clicker, 7, 0, 0, 2, 0), "branch from the wrong run");
+		helper.assertFalse(PlayerMoves.branch(clicker, 1, 0, 5, 2, 0), "branch past the list");
+		helper.assertFalse(PlayerMoves.branch(stopper, 0, 0, 0, 2, 0), "weapon branch during the windup");
+		helper.assertTrue(PlayerMoves.branch(stopper, 1, 0, 1, 2, 0), "stop branch");
+		helper.assertTrue(PlayerMoves.timeline(stopper) == null, "stop didn't end the run");
+		helper.assertTrue(PlayerMoves.branch(stopper, 0, 0, 0, 3, 0), "weapon branch");
+		helper.assertTrue(PlayerMoves.timeline(stopper).move() == jab, "weapon branch didn't start jab");
+		helper.runAfterDelay(1, () -> {
+			for (int i = 0; i < 5; i++) PlayerMoves.tick(clicker);
+			helper.assertTrue(PlayerMoves.branch(clicker, 1, 0, 0, 2, 0), "click branch mid windup");
+			helper.assertTrue(PlayerMoves.timeline(clicker).move() == jab, "click branch didn't start jab");
+			for (int i = 0; i < 10; i++) PlayerMoves.tick(hitter);
+			helper.assertFalse(PlayerMoves.branch(hitter, 1, 1, 0, 2, 0), "hit branch before a hit");
+			PlayerMoves.hit(hitter, 1, 1, List.of(zombie.getId()));
+			helper.assertTrue(PlayerMoves.branch(hitter, 1, 1, 0, 2, 0), "hit branch after a hit");
+			helper.assertTrue(PlayerMoves.timeline(hitter).move() == jab, "hit branch didn't start jab");
+		});
+		helper.runAfterDelay(2, () -> {
+			for (int i = 0; i < 3; i++) PlayerMoves.tick(clicker);
+			helper.assertTrue(PlayerMoves.timeline(clicker) == null, "jab never ended");
+			helper.assertTrue(PlayerMoves.start(clicker, slash, 1, 3, 0), "branch lost the combo step");
+			for (Player player : players) {
+				PlayerMoves.forget(player);
+				Animator.forget(player);
+			}
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void itemSwitchEndsTheMove(GameTestHelper helper) {
 		Move slash = Scripts.current().moves().move(id("slash"));
 		Player player = helper.makeMockPlayer(GameType.SURVIVAL);

@@ -72,7 +72,7 @@ public final class Scripts {
 	private static final Set<String> EVENT_KEYS = Set.of("trigger", "entities", "key", "priority", "actions");
 	private static final Set<String> GOAL_KEYS = Set.of("entities", "selector", "activity", "priority", "flags", "interruptible", "pause_brain", "cooldown", "state",
 		"can_start", "can_continue", "phases", "start", "tick", "stop");
-	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "until", "start", "tick");
+	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "windup", "until", "start", "tick");
 	private static final Map<String, Goal.Flag> FLAGS = Map.of("move", Goal.Flag.MOVE, "look", Goal.Flag.LOOK, "jump", Goal.Flag.JUMP, "target", Goal.Flag.TARGET);
 	private static final int MAX_SECONDS = 86400;
 	private static final Set<String> AI_KEYS = Set.of("entities", "remove", "brain", "set_priority", "path_malus", "can_open_doors", "can_pass_doors", "can_float");
@@ -315,13 +315,13 @@ public final class Scripts {
 			if (canContinue == null && source.phases().isEmpty()) canContinue = canStart;
 			List<GoalScript.Phase> phases = new ArrayList<>();
 			if (source.phases().isEmpty()) {
-				phases.add(new GoalScript.Phase("", -1, null, actions(compiler, parts.get("start")), actions(compiler, parts.get("tick")), played(parts.get("start"))));
+				phases.add(new GoalScript.Phase("", -1, false, null, actions(compiler, parts.get("start")), actions(compiler, parts.get("tick")), played(parts.get("start"))));
 			}
 			for (int p = 0; p < source.phases().size(); p++) {
 				PhaseSource phase = source.phases().get(p);
 				String at = "phases[" + p + "].";
 				BoolNode until = parts.containsKey(at + "until") ? (BoolNode) compiler.value(parts.get(at + "until"), ValueType.BOOLEAN) : null;
-				phases.add(new GoalScript.Phase(phase.name(), phase.duration(), until, actions(compiler, parts.get(at + "start")), actions(compiler, parts.get(at + "tick")), played(parts.get(at + "start"))));
+				phases.add(new GoalScript.Phase(phase.name(), phase.duration(), phase.windup(), until, actions(compiler, parts.get(at + "start")), actions(compiler, parts.get(at + "tick")), played(parts.get(at + "start"))));
 			}
 			ActionNode stop = actions(compiler, parts.get("stop"));
 			if (compiler.failed()) {
@@ -597,7 +597,7 @@ public final class Scripts {
 		}
 	}
 
-	private record PhaseSource(String name, int duration) {
+	private record PhaseSource(String name, int duration, boolean windup) {
 	}
 
 	private record GoalSource(EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
@@ -710,10 +710,14 @@ public final class Scripts {
 			else if (object.has("duration")) parser.fail(path + ".duration", "expected seconds, more than 0 and up to " + MAX_SECONDS);
 			if (!object.has("duration") && !object.has("until") && !last) parser.fail(path, "needs a \"duration\" or \"until\", only the last phase can run open ended");
 
+			boolean windup = false;
+			if (object.get("windup") instanceof JsonPrimitive p && p.isBoolean()) windup = p.getAsBoolean();
+			else if (object.has("windup")) parser.fail(path + ".windup", "expected true or false");
+
 			for (String key : List.of("until", "start", "tick")) {
 				if (object.has(key)) roots.put(path + "." + key, parser.expr(object.get(key), path + "." + key));
 			}
-			return new PhaseSource(name, duration);
+			return new PhaseSource(name, duration, windup);
 		}
 	}
 }

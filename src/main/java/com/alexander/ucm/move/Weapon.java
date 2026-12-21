@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 public record Weapon(ResourceLocation id, Set<Item> items, List<TagKey<Item>> tags, int priority, List<Move> attacks, List<Move> sprint, List<Move> jump, List<Move> air, List<Move> sneak,
-	Map<Integer, Move> keys, int comboReset, float reach) {
+	Map<Integer, Move> keys, int comboReset, float reach, List<Move.Branch> branches) {
 
 	public enum State {
 		ATTACK, SPRINT, JUMP, AIR, SNEAK

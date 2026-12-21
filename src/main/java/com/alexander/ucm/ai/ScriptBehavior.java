@@ -97,6 +97,10 @@ public class ScriptBehavior implements BehaviorControl<Mob> {
 		return edits.stream().anyMatch(file -> file.activities.get(activity) instanceof Activities.Edit edit && (edit.added() || edit.requires() != null));
 	}
 
+	boolean winding() {
+		return status == Behavior.Status.RUNNING && goal.winding();
+	}
+
 	@Override
 	public Behavior.Status getStatus() {
 		return status;

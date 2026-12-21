@@ -4,8 +4,12 @@ import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Attack;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.neoforge.client.editor.Themes;
+import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -18,6 +22,7 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -25,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -33,6 +39,8 @@ final class PhasePanel extends UIElement {
 	private static final int NAMES = 56;
 	private static final String[] PUSH = {"forward", "up", "right"};
 	private static final ResourceLocation KEEP = ResourceLocation.withDefaultNamespace("keep");
+	private static final ResourceLocation STOP = ResourceLocation.withDefaultNamespace("stop");
+	private static final List<String> STATES = List.of("any", "yes", "no");
 
 	private final AnimationScreen screen;
 	private final Label title = new Label(), none = new Label(), moving = new Label(), height = new Label();
@@ -51,6 +59,19 @@ final class PhasePanel extends UIElement {
 	private final Selector<Easing> easing = new Selector<>();
 	private final UIElement eased;
 	private final Button delete = new Button(), key = new Button(), hit = new Button();
+	private final Selector<Integer> branches = new Selector<>();
+	private final Selector<Move.Trigger> on = new Selector<>();
+	private final Selector<ResourceLocation> then = new Selector<>();
+	private final Map<String, Selector<String>> states = new LinkedHashMap<>();
+	private final NumberRow after, before, held, hits, within;
+	private final UIElement branchFields = new UIElement();
+	private final Button upBranch = new Button(), downBranch = new Button(), deleteBranch = new Button();
+	private List<Component> listedBranches = List.of();
+	private int branch, branchesOf = -1;
+	@Nullable
+	private Attack branchesIn;
+	private Moves targetsOf;
+	private List<ResourceLocation> targets = List.of();
 
 	PhasePanel(AnimationScreen screen) {
 		this.screen = screen;
@@ -116,6 +137,34 @@ final class PhasePanel extends UIElement {
 		flag("carry", Move.Phase::carry);
 		flag("land", Move.Phase::land);
 		flag("combo", Move.Phase::combo);
+		branches.setCandidateUIProvider(i -> new Label().setText(branchName(i)));
+		branches.setOnValueChanged(i -> {
+			branch = i;
+			refresh();
+		});
+		branches.layout(l -> l.widthPercent(100)).style(s -> s.tooltips(Component.translatable("ucm.animator.branch.tooltip")));
+		Button addBranch = iconButton(new Button(), Themes.ADD, "add", this::addBranch);
+		iconButton(upBranch, Themes.UP, "up", () -> shiftBranch(-1));
+		iconButton(downBranch, Themes.DOWN, "down", () -> shiftBranch(1));
+		iconButton(deleteBranch, Themes.REMOVE, "delete", () -> screen.changeMove(() -> screen.attack().deleteBranch(screen.movePhase(), branch)));
+		on.setCandidates(List.of(Move.Trigger.values()));
+		on.setCandidateUIProvider(trigger -> new Label().setText("ucm.animator.branch.on." + (trigger == null ? Move.Trigger.CLICK : trigger).name().toLowerCase(Locale.ROOT)));
+		on.setOnValueChanged(trigger -> screen.changeMove(() -> screen.attack().branchOn(screen.movePhase(), branch, trigger)));
+		on.style(s -> s.tooltips(Component.translatable("ucm.animator.move.on.tooltip")));
+		on.layout(l -> l.flex(1));
+		then.setCandidateUIProvider(id -> new Label().setText(id == null || id.equals(STOP) ? Component.translatable("ucm.animator.branch.stop") : Component.literal(id.getPath())));
+		then.setOnValueChanged(id -> screen.changeMove(() -> screen.attack().branchTarget(screen.movePhase(), branch, id.equals(STOP) ? null : id)));
+		then.style(s -> s.tooltips(Component.translatable("ucm.animator.move.then.tooltip")));
+		then.layout(l -> l.flex(1));
+		after = row("after", 0, 1, value -> screen.attack().branchAfter(screen.movePhase(), branch, value));
+		before = row("before", 0, 1, value -> screen.attack().branchBefore(screen.movePhase(), branch, value));
+		held = row("held", 0, 72000, value -> screen.attack().branchHeld(screen.movePhase(), branch, Math.round(value)));
+		hits = row("hits", 0, 100, value -> screen.attack().branchRecentHits(screen.movePhase(), branch, Math.round(value)));
+		within = row("within", 1, 72000, value -> screen.attack().branchWithin(screen.movePhase(), branch, Math.round(value)));
+		branchFields.layout(l -> l.widthPercent(100).gapAll(3)).addChildren(named("on", on), named("then", then), after, before);
+		for (String state : List.of("ground", "sprinting", "sneaking", "falling")) branchFields.addChild(named(state, condition(state)));
+		branchFields.addChildren(held, hits, within);
+		all.addChildren(line().addChildren(new Label().setText("ucm.animator.branches").layout(l -> l.flex(1)), addBranch, upBranch, downBranch, deleteBranch), branches, branchFields);
 		Button add = new Button();
 		add.setText("ucm.animator.move.add").setOnClick(e -> screen.addPhase());
 		delete.setText("ucm.animator.move.delete").setOnClick(e -> screen.changeMove(() -> screen.attack().deletePhase(screen.movePhase())));
@@ -141,6 +190,91 @@ final class PhasePanel extends UIElement {
 		});
 		row.style(s -> s.tooltips(Component.translatable("ucm.animator.move." + key + ".tooltip")));
 		return row;
+	}
+
+	private Selector<String> condition(String key) {
+		Selector<String> selector = new Selector<String>().setCandidates(STATES);
+		selector.setCandidateUIProvider(value -> new Label().setText("ucm.animator.branch." + (value == null ? "any" : value)));
+		selector.setOnValueChanged(value -> screen.changeMove(() -> screen.attack().branchState(screen.movePhase(), branch, key, value.equals("any") ? null : value.equals("yes"))));
+		selector.style(s -> s.tooltips(Component.translatable("ucm.animator.move." + key + ".tooltip")));
+		selector.layout(l -> l.flex(1));
+		states.put(key, selector);
+		return selector;
+	}
+
+	private static Button iconButton(Button button, IGuiTexture icon, String name, Runnable click) {
+		button.noText().addPreIcon(icon).setOnClick(e -> click.run());
+		button.style(s -> s.tooltips(Component.translatable("ucm.animator.branch." + name)));
+		button.layout(l -> l.width(14));
+		return button;
+	}
+
+	private static String stateName(@Nullable Boolean value) {
+		return value == null ? "any" : value ? "yes" : "no";
+	}
+
+	private void addBranch() {
+		int at = phase().branches().isEmpty() ? -1 : branch;
+		if (!screen.changeMove(() -> screen.attack().addBranch(screen.movePhase(), at))) return;
+		branch = at + 1;
+		refresh();
+	}
+
+	private void shiftBranch(int by) {
+		int from = branch;
+		if (!screen.changeMove(() -> screen.attack().moveBranch(screen.movePhase(), from, from + by))) return;
+		branch = from + by;
+		refresh();
+	}
+
+	private Component branchName(@Nullable Integer index) {
+		if (index == null || screen.attack() == null || index >= phase().branches().size()) return Component.empty();
+		Move.Branch shown = phase().branches().get(index);
+		Component target = shown.move() == null ? Component.translatable("ucm.animator.branch.stop") : Component.literal(shown.move().getPath());
+		return Component.translatable("ucm.animator.branch.summary", Component.translatable("ucm.animator.branch.on." + shown.on().name().toLowerCase(Locale.ROOT)), target);
+	}
+
+	private void refreshBranches(Move.Phase phase) {
+		List<Move.Branch> list = phase.branches();
+		if (screen.movePhase() != branchesOf || screen.attack() != branchesIn) branch = 0;
+		branchesOf = screen.movePhase();
+		branchesIn = screen.attack();
+		branch = Mth.clamp(branch, 0, Math.max(0, list.size() - 1));
+		List<Component> names = IntStream.range(0, list.size()).mapToObj(this::branchName).toList();
+		if (!names.equals(listedBranches)) branches.setCandidates(IntStream.range(0, list.size()).boxed().toList());
+		listedBranches = names;
+		branches.setDisplay(!list.isEmpty());
+		branchFields.setDisplay(!list.isEmpty());
+		deleteBranch.setActive(!list.isEmpty());
+		upBranch.setActive(branch > 0);
+		downBranch.setActive(branch < list.size() - 1);
+		if (list.isEmpty()) return;
+		Move.Branch picked = list.get(branch);
+		Move.Conditions c = picked.conditions();
+		branches.setSelected(branch, false);
+		on.setSelected(picked.on(), false);
+		if (targetsOf != ClientMoves.moves()) {
+			targetsOf = ClientMoves.moves();
+			targets = new ArrayList<>(targetsOf.moves().keySet().stream().sorted().toList());
+			targets.addFirst(STOP);
+		}
+		List<ResourceLocation> targets = this.targets;
+		if (picked.move() != null && !targets.contains(picked.move())) {
+			targets = new ArrayList<>(targets);
+			targets.add(picked.move());
+		}
+		if (!then.getCandidates().equals(targets)) then.setCandidates(targets);
+		then.setSelected(picked.move() == null ? STOP : picked.move(), false);
+		after.show(picked.after(), 0, 1, 0.05F, true);
+		before.show(picked.before(), 0, 1, 0.05F, true);
+		states.get("ground").setSelected(stateName(c.ground()), false);
+		states.get("sprinting").setSelected(stateName(c.sprinting()), false);
+		states.get("sneaking").setSelected(stateName(c.sneaking()), false);
+		states.get("falling").setSelected(stateName(c.falling()), false);
+		held.show(c.held(), 0, 60, 1, true);
+		hits.show(c.recentHits(), 0, 10, 1, true);
+		within.show(c.within(), 1, 200, 1, true);
+		within.setDisplay(c.recentHits() > 0);
 	}
 
 	private void flag(String key, Function<Move.Phase, Boolean> of) {
@@ -233,5 +367,6 @@ final class PhasePanel extends UIElement {
 		height.setText(Component.translatable("ucm.animator.move.height", String.format("%.1f", peak)));
 		hit.setText(phase.hit() == null ? "ucm.animator.move.hit.add" : "ucm.animator.move.hit.remove");
 		delete.setActive(move.phases().size() > 1);
+		refreshBranches(phase);
 	}
 }
