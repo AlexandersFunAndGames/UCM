@@ -22,6 +22,7 @@ import java.util.Map;
 
 public final class PlayerMoves {
 	public static final int FADE = 3;
+	public static final int END_FADE = 6;
 	private static final int SLACK = 2;
 	private static final Map<Player, State> STATES = new HashMap<>();
 
@@ -178,7 +179,7 @@ public final class PlayerMoves {
 		ResourceLocation id = phase.played();
 		if (id != null) {
 			if (state.animation != null && !state.animation.equals(id)) Animator.stopToOthers(player, state.animation, FADE);
-			Animator.playToOthers(player, Scripts.current().animation(id), FADE, phase.firstPerson(), phase.model());
+			Animator.playToOthers(player, Scripts.current().animation(id), FADE, END_FADE, phase.firstPerson(), phase.model());
 			state.animation = id;
 		}
 		if (phase.sound() != null) phase.sound().play(player);
@@ -203,7 +204,7 @@ public final class PlayerMoves {
 		Move move = state.timeline.move();
 		state.ended = player.level().getGameTime();
 		if (move.cooldown() > 0) state.ready.put(move.id(), state.ended + move.cooldown());
-		if (state.animation != null) Animator.stopToOthers(player, state.animation, FADE);
+		if (state.animation != null) Animator.stopToOthers(player, state.animation, END_FADE);
 		state.carry.clear();
 		state.timeline = null;
 		state.animation = null;

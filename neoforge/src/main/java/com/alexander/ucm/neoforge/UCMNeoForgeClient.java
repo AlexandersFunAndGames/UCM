@@ -69,7 +69,7 @@ public class UCMNeoForgeClient {
 			if (event.getLevel().isClientSide) ClientAnimations.remove(event.getEntity().getId());
 		});
 		NeoForge.EVENT_BUS.addListener(RenderHandEvent.class, event -> {
-			if (FirstPerson.on()) event.setCanceled(true);
+			if (FirstPerson.bodyWeight() == 1) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(RenderTooltipEvent.Pre.class, event -> {
 			if (EditorClient.listener != null && EditorClient.listener == Minecraft.getInstance().screen && event.getY() < 24) event.setY(event.getY() + 24);

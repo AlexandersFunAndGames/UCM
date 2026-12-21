@@ -3,15 +3,19 @@ package com.alexander.ucm.mixin;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ArmedModel;
+import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -41,5 +45,11 @@ public abstract class ItemInHandLayerMixin {
 		FirstPerson.Hand item = side == HumanoidArm.RIGHT ? ucm$right : ucm$left;
 		MobPose.held(entity, stack, side, pose, item);
 		if (item.posed()) item.grip(pose, side);
+	}
+
+	@WrapWithCondition(method = "renderArmWithItem", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
+	private boolean ucm$bodyHolds(ItemInHandRenderer renderer, LivingEntity entity, ItemStack stack, ItemDisplayContext context, boolean left, PoseStack pose, MultiBufferSource buffers, int light) {
+		return entity != FirstPerson.drawing || entity != Minecraft.getInstance().player || FirstPerson.holds(stack, left, pose);
 	}
 }

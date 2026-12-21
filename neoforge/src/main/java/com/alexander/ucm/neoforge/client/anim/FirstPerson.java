@@ -3,15 +3,21 @@ package com.alexander.ucm.neoforge.client.anim;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.MapItem;
 import net.neoforged.fml.ModList;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -25,7 +31,10 @@ public final class FirstPerson {
 	private static final Hand RIGHT_ARM = new Hand(), LEFT_ARM = new Hand(), RIGHT_ITEM = new Hand(), LEFT_ITEM = new Hand();
 	private static final Map<String, Hand> HANDS = Map.of("right_arm", RIGHT_ARM, "left_arm", LEFT_ARM, "right_item", RIGHT_ITEM, "left_item", LEFT_ITEM);
 	private static final Quaternionf SCRATCH = new Quaternionf();
+	private static final HeldItem RIGHT_HELD = new HeldItem(), LEFT_HELD = new HeldItem();
+	private static final Matrix4f LEVEL_PROJECTION = new Matrix4f(), HAND_START = new Matrix4f();
 	private static float weight;
+	private static float bodyShare;
 	@Nullable
 	public static Entity drawing;
 	@Nullable
@@ -35,12 +44,28 @@ public final class FirstPerson {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
 		if (player == null || !UCMClientConfig.FIRST_PERSON_MODEL.get() || !allowed(player)) return false;
-		List<Playing> playing = ClientAnimations.playing(player.getId(), player.level().getGameTime() + mc.getTimer().getGameTimeDeltaPartialTick(true));
+		List<Playing> playing = ClientAnimations.playing(player.getId(), now(player));
 		if (playing == null) return false;
 		for (Playing p : playing) {
 			if (p.model()) return true;
 		}
 		return false;
+	}
+
+	public static float bodyWeight() {
+		if (!on()) return 0;
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.options.hideGui) return 1;
+		double now = now(mc.player);
+		float sum = 0;
+		for (Playing p : ClientAnimations.playing(mc.player.getId(), now)) {
+			if (p.model()) sum += p.weight(now);
+		}
+		return sum > 0.9999F ? 1 : sum;
+	}
+
+	private static double now(LocalPlayer player) {
+		return player.level().getGameTime() + (double) Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
 	}
 
 	public static boolean allowed(LocalPlayer player) {
@@ -56,10 +81,17 @@ public final class FirstPerson {
 		return own == null ? p.animation() : own;
 	}
 
-	public static void sample(LocalPlayer player, float partialTick) {
+	public static void sample(LocalPlayer player, float partialTick, PoseStack pose) {
+		bodyShare = bodyWeight();
+		HAND_START.set(pose.last().pose());
+		RIGHT_HELD.reached = LEFT_HELD.reached = false;
+		if (bodyShare == 0 || bodyShare == 1) {
+			RIGHT_HELD.lastTurn.identity();
+			LEFT_HELD.lastTurn.identity();
+		}
 		ModelAnimator.hands(player, partialTick, HANDS, p -> p.firstPerson() == null || p.model() ? null : ClientAnimations.animation(p.firstPerson()));
 		weight = 0;
-		float now = player.level().getGameTime() + partialTick;
+		double now = player.level().getGameTime() + (double) partialTick;
 		List<Playing> playing = ClientAnimations.playing(player.getId(), now);
 		if (playing == null) return;
 		for (Playing p : playing) {
@@ -69,6 +101,55 @@ public final class FirstPerson {
 
 	public static float weight() {
 		return weight;
+	}
+
+	public static float bodyShare() {
+		return bodyShare;
+	}
+
+	public static boolean waits(ItemStack stack) {
+		return bodyShare > 0 && (stack.getItem() instanceof MapItem || stack.isEmpty() && UCMClientConfig.FIRST_PERSON_ARMS.get());
+	}
+
+	public static void handEvent(LocalPlayer player, InteractionHand hand, boolean canceled) {
+		HeldItem held = held((hand == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.LEFT));
+		held.reached = true;
+		if (bodyShare < 1) held.taken = canceled;
+	}
+
+	private static HeldItem held(boolean left) {
+		return left ? LEFT_HELD : RIGHT_HELD;
+	}
+
+	public static boolean holds(ItemStack stack, boolean left, PoseStack pose) {
+		HeldItem held = held(left);
+		if (stack.getItem() instanceof MapItem || !held.reached || held.taken) return true;
+		LEVEL_PROJECTION.set(RenderSystem.getProjectionMatrix());
+		held.body.set(RenderSystem.getModelViewMatrix()).mul(pose.last().pose());
+		return bodyWeight() == 1;
+	}
+
+	public static void blend(LivingEntity holder, ItemStack stack, ItemDisplayContext context, boolean left, PoseStack pose) {
+		if (bodyShare == 0) return;
+		HeldItem held = held(left);
+		Matrix4f display = display(holder, stack, context, left);
+		Matrix4f hand = HAND_START.invert(new Matrix4f()).mul(pose.last().pose()).mul(display);
+		Matrix4f body = held.body.mul(display(holder, stack, left ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, left), new Matrix4f());
+		Matrix4f item = held.between(hand, body, bodyShare).mul(display.invert());
+		if (!item.isFinite()) return;
+		Matrix4f view = RenderSystem.getModelViewMatrix();
+		Matrix4f back = view.invert(new Matrix4f());
+		Matrix4f lens = RenderSystem.getProjectionMatrix().invert(new Matrix4f()).mul(LEVEL_PROJECTION);
+		view.mul(HAND_START, new Matrix4f()).lerp(lens, bodyShare, lens);
+		pose.setIdentity();
+		pose.mulPose(back.mul(item, new Matrix4f()));
+		pose.last().pose().set(back).mul(lens).mul(item);
+	}
+
+	private static Matrix4f display(LivingEntity holder, ItemStack stack, ItemDisplayContext context, boolean left) {
+		PoseStack pose = new PoseStack();
+		Minecraft.getInstance().getItemRenderer().getModel(stack, holder.level(), holder, holder.getId() + context.ordinal()).applyTransform(context, pose, left);
+		return pose.last().pose();
 	}
 
 	@Nullable

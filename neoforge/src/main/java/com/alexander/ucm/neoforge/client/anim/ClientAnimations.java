@@ -71,8 +71,10 @@ public final class ClientAnimations {
 		Animation animation = animations.get(payload.animation());
 		if (animation == null || level.getEntity(payload.entity()) == null) return;
 		List<Playing> list = PLAYING.computeIfAbsent(payload.entity(), id -> new ArrayList<>());
-		list.removeIf(playing -> playing.animation().id().equals(animation.id()));
-		list.add(new Playing(animation, level.getGameTime() - payload.elapsed(), payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null), payload.model(), payload.move()));
+		long now = level.getGameTime(), start = now - payload.elapsed();
+		list.removeIf(playing -> playing.done(now));
+		list.replaceAll(playing -> payload.move() && playing.move() || playing.animation().id().equals(animation.id()) ? playing.stop(start, payload.fadeIn()) : playing);
+		list.add(new Playing(animation, start, payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null), payload.model(), payload.move()));
 	}
 
 	public static void stop(long now, int entity, @Nullable ResourceLocation id, int fade) {
@@ -82,7 +84,7 @@ public final class ClientAnimations {
 	}
 
 	@Nullable
-	public static List<Playing> playing(int entity, float now) {
+	public static List<Playing> playing(int entity, double now) {
 		List<Playing> list = PLAYING.get(entity);
 		if (list == null) return null;
 		for (int i = list.size() - 1; i >= 0; i--) {

@@ -59,13 +59,15 @@
     "LivingEntityRendererAccessor",
     "LivingEntityRendererMixin",
     "MaterialDefinitionAccessor",
+    "ModelMixin",
     "ModelPartAccessor",
     "ModelPartMixin",
     "PartDefinitionAccessor",
     "PlayerRendererMixin",
     "RenderLayerMixin",
     "SlimeOuterLayerMixin",
-    "TimerMixin"
+    "TimerMixin",
+    "TintedModelMixin"
   ],
   "injectors": {
     "defaultRequire": 1

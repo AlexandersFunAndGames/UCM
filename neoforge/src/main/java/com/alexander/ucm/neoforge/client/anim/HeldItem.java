@@ -1,0 +1,34 @@
+package com.alexander.ucm.neoforge.client.anim;
+
+import org.joml.AxisAngle4f;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+public final class HeldItem {
+	final Matrix4f body = new Matrix4f();
+	final Quaternionf lastTurn = new Quaternionf();
+	boolean reached, taken;
+
+	public Matrix4f between(Matrix4f hand, Matrix4f held, float weight) {
+		Vector3f position = hand.getTranslation(new Vector3f()).lerp(held.getTranslation(new Vector3f()), weight);
+		Quaternionf from = rotation(hand), to = rotation(held);
+		Matrix4f scale = unturned(hand, from).lerp(unturned(held, to), weight);
+		Quaternionf delta = from.conjugate(new Quaternionf()).mul(to);
+		// keep last frame's quaternion sign, or the blend flips past 180 degrees
+		if (delta.dot(lastTurn) < 0) delta.mul(-1);
+		lastTurn.set(delta);
+		AxisAngle4f around = new AxisAngle4f(delta);
+		return new Matrix4f().translation(position).rotate(from.rotateAxis(around.angle * weight, around.x, around.y, around.z)).mul(scale);
+	}
+
+	private static Quaternionf rotation(Matrix4f matrix) {
+		// a mirrored matrix has no pure rotation, the flip stays in the scale
+		Matrix4f turned = matrix.determinant3x3() < 0 ? matrix.scale(-1, 1, 1, new Matrix4f()) : matrix;
+		return turned.getUnnormalizedRotation(new Quaternionf());
+	}
+
+	private static Matrix4f unturned(Matrix4f matrix, Quaternionf turn) {
+		return new Matrix4f().rotation(turn.conjugate(new Quaternionf())).mul(new Matrix4f(matrix).setTranslation(0, 0, 0));
+	}
+}

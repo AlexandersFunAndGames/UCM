@@ -196,6 +196,17 @@ class AnimationTests {
 	}
 
 	@Test
+	void fadesOnOldWorlds() {
+		Animation animation = load("animations/zombie", ZOMBIE).animation(id("zombie.wave"));
+		long start = 100_000_000;
+		Playing young = new Playing(animation, 0, 1, 3, 0), old = new Playing(animation, start, 1, 3, 0);
+		for (double ticks = 0.125; ticks < 3; ticks += 0.125) {
+			assertEquals(young.weight(ticks), old.weight(start + ticks), 1e-5f);
+			assertEquals(young.seconds(ticks), old.seconds(start + ticks), 1e-5f);
+		}
+	}
+
+	@Test
 	void duplicateIdNamesBothFiles() {
 		Scripts scripts = load("animations/zombie", ZOMBIE, "animations/copy", """
 			{"animations": {"zombie.wave": {"bones": {"head": {"rotation": [0, 0, 0]}}}}}""");
@@ -206,9 +217,22 @@ class AnimationTests {
 	}
 
 	@Test
+	void nextMoveCutsALongFade() {
+		Animation animation = load("animations/zombie", ZOMBIE).animation(id("zombie.wave"));
+		for (int late = 0; late <= 6; late++) {
+			long next = 100 + late;
+			Playing slow = new Playing(animation, 0, 1, 0, 0, null, true, true).stop(100, 6), cut = slow.stop(next, 3), started = new Playing(animation, next, 1, 3, 0);
+			assertEquals(slow.weight(next), cut.weight(next), 1e-5f, "jumps " + late + " ticks in");
+			for (double at = next; at <= next + 3; at += 0.125) assertTrue(cut.weight(at) + started.weight(at) < 1.0001f, late + " ticks in, at " + at);
+			assertTrue(cut.done(next + 3), "still there " + late + " ticks in");
+		}
+	}
+
+	@Test
 	void secondStopKeepsFirstFade() {
 		Animation animation = load("animations/zombie", ZOMBIE).animation(id("zombie.wave"));
 		Playing playing = new Playing(animation, 0, 1, 0, 0).stop(100, 10);
+		assertEquals(playing, playing.stop(105, 3));
 		Playing again = playing.stop(105, 40);
 		assertEquals(playing, again);
 		assertEquals(0.5f, again.weight(105), 1e-5f);

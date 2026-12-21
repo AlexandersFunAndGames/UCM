@@ -1,9 +1,12 @@
 package com.alexander.ucm.mixin;
 
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
+import com.alexander.ucm.neoforge.client.move.LocalMoves;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
@@ -13,6 +16,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -23,6 +27,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ItemInHandRenderer.class)
 public abstract class ItemInHandRendererMixin {
 	@Shadow
+	@Final
+	private Minecraft minecraft;
+	@Shadow
+	private ItemStack mainHandItem;
+	@Shadow
+	private ItemStack offHandItem;
+	@Shadow
 	private float mainHandHeight;
 	@Shadow
 	private float oMainHandHeight;
@@ -31,19 +42,40 @@ public abstract class ItemInHandRendererMixin {
 	@Shadow
 	private float oOffHandHeight;
 	@Unique
-	private boolean ucm$model;
+	private boolean ucm$mainWaits;
+	@Unique
+	private boolean ucm$offWaits;
+	@Unique
+	private boolean ucm$up;
+	@Unique
+	private int ucm$strengthTicks;
+
+	@ModifyExpressionValue(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getAttackStrengthScale(F)F"))
+	private float ucm$keepUp(float strength) {
+		int ticks = ((LivingEntityAccessor) minecraft.player).ucm$getAttackStrengthTicker();
+		if (LocalMoves.timeline() != null && LocalMoves.timeline().phase().model() && FirstPerson.on()) ucm$up = true;
+		else if (strength == 1 || ticks <= ucm$strengthTicks) ucm$up = false;
+		ucm$strengthTicks = ticks;
+		return ucm$up ? 1 : strength;
+	}
 
 	@Inject(method = "renderHandsWithItems", at = @At("HEAD"))
 	private void ucm$sampleHands(float partialTick, PoseStack pose, MultiBufferSource.BufferSource buffers, LocalPlayer player, int light, CallbackInfo ci) {
-		FirstPerson.sample(player, partialTick);
-		boolean model = FirstPerson.on();
-		if (ucm$model && !model) {
-			mainHandHeight = 0;
-			oMainHandHeight = 0;
-			offHandHeight = 0;
-			oOffHandHeight = 0;
-		}
-		ucm$model = model;
+		FirstPerson.sample(player, partialTick, pose);
+		boolean main = FirstPerson.waits(mainHandItem), off = FirstPerson.waits(offHandItem);
+		if (ucm$mainWaits && !main) mainHandHeight = oMainHandHeight = 0;
+		if (ucm$offWaits && !off) offHandHeight = oOffHandHeight = 0;
+		ucm$mainWaits = main;
+		ucm$offWaits = off;
+	}
+
+	@WrapOperation(method = "renderHandsWithItems", at = @At(value = "INVOKE",
+		target = "Lnet/neoforged/neoforge/client/ClientHooks;renderSpecificFirstPersonHand(Lnet/minecraft/world/InteractionHand;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;IFFFFLnet/minecraft/world/item/ItemStack;)Z"))
+	private boolean ucm$handEvent(InteractionHand hand, PoseStack pose, MultiBufferSource buffers, int light, float partialTick, float pitch, float swing, float equip, ItemStack stack,
+		Operation<Boolean> original) {
+		boolean canceled = original.call(hand, pose, buffers, light, partialTick, pitch, swing, equip, stack);
+		FirstPerson.handEvent(minecraft.player, hand, canceled);
+		return canceled;
 	}
 
 	@WrapOperation(method = "renderHandsWithItems", at = @At(value = "INVOKE",
@@ -51,6 +83,10 @@ public abstract class ItemInHandRendererMixin {
 	private void ucm$animateHand(ItemInHandRenderer renderer, AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand, float swing, ItemStack stack, float equip,
 		PoseStack pose, MultiBufferSource buffers, int light, Operation<Void> original) {
 		if (FirstPerson.held != null && hand == InteractionHand.MAIN_HAND) stack = FirstPerson.held;
+		if (FirstPerson.waits(stack)) return;
+		float body = FirstPerson.bodyShare();
+		swing *= 1 - body;
+		equip = stack.isEmpty() ? Math.max(equip, body) : equip * (1 - body);
 		HumanoidArm side = hand == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
 		FirstPerson.Hand arm = FirstPerson.arm(side);
 		if (arm == null && FirstPerson.item(side) == null) {
@@ -69,6 +105,7 @@ public abstract class ItemInHandRendererMixin {
 		Operation<Void> original) {
 		FirstPerson.Hand item = FirstPerson.item(left ? HumanoidArm.LEFT : HumanoidArm.RIGHT);
 		if (item != null) item.transform(pose, 0, 0, 0);
+		FirstPerson.blend(entity, stack, context, left, pose);
 		original.call(renderer, entity, stack, context, left, pose, buffers, light);
 	}
 }

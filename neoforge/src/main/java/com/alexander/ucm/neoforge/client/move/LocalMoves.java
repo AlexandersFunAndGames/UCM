@@ -220,7 +220,7 @@ public final class LocalMoves {
 		ResourceLocation played = phase.played();
 		if (played != null) {
 			if (animation != null && !animation.equals(played)) ClientAnimations.stop(player.level().getGameTime(), player.getId(), animation, PlayerMoves.FADE);
-			ClientAnimations.play(player.level(), new AnimationPlayPayload(player.getId(), played, 0, 1, PlayerMoves.FADE, PlayerMoves.FADE, Optional.ofNullable(phase.firstPerson()), phase.model(), true));
+			ClientAnimations.play(player.level(), new AnimationPlayPayload(player.getId(), played, 0, 1, PlayerMoves.FADE, PlayerMoves.END_FADE, Optional.ofNullable(phase.firstPerson()), phase.model(), true));
 			animation = played;
 		}
 		if (phase.sound() != null) phase.sound().play(player);
@@ -318,7 +318,7 @@ public final class LocalMoves {
 	private static void stop(LocalPlayer player) {
 		CARRY.clear();
 		following = false;
-		if (animation != null) ClientAnimations.stop(player.level().getGameTime(), player.getId(), animation, PlayerMoves.FADE);
+		if (animation != null) ClientAnimations.stop(player.level().getGameTime(), player.getId(), animation, PlayerMoves.END_FADE);
 		timeline = null;
 		animation = null;
 	}

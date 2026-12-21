@@ -39,9 +39,13 @@ public final class ModelAnimator {
 	@Nullable
 	private static Entity leaning;
 	private static float leanAngle, hipY, hipZ;
+	@Nullable
+	private static Object followed;
+	@Nullable
+	private static Object posed;
 	public static boolean preview;
 
-	public record Draw(List<Playing> playing, Entity entity, float partialTick, float at) {
+	public record Draw(List<Playing> playing, Entity entity, float partialTick, double at) {
 	}
 
 	public static Map<String, Bone> bones(Object model) {
@@ -59,14 +63,15 @@ public final class ModelAnimator {
 
 	@Nullable
 	public static List<Bone> apply(Object model, Entity entity, float partialTick) {
+		posed = model;
 		List<Bone> copied = RecordedCopies.takeTouched();
 		MobPose.start(model, entity);
-		float now = entity.level().getGameTime() + partialTick;
+		double now = entity.level().getGameTime() + (double) partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), now);
 		return playing == null ? copied : pose(model, entity, playing, now, partialTick, copied == null ? new ArrayList<>() : copied);
 	}
 
-	static List<Bone> pose(Object model, Entity entity, List<Playing> playing, float now, float partialTick, List<Bone> touched) {
+	static List<Bone> pose(Object model, Entity entity, List<Playing> playing, double now, float partialTick, List<Bone> touched) {
 		molang(entity, partialTick);
 		float lean = 0;
 		if (ClientAnimations.previewsCopy()) bones(model).values().forEach(bone -> rest(bone, touched));
@@ -177,7 +182,7 @@ public final class ModelAnimator {
 	@Nullable
 	public static Draw beginDraw(Entity entity, float partialTick) {
 		Draw outer = drawing;
-		float at = entity.level().getGameTime() + partialTick;
+		double at = entity.level().getGameTime() + (double) partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), at);
 		drawing = playing == null ? null : new Draw(playing, entity, partialTick, at);
 		return outer;
@@ -216,12 +221,12 @@ public final class ModelAnimator {
 	}
 
 	public static void hands(Entity entity, float partialTick, Map<String, ? extends Bone> hands, Function<Playing, Animation> source) {
-		float now = entity.level().getGameTime() + partialTick;
+		double now = entity.level().getGameTime() + (double) partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), now);
 		poseHands(entity, playing == null ? List.of() : playing, now, partialTick, hands, source);
 	}
 
-	static void poseHands(Entity entity, List<Playing> playing, float now, float partialTick, Map<String, ? extends Bone> hands, Function<Playing, Animation> source) {
+	static void poseHands(Entity entity, List<Playing> playing, double now, float partialTick, Map<String, ? extends Bone> hands, Function<Playing, Animation> source) {
 		hands.values().forEach(Bone::restore);
 		molang(entity, partialTick);
 		for (Playing p : playing) {
@@ -263,7 +268,39 @@ public final class ModelAnimator {
 		MOLANG.entity = null;
 	}
 
+	@Nullable
+	public static Object follow(@Nullable Object model) {
+		Object outer = followed;
+		followed = model;
+		return outer;
+	}
+
+	public static boolean beginCopy(Object model) {
+		if (followed == null || model == followed || model == posed || model.getClass() != followed.getClass()) return false;
+		posed = model;
+		Map<String, Bone> from = bones(followed), bones = bones(model);
+		bones.values().forEach(Bone::save);
+		bones.forEach((name, bone) -> {
+			if (bone instanceof DrawnBone to && from.get(name) instanceof DrawnBone own) copy(own.now(), to);
+		});
+		return true;
+	}
+
+	public static void endCopy(Object model) {
+		bones(model).values().forEach(Bone::restore);
+		posed = null;
+	}
+
+	private static void copy(MobPose.Values values, DrawnBone bone) {
+		MobPose.Values initial = bone.initial();
+		Vector3f position = values.position().sub(initial.position()), rotation = values.rotation().sub(initial.rotation()), scale = values.scale();
+		bone.blend(Bone.POSITION, position.x, position.y, position.z, 1);
+		bone.blend(Bone.ROTATION, rotation.x, rotation.y, rotation.z, 1);
+		bone.blend(Bone.SCALE, scale.x, scale.y, scale.z, 1);
+	}
+
 	public static void restore(@Nullable List<Bone> touched) {
+		posed = null;
 		if (touched == null) return;
 		for (Bone bone : touched) bone.restore();
 	}

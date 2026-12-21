@@ -23,5 +23,8 @@ public interface LivingEntityAccessor {
 	float ucm$getLastHurt();
 
 	@Accessor("attackStrengthTicker")
+	int ucm$getAttackStrengthTicker();
+
+	@Accessor("attackStrengthTicker")
 	void ucm$setAttackStrengthTicker(int ticker);
 }

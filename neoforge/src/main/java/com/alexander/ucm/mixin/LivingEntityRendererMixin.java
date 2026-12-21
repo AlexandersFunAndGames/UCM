@@ -6,6 +6,7 @@ import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.anim.RecordedCopies;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -46,6 +47,16 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
 	@Unique
 	private List<Bone> ucm$posed;
 
+	@WrapMethod(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V")
+	private void ucm$follow(T entity, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, Operation<Void> original) {
+		Object outer = ModelAnimator.follow(null);
+		try {
+			original.call(entity, yaw, partialTick, pose, buffers, light);
+		} finally {
+			ModelAnimator.follow(outer);
+		}
+	}
+
 	@ModifyArg(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Lnet/minecraft/world/entity/Entity;FFFFF)V"), index = 4)
 	private float ucm$firstPersonHeadYaw(Entity entity, float limbSwing, float limbSwingAmount, float age, float headYaw, float headPitch) {
@@ -77,6 +88,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
 		ModelAnimator.skipParts();
 		if (ucm$posed != null) return;
 		ucm$posed = ModelAnimator.apply(model, entity, partialTick);
+		if (ucm$posed != null) ModelAnimator.follow(model);
 		MobPose.posed(model, entity, pose, layers);
 	}
 

@@ -18,8 +18,8 @@ public final class Animator {
 		PlatformHelper.getInstance().playAnimation(entity, add(entity, animation, speed, fadeIn, fadeOut, firstPerson, model, false));
 	}
 
-	public static void playToOthers(LivingEntity entity, Animation animation, int fade, @Nullable ResourceLocation firstPerson, boolean model) {
-		PlatformHelper.getInstance().playAnimationToOthers(entity, add(entity, animation, 1, fade, fade, firstPerson, model, true));
+	public static void playToOthers(LivingEntity entity, Animation animation, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model) {
+		PlatformHelper.getInstance().playAnimationToOthers(entity, add(entity, animation, 1, fadeIn, fadeOut, firstPerson, model, true));
 	}
 
 	private static Playing add(LivingEntity entity, Animation animation, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model, boolean move) {
