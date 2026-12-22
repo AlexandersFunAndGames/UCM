@@ -1,0 +1,95 @@
+package com.alexander.ucm.neoforge.client.editor.anim;
+
+import com.alexander.ucm.neoforge.client.editor.Themes;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
+
+import java.util.List;
+
+final class HingePanel extends UIElement {
+	private final AnimationScreen screen;
+	private final Hinges hinges;
+	private final Toggle on = new Toggle();
+	private final UIElement settings = new UIElement();
+	private final Points points = new Points();
+	private final Along along = new Along();
+	private final Button move = new Button(), bake = new Button();
+	private final Label pose = new Label();
+
+	HingePanel(AnimationScreen screen) {
+		this.screen = screen;
+		hinges = screen.hinges;
+		on.setText("ucm.animator.hinge").setOnToggleChanged(hinges::on).layout(l -> l.widthPercent(100));
+		move.setText("ucm.animator.hinge.move").setOnClick(e -> hinges.moving(!hinges.isMoving()));
+		move.style(s -> s.tooltips(Component.translatable("ucm.animator.hinge.move.tooltip"))).layout(l -> l.width(34));
+		bake.setText("ucm.animator.hinge.bake").setOnClick(e -> hinges.bake(Screen.hasShiftDown())).layout(l -> l.widthPercent(100));
+		pose.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		pose.setText("ucm.animator.hinge.pose").layout(l -> l.widthPercent(100));
+		settings.layout(l -> l.widthPercent(100).gapAll(3)).addChildren(row("point", points, move), row("along", along), bake, pose);
+		layout(l -> l.widthPercent(100).gapAll(3).marginTop(4)).addChildren(on, settings);
+	}
+
+	private static UIElement row(String name, UIElement... parts) {
+		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3))
+			.addChild(new Label().setText("ucm.animator.hinge." + name).layout(l -> l.width(36))).addChildren(parts);
+	}
+
+	void refresh() {
+		setDisplay(hinges.canShow());
+		if (!hinges.canShow()) return;
+		boolean keyable = hinges.keyable(screen.bone());
+		on.setOn(hinges.isOn(), false).setActive(keyable).style(s -> s.tooltips(Component.translatable(keyable ? "ucm.animator.hinge.tooltip" : "ucm.animator.hinge.formula")));
+		settings.setDisplay(hinges.isOn());
+		if (!hinges.isOn()) return;
+		points.name(hinges.name());
+		List<Component> names = hinges.picked().stream().map(Preview::name).toList();
+		along.name(names.isEmpty() ? Component.translatable("ucm.animator.hinge.along.none") : ComponentUtils.formatList(names, Component.literal(", ")));
+		Themes.mark(move, hinges.isMoving());
+		boolean can = hinges.canBake();
+		bake.setActive(can).style(s -> s.tooltips(Component.translatable(can ? "ucm.animator.hinge.bake.tooltip" : "ucm.animator.hinge.bake.none")));
+		pose.setDisplay(screen.mob() != null && !screen.animation().override() && screen.animation().copyOf() == null);
+	}
+
+	private final class Points extends SearchList {
+		Points() {
+			button.style(s -> s.tooltips(Component.translatable("ucm.animator.hinge.point.tooltip")));
+			button.layout(l -> l.widthPercent(100));
+			layout(l -> l.flex(1).minWidth(0)).addChild(button);
+		}
+
+		@Override
+		protected void fill() {
+			for (Hinges.Spot spot : hinges.spots()) {
+				if (matches(spot.name().getString())) row(spot.name(), spot.name().getString(), spot.name().equals(hinges.name()), 2, () -> hinges.point(spot));
+			}
+		}
+	}
+
+	private final class Along extends SearchList {
+		Along() {
+			button.style(s -> s.tooltips(Component.translatable("ucm.animator.hinge.along.tooltip")));
+			button.layout(l -> l.widthPercent(100));
+			layout(l -> l.flex(1).minWidth(0)).addChild(button);
+		}
+
+		@Override
+		protected void fill() {
+			for (String bone : hinges.attachable()) {
+				Component name = Preview.name(bone);
+				if (!matches(name.getString() + " " + bone)) continue;
+				row(name, bone, hinges.picked().contains(bone), 2, () -> {
+					hinges.attach(bone);
+					show();
+				});
+			}
+		}
+	}
+}

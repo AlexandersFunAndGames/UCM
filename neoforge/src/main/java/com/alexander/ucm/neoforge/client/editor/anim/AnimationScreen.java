@@ -56,6 +56,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 
 	private final UIElement root;
 	final Drafts drafts = new Drafts();
+	final Hinges hinges = new Hinges(this);
 	private final Picker picker = new Picker(this, drafts);
 	private final Label status = new Label();
 	private final Button save = new Button(), undo = new Button(), redo = new Button(), play = new Button();
@@ -631,6 +632,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	void select(String picked) {
 		tab(Tab.BONES);
 		boneKeys.clear();
+		hinges.moving(false);
 		if (picked.equals(bone)) return;
 		bone = picked;
 		refresh();
@@ -639,6 +641,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	void kind(Kind picked) {
 		tab(Tab.BONES);
 		boneKeys.clear();
+		hinges.moving(false);
 		if (picked == kind) return;
 		kind = picked;
 		refresh();
@@ -663,7 +666,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		if (clip == null) return;
 		play(false);
 		boneKeys.clear();
-		changed(() -> clip.set(bone, of, time, x, y, z));
+		changed(() -> hinges.set(of, x, y, z));
 	}
 
 	void changed(Runnable edit) {

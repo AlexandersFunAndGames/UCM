@@ -52,7 +52,7 @@ final class BoneHandle implements ITransform {
 
 	@Override
 	public Vector3f position() {
-		return bone().parent().transformPosition(localPosition());
+		return bone().parent().transformPosition(localPosition()).add(screen.hinges.offset());
 	}
 
 	@Override
@@ -62,7 +62,7 @@ final class BoneHandle implements ITransform {
 
 	@Override
 	public void position(Vector3f position) {
-		localPosition(new Matrix4f(bone().parent()).invert().transformPosition(new Vector3f(position)));
+		localPosition(new Matrix4f(bone().parent()).invert().transformPosition(new Vector3f(position).sub(screen.hinges.offset())));
 	}
 
 	@Override

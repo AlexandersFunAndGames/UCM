@@ -142,14 +142,23 @@ public final class Clip extends Draft {
 		edit(() -> {
 			TreeMap<Float, JsonElement> keys = keys(bone, kind);
 			float at = Float.isNaN(keyAt(bone, kind, time)) ? time : keyAt(bone, kind, time);
-			if (keys.get(at) instanceof JsonObject key) {
-				key.add(key.has("vector") ? "vector" : "post", vector);
-			} else {
-				keys.put(at, vector);
-			}
+			put(keys, at, vector);
 			write(bone, kind, keys);
 		});
 		return true;
+	}
+
+	public void set(Map<Key, Vector3f> values) {
+		change(List.copyOf(values.keySet()), (all, key) -> {
+			float there = near(all.keySet(), key.time);
+			Vector3f value = values.get(key);
+			put(all, Float.isNaN(there) ? key.time : there, vector(value.x, value.y, value.z));
+		});
+	}
+
+	private static void put(TreeMap<Float, JsonElement> keys, float at, JsonArray vector) {
+		if (keys.get(at) instanceof JsonObject key) key.add(key.has("vector") ? "vector" : "post", vector);
+		else keys.put(at, vector);
 	}
 
 	private void change(List<Key> keys, BiConsumer<TreeMap<Float, JsonElement>, Key> change) {

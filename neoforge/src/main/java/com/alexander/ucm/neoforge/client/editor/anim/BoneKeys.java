@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Clip;
 import com.google.gson.JsonElement;
@@ -36,13 +37,21 @@ final class BoneKeys {
 
 	boolean has(Clip.Key key) {
 		if (several()) return several.contains(key);
+		if (Math.abs(key.time() - screen.time()) >= Clip.SAME_TIME) return false;
 		String bone = key.track().bone();
-		return bone.equals(screen.bone()) && (bone.equals(wholeBone) || key.track().kind() == screen.kind()) && Math.abs(key.time() - screen.time()) < Clip.SAME_TIME;
+		return bone.equals(screen.bone()) && (bone.equals(wholeBone) || key.track().kind() == screen.kind()) || screen.kind() != Kind.SCALE && screen.hinges.moves(screen.bone(), key.track());
 	}
 
 	List<Clip.Key> picked() {
 		if (several()) return List.copyOf(several);
 		return screen.clip() == null ? List.of() : screen.clip().keys().stream().filter(this::has).toList();
+	}
+
+	List<Clip.Key> together(List<Clip.Key> keys) {
+		List<String> turned = keys.stream().filter(key -> screen.hinges.moves(key.track().bone(), key.track())).map(key -> key.track().bone()).distinct().toList();
+		if (turned.isEmpty()) return keys;
+		float time = keys.getFirst().time();
+		return screen.clip().keys().stream().filter(key -> keys.contains(key) || Math.abs(key.time() - time) < Clip.SAME_TIME && turned.stream().anyMatch(bone -> screen.hinges.moves(bone, key.track()))).toList();
 	}
 
 	void set(Collection<Clip.Key> keys) {
@@ -86,7 +95,10 @@ final class BoneKeys {
 
 	void reset() {
 		screen.play(false);
-		screen.changed(() -> screen.clip().reset(picked()));
+		boolean whole = screen.bone().equals(wholeBone);
+		List<Clip.Key> scales = picked().stream().filter(key -> key.track().kind() == Kind.SCALE).toList();
+		if (several() || !screen.hinges.reset(whole)) screen.changed(() -> screen.clip().reset(picked()));
+		else if (!scales.isEmpty()) screen.changed(() -> screen.clip().reset(scales));
 	}
 
 	void ease(Easing easing) {

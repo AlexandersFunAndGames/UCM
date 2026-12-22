@@ -607,7 +607,8 @@ final class Timeline extends UIElement {
 			Marker near = near(mouse.x);
 			BoneKeys keys = screen.boneKeys();
 			if (event.button == 1 && near != null && !near.keys.isEmpty() && !getModularUI().getDragHandler().isDragging()) {
-				if (!isPicked(near)) keys.set(near.keys);
+				boolean along = !keys.several() && !screen.bone().equals(bone);
+				if (along || !isPicked(near)) keys.set(keys.together(near.keys));
 				keys.delete();
 			}
 			if (event.button != 0) return;
@@ -629,7 +630,7 @@ final class Timeline extends UIElement {
 			}
 			screen.scrub(near.time);
 			if (keys.several() && isPicked(near)) clicked = near;
-			startDrag(keys.new Drag(clicked == null ? near.keys : keys.picked(), near.time), null);
+			startDrag(keys.new Drag(clicked == null ? keys.together(near.keys) : keys.picked(), near.time), null);
 			if (clicked == null) pick(near);
 		}
 

@@ -6,7 +6,6 @@ import com.alexander.ucm.editor.anim.Flight;
 import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
-import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.lowdragmc.lowdraglib2.client.scene.WorldSceneRenderer;
@@ -88,7 +87,7 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	void target(Kind kind, Tab tab) {
-		ITransform target = tab == Tab.HIT ? hit : screen.whole() ? path : aim.isOn() ? aim : bone;
+		ITransform target = tab == Tab.HIT ? hit : screen.whole() ? path : aim.isOn() ? aim : screen.hinges.isMoving() ? screen.hinges : bone;
 		if (transformGizmo.getTargetTransform() != target) setTransformGizmoTarget(target);
 		transformGizmo.setMode(target != bone ? TransformGizmo.Mode.TRANSLATE : switch (kind) {
 			case ROTATION -> TransformGizmo.Mode.ROTATE;
@@ -113,7 +112,7 @@ final class ThirdPersonView extends SceneEditor {
 	private boolean canGrab() {
 		if (screen.inFirstPerson()) return false;
 		if (screen.onAttack()) return screen.hitKeys().canShape() && !screen.onBlade();
-		if (aim.isOn()) return true;
+		if (aim.isOn() || screen.hinges.isMoving()) return true;
 		return screen.canEdit() && screen.preview().posed(screen.bone()) != null;
 	}
 
@@ -138,6 +137,7 @@ final class ThirdPersonView extends SceneEditor {
 		}
 		if (trail && screen.mob() == null) drawTrail(buffers.getBuffer(RenderType.debugQuads()));
 		if (aim.isOn()) aim.drawKeys(buffers.getBuffer(RenderType.lines()));
+		if (screen.hinges.isOn()) drawPoint(buffers.getBuffer(RenderType.lines()));
 		if (screen.onBlade()) drawBlade(buffers);
 		else if (screen.shownHit() != null) drawHits(buffers);
 		transformGizmo.setEnabled(canGrab());
@@ -175,15 +175,18 @@ final class ThirdPersonView extends SceneEditor {
 
 	private void drawMoved(MultiBufferSource buffers) {
 		List<Vector3f> cubes = new ArrayList<>(), edges = new ArrayList<>();
-		Map<String, String> parents = screen.preview().parents();
-		for (String name : parents.keySet()) {
-			if (!MobPose.under(parents, name, screen.bone())) continue;
+		for (String name : screen.hinges.moved()) {
 			Preview.Posed along = screen.preview().seen(name);
 			if (along == null) continue;
 			if (!ModelAnimator.ITEMS.contains(name)) cubes.addAll(Highlight.corners(along));
 			edges.addAll(edges(name, along));
 		}
 		if (!edges.isEmpty()) Highlight.moved(cubes, edges, buffers);
+	}
+
+	private void drawPoint(VertexConsumer lines) {
+		Vector3f at = screen.hinges.position();
+		LevelRenderer.renderLineBox(new PoseStack(), lines, at.x - 0.04, at.y - 0.04, at.z - 0.04, at.x + 0.04, at.y + 0.04, at.z + 0.04, 1, 0.8F, 0.3F, 1);
 	}
 
 	private List<Vector3f> edges(String name, Preview.Posed posed) {
@@ -199,6 +202,7 @@ final class ThirdPersonView extends SceneEditor {
 	void release() {
 		path.release();
 		aim.release();
+		screen.hinges.release();
 	}
 
 	static Vector3f ahead(Vec3 spot) {

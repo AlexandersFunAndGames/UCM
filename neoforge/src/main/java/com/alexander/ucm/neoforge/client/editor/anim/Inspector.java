@@ -38,6 +38,7 @@ final class Inspector extends UIElement {
 	private final Button key = new Button(), reset = new Button();
 	private final Button arc;
 	private final UIElement blade;
+	private final HingePanel hinge;
 	private final TextField length = new TextField();
 	private final Selector<Animation.Loop> loop = new Selector<>();
 	private final Toggle override = new Toggle();
@@ -105,13 +106,14 @@ final class Inspector extends UIElement {
 		override.layout(l -> l.widthPercent(100));
 		arc = blade("arc", aim::arc);
 		blade = row().addChildren(name("blade"), blade("edge", () -> aim.edge(Screen.hasShiftDown())), arc);
+		hinge = new HingePanel(screen);
 		Label animation = new Label();
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
 		several.style(s -> s.tooltips(Timeline.pickingHelp()));
 		several.layout(l -> l.widthPercent(100));
 		addChildren(formula, several, row().addChildren(name("easing"), easing), row().addChildren(key, reset),
 			row().addChildren(name("pose"), pose("copy", screen.boneKeys()::copyPose), pose("paste", screen.boneKeys()::paste), pose("key", screen::keyPose)),
-			blade,
+			blade, hinge,
 			animation, row().addChildren(name("length"), length, loop), override);
 	}
 
@@ -179,6 +181,7 @@ final class Inspector extends UIElement {
 		key.setActive(more || editable);
 		reset.setText(more ? "ucm.animator.keys.reset" : "ucm.animator.key.reset");
 		reset.setActive(more || hasKey && editable);
+		hinge.refresh();
 		blade.setDisplay(aim.isOn());
 		if (aim.isOn()) {
 			String problem = aim.arcProblem();
