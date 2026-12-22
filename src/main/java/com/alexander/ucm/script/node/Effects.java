@@ -29,12 +29,16 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.arguments.ParticleArgument;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -74,6 +78,12 @@ public final class Effects {
 		r.accept("native_playing", NodeType.value(BOOLEAN).in("of", LIVING).optional("move", STRING).side(Side.SERVER)
 			.build(Effects::nativePlaying));
 		r.accept("start_move", NodeType.value(BOOLEAN).in("of", PLAYER).in("move", STRING).side(Side.SERVER).build(Effects::startMove));
+		r.accept("add_effect", NodeType.action().in("of", LIVING).id("effect").optional("duration", NUMBER).in("amplifier", NUMBER, 0)
+			.optional("hide_particles", BOOLEAN).side(Side.SERVER).build(Effects::addEffect));
+		r.accept("remove_effect", NodeType.action().in("of", LIVING).id("effect").side(Side.SERVER).build(Effects::removeEffect));
+		r.accept("has_effect", NodeType.value(BOOLEAN).in("of", LIVING).id("effect").build(Effects::hasEffect));
+		r.accept("message", NodeType.action().in("to", PLAYER).in("text", ANY).optional("action_bar", BOOLEAN).side(Side.SERVER)
+			.build(Effects::message));
 	}
 
 	public static int particleCount(double count) {
@@ -247,6 +257,63 @@ public final class Effects {
 			ResourceLocation id = Parser.id((String) name.eval(c));
 			Move move = id == null ? null : Scripts.current().moves().move(id);
 			return player != null && move != null && PlayerMoves.play(player, move);
+		};
+	}
+
+	private static ActionNode addEffect(Args a) {
+		Holder<MobEffect> effect = effect(a);
+		ValueNode<?> of = a.value("of");
+		NumberNode duration = a.has("duration") ? a.number("duration") : null;
+		NumberNode amplifier = a.number("amplifier");
+		BoolNode hide = a.has("hide_particles") ? a.bool("hide_particles") : c -> false;
+		Where where = a.where();
+		return c -> {
+			LivingEntity e = (LivingEntity) of.eval(c);
+			if (e == null) throw new ScriptException("tried to give an effect to nothing", where);
+			double level = amplifier.eval(c);
+			if (!(level >= 0 && level <= 255)) throw new ScriptException("amplifier has to be 0 to 255, got " + level, where);
+			// instant effects apply every tick they last, so once by default like /effect
+			int ticks = effect.value().isInstantenous() ? 1 : MobEffectInstance.INFINITE_DURATION;
+			if (duration != null) {
+				double seconds = duration.eval(c);
+				if (!(seconds > 0)) throw new ScriptException("duration has to be above 0, got " + seconds, where);
+				ticks = (int) Math.max(1, effect.value().isInstantenous() ? seconds : seconds * 20);
+			}
+			e.addEffect(new MobEffectInstance(effect, ticks, (int) level, false, !hide.eval(c)));
+		};
+	}
+
+	private static ActionNode removeEffect(Args a) {
+		Holder<MobEffect> effect = effect(a);
+		ValueNode<?> of = a.value("of");
+		Where where = a.where();
+		return c -> {
+			LivingEntity e = (LivingEntity) of.eval(c);
+			if (e == null) throw new ScriptException("tried to remove an effect from nothing", where);
+			e.removeEffect(effect);
+		};
+	}
+
+	private static BoolNode hasEffect(Args a) {
+		Holder<MobEffect> effect = effect(a);
+		ValueNode<?> of = a.value("of");
+		return c -> of.eval(c) instanceof LivingEntity e && e.hasEffect(effect);
+	}
+
+	private static Holder<MobEffect> effect(Args a) {
+		ResourceLocation id = a.vanillaId("effect");
+		return BuiltInRegistries.MOB_EFFECT.getHolder(id).orElseThrow(() -> a.error("unknown effect '" + id + "'"));
+	}
+
+	private static ActionNode message(Args a) {
+		ValueNode<?> to = a.value("to"), text = a.value("text");
+		BoolNode actionBar = a.has("action_bar") ? a.bool("action_bar") : c -> false;
+		Where where = a.where();
+		return c -> {
+			Player player = (Player) to.eval(c);
+			if (player == null) throw new ScriptException("tried to send a message to nobody", where);
+			Object value = text.eval(c);
+			player.displayClientMessage(value instanceof Component component ? component : Component.literal(Text.format(value)), actionBar.eval(c));
 		};
 	}
 

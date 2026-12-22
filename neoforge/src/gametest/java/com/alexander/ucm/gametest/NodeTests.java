@@ -1,0 +1,107 @@
+package com.alexander.ucm.gametest;
+
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.ScriptFunction;
+import com.alexander.ucm.script.Side;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@GameTestHolder("ucmgametest")
+@PrefixGameTestTemplate(false)
+public class NodeTests {
+	private static ResourceLocation id(String path) {
+		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
+	}
+
+	private static Object call(GameTestHelper helper, Scripts scripts, String function, Object... args) {
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		ScriptFunction fn = scripts.function(id(function));
+		helper.assertTrue(fn != null, function + " didn't load");
+		return fn.invoke(new Ctx(0, 100_000), args);
+	}
+
+	private static Scripts load(GameTestHelper helper, String... pathsAndJson) {
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		for (int i = 0; i < pathsAndJson.length; i += 2) {
+			files.put(id(pathsAndJson[i]), JsonParser.parseString(pathsAndJson[i + 1]));
+		}
+		return Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
+	}
+
+	@GameTest(template = "empty")
+	public static void nearbyAreaHit(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/slam", """
+			{"params": {"me": "living"}, "body": [{"type": "for_each", "element": "e",
+				"list": {"type": "nearby", "at": "$me", "radius": 3, "filter": "minecraft:zombie", "exclude": "$me"},
+				"do": [{"type": "hurt", "of": "$e", "amount": 3}]}]}""");
+		Zombie me = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		Zombie first = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 2, 1, 1);
+		Zombie second = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 3);
+		Zombie far = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 7, 1, 1);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 2);
+		call(helper, scripts, "slam", me);
+		helper.assertTrue(first.getHealth() < first.getMaxHealth(), "first close zombie wasn't hit");
+		helper.assertTrue(second.getHealth() < second.getMaxHealth(), "second close zombie wasn't hit");
+		helper.assertValueEqual(far.getMaxHealth(), far.getHealth(), "far zombie health");
+		helper.assertValueEqual(me.getMaxHealth(), me.getHealth(), "excluded zombie health");
+		helper.assertValueEqual(pig.getMaxHealth(), pig.getHealth(), "filtered out pig health");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void addAndRemoveEffect(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/slow", """
+			{"params": {"e": "living"}, "body": [{"type": "add_effect", "of": "$e", "effect": "slowness", "duration": 5, "amplifier": 1}]}""", "functions/slowed", """
+			{"params": {"e": "living"}, "returns": "boolean", "value": {"type": "has_effect", "of": "$e", "effect": "minecraft:slowness"}}""", "functions/clear", """
+			{"params": {"e": "living"}, "body": [{"type": "remove_effect", "of": "$e", "effect": "minecraft:slowness"}]}""");
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
+		call(helper, scripts, "slow", pig);
+		helper.assertValueEqual(true, call(helper, scripts, "slowed", pig), "has slowness after add_effect");
+		helper.assertValueEqual(100, pig.getEffect(MobEffects.MOVEMENT_SLOWDOWN).getDuration(), "5 seconds in ticks");
+		helper.assertValueEqual(1, pig.getEffect(MobEffects.MOVEMENT_SLOWDOWN).getAmplifier(), "amplifier");
+		call(helper, scripts, "clear", pig);
+		helper.assertValueEqual(false, call(helper, scripts, "slowed", pig), "has slowness after remove_effect");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void commandAsEntity(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/place", """
+			{"params": {"e": "entity"}, "body": [{"type": "command", "command": "setblock ~ ~2 ~ minecraft:gold_block", "as": "$e"}]}""");
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
+		call(helper, scripts, "place", pig);
+		helper.assertBlockPresent(Blocks.GOLD_BLOCK, 1, 3, 1);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void spawnReturnsEntity(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/summon", """
+			{"params": {"level": "level", "at": "vec3"}, "body": [
+				{"type": "let", "name": "z", "value": {"type": "spawn", "entity": "minecraft:zombie", "level": "$level", "at": "$at"}},
+				{"type": "set", "property": "glowing", "of": "$z", "value": true}]}""");
+		Vec3 at = helper.absoluteVec(new Vec3(1.5, 1, 1.5));
+		call(helper, scripts, "summon", helper.getLevel(), at);
+		List<Zombie> zombies = helper.getLevel().getEntitiesOfClass(Zombie.class, new AABB(at, at).inflate(0.5));
+		helper.assertValueEqual(1, zombies.size(), "zombies at the spawn point");
+		helper.assertTrue(zombies.get(0).hasGlowingTag(), "follow-up action didn't reach the spawned zombie");
+		helper.succeed();
+	}
+}

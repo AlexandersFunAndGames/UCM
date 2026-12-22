@@ -9,26 +9,42 @@ import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.mixin.MobAccessor;
+import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.NumberNode;
+import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.Args;
+import com.alexander.ucm.script.compile.CompileException;
 import com.alexander.ucm.store.Behavior;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 
+import static com.alexander.ucm.script.ValueType.ANY;
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
 import static com.alexander.ucm.script.ValueType.ENTITY;
 import static com.alexander.ucm.script.ValueType.LEVEL;
@@ -43,7 +59,14 @@ import static com.alexander.ucm.script.ValueType.VEC3;
 final class Entities {
 	private static final double MAX_MOTION = 10;
 
+	private static final double MAX_RADIUS = 128;
+
 	static void register(BiConsumer<String, NodeType> r) {
+		r.accept("nearby", NodeType.value(ValueType.list(LIVING)).in("at", ANY).in("radius", NUMBER).optional("level", LEVEL)
+			.optional("filter", STRING).optional("exclude", ENTITY)
+			.in("max", NUMBER, 64).build(Entities::nearby));
+		r.accept("spawn", NodeType.value(ENTITY).id("entity").in("level", LEVEL).in("at", VEC3).side(Side.SERVER).build(Entities::spawn));
+		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", STRING).optional("hand", STRING).build(Entities::holding));
 		r.accept("reset", NodeType.action().id("property").in("of", ENTITY).build(Entities::reset));
 		r.accept("as_living", NodeType.value(LIVING).in("entity", ENTITY).build(a -> {
 			ValueNode<?> entity = a.value("entity");
@@ -145,6 +168,68 @@ final class Entities {
 		e.setDeltaMovement(motion);
 		// players only get their motion synced when this is set
 		e.hurtMarked = true;
+	}
+
+	private static ValueNode<List<LivingEntity>> nearby(Args a) {
+		ValueNode<?> at = a.value("at");
+		ValueType atType = a.type("at");
+		boolean around = ENTITY.accepts(atType);
+		if (!around && atType != VEC3) throw a.error("'at' needs an entity or a position, got " + atType);
+		if (!around && !a.has("level")) throw a.error("searching around a position needs a level, like \"level\": \"$level\"");
+		ValueNode<?> level = around ? null : a.value("level");
+		NumberNode radius = a.number("radius");
+		Predicate<Holder<EntityType<?>>> filter = a.has("filter") ? a.idOrTag("filter", BuiltInRegistries.ENTITY_TYPE) : type -> true;
+		ValueNode<?> exclude = a.has("exclude") ? a.value("exclude") : null;
+		NumberNode max = a.number("max");
+		Where where = a.where();
+		return c -> {
+			Object origin = at.eval(c);
+			if (origin == null) throw new ScriptException("tried to search around nothing", where);
+			double r = radius.eval(c);
+			if (!(r >= 0)) throw new ScriptException("radius can't be " + r, where);
+			double range = Math.min(r, MAX_RADIUS);
+			double count = max.eval(c);
+			if (!(count >= 0)) throw new ScriptException("max can't be " + count, where);
+			Level l = origin instanceof Entity e ? e.level() : (Level) level.eval(c);
+			Vec3 pos = origin instanceof Entity e ? e.position() : (Vec3) origin;
+			Object skip = exclude == null ? null : exclude.eval(c);
+			List<LivingEntity> found = l.getEntitiesOfClass(LivingEntity.class, new AABB(pos, pos).inflate(range), e -> e != skip && e.isAlive() && !e.isSpectator()
+					&& e.distanceToSqr(pos) <= range * range && filter.test(e.getType().builtInRegistryHolder()));
+			found.sort(Comparator.comparingDouble(e -> e.distanceToSqr(pos)));
+			return found.size() > count ? found.subList(0, (int) count) : found;
+		};
+	}
+
+	private static ValueNode<Entity> spawn(Args a) {
+		ResourceLocation id = a.vanillaId("entity");
+		EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id).filter(EntityType::canSummon)
+			.orElseThrow(() -> a.error("'" + id + "' isn't an entity that can be summoned"));
+		ValueNode<?> level = a.value("level"), at = a.value("at");
+		Where where = a.where();
+		return c -> {
+			ServerLevel l = (ServerLevel) level.eval(c);
+			Vec3 pos = (Vec3) at.eval(c);
+			if (!Level.isInSpawnableBounds(BlockPos.containing(pos))) throw new ScriptException("can't spawn outside the world, at " + pos, where);
+			Entity e = type.create(l);
+			if (e == null) throw new ScriptException(id + " is turned off in this world", where);
+			e.moveTo(pos.x, pos.y, pos.z, e.getYRot(), e.getXRot());
+			if (e instanceof Mob mob) PlatformHelper.getInstance().finalizeSpawn(mob, l);
+			// spawn blocking mods can turn it down, that isn't a script error
+			return l.tryAddFreshEntityWithPassengers(e) ? e : null;
+		};
+	}
+
+	private static BoolNode holding(Args a) {
+		Where handWhere = a.where().child("hand");
+		String hand = a.has("hand") ? a.literal("hand") : "main";
+		if (!"main".equals(hand) && !"off".equals(hand) && !"either".equals(hand)) {
+			throw new CompileException(handWhere, "expected \"main\", \"off\" or \"either\" written right in the script");
+		}
+		boolean main = !hand.equals("off"), off = !hand.equals("main");
+		Predicate<Holder<Item>> item = a.idOrTag("item", BuiltInRegistries.ITEM);
+		ValueNode<?> of = a.value("of");
+		return c -> of.eval(c) instanceof LivingEntity e
+			&& (main && item.test(e.getMainHandItem().getItemHolder()) || off && item.test(e.getOffhandItem().getItemHolder()));
 	}
 
 	private static ActionNode reset(Args a) {

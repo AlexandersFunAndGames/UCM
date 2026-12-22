@@ -41,6 +41,7 @@ final class Combat {
 	static void register(BiConsumer<String, NodeType> r) {
 		r.accept("hurt", NodeType.action().in("of", LIVING).in("amount", NUMBER).optional("damage_type", STRING).optional("attacker", ENTITY)
 			.side(Side.SERVER).build(Combat::hurt));
+		r.accept("heal", NodeType.action().in("of", LIVING).in("amount", NUMBER).side(Side.SERVER).build(Combat::heal));
 		r.accept("melee_attack", NodeType.action().in("attacker", MOB).in("target", ENTITY).side(Side.SERVER).build(a -> {
 			ValueNode<?> attacker = a.value("attacker"), target = a.value("target");
 			Where where = a.where();
@@ -91,6 +92,19 @@ final class Combat {
 			if (!Double.isFinite(damage) || damage < 0) throw new ScriptException("damage can't be " + damage, where);
 			Entity source = attacker == null ? null : (Entity) attacker.eval(c);
 			e.hurt(new DamageSource(type, source, source), (float) damage);
+		};
+	}
+
+	private static ActionNode heal(Args a) {
+		ValueNode<?> of = a.value("of");
+		NumberNode amount = a.number("amount");
+		Where where = a.where();
+		return c -> {
+			LivingEntity e = (LivingEntity) of.eval(c);
+			if (e == null) throw new ScriptException("tried to heal nothing", where);
+			double health = amount.eval(c);
+			if (!Double.isFinite(health) || health < 0) throw new ScriptException("healing can't be " + health, where);
+			e.heal((float) health);
 		};
 	}
 

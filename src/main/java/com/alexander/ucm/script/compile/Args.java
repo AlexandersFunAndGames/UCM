@@ -12,12 +12,16 @@ import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.store.DataKey;
+import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Predicate;
 
 public final class Args {
 	private final Compiler compiler;
@@ -91,6 +95,27 @@ public final class Args {
 
 	public ResourceLocation id(String input) {
 		return Parser.id(name(input));
+	}
+
+	public ResourceLocation vanillaId(String input) {
+		ResourceLocation id = ResourceLocation.tryParse(name(input));
+		if (id == null) throw new CompileException(where().child(input), "'" + name(input) + "' isn't a valid id");
+		return id;
+	}
+
+	public <T> Predicate<Holder<T>> idOrTag(String input, Registry<T> registry) {
+		Where where = where().child(input);
+		String text = literal(input);
+		if (text == null) throw new CompileException(where, "expected an id or #tag written right in the script");
+		boolean tag = text.startsWith("#");
+		ResourceLocation id = ResourceLocation.tryParse(tag ? text.substring(1) : text);
+		if (id == null) throw new CompileException(where, "'" + text + "' isn't a valid id");
+		if (tag) {
+			TagKey<T> key = TagKey.create(registry.key(), id);
+			return holder -> holder.is(key);
+		}
+		T value = registry.getOptional(id).orElseThrow(() -> new CompileException(where, "unknown id '" + id + "'"));
+		return holder -> holder.value() == value;
 	}
 
 	public Map<String, Expr> map(String input) {

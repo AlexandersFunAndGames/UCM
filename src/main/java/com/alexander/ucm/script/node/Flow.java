@@ -1,5 +1,6 @@
 package com.alexander.ucm.script.node;
 
+import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Ctx;
@@ -7,12 +8,18 @@ import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.Node;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NumberNode;
+import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ScriptFunction;
+import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.Args;
 import com.alexander.ucm.script.compile.Compiler;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,7 +29,11 @@ import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.ANY;
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
+import static com.alexander.ucm.script.ValueType.ENTITY;
+import static com.alexander.ucm.script.ValueType.LEVEL;
 import static com.alexander.ucm.script.ValueType.NUMBER;
+import static com.alexander.ucm.script.ValueType.STRING;
+import static com.alexander.ucm.script.ValueType.VEC3;
 
 final class Flow {
 	static void register(BiConsumer<String, NodeType> r) {
@@ -103,6 +114,8 @@ final class Flow {
 		r.accept("call", NodeType.value(ANY).id("function").args("args")
 			.output(a -> a.function("function").returns())
 			.build(Flow::call));
+		r.accept("command", NodeType.value(NUMBER).in("command", STRING).optional("as", ENTITY).optional("level", LEVEL).optional("at", VEC3).side(Side.SERVER)
+			.build(Flow::command));
 	}
 
 	private static ActionNode assign(Args a, ValueType type, int slot) {
@@ -134,6 +147,30 @@ final class Flow {
 		}
 		ValueNode<?> then = a.value("then"), otherwise = a.value("else");
 		return (ValueNode<Object>) c -> condition.eval(c) ? then.eval(c) : otherwise.eval(c);
+	}
+
+	private static NumberNode command(Args a) {
+		ValueNode<?> command = a.value("command");
+		ValueNode<?> as = a.has("as") ? a.value("as") : null;
+		ValueNode<?> level = a.has("level") ? a.value("level") : null;
+		ValueNode<?> at = a.has("at") ? a.value("at") : null;
+		Where where = a.where();
+		return c -> {
+			CommandSourceStack source;
+			if (as == null) {
+				source = PlatformHelper.getInstance().getCurrentServer().createCommandSourceStack();
+			} else {
+				Entity e = (Entity) as.eval(c);
+				if (e == null) throw new ScriptException("tried to run a command as nothing", where);
+				source = e.createCommandSourceStack();
+			}
+			if (level != null) source = source.withLevel((ServerLevel) level.eval(c));
+			if (at != null) source = source.withPosition((Vec3) at.eval(c));
+			int[] result = {0};
+			source = source.withPermission(2).withSuppressedOutput().withCallback((success, value) -> result[0] = value);
+			source.getServer().getCommands().performPrefixedCommand(source, (String) command.eval(c));
+			return result[0];
+		};
 	}
 
 	private static Node call(Args a) {

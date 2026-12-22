@@ -26,7 +26,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.event.EventHooks;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
@@ -215,5 +218,10 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public boolean multipart(Entity entity) {
 		return entity.isMultipartEntity();
+	}
+
+	@Override
+	public void finalizeSpawn(Mob mob, ServerLevel level) {
+		EventHooks.finalizeMobSpawn(mob, level, level.getCurrentDifficultyAt(mob.blockPosition()), MobSpawnType.COMMAND, null);
 	}
 }

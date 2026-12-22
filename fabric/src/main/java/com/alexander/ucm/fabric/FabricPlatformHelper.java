@@ -4,6 +4,9 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.platform.PlatformHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
 
 import java.nio.file.Path;
 
@@ -44,5 +47,10 @@ public class FabricPlatformHelper implements PlatformHelper {
 	@Override
 	public Path getConfigDir() {
 		return FabricLoader.getInstance().getConfigDir();
+	}
+
+	@Override
+	public void finalizeSpawn(Mob mob, ServerLevel level) {
+		mob.finalizeSpawn(level, level.getCurrentDifficultyAt(mob.blockPosition()), MobSpawnType.COMMAND, null);
 	}
 }
