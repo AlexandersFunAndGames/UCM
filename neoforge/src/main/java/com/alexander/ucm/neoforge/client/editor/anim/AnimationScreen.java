@@ -11,9 +11,9 @@ import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
+import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.google.gson.JsonObject;
-import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -45,7 +45,7 @@ import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-public class AnimationScreen extends ModularUIScreen implements EditorClient.Listener {
+public class AnimationScreen extends FittedScreen implements EditorClient.Listener {
 	static final Animation NOTHING = new Animation(ResourceLocation.withDefaultNamespace("empty"), 1, Animation.Loop.ONCE, false, Map.of(), null, false);
 	private static final List<Float> SPEEDS = List.of(1F, 0.5F, 0.25F, 0.1F);
 
@@ -106,7 +106,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private Dialog dialog;
 
 	private AnimationScreen(UIElement root) {
-		super(Themes.ui(root), Component.translatable("ucm.animator.title"));
+		super(root, Component.translatable("ucm.animator.title"));
 		this.root = root;
 		EditorClient.listener = this;
 		copyPanel = new CopyPanel(this, drafts);
@@ -214,7 +214,8 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		return drafts.hasOwn(type);
 	}
 
-	void show(Dialog asking) {
+	@Override
+	protected void show(Dialog asking) {
 		dialog = asking;
 		dialog.show(root);
 		dialog.style(s -> s.zIndex(2));

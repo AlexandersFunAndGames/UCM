@@ -51,6 +51,16 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.editor_theme")
 		.defineEnum("editor_theme", EditorTheme.MINECRAFT);
 
+	public static final ModConfigSpec.IntValue EDITOR_GUI_SCALE = BUILDER
+		.comment("GUI scale for the script and animation editors only. 0 uses the one from the video settings")
+		.translation("ucm.configuration.editor_gui_scale")
+		.defineInRange("editor_gui_scale", 0, 0, 16);
+
+	public static final ModConfigSpec.BooleanValue AUTO_SCALE_WARNING = BUILDER
+		.comment("The editors warn once when the GUI scale is on Auto, since they may not fit then")
+		.translation("ucm.configuration.auto_scale_warning")
+		.define("auto_scale_warning", true);
+
 	public enum AttackTooltip {
 		HOLD_SHIFT, ALWAYS, OFF
 	}

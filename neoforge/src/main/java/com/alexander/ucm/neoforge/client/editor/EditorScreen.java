@@ -15,7 +15,6 @@ import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
-import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -48,7 +47,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-public class EditorScreen extends ModularUIScreen implements EditorClient.Listener {
+public class EditorScreen extends FittedScreen implements EditorClient.Listener {
 	private static final Pattern SYNTAX_LINE = Pattern.compile("line (\\d+)");
 	private static final List<String> FOLDERS = List.of("events", "functions", "overrides", "data", "goals", "ai");
 
@@ -100,7 +99,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	private int syntaxLine = -1;
 
 	private EditorScreen(UIElement root) {
-		super(Themes.ui(root), Component.translatable("ucm.editor.title"));
+		super(root, Component.translatable("ucm.editor.title"));
 		this.root = root;
 		EditorClient.listener = this;
 
@@ -484,7 +483,8 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		show(ask);
 	}
 
-	private void show(Dialog shown) {
+	@Override
+	protected void show(Dialog shown) {
 		dialog = shown;
 		shown.show(root);
 	}
