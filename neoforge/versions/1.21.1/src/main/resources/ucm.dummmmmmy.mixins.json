@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.alexander.ucm.mixin.dummmmmmy",
+  "plugin": "com.alexander.ucm.neoforge.CompatMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "TargetDummyMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

@@ -65,7 +65,7 @@ public abstract class Draft {
 		stamp();
 	}
 
-	protected void grouped(Runnable edits) {
+	public void grouped(Runnable edits) {
 		if (dragging) {
 			edits.run();
 			return;

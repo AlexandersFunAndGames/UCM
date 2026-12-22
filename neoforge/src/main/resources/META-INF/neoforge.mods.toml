@@ -39,6 +39,9 @@ config = "${mod_id}.azurelib.mixins.json"
 [[mixins]]
 config = "${mod_id}.box.mixins.json"
 
+[[mixins]]
+config = "${mod_id}.dummmmmmy.mixins.json"
+
 # only the block editor screen uses it
 [[dependencies.${mod_id}]]
 modId = "ldlib2"

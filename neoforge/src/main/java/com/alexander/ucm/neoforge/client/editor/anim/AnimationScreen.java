@@ -111,7 +111,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		this.root = root;
 		EditorClient.listener = this;
 		copyPanel = new CopyPanel(this, drafts);
-		inspector = new Inspector(this);
+		inspector = new Inspector(this, thirdPerson.aim);
 		attackPanel = new AttackPanel(this);
 		phasePanel = new PhasePanel(this);
 		timeline = new Timeline(this);
@@ -796,7 +796,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	void refreshValues() {
-		stage.item.refresh();
+		stage.refreshItem();
 		findBands();
 		if (attack != null && !attack.hits().contains(hitPhase) && !attack.hits().isEmpty()) hitPhase = attack.hits().getFirst();
 		if (attack != null) movePhase = Math.min(movePhase, attack.move().phases().size() - 1);

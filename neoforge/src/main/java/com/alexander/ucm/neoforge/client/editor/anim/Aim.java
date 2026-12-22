@@ -1,0 +1,174 @@
+package com.alexander.ucm.neoforge.client.editor.anim;
+
+import com.alexander.ucm.anim.Animations.Kind;
+import com.alexander.ucm.editor.anim.BladeAim;
+import com.alexander.ucm.editor.anim.BladeAim.Turn;
+import com.alexander.ucm.editor.anim.BladeKeys;
+import com.alexander.ucm.editor.anim.BladeKeys.Stretch;
+import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.neoforge.client.anim.BladeSampler;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.math.Ray;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import org.joml.Intersectionf;
+import org.joml.Matrix4f;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+
+import javax.annotation.Nullable;
+import java.util.List;
+import java.util.stream.Stream;
+
+final class Aim extends MoveHandle {
+	private final AnimationScreen screen;
+	private final PreviewPlayer player;
+	private boolean on, formula;
+	@Nullable
+	private Turn held;
+
+	Aim(AnimationScreen screen, PreviewPlayer player) {
+		this.screen = screen;
+		this.player = player;
+	}
+
+	private boolean canShow() {
+		ItemStack item = player.getMainHandItem();
+		return screen.mob() == null && !screen.inFirstPerson() && !screen.onAttack() && !item.isEmpty() && !(item.getItem() instanceof BlockItem);
+	}
+
+	void on(boolean picked) {
+		on = picked;
+		screen.refreshValues();
+	}
+
+	void refresh(Toggle toggle) {
+		Clip clip = screen.clip();
+		formula = clip != null && Stream.of(arm(), item()).anyMatch(bone -> !clip.editable(bone, Kind.ROTATION) || !clip.editable(bone, Kind.POSITION));
+		toggle.setOn(on && !formula, false).setActive(!formula).setDisplay(canShow());
+		toggle.style(s -> s.tooltips(Component.translatable(formula ? "ucm.animator.blade.formula" : "ucm.animator.blade.tooltip")));
+	}
+
+	boolean isOn() {
+		return on && !formula && canShow() && screen.clip() != null && player.isPosed();
+	}
+
+	void release() {
+		held = null;
+	}
+
+	@Override
+	public Vector3f position() {
+		return tip(screen.time());
+	}
+
+	@Override
+	public void position(Vector3f to) {
+		if (held == null && to.distance(position()) < 0.01F) return;
+		screen.play(false);
+		float time = screen.time();
+		if (held == null) held = keys().turn(time);
+		Turn solved = BladeAim.solve(player.posed(arm()).parent(), shoulder(time), grip(time), blade(), held, to);
+		change(() -> keys().turn(time, solved));
+	}
+
+	void edge(boolean every) {
+		screen.play(false);
+		Vector3f edge = BladeSampler.gripped(player, player.getMainHandItem(), right()).transformDirection(new Vector3f(1, -1, 0)).mul(player.posed(item()).scale());
+		change(() -> keys().edge(every ? keys().times() : List.of(screen.time()), blade(), edge, this::travel));
+	}
+
+	private Vector3f travel(float time) {
+		Vector3f before = tip(Math.max(time - 0.01F, 0)), after = tip(Math.min(time + 0.01F, screen.length()));
+		return hand(time).invert().transformDirection(after.sub(before));
+	}
+
+	@Nullable
+	String arcProblem() {
+		Stretch stretch = keys().stretch(screen.time());
+		if (stretch == null) return "none";
+		return keys().canArc(stretch) ? null : "too_far";
+	}
+
+	void arc() {
+		screen.play(false);
+		if (arcProblem() == null) change(() -> keys().arc(keys().stretch(screen.time())));
+	}
+
+	void drawKeys(VertexConsumer lines) {
+		for (PreviewPlayer.Moment key : player.keys()) {
+			boolean current = Math.abs(key.time() - screen.time()) < Clip.SAME_TIME;
+			Vector3f at = scene(key);
+			LevelRenderer.renderLineBox(new PoseStack(), lines, at.x - 0.04, at.y - 0.04, at.z - 0.04, at.x + 0.04, at.y + 0.04, at.z + 0.04, 1, current ? 0.8F : 1, current ? 0.3F : 1, 1);
+		}
+	}
+
+	private Vector3f scene(PreviewPlayer.Moment key) {
+		return key.blade().tip().add(0, player.getEyeHeight(), 0).toVector3f();
+	}
+
+	@Nullable
+	Float key(Ray ray) {
+		Vector3f along = new Vector3f(ray.endPos()).sub(ray.startPos());
+		Vector2f hit = new Vector2f();
+		float distance = Float.MAX_VALUE;
+		Float closest = null;
+		for (PreviewPlayer.Moment key : player.keys()) {
+			Vector3f at = scene(key);
+			if (Intersectionf.intersectRayAab(new Vector3f(ray.startPos()), along, new Vector3f(at).sub(0.06F, 0.06F, 0.06F), new Vector3f(at).add(0.06F, 0.06F, 0.06F), hit) && hit.x < distance) {
+				distance = hit.x;
+				closest = key.time();
+			}
+		}
+		return closest;
+	}
+
+	private BladeKeys keys() {
+		return new BladeKeys(screen.clip(), arm(), item(), player.posed(arm()).restRotation(), player.posed(item()).restRotation());
+	}
+
+	private boolean right() {
+		return player.getMainArm() == HumanoidArm.RIGHT;
+	}
+
+	private String arm() {
+		return right() ? "right_arm" : "left_arm";
+	}
+
+	private String item() {
+		return right() ? "right_item" : "left_item";
+	}
+
+	private Vector3f blade() {
+		return BladeSampler.gripped(player, player.getMainHandItem(), right()).transformPosition(new Vector3f(0.5F, 0.5F, 0)).mul(player.posed(item()).scale());
+	}
+
+	private Vector3f tip(float time) {
+		return hand(time).rotate(keys().turn(time).item()).transformPosition(blade());
+	}
+
+	private Matrix4f hand(float time) {
+		return new Matrix4f(player.posed(arm()).parent()).translate(shoulder(time)).rotate(keys().turn(time).arm()).mul(grip(time));
+	}
+
+	private Vector3f shoulder(float time) {
+		return moved(arm(), time).add(player.posed(arm()).restPosition()).add(player.slim(arm()), 0, 0).div(16);
+	}
+
+	private Matrix4f grip(float time) {
+		return new Matrix4f().scale(player.posed(arm()).scale()).translate(right() ? -1 / 16F : 1 / 16F, 0.625F, -0.125F).translate(moved(item(), time).div(16));
+	}
+
+	private Vector3f moved(String bone, float time) {
+		return new Vector3f(screen.clip().value(bone, Kind.POSITION, time)).mul(Kind.POSITION.factor(0), Kind.POSITION.factor(1), Kind.POSITION.factor(2));
+	}
+
+	private void change(Runnable edit) {
+		screen.changed(() -> screen.clip().grouped(edit));
+	}
+}

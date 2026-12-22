@@ -53,6 +53,7 @@ final class ThirdPersonView extends SceneEditor {
 	private final PreviewPlayer player;
 	private final ITransform bone, hit;
 	private final PathHandle path;
+	final Aim aim;
 	private final Zombie dummy;
 	private boolean trail = true;
 	private float zoom = 3.6F, middle = 1;
@@ -69,6 +70,7 @@ final class ThirdPersonView extends SceneEditor {
 		bone = new BoneHandle(screen);
 		hit = new HitHandle(screen, player);
 		path = new PathHandle(screen);
+		aim = new Aim(screen, player);
 		dummy = EntityType.ZOMBIE.create(player.level());
 		dummy.setYBodyRot(180);
 		dummy.setYHeadRot(180);
@@ -89,7 +91,7 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	void target(Kind kind, Tab tab) {
-		ITransform target = tab == Tab.HIT ? hit : screen.whole() ? path : bone;
+		ITransform target = tab == Tab.HIT ? hit : screen.whole() ? path : aim.isOn() ? aim : bone;
 		if (transformGizmo.getTargetTransform() != target) setTransformGizmoTarget(target);
 		transformGizmo.setMode(target != bone ? TransformGizmo.Mode.TRANSLATE : switch (kind) {
 			case ROTATION -> TransformGizmo.Mode.ROTATE;
@@ -102,6 +104,7 @@ final class ThirdPersonView extends SceneEditor {
 	private boolean canGrab() {
 		if (screen.inFirstPerson()) return false;
 		if (screen.onAttack()) return screen.hitKeys().canShape() && !screen.onBlade();
+		if (aim.isOn()) return true;
 		return screen.canEdit() && screen.preview().posed(screen.bone()) != null;
 	}
 
@@ -123,6 +126,7 @@ final class ThirdPersonView extends SceneEditor {
 			Highlight.outline(edges(screen.bone(), selected), buffers);
 		}
 		if (trail && screen.mob() == null) drawTrail(buffers.getBuffer(RenderType.debugQuads()));
+		if (aim.isOn()) aim.drawKeys(buffers.getBuffer(RenderType.lines()));
 		if (screen.onBlade()) drawBlade(buffers);
 		else if (screen.shownHit() != null) drawHits(buffers);
 		transformGizmo.setEnabled(canGrab());
@@ -154,6 +158,7 @@ final class ThirdPersonView extends SceneEditor {
 
 	void release() {
 		path.release();
+		aim.release();
 	}
 
 	static Vector3f ahead(Vec3 spot) {
@@ -370,6 +375,11 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	private void pick(Ray ray) {
+		Float key = aim.isOn() ? aim.key(ray) : null;
+		if (key != null) {
+			screen.scrub(key);
+			return;
+		}
 		String closest = null;
 		float distance = Float.MAX_VALUE;
 		Vector2f hit = new Vector2f();

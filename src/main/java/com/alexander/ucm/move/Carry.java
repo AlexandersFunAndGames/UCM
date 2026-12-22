@@ -1,5 +1,6 @@
 package com.alexander.ucm.move;
 
+import com.alexander.ucm.store.Behavior;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,7 +26,7 @@ public final class Carry {
 	private boolean going;
 
 	public static boolean canCarry(LivingEntity target) {
-		return target.isAlive() && target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE) < 1 && !target.getType().is(BOSSES);
+		return target.isAlive() && Behavior.PUSHABLE.apply(target, target instanceof Liftable || target.isPushable() || target.onClimbable()) && target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE) < 1 && !target.getType().is(BOSSES);
 	}
 
 	public void add(Player player, LivingEntity target) {
@@ -67,6 +68,7 @@ public final class Carry {
 		} else {
 			target.move(MoverType.SELF, way);
 			target.setDeltaMovement(Vec3.ZERO);
+			if (target instanceof Liftable liftable && !target.level().isClientSide) liftable.ucm$lift();
 			held.put(target, target.position().subtract(player.position()));
 		}
 		target.resetFallDistance();

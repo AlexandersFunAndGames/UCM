@@ -14,6 +14,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.EnumMap;
@@ -25,18 +26,22 @@ final class Inspector extends UIElement {
 	private static final String[] AXES = {"X", "Y", "Z"};
 
 	private final AnimationScreen screen;
+	private final Aim aim;
 	private final Label title = new Label(), noHandles = new Label(), formula = new Label();
 	private final Map<Kind, Button> kinds = new EnumMap<>(Kind.class);
 	private final NumberRow[] axes = new NumberRow[3];
 	private final Selector<Easing> easing = new Selector<>();
 	private final Button key = new Button();
+	private final Button arc;
+	private final UIElement blade;
 	private final TextField length = new TextField();
 	private final Selector<Animation.Loop> loop = new Selector<>();
 	private final float[] shown = new float[3];
 	private boolean hasKey;
 
-	Inspector(AnimationScreen screen) {
+	Inspector(AnimationScreen screen, Aim aim) {
 		this.screen = screen;
+		this.aim = aim;
 		layout(l -> l.widthPercent(100).gapAll(3));
 		UIElement tabs = row();
 		for (Kind kind : Kind.values()) {
@@ -86,8 +91,11 @@ final class Inspector extends UIElement {
 		});
 		loop.style(s -> s.tooltips(Component.translatable("ucm.animator.loop.tooltip")));
 		loop.layout(l -> l.flex(1));
+		arc = blade("arc", aim::arc);
+		blade = row().addChildren(name("blade"), blade("edge", () -> aim.edge(Screen.hasShiftDown())), arc);
 		addChildren(formula, row().addChildren(name("easing"), easing), key,
 			row().addChildren(name("pose"), pose("copy", "Ctrl+C", screen::copyPose), pose("paste", "Ctrl+V", screen::pastePose), pose("key", "K", screen::keyPose)),
+			blade,
 			row().addChildren(name("length"), length, loop));
 	}
 
@@ -104,6 +112,14 @@ final class Inspector extends UIElement {
 		button.setText("ucm.animator.pose." + name).setOnClick(e -> action.run());
 		button.style(s -> s.tooltips(Component.translatable("ucm.animator.pose." + name + ".tooltip", shortcut)));
 		return button.layout(l -> l.flex(1));
+	}
+
+	private static Button blade(String name, Runnable action) {
+		Button button = new Button();
+		button.setText("ucm.animator.blade." + name).setOnClick(e -> action.run());
+		button.style(s -> s.tooltips(Component.translatable("ucm.animator.blade." + name + ".tooltip")));
+		button.layout(l -> l.flex(1));
+		return button;
 	}
 
 	private void set(int axis, float value) {
@@ -134,6 +150,11 @@ final class Inspector extends UIElement {
 		easing.setSelected(hasKey ? clip.easing(screen.bone(), kind, screen.time()) : Easing.LINEAR, false);
 		key.setText(hasKey ? "ucm.animator.key.delete" : "ucm.animator.key.add");
 		key.setActive(editable);
+		blade.setDisplay(aim.isOn());
+		if (aim.isOn()) {
+			String problem = aim.arcProblem();
+			arc.setActive(problem == null).style(s -> s.tooltips(Component.translatable("ucm.animator.blade.arc." + (problem == null ? "tooltip" : problem))));
+		}
 		loop.setSelected(screen.animation().loop(), false);
 		if (!length.isFocused()) length.setText(Clip.text(screen.animation().length()), false);
 	}

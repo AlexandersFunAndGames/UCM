@@ -66,6 +66,10 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 			this.split = split;
 		}
 
+		public float[] times() {
+			return times;
+		}
+
 		public float lastTime() {
 			return times[times.length - 1];
 		}
@@ -92,15 +96,20 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 			if (easing != Easing.LINEAR) alpha = easing.apply(alpha, easingArgs[i + 1]);
 			if (modes[i] == CATMULLROM || modes[i + 1] == CATMULLROM || easing == Easing.CATMULLROM) {
 				int after = Math.min(last, i + 2);
+				// geckolib reads pre and post as two keys, so pre leads the spline
 				boolean fromPre = easing == Easing.CATMULLROM && split[i];
 				for (int axis = 0; axis < 3; axis++) {
 					float before = fromPre ? pre(i * 3 + axis, context) : post(Math.max(0, i - 1) * 3 + axis, context);
-					out.setComponent(axis, Mth.catmullrom(alpha, before, post(i * 3 + axis, context), pre((i + 1) * 3 + axis, context), pre(after * 3 + axis, context)));
+					out.setComponent(axis, Mth.catmullrom(alpha, before,
+						post(i * 3 + axis, context), pre((i + 1) * 3 + axis, context), pre(after * 3 + axis, context)));
 				}
 				return;
 			}
 			int a = i * 3, b = a + 3;
-			out.set(Mth.lerp(alpha, post(a, context), pre(b, context)), Mth.lerp(alpha, post(a + 1, context), pre(b + 1, context)), Mth.lerp(alpha, post(a + 2, context), pre(b + 2, context)));
+			out.set(
+				Mth.lerp(alpha, post(a, context), pre(b, context)),
+				Mth.lerp(alpha, post(a + 1, context), pre(b + 1, context)),
+				Mth.lerp(alpha, post(a + 2, context), pre(b + 2, context)));
 		}
 
 		private float pre(int slot, MolangContext context) {

@@ -3,12 +3,14 @@ package com.alexander.ucm.gametest;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Carry;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.neoforge.MovePlayPayload;
 import com.alexander.ucm.neoforge.StunPayload;
+import com.alexander.ucm.store.Behavior;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -24,6 +26,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ambient.Bat;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -470,6 +473,24 @@ public class HitTests {
 			PlayerMoves.forget(grabbed);
 			done(helper, player);
 		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void carryLeavesWhatCantBePushed(GameTestHelper helper) {
+		Player player = striker(helper, "grab");
+		Vec3 ground = player.position();
+		Bat bat = helper.spawnWithNoFreeWill(EntityType.BAT, new Vec3(2.5, 0, 3.5));
+		double height = bat.getY();
+		PlayerMoves.hit(player, -1, 0, List.of(bat.getId()));
+		helper.assertTrue(Hits.stunned(bat), "grab didn't hit");
+		player.setPos(ground.add(0, 2, 0));
+		PlayerMoves.tick(player);
+		helper.assertValueEqual(height, bat.getY(), "height after the grab");
+		Zombie zombie = zombie(helper, 3.5, 3.5);
+		helper.assertTrue(Carry.canCarry(zombie), "zombie can't be carried");
+		Behavior.PUSHABLE.set(zombie, false);
+		helper.assertFalse(Carry.canCarry(zombie), "a script's pushable false didn't stop the carry");
+		done(helper, player);
 	}
 
 	@GameTest(template = "empty", batch = "ucm_dragon", timeoutTicks = 20)

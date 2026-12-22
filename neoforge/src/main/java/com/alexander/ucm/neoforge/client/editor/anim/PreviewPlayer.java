@@ -9,6 +9,7 @@ import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.anim.ModelPartBones;
+import com.google.common.primitives.Floats;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
@@ -36,6 +37,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 final class PreviewPlayer extends RemotePlayer implements Preview {
 	private static final List<String> BONES = List.of("head", "body", "right_arm", "right_item", "left_arm", "left_item", "right_leg", "left_leg");
@@ -45,7 +47,7 @@ final class PreviewPlayer extends RemotePlayer implements Preview {
 	private final Map<String, Posed> posed = new HashMap<>();
 	private final FirstPerson.Hand rightItem = new FirstPerson.Hand(), leftItem = new FirstPerson.Hand();
 
-	private List<Moment> swing = List.of();
+	private List<Moment> swing = List.of(), keys = List.of();
 	private Animation drawn, swung;
 	private ItemStack swungItem = ItemStack.EMPTY, armedWith = ItemStack.EMPTY;
 
@@ -110,10 +112,26 @@ final class PreviewPlayer extends RemotePlayer implements Preview {
 			swungItem = getMainHandItem().copy();
 			float length = drawn.length();
 			int steps = Mth.clamp(Mth.ceil(length * 80), 1, 150);
-			List<Blade> blades = BladeSampler.sample(this, drawn, 0, length, steps);
-			swing = IntStream.rangeClosed(0, steps).mapToObj(i -> new Moment(length * i / steps, blades.get(i))).toList();
+			swing = moments(IntStream.rangeClosed(0, steps).mapToObj(i -> length * i / steps).toList());
+			String side = getMainArm() == HumanoidArm.RIGHT ? "right" : "left";
+			keys = moments(Stream.of(side + "_arm", side + "_item").flatMap(this::turns).distinct().sorted().toList());
 		}
 		return swing;
+	}
+
+	List<Moment> keys() {
+		swing();
+		return keys;
+	}
+
+	private Stream<Float> turns(String bone) {
+		Animation.Bone tracks = drawn.bones().get(bone);
+		return tracks == null || tracks.rotation() == null ? Stream.empty() : Floats.asList(tracks.rotation().times()).stream();
+	}
+
+	private List<Moment> moments(List<Float> times) {
+		List<Blade> blades = BladeSampler.sample(this, drawn, times);
+		return IntStream.range(0, times.size()).mapToObj(i -> new Moment(times.get(i), blades.get(i))).toList();
 	}
 
 	private void measure(Animation animation, PlayerModel<AbstractClientPlayer> model, float ticks) {
@@ -139,17 +157,21 @@ final class PreviewPlayer extends RemotePlayer implements Preview {
 		});
 		ModelAnimator.restore(touched);
 		ModelAnimator.hands(this, ticks, Map.of("right_item", rightItem, "left_item", leftItem), Playing::animation);
-		boolean slim = getSkin().model() == PlayerSkin.Model.SLIM;
-		item("right_item", "right_arm", rightItem, -1, slim ? 0.5F : 0);
-		item("left_item", "left_arm", leftItem, 1, slim ? -0.5F : 0);
+		item("right_item", "right_arm", rightItem, -1);
+		item("left_item", "left_arm", leftItem, 1);
 	}
 
-	private void item(String name, String arm, FirstPerson.Hand hand, float x, float slim) {
+	private void item(String name, String arm, FirstPerson.Hand hand, float x) {
 		Posed holder = posed.get(arm);
-		Matrix4f grip = new Matrix4f(holder.parent()).translate((holder.position().x + slim) / 16, holder.position().y / 16, holder.position().z / 16)
+		Matrix4f grip = new Matrix4f(holder.parent()).translate((holder.position().x + slim(arm)) / 16, holder.position().y / 16, holder.position().z / 16)
 			.rotate(new Quaternionf().rotationZYX(holder.rotation().z, holder.rotation().y, holder.rotation().x)).scale(holder.scale()).translate(x / 16, 0.625F, -0.125F);
 		posed.put(name, new Posed(grip, new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f(hand.position), new Vector3f(hand.rotation), new Vector3f(hand.scale),
 			new Vector3f(-1, -3, -14), new Vector3f(1, 3, 0), () -> BladeSampler.corners(this, held(name), name.equals("right_item"))));
+	}
+
+	float slim(String arm) {
+		if (getSkin().model() != PlayerSkin.Model.SLIM) return 0;
+		return arm.equals("right_arm") ? 0.5F : -0.5F;
 	}
 
 	private static Vector3f position(ModelPart part) {

@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 public final class Clip extends Draft {
-	private static final float SAME_TIME = 0.0005F;
+	public static final float SAME_TIME = 0.0005F;
 
 	public record Track(String bone, Kind kind) {
 	}
@@ -150,6 +150,18 @@ public final class Clip extends Draft {
 		Easing own = keys.get(at) instanceof JsonObject key && key.has("easing") ? Easing.byName(key.get("easing").getAsString()) : Easing.LINEAR;
 		if (own != Easing.LINEAR) return own;
 		return keys.lowerKey(at) != null && (isSmooth(keys.get(at)) || isSmooth(keys.lowerEntry(at).getValue())) ? Easing.CATMULLROM : Easing.LINEAR;
+	}
+
+	public float easingArg(String bone, Kind kind, float time) {
+		if (!(keys(bone, kind).get(keyAt(bone, kind, time)) instanceof JsonObject key) || !(key.get("easingArgs") instanceof JsonArray args) || args.isEmpty()) return Float.NaN;
+		return args.get(0).getAsFloat();
+	}
+
+	public boolean jumps(String bone, Kind kind, float from, float to) {
+		TreeMap<Float, JsonElement> keys = keys(bone, kind);
+		Map.Entry<Float, JsonElement> before = keys.floorEntry(from + SAME_TIME), after = keys.ceilingEntry(to - SAME_TIME);
+		if (before == null || after == null) return false;
+		return isMode(before.getValue(), "step") || easing(bone, kind, after.getKey()) == Easing.STEP;
 	}
 
 	public boolean easing(String bone, Kind kind, float time, Easing easing) {
@@ -308,7 +320,11 @@ public final class Clip extends Draft {
 	}
 
 	private static boolean isSmooth(JsonElement value) {
-		return value instanceof JsonObject key && key.has("lerp_mode") && key.get("lerp_mode").getAsString().equals("catmullrom");
+		return isMode(value, "catmullrom");
+	}
+
+	private static boolean isMode(JsonElement value, String mode) {
+		return value instanceof JsonObject key && key.has("lerp_mode") && key.get("lerp_mode").getAsString().equals(mode);
 	}
 
 	private static boolean hasMolang(JsonElement json) {

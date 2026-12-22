@@ -8,6 +8,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.mojang.blaze3d.platform.Lighting;
 import dev.vfyjxf.taffy.style.AlignItems;
@@ -31,6 +32,7 @@ final class Stage extends UIElement {
 	private final MiniView mini;
 	private final Button third = new Button(), first = new Button(), split = new Button(), small = new Button();
 	private final UIElement tools = new UIElement(), views = new UIElement(), space, trail;
+	private final Toggle blade = new Toggle();
 	private final Label problem = new Label();
 
 	Stage(AnimationScreen screen, PreviewPlayer player, Label status) {
@@ -41,6 +43,7 @@ final class Stage extends UIElement {
 		mini = new MiniView(screen, this::refresh);
 		space = thirdPerson.spaceButton();
 		trail = thirdPerson.trailToggle();
+		blade.setText("ucm.animator.blade").setOn(false, false).setOnToggleChanged(thirdPerson.aim::on).layout(l -> l.width(46));
 		third.setText("ucm.animator.view.third").setOnClick(e -> look(Mode.ONE, false)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.third.tooltip")));
 		first.setText("ucm.animator.view.first").setOnClick(e -> look(Mode.ONE, true)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.first.tooltip")));
 		split.setText("ucm.animator.view.both").setOnClick(e -> look(Mode.BOTH, throughEyes)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.both.tooltip")));
@@ -49,7 +52,7 @@ final class Stage extends UIElement {
 		firstPerson.layout(l -> l.heightPercent(100).flex(1));
 		views.layout(l -> l.flexDirection(FlexDirection.ROW)).addChildren(third, first, split, small);
 		tools.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(1).top(1).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(4)).style(s -> s.zIndex(1))
-			.addChildren(views, space, trail, item);
+			.addChildren(views, space, trail, blade, item);
 		status.setAllowHitTest(false).style(s -> s.zIndex(1)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(1).widthPercent(95));
 		problem.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).topPercent(45).widthPercent(95));
 		layout(l -> l.flex(1).widthPercent(100).flexDirection(FlexDirection.ROW)).addChildren(mini.back, thirdPerson, firstPerson, mini, problem, status, tools);
@@ -87,7 +90,7 @@ final class Stage extends UIElement {
 		firstPerson.setDisplay(both || inset || eyes);
 		mini.hold(!inset ? null : eyes ? thirdPerson : firstPerson);
 		firstPerson.info(!inset || eyes, inset ? MiniView.room() - 2 : 95);
-		item.refresh();
+		refreshItem();
 		space.setDisplay(both || !eyes);
 		trail.setDisplay((both || inset || !eyes) && !screen.whole() && player);
 		tools.layout(l -> {
@@ -97,6 +100,11 @@ final class Stage extends UIElement {
 		IGuiTexture edited = new ColorBorderTexture(-1, EditorTheme.current().selected);
 		thirdPerson.style(s -> s.overlayTexture(both && !eyes ? edited : IGuiTexture.EMPTY));
 		firstPerson.style(s -> s.overlayTexture(both && eyes ? edited : IGuiTexture.EMPTY));
+	}
+
+	void refreshItem() {
+		item.refresh();
+		thirdPerson.aim.refresh(blade);
 	}
 
 	@Override

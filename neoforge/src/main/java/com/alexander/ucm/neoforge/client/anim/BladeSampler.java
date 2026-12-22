@@ -39,6 +39,13 @@ public final class BladeSampler {
 	}
 
 	public static List<Blade> sample(AbstractClientPlayer player, Animation animation, float from, float to, int steps) {
+		float start = animation.wrap(from);
+		List<Float> times = new ArrayList<>();
+		for (int i = 0; i <= steps; i++) times.add(start + (to - from) * i / steps);
+		return sample(player, animation, times);
+	}
+
+	public static List<Blade> sample(AbstractClientPlayer player, Animation animation, List<Float> times) {
 		PlayerModel<AbstractClientPlayer> model = ((PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().<AbstractClientPlayer>getRenderer(player)).getModel();
 		ItemStack item = player.getMainHandItem();
 		boolean right = player.getMainArm() == HumanoidArm.RIGHT;
@@ -51,9 +58,8 @@ public final class BladeSampler {
 		Matrix4f inHand = item.isEmpty() || item.getItem() instanceof BlockItem ? null : inHand(player, item, right);
 		Animation held = animation.hold();
 		List<Playing> playing = List.of(new Playing(held, 0, 1, 0, 0));
-		float start = animation.wrap(from);
 		List<Blade> swing = new ArrayList<>();
-		for (int i = 0; i <= steps; i++) swing.add(blade(player, model, playing, (start + (to - from) * i / steps) * 20, right, inHand));
+		for (float time : times) swing.add(blade(player, model, playing, time * 20, right, inHand));
 		return swing;
 	}
 
@@ -85,10 +91,14 @@ public final class BladeSampler {
 		ItemStack plain = held.copy();
 		plain.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false);
 		renderer.render(plain, hand, !right, back, layer -> new Corners(drawn, sprite), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, model);
-		Matrix4f grip = new Matrix4f().scale(16).translate((right ? 1 : -1) / 16F, -0.625F, 0.125F).mul(inHand(holder, held, right));
+		Matrix4f grip = new Matrix4f().scale(16).mul(gripped(holder, held, right));
 		drawn.forEach(grip::transformPosition);
 		SHAPES[right ? 0 : 1] = new Shape(model, drawn);
 		return drawn;
+	}
+
+	public static Matrix4f gripped(LivingEntity holder, ItemStack held, boolean right) {
+		return new Matrix4f().translate((right ? 1 : -1) / 16F, -0.625F, 0.125F).mul(inHand(holder, held, right));
 	}
 
 	private static Blade blade(AbstractClientPlayer player, PlayerModel<AbstractClientPlayer> model, List<Playing> playing, float ticks, boolean right, Matrix4f inHand) {
