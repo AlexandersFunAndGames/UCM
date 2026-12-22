@@ -54,7 +54,7 @@ final class PhasePanel extends UIElement {
 	private final NumberRow ticks, steer, cooldown, lengthTicks;
 	private final Selector<String> length = new Selector<>();
 	private final EffectPicker sound;
-	private final WeaponPane weapons;
+	final WeaponPane weapons;
 	private final NumberRow[] push = new NumberRow[3];
 	private final Selector<ResourceLocation> animation = new Selector<>();
 	private final Selector<JsonElement> firstPerson = new Selector<>();

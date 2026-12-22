@@ -730,24 +730,24 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		if (editing() == null) return;
 		modularUI.clearFocus();
 		endDrags();
-		if (drafts.canRemove(clip, who.file())) {
+		if (phasePanel.weapons.canUndo(editing())) phasePanel.weapons.undo(editing());
+		else if (drafts.canRemove(clip, who.file())) {
 			drafts.remove(clip);
 			reload();
-			return;
+		} else {
+			editing().undo();
+			undone();
 		}
-		editing().undo();
-		undone();
 	}
 
 	void redo() {
 		modularUI.clearFocus();
 		endDrags();
-		if (redoing() != null && redoing().canRedo()) {
+		if (phasePanel.weapons.canRedo(redoing())) phasePanel.weapons.redo();
+		else if (redoing() != null && redoing().canRedo()) {
 			redoing().redo();
 			undone();
-		} else if (drafts.canPutBack(who.file())) {
-			openNew(drafts.putBack());
-		}
+		} else if (drafts.canPutBack(who.file())) openNew(drafts.putBack());
 	}
 
 	private void undone() {
@@ -809,8 +809,8 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		status.setText(message != null ? message : unsaved ? Component.translatable("ucm.animator.unsaved") : Component.empty());
 		picker.name(entry == null ? Component.translatable(mob() == null ? "ucm.animator.none" : "ucm.animator.none.mob") : Component.translatable(dirty ? "ucm.animator.open.unsaved" : "ucm.animator.open", entry.group(), entry.title(drafts)));
 		save.setActive(unsaved && !saving.busy());
-		undo.setActive(editing() != null && (editing().canUndo() || drafts.canRemove(clip, who.file())));
-		redo.setActive(redoing() != null && redoing().canRedo() || drafts.canPutBack(who.file()));
+		undo.setActive(editing() != null && (editing().canUndo() || phasePanel.weapons.canUndo(editing()) || drafts.canRemove(clip, who.file())));
+		redo.setActive(redoing() != null && redoing().canRedo() || phasePanel.weapons.canRedo(redoing()) || drafts.canPutBack(who.file()));
 	}
 
 	private void refreshPanel() {

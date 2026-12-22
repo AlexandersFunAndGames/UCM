@@ -21,65 +21,94 @@ import java.util.function.Supplier;
 
 public final class WeaponDraft extends Draft {
 	private Supplier<Map<ResourceLocation, Move>> moves;
+	private Supplier<Map<ResourceLocation, JsonElement>> files;
 	@Nullable
 	private Weapon weapon;
+	private int compiled;
 
-	public WeaponDraft(ResourceLocation file, JsonObject json, Supplier<Map<ResourceLocation, Move>> moves) {
+	public WeaponDraft(ResourceLocation file, JsonObject json, Supplier<Map<ResourceLocation, Move>> moves, Supplier<Map<ResourceLocation, JsonElement>> files) {
 		super(file, json);
 		this.moves = moves;
+		this.files = files;
 		compile();
 	}
 
-	public static WeaponDraft empty(ResourceLocation file, ResourceLocation item, ResourceLocation attack, Supplier<Map<ResourceLocation, Move>> moves) {
+	public static WeaponDraft empty(ResourceLocation file, ResourceLocation item, ResourceLocation attack, Supplier<Map<ResourceLocation, Move>> moves,
+		Supplier<Map<ResourceLocation, JsonElement>> files) {
 		JsonArray items = new JsonArray(), attacks = new JsonArray();
 		items.add(item.toString());
 		attacks.add(attack.toString());
 		JsonObject json = new JsonObject();
 		json.add("items", items);
 		json.add("attacks", attacks);
-		WeaponDraft made = new WeaponDraft(file, json, moves);
+		WeaponDraft made = new WeaponDraft(file, json, moves, files);
 		made.saved(JsonNull.INSTANCE);
 		return made;
 	}
 
-	public void moves(Supplier<Map<ResourceLocation, Move>> moves) {
+	public static WeaponDraft version(ResourceLocation file, ResourceLocation item, ResourceLocation parent, Supplier<Map<ResourceLocation, Move>> moves,
+		Supplier<Map<ResourceLocation, JsonElement>> files) {
+		JsonArray items = new JsonArray();
+		items.add(item.toString());
+		JsonObject json = new JsonObject();
+		json.addProperty("parent", parent.toString());
+		json.add("items", items);
+		WeaponDraft made = new WeaponDraft(file, json, moves, files);
+		made.saved(JsonNull.INSTANCE);
+		return made;
+	}
+
+	public void moves(Supplier<Map<ResourceLocation, Move>> moves, Supplier<Map<ResourceLocation, JsonElement>> files) {
 		this.moves = moves;
+		this.files = files;
 		compile();
 	}
 
 	@Nullable
 	public Weapon weapon() {
+		if (compiled != edits()) compile();
 		return weapon;
 	}
 
 	@Nullable
-	public String add(Weapon.State list, int index, ResourceLocation move) {
-		return attempt(json -> {
-			if (!json.has(field(list))) json.add(field(list), new JsonArray());
-			json.getAsJsonArray(field(list)).asList().add(index, new JsonPrimitive(move.toString()));
-		});
+	public ResourceLocation parent() {
+		return Moves.parentFile(json);
 	}
 
 	@Nullable
 	public String add(Weapon.State list, ResourceLocation move) {
-		return add(list, json.has(field(list)) ? json.getAsJsonArray(field(list)).size() : 0, move);
+		return attempt(json -> own(json, list).add(new JsonPrimitive(move.toString())));
 	}
 
 	@Nullable
 	public String remove(Weapon.State list, int index) {
 		return attempt(json -> {
-			JsonArray moves = json.getAsJsonArray(field(list));
+			List<JsonElement> moves = own(json, list);
 			moves.remove(index);
-			if (moves.isEmpty()) json.remove(field(list));
+			if (moves.isEmpty() && !json.has("parent")) json.remove(field(list));
 		});
 	}
 
 	@Nullable
 	public String reorder(Weapon.State list, int from, int to) {
 		return attempt(json -> {
-			List<JsonElement> moves = json.getAsJsonArray(field(list)).asList();
+			List<JsonElement> moves = own(json, list);
 			moves.add(to, moves.remove(from));
 		});
+	}
+
+	private List<JsonElement> own(JsonObject json, Weapon.State list) {
+		if (!json.has(field(list))) {
+			JsonArray moves = new JsonArray();
+			if (weapon() != null) weapon.list(list).forEach(move -> moves.add(move.id().toString()));
+			json.add(field(list), moves);
+		}
+		return json.getAsJsonArray(field(list)).asList();
+	}
+
+	@Nullable
+	public String inherit(Weapon.State list) {
+		return attempt(json -> json.remove(field(list)));
 	}
 
 	@Nullable
@@ -107,7 +136,7 @@ public final class WeaponDraft extends Draft {
 		return attempt(json -> json.addProperty("priority", priority));
 	}
 
-	private static String field(Weapon.State list) {
+	public static String field(Weapon.State list) {
 		return list == Weapon.State.ATTACK ? "attacks" : list.name().toLowerCase(Locale.ROOT);
 	}
 
@@ -116,13 +145,14 @@ public final class WeaponDraft extends Draft {
 		JsonObject changed = json.deepCopy();
 		change.accept(changed);
 		List<LoadError> errors = new ArrayList<>();
-		if (Moves.parseWeapon(file(), changed, moves.get(), errors) == null) return errors.getFirst().message();
+		if (Moves.parseWeapon(file(), changed, moves.get(), files.get(), errors) == null) return errors.getFirst().message();
 		edit(() -> json = changed);
 		return null;
 	}
 
 	@Override
 	protected void compile() {
-		weapon = Moves.parseWeapon(file(), json, moves.get(), new ArrayList<>());
+		compiled = edits();
+		weapon = Moves.parseWeapon(file(), json, moves.get(), files.get(), new ArrayList<>());
 	}
 }

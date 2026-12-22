@@ -4,6 +4,7 @@ import com.alexander.ucm.editor.anim.WeaponDraft;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.Weapon;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
@@ -28,10 +29,10 @@ class WeaponDraftTests {
 	@Test
 	void editsKeepTheRest() {
 		Map<ResourceLocation, Move> moves = Map.of(SLASH, move(SLASH), JAB, move(JAB));
-		WeaponDraft weapon = new WeaponDraft(ResourceLocation.parse("test:weapons/sword"), JsonParser.parseString(JSON).getAsJsonObject(), () -> moves);
-		assertNull(weapon.add(Weapon.State.ATTACK, 1, JAB));
+		WeaponDraft weapon = new WeaponDraft(ResourceLocation.parse("test:weapons/sword"), JsonParser.parseString(JSON).getAsJsonObject(), () -> moves, Map::of);
+		assertNull(weapon.add(Weapon.State.ATTACK, JAB));
 		assertNull(weapon.reorder(Weapon.State.ATTACK, 1, 0));
-		assertNull(weapon.add(Weapon.State.SPRINT, 0, SLASH));
+		assertNull(weapon.add(Weapon.State.SPRINT, SLASH));
 		assertNull(weapon.key(1, JAB));
 		assertNull(weapon.items(List.of("minecraft:iron_sword", "#minecraft:axes")));
 		assertNull(weapon.priority(2));
@@ -42,7 +43,7 @@ class WeaponDraftTests {
 		assertEquals(moves.get(JAB), weapon.weapon().keys().get(1));
 
 		String before = weapon.json().toString();
-		assertNotNull(weapon.add(Weapon.State.AIR, 0, ResourceLocation.parse("test:nothing")));
+		assertNotNull(weapon.add(Weapon.State.AIR, ResourceLocation.parse("test:nothing")));
 		assertEquals(before, weapon.json().toString());
 		assertNull(weapon.remove(Weapon.State.ATTACK, 0));
 		assertNotNull(weapon.remove(Weapon.State.ATTACK, 0));
@@ -52,11 +53,27 @@ class WeaponDraftTests {
 	@Test
 	void undoAfterAMoveIsGone() {
 		Map<ResourceLocation, Move> moves = new HashMap<>(Map.of(SLASH, move(SLASH), JAB, move(JAB)));
-		WeaponDraft weapon = new WeaponDraft(ResourceLocation.parse("test:weapons/sword"), JsonParser.parseString(JSON).getAsJsonObject(), () -> moves);
+		WeaponDraft weapon = new WeaponDraft(ResourceLocation.parse("test:weapons/sword"), JsonParser.parseString(JSON).getAsJsonObject(), () -> moves, Map::of);
 		assertNull(weapon.key(2, JAB));
 		moves.remove(SLASH);
 		weapon.undo();
 		assertNull(weapon.weapon());
 		assertNotNull(weapon.key(3, JAB));
+	}
+
+	@Test
+	void editsStartFromTheParents() {
+		Map<ResourceLocation, Move> moves = Map.of(SLASH, move(SLASH), JAB, move(JAB));
+		Map<ResourceLocation, JsonElement> files = Map.of(ResourceLocation.parse("test:weapons/swords"), JsonParser.parseString("""
+			{"items": ["#minecraft:swords"], "attacks": ["test:slash"], "sprint": ["test:jab"]}"""));
+		WeaponDraft weapon = new WeaponDraft(ResourceLocation.parse("test:weapons/katana"), JsonParser.parseString("""
+			{"parent": "test:swords", "items": ["minecraft:iron_sword"]}""").getAsJsonObject(), () -> moves, () -> files);
+		assertNull(weapon.add(Weapon.State.ATTACK, JAB));
+		assertNull(weapon.add(Weapon.State.SPRINT, SLASH));
+		assertNull(weapon.remove(Weapon.State.SPRINT, 1));
+		assertNull(weapon.remove(Weapon.State.SPRINT, 0));
+		assertEquals(JsonParser.parseString("""
+			{"parent": "test:swords", "items": ["minecraft:iron_sword"], "attacks": ["test:slash", "test:jab"], "sprint": []}"""), weapon.json());
+		assertEquals(List.of(), weapon.weapon().sprint());
 	}
 }

@@ -68,10 +68,6 @@ public final class Clip extends Draft {
 		return version;
 	}
 
-	public boolean isNew() {
-		return saved().isJsonNull();
-	}
-
 	public Animation animation() {
 		return animation;
 	}

@@ -142,6 +142,7 @@ public final class UCMCommand {
 		List<String> items = new ArrayList<>();
 		weapon.items().forEach(item -> items.add(BuiltInRegistries.ITEM.getKey(item).toString()));
 		weapon.tags().forEach(tag -> items.add("#" + tag.location()));
+		weapon.missing().forEach(id -> items.add(id.toString()));
 		List<Component> lines = new ArrayList<>();
 		lines.add(Component.translatable("commands.ucm.moves.weapon", weapon.id().toString(), weapon.priority(), String.join(", ", items)));
 		Map<String, List<Move>> combos = new LinkedHashMap<>();

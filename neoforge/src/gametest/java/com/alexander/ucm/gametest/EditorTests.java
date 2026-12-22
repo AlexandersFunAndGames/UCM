@@ -566,7 +566,7 @@ public class EditorTests {
 		MinecraftServer server = helper.getLevel().getServer();
 		ResourceLocation cleave = ResourceLocation.parse("ucmgametest:editor_cleave");
 		Attack attack = Attack.empty(cleave.withPrefix(Moves.MOVES), cleave);
-		WeaponDraft mace = WeaponDraft.empty(ResourceLocation.parse("ucmgametest:weapons/editor_mace"), ResourceLocation.parse("minecraft:mace"), cleave, () -> Map.of(cleave, attack.move()));
+		WeaponDraft mace = WeaponDraft.empty(ResourceLocation.parse("ucmgametest:weapons/editor_mace"), ResourceLocation.parse("minecraft:mace"), cleave, () -> Map.of(cleave, attack.move()), Map::of);
 		String axe = "{\"items\": [\"minecraft:golden_axe\"], \"attacks\": [\"ucmgametest:slash\"], \"combo_reset\": 12}";
 		Path axeFile = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_axes/data/ucmgametest/ucm/weapons/editor_axe.json");
 		for (String id : List.of("ucmgametest:animations/editor_cleave", attack.file().toString(), mace.file().toString())) {
@@ -593,7 +593,7 @@ public class EditorTests {
 				EditorFiles.save(server, List.of(new EditorFiles.Edit(mace.file().toString(), "", EditorFiles.pretty(mace.json()), "null")), refused::addAll);
 				EditorFiles.save(server, List.of(new EditorFiles.Edit("ucmgametest:weapons/editor_nothing", "", axe.replace("ucmgametest:slash", "ucmgametest:nothing"), "null")), refused::addAll);
 				helper.assertValueEqual(List.of("ucm.editor.exists", "ucm.editor.bad_weapon"), refused.stream().map(EditorFiles.Result::message).toList(), "refused weapons");
-				WeaponDraft open = new WeaponDraft(ResourceLocation.parse("ucmgametest:weapons/editor_axe"), JsonParser.parseString(axe).getAsJsonObject(), () -> Scripts.current().moves().moves());
+				WeaponDraft open = new WeaponDraft(ResourceLocation.parse("ucmgametest:weapons/editor_axe"), JsonParser.parseString(axe).getAsJsonObject(), () -> Scripts.current().moves().moves(), () -> Scripts.current().moves().files());
 				helper.assertTrue(open.key(1, cleave) == null, "couldn't put the move on key 1");
 				EditorFiles.save(server, List.of(new EditorFiles.Edit(open.file().toString(), "", EditorFiles.pretty(open.json()), open.saved().toString())), keyed::addAll);
 			})

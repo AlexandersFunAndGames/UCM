@@ -40,7 +40,9 @@ final class NewAttack extends SearchList {
 		layout(l -> l.widthPercent(100)).addChild(button);
 		ItemStack held = HeldItem.player();
 		ResourceLocation open = screen.entry() == null ? null : screen.entry().weapon();
-		drafts.weapons().stream().filter(each -> open == null ? each.matches(held) : each.id().equals(open)).findFirst().ifPresentOrElse(this::pick, () -> name(Component.translatable("ucm.animator.new_attack.pick")));
+		Weapon start = open == null ? drafts.find(held) : drafts.weapons().stream().filter(each -> each.id().equals(open)).findFirst().orElse(null);
+		if (start == null) name(Component.translatable("ucm.animator.new_attack.pick"));
+		else pick(start);
 		slot.setCandidates(IntStream.range(0, LISTS + 4).boxed().toList()).setSelected(0, false);
 		slot.setCandidateUIProvider(s -> new Label().setText(slotName(s == null ? 0 : s)));
 		slot.layout(l -> l.widthPercent(100));
@@ -112,6 +114,13 @@ final class NewAttack extends SearchList {
 		name(Component.translatable("ucm.animator.new_attack.new_weapon", picked.getDescription()));
 	}
 
+	private void pick(Weapon group, ItemStack only) {
+		weapon = group;
+		item = only.getItem();
+		refused.setText(Component.empty());
+		name(Component.translatable("ucm.animator.new_attack.only", only.getHoverName()));
+	}
+
 	private static Component weaponName(Weapon weapon) {
 		ItemStack first = HeldItem.first(weapon);
 		if (first == null) return Component.literal(weapon.id().getPath());
@@ -127,9 +136,17 @@ final class NewAttack extends SearchList {
 	@Override
 	protected void fill() {
 		Collection<Weapon> weapons = drafts.weapons();
-		List<Weapon> found = weapons.stream().filter(each -> matches(weaponName(each).getString() + " " + each.id())).toList();
-		if (!found.isEmpty()) header(Component.translatable("ucm.animator.new_attack.weapons"));
-		found.forEach(each -> row(weaponName(each), each.id().toString(), weapon != null && weapon.id().equals(each.id()), 8, () -> pick(each)));
+		ItemStack held = HeldItem.player();
+		Weapon group = drafts.group(held);
+		Component only = Component.translatable("ucm.animator.new_attack.only", held.getHoverName());
+		String heldId = BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
+		boolean offered = group != null && matches(only.getString() + " " + heldId);
+		if (offered || weapons.stream().anyMatch(this::matches)) header(Component.translatable("ucm.animator.new_attack.weapons"));
+		weapons.forEach(each -> {
+			boolean picked = weapon != null && weapon.id().equals(each.id());
+			if (matches(each)) row(weaponName(each), each.id().toString(), picked && item == null, 8, () -> pick(each));
+			if (offered && each.equals(group)) row(only, heldId, picked && item == held.getItem(), 14, () -> pick(each, held));
+		});
 		if (search.getText().isBlank()) {
 			note("ucm.animator.item.type");
 			return;
@@ -139,26 +156,30 @@ final class NewAttack extends SearchList {
 		if (free.isEmpty()) return;
 		header(Component.translatable("ucm.animator.new_attack.new"));
 		free.stream().limit(MOST).forEach(stack -> row(Component.translatable("ucm.animator.new_attack.new_weapon", stack.getHoverName()), BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
-			item == stack.getItem(), 8, () -> pick(stack.getItem())));
+			weapon == null && item == stack.getItem(), 8, () -> pick(stack.getItem())));
 		if (free.size() > MOST) note("ucm.animator.search.more");
+	}
+
+	private boolean matches(Weapon each) {
+		return matches(weaponName(each).getString() + " " + each.id());
 	}
 
 	@Nullable
 	private Component refusedSlot() {
 		if (weapon == null && item == null) return Component.translatable("ucm.animator.new_attack.no_weapon");
 		int key = slot.getValue() - LISTS + 1;
-		if (weapon != null && weapon.keys().containsKey(key)) return Component.translatable("ucm.animator.new_attack.key_taken", key);
+		if (item == null && weapon.keys().containsKey(key)) return Component.translatable("ucm.animator.new_attack.key_taken", key);
 		return null;
 	}
 
 	@Nullable
 	private String put(ResourceLocation move) {
 		int picked = slot.getValue(), key = picked - LISTS + 1;
-		WeaponDraft on = weapon != null ? drafts.weapon(weapon.file()) : newWeapon(move);
+		WeaponDraft on = item == null ? drafts.weapon(weapon.file()) : weapon == null ? drafts.makeWeapon(item, move) : drafts.makeVersion(weapon, item);
 		String failed = null;
 		if (key > 0) failed = on.key(key, move);
 		else if (weapon != null || picked > 0) failed = on.add(Weapon.State.values()[picked], move);
-		if (failed != null && weapon == null) drafts.drop(on);
+		if (failed != null && item != null) drafts.drop(on);
 		return failed;
 	}
 
@@ -179,13 +200,5 @@ final class NewAttack extends SearchList {
 		show(screen, move);
 		screen.tab(Tab.MOVE);
 		return null;
-	}
-
-	private WeaponDraft newWeapon(ResourceLocation attack) {
-		ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
-		String base = id.getPath().replace('/', '_');
-		WeaponDraft made = drafts.makeWeapon(base, id, attack);
-		for (int i = 2; made == null; i++) made = drafts.makeWeapon(base + "_" + i, id, attack);
-		return made;
 	}
 }

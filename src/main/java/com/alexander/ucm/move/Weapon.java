@@ -9,21 +9,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public record Weapon(ResourceLocation id, Set<Item> items, List<TagKey<Item>> tags, int priority, List<Move> attacks, List<Move> sprint, List<Move> jump, List<Move> air, List<Move> sneak,
+public record Weapon(ResourceLocation id, Set<Item> items, List<TagKey<Item>> tags, List<ResourceLocation> missing, int priority, List<Move> attacks, List<Move> sprint, List<Move> jump, List<Move> air, List<Move> sneak,
 	Map<Integer, Move> keys, int comboReset, float reach, List<Move.Branch> branches) {
 
 	public enum State {
 		ATTACK, SPRINT, JUMP, AIR, SNEAK
 	}
 
-	public List<Move> combo(State state) {
-		List<Move> list = switch (state) {
+	public List<Move> list(State state) {
+		return switch (state) {
 			case ATTACK -> attacks;
 			case SPRINT -> sprint;
-			case JUMP -> jump.isEmpty() ? air : jump;
+			case JUMP -> jump;
 			case AIR -> air;
 			case SNEAK -> sneak;
 		};
+	}
+
+	public List<Move> combo(State state) {
+		List<Move> list = list(state == State.JUMP && jump.isEmpty() ? State.AIR : state);
 		return list.isEmpty() ? attacks : list;
 	}
 

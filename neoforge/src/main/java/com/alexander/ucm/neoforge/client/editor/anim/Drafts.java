@@ -16,14 +16,22 @@ import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -50,15 +58,20 @@ final class Drafts {
 	private Map<Original, Supplier<JsonObject>> originalJson = Map.of();
 	private final Map<ResourceLocation, Native> natives = new HashMap<>();
 	private Moves moves = Moves.EMPTY;
+	private Collection<Weapon> laid = List.of();
+	@Nullable
+	private List<Object> laidFrom;
 	@Nullable
 	private Clip removed;
+	private final Deque<WeaponDraft> dropped = new ArrayDeque<>();
+	private int droppedAt;
 
 	Drafts() {
 		for (Draft draft : EditorClient.DRAFTS) {
 			if (draft instanceof Clip open) clips.put(open.animation().id(), open);
 			else if (draft instanceof Attack open) attacks.put(open.file(), open);
 			else if (draft instanceof WeaponDraft open) {
-				open.moves(this::allMoves);
+				open.moves(this::allMoves, this::weaponFiles);
 				weapons.put(open.file(), open);
 			}
 		}
@@ -75,7 +88,7 @@ final class Drafts {
 		clips.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(json(open.file(), open.name())));
 		attacks.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(moves.files().get(open.file())));
 		weapons.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(moves.files().get(open.file())));
-		weapons.values().forEach(open -> open.moves(this::allMoves));
+		weapons.values().forEach(open -> open.moves(this::allMoves, this::weaponFiles));
 		sources = new TreeMap<>();
 		new TreeMap<>(files).forEach((file, json) -> {
 			if (!(json instanceof JsonObject object) || !(object.get("animations") instanceof JsonObject list)) return;
@@ -146,10 +159,30 @@ final class Drafts {
 	}
 
 	Collection<Weapon> weapons() {
+		List<Object> from = List.of(moves, Draft.edits(), weapons.size());
+		if (from.equals(laidFrom)) return laid;
+		laidFrom = from;
 		Map<ResourceLocation, Weapon> all = new TreeMap<>();
+		Map<ResourceLocation, JsonElement> files = weaponFiles();
+		Map<ResourceLocation, Move> open = allMoves();
 		moves.weapons().forEach(weapon -> all.put(weapon.id(), weapon));
-		weapons.values().stream().map(WeaponDraft::weapon).filter(Objects::nonNull).forEach(weapon -> all.put(weapon.id(), weapon));
-		return all.values();
+		files.forEach((file, json) -> {
+			if (!file.getPath().startsWith(Moves.WEAPONS) || Collections.disjoint(chain(file).keySet(), weapons.keySet())) return;
+			Weapon weapon = Moves.parseWeapon(file, json, open, files, new ArrayList<>());
+			if (weapon != null) all.put(weapon.id(), weapon);
+		});
+		return laid = all.values();
+	}
+
+	@Nullable
+	Weapon find(ItemStack held) {
+		return weapons().stream().filter(weapon -> weapon.matches(held)).max(Comparator.comparingInt(Weapon::priority)).orElse(null);
+	}
+
+	@Nullable
+	Weapon group(ItemStack held) {
+		Weapon weapon = find(held);
+		return weapon == null || weapon.tags().isEmpty() && weapon.items().size() + weapon.missing().size() == 1 ? null : weapon;
 	}
 
 	List<ResourceLocation> animations() {
@@ -197,6 +230,7 @@ final class Drafts {
 		if (sources.containsKey(id) || clips.containsKey(id)) return null;
 		clips.put(id, made);
 		removed = null;
+		dropped.clear();
 		return made;
 	}
 
@@ -207,7 +241,7 @@ final class Drafts {
 	}
 
 	boolean canRemove(@Nullable Clip open, @Nullable ResourceLocation file) {
-		return open != null && open.isNew() && !open.isVersion() && !open.canUndo() && open.file().equals(file)
+		return open != null && open.isNew() && !open.isVersion() && !open.canUndo() && !saving.has(open) && open.file().equals(file)
 			&& attacks.values().stream().noneMatch(attack -> attack.plays(open.animation().id()));
 	}
 
@@ -257,6 +291,36 @@ final class Drafts {
 		clips.remove(made.move().phases().getFirst().animation());
 	}
 
+	private boolean canRemove(WeaponDraft open) {
+		return open.isNew() && !open.canUndo() && !saving.has(open) && weapons.values().stream().noneMatch(other -> open.file().equals(other.parent()));
+	}
+
+	@Nullable
+	WeaponDraft removable(Draft last) {
+		return weapons.values().stream().filter(this::canRemove).max(Comparator.comparingInt(Draft::changed))
+			.filter(made -> !last.canUndo() || last.changed() < made.changed()).orElse(null);
+	}
+
+	void remove(WeaponDraft made) {
+		if (droppedAt != Draft.fresh()) dropped.clear();
+		droppedAt = Draft.fresh();
+		weapons.remove(made.file());
+		made.stamp();
+		dropped.push(made);
+	}
+
+	boolean canPutBack(@Nullable Draft last) {
+		WeaponDraft made = dropped.peek();
+		return made != null && droppedAt == Draft.fresh() && !has(made.file()) && (last == null || !last.canRedo() || last.changed() < made.changed());
+	}
+
+	WeaponDraft putBackWeapon() {
+		WeaponDraft made = dropped.pop();
+		weapons.put(made.file(), made);
+		made.stamp();
+		return made;
+	}
+
 	void drop(WeaponDraft made) {
 		weapons.remove(made.file());
 	}
@@ -282,6 +346,7 @@ final class Drafts {
 			clips.put(id, original.copy(original.file(), "animation." + id.getPath()));
 		});
 		attacks.put(made.file(), made);
+		dropped.clear();
 		return null;
 	}
 
@@ -297,20 +362,46 @@ final class Drafts {
 	}
 
 	WeaponDraft weapon(ResourceLocation file) {
-		return weapons.computeIfAbsent(file, f -> new WeaponDraft(f, moves.files().get(f).getAsJsonObject(), this::allMoves));
+		return weapons.computeIfAbsent(file, f -> new WeaponDraft(f, moves.files().get(f).getAsJsonObject(), this::allMoves, this::weaponFiles));
 	}
 
-	@Nullable
-	WeaponDraft makeWeapon(String name, ResourceLocation item, ResourceLocation attack) {
-		ResourceLocation file = Constants.id(Moves.WEAPONS + name);
-		if (has(file)) return null;
-		WeaponDraft made = WeaponDraft.empty(file, item, attack, this::allMoves);
-		weapons.put(file, made);
+	WeaponDraft makeWeapon(Item item, ResourceLocation attack) {
+		return add(WeaponDraft.empty(fileFor(item), BuiltInRegistries.ITEM.getKey(item), attack, this::allMoves, this::weaponFiles));
+	}
+
+	WeaponDraft makeVersion(Weapon parent, Item item) {
+		return add(WeaponDraft.version(fileFor(item), BuiltInRegistries.ITEM.getKey(item), parent.id(), this::allMoves, this::weaponFiles));
+	}
+
+	private WeaponDraft add(WeaponDraft made) {
+		weapons.put(made.file(), made);
+		dropped.clear();
 		return made;
+	}
+
+	private ResourceLocation fileFor(Item item) {
+		String name = Moves.WEAPONS + BuiltInRegistries.ITEM.getKey(item).getPath().replace('/', '_');
+		ResourceLocation file = Constants.id(name);
+		for (int i = 2; has(file); i++) file = Constants.id(name + "_" + i);
+		return file;
 	}
 
 	boolean has(ResourceLocation file) {
 		return moves.files().containsKey(file) || attacks.containsKey(file) || weapons.containsKey(file);
+	}
+
+	private Map<ResourceLocation, JsonElement> weaponFiles() {
+		Map<ResourceLocation, JsonElement> all = new HashMap<>(moves.files());
+		weapons.values().forEach(open -> all.put(open.file(), open.json()));
+		return all;
+	}
+
+	Map<ResourceLocation, JsonElement> chain(ResourceLocation weapon) {
+		Map<ResourceLocation, JsonElement> chain = new LinkedHashMap<>();
+		for (ResourceLocation at = weapon; at != null && !chain.containsKey(at); at = Moves.parentFile(chain.get(at))) {
+			chain.put(at, weapons.containsKey(at) ? weapons.get(at).json() : moves.files().get(at));
+		}
+		return chain;
 	}
 
 	Map<ResourceLocation, Move> allMoves() {
@@ -354,7 +445,8 @@ final class Drafts {
 	}
 
 	List<Draft> unsaved() {
-		return Stream.of(clips.values(), attacks.values(), weapons.values()).<Draft>flatMap(Collection::stream).filter(draft -> draft.dirty() && !isUnused(draft)).toList();
+		List<WeaponDraft> parentsFirst = weapons.values().stream().sorted(Comparator.comparingInt(open -> chain(open.file()).size())).toList();
+		return Stream.of(clips.values(), attacks.values(), parentsFirst).<Draft>flatMap(Collection::stream).filter(draft -> draft.dirty() && !isUnused(draft)).toList();
 	}
 
 	List<String> unsavedNames() {

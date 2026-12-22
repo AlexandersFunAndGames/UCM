@@ -151,18 +151,20 @@ public final class EditorFiles {
 		List<Written> written = new ArrayList<>();
 		String stop = saving ? "ucm.editor.busy" : null;
 		Map<ResourceLocation, Move> moves = new HashMap<>(Scripts.current().moves().moves());
+		Map<ResourceLocation, JsonElement> files = new HashMap<>(Scripts.current().moves().files());
 		for (Edit edit : edits) {
 			if (stop != null) {
 				written.add(new Written(edit.id(), null, stop));
 				continue;
 			}
 			String path = edit.id().substring(edit.id().indexOf(':') + 1);
-			Written file = path.startsWith(Moves.MOVES) ? saveMove(server, edit) : path.startsWith(Moves.WEAPONS) ? saveWeapon(server, edit, moves) : saveAnimation(server, edit);
+			Written file = path.startsWith(Moves.MOVES) ? saveMove(server, edit) : path.startsWith(Moves.WEAPONS) ? saveWeapon(server, edit, moves, files) : saveAnimation(server, edit);
 			written.add(file);
 			if (file.pack() != null && path.startsWith(Moves.MOVES)) {
 				Move move = Moves.parse(ResourceLocation.parse(edit.id()), JsonParser.parseString(edit.json()));
 				moves.put(move.id(), move);
 			}
+			if (file.pack() != null && path.startsWith(Moves.WEAPONS)) files.put(ResourceLocation.parse(edit.id()), JsonParser.parseString(edit.json()));
 			if (file.pack() == null) stop = "ucm.editor.skipped";
 		}
 		finish(server, written, reply);
@@ -192,8 +194,8 @@ public final class EditorFiles {
 		return replace(server, edit, MOVES, (file, json) -> Moves.parse(file, json) == null ? "ucm.editor.bad_move" : null);
 	}
 
-	private static Written saveWeapon(MinecraftServer server, Edit edit, Map<ResourceLocation, Move> moves) {
-		return replace(server, edit, WEAPONS, (file, json) -> Moves.parseWeapon(file, json, moves, new ArrayList<>()) == null ? "ucm.editor.bad_weapon" : null);
+	private static Written saveWeapon(MinecraftServer server, Edit edit, Map<ResourceLocation, Move> moves, Map<ResourceLocation, JsonElement> files) {
+		return replace(server, edit, WEAPONS, (file, json) -> Moves.parseWeapon(file, json, moves, files, new ArrayList<>()) == null ? "ucm.editor.bad_weapon" : null);
 	}
 
 	private static Written replace(MinecraftServer server, Edit edit, Set<String> folders, BiFunction<ResourceLocation, JsonObject, String> refused) {

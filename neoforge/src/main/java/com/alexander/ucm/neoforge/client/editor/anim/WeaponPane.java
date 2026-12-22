@@ -41,16 +41,16 @@ final class WeaponPane extends UIElement {
 	private final Drafts drafts;
 	private final UIElement weapons = column(), items = column(), lists = column();
 	private final Label title = new Label();
+	private final Button parent, own;
 	private final NumberRow priority;
+	private final Label priorityFrom = Dialogs.text(Component.empty());
 	private Map<ResourceLocation, Component> listed;
 	@Nullable
 	private List<Object> listedFrom;
 	@Nullable
 	private ResourceLocation file;
 	@Nullable
-	private JsonObject shown;
-	@Nullable
-	private ResourceLocation shownFor;
+	private List<Object> shown;
 
 	WeaponPane(AnimationScreen screen) {
 		this.screen = screen;
@@ -70,7 +70,13 @@ final class WeaponPane extends UIElement {
 			screen.changeMove(() -> weapon().priority(Math.round(value)));
 		});
 		priority.style(s -> s.tooltips(Component.translatable("ucm.animator.weapon.priority.tooltip")));
-		addChildren(line().addChildren(title, back), header("ucm.animator.weapon.items"), items, new ItemSearch(), priority, lists);
+		parent = named(Component.empty(), "", () -> open(weapon().parent()));
+		parent.style(s -> s.tooltips(Component.translatable("ucm.animator.weapon.parent.tooltip")));
+		parent.layout(l -> l.widthPercent(100));
+		own = named(Component.empty(), "", () -> open(drafts.makeVersion(weapon().weapon(), HeldItem.player().getItem()).file()));
+		own.style(s -> s.tooltips(Component.translatable("ucm.animator.weapon.own.tooltip")));
+		own.layout(l -> l.widthPercent(100));
+		addChildren(line().addChildren(title, back), parent, header("ucm.animator.weapon.items"), items, new ItemSearch(), own, priority, priorityFrom, lists);
 	}
 
 	@Nullable
@@ -80,6 +86,25 @@ final class WeaponPane extends UIElement {
 
 	private WeaponDraft weapon() {
 		return drafts.weapon(file);
+	}
+
+	boolean canUndo(Draft last) {
+		return screen.attack() != null && drafts.removable(last) != null;
+	}
+
+	void undo(Draft last) {
+		WeaponDraft made = drafts.removable(last);
+		drafts.remove(made);
+		open(made.file().equals(file) ? made.parent() : file);
+	}
+
+	boolean canRedo(@Nullable Draft last) {
+		return screen.attack() != null && drafts.canPutBack(last);
+	}
+
+	void redo() {
+		screen.tab(Tab.MOVE);
+		open(drafts.putBackWeapon().file());
 	}
 
 	private void open(@Nullable ResourceLocation picked) {
@@ -97,8 +122,10 @@ final class WeaponPane extends UIElement {
 			list(attack.move().id());
 			return false;
 		}
-		JsonObject json = weapon().json();
-		if (json != shown || !attack.move().id().equals(shownFor)) rebuild(json, attack.move().id());
+		ItemStack held = HeldItem.player();
+		List<Object> from = List.of(file, attack.move().id(), held.getItem(), drafts.moves(), Draft.edits(), drafts.chain(file));
+		if (!from.equals(shown)) rebuild(attack.move().id(), held);
+		shown = from;
 		return true;
 	}
 
@@ -119,10 +146,9 @@ final class WeaponPane extends UIElement {
 	}
 
 	private static List<Component> slots(Weapon weapon, ResourceLocation move) {
-		List<List<Move>> combos = List.of(weapon.attacks(), weapon.sprint(), weapon.jump(), weapon.air(), weapon.sneak());
 		List<Component> slots = new ArrayList<>();
 		for (Weapon.State state : Weapon.State.values()) {
-			List<Move> combo = combos.get(state.ordinal());
+			List<Move> combo = weapon.list(state);
 			for (int i = 0; i < combo.size(); i++) {
 				if (combo.get(i).id().equals(move)) slots.add(Component.translatable("ucm.animator.slot." + state.name().toLowerCase(Locale.ROOT), i + 1));
 			}
@@ -132,19 +158,27 @@ final class WeaponPane extends UIElement {
 		return slots;
 	}
 
-	private void rebuild(JsonObject json, ResourceLocation open) {
-		shown = json;
-		shownFor = open;
-		title.setText(Component.literal(file.withPath(file.getPath().substring(Moves.WEAPONS.length())).toString()));
-		int value = json.has("priority") ? json.get("priority").getAsInt() : 0;
-		priority.show(value, 0, 200, 1, true);
+	private void rebuild(ResourceLocation open, ItemStack held) {
+		JsonObject json = weapon().json();
+		Weapon weapon = weapon().weapon();
+		ResourceLocation from = weapon().parent();
+		title.setText(Component.literal(id(file).toString()));
+		parent.setDisplay(from != null);
+		if (from != null) parent.setText(Component.translatable("ucm.animator.weapon.parent", id(from).toString())).setActive(drafts.has(from));
+		own.setText(Component.translatable("ucm.animator.weapon.own", held.getHoverName()));
+		own.setDisplay(weapon != null && weapon.equals(drafts.group(held)));
+		int typed = json.has("priority") ? json.get("priority").getAsInt() : 0;
+		priority.show(weapon == null ? typed : weapon.priority(), 0, 200, 1, true);
+		priorityFrom.setDisplay(from != null && !json.has("priority"));
+		if (from != null) priorityFrom.setText(Component.translatable("ucm.animator.weapon.priority.from", id(from).getPath()));
 		items.clearAllChildren();
 		List<String> taken = strings(json, "items");
 		for (int i = 0; i < taken.size(); i++) {
 			int at = i;
 			String id = taken.get(i);
 			Label name = new Label();
-			name.setText(id.startsWith("#") ? Component.literal(id) : BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)).getDescription());
+			boolean installed = !id.startsWith("#") && BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(id));
+			name.setText(installed ? BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)).getDescription() : Component.literal(id));
 			name.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL));
 			name.style(s -> s.tooltips(Component.literal(id)));
 			name.layout(l -> l.flex(1)).setOverflowVisible(false);
@@ -155,14 +189,18 @@ final class WeaponPane extends UIElement {
 			}))));
 		}
 		lists.clearAllChildren();
-		for (Weapon.State state : Weapon.State.values()) combo(json, state);
-		lists.addChild(header("ucm.animator.weapon.keys"));
-		for (int key = 1; key <= 4; key++) key(json, key, open);
+		for (Weapon.State state : Weapon.State.values()) combo(json, state, weapon, from);
+		JsonObject keys = json.has("keys") ? json.getAsJsonObject("keys") : new JsonObject();
+		boolean theirs = weapon != null && weapon.keys().size() > keys.size();
+		lists.addChild(top("ucm.animator.weapon.keys", theirs ? from(from) : null));
+		for (int key = 1; key <= 4; key++) key(keys.get(String.valueOf(key)), key, open, weapon, from);
 	}
 
-	private void combo(JsonObject json, Weapon.State state) {
-		lists.addChild(header("ucm.animator.new_attack.slot." + state.name().toLowerCase(Locale.ROOT)));
-		List<String> moves = strings(json, state == Weapon.State.ATTACK ? "attacks" : state.name().toLowerCase(Locale.ROOT));
+	private void combo(JsonObject json, Weapon.State state, @Nullable Weapon weapon, @Nullable ResourceLocation from) {
+		boolean own = json.has(WeaponDraft.field(state));
+		List<String> moves = own || weapon == null ? strings(json, WeaponDraft.field(state)) : weapon.list(state).stream().map(move -> move.id().toString()).toList();
+		boolean theirs = !own && !moves.isEmpty();
+		lists.addChild(top("ucm.animator.new_attack.slot." + state.name().toLowerCase(Locale.ROOT), theirs ? from(from) : own && from != null ? reset(state, from) : null));
 		if (moves.isEmpty()) lists.addChild(Dialogs.text(Component.translatable("ucm.animator.weapon.none")));
 		for (int i = 0; i < moves.size(); i++) {
 			int at = i;
@@ -171,31 +209,56 @@ final class WeaponPane extends UIElement {
 			up.setActive(i > 0);
 			down.setActive(i < moves.size() - 1);
 			Button remove = icon(Themes.REMOVE, "remove", () -> screen.changeMove(() -> state == Weapon.State.ATTACK && moves.size() == 1 ? reason("last_attack") : weapon().remove(state, at)));
-			lists.addChild(line().addChildren(move(ResourceLocation.parse(moves.get(i))), up, down, remove));
+			lists.addChild(line().addChildren(move(ResourceLocation.parse(moves.get(i)), theirs ? from : null), up, down, remove));
 		}
 	}
 
-	private void key(JsonObject json, int key, ResourceLocation open) {
-		JsonElement bound = json.has("keys") ? json.getAsJsonObject("keys").get(String.valueOf(key)) : null;
-		ResourceLocation move = bound == null ? null : ResourceLocation.parse(bound.getAsString());
+	private UIElement top(String key, @Nullable UIElement beside) {
+		UIElement top = line().addChild(header(key).layout(l -> l.flex(1).marginTop(0)));
+		if (beside != null) top.addChild(beside);
+		return top.layout(l -> l.marginTop(4));
+	}
+
+	private Label from(ResourceLocation parent) {
+		Label from = new Label();
+		from.setText(Component.translatable("ucm.animator.weapon.from", id(parent).getPath()));
+		from.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL));
+		from.layout(l -> l.flex(2)).setOverflowVisible(false);
+		return from;
+	}
+
+	private Button reset(Weapon.State state, ResourceLocation parent) {
+		Button reset = new Button();
+		reset.setText("ucm.animator.weapon.reset").setOnClick(e -> screen.changeMove(() -> weapon().inherit(state)));
+		reset.style(s -> s.tooltips(Component.translatable("ucm.animator.weapon.reset.tooltip", id(parent).toString())));
+		return reset;
+	}
+
+	private void key(@Nullable JsonElement bound, int key, ResourceLocation open, @Nullable Weapon weapon, @Nullable ResourceLocation from) {
+		boolean theirs = bound == null && weapon != null && weapon.keys().containsKey(key);
+		ResourceLocation move = theirs ? weapon.keys().get(key).id() : bound == null ? null : ResourceLocation.parse(bound.getAsString());
 		Button set = icon(Themes.ADD, "set", () -> screen.changeMove(() -> weapon().key(key, open)));
 		set.setActive(!open.equals(move));
-		Button clear = icon(Themes.REMOVE, "clear", () -> screen.changeMove(() -> weapon().key(key, null)));
-		clear.setActive(move != null);
-		UIElement name = move == null ? new Label().setText("ucm.animator.weapon.none").layout(l -> l.flex(1)) : move(move);
+		Button clear = icon(Themes.REMOVE, from == null ? "clear" : "clear.parent", () -> screen.changeMove(() -> weapon().key(key, null)));
+		clear.setActive(bound != null);
+		UIElement name = move == null ? new Label().setText("ucm.animator.weapon.none").layout(l -> l.flex(1)) : move(move, theirs ? from : null);
 		lists.addChild(line().addChildren(new Label().setText(Component.translatable("ucm.animator.slot.key", key)).layout(l -> l.width(30)), name, set, clear));
 	}
 
-	private UIElement move(ResourceLocation move) {
-		String name = move.getNamespace().equals(file.getNamespace()) ? move.getPath() : move.toString();
-		return named(Component.literal(name), move.toString(), () -> {
-			ResourceLocation from = file;
+	private UIElement move(ResourceLocation move, @Nullable ResourceLocation from) {
+		Component name = Component.literal(move.getNamespace().equals(file.getNamespace()) ? move.getPath() : move.toString());
+		return named(from == null ? name : name.copy().withColor(EditorTheme.current().syntax.punctuation()), move.toString(), () -> {
+			ResourceLocation weapon = file;
 			file = null;
 			screen.list().stream().filter(row -> move.equals(row.move()))
-				.min(Comparator.comparing(row -> row.weapon() == null || !from.equals(row.weapon().withPrefix(Moves.WEAPONS))))
+				.min(Comparator.comparing(row -> row.weapon() == null || !weapon.equals(row.weapon().withPrefix(Moves.WEAPONS))))
 				.ifPresent(screen::open);
 			screen.changeMove(() -> null);
 		}).layout(l -> l.flex(1));
+	}
+
+	private static ResourceLocation id(ResourceLocation file) {
+		return file.withPath(file.getPath().substring(Moves.WEAPONS.length()));
 	}
 
 	private static List<String> strings(JsonObject json, String field) {

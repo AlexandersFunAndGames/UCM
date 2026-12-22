@@ -10,7 +10,7 @@ import java.util.Deque;
 
 public abstract class Draft {
 	private static final int UNDO_LIMIT = 200;
-	private static int edits;
+	private static int edits, fresh;
 
 	private final ResourceLocation file;
 	private final Deque<JsonObject> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
@@ -23,6 +23,7 @@ public abstract class Draft {
 		this.file = file;
 		this.json = json.deepCopy();
 		saved = json.deepCopy();
+		changed = ++edits;
 	}
 
 	protected abstract void compile();
@@ -39,8 +40,16 @@ public abstract class Draft {
 		return !json.equals(saved);
 	}
 
+	public boolean isNew() {
+		return saved.isJsonNull();
+	}
+
 	public static int edits() {
 		return edits;
+	}
+
+	public static int fresh() {
+		return fresh;
 	}
 
 	public int changed() {
@@ -58,8 +67,7 @@ public abstract class Draft {
 	protected void edit(Runnable change) {
 		if (!dragging) {
 			push();
-			redo.clear();
-			trim();
+			forget();
 		}
 		change.run();
 		stamp();
@@ -88,8 +96,7 @@ public abstract class Draft {
 			undo.pop();
 			return;
 		}
-		redo.clear();
-		trim();
+		forget();
 	}
 
 	public boolean canUndo() {
@@ -126,7 +133,7 @@ public abstract class Draft {
 		return redo.peek();
 	}
 
-	private void stamp() {
+	public void stamp() {
 		changed = ++edits;
 		compile();
 	}
@@ -135,7 +142,9 @@ public abstract class Draft {
 		undo.push(json.deepCopy());
 	}
 
-	private void trim() {
+	private void forget() {
+		redo.clear();
+		fresh++;
 		if (undo.size() > UNDO_LIMIT) undo.removeLast();
 	}
 }

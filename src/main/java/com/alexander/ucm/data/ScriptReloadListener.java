@@ -71,7 +71,7 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 		scripts.install();
 		if (!scripts.moves().ties().isEmpty()) {
 			String list = scripts.moves().ties().stream().map(LoadError::toString).collect(Collectors.joining("\n  ", "\n  ", ""));
-			Constants.LOGGER.warn("{} UCM weapon files tie for the same items:{}", scripts.moves().ties().size(), list);
+			Constants.LOGGER.warn("{} problems with UCM weapon items:{}", scripts.moves().ties().size(), list);
 		}
 		mobs.forEach(mob -> attach(mob, scripts));
 	}
