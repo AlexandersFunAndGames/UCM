@@ -7,6 +7,7 @@ import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelExport;
 import com.alexander.ucm.neoforge.client.anim.RecordedCopies;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
+import com.alexander.ucm.neoforge.client.editor.EditorWindow;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.alexander.ucm.neoforge.client.move.HitFeedback;
@@ -21,6 +22,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
@@ -71,6 +73,7 @@ public class UCMNeoForgeClient {
 			if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED) ClientMoves.moves().tagsChanged();
 		});
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> EditorClient.clear());
+		if (ModList.get().isLoaded("ldlib2")) EditorWindow.register();
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalMoves.carryAlong());
 		NeoForge.EVENT_BUS.addListener(LivingEvent.LivingJumpEvent.class, event -> {
@@ -111,7 +114,8 @@ public class UCMNeoForgeClient {
 		});
 		NeoForge.EVENT_BUS.addListener(ItemTooltipEvent.class, MoveTooltip::add);
 		NeoForge.EVENT_BUS.addListener(RenderTooltipEvent.Pre.class, event -> {
-			if (EditorClient.listener != null && EditorClient.listener == Minecraft.getInstance().screen && event.getY() < 24) event.setY(event.getY() + 24);
+			boolean onEditor = EditorClient.drawingWindow || EditorClient.listener != null && EditorClient.listener == Minecraft.getInstance().screen;
+			if (onEditor && event.getY() < 24) event.setY(event.getY() + 24);
 		});
 		NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
 			if (!event.getLevel().isClientSide()) return;

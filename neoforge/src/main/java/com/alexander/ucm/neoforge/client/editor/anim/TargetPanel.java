@@ -3,7 +3,6 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
@@ -11,13 +10,14 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.stream.Stream;
 
 final class TargetPanel extends Popup {
 	private final AnimationScreen screen;
 	private final List<Selector<?>> selectors;
-	private final UIEventListener outside = this::clicked;
+	private final UIEventListener outside = e -> clickedElsewhere(e.target);
 
 	TargetPanel(AnimationScreen screen, ThirdPersonView view) {
 		this.screen = screen;
@@ -43,8 +43,9 @@ final class TargetPanel extends Popup {
 		getModularUI().ui.rootElement.addEventListener(UIEvents.MOUSE_DOWN, outside, true);
 	}
 
-	private void clicked(UIEvent e) {
-		if (Stream.concat(Stream.of(button, list, screen.bottom()), selectors.stream().map(selector -> selector.dialog)).noneMatch(part -> part.isAncestorOf(e.target))) hide();
+	@Override
+	void clickedElsewhere(@Nullable UIElement on) {
+		if (Stream.concat(Stream.of(button, list, screen.bottom()), selectors.stream().map(selector -> selector.dialog)).noneMatch(part -> part.isAncestorOf(on))) hide();
 	}
 
 	@Override

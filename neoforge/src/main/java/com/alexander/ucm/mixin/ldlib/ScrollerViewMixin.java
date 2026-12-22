@@ -4,13 +4,15 @@ import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import net.minecraft.client.gui.screens.Screen;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
+// with nothing to scroll ldlib divides by zero and jumps to the end
+// priority 900 runs before Ember's Questing's mixin, which always returns
 @Mixin(value = ScrollerView.class, remap = false, priority = 900)
 public abstract class ScrollerViewMixin {
 	@Shadow
@@ -37,6 +39,6 @@ public abstract class ScrollerViewMixin {
 	private float ucm$scroll(float step, float hidden) {
 		if (!Themes.isEditor(viewPort)) return step;
 		if (hidden <= 0) return 0;
-		return step * (Screen.hasAltDown() ? 7.5F : 2.5F);
+		return step * (KeyState.isAltDown() ? 7.5F : 2.5F);
 	}
 }

@@ -6,9 +6,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 
@@ -30,7 +30,7 @@ final class HingePanel extends UIElement {
 		on.setText("ucm.animator.hinge").setOnToggleChanged(hinges::on).layout(l -> l.widthPercent(100));
 		move.setText("ucm.animator.hinge.move").setOnClick(e -> hinges.moving(!hinges.isMoving()));
 		move.style(s -> s.tooltips(Component.translatable("ucm.animator.hinge.move.tooltip"))).layout(l -> l.width(34));
-		bake.setText("ucm.animator.hinge.bake").setOnClick(e -> hinges.bake(Screen.hasShiftDown())).layout(l -> l.widthPercent(100));
+		bake.setText("ucm.animator.hinge.bake").setOnClick(e -> hinges.bake(KeyState.isShiftDown())).layout(l -> l.widthPercent(100));
 		pose.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		pose.setText("ucm.animator.hinge.pose").layout(l -> l.widthPercent(100));
 		settings.layout(l -> l.widthPercent(100).gapAll(3)).addChildren(row("point", points, move), row("along", along), bake, pose);

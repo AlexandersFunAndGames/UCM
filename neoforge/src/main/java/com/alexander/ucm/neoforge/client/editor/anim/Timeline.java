@@ -137,7 +137,7 @@ final class Timeline extends UIElement {
 		if (screen.mob() != null && !folders.isEmpty()) {
 			Minecraft mc = Minecraft.getInstance();
 			int widest = bones.stream().mapToInt(bone -> indent(bone) + mc.font.width(text(Preview.name(bone).copy())) + 3).max().orElse(0);
-			names = Mth.clamp(widest, NAMES, Math.max(NAMES, Math.min(WIDEST, mc.getWindow().getGuiScaledWidth() / 4)));
+			names = Mth.clamp(widest, NAMES, Math.max(NAMES, Math.min(WIDEST, screen.width / 4)));
 		}
 		Stream.of(phaseNames, attackName, movementName).forEach(label -> label.layout(l -> l.width(names)));
 	}

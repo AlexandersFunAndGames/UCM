@@ -1,7 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.anim.Clip;
-import net.minecraft.client.gui.screens.Screen;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.TreeSet;
@@ -10,12 +10,15 @@ record Shortcuts(AnimationScreen screen, Picker picker) {
 	boolean control(int key) {
 		switch (key) {
 			case GLFW.GLFW_KEY_Z -> {
-				if (Screen.hasShiftDown()) screen.redo();
+				if (KeyState.isShiftDown()) screen.redo();
 				else screen.undo();
 			}
 			case GLFW.GLFW_KEY_Y -> screen.redo();
 			case GLFW.GLFW_KEY_S -> screen.save();
-			case GLFW.GLFW_KEY_F -> picker.show();
+			case GLFW.GLFW_KEY_F -> {
+				screen.toFront();
+				picker.show();
+			}
 			default -> {
 				return false;
 			}

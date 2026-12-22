@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorBorderTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -16,6 +17,8 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.network.chat.Component;
+
+import javax.annotation.Nullable;
 
 final class Stage extends UIElement {
 	private static Mode mode = Mode.ONE;
@@ -34,10 +37,16 @@ final class Stage extends UIElement {
 	private final UIElement tools = new UIElement(), views = new UIElement(), space, trail;
 	private final TargetPanel target;
 	private final Toggle blade = new Toggle();
-	private final Label problem = new Label();
+	private final Label problem = new Label(), status;
+	final Button away = Themes.windowButton(DynamicTexture.of(() -> isAway() && EditorTheme.current() == EditorTheme.LIGHT ? Themes.PREVIEW_ON_BLUE : Themes.PREVIEW), this::flipWindow);
+	@Nullable
+	private StageWindow window;
+	private UIElement home;
+	private boolean moving;
 
 	Stage(AnimationScreen screen, PreviewPlayer player, Label status) {
 		this.screen = screen;
+		this.status = status;
 		thirdPerson = new ThirdPersonView(screen, player);
 		firstPerson = new FirstPersonView(screen, player);
 		item = new HeldItem(screen);
@@ -58,6 +67,73 @@ final class Stage extends UIElement {
 		status.setAllowHitTest(false).style(s -> s.zIndex(1)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(1).widthPercent(95));
 		problem.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).topPercent(45).widthPercent(95));
 		layout(l -> l.flex(1).widthPercent(100).flexDirection(FlexDirection.ROW)).addChildren(mini.back, thirdPerson, firstPerson, mini, problem, status, tools);
+		showAway();
+	}
+
+	private void flipWindow() {
+		if (window != null) {
+			window.close();
+			return;
+		}
+		StageWindow next = new StageWindow();
+		if (next.create(0.5F)) goInto(next);
+	}
+
+	void goInto(StageWindow next) {
+		window = next;
+		home = getParent();
+		next.attach(screen, this);
+		next.root.clearAllChildren();
+		moveTo(next.root);
+		status.layout(l -> l.positionType(TaffyPosition.RELATIVE));
+		home.addChildAt(status, 0);
+		moved();
+	}
+
+	void comeBack() {
+		window = null;
+		status.layout(l -> l.positionType(TaffyPosition.ABSOLUTE));
+		addChildAt(status, tools.getSiblingIndex());
+		moveTo(home);
+		moved();
+	}
+
+	private void moveTo(UIElement parent) {
+		Popup.close();
+		if (getModularUI() != null) getModularUI().clearFocus();
+		moving = true;
+		parent.addChildAt(this, 0);
+		moving = false;
+	}
+
+	private void moved() {
+		showAway();
+		screen.arrange();
+	}
+
+	private void showAway() {
+		Themes.mark(away, isAway());
+		away.style(s -> s.tooltips(Component.translatable(isAway() ? "ucm.animator.window.back" : "ucm.animator.window.out")));
+	}
+
+	@Override
+	protected void onRemoved() {
+		if (!moving) super.onRemoved();
+	}
+
+	boolean isAway() {
+		return window != null;
+	}
+
+	void closeWindow() {
+		if (window != null) window.close();
+	}
+
+	@Nullable
+	StageWindow leaveWindow() {
+		StageWindow left = window;
+		window = null;
+		return left;
 	}
 
 	boolean throughEyes() {

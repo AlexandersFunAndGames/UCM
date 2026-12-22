@@ -2,7 +2,8 @@ package com.alexander.ucm.mixin.ldlib;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import com.lowdragmc.lowdraglib2.gui.LDLibFonts;
-import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.UISurface;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import org.joml.Matrix4f;
@@ -11,6 +12,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
+// flex layout puts text on fractional pixels where glyphs drop or double a row, snap it
 @Mixin(value = LDLibFonts.class, remap = false)
 public class LDLibFontsMixin {
 	@Unique
@@ -30,15 +32,17 @@ public class LDLibFontsMixin {
 
 	@Unique
 	private static boolean ucm$snaps(Matrix4f pose) {
-		if (!(Minecraft.getInstance().screen instanceof ModularUIScreen modular) || !modular.modularUI.ui.rootElement.hasClass("ucm_editor")) return false;
+		// ModularUI.active() is only set for separate windows
+		ModularUI ui = UISurface.current().isMainWindow() ? ModularUI.of(Minecraft.getInstance().screen) : ModularUI.active();
+		if (ui == null || !ui.ui.rootElement.hasClass("ucm_editor")) return false;
 		boolean axisAligned = pose.m01() == 0 && pose.m10() == 0 && pose.m02() == 0 && pose.m20() == 0 && pose.m12() == 0 && pose.m21() == 0;
-		float line = 9 * pose.m00() * (float) Minecraft.getInstance().getWindow().getGuiScale();
+		float line = 9 * pose.m00() * (float) UISurface.current().guiScale();
 		return axisAligned && pose.m00() > 0 && pose.m00() == pose.m11() && Math.abs(line - Math.round(line)) <= 0.02f;
 	}
 
 	@Unique
 	private static float ucm$snap(float value, float scale, float translate) {
-		float gui = (float) Minecraft.getInstance().getWindow().getGuiScale();
+		float gui = (float) UISurface.current().guiScale();
 		return (Math.round((scale * value + translate) * gui) / gui - translate) / scale;
 	}
 }

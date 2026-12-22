@@ -2,22 +2,77 @@ package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
+import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.UISurface;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
+
+import javax.annotation.Nullable;
+import java.util.function.Supplier;
 
 public abstract class FittedScreen extends ModularUIScreen {
 	private static boolean warned;
+
+	protected final Button window = Themes.windowButton(DynamicTexture.of(() -> EditorWindow.hosts(this) ? Themes.PUT_BACK : Themes.POP_OUT), () -> {
+		if (EditorWindow.hosts(this)) putBack();
+		else popOut();
+	});
+	@Nullable
+	protected Dialog dialog;
+	private boolean moving;
 
 	protected FittedScreen(UIElement root, Component title) {
 		super(Themes.ui(root), title);
 	}
 
 	protected abstract void show(Dialog dialog);
+
+	protected abstract void leave(Runnable then);
+
+	protected abstract void gone();
+
+	protected abstract FittedScreen fresh();
+
+	protected void frame() {
+	}
+
+	protected void again() {
+	}
+
+	protected static void open(Class<? extends FittedScreen> kind, Supplier<FittedScreen> make) {
+		Minecraft mc = Minecraft.getInstance();
+		FittedScreen hosted = EditorWindow.screen();
+		if (kind.isInstance(hosted)) {
+			hosted.again();
+			EditorWindow.raise();
+			return;
+		}
+		boolean own = hosted != null || UCMClientConfig.EDITOR_WINDOW.get() && !(mc.screen instanceof FittedScreen);
+		FittedScreen next = make.get();
+		if (!own || !EditorWindow.show(next)) mc.setScreen(next);
+	}
+
+	private void popOut() {
+		moving = true;
+		minecraft.setScreen(null);
+		if (!EditorWindow.show(this)) minecraft.setScreen(this);
+		moving = false;
+	}
+
+	private void putBack() {
+		moving = true;
+		EditorWindow.shut();
+		if (minecraft.player.hasContainerOpen()) minecraft.player.closeContainer();
+		minecraft.setScreen(this);
+		moving = false;
+	}
 
 	@Override
 	public void added() {
@@ -34,9 +89,11 @@ public abstract class FittedScreen extends ModularUIScreen {
 	}
 
 	@Override
-	public void removed() {
+	public final void removed() {
+		if (minecraft.screen == this) scale(minecraft.options.guiScale().get());
+		if (moving) return;
+		gone();
 		super.removed();
-		scale(Minecraft.getInstance().options.guiScale().get());
 	}
 
 	private static void scale(int scale) {
@@ -44,9 +101,57 @@ public abstract class FittedScreen extends ModularUIScreen {
 		mc.getWindow().setGuiScale(mc.getWindow().calculateScale(scale, mc.isEnforceUnicode()));
 	}
 
+	public void raise() {
+		if (EditorWindow.hosts(this)) {
+			EditorWindow.raise();
+			return;
+		}
+		long game = minecraft.getWindow().getWindow();
+		if (GLFW.glfwGetWindowAttrib(game, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE) GLFW.glfwRestoreWindow(game);
+		GLFW.glfwFocusWindow(game);
+	}
+
+	protected boolean asking() {
+		return dialog != null && dialog.getParent() != null;
+	}
+
+	@Override
+	public boolean shouldCloseOnEsc() {
+		return super.shouldCloseOnEsc() && (asking() || !EditorWindow.hosts(this));
+	}
+
+	@Override
+	public void onClose() {
+		if (asking()) dialog.close();
+		else leave(this::close);
+	}
+
+	void closeWindow() {
+		if (asking()) dialog.close();
+		leave(this::close);
+	}
+
+	private void close() {
+		if (EditorWindow.hosts(this)) EditorWindow.shut();
+		else super.onClose();
+	}
+
+	@Override
+	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+		frame();
+		super.render(graphics, mouseX, mouseY, partialTick);
+	}
+
+	void renderTo(UISurface surface, GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+		frame();
+		renderBackground(graphics, mouseX, mouseY, partialTick);
+		modularUI.getWidget().render(graphics, mouseX, mouseY, partialTick, surface);
+	}
+
 	@Override
 	public void init() {
 		super.init();
+		window.style(s -> s.tooltips(Component.translatable(EditorWindow.hosts(this) ? "ucm.editor.window.back" : "ucm.editor.window.out")));
 		boolean auto = minecraft.options.guiScale().get() == 0 && UCMClientConfig.EDITOR_GUI_SCALE.get() == 0;
 		if (warned || !auto || !UCMClientConfig.AUTO_SCALE_WARNING.get()) return;
 		warned = true;

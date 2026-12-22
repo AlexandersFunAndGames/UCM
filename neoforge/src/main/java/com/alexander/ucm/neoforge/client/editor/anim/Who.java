@@ -36,7 +36,7 @@ final class Who extends SearchList {
 		looked = at != null && mobs.contains(at.getType()) ? at.getType() : null;
 		button.style(s -> s.tooltips(Component.translatable("ucm.animator.who.tooltip")));
 		button.layout(l -> l.widthPercent(100));
-		layout(l -> l.width(84).minWidth(48).flexShrink(1)).addChild(button);
+		layout(l -> l.width(84).minWidth(48).flexShrink(20)).addChild(button);
 		become(mob);
 	}
 

@@ -53,6 +53,10 @@ abstract class Popup extends UIElement {
 		if (open != null) open.hide();
 	}
 
+	void clickedElsewhere(@Nullable UIElement on) {
+		hide();
+	}
+
 	boolean pressed(int key) {
 		if (key != GLFW.GLFW_KEY_ESCAPE) return false;
 		hide();

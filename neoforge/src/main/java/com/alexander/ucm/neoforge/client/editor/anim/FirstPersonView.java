@@ -10,7 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
-import com.mojang.blaze3d.platform.Window;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.UISurface;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexSorting;
@@ -68,13 +68,13 @@ final class FirstPersonView extends UIElement {
 		Matrix4f gui = context.graphics.pose().last().pose();
 		Vector3f min = gui.transformPosition(new Vector3f(getContentX(), getContentY(), 0));
 		Vector3f max = gui.transformPosition(new Vector3f(getContentX() + getContentWidth(), getContentY() + getContentHeight(), 0));
-		Window window = Minecraft.getInstance().getWindow();
-		double scale = window.getGuiScale();
+		UISurface surface = context.surface;
+		double scale = surface.guiScale();
 		int x = (int) (min.x * scale), width = (int) ((max.x - min.x) * scale), height = (int) ((max.y - min.y) * scale);
 		if (width <= 0 || height <= 0) return;
 
 		RenderSystem.backupProjectionMatrix();
-		RenderSystem.viewport(x, window.getHeight() - (int) (max.y * scale), width, height);
+		RenderSystem.viewport(x, surface.framebufferHeight() - (int) (max.y * scale), width, height);
 		RenderSystem.setProjectionMatrix(new Matrix4f().setPerspective(70 * Mth.DEG_TO_RAD, (float) width / height, 0.05F, 100), VertexSorting.DISTANCE_TO_ORIGIN);
 		Matrix4fStack view = RenderSystem.getModelViewStack();
 		view.pushMatrix();
@@ -89,7 +89,7 @@ final class FirstPersonView extends UIElement {
 			view.popMatrix();
 			RenderSystem.applyModelViewMatrix();
 			RenderSystem.restoreProjectionMatrix();
-			RenderSystem.viewport(0, 0, window.getWidth(), window.getHeight());
+			RenderSystem.viewport(0, 0, surface.framebufferWidth(), surface.framebufferHeight());
 		}
 	}
 

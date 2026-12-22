@@ -15,20 +15,19 @@ import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.google.gson.JsonObject;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.Util;
+import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -47,10 +46,8 @@ import java.util.stream.Stream;
 
 public class AnimationScreen extends FittedScreen implements EditorClient.Listener {
 	static final Animation NOTHING = new Animation(ResourceLocation.withDefaultNamespace("empty"), 1, Animation.Loop.ONCE, false, Map.of(), null, false);
-	private static final List<Float> SPEEDS = List.of(1F, 0.5F, 0.25F, 0.1F);
 
 	private static final Map<EntityType<?>, Entry> LAST = new HashMap<>();
-	private static boolean repeat;
 	private static float sideWidth = 150, timelineHeight;
 	private static final int WIDE_TIMELINE = 440;
 
@@ -59,11 +56,11 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	final Hinges hinges = new Hinges(this);
 	private final Picker picker = new Picker(this, drafts);
 	private final Label status = new Label();
-	private final Button save = new Button(), undo = new Button(), redo = new Button(), play = new Button();
+	private final Button save = new Button(), undo = new Button(), redo = new Button();
 	private final Button theme = Themes.button(this::refresh);
 	private final ScrollerView scroller = new ScrollerView();
 	private final Button bones = new Button(), hits = new Button(), moving = new Button();
-	private final UIElement bottom = new UIElement(), left = new UIElement();
+	private final UIElement top = row(), bottom = new UIElement(), left = new UIElement();
 	final PreviewPlayer player = new PreviewPlayer(Minecraft.getInstance().player, drafts);
 	private final Who who = new Who(this, player);
 	private final Stage stage = new Stage(this, player, status);
@@ -97,12 +94,8 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	private Flight flight;
 	private String bone = "right_arm";
 	private Kind kind = Kind.ROTATION;
-	private float time;
-	private float speed = 1;
-	private boolean playing;
-	private long lastFrame;
-	@Nullable
-	private Dialog dialog;
+	private Divider above;
+	private final Playback playback = new Playback(this);
 	private boolean discarded;
 
 	private AnimationScreen(UIElement root) {
@@ -115,27 +108,17 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		phasePanel = new PhasePanel(this);
 		timeline = new Timeline(this);
 
-		picker.layout(l -> l.flex(1));
+		picker.layout(l -> l.flexGrow(1).flexShrink(1).flexBasis(108));
 		undo.setText("ucm.animator.undo").setOnClick(e -> undo()).style(s -> s.tooltips(Component.literal("Ctrl+Z")));
 		redo.setText("ucm.animator.redo").setOnClick(e -> redo()).style(s -> s.tooltips(Component.literal("Ctrl+Y")));
 		save.setText("ucm.editor.save").setOnClick(e -> save()).style(s -> s.tooltips(Component.literal("Ctrl+S")));
-		UIElement top = row().addChildren(who, picker, undo, redo, save, theme, new Button().setText("ucm.editor.close").setOnClick(e -> leave(AnimationScreen::openFiles)));
-
-		play.setOnClick(e -> play(!playing));
-		play.layout(l -> l.width(36));
-		play.style(s -> s.tooltips(Component.translatable("ucm.animator.play.tooltip")));
-		Selector<Float> speeds = new Selector<Float>().setCandidates(SPEEDS).setSelected(1F, false);
-		speeds.setCandidateUIProvider(s -> new Label().setText(Component.translatable("ucm.animator.speed", Clip.text(s == null ? 1 : s))));
-		speeds.setOnValueChanged(s -> speed = s);
-		speeds.layout(l -> l.width(48));
-		UIElement repeats = new Toggle().setText("ucm.animator.repeat").setOn(repeat, false).setOnToggleChanged(on -> repeat = on).layout(l -> l.width(70))
-			.style(s -> s.tooltips(Component.translatable("ucm.animator.repeat.tooltip")));
-		UIElement transport = row().addChildren(play, speeds, repeats);
+		top.addChildren(who, picker, undo, redo, save, theme, stage.away, window, new Button().setText("ucm.editor.close").setOnClick(e -> leave(AnimationScreen::openFiles)));
 
 		timeline.layout(l -> l.widthPercent(100));
-		bottom.layout(l -> l.widthPercent(100)).addChildren(new Divider(false, by -> {
+		above = new Divider(false, by -> {
 			if (!whole()) timelineHeight(Math.max(timeline.getSizeHeight() - by, 42));
-		}), transport, timeline);
+		});
+		bottom.layout(l -> l.widthPercent(100)).addChildren(above, playback.row, timeline);
 		left.layout(l -> l.flex(1).heightPercent(100)).addChildren(stage, bottom);
 
 		bones.setText("ucm.animator.tab.bones").setOnClick(e -> tab(Tab.BONES)).layout(l -> l.flexGrow(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.tab.bones.tooltip")));
@@ -152,19 +135,14 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		UIElement middle = new UIElement().layout(l -> l.widthPercent(100).flex(1).flexDirection(FlexDirection.ROW)).addChildren(left, divider, side);
 		root.addClasses("panel_bg", "ucm_editor").layout(l -> l.widthPercent(100).heightPercent(100).gapAll(3)).addChildren(top, middle);
 
-		play(false);
 		reopen();
 	}
 
 	@Override
 	public void init() {
 		super.init();
-		UIElement under = height >= WIDE_TIMELINE ? root : left;
-		if (bottom.getParent() != under) {
-			bottom.getParent().removeChild(bottom);
-			under.addChild(bottom);
-		}
-		timelineHeight(timelineHeight);
+		top.layout(l -> l.flexWrap(width < 425 ? FlexWrap.WRAP : FlexWrap.NO_WRAP));
+		arrange();
 		timeline.rebuild();
 	}
 
@@ -178,10 +156,10 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	}
 
 	public static void open() {
-		Minecraft.getInstance().setScreen(new AnimationScreen());
+		open(AnimationScreen.class, AnimationScreen::new);
 	}
 
-	private static UIElement row() {
+	static UIElement row() {
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4));
 	}
 
@@ -216,9 +194,14 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 
 	@Override
 	protected void show(Dialog asking) {
+		toFront();
 		dialog = asking;
 		dialog.show(root);
 		dialog.style(s -> s.zIndex(2));
+	}
+
+	void toFront() {
+		if (stage.isAway()) raise();
 	}
 
 	boolean make(String name) {
@@ -363,7 +346,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	}
 
 	boolean isPlaying() {
-		return playing;
+		return playback.isPlaying();
 	}
 
 	int movePhase() {
@@ -410,7 +393,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 
 	void ownFirstPerson(int phase) {
 		Move.Phase playing = phase(phase);
-		float at = whole() ? time - flight.starts()[phase] / 20F : time;
+		float at = whole() ? time() - flight.starts()[phase] / 20F : time();
 		if (!playing.model() || playing.firstPerson() == null) {
 			JsonObject view = Attack.ownBody(drafts.copy(drafts.clip(playing.animation())).animation().id());
 			if (!changeMove(() -> attack.firstPerson(phase, view))) return;
@@ -510,12 +493,12 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		if (tab == picked) return;
 		Popup.close();
 		Tab old = tab;
-		float at = time;
+		float at = time();
 		int phase = bands.isEmpty() ? -1 : bands.getFirst().phase();
 		Entry plays = null;
 		if (whole()) {
-			phase = started(flight.phase(time * 20));
-			at = phase < 0 ? 0 : time - flight.starts()[phase] / 20F;
+			phase = started(flight.phase(at * 20));
+			at = phase < 0 ? 0 : at - flight.starts()[phase] / 20F;
 			Move.Phase playing = phase < 0 ? null : attack.move().phases().get(phase);
 			plays = playing != null && entry.id().equals(playing.played()) ? entry : plays(phase);
 		}
@@ -526,10 +509,10 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		if (plays != null) open(plays);
 		arrange();
 		if (whole()) {
-			time = phase < 0 ? 0 : Math.min(flight.starts()[phase] / 20F + at, length());
-			movePhase = Math.max(0, flight.phase(time * 20));
+			playback.time(phase < 0 ? 0 : Math.min(flight.starts()[phase] / 20F + at, length()));
+			movePhase = Math.max(0, flight.phase(time() * 20));
 		} else {
-			time = Mth.clamp(at, 0, length());
+			playback.time(Mth.clamp(at, 0, length()));
 		}
 		refreshValues();
 		if (old != Tab.BONES) thirdPerson.zoomBack(true);
@@ -555,7 +538,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	}
 
 	Pose pose(boolean eyes) {
-		float tick = time * 20;
+		float time = time(), tick = time * 20;
 		int at = whole() ? started(flight.phase(tick)) : phase();
 		Move.Phase playing = phase(at);
 		ResourceLocation id = playing != null ? playing.animation() : whole() || entry == null ? null : entry.id();
@@ -618,7 +601,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	}
 
 	float time() {
-		return time;
+		return playback.time();
 	}
 
 	float length() {
@@ -649,17 +632,17 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 
 	void scrub(float seconds) {
 		play(false);
-		time = Mth.clamp(seconds, 0, length());
-		if (whole()) movePhase = moveKeys.under(time);
+		playback.time(Mth.clamp(seconds, 0, length()));
+		followTime();
 		refreshNumbers();
 	}
 
+	void followTime() {
+		if (whole()) movePhase = moveKeys.under(time());
+	}
+
 	void play(boolean on) {
-		if (playing && !on) time = Math.min(Timeline.snap(time, 0.025F), length());
-		if (on && time >= length()) time = 0;
-		if (playing && whole()) movePhase = moveKeys.under(time);
-		playing = on;
-		play.setText(on ? "ucm.animator.pause" : "ucm.animator.play");
+		playback.play(on);
 	}
 
 	void setValue(Kind of, float x, float y, float z) {
@@ -673,7 +656,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		tab(Tab.BONES);
 		if (copyPanel.asksFirst()) return;
 		edit.run();
-		time = Math.min(time, length());
+		playback.trim();
 		touched();
 		refreshValues();
 	}
@@ -702,7 +685,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		if (clip == null) return;
 		play(false);
 		boneKeys.clear();
-		changed(() -> clip.paste(clip.pose(time), time));
+		changed(() -> clip.paste(clip.pose(time()), time()));
 	}
 
 	List<Band> bands() {
@@ -720,9 +703,14 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		return drafts.newest(attack, onAttack() || phase() >= 0 && drafts.isNew(attack.nextAdded(phase())) ? attack : clip, Draft::canRedo);
 	}
 
+	private void dropFocus() {
+		modularUI.clearFocus();
+		stage.getModularUI().clearFocus();
+	}
+
 	void undo() {
 		if (editing() == null) return;
-		modularUI.clearFocus();
+		dropFocus();
 		endDrags();
 		if (phasePanel.weapons.canUndo(editing())) phasePanel.weapons.undo(editing());
 		else if (drafts.canRemove(clip, who.file())) {
@@ -735,7 +723,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	}
 
 	void redo() {
-		modularUI.clearFocus();
+		dropFocus();
 		endDrags();
 		if (phasePanel.weapons.canRedo(redoing())) phasePanel.weapons.redo();
 		else if (redoing() != null && redoing().canRedo()) {
@@ -746,7 +734,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 
 	private void undone() {
 		boneKeys.clear();
-		time = Math.min(time, length());
+		playback.trim();
 		touched();
 		follow();
 		refreshValues();
@@ -768,7 +756,13 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		refreshValues();
 	}
 
-	private void arrange() {
+	void arrange() {
+		boolean alone = stage.isAway();
+		UIElement under = alone || height < WIDE_TIMELINE ? left : root;
+		if (bottom.getParent() != under) under.addChild(bottom);
+		bottom.layout(l -> l.flexGrow(alone ? 1 : 0));
+		timeline.layout(l -> l.flexGrow(alone ? 1 : 0));
+		above.setDisplay(!alone);
 		timelineHeight(timelineHeight);
 		stage.refresh();
 	}
@@ -797,7 +791,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		if (attack != null) movePhase = Math.min(movePhase, attack.move().phases().size() - 1);
 		boneKeys.prune();
 		timeline.showPhases();
-		time = Math.min(time, length());
+		playback.trim();
 		thirdPerson.target(kind, tab);
 		refreshPanel();
 		boolean dirty = !drafts.toSave(clip, attack).isEmpty();
@@ -821,7 +815,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		refreshNumbers();
 	}
 
-	private void refreshNumbers() {
+	void refreshNumbers() {
 		stage.refreshNote();
 		copyPanel.refresh();
 		switch (tab) {
@@ -845,46 +839,47 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-		long now = Util.getMillis();
-		if (playing) {
-			time += (now - lastFrame) / 1000F * speed;
-			if (time >= length()) {
-				if (repeat || !whole() && animation().loop() == Animation.Loop.LOOP) {
-					time %= length();
-				} else {
-					play(false);
-					time = length();
-				}
-			}
-			if (whole()) movePhase = moveKeys.under(time);
-			refreshNumbers();
+	protected void frame() {
+		playback.frame();
+	}
+
+	void press(ModularUI in, int button) {
+		ModularUI other = in == modularUI ? stage.getModularUI() : modularUI;
+		if (other != in) {
+			Popup open = Popup.open();
+			if (open != null && open.getModularUI() == other) open.clickedElsewhere(in.getLastHoveredElement());
+			other.clearFocus();
 		}
-		lastFrame = now;
-		super.render(graphics, mouseX, mouseY, partialTick);
+		if (pressed != null) return;
+		pressed = Stream.of(clip, attack, phasePanel.weapon()).filter(Objects::nonNull).toList();
+		pressedButton = button;
+		endDrags();
+		pressed.forEach(Draft::startDrag);
+	}
+
+	void release(int button) {
+		if (button == pressedButton) letGo();
+	}
+
+	void letGo() {
+		if (pressed == null) return;
+		pressed.forEach(Draft::endDrag);
+		pressed = null;
+		thirdPerson.release();
+		moveKeys.release();
+		refreshValues();
 	}
 
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
-		if (pressed == null) {
-			pressed = Stream.of(clip, attack, phasePanel.weapon()).filter(Objects::nonNull).toList();
-			pressedButton = button;
-			endDrags();
-			pressed.forEach(Draft::startDrag);
-		}
+		press(modularUI, button);
 		return super.mouseClicked(mouseX, mouseY, button);
 	}
 
 	@Override
 	public boolean mouseReleased(double mouseX, double mouseY, int button) {
 		boolean used = super.mouseReleased(mouseX, mouseY, button);
-		if (pressed != null && button == pressedButton) {
-			pressed.forEach(Draft::endDrag);
-			pressed = null;
-			thirdPerson.release();
-			moveKeys.release();
-			refreshValues();
-		}
+		release(button);
 		return used;
 	}
 
@@ -896,35 +891,29 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 
 	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
-		boolean asking = dialog != null && dialog.getParent() != null;
+		return shortcut(modularUI, key) || super.keyPressed(key, scanCode, modifiers);
+	}
+
+	boolean shortcut(ModularUI in, int key) {
+		boolean asking = asking();
 		if (!asking && pressed != null && key != GLFW.GLFW_KEY_ESCAPE) return true;
 		Popup open = Popup.open();
 		if (open != null && open.pressed(key)) return true;
-		if (open instanceof SearchList) return super.keyPressed(key, scanCode, modifiers);
-		if (!asking) {
-			boolean typing = modularUI.getFocusedElement() instanceof TextField;
-			if (!typing) endDrags();
-			if (Screen.hasControlDown() && (shortcuts.control(key) || !typing && shortcuts.keys(key))) return true;
-			if (!typing && shortcuts.single(key)) return true;
-			if (key == GLFW.GLFW_KEY_ENTER) endDrags();
-		}
-		return super.keyPressed(key, scanCode, modifiers);
-	}
-
-	@Override
-	public void onClose() {
-		if (dialog != null && dialog.getParent() != null) {
-			dialog.close();
-			return;
-		}
-		leave(super::onClose);
+		if (asking || open instanceof SearchList) return false;
+		boolean typing = in.getFocusedElement() instanceof TextField;
+		if (!typing) endDrags();
+		if (KeyState.isCtrlDown() && (shortcuts.control(key) || !typing && shortcuts.keys(key))) return true;
+		if (!typing && shortcuts.single(key)) return true;
+		if (key == GLFW.GLFW_KEY_ENTER) endDrags();
+		return false;
 	}
 
 	private static void openFiles() {
 		Minecraft.getInstance().player.connection.sendCommand("ucm editor");
 	}
 
-	private void leave(Runnable then) {
+	@Override
+	protected void leave(Runnable then) {
 		if (saving.busy()) {
 			saving.then(() -> leaveSaved(then));
 			say(Component.translatable("ucm.animator.save.closing"));
@@ -943,14 +932,23 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	}
 
 	private void leaveSaved(Runnable then) {
-		if (dialog != null && dialog.getParent() != null) dialog.close();
+		if (asking()) dialog.close();
 		leave(then);
 	}
 
 	@Override
-	public void removed() {
+	protected void gone() {
 		if (EditorClient.listener == this) EditorClient.listener = null;
 		if (!discarded) EditorClient.DRAFTS.addAll(drafts.unsaved());
-		super.removed();
+		stage.closeWindow();
+	}
+
+	@Override
+	protected FittedScreen fresh() {
+		StageWindow preview = stage.leaveWindow();
+		removed();
+		AnimationScreen next = new AnimationScreen();
+		if (preview != null) next.stage.goInto(preview);
+		return next;
 	}
 }

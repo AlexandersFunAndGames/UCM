@@ -14,10 +14,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
@@ -105,7 +105,7 @@ final class Inspector extends UIElement {
 		override.style(s -> s.tooltips(Component.translatable("ucm.animator.override.tooltip")));
 		override.layout(l -> l.widthPercent(100));
 		arc = blade("arc", aim::arc);
-		blade = row().addChildren(name("blade"), blade("edge", () -> aim.edge(Screen.hasShiftDown())), arc);
+		blade = row().addChildren(name("blade"), blade("edge", () -> aim.edge(KeyState.isShiftDown())), arc);
 		hinge = new HingePanel(screen);
 		Label animation = new Label();
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));

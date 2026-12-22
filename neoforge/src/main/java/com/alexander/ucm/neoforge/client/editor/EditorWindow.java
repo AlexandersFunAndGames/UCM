@@ -1,0 +1,115 @@
+package com.alexander.ucm.neoforge.client.editor;
+
+import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import org.lwjgl.glfw.GLFW;
+
+import javax.annotation.Nullable;
+
+public final class EditorWindow extends OwnWindow {
+	@Nullable
+	private static EditorWindow current;
+
+	@Nullable
+	private FittedScreen screen;
+
+	private EditorWindow() {
+		super(ModularUI.of(UI.of(new UIElement())), "UCM", UCMClientConfig.EDITOR_WINDOW_BOUNDS);
+	}
+
+	public static void register() {
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> {
+			if (current != null) current.screen.tick();
+		});
+		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> shut());
+		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.Clone.class, event -> {
+			if (current != null) current.attach(current.screen.fresh());
+		});
+	}
+
+	@Nullable
+	public static FittedScreen screen() {
+		return current == null ? null : current.screen;
+	}
+
+	static boolean hosts(FittedScreen screen) {
+		return screen() == screen;
+	}
+
+	public static boolean minimized(FittedScreen screen) {
+		return hosts(screen) && current.window().isIconified();
+	}
+
+	static void shut() {
+		if (current != null) current.close();
+	}
+
+	static boolean show(FittedScreen next) {
+		if (current == null) {
+			EditorWindow window = new EditorWindow();
+			if (!window.create(0.8F)) return false;
+			current = window;
+		} else {
+			current.screen.removed();
+		}
+		current.attach(next);
+		raise();
+		return true;
+	}
+
+	static void raise() {
+		current.front();
+	}
+
+	private void attach(FittedScreen next) {
+		screen = next;
+		setTitle(next.getTitle().getString());
+		fit();
+	}
+
+	private void fit() {
+		screen.init(Minecraft.getInstance(), surface().guiScaledWidth(), surface().guiScaledHeight());
+	}
+
+	@Override
+	public void onDestroyed() {
+		current = null;
+		screen.removed();
+		if (focused) GLFW.glfwFocusWindow(Minecraft.getInstance().getWindow().getWindow());
+		super.onDestroyed();
+	}
+
+	@Override
+	public void onCloseRequested() {
+		screen.closeWindow();
+	}
+
+	@Override
+	protected ModularUI shown() {
+		return screen.getModularUI();
+	}
+
+	@Override
+	protected GuiEventListener target() {
+		return screen;
+	}
+
+	@Override
+	public void renderFrame(float partialTick) {
+		if (screen.width != surface().guiScaledWidth() || screen.height != surface().guiScaledHeight()) fit();
+		super.renderFrame(partialTick);
+	}
+
+	@Override
+	protected void draw(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+		screen.renderTo(surface(), graphics, mouseX, mouseY, partialTick);
+	}
+}

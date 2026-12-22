@@ -29,7 +29,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -93,8 +92,6 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 	@Nullable
 	private String selectedPath;
 	@Nullable
-	private Dialog dialog;
-	@Nullable
 	private Component syntaxError;
 	private int syntaxLine = -1;
 
@@ -123,6 +120,7 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 				json.recolor();
 				if (showingBlocks) blockView.rebuild();
 			}),
+			window,
 			new Button().setText("ucm.editor.close").setOnClick(e -> {
 				if (id == null) onClose();
 				else leave(() -> {
@@ -175,7 +173,7 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 	}
 
 	public static void open() {
-		Minecraft.getInstance().setScreen(new EditorScreen());
+		open(EditorScreen.class, EditorScreen::new);
 	}
 
 	public EditorScreen() {
@@ -271,15 +269,7 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 	}
 
 	@Override
-	public void onClose() {
-		if (dialog != null && dialog.getParent() != null) {
-			dialog.close();
-			return;
-		}
-		leave(super::onClose);
-	}
-
-	private void leave(Runnable then) {
+	protected void leave(Runnable then) {
 		blockView.flush();
 		if (dirty) confirm(Component.translatable("ucm.editor.discard", id), "ucm.editor.discard.confirm", () -> {
 			dirty = false;
@@ -289,11 +279,20 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 	}
 
 	@Override
-	public void removed() {
+	protected void gone() {
 		if (EditorClient.listener == this) EditorClient.listener = null;
 		blockView.flush();
 		if (dirty) EditorClient.script = new EditorClient.Script(id, String.join("\n", json.getValue()), base);
-		super.removed();
+	}
+
+	@Override
+	protected FittedScreen fresh() {
+		return this;
+	}
+
+	@Override
+	protected void again() {
+		refreshTree();
 	}
 
 	private void load(String fileId) {

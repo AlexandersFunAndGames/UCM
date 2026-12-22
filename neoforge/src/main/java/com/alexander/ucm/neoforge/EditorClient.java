@@ -26,6 +26,7 @@ public final class EditorClient {
 	public static final List<Draft> DRAFTS = new ArrayList<>();
 	@Nullable
 	public static Script script;
+	public static boolean windowFocused, drawingWindow;
 
 	public record Script(String id, String text, String base) {
 	}

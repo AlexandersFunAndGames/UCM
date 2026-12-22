@@ -3,6 +3,8 @@ package com.alexander.ucm.neoforge;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
+import java.util.List;
+
 public final class UCMClientConfig {
 	private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
@@ -55,6 +57,21 @@ public final class UCMClientConfig {
 		.comment("GUI scale for the script and animation editors only. 0 uses the one from the video settings")
 		.translation("ucm.configuration.editor_gui_scale")
 		.defineInRange("editor_gui_scale", 0, 0, 16);
+
+	public static final ModConfigSpec.BooleanValue EDITOR_WINDOW = BUILDER
+		.comment("The script and animation editors open in their own window, next to the game. The button in their top row does the same once")
+		.translation("ucm.configuration.editor_window")
+		.define("editor_window", false);
+
+	public static final ModConfigSpec.ConfigValue<List<? extends Integer>> EDITOR_WINDOW_BOUNDS = BUILDER
+		.comment("Where that window was last time: x, y, width and height. Empty puts it wherever your system wants")
+		.translation("ucm.configuration.editor_window_bounds")
+		.defineListAllowEmpty("editor_window_bounds", List.of(), () -> 0, value -> value instanceof Integer);
+
+	public static final ModConfigSpec.ConfigValue<List<? extends Integer>> PREVIEW_WINDOW_BOUNDS = BUILDER
+		.comment("The same for the preview of the animation editor")
+		.translation("ucm.configuration.preview_window_bounds")
+		.defineListAllowEmpty("preview_window_bounds", List.of(), () -> 0, value -> value instanceof Integer);
 
 	public static final ModConfigSpec.BooleanValue AUTO_SCALE_WARNING = BUILDER
 		.comment("The editors warn once when the GUI scale is on Auto, since they may not fit then")
