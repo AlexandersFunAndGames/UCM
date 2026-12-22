@@ -50,7 +50,13 @@ public abstract class PlayerRendererMixin {
 	@ModifyExpressionValue(method = "getArmPose", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/player/AbstractClientPlayer;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;"))
 	private static ItemStack ucm$emptyHand(ItemStack stack, AbstractClientPlayer player, InteractionHand hand) {
-		return hand == InteractionHand.MAIN_HAND && EmptyHands.has(player) ? ItemStack.EMPTY : stack;
+		return (hand == InteractionHand.MAIN_HAND ? EmptyHands.has(player) : EmptyHands.off(player)) ? ItemStack.EMPTY : stack;
+	}
+
+	@ModifyExpressionValue(method = "setModelProperties", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/player/AbstractClientPlayer;getOffhandItem()Lnet/minecraft/world/item/ItemStack;"))
+	private ItemStack ucm$emptyOffHand(ItemStack stack, AbstractClientPlayer player) {
+		return EmptyHands.off(player) ? ItemStack.EMPTY : stack;
 	}
 
 	@Inject(method = "setupRotations(Lnet/minecraft/client/player/AbstractClientPlayer;Lcom/mojang/blaze3d/vertex/PoseStack;FFFF)V", at = @At("RETURN"))

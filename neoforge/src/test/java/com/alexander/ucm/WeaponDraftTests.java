@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -34,7 +35,7 @@ class WeaponDraftTests {
 		assertNull(weapon.reorder(Weapon.State.ATTACK, 1, 0));
 		assertNull(weapon.add(Weapon.State.SPRINT, SLASH));
 		assertNull(weapon.key(1, JAB));
-		assertNull(weapon.items(List.of("minecraft:iron_sword", "#minecraft:axes")));
+		assertNull(weapon.items("items", List.of("minecraft:iron_sword", "#minecraft:axes")));
 		assertNull(weapon.priority(2));
 		assertNull(weapon.remove(Weapon.State.SPRINT, 0));
 		assertEquals(JsonParser.parseString("""
@@ -75,5 +76,43 @@ class WeaponDraftTests {
 		assertEquals(JsonParser.parseString("""
 			{"parent": "test:swords", "items": ["minecraft:iron_sword"], "attacks": ["test:slash", "test:jab"], "sprint": []}"""), weapon.json());
 		assertEquals(List.of(), weapon.weapon().sprint());
+	}
+
+	@Test
+	void dualVersion() {
+		Map<ResourceLocation, Move> moves = Map.of(SLASH, move(SLASH));
+		Map<ResourceLocation, JsonElement> files = Map.of(ResourceLocation.parse("test:weapons/sword"), JsonParser.parseString(JSON));
+		WeaponDraft dual = WeaponDraft.version(ResourceLocation.parse("test:weapons/sword_dual"), ResourceLocation.parse("test:sword"), "offhand", List.of("#minecraft:swords"), () -> moves, () -> files);
+		assertEquals(JsonParser.parseString("""
+			{"parent": "test:sword", "offhand": ["#minecraft:swords"]}"""), dual.json());
+		assertEquals(dual.weapon().items(), dual.weapon().offhand());
+		assertEquals(List.of("#minecraft:swords"), dual.items("items"));
+		assertNotNull(dual.twoHanded(true));
+
+		assertNull(dual.items("offhand", List.of()));
+		assertEquals(JsonParser.parseString("""
+			{"parent": "test:sword", "items": ["#minecraft:swords"]}"""), dual.json());
+		assertNull(dual.twoHanded(true));
+		assertNotNull(dual.items("offhand", List.of("minecraft:shield")));
+	}
+
+	@Test
+	void childrenHaveToLoad() {
+		Map<ResourceLocation, Move> moves = Map.of(SLASH, move(SLASH));
+		ResourceLocation sword = ResourceLocation.parse("test:weapons/sword"), grandchild = ResourceLocation.parse("test:weapons/short_dual");
+		Map<ResourceLocation, JsonElement> files = new HashMap<>(Map.of(sword, JsonParser.parseString(JSON), ResourceLocation.parse("test:weapons/short"), JsonParser.parseString("""
+			{"parent": "test:sword", "items": ["minecraft:iron_sword"]}"""), grandchild, JsonParser.parseString("""
+			{"parent": "test:short", "offhand": ["minecraft:shield"]}""")));
+		WeaponDraft weapon = new WeaponDraft(sword, JsonParser.parseString(JSON).getAsJsonObject(), () -> moves, () -> files);
+		assertEquals("test:short_dual wouldn't load: use two_handed or offhand, not both", weapon.twoHanded(true));
+		assertFalse(weapon.dirty());
+
+		files.put(grandchild, JsonParser.parseString("""
+			{"parent": "test:short", "items": ["minecraft:iron_sword"], "two_handed": true}"""));
+		assertEquals("test:short_dual wouldn't load: use two_handed or offhand, not both", weapon.items("offhand", List.of("minecraft:shield")));
+
+		files.put(grandchild, JsonParser.parseString("""
+			{"parent": "test:short", "offhand": []}"""));
+		assertNull(weapon.twoHanded(true));
 	}
 }

@@ -25,7 +25,7 @@ import java.util.stream.Stream;
 record Entry(ResourceLocation id, @Nullable ResourceLocation move, @Nullable ResourceLocation weapon, Component group, Component slot, @Nullable String phase, @Nullable MobAttack goal) {
 	static List<Entry> all(Drafts drafts) {
 		Moves moves = drafts.moves();
-		Weapon held = moves.weapon(Minecraft.getInstance().player.getMainHandItem());
+		Weapon held = moves.weapon(Minecraft.getInstance().player);
 		List<Entry> entries = new ArrayList<>();
 		List<Weapon> weapons = new ArrayList<>(drafts.weapons());
 		weapons.sort(Comparator.comparing((Weapon weapon) -> held == null || !weapon.id().equals(held.id())).thenComparing(Weapon::id));

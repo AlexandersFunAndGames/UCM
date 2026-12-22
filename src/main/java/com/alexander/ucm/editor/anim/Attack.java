@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -317,6 +318,15 @@ public final class Attack extends Draft {
 	private static ResourceLocation id(@Nullable JsonElement effect) {
 		if (effect == null) return null;
 		return ResourceLocation.parse((effect instanceof JsonObject sound ? sound.get("id") : effect).getAsString());
+	}
+
+	@Nullable
+	public String hand(int phase, int box, InteractionHand hand) {
+		return attempt(phases -> {
+			JsonObject hit = hit(object(phases, phase), box);
+			if (hand == InteractionHand.OFF_HAND) hit.addProperty("hand", "off");
+			else hit.remove("hand");
+		});
 	}
 
 	@Nullable
@@ -645,7 +655,7 @@ public final class Attack extends Draft {
 			if (shape != Move.Shape.BLADE) List.of("from", "to").forEach(hit::remove);
 			else List.of("range", "offset", "yaw", "keys").forEach(hit::remove);
 			if (shape == Move.Shape.THROWN) {
-				List.of("offset", "yaw", "keys", "end").forEach(hit::remove);
+				List.of("offset", "yaw", "keys", "end", "hand").forEach(hit::remove);
 				if (hit.get("range").getAsFloat() < 1) hit.addProperty("range", 1);
 			}
 			if (old == Move.Shape.THROWN) {

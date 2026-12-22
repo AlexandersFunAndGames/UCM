@@ -32,6 +32,7 @@ final class Stage extends UIElement {
 	private final MiniView mini;
 	private final Button third = new Button(), first = new Button(), split = new Button(), small = new Button();
 	private final UIElement tools = new UIElement(), views = new UIElement(), space, trail;
+	private final TargetPanel target;
 	private final Toggle blade = new Toggle();
 	private final Label problem = new Label();
 
@@ -43,6 +44,7 @@ final class Stage extends UIElement {
 		mini = new MiniView(screen, this::refresh);
 		space = thirdPerson.spaceButton();
 		trail = thirdPerson.trailToggle();
+		target = new TargetPanel(screen, thirdPerson);
 		blade.setText("ucm.animator.blade").setOn(false, false).setOnToggleChanged(thirdPerson.aim::on).layout(l -> l.width(46));
 		third.setText("ucm.animator.view.third").setOnClick(e -> look(Mode.ONE, false)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.third.tooltip")));
 		first.setText("ucm.animator.view.first").setOnClick(e -> look(Mode.ONE, true)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.first.tooltip")));
@@ -52,7 +54,7 @@ final class Stage extends UIElement {
 		firstPerson.layout(l -> l.heightPercent(100).flex(1));
 		views.layout(l -> l.flexDirection(FlexDirection.ROW)).addChildren(third, first, split, small);
 		tools.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(1).top(1).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(4)).style(s -> s.zIndex(1))
-			.addChildren(views, space, trail, blade, item);
+			.addChildren(views, space, trail, blade, item, target);
 		status.setAllowHitTest(false).style(s -> s.zIndex(1)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(1).widthPercent(95));
 		problem.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).topPercent(45).widthPercent(95));
 		layout(l -> l.flex(1).widthPercent(100).flexDirection(FlexDirection.ROW)).addChildren(mini.back, thirdPerson, firstPerson, mini, problem, status, tools);
@@ -71,6 +73,7 @@ final class Stage extends UIElement {
 	}
 
 	private void look(Mode picked, boolean eyes) {
+		Popup.close();
 		mode = picked;
 		throughEyes = eyes;
 		screen.openVersion();
@@ -92,6 +95,7 @@ final class Stage extends UIElement {
 		firstPerson.info(!inset || eyes, inset ? MiniView.room() - 2 : 95);
 		refreshItem();
 		space.setDisplay(both || !eyes);
+		target.setDisplay((both || inset || !eyes) && screen.onAttack());
 		trail.setDisplay((both || inset || !eyes) && !screen.whole() && player);
 		tools.layout(l -> {
 			if (both) l.widthPercent(50);
@@ -102,6 +106,12 @@ final class Stage extends UIElement {
 		firstPerson.style(s -> s.overlayTexture(both && eyes ? edited : IGuiTexture.EMPTY));
 	}
 
+	Component status(boolean unsaved) {
+		Component target = mode == Mode.ONE && screen.inFirstPerson() ? null : thirdPerson.dummy.missed();
+		if (target == null) return unsaved ? Component.translatable("ucm.animator.unsaved") : Component.empty();
+		return unsaved ? Component.translatable("ucm.animator.target.unsaved", target) : target;
+	}
+
 	void refreshItem() {
 		item.refresh();
 		thirdPerson.aim.refresh(blade);
@@ -110,6 +120,7 @@ final class Stage extends UIElement {
 	@Override
 	protected void drawChildren(GUIContext context) {
 		Lighting.setupLevel();
+		thirdPerson.barEnd = tools.getPositionY() + tools.getSizeHeight();
 		super.drawChildren(context);
 		Lighting.setupFor3DItems();
 	}

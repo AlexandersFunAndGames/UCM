@@ -59,6 +59,7 @@ final class Drafts {
 	private final Map<ResourceLocation, Native> natives = new HashMap<>();
 	private Moves moves = Moves.EMPTY;
 	private Collection<Weapon> laid = List.of();
+	private Moves opened = Moves.EMPTY;
 	@Nullable
 	private List<Object> laidFrom;
 	@Nullable
@@ -171,18 +172,24 @@ final class Drafts {
 			Weapon weapon = Moves.parseWeapon(file, json, open, files, new ArrayList<>());
 			if (weapon != null) all.put(weapon.id(), weapon);
 		});
+		opened = moves.with(all.values());
 		return laid = all.values();
+	}
+
+	Moves open() {
+		weapons();
+		return opened;
 	}
 
 	@Nullable
 	Weapon find(ItemStack held) {
-		return weapons().stream().filter(weapon -> weapon.matches(held)).max(Comparator.comparingInt(Weapon::priority)).orElse(null);
+		return weapons().stream().filter(weapon -> weapon.offhand() == null && weapon.matches(held)).max(Comparator.comparingInt(Weapon::priority)).orElse(null);
 	}
 
 	@Nullable
 	Weapon group(ItemStack held) {
 		Weapon weapon = find(held);
-		return weapon == null || weapon.tags().isEmpty() && weapon.items().size() + weapon.missing().size() == 1 ? null : weapon;
+		return weapon == null || weapon.items().tags().isEmpty() && weapon.items().ids().size() + weapon.items().missing().size() == 1 ? null : weapon;
 	}
 
 	List<ResourceLocation> animations() {
@@ -370,7 +377,16 @@ final class Drafts {
 	}
 
 	WeaponDraft makeVersion(Weapon parent, Item item) {
-		return add(WeaponDraft.version(fileFor(item), BuiltInRegistries.ITEM.getKey(item), parent.id(), this::allMoves, this::weaponFiles));
+		return add(WeaponDraft.version(fileFor(item), parent.id(), "items", List.of(BuiltInRegistries.ITEM.getKey(item).toString()), this::allMoves, this::weaponFiles));
+	}
+
+	WeaponDraft makeDual(WeaponDraft of) {
+		ResourceLocation parent = of.weapon().id();
+		return add(WeaponDraft.version(fileFor(parent.getPath() + "_dual"), parent, "offhand", of.items("items"), this::allMoves, this::weaponFiles));
+	}
+
+	boolean hasDual(ResourceLocation weapon) {
+		return weaponFiles().values().stream().anyMatch(json -> weapon.equals(Moves.parentFile(json)) && json.getAsJsonObject().has("offhand"));
 	}
 
 	private WeaponDraft add(WeaponDraft made) {
@@ -380,9 +396,12 @@ final class Drafts {
 	}
 
 	private ResourceLocation fileFor(Item item) {
-		String name = Moves.WEAPONS + BuiltInRegistries.ITEM.getKey(item).getPath().replace('/', '_');
-		ResourceLocation file = Constants.id(name);
-		for (int i = 2; has(file); i++) file = Constants.id(name + "_" + i);
+		return fileFor(BuiltInRegistries.ITEM.getKey(item).getPath().replace('/', '_'));
+	}
+
+	private ResourceLocation fileFor(String name) {
+		ResourceLocation file = Constants.id(Moves.WEAPONS + name);
+		for (int i = 2; has(file); i++) file = Constants.id(Moves.WEAPONS + name + "_" + i);
 		return file;
 	}
 

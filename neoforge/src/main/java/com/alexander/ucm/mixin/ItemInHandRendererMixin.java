@@ -62,9 +62,15 @@ public abstract class ItemInHandRendererMixin {
 		return ucm$up ? 1 : strength;
 	}
 
+	@ModifyExpressionValue(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getOffhandItem()Lnet/minecraft/world/item/ItemStack;"))
+	private ItemStack ucm$emptyOffHand(ItemStack stack) {
+		return EmptyHands.off(minecraft.player) ? ItemStack.EMPTY : stack;
+	}
+
 	@Inject(method = "renderHandsWithItems", at = @At("HEAD"))
 	private void ucm$sampleHands(float partialTick, PoseStack pose, MultiBufferSource.BufferSource buffers, LocalPlayer player, int light, CallbackInfo ci) {
 		FirstPerson.sample(player, partialTick, pose);
+		if (LocalMoves.timeline() != null && EmptyHands.off(player)) offHandItem = ItemStack.EMPTY;
 		boolean thrown = EmptyHands.has(player);
 		boolean main = FirstPerson.waits(thrown ? ItemStack.EMPTY : mainHandItem), off = FirstPerson.waits(offHandItem);
 		if (ucm$mainWaits && !main || ucm$thrown && !thrown) mainHandHeight = oMainHandHeight = 0;
@@ -92,7 +98,7 @@ public abstract class ItemInHandRendererMixin {
 		target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;renderArmWithItem(Lnet/minecraft/client/player/AbstractClientPlayer;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
 	private void ucm$animateHand(ItemInHandRenderer renderer, AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand, float swing, ItemStack stack, float equip,
 		PoseStack pose, MultiBufferSource buffers, int light, Operation<Void> original) {
-		if (FirstPerson.held != null && hand == InteractionHand.MAIN_HAND) stack = FirstPerson.held;
+		if (FirstPerson.holder != null) stack = FirstPerson.holder.getItemInHand(hand);
 		if (FirstPerson.waits(stack)) return;
 		float body = FirstPerson.bodyShare();
 		swing *= 1 - body;

@@ -1,7 +1,7 @@
 package com.alexander.ucm.neoforge.client.move;
 
-import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.mixin.KeyMappingAccessor;
+import com.alexander.ucm.mixin.MultiPlayerGameModeAccessor;
 import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Carry;
 import com.alexander.ucm.move.Hits;
@@ -36,7 +36,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -46,6 +45,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,6 +102,7 @@ public final class LocalMoves {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
 		if (player == null || mc.isPaused()) return;
+		((MultiPlayerGameModeAccessor) mc.gameMode).ucm$ensureHasSentCarriedItem();
 		boolean down = mc.options.keyAttack.isDown();
 		released = down ? 0 : held;
 		held = down ? held + 1 : 0;
@@ -111,7 +112,7 @@ public final class LocalMoves {
 		if (!using) useTaken = false;
 		if (player.onGround() && player.getDeltaMovement().y <= 0) jumped = false;
 		if (timeline != null) {
-			if (!player.isAlive() || ClientMoves.moves().weapon(player.getMainHandItem()) != weapon) {
+			if (!player.isAlive() || ClientMoves.moves().weapon(player) != weapon) {
 				drop(player);
 			} else {
 				if (timeline.phase().land() && (player.onGround() || player.isInLiquid())) {
@@ -126,7 +127,7 @@ public final class LocalMoves {
 				if (timeline.done()) finish(player);
 			}
 		}
-		if (ClientMoves.moves().weapon(player.getMainHandItem()) != weapon) {
+		if (ClientMoves.moves().weapon(player) != weapon) {
 			busyUntil = 0;
 			EmptyHands.stopWaiting();
 		}
@@ -135,7 +136,7 @@ public final class LocalMoves {
 		if (early >= 0 && open()) {
 			int kept = early;
 			early = -1;
-			Weapon held = ClientMoves.moves().weapon(player.getMainHandItem());
+			Weapon held = ClientMoves.moves().weapon(player);
 			if (kept > 0) key(player, kept);
 			else if (held != null && !player.isUsingItem()) click(player, held);
 		}
@@ -145,7 +146,7 @@ public final class LocalMoves {
 			}
 		}
 		if (!waiting && (player.isUsingItem() || ((KeyMappingAccessor) mc.options.keyAttack).ucm$getClickCount() == 0 || !handles(mc))) return;
-		Weapon held = ClientMoves.moves().weapon(player.getMainHandItem());
+		Weapon held = ClientMoves.moves().weapon(player);
 		while (mc.options.keyAttack.consumeClick()) {
 			if (!waiting && held != null) click(player, held);
 		}
@@ -157,7 +158,7 @@ public final class LocalMoves {
 
 	public static boolean handles(Minecraft mc) {
 		LocalPlayer player = mc.player;
-		Weapon held = ClientMoves.moves().weapon(player.getMainHandItem());
+		Weapon held = ClientMoves.moves().weapon(player);
 		if (player.isSpectator()) return false;
 		if (EmptyHands.has(player)) return true;
 		if (held == null) return false;
@@ -327,7 +328,7 @@ public final class LocalMoves {
 	}
 
 	private static void key(LocalPlayer player, int number) {
-		Weapon held = ClientMoves.moves().weapon(player.getMainHandItem());
+		Weapon held = ClientMoves.moves().weapon(player);
 		if (held == null || player.isSpectator() || player.isUsingItem()) return;
 		Move move = held.keys().get(number);
 		if (!open()) {
@@ -356,7 +357,7 @@ public final class LocalMoves {
 		Move move = ClientMoves.moves().move(id);
 		if (move == null) return;
 		replace(player);
-		weapon = ClientMoves.moves().weapon(player.getMainHandItem());
+		weapon = ClientMoves.moves().weapon(player);
 		running = -number;
 		run(player, move);
 	}
@@ -368,7 +369,7 @@ public final class LocalMoves {
 	}
 
 	private static void run(LocalPlayer player, Move move) {
-		timeline = new Timeline(move, player.getAttributeValue(Attributes.ATTACK_SPEED));
+		timeline = new Timeline(move, Hits.attackSpeed(player, move));
 		player.resetAttackStrengthTicker();
 		HIT.clear();
 		HIT_PHASES.clear();
@@ -376,7 +377,10 @@ public final class LocalMoves {
 		thrown = false;
 		outBefore = running > 0 && EmptyHands.has(player);
 		boolean model = UCMClientConfig.FIRST_PERSON_MODEL.get() && FirstPerson.allowed(player);
-		if (Minecraft.getInstance().options.getCameraType().isFirstPerson() && move.phases().stream().noneMatch(phase -> phase.model() ? model : phase.firstPerson() != null)) player.swing(InteractionHand.MAIN_HAND, false);
+		if (Minecraft.getInstance().options.getCameraType().isFirstPerson() && move.phases().stream().noneMatch(phase -> phase.model() ? model : phase.firstPerson() != null)) {
+			InteractionHand hand = Hits.hand(player, move.hand());
+			player.swing(player.getItemInHand(hand).isEmpty() ? InteractionHand.MAIN_HAND : hand, false);
+		}
 		phaseStarted(player);
 	}
 
@@ -435,7 +439,7 @@ public final class LocalMoves {
 		int phase = timeline.index();
 		IntSet struck = HIT.computeIfAbsent(timeline.move().round(phase), round -> new IntOpenHashSet());
 		float since = timeline.progress(phase, 0), until = timeline.progress(phase, 1);
-		List<Blade> swing = null;
+		Map<InteractionHand, List<Blade>> swings = new EnumMap<>(InteractionHand.class);
 		int freeze = 0;
 		float shake = 0;
 		for (Move.Hit hit : hits) {
@@ -446,7 +450,7 @@ public final class LocalMoves {
 			}
 			boolean blade = hit.area().shape() == Move.Shape.BLADE;
 			float reach = blade ? Hits.reach(player, weapon, hit) : 0;
-			if (blade && swing == null) swing = swing(player, phase);
+			List<Blade> swing = blade ? swings.computeIfAbsent(Hits.hand(player, hit.hand()), hand -> swing(player, hand, phase)) : List.of();
 			List<LivingEntity> found = !blade ? Hits.targets(player, hit.path(Math.max(since, hit.start()), Math.min(until, hit.end())))
 				: swing.isEmpty() ? List.of() : Hits.struck(player, swing, reach);
 			for (LivingEntity target : found) {
@@ -487,12 +491,9 @@ public final class LocalMoves {
 		LANDED.removeElements(0, old);
 	}
 
-	private static List<Blade> swing(LocalPlayer player, int phase) {
+	private static List<Blade> swing(LocalPlayer player, InteractionHand hand, int phase) {
 		int swing = timeline.move().swing(phase);
-		Animation animation = ClientAnimations.animation(timeline.move().phases().get(swing).animation());
-		float from = timeline.since(swing) / 20F;
-		if (animation == null || animation.loop() == Animation.Loop.ONCE && from >= animation.length()) return List.of();
-		return BladeSampler.sample(player, animation, from, from + 0.05F, 8);
+		return BladeSampler.tick(player, hand, ClientAnimations.animation(timeline.move().phases().get(swing).animation()), timeline.since(swing));
 	}
 
 	private static Vec3 impulse(LocalPlayer player, Move.Movement movement) {

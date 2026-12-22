@@ -7,49 +7,36 @@ import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Locale;
 
-abstract class SearchList extends UIElement {
+abstract class SearchList extends Popup {
 	protected static final int MOST = 60;
-	@Nullable
-	private static SearchList open;
-
-	protected final Button button = new Button();
-	protected final UIElement list = new UIElement();
 	protected final TextField search = new TextField();
 	private final ScrollerView rows = new ScrollerView();
+	protected float listWidth = 190;
 	@Nullable
 	private Runnable first;
 
 	SearchList() {
-		open = null;
-		button.setOnClick(e -> {
-			if (isOpen()) hide();
-			else show();
-		});
 		button.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL));
 		button.text.layout(l -> l.flex(1)).setOverflowVisible(false);
 		search.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.animator.search")));
 		search.setTextResponder(text -> refill());
 		search.layout(l -> l.widthPercent(100).height(16));
 		rows.layout(l -> l.widthPercent(100).flex(1));
-		list.addClass("__selector_dialog__");
-		list.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).gapAll(3).paddingAll(3)).style(s -> s.zIndex(2));
 		list.addChildren(search, rows);
 		list.setEnforceFocus(e -> {
 			if (!button.isSelfOrChildHover()) hide();
 		});
-		list.stopInteractionEventsPropagation();
 	}
 
 	protected abstract void fill();
@@ -58,27 +45,18 @@ abstract class SearchList extends UIElement {
 		button.setText(name);
 	}
 
-	boolean isOpen() {
-		return list.getParent() != null;
-	}
-
-	@Nullable
-	static SearchList open() {
-		return open;
-	}
-
+	@Override
 	void show() {
-		open = this;
-		place();
-		getModularUI().ui.rootElement.addChild(list);
+		super.show();
 		search.setText("", false);
 		refill();
 		search.focus();
 	}
 
-	private void place() {
+	@Override
+	protected void place() {
 		UIElement root = getModularUI().ui.rootElement;
-		float y = getPositionY() - root.getPositionY(), below = y + getSizeHeight() + 1, width = Math.max(button.getSizeWidth(), 190);
+		float y = getPositionY() - root.getPositionY(), below = y + getSizeHeight() + 1, width = Math.min(Math.max(button.getSizeWidth(), listWidth), root.getSizeWidth() - 12);
 		boolean up = root.getSizeHeight() - below < 100 && y > root.getSizeHeight() - below;
 		float top = up ? 6 : below, bottom = up ? root.getSizeHeight() - y + 1 : 6;
 		float left = Math.min(getPositionX() - root.getPositionX(), root.getSizeWidth() - width - 6);
@@ -86,22 +64,13 @@ abstract class SearchList extends UIElement {
 	}
 
 	@Override
-	public void screenTick() {
-		super.screenTick();
-		if (isOpen()) place();
-	}
-
-	void hide() {
-		if (!isOpen()) return;
-		getModularUI().clearFocus();
-		if (isOpen()) list.getParent().removeChild(list);
-		if (open == this) open = null;
-	}
-
-	void pickFirst() {
-		if (first == null) return;
-		hide();
-		first.run();
+	boolean pressed(int key) {
+		if (key != GLFW.GLFW_KEY_ENTER) return super.pressed(key);
+		if (first != null) {
+			hide();
+			first.run();
+		}
+		return true;
 	}
 
 	protected void refill() {
@@ -132,7 +101,8 @@ abstract class SearchList extends UIElement {
 		if (first == null) first = pick;
 		Label label = new Label();
 		label.setText(name);
-		label.textStyle(s -> s.textAlignVertical(Vertical.CENTER));
+		label.textStyle(s -> s.textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HOVER_ROLL));
+		label.setOverflowVisible(false);
 		label.style(s -> s.backgroundTexture(open ? Themes.picked() : IGuiTexture.EMPTY).tooltips(Component.literal(id)));
 		if (!open) {
 			label.addEventListener(UIEvents.MOUSE_ENTER, e -> label.style(s -> s.backgroundTexture(new ColorRectTexture(EditorTheme.current().lane))));

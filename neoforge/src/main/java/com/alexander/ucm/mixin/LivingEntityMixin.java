@@ -3,15 +3,18 @@ package com.alexander.ucm.mixin;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Rewindable;
 import com.alexander.ucm.move.Stunnable;
+import com.alexander.ucm.move.Swappable;
 import com.alexander.ucm.store.Behavior;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
@@ -50,6 +53,13 @@ public abstract class LivingEntityMixin implements Stunnable, Rewindable {
 		if (ucm$past == null) ucm$past = new Vec3[Hits.MAX_REWIND];
 		ucm$past[ucm$next] = self.position();
 		ucm$next = (ucm$next + 1) % Hits.MAX_REWIND;
+	}
+
+	// clients don't know the server swapped hands, they'd break the wrong item
+	@ModifyVariable(method = "onEquippedItemBroken", at = @At("HEAD"), argsOnly = true)
+	private EquipmentSlot ucm$brokenHand(EquipmentSlot slot) {
+		if (!(this instanceof Swappable hands) || !hands.ucm$swapped()) return slot;
+		return slot == EquipmentSlot.MAINHAND ? EquipmentSlot.OFFHAND : slot == EquipmentSlot.OFFHAND ? EquipmentSlot.MAINHAND : slot;
 	}
 
 	@ModifyExpressionValue(method = "tickDeath", at = @At(value = "CONSTANT", args = "intValue=20"))

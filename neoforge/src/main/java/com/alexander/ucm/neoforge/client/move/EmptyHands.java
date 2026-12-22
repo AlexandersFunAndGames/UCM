@@ -6,6 +6,7 @@ import it.unimi.dsi.fastutil.ints.IntSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
 public final class EmptyHands {
 	private static final int WAIT = 20;
@@ -31,6 +32,10 @@ public final class EmptyHands {
 
 	public static boolean has(LivingEntity entity) {
 		return THROWERS.contains(entity.getId()) || entity == Minecraft.getInstance().player && entity.level().getGameTime() < waiting;
+	}
+
+	public static boolean off(LivingEntity entity) {
+		return entity instanceof Player && ClientMoves.moves(entity).twoHanded(entity);
 	}
 
 	public static void clear() {

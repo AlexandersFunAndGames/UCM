@@ -568,6 +568,7 @@ public class EditorTests {
 		Attack attack = Attack.empty(cleave.withPrefix(Moves.MOVES), cleave);
 		WeaponDraft mace = WeaponDraft.empty(ResourceLocation.parse("ucmgametest:weapons/editor_mace"), ResourceLocation.parse("minecraft:mace"), cleave, () -> Map.of(cleave, attack.move()), Map::of);
 		String axe = "{\"items\": [\"minecraft:golden_axe\"], \"attacks\": [\"ucmgametest:slash\"], \"combo_reset\": 12}";
+		String dual = "{\"parent\": \"ucmgametest:editor_axe\", \"offhand\": [\"minecraft:golden_axe\"]}", single = dual.replace("offhand", "items");
 		Path axeFile = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_axes/data/ucmgametest/ucm/weapons/editor_axe.json");
 		for (String id : List.of("ucmgametest:animations/editor_cleave", attack.file().toString(), mace.file().toString())) {
 			try {
@@ -576,7 +577,7 @@ public class EditorTests {
 				throw new UncheckedIOException(e);
 			}
 		}
-		AtomicReference<Boolean> ready = addPack(server, "ucm_axes", Map.of("data/ucmgametest/ucm/weapons/editor_axe.json", axe));
+		AtomicReference<Boolean> ready = addPack(server, "ucm_axes", Map.of("data/ucmgametest/ucm/weapons/editor_axe.json", axe, "data/ucmgametest/ucm/weapons/editor_axe_dual.json", dual));
 		List<EditorFiles.Result> made = new ArrayList<>(), keyed = new ArrayList<>();
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
@@ -588,23 +589,27 @@ public class EditorTests {
 				helper.assertValueEqual(List.of("ucm.editor.saved", "ucm.editor.saved", "ucm.editor.saved"), made.stream().map(EditorFiles.Result::message).toList(), "new files");
 				Move move = Scripts.current().moves().move(cleave);
 				helper.assertTrue(move != null, "new move didn't load");
-				helper.assertValueEqual(List.of(move), Scripts.current().moves().weapon(new ItemStack(Items.MACE)).attacks(), "mace attacks");
+				helper.assertValueEqual(List.of(move), Scripts.current().moves().weapon(new ItemStack(Items.MACE), ItemStack.EMPTY).attacks(), "mace attacks");
 				List<EditorFiles.Result> refused = new ArrayList<>();
 				EditorFiles.save(server, List.of(new EditorFiles.Edit(mace.file().toString(), "", EditorFiles.pretty(mace.json()), "null")), refused::addAll);
 				EditorFiles.save(server, List.of(new EditorFiles.Edit("ucmgametest:weapons/editor_nothing", "", axe.replace("ucmgametest:slash", "ucmgametest:nothing"), "null")), refused::addAll);
-				helper.assertValueEqual(List.of("ucm.editor.exists", "ucm.editor.bad_weapon"), refused.stream().map(EditorFiles.Result::message).toList(), "refused weapons");
+				EditorFiles.save(server, List.of(new EditorFiles.Edit("ucmgametest:weapons/editor_axe", "", axe.replace("12", "12, \"two_handed\": true"), axe)), refused::addAll);
+				helper.assertValueEqual(List.of("ucm.editor.exists", "ucm.editor.bad_weapon", "ucmgametest:editor_axe_dual wouldn't load: use two_handed or offhand, not both"), refused.stream().map(EditorFiles.Result::message).toList(), "refused weapons");
 				WeaponDraft open = new WeaponDraft(ResourceLocation.parse("ucmgametest:weapons/editor_axe"), JsonParser.parseString(axe).getAsJsonObject(), () -> Scripts.current().moves().moves(), () -> Scripts.current().moves().files());
 				helper.assertTrue(open.key(1, cleave) == null, "couldn't put the move on key 1");
-				EditorFiles.save(server, List.of(new EditorFiles.Edit(open.file().toString(), "", EditorFiles.pretty(open.json()), open.saved().toString())), keyed::addAll);
+				JsonObject heavy = open.json().deepCopy();
+				heavy.addProperty("two_handed", true);
+				EditorFiles.save(server, List.of(new EditorFiles.Edit(open.file().toString(), "", EditorFiles.pretty(heavy), open.saved().toString()),
+					new EditorFiles.Edit("ucmgametest:weapons/editor_axe_dual", "", single, dual)), keyed::addAll);
 			})
 			.thenWaitUntil(() -> helper.assertFalse(keyed.isEmpty(), "waiting for the key"))
 			.thenExecute(() -> {
-				helper.assertValueEqual("ucm.editor.saved", keyed.getFirst().message(), "keyed weapon");
+				helper.assertValueEqual(List.of("ucm.editor.saved", "ucm.editor.saved"), keyed.stream().map(EditorFiles.Result::message).toList(), "keyed weapon and its dual one");
 				JsonObject saved = JsonParser.parseString(read(axeFile)).getAsJsonObject();
 				helper.assertValueEqual("ucmgametest:editor_cleave", saved.getAsJsonObject("keys").get("1").getAsString(), "key 1 in the pack file");
 				helper.assertValueEqual(12, saved.get("combo_reset").getAsInt(), "combo_reset kept");
 				helper.assertFalse(Files.exists(server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm/data/ucmgametest/ucm/weapons/editor_axe.json")), "also wrote a copy to the ucm pack");
-				helper.assertValueEqual(Scripts.current().moves().move(cleave), Scripts.current().moves().weapon(new ItemStack(Items.GOLDEN_AXE)).keys().get(1), "axe key 1");
+				helper.assertValueEqual(Scripts.current().moves().move(cleave), Scripts.current().moves().weapon(new ItemStack(Items.GOLDEN_AXE), ItemStack.EMPTY).keys().get(1), "axe key 1");
 			})
 			.thenSucceed();
 	}

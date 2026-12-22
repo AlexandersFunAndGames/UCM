@@ -4,10 +4,12 @@ import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.editor.anim.HitOutline;
 import com.alexander.ucm.editor.anim.Flight;
 import com.alexander.ucm.move.Blade;
+import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
+import com.lowdragmc.lowdraglib2.client.scene.WorldSceneRenderer;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -15,25 +17,21 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.math.ITransform;
 import com.lowdragmc.lowdraglib2.math.Ray;
-import com.lowdragmc.lowdraglib2.utils.data.BlockInfo;
-import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.FrustumIntersection;
 import org.joml.Intersectionf;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
@@ -46,6 +44,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 final class ThirdPersonView extends SceneEditor {
 	private static final int OTHER_FILL = 0x14C8C8C8, OTHER_LINE = 0x90C8C8C8;
@@ -55,9 +54,11 @@ final class ThirdPersonView extends SceneEditor {
 	private final PathHandle path;
 	private final ThrownPreview thrown;
 	final Aim aim;
-	private final Zombie dummy;
+	final TargetPreview dummy;
+	final Ground ground;
 	private boolean trail = true;
 	private float zoom = 3.6F, middle = 1;
+	float barEnd;
 	@Nullable
 	private Vector2i grabbed;
 	private final Map<String, Shape> shapes = new HashMap<>();
@@ -73,16 +74,10 @@ final class ThirdPersonView extends SceneEditor {
 		path = new PathHandle(screen);
 		thrown = new ThrownPreview(screen, player);
 		aim = new Aim(screen, player);
-		dummy = EntityType.ZOMBIE.create(player.level());
-		dummy.setYBodyRot(180);
-		dummy.setYHeadRot(180);
-		dummy.yBodyRotO = dummy.yHeadRotO = 180;
+		dummy = new TargetPreview(screen, player, thrown, this::targetInView);
 		topBar.setDisplay(false);
 		gizmoBar.setDisplay(false);
-		TrackedDummyWorld world = new TrackedDummyWorld();
-		List<BlockPos> floor = BlockPos.betweenClosedStream(-1, -1, -1, 0, -1, 0).map(BlockPos::immutable).toList();
-		floor.forEach(pos -> world.addBlock(pos, BlockInfo.fromBlockState(Blocks.SMOOTH_STONE.defaultBlockState())));
-		scene.createScene(world).setTickWorld(false).setRenderedCore(floor, null, false);
+		ground = new Ground(screen, scene);
 		scene.setCenter(new Vector3f(0, 1, 0)).setZoom(zoom).setCameraYawAndPitch(125, 15);
 		setTransformGizmoTarget(bone);
 		transformGizmo.setMode(TransformGizmo.Mode.ROTATE);
@@ -101,6 +96,18 @@ final class ThirdPersonView extends SceneEditor {
 			case SCALE -> TransformGizmo.Mode.SCALE;
 		});
 		if (target == bone && !canGrab()) transformGizmo.setEnabled(false);
+		dummy.refresh();
+		List<AABB> way = dummy.way();
+		ground.refresh(room(way), way.isEmpty() ? -1 : way.getFirst().maxZ);
+	}
+
+	private List<AABB> room(List<AABB> way) {
+		EntityDimensions size = (screen.mob() == null ? EntityType.PLAYER : screen.mob()).getDimensions();
+		List<Vec3> spots = screen.whole() ? screen.flight().spots() : List.of(Vec3.ZERO);
+		List<AABB> room = new ArrayList<>(spots.stream().map(spot -> size.makeBoundingBox(new Vec3(ahead(spot)))).toList());
+		if (!way.isEmpty()) room.add(room.getFirst().minmax(way.getFirst()));
+		room.addAll(way);
+		return room;
 	}
 
 	private boolean canGrab() {
@@ -121,6 +128,7 @@ final class ThirdPersonView extends SceneEditor {
 		Pose shown = screen.pose(false);
 		thrown.hands(() -> screen.preview().draw(shown.animation(), shown.seconds(), new PoseStack(), buffers));
 		thrown.draw(buffers);
+		dummy.draw(buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
 		Preview.Posed selected = screen.onAttack() ? null : screen.preview().seen(screen.bone());
 		if (!screen.onAttack()) drawMoved(buffers);
@@ -134,6 +142,35 @@ final class ThirdPersonView extends SceneEditor {
 		else if (screen.shownHit() != null) drawHits(buffers);
 		transformGizmo.setEnabled(canGrab());
 		super.renderAfterWorld(buffers, partialTicks);
+	}
+
+	@Override
+	protected void drawChildren(GUIContext context) {
+		super.drawChildren(context);
+		if (dummy.note() == null) return;
+		Component note = Timeline.text(dummy.note());
+		Font font = context.mc.font;
+		Vector2f at = onScreen(dummy.head());
+		int wide = font.width(note), left = (int) getPositionX() + 3, top = (int) Math.max(getPositionY(), barEnd) + 3;
+		int right = (int) (getPositionX() + getSizeWidth()) - wide - 3, bottom = (int) (getPositionY() + getSizeHeight()) - 22;
+		int x = Math.max(left, Math.min(right, Math.round(at.x) - wide / 2)), y = Math.max(top, Math.min(bottom, Math.round(at.y) - 12));
+		context.graphics.fill(x - 1, y - 1, x + wide, y + 8, 0x80000000);
+		context.graphics.drawString(font, note, x, y, 0xFFFFFFFF, false);
+	}
+
+	private Vector2f onScreen(Vec3 spot) {
+		Vector3f at = camera().transformProject(spot.toVector3f());
+		return new Vector2f(scene.getContentX() + (at.x + 1) / 2 * scene.getContentWidth(), scene.getContentY() + (1 - at.y) / 2 * scene.getContentHeight());
+	}
+
+	private Matrix4f camera() {
+		WorldSceneRenderer renderer = scene.getRenderer();
+		return new Matrix4f().setPerspective((float) Math.toRadians(renderer.getFov()), scene.getContentWidth() / scene.getContentHeight(), 0.1F, 1000).lookAt(renderer.getEyePos(), renderer.getLookAt(), renderer.getWorldUp());
+	}
+
+	private boolean targetInView() {
+		FrustumIntersection view = new FrustumIntersection(camera());
+		return dummy.way().stream().allMatch(box -> view.intersectAab(box.getMinPosition().toVector3f(), box.getMaxPosition().toVector3f()) == FrustumIntersection.INSIDE);
 	}
 
 	private void drawMoved(MultiBufferSource buffers) {
@@ -170,15 +207,12 @@ final class ThirdPersonView extends SceneEditor {
 
 	private void drawMove(MultiBufferSource buffers) {
 		Pose shown = screen.pose(false);
-		Vector3f spot = ahead(shown.spot()), enemy = ahead(shown.enemy());
+		Vector3f spot = ahead(shown.spot());
 		PoseStack pose = new PoseStack();
 		pose.translate(spot.x, spot.y, spot.z);
 		thrown.hands(() -> player.draw(shown.animation(), shown.seconds(), false, pose, buffers));
 		thrown.draw(buffers);
-		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
-		dispatcher.setRenderShadow(false);
-		dispatcher.render(dummy, enemy.x, enemy.y, enemy.z, 0, 1, new PoseStack(), buffers, LightTexture.FULL_BRIGHT);
-		dispatcher.setRenderShadow(true);
+		dummy.draw(buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
 		for (Band band : screen.bands()) {
 			if (!band.hit() || !band.at(screen.time())) continue;
@@ -189,8 +223,8 @@ final class ThirdPersonView extends SceneEditor {
 					drawHit(hit, progress, shown.spot(), 0x58F0642A, 0xFFFF8A50, buffers);
 					continue;
 				}
-				Blade now = player.swing().stream().min(Comparator.comparingDouble(moment -> Math.abs(moment.time() - shown.seconds()))).orElseThrow().blade();
-				float reach = screen.reach(hit);
+				Blade now = blade(hit, shown.seconds());
+				float reach = player.reach(hit);
 				line(buffers.getBuffer(RenderType.lines()), scene(now.reaching(reach * hit.from()).tip()).add(spot), scene(now.reaching(reach * hit.to()).tip()).add(spot));
 			}
 		}
@@ -216,7 +250,7 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	private void drawTrail(VertexConsumer quads) {
-		List<PreviewPlayer.Moment> swing = player.swing();
+		List<PreviewPlayer.Moment> swing = player.trail(aim.hand());
 		for (int i = 1; i < swing.size(); i++) {
 			PreviewPlayer.Moment from = swing.get(i - 1), to = swing.get(i);
 			float middle = (from.time() + to.time()) / 2;
@@ -235,30 +269,41 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	private void drawBlade(MultiBufferSource buffers) {
-		if (player.swing().isEmpty()) return;
-		Blade now = player.swing().stream().min(Comparator.comparingDouble(moment -> Math.abs(moment.time() - screen.time()))).orElseThrow().blade();
+		if (!player.isPosed()) return;
 		VertexConsumer quads = buffers.getBuffer(RenderType.debugQuads());
 		List<Move.Hit> all = screen.attack().move().phases().get(screen.hitPhase()).hits();
 		for (int i = 0; i < all.size(); i++) {
 			Move.Hit other = all.get(i);
 			if (i == screen.hitKeys().box() || other.area().shape() != Move.Shape.BLADE) continue;
-			float reach = screen.reach(other);
+			float reach = player.reach(other);
 			sweep(quads, swept(other, reach), reach * other.from(), reach * other.to(), OTHER_FILL);
-			if (screen.bladeHits(other, screen.time())) line(buffers.getBuffer(RenderType.lines()), scene(now.reaching(reach * other.from()).tip()), scene(now.reaching(reach * other.to()).tip()), OTHER_LINE);
+			if (!screen.bladeHits(other, screen.time())) continue;
+			Blade now = blade(other, screen.time());
+			line(buffers.getBuffer(RenderType.lines()), scene(now.reaching(reach * other.from()).tip()), scene(now.reaching(reach * other.to()).tip()), OTHER_LINE);
 		}
 		Move.Hit hit = screen.shownHit();
-		float reach = screen.reach(hit), near = reach * hit.from(), far = reach * hit.to();
+		float reach = player.reach(hit), near = reach * hit.from(), far = reach * hit.to();
 		List<Blade> swept = swept(hit, reach);
 		if (swept.isEmpty()) return;
 		sweep(quads, swept, near, far, 0x58F0642A);
 		VertexConsumer lines = buffers.getBuffer(RenderType.lines());
 		for (int i = 1; i < swept.size(); i++) line(lines, scene(swept.get(i - 1).reaching(far).tip()), scene(swept.get(i).reaching(far).tip()));
 		for (Blade side : List.of(swept.getFirst(), swept.getLast())) line(lines, scene(side.reaching(near).tip()), scene(side.reaching(far).tip()));
-		if (screen.bladeHits(hit, screen.time())) line(lines, scene(now.reaching(near).tip()), scene(now.reaching(far).tip()));
+		if (!screen.bladeHits(hit, screen.time())) return;
+		Blade now = blade(hit, screen.time());
+		line(lines, scene(now.reaching(near).tip()), scene(now.reaching(far).tip()));
+	}
+
+	private Blade blade(Move.Hit hit, float time) {
+		return swing(hit).min(Comparator.comparingDouble(moment -> Math.abs(moment.time() - time))).orElseThrow().blade();
+	}
+
+	private Stream<PreviewPlayer.Moment> swing(Move.Hit hit) {
+		return player.trail(Hits.hand(player, hit.hand())).stream();
 	}
 
 	private List<Blade> swept(Move.Hit hit, float reach) {
-		return Blade.swept(player.swing().stream().filter(moment -> screen.bladeHits(hit, moment.time())).map(PreviewPlayer.Moment::blade).toList(), reach);
+		return Blade.swept(swing(hit).filter(moment -> screen.bladeHits(hit, moment.time())).map(PreviewPlayer.Moment::blade).toList(), reach);
 	}
 
 	private void sweep(VertexConsumer quads, List<Blade> swept, float near, float far, int color) {
@@ -341,14 +386,15 @@ final class ThirdPersonView extends SceneEditor {
 		Vector3f far = ahead(flight.spots().getLast());
 		ThrownPreview.Throw toss = thrown.thrown();
 		if (toss != null) far.z = Math.max(far.z, (float) toss.spot().x + toss.hit().area().range());
+		far.z = Math.max(far.z, (float) dummy.far() - 2);
 		float high = (float) flight.peak();
 		scene.setCenter(new Vector3f(far.x / 2, 1 + high / 2, far.z / 2)).setZoom(4 + 1.1F * Math.max(high, far.length()));
 	}
 
 	void fit(@Nullable Move.Hit hit) {
 		if (hit == null) return;
-		double reach = screen.onBlade() ? screen.reach(hit) : hit.path(0, 1).stream().mapToDouble(area -> area.reach() + area.offset().length()).max().orElseThrow();
-		scene.setZoom(Math.max(scene.camZoom(), 2 + 1.2F * (float) reach));
+		double reach = screen.onBlade() ? player.reach(hit) : hit.path(0, 1).stream().mapToDouble(area -> area.reach() + area.offset().length()).max().orElseThrow();
+		scene.setZoom(Math.max(scene.camZoom(), 2 + 1.2F * (float) Math.max(reach, dummy.far())));
 	}
 
 	UIElement spaceButton() {

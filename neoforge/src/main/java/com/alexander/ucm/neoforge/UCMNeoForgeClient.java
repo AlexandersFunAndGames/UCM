@@ -15,6 +15,7 @@ import com.alexander.ucm.neoforge.client.move.MoveTooltip;
 import com.alexander.ucm.neoforge.client.move.ThrownWeaponRenderer;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -37,6 +38,7 @@ import net.neoforged.neoforge.client.event.RenderTooltipEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
@@ -65,6 +67,9 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.Clone.class, event -> {
 			if (event.getOldPlayer().isDeadOrDying()) LocalMoves.respawned();
 		});
+		NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.class, event -> {
+			if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED) ClientMoves.moves().tagsChanged();
+		});
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> EditorClient.clear());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalMoves.carryAlong());
@@ -79,7 +84,7 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, event -> LocalMoves.input(event.getInput()));
 		NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, event -> {
 			Minecraft mc = Minecraft.getInstance();
-			if (event.isUseItem() && LocalMoves.blocksUse()) {
+			if (event.isUseItem() && (LocalMoves.blocksUse() || event.getHand() == InteractionHand.OFF_HAND && ClientMoves.moves().twoHanded(mc.player))) {
 				event.setCanceled(true);
 				event.setSwingHand(false);
 				return;

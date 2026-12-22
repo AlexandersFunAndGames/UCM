@@ -19,7 +19,8 @@ import java.util.Map;
 
 public final class Carry {
 	private static final TagKey<EntityType<?>> BOSSES = TagKey.create(Registries.ENTITY_TYPE, ResourceLocation.fromNamespaceAndPath("c", "bosses"));
-	private static final double PULL = 0.4, GAP = 0.6, STUCK = 3, TELEPORTED = 10;
+	public static final double PULL = 0.4, GAP = 0.6;
+	private static final double STUCK = 3, TELEPORTED = 10;
 	private static final float SPREAD = 40;
 
 	private final Map<LivingEntity, Vec3> held = new LinkedHashMap<>();

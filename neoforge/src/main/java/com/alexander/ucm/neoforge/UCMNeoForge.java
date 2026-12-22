@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.anim.NativeMoves;
 import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.ICancellableEvent;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
@@ -37,6 +38,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -44,6 +46,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.entity.PartEntity;
@@ -64,6 +67,7 @@ import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.entity.player.SweepAttackEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
@@ -157,11 +161,21 @@ public class UCMNeoForge {
 		NeoForge.EVENT_BUS.addListener(PlayerTickEvent.Post.class, event -> {
 			if (!event.getEntity().level().isClientSide) PlayerMoves.tick(event.getEntity());
 		});
+		noOffHand(PlayerInteractEvent.RightClickItem.class);
+		noOffHand(PlayerInteractEvent.RightClickBlock.class);
+		noOffHand(PlayerInteractEvent.EntityInteract.class);
+		noOffHand(PlayerInteractEvent.EntityInteractSpecific.class);
+		NeoForge.EVENT_BUS.addListener(PlayerTickEvent.Pre.class, event -> {
+			Player player = event.getEntity();
+			if (player.level().isClientSide || !Scripts.current().moves().twoHanded(player)) return;
+			if (player.isUsingItem() && player.getUsedItemHand() == InteractionHand.OFF_HAND) player.stopUsingItem();
+			if (player.fishing != null && !player.getMainHandItem().canPerformAction(ItemAbilities.FISHING_ROD_CAST)) player.fishing.discard();
+		});
 		NeoForge.EVENT_BUS.addListener(AttackEntityEvent.class, event -> {
 			Player player = event.getEntity();
 			if (player.level().isClientSide || player instanceof FakePlayer || Hits.attacking()) return;
 			Entity target = event.getTarget() instanceof PartEntity<?> part ? part.getParent() : event.getTarget();
-			if (Hits.stunned(player) || Hits.fighter(target) && Scripts.current().moves().weapon(player.getMainHandItem()) != null) event.setCanceled(true);
+			if (Hits.stunned(player) || Hits.fighter(target) && Scripts.current().moves().weapon(player) != null) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(SweepAttackEvent.class, event -> {
 			if (!event.getEntity().level().isClientSide && Hits.attacking()) event.setSweeping(false);
@@ -276,6 +290,12 @@ public class UCMNeoForge {
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> resend((ServerPlayer) event.getEntity()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, event -> resend((ServerPlayer) event.getEntity()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> resend((ServerPlayer) event.getEntity()));
+	}
+
+	private static <T extends PlayerInteractEvent & ICancellableEvent> void noOffHand(Class<T> type) {
+		NeoForge.EVENT_BUS.addListener(type, event -> {
+			if (event.getHand() == InteractionHand.OFF_HAND && !event.getLevel().isClientSide && Scripts.current().moves().twoHanded(event.getEntity())) event.setCanceled(true);
+		});
 	}
 
 	private static boolean wontLand(LivingEntity victim, DamageSource source, float amount) {

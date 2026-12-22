@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.StringUtils;
@@ -97,7 +98,7 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 	public record Thrown(float speed, float width, int pierce, boolean returns, float spin, float tilt) {
 	}
 
-	public record Hit(Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, @Nullable Boolean crit, @Nullable Interrupt interrupt,
+	public record Hit(InteractionHand hand, Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, @Nullable Boolean crit, @Nullable Interrupt interrupt,
 		float start, float end, float from, float to, @Nullable Sound sound, @Nullable ResourceLocation particle, int freeze, float shake, @Nullable Thrown thrown) {
 		public boolean active(float since, float until) {
 			return start <= until && end >= since;
@@ -145,6 +146,11 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 			if (phases.get(i).played() != null) return phases.get(i).animation() != null ? i : -1;
 		}
 		return -1;
+	}
+
+	public InteractionHand hand() {
+		List<Hit> hits = phases.stream().flatMap(phase -> phase.hits().stream()).toList();
+		return !hits.isEmpty() && hits.stream().allMatch(hit -> hit.hand() == InteractionHand.OFF_HAND) ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
 	}
 
 	public boolean lands() {

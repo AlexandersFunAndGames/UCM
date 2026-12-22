@@ -12,6 +12,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerEntity;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
@@ -57,7 +58,7 @@ public final class ThrownWeapon extends Entity {
 		this.owner = owner;
 		this.hit = hit;
 		ownerId = owner.getId();
-		entityData.set(ITEM, owner.getMainHandItem().copy());
+		entityData.set(ITEM, Hits.held(owner, InteractionHand.MAIN_HAND).copy());
 		entityData.set(WIDTH, hit.thrown().width());
 		entityData.set(SPIN, hit.thrown().spin());
 		entityData.set(TILT, hit.thrown().tilt());
@@ -142,8 +143,7 @@ public final class ThrownWeapon extends Entity {
 
 	@Nullable
 	private Vec3 touch(LivingEntity target, Vec3 from, Vec3 to) {
-		AABB box = target.getBoundingBox().inflate(getBbWidth() / 2);
-		return box.contains(from) ? from : box.clip(from, to).orElse(null);
+		return Hits.touch(target.getBoundingBox(), getBbWidth(), from, to);
 	}
 
 	@Override

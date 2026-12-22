@@ -33,7 +33,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
@@ -67,7 +66,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private final ScrollerView scroller = new ScrollerView();
 	private final Button bones = new Button(), hits = new Button(), moving = new Button();
 	private final UIElement bottom = new UIElement(), left = new UIElement();
-	private final PreviewPlayer player = new PreviewPlayer(Minecraft.getInstance().player);
+	final PreviewPlayer player = new PreviewPlayer(Minecraft.getInstance().player, drafts);
 	private final Who who = new Who(this, player);
 	private final Stage stage = new Stage(this, player, status);
 	private final ThirdPersonView thirdPerson = stage.thirdPerson;
@@ -357,6 +356,10 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		return drafts.canOpen(id);
 	}
 
+	UIElement bottom() {
+		return bottom;
+	}
+
 	boolean isPlaying() {
 		return playing;
 	}
@@ -497,12 +500,9 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		return onBlade() && inHit(time) && hit.active(hitBand().progress(time), hitBand().progress(time)) && entry.id().equals(attack.move().phases().get(attack.move().swing(hitPhase)).animation());
 	}
 
-	float reach(Move.Hit hit) {
-		return Hits.reach(player.armed(), drafts.moves().weapon(player.getMainHandItem()), hit);
-	}
-
 	void tab(Tab picked) {
 		if (tab == picked) return;
+		Popup.close();
 		Tab old = tab;
 		float at = time;
 		int phase = bands.isEmpty() ? -1 : bands.getFirst().phase();
@@ -529,7 +529,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		fit();
 	}
 
-	private void fit() {
+	void fit() {
 		if (whole()) thirdPerson.fit(flight);
 		else thirdPerson.fit(shownHit());
 	}
@@ -559,8 +559,8 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 			shown = NOTHING;
 			at = -1;
 		}
-		if (!whole()) return new Pose(shown, Math.min(seconds, shown.length()), at, Vec3.ZERO, null);
-		return new Pose(shown, shown.wrap(seconds), at, flight.spot(tick), flight.enemy(tick));
+		if (!whole()) return new Pose(shown, Math.min(seconds, shown.length()), at, Vec3.ZERO);
+		return new Pose(shown, shown.wrap(seconds), at, flight.spot(tick));
 	}
 
 	void show(Band band) {
@@ -575,7 +575,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	double attackSpeed() {
-		return player.armed().getAttributeValue(Attributes.ATTACK_SPEED);
+		return Hits.attackSpeed(player.armed(), attack.move());
 	}
 
 	void resizePhase(Move from, int phase, int ticks) {
@@ -806,7 +806,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		refreshPanel();
 		boolean dirty = !drafts.toSave(clip, attack).isEmpty();
 		boolean unsaved = !drafts.unsaved().isEmpty();
-		status.setText(message != null ? message : unsaved ? Component.translatable("ucm.animator.unsaved") : Component.empty());
+		status.setText(message != null ? message : stage.status(unsaved));
 		picker.name(entry == null ? Component.translatable(mob() == null ? "ucm.animator.none" : "ucm.animator.none.mob") : Component.translatable(dirty ? "ucm.animator.open.unsaved" : "ucm.animator.open", entry.group(), entry.title(drafts)));
 		save.setActive(unsaved && !saving.busy());
 		undo.setActive(editing() != null && (editing().canUndo() || phasePanel.weapons.canUndo(editing()) || drafts.canRemove(clip, who.file())));
@@ -902,13 +902,9 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
 		boolean asking = dialog != null && dialog.getParent() != null;
 		if (!asking && pressed != null && key != GLFW.GLFW_KEY_ESCAPE) return true;
-		SearchList open = SearchList.open();
-		if (open != null) {
-			if (key == GLFW.GLFW_KEY_ESCAPE) open.hide();
-			else if (key == GLFW.GLFW_KEY_ENTER) open.pickFirst();
-			else return super.keyPressed(key, scanCode, modifiers);
-			return true;
-		}
+		Popup open = Popup.open();
+		if (open != null && open.pressed(key)) return true;
+		if (open instanceof SearchList) return super.keyPressed(key, scanCode, modifiers);
 		if (!asking) {
 			boolean typing = modularUI.getFocusedElement() instanceof TextField;
 			if (!typing) endDrags();

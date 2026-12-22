@@ -10,6 +10,7 @@ import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.mixin.MobAccessor;
+import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.NumberNode;
@@ -25,6 +26,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -230,7 +232,7 @@ final class Entities {
 		Predicate<Holder<Item>> item = a.idOrTag("item", BuiltInRegistries.ITEM);
 		ValueNode<?> of = a.value("of");
 		return c -> of.eval(c) instanceof LivingEntity e
-			&& (main && item.test(e.getMainHandItem().getItemHolder()) || off && item.test(e.getOffhandItem().getItemHolder()));
+			&& (main && item.test(Hits.held(e, InteractionHand.MAIN_HAND).getItemHolder()) || off && item.test(Hits.held(e, InteractionHand.OFF_HAND).getItemHolder()));
 	}
 
 	private static ActionNode reset(Args a) {

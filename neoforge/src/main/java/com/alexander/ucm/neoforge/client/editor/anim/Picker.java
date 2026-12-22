@@ -179,7 +179,7 @@ final class Picker extends SearchList {
 
 	private List<String> itemNames(@Nullable ResourceLocation id) {
 		return drafts.weapons().stream().filter(weapon -> weapon.id().equals(id))
-			.flatMap(weapon -> Stream.concat(weapon.items().stream(), weapon.tags().stream().flatMap(tag -> BuiltInRegistries.ITEM.getOrCreateTag(tag).stream()).map(Holder::value)))
+			.flatMap(weapon -> Stream.concat(weapon.items().ids().stream(), weapon.items().tags().stream().flatMap(tag -> BuiltInRegistries.ITEM.getOrCreateTag(tag).stream()).map(Holder::value)))
 			.map(item -> item.getDescription().getString()).distinct().toList();
 	}
 }

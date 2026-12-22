@@ -8,6 +8,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 import java.util.ArrayList;
@@ -18,10 +19,12 @@ public final class MoveTooltip {
 	public static void add(ItemTooltipEvent event) {
 		UCMClientConfig.AttackTooltip mode = UCMClientConfig.ATTACK_TOOLTIP.get();
 		if (event.getEntity() == null || mode == UCMClientConfig.AttackTooltip.OFF) return;
-		Weapon weapon = ClientMoves.moves().weapon(event.getItemStack());
+		ItemStack stack = event.getItemStack(), off = event.getEntity().getOffhandItem();
+		Weapon weapon = ClientMoves.moves().weapon(stack, stack == off ? event.getEntity().getMainHandItem() : off);
 		if (weapon == null) return;
 		List<Component> lines = event.getToolTip();
 		lines.add(Component.empty());
+		if (weapon.twoHanded()) lines.add(Component.translatable("ucm.tooltip.two_handed").withStyle(ChatFormatting.GRAY));
 		if (mode == UCMClientConfig.AttackTooltip.HOLD_SHIFT && !Screen.hasShiftDown()) {
 			lines.add(Component.translatable("ucm.tooltip.hold_shift").withStyle(ChatFormatting.DARK_GRAY));
 			return;

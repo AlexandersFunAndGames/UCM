@@ -37,7 +37,7 @@ class WeaponParentTests {
 			{"items": ["minecraft:iron_sword"], "priority": 3, "attacks": ["test:slash"], "sprint": ["test:jab"], "air": ["test:jab"], "keys": {"1": "test:slash", "2": "test:slash"}}""", "katana", """
 			{"items": ["minecraft:diamond_sword"], "parent": "test:sword", "sprint": ["test:slash"], "air": [], "keys": {"2": "test:jab"}}""");
 		assertEquals(List.of(), errors);
-		Weapon katana = moves.find(new ItemStack(Items.DIAMOND_SWORD));
+		Weapon katana = moves.find(new ItemStack(Items.DIAMOND_SWORD), ItemStack.EMPTY);
 		assertEquals(List.of(moves.move(id("slash"))), katana.attacks());
 		assertEquals(List.of(moves.move(id("slash"))), katana.sprint());
 		assertEquals(List.of(), katana.air());
@@ -58,12 +58,37 @@ class WeaponParentTests {
 	}
 
 	@Test
+	void offhandPicksTheFile() {
+		Moves moves = load("a_sword", """
+			{"items": ["minecraft:iron_sword"], "attacks": ["test:slash"]}""", "dual", """
+			{"parent": "test:a_sword", "offhand": ["minecraft:iron_sword"], "priority": 0, "attacks": ["test:jab"]}""", "shielded", """
+			{"parent": "test:a_sword", "offhand": ["minecraft:shield"], "priority": 0}""");
+		moves.checkTies();
+		assertEquals(List.of(), errors);
+		assertEquals(List.of(), moves.ties());
+		ItemStack sword = new ItemStack(Items.IRON_SWORD);
+		assertEquals(id("dual"), moves.find(sword, sword.copy()).id());
+		assertEquals(id("shielded"), moves.find(sword, new ItemStack(Items.SHIELD)).id());
+		assertEquals(id("a_sword"), moves.find(sword, ItemStack.EMPTY).id());
+	}
+
+	@Test
+	void badOffhandsAreErrors() {
+		load("both", """
+			{"items": ["minecraft:stick"], "two_handed": true, "offhand": ["minecraft:stick"], "attacks": ["test:slash"]}""", "empty", """
+			{"items": ["minecraft:stick"], "offhand": [], "attacks": ["test:slash"]}""", "heavy", """
+			{"items": ["minecraft:stick"], "two_handed": true, "attacks": ["test:slash"]}""", "inherited", """
+			{"parent": "test:heavy", "offhand": ["minecraft:stick"]}""");
+		assertEquals(List.of("both two_handed", "empty offhand", "inherited two_handed"), errors.stream().map(e -> e.file().getPath().substring(Moves.WEAPONS.length()) + " " + e.path()).sorted().toList());
+	}
+
+	@Test
 	void unknownItemOnlyWarns() {
 		Moves moves = load("sword", """
 			{"items": ["othermod:katana", "minecraft:iron_sword"], "attacks": ["test:slash"]}""");
 		moves.checkTies();
 		assertEquals(List.of(), errors);
-		assertEquals(id("sword"), moves.find(new ItemStack(Items.IRON_SWORD)).id());
+		assertEquals(id("sword"), moves.find(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY).id());
 		assertEquals(List.of("unknown item 'othermod:katana'"), moves.ties().stream().map(LoadError::message).toList());
 	}
 }

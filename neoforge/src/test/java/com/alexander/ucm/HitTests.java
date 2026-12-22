@@ -2,6 +2,7 @@ package com.alexander.ucm;
 
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class HitTests {
 	}
 
 	private static Move.Hit hit(Move.Area area, Move.Key... keys) {
-		return new Move.Hit(area, List.of(keys), 1, 1, 1, 0, false, false, null, 0, 1, 0, 1, null, null, 2, 1, null);
+		return new Move.Hit(InteractionHand.MAIN_HAND, area, List.of(keys), 1, 1, 1, 0, false, false, null, 0, 1, 0, 1, null, null, 2, 1, null);
 	}
 
 	private static boolean passes(List<Move.Area> path, AABB box) {

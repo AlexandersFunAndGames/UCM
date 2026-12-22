@@ -38,7 +38,7 @@ public final class FirstPerson {
 	@Nullable
 	public static Entity drawing;
 	@Nullable
-	public static ItemStack held;
+	public static LivingEntity holder;
 
 	public static boolean on() {
 		Minecraft mc = Minecraft.getInstance();

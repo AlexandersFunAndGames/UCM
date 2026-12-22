@@ -264,7 +264,7 @@ final class Timeline extends UIElement {
 		return snap(time, fine ? 0.001F : SNAP);
 	}
 
-	private static Component text(MutableComponent text) {
+	static Component text(MutableComponent text) {
 		return text.withStyle(s -> s.withFont(EditorTheme.current().font));
 	}
 

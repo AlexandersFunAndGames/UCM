@@ -1,11 +1,13 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Animations.Kind;
+import com.alexander.ucm.editor.anim.Attack;
 import com.alexander.ucm.editor.anim.BladeAim;
 import com.alexander.ucm.editor.anim.BladeAim.Turn;
 import com.alexander.ucm.editor.anim.BladeKeys;
 import com.alexander.ucm.editor.anim.BladeKeys.Stretch;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.neoforge.client.anim.BladeSampler;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.math.Ray;
@@ -13,7 +15,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Intersectionf;
@@ -38,7 +40,7 @@ final class Aim extends MoveHandle {
 	}
 
 	private boolean canShow() {
-		ItemStack item = player.getMainHandItem();
+		ItemStack item = player.getItemInHand(hand());
 		return screen.mob() == null && !screen.inFirstPerson() && !screen.onAttack() && !item.isEmpty() && !(item.getItem() instanceof BlockItem);
 	}
 
@@ -79,7 +81,7 @@ final class Aim extends MoveHandle {
 
 	void edge(boolean every) {
 		screen.play(false);
-		Vector3f edge = BladeSampler.gripped(player, player.getMainHandItem(), right()).transformDirection(new Vector3f(1, -1, 0)).mul(player.posed(item()).scale());
+		Vector3f edge = BladeSampler.gripped(player, player.getItemInHand(hand()), right()).transformDirection(new Vector3f(1, -1, 0)).mul(player.posed(item()).scale());
 		change(() -> keys().edge(every ? keys().times() : List.of(screen.time()), blade(), edge, this::travel));
 	}
 
@@ -101,7 +103,7 @@ final class Aim extends MoveHandle {
 	}
 
 	void drawKeys(VertexConsumer lines) {
-		for (PreviewPlayer.Moment key : player.keys()) {
+		for (PreviewPlayer.Moment key : player.keys(hand())) {
 			boolean current = Math.abs(key.time() - screen.time()) < Clip.SAME_TIME;
 			Vector3f at = scene(key);
 			LevelRenderer.renderLineBox(new PoseStack(), lines, at.x - 0.04, at.y - 0.04, at.z - 0.04, at.x + 0.04, at.y + 0.04, at.z + 0.04, 1, current ? 0.8F : 1, current ? 0.3F : 1, 1);
@@ -118,7 +120,7 @@ final class Aim extends MoveHandle {
 		Vector2f hit = new Vector2f();
 		float distance = Float.MAX_VALUE;
 		Float closest = null;
-		for (PreviewPlayer.Moment key : player.keys()) {
+		for (PreviewPlayer.Moment key : player.keys(hand())) {
 			Vector3f at = scene(key);
 			if (Intersectionf.intersectRayAab(new Vector3f(ray.startPos()), along, new Vector3f(at).sub(0.06F, 0.06F, 0.06F), new Vector3f(at).add(0.06F, 0.06F, 0.06F), hit) && hit.x < distance) {
 				distance = hit.x;
@@ -132,8 +134,14 @@ final class Aim extends MoveHandle {
 		return new BladeKeys(screen.clip(), arm(), item(), player.posed(arm()).restRotation(), player.posed(item()).restRotation());
 	}
 
+	InteractionHand hand() {
+		Attack attack = screen.attack();
+		boolean hits = attack != null && attack.hits().contains(screen.hitPhase()) && screen.hitBand() != null;
+		return Hits.hand(player, hits ? attack.hit(screen.hitPhase(), screen.hitKeys().box()).hand() : InteractionHand.MAIN_HAND);
+	}
+
 	private boolean right() {
-		return player.getMainArm() == HumanoidArm.RIGHT;
+		return player.right(hand());
 	}
 
 	private String arm() {
@@ -145,7 +153,7 @@ final class Aim extends MoveHandle {
 	}
 
 	private Vector3f blade() {
-		return BladeSampler.gripped(player, player.getMainHandItem(), right()).transformPosition(new Vector3f(0.5F, 0.5F, 0)).mul(player.posed(item()).scale());
+		return BladeSampler.gripped(player, player.getItemInHand(hand()), right()).transformPosition(new Vector3f(0.5F, 0.5F, 0)).mul(player.posed(item()).scale());
 	}
 
 	private Vector3f tip(float time) {

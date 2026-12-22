@@ -14,8 +14,8 @@ import it.unimi.dsi.fastutil.longs.LongArrayList;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
@@ -110,12 +110,12 @@ public final class PlayerMoves {
 	@Nullable
 	private static Timeline current(Player player, State state) {
 		if (state.timeline != null) return state.timeline;
-		if (state.weapon != Scripts.current().moves().weapon(player.getMainHandItem())) return null;
+		if (state.weapon != Scripts.current().moves().weapon(player)) return null;
 		return player.level().getGameTime() - state.ended <= lateSlack(player, state) ? state.last : null;
 	}
 
 	public static boolean start(Player player, Move move, int index, int sequence, int played) {
-		Weapon weapon = Scripts.current().moves().weapon(player.getMainHandItem());
+		Weapon weapon = Scripts.current().moves().weapon(player);
 		if (weapon == null || !weapon.has(move, index)) return false;
 		State state = STATES.computeIfAbsent(player, p -> new State());
 		if (played < state.played) return false;
@@ -126,7 +126,7 @@ public final class PlayerMoves {
 	}
 
 	public static boolean key(Player player, Move move, int key, int sequence, int played) {
-		Weapon weapon = Scripts.current().moves().weapon(player.getMainHandItem());
+		Weapon weapon = Scripts.current().moves().weapon(player);
 		if (weapon == null || !move.equals(weapon.keys().get(key))) return false;
 		State state = STATES.computeIfAbsent(player, p -> new State());
 		if (played < state.played) return false;
@@ -134,7 +134,7 @@ public final class PlayerMoves {
 	}
 
 	public static boolean branch(Player player, int from, int phase, int branch, int sequence, int played) {
-		Weapon weapon = Scripts.current().moves().weapon(player.getMainHandItem());
+		Weapon weapon = Scripts.current().moves().weapon(player);
 		State state = STATES.computeIfAbsent(player, p -> new State());
 		if (played < state.played) return false;
 		if (from == 0) {
@@ -181,7 +181,7 @@ public final class PlayerMoves {
 		Timeline replaced = state.timeline;
 		Weapon held = state.weapon;
 		int before = state.sequence, next = state.next;
-		Weapon weapon = Scripts.current().moves().weapon(player.getMainHandItem());
+		Weapon weapon = Scripts.current().moves().weapon(player);
 		int sequence = -(state.played + 1);
 		if (!(force ? !out(player, state) && replace(player, state, move, sequence, weapon, 0) : run(player, state, move, sequence, weapon, 0))) return false;
 		if (state.timeline == null) {
@@ -225,7 +225,7 @@ public final class PlayerMoves {
 		try {
 			if (!PlatformHelper.getInstance().canStart(player, move)) return false;
 			if (state.timeline != null) end(player, state);
-			state.timeline = new Timeline(move, player.getAttributeValue(Attributes.ATTACK_SPEED));
+			state.timeline = new Timeline(move, Hits.attackSpeed(player, move));
 			state.last = null;
 			state.weapon = weapon;
 			state.next = next;
@@ -253,7 +253,7 @@ public final class PlayerMoves {
 			end(player, state);
 			return;
 		}
-		if (Scripts.current().moves().weapon(player.getMainHandItem()) != state.weapon) {
+		if (Scripts.current().moves().weapon(player) != state.weapon) {
 			cancel(player, state);
 			state.next = 0;
 			return;
@@ -451,7 +451,7 @@ public final class PlayerMoves {
 		for (Move.Hit hit : timeline.move().phases().get(phase).hits()) {
 			if (hit.thrown() == null || hit.start() > timeline.progress(phase, ahead)) continue;
 			state.released = true;
-			if (player.getMainHandItem().isEmpty() || out(player, state)) return;
+			if (Hits.held(player, InteractionHand.MAIN_HAND).isEmpty() || out(player, state)) return;
 			state.swung.put(phase, timeline.since(phase));
 			ThrownWeapon weapon = new ThrownWeapon(player, hit);
 			long until = player.level().getGameTime() + Mth.ceil(hit.area().range() / hit.thrown().speed() * 3) + 100;
@@ -463,8 +463,8 @@ public final class PlayerMoves {
 	private static boolean out(Player player, State state) {
 		Throw thrown = state.thrown;
 		if (thrown == null) return false;
-		ItemStack held = player.getMainHandItem();
-		boolean same = ItemStack.isSameItem(held, thrown.entity.item()) && Scripts.current().moves().weapon(held) == thrown.weapon;
+		ItemStack held = Hits.held(player, InteractionHand.MAIN_HAND);
+		boolean same = ItemStack.isSameItem(held, thrown.entity.item()) && Scripts.current().moves().weapon(player) == thrown.weapon;
 		if (same && player.isAlive() && !player.isSpectator() && !thrown.entity.isRemoved() && thrown.entity.level() == player.level() && player.level().getGameTime() < thrown.until) return true;
 		thrown.entity.discard();
 		state.thrown = null;

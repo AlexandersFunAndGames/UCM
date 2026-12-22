@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.anim.HitOutline;
+import com.alexander.ucm.editor.anim.Target;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.client.move.ThrownWeaponRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -14,6 +15,7 @@ import java.util.List;
 final class ThrownPreview {
 	private final AnimationScreen screen;
 	private final PreviewPlayer player;
+	float turns;
 
 	record Throw(Move.Hit hit, float leaves, Vec3 spot) {
 	}
@@ -43,24 +45,21 @@ final class ThrownPreview {
 	// null while it's in the hand
 	@Nullable
 	Throw flying() {
-		Throw thrown = thrown();
-		return thrown == null || at(thrown) == null ? null : thrown;
+		return at() == null ? null : thrown();
 	}
 
 	@Nullable
-	private Vec3 at(Throw thrown) {
-		double gone = gone(thrown);
-		if (gone < 0) return null;
-		Vec3 spot = new Vec3(ThirdPersonView.ahead(thrown.spot)), from = eyes().add(spot), far = far(thrown.hit).add(spot);
-		double out = from.distanceTo(far);
-		if (gone < out) return from.lerp(far, gone / out);
-		Vec3 chest = new Vec3(ThirdPersonView.ahead(spot(screen.time()))).add(0, player.getBbHeight() * 0.6, 0);
-		double back = far.distanceTo(chest);
-		return thrown.hit.thrown().returns() && gone - out < back ? far.lerp(chest, (gone - out) / back) : null;
+	private Vec3 at() {
+		Target.Thrown path = path();
+		return path == null ? null : path.at(screen.time() * 20, turns);
 	}
 
-	private double gone(Throw thrown) {
-		return (screen.time() - thrown.leaves) * 20 * thrown.hit.thrown().speed();
+	@Nullable
+	Target.Thrown path() {
+		Throw thrown = thrown();
+		if (thrown == null) return null;
+		Vec3 eyes = eyes().add(new Vec3(ThirdPersonView.ahead(thrown.spot)));
+		return new Target.Thrown(thrown.hit, thrown.leaves * 20, eyes, tick -> new Vec3(ThirdPersonView.ahead(spot(tick / 20))).add(0, player.getBbHeight() * 0.6, 0));
 	}
 
 	Vec3 eyes() {
@@ -78,11 +77,12 @@ final class ThrownPreview {
 	void draw(MultiBufferSource buffers) {
 		Throw thrown = flying();
 		if (thrown == null) return;
-		Vec3 at = at(thrown).add(ThrownWeaponRenderer.fromHand(new Vec3(0, 0, 1), new Vec3(0, 1, 0), player.getMainArm(), gone(thrown)).scale(player.getScale()));
+		Move.Thrown how = thrown.hit.thrown();
+		float since = (screen.time() - thrown.leaves) * 20;
+		Vec3 at = at().add(ThrownWeaponRenderer.fromHand(new Vec3(0, 0, 1), new Vec3(0, 1, 0), player.getMainArm(), since * how.speed()).scale(player.getScale()));
 		PoseStack pose = new PoseStack();
 		pose.translate(at.x, at.y, at.z);
-		Move.Thrown how = thrown.hit.thrown();
-		ThrownWeaponRenderer.draw(player.getMainHandItem(), player.level(), how.tilt(), how.spin() * (screen.time() - thrown.leaves) * 20, pose, buffers, LightTexture.FULL_BRIGHT);
+		ThrownWeaponRenderer.draw(player.getMainHandItem(), player.level(), how.tilt(), how.spin() * since, pose, buffers, LightTexture.FULL_BRIGHT);
 	}
 
 	void hands(Runnable draw) {

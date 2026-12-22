@@ -79,7 +79,7 @@ public class HitTests {
 	private static Player swinging(GameTestHelper helper) {
 		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
 		player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
-		player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(0.5);
+		player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(2.9);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
 		helper.assertTrue(PlayerMoves.start(player, Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "slash")), 0, 1, 0), "move didn't start");
 		return player;
@@ -537,9 +537,9 @@ public class HitTests {
 		Player player = helper.makeMockPlayer(GameType.CREATIVE);
 		player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE).addTransientModifier(new AttributeModifier(ResourceLocation.withDefaultNamespace("creative_mode_entity_range"), 2, AttributeModifier.Operation.ADD_VALUE));
 		helper.assertValueEqual(3F, Hits.reach(player, null, hit), "reach in creative");
-		helper.assertValueEqual(3F, Hits.reach(player, moves.weapon(new ItemStack(Items.IRON_SWORD)), hit), "reach of a weapon that doesn't say");
-		helper.assertValueEqual(4.5F, Hits.reach(player, moves.weapon(new ItemStack(Items.TRIDENT)), hit), "trident reach");
-		helper.assertValueEqual(3F, Hits.reach(player, moves.weapon(new ItemStack(Items.TRIDENT)), slash()), "hit with its own range");
+		helper.assertValueEqual(3F, Hits.reach(player, moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY), hit), "reach of a weapon that doesn't say");
+		helper.assertValueEqual(4.5F, Hits.reach(player, moves.weapon(new ItemStack(Items.TRIDENT), ItemStack.EMPTY), hit), "trident reach");
+		helper.assertValueEqual(3F, Hits.reach(player, moves.weapon(new ItemStack(Items.TRIDENT), ItemStack.EMPTY), slash()), "hit with its own range");
 		helper.succeed();
 	}
 

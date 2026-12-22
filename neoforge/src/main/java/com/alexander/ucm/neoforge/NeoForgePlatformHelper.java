@@ -16,8 +16,10 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.MobAttack;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.move.ThrownWeapon;
+import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
@@ -134,6 +136,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public int hitRewind() {
 		return UCMConfig.HIT_REWIND.getAsInt();
+	}
+
+	@Override
+	public Moves moves(Player player) {
+		return player.level().isClientSide ? ClientMoves.moves(player) : Scripts.current().moves();
 	}
 
 	@Override

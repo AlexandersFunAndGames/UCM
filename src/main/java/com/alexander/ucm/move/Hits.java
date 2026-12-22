@@ -3,32 +3,42 @@ package com.alexander.ucm.move;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.anim.NativeMoves;
+import com.alexander.ucm.mixin.AttributeInstanceAccessor;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
 import com.alexander.ucm.platform.PlatformHelper;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 public final class Hits {
@@ -57,9 +67,12 @@ public final class Hits {
 		Vec3 eye = player.getEyePosition();
 		List<LivingEntity> near = player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, eye).inflate(reach + 1), e -> canTarget(player, e));
 		if (near.isEmpty()) return near;
+		return struck(eye, player.getXRot(), player.getYRot(), scaled(player, swing), reach, near, Entity::getBoundingBox).stream().limit(MAX_TARGETS).toList();
+	}
+
+	public static List<Blade> scaled(Player player, List<Blade> swing) {
 		float scale = player.getScale();
-		List<Blade> scaled = swing.stream().map(blade -> new Blade(blade.hand().scale(scale), blade.tip().scale(scale))).toList();
-		return struck(eye, player.getXRot(), player.getYRot(), scaled, reach, near, Entity::getBoundingBox).stream().limit(MAX_TARGETS).toList();
+		return swing.stream().map(blade -> new Blade(blade.hand().scale(scale), blade.tip().scale(scale))).toList();
 	}
 
 	public static <T> List<T> struck(Vec3 eye, float pitch, float yaw, List<Blade> swing, double reach, List<T> near, Function<T, AABB> box) {
@@ -75,9 +88,88 @@ public final class Hits {
 	public static float reach(Player player, @Nullable Weapon weapon, Move.Hit hit) {
 		if (hit.area().range() > 0) return hit.area().range();
 		if (weapon != null && weapon.reach() > 0) return weapon.reach();
-		AttributeInstance range = player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE);
+		AttributeInstance range = attribute(player, Attributes.ENTITY_INTERACTION_RANGE, hit.hand());
 		AttributeModifier creative = range.getModifier(CREATIVE_REACH);
 		return (float) (creative == null ? range.getValue() : range.getValue() - creative.amount());
+	}
+
+	public static double attackSpeed(Player player, Move move) {
+		return attribute(player, Attributes.ATTACK_SPEED, move.hand()).getValue();
+	}
+
+	public static double damage(Player player, Move.Hit hit) {
+		return attribute(player, Attributes.ATTACK_DAMAGE, hit.hand()).getValue() * hit.damage();
+	}
+
+	public static InteractionHand hand(Player player, InteractionHand wanted) {
+		return wanted == InteractionHand.OFF_HAND && PlatformHelper.getInstance().moves(player).twoHanded(player) ? InteractionHand.MAIN_HAND : wanted;
+	}
+
+	private static AttributeInstance attribute(Player player, Holder<Attribute> attribute, InteractionHand wanted) {
+		AttributeInstance now = player.getAttribute(attribute);
+		ItemStack main = player.getMainHandItem();
+		List<ItemStack> before = ((Swappable) player).ucm$before().stream().filter(stack -> !ItemStack.matches(stack, main)).toList();
+		boolean swap = slot(player, hand(player, wanted)) == InteractionHand.OFF_HAND;
+		if (!swap && before.isEmpty()) return now;
+		AttributeInstance other = new AttributeInstance(attribute, changed -> {});
+		other.replaceFrom(now);
+		if (!before.isEmpty()) catchUp(other, before, main);
+		if (swap) swapModifiers(main, player.getOffhandItem(), changed -> changed.equals(attribute) ? other : null);
+		return other;
+	}
+
+	private static void catchUp(AttributeInstance stale, List<ItemStack> before, ItemStack main) {
+		for (ItemStack stack : before) {
+			stack.forEachModifier(EquipmentSlot.MAINHAND, (changed, modifier) -> {
+				if (changed.equals(stale.getAttribute())) stale.removeModifier(modifier.id());
+			});
+		}
+		main.forEachModifier(EquipmentSlot.MAINHAND, (changed, modifier) -> {
+			if (changed.equals(stale.getAttribute())) stale.addOrUpdateTransientModifier(modifier);
+		});
+	}
+
+	private static Deque<Runnable> swapModifiers(ItemStack main, ItemStack off, Function<Holder<Attribute>, AttributeInstance> attributes) {
+		Deque<Runnable> undo = new ArrayDeque<>();
+		BiConsumer<Holder<Attribute>, AttributeModifier> remove = (attribute, modifier) -> change(attributes.apply(attribute), modifier.id(), null, undo),
+			add = (attribute, modifier) -> change(attributes.apply(attribute), modifier.id(), modifier, undo);
+		main.forEachModifier(EquipmentSlot.MAINHAND, remove);
+		off.forEachModifier(EquipmentSlot.OFFHAND, remove);
+		off.forEachModifier(EquipmentSlot.MAINHAND, add);
+		main.forEachModifier(EquipmentSlot.OFFHAND, add);
+		return undo;
+	}
+
+	private static void change(@Nullable AttributeInstance changed, ResourceLocation id, @Nullable AttributeModifier to, Deque<Runnable> undo) {
+		if (changed == null || changed.getAttribute().is(Attributes.MAX_HEALTH) || changed.getAttribute().is(Attributes.MAX_ABSORPTION)) return;
+		AttributeModifier before = changed.getModifier(id);
+		boolean permanent = ((AttributeInstanceAccessor) changed).ucm$permanentModifiers().containsKey(id);
+		changed.removeModifier(id);
+		if (to != null) changed.addTransientModifier(to);
+		undo.push(() -> {
+			changed.removeModifier(id);
+			if (permanent) changed.addPermanentModifier(before);
+			else if (before != null) changed.addTransientModifier(before);
+		});
+	}
+
+	private static boolean swapped(LivingEntity holder) {
+		return holder instanceof Swappable hands && hands.ucm$swapped();
+	}
+
+	public static InteractionHand slot(LivingEntity holder, InteractionHand hand) {
+		return (hand == InteractionHand.MAIN_HAND) != swapped(holder) ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+	}
+
+	public static ItemStack held(LivingEntity holder, InteractionHand hand) {
+		return holder.getItemInHand(slot(holder, hand));
+	}
+
+	private static void swapHands(Player player, int slot) {
+		Inventory inventory = player.getInventory();
+		inventory.offhand.set(0, inventory.items.set(slot, inventory.offhand.getFirst()));
+		Swappable hands = (Swappable) player;
+		hands.ucm$setSwapped(!hands.ucm$swapped());
 	}
 
 	public static boolean touches(Player player, List<Move.Area> path, AABB box) {
@@ -197,14 +289,24 @@ public final class Hits {
 	}
 
 	public static boolean along(Player player, Move.Hit hit, double reach, AABB box, double slack) {
-		Vec3 eye = player.getEyePosition();
+		return along(player.getEyePosition(), hit, reach, box, slack);
+	}
+
+	public static boolean along(Vec3 eye, Move.Hit hit, double reach, AABB box, double slack) {
 		double share = Mth.clamp(closest(box, eye).distanceTo(eye) / reach, 0, 1);
 		return share >= hit.from() - slack / reach && share <= hit.to() + slack / reach;
+	}
+
+	@Nullable
+	public static Vec3 touch(AABB target, double width, Vec3 from, Vec3 to) {
+		AABB box = target.inflate(width / 2);
+		return box.contains(from) ? from : box.clip(from, to).orElse(null);
 	}
 
 	public static boolean attack(Player player, LivingEntity entity, Move.Hit with, boolean first, @Nullable Vec3 along) {
 		if (with.ignoreIframes()) entity.invulnerableTime = 0;
 		AttributeInstance damage = player.getAttribute(Attributes.ATTACK_DAMAGE);
+		AttributeModifier outerDamage = damage.getModifier(DAMAGE);
 		Move.Interrupt interrupt = with.interrupt();
 		boolean open = interrupt != null && open(entity);
 		float scale = with.damage() * (open ? interrupt.damage() : 1) * (first ? 1 : with.cleave());
@@ -216,10 +318,14 @@ public final class Hits {
 		target = entity;
 		flight = along;
 		landed = false;
+		boolean swap = slot(player, hand(player, with.hand())) == InteractionHand.OFF_HAND;
+		int slot = player.getInventory().selected;
+		Deque<Runnable> undo = swap ? swapModifiers(player.getMainHandItem(), player.getOffhandItem(), player.getAttributes()::getInstance) : new ArrayDeque<>();
+		if (swap) swapHands(player, slot);
 		boolean hurt;
 		try {
 			if (scale > 0) {
-				damage.addTransientModifier(new AttributeModifier(DAMAGE, scale - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+				damage.addOrUpdateTransientModifier(new AttributeModifier(DAMAGE, scale - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 				((LivingEntityAccessor) player).ucm$setAttackStrengthTicker(Integer.MAX_VALUE / 2);
 				player.attack(entity);
 			} else if (PlatformHelper.getInstance().canAttack(player, entity) && entity.isAttackable() && !entity.skipAttackInteraction(player)) {
@@ -233,7 +339,15 @@ public final class Hits {
 			flight = outerFlight;
 			landed = outerLanded;
 			damage.removeModifier(DAMAGE);
+			if (outerDamage != null) damage.addTransientModifier(outerDamage);
+			if (swap) swapHands(player, slot);
+			undo.forEach(Runnable::run);
 			player.resetAttackStrengthTicker();
+		}
+		if (!swapped(player)) {
+			List<Runnable> waiting = ((Swappable) player).ucm$waiting(), now = List.copyOf(waiting);
+			waiting.clear();
+			now.forEach(Runnable::run);
 		}
 		if (!hurt) return false;
 		int hitstun = open ? Math.max(with.hitstun(), interrupt.hitstun()) : with.hitstun();

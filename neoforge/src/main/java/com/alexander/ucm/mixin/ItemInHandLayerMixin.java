@@ -48,6 +48,12 @@ public abstract class ItemInHandLayerMixin {
 		return EmptyHands.has(entity) ? ItemStack.EMPTY : stack;
 	}
 
+	@ModifyExpressionValue(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/entity/LivingEntity;getOffhandItem()Lnet/minecraft/world/item/ItemStack;"))
+	private ItemStack ucm$emptyOffHand(ItemStack stack, @Local(argsOnly = true) LivingEntity entity) {
+		return EmptyHands.off(entity) ? ItemStack.EMPTY : stack;
+	}
+
 	@WrapOperation(method = "renderArmWithItem", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/model/ArmedModel;translateToHand(Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;)V"))
 	private void ucm$animateItem(ArmedModel model, HumanoidArm side, PoseStack pose, Operation<Void> original, @Local(argsOnly = true) LivingEntity entity, @Local(argsOnly = true) ItemStack stack) {

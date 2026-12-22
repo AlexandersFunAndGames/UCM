@@ -13,6 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -46,13 +47,11 @@ public final class WeaponDraft extends Draft {
 		return made;
 	}
 
-	public static WeaponDraft version(ResourceLocation file, ResourceLocation item, ResourceLocation parent, Supplier<Map<ResourceLocation, Move>> moves,
+	public static WeaponDraft version(ResourceLocation file, ResourceLocation parent, String field, List<String> items, Supplier<Map<ResourceLocation, Move>> moves,
 		Supplier<Map<ResourceLocation, JsonElement>> files) {
-		JsonArray items = new JsonArray();
-		items.add(item.toString());
 		JsonObject json = new JsonObject();
 		json.addProperty("parent", parent.toString());
-		json.add("items", items);
+		json.add(field, array(items));
 		WeaponDraft made = new WeaponDraft(file, json, moves, files);
 		made.saved(JsonNull.INSTANCE);
 		return made;
@@ -122,12 +121,37 @@ public final class WeaponDraft extends Draft {
 		});
 	}
 
+	public List<String> items(String field) {
+		JsonObject at = json;
+		while (!at.has(field) && weapon() != null && Moves.parentFile(at) != null) at = files.get().get(Moves.parentFile(at)).getAsJsonObject();
+		List<String> items = new ArrayList<>();
+		if (at.has(field)) at.getAsJsonArray(field).forEach(item -> items.add(item.getAsString()));
+		return items;
+	}
+
 	@Nullable
-	public String items(List<String> items) {
+	public String items(String field, List<String> items) {
 		return attempt(json -> {
-			JsonArray list = new JsonArray();
-			items.forEach(list::add);
-			json.add("items", list);
+			if (!items.isEmpty()) {
+				json.add(field, array(items));
+				return;
+			}
+			if (field.equals("offhand") && !json.has("items")) json.add("items", array(items("items")));
+			json.remove(field);
+		});
+	}
+
+	private static JsonArray array(List<String> items) {
+		JsonArray array = new JsonArray();
+		items.forEach(array::add);
+		return array;
+	}
+
+	@Nullable
+	public String twoHanded(boolean on) {
+		return attempt(json -> {
+			if (on || json.has("parent")) json.addProperty("two_handed", on);
+			else json.remove("two_handed");
 		});
 	}
 
@@ -144,8 +168,13 @@ public final class WeaponDraft extends Draft {
 	private String attempt(Consumer<JsonObject> change) {
 		JsonObject changed = json.deepCopy();
 		change.accept(changed);
+		Map<ResourceLocation, Move> known = moves.get();
+		Map<ResourceLocation, JsonElement> before = files.get(), after = new HashMap<>(before);
+		after.put(file(), changed);
 		List<LoadError> errors = new ArrayList<>();
-		if (Moves.parseWeapon(file(), changed, moves.get(), files.get(), errors) == null) return errors.getFirst().message();
+		if (Moves.parseWeapon(file(), changed, known, after, errors) == null) return errors.getFirst().message();
+		String broken = Moves.breaks(file(), known, before, after);
+		if (broken != null) return broken;
 		edit(() -> json = changed);
 		return null;
 	}

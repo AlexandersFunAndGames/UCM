@@ -21,6 +21,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.commands.CommandSource;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -39,6 +41,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.PlayLevelSoundEvent;
@@ -82,7 +86,7 @@ public class MoveTests {
 
 	@Nullable
 	private static String weapon(Moves moves, ItemStack stack) {
-		Weapon weapon = moves.weapon(stack);
+		Weapon weapon = moves.weapon(stack, ItemStack.EMPTY);
 		return weapon == null ? null : weapon.id().getPath();
 	}
 
@@ -96,10 +100,10 @@ public class MoveTests {
 		helper.assertValueEqual(Move.Shape.ARC, slash.phases().get(1).hits().getFirst().area().shape(), "hit shape");
 		helper.assertValueEqual(20, slash.phases().get(1).hits().getFirst().hitstun(), "hitstun");
 		helper.assertValueEqual("swords", weapon(moves, new ItemStack(Items.IRON_SWORD)), "iron sword weapon");
-		helper.assertValueEqual(15, moves.weapon(new ItemStack(Items.IRON_SWORD)).comboReset(), "combo_reset");
-		helper.assertValueEqual(List.of(slash, moves.move(id("jab"))), moves.weapon(new ItemStack(Items.IRON_SWORD)).attacks(), "attacks");
-		helper.assertValueEqual(Map.of(2, slash), moves.weapon(new ItemStack(Items.IRON_SWORD)).keys(), "keys");
-		helper.assertTrue(moves.weapon(new ItemStack(Items.STICK)) == null, "stick has a weapon");
+		helper.assertValueEqual(15, moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY).comboReset(), "combo_reset");
+		helper.assertValueEqual(List.of(slash, moves.move(id("jab"))), moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY).attacks(), "attacks");
+		helper.assertValueEqual(Map.of(2, slash), moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY).keys(), "keys");
+		helper.assertTrue(moves.weapon(new ItemStack(Items.STICK), ItemStack.EMPTY) == null, "stick has a weapon");
 		helper.assertTrue(moves.files().containsKey(id("weapons/swords")) && moves.files().containsKey(id("moves/slash")), "synced files " + moves.files().keySet());
 		helper.succeed();
 	}
@@ -210,7 +214,54 @@ public class MoveTests {
 		helper.assertValueEqual("diamond", weapon(scripts.moves(), new ItemStack(Items.DIAMOND_SWORD)), "diamond sword");
 		helper.assertValueEqual("swords", weapon(scripts.moves(), new ItemStack(Items.IRON_SWORD)), "iron sword");
 		helper.assertValueEqual("low", weapon(scripts.moves(), new ItemStack(Items.STICK)), "stick");
-		helper.assertTrue(scripts.moves().weapon(new ItemStack(Items.IRON_AXE)) == null, "iron axe has a weapon");
+		helper.assertTrue(scripts.moves().weapon(new ItemStack(Items.IRON_AXE), ItemStack.EMPTY) == null, "iron axe has a weapon");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void twoHandedPutsTheOffHandAway(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(GameType.SURVIVAL);
+		ItemStack shield = new ItemStack(Items.SHIELD);
+		player.setItemInHand(InteractionHand.OFF_HAND, shield);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+		player.gameMode.useItem(player, helper.getLevel(), shield, InteractionHand.OFF_HAND);
+		helper.assertTrue(player.isUsingItem(), "a stick keeps the shield down");
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.NETHERITE_AXE));
+		player.doTick();
+		helper.assertFalse(player.isUsingItem(), "shield still up with a two handed weapon");
+		player.gameMode.useItem(player, helper.getLevel(), shield, InteractionHand.OFF_HAND);
+		helper.assertFalse(player.isUsingItem(), "shield came up with a two handed weapon");
+		helper.assertTrue(player.getOffhandItem() == shield, "the shield left its slot");
+		helper.getLevel().getServer().getPlayerList().remove(player);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void twoHandedAxeStripsWithShield(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(GameType.SURVIVAL);
+		ItemStack axe = new ItemStack(Items.NETHERITE_AXE);
+		player.setItemInHand(InteractionHand.MAIN_HAND, axe);
+		player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+		BlockPos log = new BlockPos(1, 1, 1);
+		helper.setBlock(log, Blocks.OAK_LOG);
+		BlockHitResult hit = new BlockHitResult(helper.absoluteVec(Vec3.atCenterOf(log)), Direction.NORTH, helper.absolutePos(log), false);
+		player.gameMode.useItemOn(player, helper.getLevel(), axe, InteractionHand.MAIN_HAND, hit);
+		helper.assertBlockPresent(Blocks.STRIPPED_OAK_LOG, log);
+		helper.getLevel().getServer().getPlayerList().remove(player);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void twoHandedNeverCountsAsOffHand(GameTestHelper helper) {
+		Moves moves = load(helper, "moves/slash", SLASH, "weapons/heavy", """
+			{"items": ["minecraft:netherite_axe"], "two_handed": true, "attacks": ["ucmgametest:slash"]}""", "weapons/axe", """
+			{"items": ["#minecraft:axes"], "priority": -1, "attacks": ["ucmgametest:slash"]}""", "weapons/dual", """
+			{"parent": "ucmgametest:axe", "offhand": ["#minecraft:axes"]}""").moves();
+		ItemStack axe = new ItemStack(Items.IRON_AXE);
+		helper.assertValueEqual("dual", moves.weapon(axe, new ItemStack(Items.STONE_AXE)).id().getPath(), "two small axes");
+		helper.assertValueEqual("axe", moves.weapon(axe, new ItemStack(Items.NETHERITE_AXE)).id().getPath(), "a two handed one in the off hand");
 		helper.succeed();
 	}
 
@@ -241,7 +292,7 @@ public class MoveTests {
 		Moves server = Scripts.current().moves();
 		Moves client = Moves.load(server.files(), id -> true, id -> Map.of(), new ArrayList<>());
 		ItemStack sword = new ItemStack(Items.IRON_SWORD);
-		helper.assertValueEqual(server.weapon(sword), client.weapon(sword), "weapon");
+		helper.assertValueEqual(server.weapon(sword, ItemStack.EMPTY), client.weapon(sword, ItemStack.EMPTY), "weapon");
 		helper.assertValueEqual(server.move(id("slash")), client.move(id("slash")), "move");
 		helper.assertValueEqual(server.files(), client.files(), "files");
 		helper.succeed();
@@ -255,7 +306,7 @@ public class MoveTests {
 		spectator.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
 		helper.assertFalse(PlayerMoves.start(spectator, slash, 0, 1, 0), "spectator started a move");
 		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
-		player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(0.5);
+		player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(2.9);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
 		helper.assertFalse(PlayerMoves.start(player, slash, 0, 1, 0), "started with a stick");
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));

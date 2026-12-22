@@ -158,7 +158,7 @@ public final class EditorFiles {
 				continue;
 			}
 			String path = edit.id().substring(edit.id().indexOf(':') + 1);
-			Written file = path.startsWith(Moves.MOVES) ? saveMove(server, edit) : path.startsWith(Moves.WEAPONS) ? saveWeapon(server, edit, moves, files) : saveAnimation(server, edit);
+			Written file = path.startsWith(Moves.MOVES) ? saveMove(server, edit) : path.startsWith(Moves.WEAPONS) ? saveWeapon(server, edit, edits, moves, files) : saveAnimation(server, edit);
 			written.add(file);
 			if (file.pack() != null && path.startsWith(Moves.MOVES)) {
 				Move move = Moves.parse(ResourceLocation.parse(edit.id()), JsonParser.parseString(edit.json()));
@@ -194,8 +194,16 @@ public final class EditorFiles {
 		return replace(server, edit, MOVES, (file, json) -> Moves.parse(file, json) == null ? "ucm.editor.bad_move" : null);
 	}
 
-	private static Written saveWeapon(MinecraftServer server, Edit edit, Map<ResourceLocation, Move> moves, Map<ResourceLocation, JsonElement> files) {
-		return replace(server, edit, WEAPONS, (file, json) -> Moves.parseWeapon(file, json, moves, files, new ArrayList<>()) == null ? "ucm.editor.bad_weapon" : null);
+	private static Written saveWeapon(MinecraftServer server, Edit edit, List<Edit> edits, Map<ResourceLocation, Move> moves, Map<ResourceLocation, JsonElement> files) {
+		return replace(server, edit, WEAPONS, (file, json) -> {
+			if (Moves.parseWeapon(file, json, moves, files, new ArrayList<>()) == null) return "ucm.editor.bad_weapon";
+			Map<ResourceLocation, JsonElement> after = new HashMap<>(files);
+			for (Edit each : edits) {
+				ResourceLocation id = ResourceLocation.tryParse(each.id());
+				if (id != null && id.getPath().startsWith(Moves.WEAPONS)) after.put(id, JsonParser.parseString(each.json()));
+			}
+			return Moves.breaks(file, moves, files, after);
+		});
 	}
 
 	private static Written replace(MinecraftServer server, Edit edit, Set<String> folders, BiFunction<ResourceLocation, JsonObject, String> refused) {

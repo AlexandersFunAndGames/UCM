@@ -16,6 +16,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
@@ -26,6 +27,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,23 +40,29 @@ public final class BladeSampler {
 	private record Shape(BakedModel model, List<Vector3f> corners) {
 	}
 
-	public static List<Blade> sample(AbstractClientPlayer player, Animation animation, float from, float to, int steps) {
+	public static List<Blade> sample(AbstractClientPlayer player, InteractionHand hand, Animation animation, float from, float to, int steps) {
 		float start = animation.wrap(from);
 		List<Float> times = new ArrayList<>();
 		for (int i = 0; i <= steps; i++) times.add(start + (to - from) * i / steps);
-		return sample(player, animation, times);
+		return sample(player, hand, animation, times);
 	}
 
-	public static List<Blade> sample(AbstractClientPlayer player, Animation animation, List<Float> times) {
+	public static List<Blade> tick(AbstractClientPlayer player, InteractionHand hand, @Nullable Animation animation, int since) {
+		float from = since / 20F;
+		if (animation == null || animation.loop() == Animation.Loop.ONCE && from >= animation.length()) return List.of();
+		return sample(player, hand, animation, from, from + 0.05F, 8);
+	}
+
+	public static List<Blade> sample(AbstractClientPlayer player, InteractionHand hand, Animation animation, List<Float> times) {
 		PlayerModel<AbstractClientPlayer> model = ((PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().<AbstractClientPlayer>getRenderer(player)).getModel();
-		ItemStack item = player.getMainHandItem();
-		boolean right = player.getMainArm() == HumanoidArm.RIGHT;
+		boolean main = hand == InteractionHand.MAIN_HAND, right = main == (player.getMainArm() == HumanoidArm.RIGHT);
+		ItemStack item = player.getItemInHand(hand), other = main ? player.getOffhandItem() : player.getMainHandItem();
 		model.attackTime = 0;
 		model.riding = false;
 		model.crouching = false;
 		model.swimAmount = 0;
-		model.rightArmPose = armPose(right ? item : player.getOffhandItem());
-		model.leftArmPose = armPose(right ? player.getOffhandItem() : item);
+		model.rightArmPose = armPose(right ? item : other);
+		model.leftArmPose = armPose(right ? other : item);
 		Matrix4f inHand = item.isEmpty() || item.getItem() instanceof BlockItem ? null : inHand(player, item, right);
 		Animation held = animation.hold();
 		List<Playing> playing = List.of(new Playing(held, 0, 1, 0, 0));

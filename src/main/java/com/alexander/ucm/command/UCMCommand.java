@@ -41,6 +41,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -139,12 +141,10 @@ public final class UCMCommand {
 	}
 
 	private static List<Component> weaponLines(Weapon weapon) {
-		List<String> items = new ArrayList<>();
-		weapon.items().forEach(item -> items.add(BuiltInRegistries.ITEM.getKey(item).toString()));
-		weapon.tags().forEach(tag -> items.add("#" + tag.location()));
-		weapon.missing().forEach(id -> items.add(id.toString()));
 		List<Component> lines = new ArrayList<>();
-		lines.add(Component.translatable("commands.ucm.moves.weapon", weapon.id().toString(), weapon.priority(), String.join(", ", items)));
+		lines.add(Component.translatable("commands.ucm.moves.weapon", weapon.id().toString(), weapon.priority(), itemNames(weapon.items())));
+		if (weapon.offhand() != null) lines.add(Component.translatable("commands.ucm.moves.combo", "offhand", itemNames(weapon.offhand())));
+		if (weapon.twoHanded()) lines.add(Component.translatable("commands.ucm.moves.combo", "two_handed", "true"));
 		Map<String, List<Move>> combos = new LinkedHashMap<>();
 		combos.put("attacks", weapon.attacks());
 		combos.put("sprint", weapon.sprint());
@@ -161,14 +161,23 @@ public final class UCMCommand {
 		return lines;
 	}
 
+	private static String itemNames(Weapon.Items list) {
+		List<String> names = new ArrayList<>();
+		list.ids().forEach(item -> names.add(BuiltInRegistries.ITEM.getKey(item).toString()));
+		list.tags().forEach(tag -> names.add("#" + tag.location()));
+		list.missing().forEach(id -> names.add(id.toString()));
+		return String.join(", ", names);
+	}
+
 	private static int held(CommandSourceStack source) throws CommandSyntaxException {
-		ItemStack stack = source.getPlayerOrException().getMainHandItem();
+		ServerPlayer player = source.getPlayerOrException();
+		ItemStack stack = player.getMainHandItem();
 		if (stack.isEmpty()) {
 			source.sendSuccess(() -> Component.translatable("commands.ucm.moves.held.empty"), false);
 			return 0;
 		}
 		String item = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-		Weapon weapon = Scripts.current().moves().find(stack);
+		Weapon weapon = Scripts.current().moves().find(stack, player.getOffhandItem());
 		if (Moves.betterCombat.test(stack)) {
 			source.sendSuccess(() -> weapon == null
 				? Component.translatable("commands.ucm.moves.held.better_combat", item)
@@ -204,7 +213,7 @@ public final class UCMCommand {
 			if (phase.firstPerson() != null) parts.add((phase.model() ? "first_person model " : "first_person ") + phase.firstPerson());
 			else if (phase.model()) parts.add("first_person model");
 			else if (phase.animation() != null) parts.add("first_person vanilla");
-			for (Move.Hit hit : phase.hits()) parts.add("hit " + hit.area().shape().name().toLowerCase(Locale.ROOT) + (hit.crit() == null ? "" : hit.crit() ? " crit" : " no crit"));
+			for (Move.Hit hit : phase.hits()) parts.add("hit " + hit.area().shape().name().toLowerCase(Locale.ROOT) + (hit.hand() == InteractionHand.OFF_HAND ? " off hand" : "") + (hit.crit() == null ? "" : hit.crit() ? " crit" : " no crit"));
 			if (phase.hitAgain()) parts.add("hit_again");
 			if (phase.combo()) parts.add("combo");
 			if (phase.startScript() != null) parts.add("scripts.start " + phase.startScript());

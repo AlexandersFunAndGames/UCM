@@ -1,0 +1,5 @@
+{
+	"items": ["minecraft:netherite_axe"],
+	"two_handed": true,
+	"attacks": ["ucmgametest:slash"]
+}

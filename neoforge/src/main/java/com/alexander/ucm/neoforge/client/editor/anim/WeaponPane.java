@@ -16,6 +16,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -39,9 +40,12 @@ final class WeaponPane extends UIElement {
 	final UIElement section = column();
 	private final AnimationScreen screen;
 	private final Drafts drafts;
-	private final UIElement weapons = column(), items = column(), lists = column();
+	private final UIElement weapons = column(), lists = column();
+	private final ItemList items = new ItemList("items"), offhand = new ItemList("offhand");
+	private final Toggle twoHanded = new Toggle();
+	private final Label twoHandedFrom = Dialogs.text(Component.empty());
 	private final Label title = new Label();
-	private final Button parent, own;
+	private final Button parent, own, dual;
 	private final NumberRow priority;
 	private final Label priorityFrom = Dialogs.text(Component.empty());
 	private Map<ResourceLocation, Component> listed;
@@ -76,7 +80,14 @@ final class WeaponPane extends UIElement {
 		own = named(Component.empty(), "", () -> open(drafts.makeVersion(weapon().weapon(), HeldItem.player().getItem()).file()));
 		own.style(s -> s.tooltips(Component.translatable("ucm.animator.weapon.own.tooltip")));
 		own.layout(l -> l.widthPercent(100));
-		addChildren(line().addChildren(title, back), parent, header("ucm.animator.weapon.items"), items, new ItemSearch(), own, priority, priorityFrom, lists);
+		dual = named(Component.translatable("ucm.animator.weapon.dual"), "", () -> open(drafts.makeDual(weapon()).file()));
+		dual.style(s -> s.tooltips(Component.translatable("ucm.animator.weapon.dual.tooltip")));
+		dual.layout(l -> l.widthPercent(100));
+		twoHanded.setOnToggleChanged(on -> {
+			if (!screen.changeMove(() -> weapon().twoHanded(on))) twoHanded.setOn(!on, false);
+		});
+		twoHanded.layout(l -> l.widthPercent(100));
+		addChildren(line().addChildren(title, back), parent, items, offhand, twoHanded, twoHandedFrom, own, dual, priority, priorityFrom, lists);
 	}
 
 	@Nullable
@@ -167,27 +178,19 @@ final class WeaponPane extends UIElement {
 		if (from != null) parent.setText(Component.translatable("ucm.animator.weapon.parent", id(from).toString())).setActive(drafts.has(from));
 		own.setText(Component.translatable("ucm.animator.weapon.own", held.getHoverName()));
 		own.setDisplay(weapon != null && weapon.equals(drafts.group(held)));
+		boolean both = weapon != null && weapon.twoHanded(), canSwitch = weapon == null || weapon.offhand() == null;
+		dual.setDisplay(weapon != null && !both && canSwitch && !drafts.hasDual(file));
+		Component name = Component.translatable("ucm.animator.weapon.two_handed");
+		twoHanded.setText(canSwitch ? name : name.copy().withColor(EditorTheme.current().faded)).setOn(both, false).setActive(canSwitch);
+		twoHanded.style(s -> s.tooltips(Component.translatable(canSwitch ? "ucm.animator.weapon.two_handed.tooltip" : "ucm.animator.weapon.two_handed.offhand")));
+		twoHandedFrom.setDisplay(from != null && both && !json.has("two_handed"));
+		if (from != null) twoHandedFrom.setText(Component.translatable("ucm.animator.weapon.from", id(from).getPath()));
 		int typed = json.has("priority") ? json.get("priority").getAsInt() : 0;
 		priority.show(weapon == null ? typed : weapon.priority(), 0, 200, 1, true);
 		priorityFrom.setDisplay(from != null && !json.has("priority"));
 		if (from != null) priorityFrom.setText(Component.translatable("ucm.animator.weapon.priority.from", id(from).getPath()));
-		items.clearAllChildren();
-		List<String> taken = strings(json, "items");
-		for (int i = 0; i < taken.size(); i++) {
-			int at = i;
-			String id = taken.get(i);
-			Label name = new Label();
-			boolean installed = !id.startsWith("#") && BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(id));
-			name.setText(installed ? BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)).getDescription() : Component.literal(id));
-			name.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL));
-			name.style(s -> s.tooltips(Component.literal(id)));
-			name.layout(l -> l.flex(1)).setOverflowVisible(false);
-			items.addChild(line().addChildren(name, icon(Themes.REMOVE, "remove", () -> screen.changeMove(() -> {
-				List<String> left = strings(weapon().json(), "items");
-				left.remove(at);
-				return left.isEmpty() ? reason("last_item") : weapon().items(left);
-			}))));
-		}
+		items.refresh(from, false);
+		offhand.refresh(from, both);
 		lists.clearAllChildren();
 		for (Weapon.State state : Weapon.State.values()) combo(json, state, weapon, from);
 		JsonObject keys = json.has("keys") ? json.getAsJsonObject("keys") : new JsonObject();
@@ -302,10 +305,53 @@ final class WeaponPane extends UIElement {
 		return button;
 	}
 
-	private class ItemSearch extends SearchList {
+	private final class ItemList extends UIElement {
+		private final String field;
+		private final UIElement rows = column();
+		private final ItemSearch search = new ItemSearch(this);
+
+		ItemList(String field) {
+			this.field = field;
+			layout(l -> l.widthPercent(100).gapAll(3)).addChildren(rows, search);
+		}
+
+		void refresh(@Nullable ResourceLocation from, boolean away) {
+			List<String> ids = weapon().items(field);
+			boolean theirs = !weapon().json().has(field) && !ids.isEmpty();
+			rows.clearAllChildren();
+			rows.addChild(top("ucm.animator.weapon." + field, theirs ? from(from) : null));
+			if (ids.isEmpty()) rows.addChild(Dialogs.text(Component.translatable(away ? "ucm.animator.weapon.offhand.away" : "ucm.animator.weapon.offhand.any")));
+			for (int i = 0; i < ids.size(); i++) {
+				int at = i;
+				Button remove = icon(Themes.REMOVE, "remove", () -> screen.changeMove(() -> {
+					List<String> left = weapon().items(field);
+					left.remove(at);
+					String refused = weapon().items(field, left);
+					return refused != null && left.isEmpty() ? reason("last_item") : refused;
+				}));
+				remove.setActive(!theirs || ids.size() > 1);
+				rows.addChild(line().addChildren(name(ids.get(i), theirs), remove));
+			}
+			search.button.setActive(!away);
+		}
+
+		private UIElement name(String id, boolean theirs) {
+			Label label = new Label();
+			boolean installed = !id.startsWith("#") && BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(id));
+			Component name = installed ? BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)).getDescription() : Component.literal(id);
+			label.setText(theirs ? name.copy().withStyle(s -> s.withItalic(true).withColor(EditorTheme.current().faded)) : name);
+			label.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL));
+			label.style(s -> s.tooltips(Component.literal(id)));
+			return label.layout(l -> l.flex(1)).setOverflowVisible(false);
+		}
+	}
+
+	private final class ItemSearch extends SearchList {
+		private final ItemList list;
 		private List<ItemStack> all = List.of();
 
-		ItemSearch() {
+		ItemSearch(ItemList list) {
+			this.list = list;
 			name(Component.translatable("ucm.animator.weapon.add_item"));
 			button.layout(l -> l.widthPercent(100));
 			layout(l -> l.widthPercent(100)).addChild(button);
@@ -319,7 +365,7 @@ final class WeaponPane extends UIElement {
 
 		@Override
 		protected void fill() {
-			List<String> taken = strings(weapon().json(), "items");
+			List<String> taken = weapon().items(list.field);
 			String typed = search.getText().trim().toLowerCase(Locale.ROOT);
 			if (typed.isEmpty()) {
 				note("ucm.animator.weapon.type");
@@ -337,9 +383,9 @@ final class WeaponPane extends UIElement {
 		private void rows(List<String> taken, Stream<? extends Map.Entry<String, Component>> found) {
 			List<? extends Map.Entry<String, Component>> rows = found.filter(row -> !taken.contains(row.getKey())).limit(MOST + 1).toList();
 			rows.stream().limit(MOST).forEach(row -> row(row.getValue(), row.getKey(), false, 2, () -> screen.changeMove(() -> {
-				List<String> items = strings(weapon().json(), "items");
+				List<String> items = weapon().items(list.field);
 				items.add(row.getKey());
-				return weapon().items(items);
+				return weapon().items(list.field, items);
 			})));
 			if (rows.size() > MOST) note("ucm.animator.search.more");
 		}

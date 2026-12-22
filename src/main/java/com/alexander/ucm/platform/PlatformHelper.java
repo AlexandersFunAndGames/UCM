@@ -3,6 +3,7 @@ package com.alexander.ucm.platform;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
@@ -59,6 +60,8 @@ public interface PlatformHelper {
 	int stepBudget();
 
 	int hitRewind();
+
+	Moves moves(Player player);
 
 	@Nullable
 	Behaviors behaviors(Entity entity);

@@ -21,6 +21,8 @@ import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -42,6 +44,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -50,7 +53,7 @@ public final class Moves {
 	public static final String MOVES = "moves/";
 	public static final String WEAPONS = "weapons/";
 	public static final Moves EMPTY = new Moves(Map.of(), List.of(), Map.of());
-	private static final Set<String> WEAPON_KEYS = Set.of("items", "parent", "priority", "attacks", "sprint", "jump", "air", "sneak", "combo_reset", "keys", "reach", "branches");
+	private static final Set<String> WEAPON_KEYS = Set.of("items", "offhand", "two_handed", "parent", "priority", "attacks", "sprint", "jump", "air", "sneak", "combo_reset", "keys", "reach", "branches");
 	private static final Set<String> OPTIONAL_LISTS = Set.of("sprint", "jump", "air", "sneak", "branches");
 	private static final Set<String> MOVE_KEYS = Set.of("name", "phases", "cooldown", "length", "early_clicks");
 	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "first_person", "movement", "hit", "combo", "carry", "land", "hit_again", "scripts", "sound", "branches");
@@ -59,7 +62,7 @@ public final class Moves {
 	private static final Set<String> SOUND_KEYS = Set.of("id", "volume", "pitch");
 	private static final Set<String> MOVEMENT_KEYS = Set.of("impulse", "keys", "reset", "relative", "input", "turn");
 	private static final Set<String> SPOT_KEYS = Set.of("to", "easing");
-	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "cleave", "knockback", "hitstun", "ignore_iframes", "crit", "offset", "yaw", "keys", "interrupt", "start", "end", "from", "to", "sound", "particle", "freeze", "shake",
+	private static final Set<String> HIT_KEYS = Set.of("shape", "hand", "range", "angle", "size", "damage", "cleave", "knockback", "hitstun", "ignore_iframes", "crit", "offset", "yaw", "keys", "interrupt", "start", "end", "from", "to", "sound", "particle", "freeze", "shake",
 		"speed", "width", "pierce", "returns", "spin", "tilt");
 	private static final Set<String> INTERRUPT_KEYS = Set.of("damage", "hitstun", "sound", "particle", "freeze", "shake");
 	private static final Move.Sound INTERRUPT_SOUND = new Move.Sound(Holder.direct(SoundEvent.createVariableRangeEvent(ResourceLocation.withDefaultNamespace("item.shield.break"))), 1, 1);
@@ -71,13 +74,14 @@ public final class Moves {
 	private static final float MAX_RANGE = 64;
 	private static final float MAX_IMPULSE = 4;
 	private static final float MAX_DAMAGE = 100;
+	private static final Comparator<Weapon> FIRST = Comparator.comparingInt(Weapon::priority).reversed().thenComparing(weapon -> weapon.offhand() == null);
 	private static final Set<ResourceLocation> SHADOWED = ConcurrentHashMap.newKeySet();
 	public static Predicate<ItemStack> betterCombat = stack -> false;
 
 	private final Map<ResourceLocation, Move> moves;
 	private final List<Weapon> weapons;
 	private final Map<ResourceLocation, JsonElement> files;
-	private final Map<Item, Optional<Weapon>> byItem = new IdentityHashMap<>();
+	private final Map<Item, List<Weapon>> byItem = new IdentityHashMap<>();
 	private final Map<ResourceLocation, Failure> failures = new LinkedHashMap<>();
 	private List<LoadError> ties = List.of();
 
@@ -104,6 +108,10 @@ public final class Moves {
 		this.files = files;
 	}
 
+	public Moves with(Collection<Weapon> others) {
+		return new Moves(moves, others.stream().sorted(FIRST).toList(), files);
+	}
+
 	@Nullable
 	public Move move(ResourceLocation id) {
 		return moves.get(id);
@@ -118,17 +126,55 @@ public final class Moves {
 	}
 
 	@Nullable
-	public Weapon weapon(ItemStack stack) {
-		Weapon weapon = find(stack);
-		if (weapon == null || !betterCombat.test(stack)) return weapon;
-		if (SHADOWED.add(weapon.id())) Constants.LOGGER.warn("Skipping UCM weapon {} for {} and other Better Combat weapons, Better Combat handles them", weapon.file(), BuiltInRegistries.ITEM.getKey(stack.getItem()));
-		return null;
+	public Weapon weapon(LivingEntity holder) {
+		return weapon(Hits.held(holder, InteractionHand.MAIN_HAND), Hits.held(holder, InteractionHand.OFF_HAND));
 	}
 
 	@Nullable
-	public Weapon find(ItemStack stack) {
-		if (stack.isEmpty()) return null;
-		return byItem.computeIfAbsent(stack.getItem(), item -> weapons.stream().filter(w -> w.matches(stack)).findFirst()).orElse(null);
+	public Weapon weapon(ItemStack main, ItemStack off) {
+		Weapon weapon = find(main, off);
+		if (weapon == null || !betterCombat.test(main)) return weapon;
+		if (SHADOWED.add(weapon.id())) Constants.LOGGER.warn("Skipping UCM weapon {} for {} and other Better Combat weapons, Better Combat handles them", weapon.file(), BuiltInRegistries.ITEM.getKey(main.getItem()));
+		return null;
+	}
+
+	public boolean twoHanded(LivingEntity holder) {
+		Weapon weapon = weapon(holder);
+		return weapon != null && weapon.twoHanded();
+	}
+
+	@Nullable
+	public Weapon find(ItemStack main, ItemStack off) {
+		if (main.isEmpty()) return null;
+		for (Weapon weapon : byItem(main)) {
+			if (fits(weapon, off)) return weapon;
+		}
+		return null;
+	}
+
+	public boolean fits(Weapon weapon, ItemStack off) {
+		return weapon.offhand() == null || weapon.offhand().matches(off) && !twoHanded(off);
+	}
+
+	private boolean twoHanded(ItemStack stack) {
+		List<Weapon> files = byItem(stack);
+		return !files.isEmpty() && files.getLast().twoHanded();
+	}
+
+	private List<Weapon> byItem(ItemStack stack) {
+		return byItem.computeIfAbsent(stack.getItem(), item -> {
+			List<Weapon> files = new ArrayList<>();
+			for (Weapon weapon : weapons) {
+				if (!weapon.matches(stack)) continue;
+				files.add(weapon);
+				if (weapon.offhand() == null) break;
+			}
+			return files;
+		});
+	}
+
+	public void tagsChanged() {
+		byItem.clear();
 	}
 
 	public Map<ResourceLocation, JsonElement> files() {
@@ -143,10 +189,11 @@ public final class Moves {
 		Map<ResourceLocation, LoadError> found = new LinkedHashMap<>();
 		for (Item item : BuiltInRegistries.ITEM) {
 			ItemStack stack = new ItemStack(item);
-			Weapon weapon = find(stack);
-			if (weapon == null || found.containsKey(weapon.id()) || !betterCombat.test(stack)) continue;
-			String text = "skipped for " + BuiltInRegistries.ITEM.getKey(item) + " and other Better Combat weapons, Better Combat handles them";
-			found.put(weapon.id(), new LoadError(weapon.file(), "", text));
+			for (Weapon weapon : byItem(stack)) {
+				if (found.containsKey(weapon.id()) || !betterCombat.test(stack)) continue;
+				String text = "skipped for " + BuiltInRegistries.ITEM.getKey(item) + " and other Better Combat weapons, Better Combat handles them";
+				found.put(weapon.id(), new LoadError(weapon.file(), "", text));
+			}
 		}
 		return found.values();
 	}
@@ -163,9 +210,10 @@ public final class Moves {
 
 	// needs bound tags, so it runs on install instead of load
 	public void checkTies() {
-		byItem.clear();
+		tagsChanged();
 		List<LoadError> found = new ArrayList<>();
-		Map<Item, Weapon> owners = new IdentityHashMap<>();
+		Map<Item, List<Weapon>> owners = new IdentityHashMap<>();
+		Map<Weapon, Set<Item>> offhands = new IdentityHashMap<>();
 		Set<Weapon> blamed = new HashSet<>();
 		int priority = Integer.MIN_VALUE;
 		for (Weapon weapon : weapons) {
@@ -173,22 +221,34 @@ public final class Moves {
 				priority = weapon.priority();
 				owners.clear();
 			}
-			Set<Item> items = new HashSet<>(weapon.items());
-			for (TagKey<Item> tag : weapon.tags()) {
-				Optional<HolderSet.Named<Item>> holders = BuiltInRegistries.ITEM.getTag(tag);
-				if (holders.isEmpty()) found.add(new LoadError(weapon.file(), "items", "unknown item tag '#" + tag.location() + "'"));
-				else holders.get().forEach(holder -> items.add(holder.value()));
-			}
-			for (ResourceLocation id : weapon.missing()) found.add(new LoadError(weapon.file(), "items", "unknown item '" + id + "'"));
-			for (Item item : items) {
-				Weapon other = owners.putIfAbsent(item, weapon);
-				if (other != null && blamed.add(other)) {
-					found.add(new LoadError(weapon.file(), "priority", "ties with " + other.file() + " for " + BuiltInRegistries.ITEM.getKey(item) + " at priority " + priority));
+			Set<Item> offhand = weapon.offhand() == null ? null : resolve(weapon, "offhand", weapon.offhand(), found);
+			offhands.put(weapon, offhand);
+			for (Item item : resolve(weapon, "items", weapon.items(), found)) {
+				List<Weapon> others = owners.computeIfAbsent(item, i -> new ArrayList<>());
+				for (Weapon other : others) {
+					if (overlap(offhand, offhands.get(other)) && blamed.add(other)) found.add(new LoadError(weapon.file(), "priority", "ties with " + other.file() + " for " + BuiltInRegistries.ITEM.getKey(item) + " at priority " + priority));
 				}
+				others.add(weapon);
 			}
 			blamed.clear();
 		}
 		ties = List.copyOf(found);
+	}
+
+	private static boolean overlap(@Nullable Set<Item> a, @Nullable Set<Item> b) {
+		return a == null || b == null ? a == b : !Collections.disjoint(a, b);
+	}
+
+	private Set<Item> resolve(Weapon weapon, String key, Weapon.Items list, List<LoadError> found) {
+		boolean own = files.get(weapon.file()).getAsJsonObject().has(key);
+		Set<Item> items = new HashSet<>(list.ids());
+		for (TagKey<Item> tag : list.tags()) {
+			Optional<HolderSet.Named<Item>> holders = BuiltInRegistries.ITEM.getTag(tag);
+			if (holders.isPresent()) holders.get().forEach(holder -> items.add(holder.value()));
+			else if (own) found.add(new LoadError(weapon.file(), key, "unknown item tag '#" + tag.location() + "'"));
+		}
+		if (own) list.missing().forEach(id -> found.add(new LoadError(weapon.file(), key, "unknown item '" + id + "'")));
+		return items;
 	}
 
 	public static Moves load(Map<ResourceLocation, JsonElement> files, Predicate<ResourceLocation> animations, Function<ResourceLocation, Map<String, ValueType>> functions, List<LoadError> errors) {
@@ -225,7 +285,7 @@ public final class Moves {
 			weapons.add(weapon);
 			loaded.put(file, json);
 		});
-		weapons.sort(Comparator.comparingInt(Weapon::priority).reversed());
+		weapons.sort(FIRST);
 		return new Moves(Map.copyOf(moves), List.copyOf(weapons), Map.copyOf(loaded));
 	}
 
@@ -265,7 +325,7 @@ public final class Moves {
 		if (built == null) return parser.fail("parent", id + " failed to load");
 
 		JsonObject merged = base.deepCopy();
-		merged.remove("items");
+		if (!object.has("offhand")) merged.remove("items");
 		merged.addProperty("priority", Math.min(built.priority(), Integer.MAX_VALUE - 1) + 1);
 		object.entrySet().forEach(entry -> {
 			String key = entry.getKey();
@@ -289,25 +349,31 @@ public final class Moves {
 	}
 
 	@Nullable
+	public static String breaks(ResourceLocation weapon, Map<ResourceLocation, Move> moves, Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, JsonElement> changed) {
+		for (ResourceLocation file : new TreeSet<>(files.keySet())) {
+			if (!isUnder(file, weapon, changed) || parseWeapon(file, files.get(file), moves, files, new ArrayList<>()) == null) continue;
+			List<LoadError> errors = new ArrayList<>();
+			if (parseWeapon(file, changed.get(file), moves, changed, errors) == null) return file.withPath(file.getPath().substring(WEAPONS.length())) + " wouldn't load: " + errors.getFirst().message();
+		}
+		return null;
+	}
+
+	private static boolean isUnder(ResourceLocation file, ResourceLocation weapon, Map<ResourceLocation, JsonElement> files) {
+		Set<ResourceLocation> seen = new HashSet<>();
+		for (ResourceLocation at = parentFile(files.get(file)); at != null && seen.add(at); at = parentFile(files.get(at))) {
+			if (at.equals(weapon)) return true;
+		}
+		return false;
+	}
+
+	@Nullable
 	private static Weapon build(ResourceLocation file, JsonObject object, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, Parser parser) {
 		unknownKeys(object, WEAPON_KEYS, "", parser);
 
-		Set<Item> items = new LinkedHashSet<>();
-		List<TagKey<Item>> tags = new ArrayList<>();
-		List<ResourceLocation> missing = new ArrayList<>();
-		if (object.get("items") instanceof JsonArray list && !list.isEmpty()) {
-			for (int i = 0; i < list.size(); i++) {
-				String name = list.get(i) instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
-				boolean tag = name.startsWith("#");
-				ResourceLocation id = ResourceLocation.tryParse(tag ? name.substring(1) : name);
-				if (id == null || id.getPath().isEmpty()) parser.fail("items[" + i + "]", "expected an item id or tag, like \"minecraft:iron_sword\" or \"#minecraft:swords\"");
-				else if (tag) tags.add(TagKey.create(Registries.ITEM, id));
-				else if (BuiltInRegistries.ITEM.containsKey(id)) items.add(BuiltInRegistries.ITEM.get(id));
-				else missing.add(id);
-			}
-		} else {
-			parser.fail("items", object.has("items") ? "expected a list of item ids or tags" : "missing \"items\"");
-		}
+		Weapon.Items items = items(object, "items", parser);
+		Weapon.Items offhand = object.has("offhand") ? items(object, "offhand", parser) : null;
+		boolean twoHanded = flag(object, "two_handed", false, "", parser);
+		if (twoHanded && object.has("offhand")) parser.fail("two_handed", "use two_handed or offhand, not both");
 
 		int priority = 0;
 		if (object.get("priority") instanceof JsonPrimitive p && Parser.whole(p)) priority = p.getAsInt();
@@ -324,8 +390,25 @@ public final class Moves {
 		float reach = number(object, "reach", 0, MAX_RANGE, "", parser);
 		List<Move.Branch> branches = branches(object, "", true, parser);
 		if (!parser.failed()) targets(branches, "", moves, files, parser);
-		return parser.failed() ? null : new Weapon(file.withPath(file.getPath().substring(WEAPONS.length())), Collections.unmodifiableSet(items), List.copyOf(tags), List.copyOf(missing), priority, attacks, sprint, jump, air, sneak, keys,
+		return parser.failed() ? null : new Weapon(file.withPath(file.getPath().substring(WEAPONS.length())), items, offhand, twoHanded, priority, attacks, sprint, jump, air, sneak, keys,
 			comboReset, reach, branches);
+	}
+
+	private static Weapon.Items items(JsonObject object, String key, Parser parser) {
+		if (!(object.get(key) instanceof JsonArray list) || list.isEmpty()) return parser.fail(key, object.has(key) ? "expected a list of item ids or tags" : "missing \"" + key + "\"");
+		Set<Item> items = new LinkedHashSet<>();
+		List<TagKey<Item>> tags = new ArrayList<>();
+		List<ResourceLocation> missing = new ArrayList<>();
+		for (int i = 0; i < list.size(); i++) {
+			String name = list.get(i) instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+			boolean tag = name.startsWith("#");
+			ResourceLocation id = ResourceLocation.tryParse(tag ? name.substring(1) : name);
+			if (id == null || id.getPath().isEmpty()) parser.fail(key + "[" + i + "]", "expected an item id or tag, like \"minecraft:iron_sword\" or \"#minecraft:swords\"");
+			else if (tag) tags.add(TagKey.create(Registries.ITEM, id));
+			else if (BuiltInRegistries.ITEM.containsKey(id)) items.add(BuiltInRegistries.ITEM.get(id));
+			else missing.add(id);
+		}
+		return new Weapon.Items(Collections.unmodifiableSet(items), List.copyOf(tags), List.copyOf(missing));
 	}
 
 	private static void targets(List<Move.Branch> branches, String at, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, Parser parser) {
@@ -645,6 +728,13 @@ public final class Moves {
 		Move.Shape shape = object.get("shape") instanceof JsonPrimitive p && p.isString() ? enumOf(Move.Shape.class, p.getAsString()) : null;
 		if (shape == null) parser.fail(at + "shape", object.has("shape") ? "expected \"arc\", \"box\", \"sphere\", \"blade\" or \"thrown\"" : "missing \"shape\"");
 
+		InteractionHand hand = InteractionHand.MAIN_HAND;
+		if (object.has("hand")) {
+			String name = object.get("hand") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+			if (name.equals("off")) hand = InteractionHand.OFF_HAND;
+			else if (!name.equals("main")) parser.fail(at + "hand", "expected \"main\" or \"off\"");
+		}
+
 		Move.Area area = area(object, new Move.Area(shape, 0, 90, Vec3.ZERO, Vec3.ZERO, 0), shape != Move.Shape.BLADE, at, parser);
 		if (shape == Move.Shape.BLADE) {
 			for (String key : List.of("offset", "yaw", "keys")) {
@@ -654,6 +744,7 @@ public final class Moves {
 			for (String key : List.of("offset", "yaw", "keys", "end")) {
 				if (object.has(key)) parser.fail(at + key, "thrown hits fly where you look, they don't use " + key);
 			}
+			if (object.has("hand")) parser.fail(at + "hand", "thrown hits are always the main hand");
 			if (area.range() > 0 && area.range() < 1) parser.fail(at + "range", "expected blocks, 1 to " + (int) MAX_RANGE);
 		}
 		List<Move.Key> keys = new ArrayList<>();
@@ -706,7 +797,7 @@ public final class Moves {
 		ResourceLocation particle = object.has("particle") ? particle(object.get("particle"), at + "particle", parser) : null;
 		int freeze = whole(object, "freeze", 2, 10, at, parser);
 		float shake = number(object, "shake", 1, 5, at, parser);
-		return new Move.Hit(area, List.copyOf(keys), damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, start, end, from, to, sound, particle, freeze, shake, thrown(object, shape, at, parser));
+		return new Move.Hit(hand, area, List.copyOf(keys), damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, start, end, from, to, sound, particle, freeze, shake, thrown(object, shape, at, parser));
 	}
 
 	@Nullable

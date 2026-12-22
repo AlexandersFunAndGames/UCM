@@ -20,6 +20,7 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -46,6 +47,8 @@ final class AttackPanel extends UIElement {
 	private final Button create = new Button(), add = new Button(), earlier = new Button(), later = new Button(), remove = new Button();
 	private final UIElement boxLine;
 	private final Selector<Move.Shape> shape = new Selector<>();
+	private final Selector<InteractionHand> hand = new Selector<>();
+	private final UIElement hands;
 	@Nullable
 	private Attack listed;
 	private String startTip = "";
@@ -88,7 +91,13 @@ final class AttackPanel extends UIElement {
 		boxScroll.viewPort.layout(l -> l.paddingAll(0));
 		boxScroll.addScrollViewChild(boxes);
 		boxLine = line().addChildren(boxScroll, add, earlier, later, remove);
-		addChildren(title, none, create, phases, boxLine, shape);
+		hand.setCandidates(List.of(InteractionHand.values()));
+		hand.setCandidateUIProvider(h -> new Label().setText("ucm.animator.hit.hand." + (h == InteractionHand.OFF_HAND ? "off" : "main")));
+		hand.setOnValueChanged(picked -> screen.changeMove(() -> screen.attack().hand(screen.hitPhase(), box(), picked)));
+		hand.layout(l -> l.flex(1));
+		hands = named("hand", hand);
+		hands.style(s -> s.tooltips(Component.translatable("ucm.animator.hit.hand.tooltip")));
+		addChildren(title, none, create, phases, boxLine, shape, hands);
 		keyed("range", 0.1F, 64);
 		keyed("angle", 1, 360);
 		vector("size", SIZE, 0.1F, Move.Area::size);
@@ -223,6 +232,7 @@ final class AttackPanel extends UIElement {
 		phases.setDisplay(hits && attack.hits().size() > 1);
 		boxLine.setDisplay(hits);
 		shape.setDisplay(hits);
+		hands.setDisplay(hits);
 		flight.setDisplay(hits);
 		key.setDisplay(hits);
 		effects.setDisplay(hits);
@@ -240,6 +250,8 @@ final class AttackPanel extends UIElement {
 		if (!shape.getCandidates().equals(shapes)) shape.setCandidates(shapes);
 		shape.setSelected(area.shape(), false);
 		Move.Thrown thrown = hit.thrown();
+		hands.setDisplay(thrown == null);
+		hand.setSelected(hit.hand(), false);
 		boolean editable = screen.hitKeys().canShape(), box = area.shape() == Move.Shape.BOX, blade = screen.onBlade(), placed = !blade && thrown == null;
 		rows.get("range").setDisplay(!box && thrown == null);
 		rows.get("angle").setDisplay(area.shape() == Move.Shape.ARC);
@@ -247,7 +259,7 @@ final class AttackPanel extends UIElement {
 		for (String way : OFFSET) rows.get(way).setDisplay(placed);
 		rows.get("yaw").setDisplay(placed);
 		key.setDisplay(placed);
-		rows.get("range").show(blade ? screen.reach(screen.shownHit()) : area.range(), 0.1F, 10, 0.1F, editable);
+		rows.get("range").show(blade ? screen.player.reach(screen.shownHit()) : area.range(), 0.1F, 10, 0.1F, editable);
 		rows.get("angle").show(area.angle(), 1, 360, 5, editable);
 		rows.get("yaw").show(area.yaw(), -180, 180, 5, editable);
 		for (Direction.Axis axis : Direction.Axis.values()) {

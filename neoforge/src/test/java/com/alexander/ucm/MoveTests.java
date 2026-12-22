@@ -9,6 +9,7 @@ import com.google.gson.JsonParser;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.Test;
@@ -122,6 +123,17 @@ class MoveTests {
 		assertEquals(1, slashes.round(2));
 	}
 
+	@Test
+	void hitsPickAHand() {
+		Move both = parsed("{\"name\": \"a\", \"duration\": 2, \"hit\": [{\"shape\": \"sphere\", \"range\": 2, \"hand\": \"off\"}, {\"shape\": \"sphere\", \"range\": 2}]}");
+		assertEquals(List.of(InteractionHand.OFF_HAND, InteractionHand.MAIN_HAND), both.phases().getFirst().hits().stream().map(Move.Hit::hand).toList());
+		assertEquals(InteractionHand.MAIN_HAND, both.hand());
+		assertEquals(InteractionHand.OFF_HAND, parsed("{\"name\": \"a\", \"duration\": 2, \"hit\": {\"shape\": \"sphere\", \"range\": 2, \"hand\": \"off\"}}").hand());
+		List<LoadError> errors = new ArrayList<>();
+		Moves.parse(ResourceLocation.fromNamespaceAndPath("test", "moves/move"), JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 2, \"hit\": {\"shape\": \"thrown\", \"range\": 5, \"hand\": \"off\"}}]}").getAsJsonObject(), errors);
+		assertEquals(List.of("phases[0].hit.hand"), errors.stream().map(LoadError::path).toList());
+	}
+
 	private static List<Boolean> windows(String phases) {
 		return parsed(phases).phases().stream().map(Move.Phase::combo).toList();
 	}
@@ -166,15 +178,15 @@ class MoveTests {
 		List<LoadError> errors = new ArrayList<>();
 		Moves moves = Moves.load(files, id -> true, id -> Map.of(), errors);
 		assertEquals(List.of(), errors);
-		assertNotNull(moves.weapon(new ItemStack(Items.IRON_SWORD)));
+		assertNotNull(moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY));
 		Moves.betterCombat = stack -> stack.is(Items.IRON_SWORD);
 		try {
-			assertNull(moves.weapon(new ItemStack(Items.IRON_SWORD)));
-			assertNotNull(moves.weapon(new ItemStack(Items.GOLDEN_SWORD)));
+			assertNull(moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY));
+			assertNotNull(moves.weapon(new ItemStack(Items.GOLDEN_SWORD), ItemStack.EMPTY));
 		} finally {
 			Moves.betterCombat = stack -> false;
 		}
-		assertNotNull(moves.weapon(new ItemStack(Items.IRON_SWORD)));
+		assertNotNull(moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY));
 	}
 
 	@Test

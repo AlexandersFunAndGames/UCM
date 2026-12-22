@@ -3,6 +3,9 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.move.Blade;
+import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.neoforge.client.anim.BladeSampler;
 import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
@@ -24,6 +27,7 @@ import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
@@ -33,31 +37,39 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-final class PreviewPlayer extends RemotePlayer implements Preview {
+public final class PreviewPlayer extends RemotePlayer implements Preview {
 	private static final List<String> BONES = List.of("head", "body", "right_arm", "right_item", "left_arm", "left_item", "right_leg", "left_leg");
 	private static final Map<String, String> PARENTS = Map.of("right_item", "right_arm", "left_item", "left_arm");
+
+	private static final List<EquipmentSlot> HANDS = List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND);
 
 	private final LocalPlayer self;
 	private final Map<String, Posed> posed = new HashMap<>();
 	private final FirstPerson.Hand rightItem = new FirstPerson.Hand(), leftItem = new FirstPerson.Hand();
 
-	private List<Moment> swing = List.of(), keys = List.of();
-	private Animation drawn, swung;
-	private ItemStack swungItem = ItemStack.EMPTY, armedWith = ItemStack.EMPTY;
+	private final Drafts drafts;
+	private final Map<InteractionHand, Swing> swings = new EnumMap<>(InteractionHand.class);
+	private final Map<EquipmentSlot, ItemStack> armedWith = new EnumMap<>(EquipmentSlot.class);
+	private Animation drawn;
 	boolean threw;
 
 	record Moment(float time, Blade blade) {
 	}
 
-	PreviewPlayer(LocalPlayer self) {
+	private record Swing(Animation animation, ItemStack item, List<Moment> path, List<Moment> keys) {
+	}
+
+	PreviewPlayer(LocalPlayer self, Drafts drafts) {
 		super(self.clientLevel, self.getGameProfile());
 		this.self = self;
+		this.drafts = drafts;
 		yHeadRot = 0;
 	}
 
@@ -107,22 +119,29 @@ final class PreviewPlayer extends RemotePlayer implements Preview {
 		});
 	}
 
-	List<Moment> swing() {
-		if (drawn != null && (drawn != swung || !ItemStack.isSameItemSameComponents(getMainHandItem(), swungItem))) {
-			swung = drawn;
-			swungItem = getMainHandItem().copy();
-			float length = drawn.length();
-			int steps = Mth.clamp(Mth.ceil(length * 80), 1, 150);
-			swing = moments(IntStream.rangeClosed(0, steps).mapToObj(i -> length * i / steps).toList());
-			String side = getMainArm() == HumanoidArm.RIGHT ? "right" : "left";
-			keys = moments(Stream.of(side + "_arm", side + "_item").flatMap(this::turns).distinct().sorted().toList());
-		}
+	List<Moment> trail(InteractionHand hand) {
+		return drawn == null ? List.of() : sampled(hand).path;
+	}
+
+	List<Moment> keys(InteractionHand hand) {
+		return drawn == null ? List.of() : sampled(hand).keys;
+	}
+
+	private Swing sampled(InteractionHand hand) {
+		ItemStack item = getItemInHand(hand);
+		Swing last = swings.get(hand);
+		if (last != null && last.animation == drawn && ItemStack.isSameItemSameComponents(item, last.item)) return last;
+		float length = drawn.length();
+		int steps = Mth.clamp(Mth.ceil(length * 80), 1, 150);
+		List<Moment> path = moments(hand, IntStream.rangeClosed(0, steps).mapToObj(i -> length * i / steps).toList());
+		String side = right(hand) ? "right" : "left";
+		Swing swing = new Swing(drawn, item.copy(), path, moments(hand, Stream.of(side + "_arm", side + "_item").flatMap(this::turns).distinct().sorted().toList()));
+		swings.put(hand, swing);
 		return swing;
 	}
 
-	List<Moment> keys() {
-		swing();
-		return keys;
+	boolean right(InteractionHand hand) {
+		return (hand == InteractionHand.MAIN_HAND) == (getMainArm() == HumanoidArm.RIGHT);
 	}
 
 	private Stream<Float> turns(String bone) {
@@ -130,8 +149,8 @@ final class PreviewPlayer extends RemotePlayer implements Preview {
 		return tracks == null || tracks.rotation() == null ? Stream.empty() : Floats.asList(tracks.rotation().times()).stream();
 	}
 
-	private List<Moment> moments(List<Float> times) {
-		List<Blade> blades = BladeSampler.sample(this, drawn, times);
+	private List<Moment> moments(InteractionHand hand, List<Float> times) {
+		List<Blade> blades = BladeSampler.sample(this, hand, drawn, times);
 		return IntStream.range(0, times.size()).mapToObj(i -> new Moment(times.get(i), blades.get(i))).toList();
 	}
 
@@ -199,23 +218,38 @@ final class PreviewPlayer extends RemotePlayer implements Preview {
 	@Override
 	public ItemStack getItemBySlot(EquipmentSlot slot) {
 		if (self == null) return ItemStack.EMPTY;
+		if (slot == EquipmentSlot.OFFHAND) return HeldItem.off();
 		if (slot != EquipmentSlot.MAINHAND) return self.getItemBySlot(slot);
 		return threw ? ItemStack.EMPTY : HeldItem.player();
 	}
 
+	public Moves moves() {
+		return drafts.open();
+	}
+
+	float reach(Move.Hit hit) {
+		return Hits.reach(armed(), moves().weapon(this), hit);
+	}
+
+	double damage(Move.Hit hit) {
+		return Hits.damage(armed(), hit);
+	}
+
 	PreviewPlayer armed() {
-		disarm(armedWith);
+		armedWith.forEach(this::disarm);
 		getAttributes().assignAllValues(self.getAttributes());
-		disarm(self.getMainHandItem());
-		armedWith = getMainHandItem().copy();
-		armedWith.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+		for (EquipmentSlot slot : HANDS) {
+			disarm(slot, self.getItemBySlot(slot));
+			armedWith.put(slot, getItemBySlot(slot).copy());
+		}
+		armedWith.forEach((slot, stack) -> stack.forEachModifier(slot, (attribute, modifier) -> {
 			if (getAttribute(attribute) != null) getAttribute(attribute).addOrUpdateTransientModifier(modifier);
-		});
+		}));
 		return this;
 	}
 
-	private void disarm(ItemStack stack) {
-		stack.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+	private void disarm(EquipmentSlot slot, ItemStack stack) {
+		stack.forEachModifier(slot, (attribute, modifier) -> {
 			if (getAttribute(attribute) != null) getAttribute(attribute).removeModifier(modifier);
 		});
 	}

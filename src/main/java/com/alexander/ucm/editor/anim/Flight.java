@@ -11,10 +11,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-public record Flight(List<Vec3> spots, List<Vec3> taken, int[] starts, double[] launches) {
+public record Flight(List<Vec3> spots, int[] starts, double[] launches) {
 	private static final int RISING = 3, FALLING = 8;
-	private static final double JUMP = 0.42, STANDING = -0.0784, AIR = 0.91, GROUND = 0.546;
-	private static final Vec3 ENEMY = new Vec3(1.8, 0, 0), HELD = new Vec3(1.2, 0, 0);
+	static final double STANDING = -0.0784;
+	private static final double JUMP = 0.42, AIR = 0.91, GROUND = 0.546;
 
 	public static int jump(ResourceLocation id, Collection<Weapon> weapons) {
 		boolean rising = false, falling = false;
@@ -31,8 +31,7 @@ public record Flight(List<Vec3> spots, List<Vec3> taken, int[] starts, double[] 
 		double[] launches = new double[ticks.length];
 		Walk walk = new Walk();
 		if (jump > 0) walk.speed = new Vec3(0, JUMP, 0);
-		for (int i = 0; i < jump; i++) walk.step(false);
-		boolean hit = false;
+		for (int i = 0; i < jump; i++) walk.step();
 		for (int i = 0; i < ticks.length; i++) {
 			Move.Phase phase = move.phases().get(i);
 			starts[i] = walk.spots.size() - 1;
@@ -40,24 +39,22 @@ public record Flight(List<Vec3> spots, List<Vec3> taken, int[] starts, double[] 
 			if (walk.following) walk.settle();
 			if (movement != null) walk.speed = (movement.reset() ? Vec3.ZERO : walk.speed).add(movement.impulse());
 			launches[i] = walk.speed.y;
-			hit |= !phase.hits().isEmpty();
 			boolean floats = movement != null && movement.floats(walk.at().y == 0);
 			for (int tick = 0; tick < ticks[i]; tick++) {
 				float progress = (float) tick / ticks[i];
 				if (movement != null && movement.moves(progress)) walk.follow(movement.at((float) (tick + 1) / ticks[i]).subtract(movement.at(progress)), floats);
 				else if (walk.following) walk.settle();
-				walk.step(hit && phase.carry());
+				walk.step();
 				if (phase.land() && walk.at().y == 0) break;
 			}
 		}
 		starts[ticks.length] = walk.spots.size() - 1;
-		return new Flight(walk.spots, walk.taken, starts, launches);
+		return new Flight(walk.spots, starts, launches);
 	}
 
 	private static final class Walk {
-		private final List<Vec3> spots = new ArrayList<>(List.of(Vec3.ZERO)), taken = new ArrayList<>(List.of(ENEMY));
+		private final List<Vec3> spots = new ArrayList<>(List.of(Vec3.ZERO));
 		private Vec3 speed = new Vec3(0, STANDING, 0);
-		private double falling;
 		private boolean following, floating;
 
 		private Vec3 at() {
@@ -75,25 +72,21 @@ public record Flight(List<Vec3> spots, List<Vec3> taken, int[] starts, double[] 
 			following = false;
 		}
 
-		private void step(boolean held) {
-			Vec3 from = at(), to = from.add(speed);
-			double drag = from.y == 0 ? GROUND : AIR;
-			if (to.y <= 0) {
-				to = to.with(Direction.Axis.Y, 0);
-				speed = speed.with(Direction.Axis.Y, 0);
-			}
-			speed = new Vec3(speed.x * drag, (speed.y - 0.08) * 0.98, speed.z * drag);
-			Vec3 enemy = taken.getLast();
-			if (held) {
-				falling = 0;
-				enemy = to.add(enemy.subtract(from).lerp(HELD, 0.4));
-			} else {
-				falling = (falling - 0.08) * 0.98;
-				enemy = enemy.add(0, falling, 0);
-			}
+		private void step() {
+			Vec3 from = at(), to = moved(from, speed);
+			speed = slowed(speed, from, to);
 			spots.add(to);
-			taken.add(new Vec3(enemy.x, Math.max(0, enemy.y), enemy.z));
 		}
+	}
+
+	static Vec3 moved(Vec3 from, Vec3 speed) {
+		Vec3 to = from.add(speed);
+		return to.y > 0 ? to : to.with(Direction.Axis.Y, 0);
+	}
+
+	static Vec3 slowed(Vec3 speed, Vec3 from, Vec3 to) {
+		double drag = from.y == 0 ? GROUND : AIR;
+		return new Vec3(speed.x * drag, ((to.y == 0 ? 0 : speed.y) - 0.08) * 0.98, speed.z * drag);
 	}
 
 	public int end() {
@@ -110,11 +103,7 @@ public record Flight(List<Vec3> spots, List<Vec3> taken, int[] starts, double[] 
 		return between(spots, tick);
 	}
 
-	public Vec3 enemy(float tick) {
-		return between(taken, tick);
-	}
-
-	private static Vec3 between(List<Vec3> list, float tick) {
+	static Vec3 between(List<Vec3> list, float tick) {
 		int from = Mth.clamp((int) tick, 0, list.size() - 1);
 		return list.get(from).lerp(list.get(Math.min(from + 1, list.size() - 1)), Mth.clamp(tick - from, 0, 1));
 	}

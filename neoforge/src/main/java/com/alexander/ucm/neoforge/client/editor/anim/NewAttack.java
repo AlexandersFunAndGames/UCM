@@ -36,6 +36,7 @@ final class NewAttack extends SearchList {
 	private NewAttack(AnimationScreen screen) {
 		this.screen = screen;
 		drafts = screen.drafts;
+		listWidth = 300;
 		button.layout(l -> l.widthPercent(100));
 		layout(l -> l.widthPercent(100)).addChild(button);
 		ItemStack held = HeldItem.player();
@@ -122,9 +123,11 @@ final class NewAttack extends SearchList {
 	}
 
 	private static Component weaponName(Weapon weapon) {
-		ItemStack first = HeldItem.first(weapon);
-		if (first == null) return Component.literal(weapon.id().getPath());
-		return Component.translatable("ucm.animator.new_attack.weapon.name", weapon.id().getPath(), first.getHoverName());
+		ItemStack first = HeldItem.first(weapon.items());
+		Component name = first == null ? Component.literal(weapon.id().getPath()) : Component.translatable("ucm.animator.new_attack.weapon.name", weapon.id().getPath(), first.getHoverName());
+		if (weapon.offhand() == null) return name;
+		ItemStack off = HeldItem.first(weapon.offhand());
+		return Component.translatable("ucm.animator.new_attack.weapon.offhand", name, off == null ? Component.translatable("ucm.animator.new_attack.weapon.offhand.missing") : off.getHoverName());
 	}
 
 	@Override

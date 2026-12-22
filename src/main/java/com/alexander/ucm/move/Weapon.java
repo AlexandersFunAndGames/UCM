@@ -5,12 +5,23 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public record Weapon(ResourceLocation id, Set<Item> items, List<TagKey<Item>> tags, List<ResourceLocation> missing, int priority, List<Move> attacks, List<Move> sprint, List<Move> jump, List<Move> air, List<Move> sneak,
+public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, boolean twoHanded, int priority, List<Move> attacks, List<Move> sprint, List<Move> jump, List<Move> air, List<Move> sneak,
 	Map<Integer, Move> keys, int comboReset, float reach, List<Move.Branch> branches) {
+
+	public record Items(Set<Item> ids, List<TagKey<Item>> tags, List<ResourceLocation> missing) {
+		public boolean matches(ItemStack stack) {
+			if (ids.contains(stack.getItem())) return true;
+			for (TagKey<Item> tag : tags) {
+				if (stack.is(tag)) return true;
+			}
+			return false;
+		}
+	}
 
 	public enum State {
 		ATTACK, SPRINT, JUMP, AIR, SNEAK
@@ -40,11 +51,7 @@ public record Weapon(ResourceLocation id, Set<Item> items, List<TagKey<Item>> ta
 	}
 
 	public boolean matches(ItemStack stack) {
-		if (items.contains(stack.getItem())) return true;
-		for (TagKey<Item> tag : tags) {
-			if (stack.is(tag)) return true;
-		}
-		return false;
+		return items.matches(stack);
 	}
 
 	public ResourceLocation file() {

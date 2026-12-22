@@ -1,11 +1,13 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.Weapon;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -26,6 +28,8 @@ final class HeldItem extends SearchList {
 	private static boolean chosen;
 	@Nullable
 	private static ItemStack standIn;
+	@Nullable
+	private static ItemStack offStandIn;
 
 	private final AnimationScreen screen;
 	private List<ItemStack> items = List.of();
@@ -42,30 +46,57 @@ final class HeldItem extends SearchList {
 		return standIn == null ? Minecraft.getInstance().player.getMainHandItem() : standIn;
 	}
 
+	static ItemStack off() {
+		return offStandIn == null ? Minecraft.getInstance().player.getOffhandItem() : offStandIn;
+	}
+
 	static ItemStack mob() {
 		return chosen ? player() : SWORD;
 	}
 
 	void refresh() {
-		standIn = chosen || screen.mob() != null ? null : standIn();
+		standIn = null;
+		offStandIn = null;
+		if (screen.mob() == null) fillHands();
 		setDisplay(screen.mob() == null || screen.preview().bones().contains("right_item"));
 		ItemStack shown = screen.mob() == null ? player() : mob();
 		name(shown.isEmpty() ? Component.translatable("ucm.animator.item.empty") : shown.getHoverName());
 	}
 
-	@Nullable
-	private ItemStack standIn() {
-		List<Weapon> weapons = screen.drafts.weapons().stream().filter(this::hasAttack).toList();
-		ItemStack held = Minecraft.getInstance().player.getMainHandItem();
-		if (weapons.isEmpty() || weapons.stream().anyMatch(weapon -> weapon.matches(held))) return null;
-		Weapon weapon = weapons.stream().min(Comparator.comparing((Weapon w) -> !w.id().equals(screen.entry().weapon())).thenComparing(Weapon::id)).get();
-		return first(weapon);
+	private void fillHands() {
+		Moves open = screen.drafts.open();
+		Weapon weapon = shownWith(open);
+		if (weapon != null && !chosen && !weapon.matches(player())) standIn = first(weapon.items());
+		offStandIn = otherHand(open, weapon);
+		Weapon used = open.weapon(player(), off());
+		if (used != null && used.twoHanded()) offStandIn = ItemStack.EMPTY;
 	}
 
 	@Nullable
-	static ItemStack first(Weapon weapon) {
-		return Stream.concat(weapon.items().stream(), weapon.tags().stream().flatMap(tag -> StreamSupport.stream(BuiltInRegistries.ITEM.getTagOrEmpty(tag).spliterator(), false)).map(Holder::value))
-			.findFirst().map(Item::getDefaultInstance).orElse(null);
+	private Weapon shownWith(Moves open) {
+		ItemStack main = player(), off = off();
+		Comparator<Weapon> listed = Comparator.comparing(w -> !w.id().equals(screen.entry().weapon()));
+		return screen.drafts.weapons().stream().filter(this::hasAttack)
+			.min(Comparator.comparing((Weapon w) -> !w.matches(main)).thenComparing(listed).thenComparing(w -> !open.fits(w, off)).thenComparing(Weapon::id)).orElse(null);
+	}
+
+	@Nullable
+	private ItemStack otherHand(Moves open, @Nullable Weapon weapon) {
+		if (weapon != null && !open.fits(weapon, off())) return stacks(weapon.offhand()).filter(stack -> open.fits(weapon, stack)).findFirst().orElse(null);
+		return (weapon == null || weapon.offhand() == null) && off().isEmpty() && hitsWithOff() ? player().copy() : null;
+	}
+
+	private boolean hitsWithOff() {
+		return screen.attack() != null && screen.attack().move().phases().stream().flatMap(phase -> phase.hits().stream()).anyMatch(hit -> hit.hand() == InteractionHand.OFF_HAND);
+	}
+
+	@Nullable
+	static ItemStack first(Weapon.Items items) {
+		return stacks(items).findFirst().orElse(null);
+	}
+
+	private static Stream<ItemStack> stacks(Weapon.Items items) {
+		return Stream.concat(items.ids().stream(), items.tags().stream().flatMap(tag -> StreamSupport.stream(BuiltInRegistries.ITEM.getTagOrEmpty(tag).spliterator(), false)).map(Holder::value)).map(Item::getDefaultInstance);
 	}
 
 	static void own() {
