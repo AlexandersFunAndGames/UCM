@@ -223,7 +223,7 @@ final class Drafts {
 
 	@Nullable
 	Clip make(ResourceLocation file, String name) {
-		return add(Clip.empty(file, "animation." + name));
+		return add(Clip.emptyForMob(file, "animation." + name));
 	}
 
 	@Nullable

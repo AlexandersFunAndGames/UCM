@@ -56,6 +56,10 @@ public final class ClientAnimations {
 		return edited != null && edited.id().equals(id) ? edited : animations.get(id);
 	}
 
+	static boolean previews() {
+		return edited != null;
+	}
+
 	static boolean previewsCopy() {
 		return edited != null && edited.copyOf() != null;
 	}

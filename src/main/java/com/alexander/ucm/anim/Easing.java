@@ -10,6 +10,7 @@ import java.util.Map;
 public enum Easing {
 	LINEAR(Shape.IN, (t, arg) -> t),
 	STEP(Shape.IN, Easing::step),
+	// Animation.Channel samples this one with its own spline
 	CATMULLROM(Shape.IN, (t, arg) -> t),
 	EASE_IN_SINE(Shape.IN, Easing::sine),
 	EASE_OUT_SINE(Shape.OUT, Easing::sine),
@@ -49,7 +50,7 @@ public enum Easing {
 		BY_NAME.put("none", LINEAR);
 	}
 
-	private enum Shape {
+	public enum Shape {
 		IN, OUT, IN_OUT
 	}
 
@@ -68,6 +69,10 @@ public enum Easing {
 	@Nullable
 	public static Easing byName(String name) {
 		return BY_NAME.get(name.toLowerCase(Locale.ROOT));
+	}
+
+	public Shape shape() {
+		return shape;
 	}
 
 	public float apply(float t, float arg) {

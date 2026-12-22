@@ -30,6 +30,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector2f;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -40,11 +41,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 final class Timeline extends UIElement {
-	private static final ResourceLocation KEY = Constants.id("editor/keyframe"), SELECTED = Constants.id("editor/keyframe_selected"), LOCKED = Constants.id("editor/keyframe_locked");
+	private static final ResourceLocation LOCKED = Constants.id("editor/keyframe_locked");
 	static final VanillaSpriteTexture OPEN = VanillaSpriteTexture.of(Constants.id("editor/arrow_down")), CLOSED = VanillaSpriteTexture.of(Constants.id("editor/arrow_right"));
 	private static final int NAMES = 64, WIDEST = 110, ROW = 11;
 	private static final int MANY = 20;
@@ -73,6 +74,9 @@ final class Timeline extends UIElement {
 	private final List<Label> boxNames = new ArrayList<>();
 	@Nullable
 	private UIElement target;
+	private final List<Lane> lanes = new ArrayList<>();
+	@Nullable
+	private Box box;
 
 	Timeline(AnimationScreen screen) {
 		this.screen = screen;
@@ -93,6 +97,7 @@ final class Timeline extends UIElement {
 		first = null;
 		target = null;
 		boxNames.clear();
+		lanes.clear();
 		boxes = boxes();
 		if (screen.clip() == null) return;
 		sort();
@@ -208,15 +213,22 @@ final class Timeline extends UIElement {
 		if (bone != null && kind == null && folders.contains(bone)) label.addChild(arrow(bone, indent - 8));
 		label.textStyle(s -> s.textWrap(TextWrap.HIDE));
 		if (bone != null && screen.mob() != null) label.style(s -> s.tooltips(Component.literal(bone)));
+		if (bone == null) label.style(s -> s.tooltips(pickingHelp()));
 		label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+			screen.boneKeys().row(kind == null ? bone : null);
 			if (bone != null) screen.select(bone);
 			if (kind != null) screen.kind(kind);
 		});
 		Lane lane = new Lane(bone, kind);
+		lanes.add(lane);
 		if (first == null) first = lane;
 		UIElement row = line(label, lane);
 		rows.addScrollViewChild(row);
 		return row;
+	}
+
+	static Component[] pickingHelp() {
+		return Stream.of("click", "box", "stretch", "copy").map(line -> Component.translatable("ucm.animator.keys.help." + line)).toArray(Component[]::new);
 	}
 
 	private int indent(String bone) {
@@ -448,14 +460,14 @@ final class Timeline extends UIElement {
 				for (float at : screen.attack().times(band.phase(), box(band))) {
 					if (band.time(at) > Math.min(band.to(), screen.length()) + 0.0005F) continue;
 					boolean now = picked && band.phase() == screen.hitPhase() && Math.abs(band.time(at) - screen.time()) < 0.0005F;
-					context.graphics.blitSprite(now ? SELECTED : KEY, Math.round(x(band.time(at))) - 3, (int) getPositionY() + 1, 7, 7);
+					context.graphics.blitSprite(now ? KeyIcon.LINEAR.picked : KeyIcon.LINEAR.sprite, Math.round(x(band.time(at))) - 3, (int) getPositionY() + 1, 7, 7);
 				}
 			});
 		}
 	}
 
 	private final class MoveLane extends UIElement {
-		private record Dragged(Band band, float[] at) {
+		private record Dragged(Band band, KeyIcon icon, float[] at) {
 		}
 
 		MoveLane() {
@@ -465,7 +477,7 @@ final class Timeline extends UIElement {
 
 		private Stream<Dragged> keys() {
 			return screen.bands().stream().filter(band -> band.phase() >= 0).flatMap(band -> screen.attack().spots(band.phase()).stream()
-				.filter(key -> band.time(key.at()) <= band.to() + 0.0005F).map(key -> new Dragged(band, new float[] {key.at()})));
+				.filter(key -> band.time(key.at()) <= band.to() + 0.0005F).map(key -> new Dragged(band, KeyIcon.of(key.easing()), new float[] {key.at()})));
 		}
 
 		private float distance(Dragged key, float mouse) {
@@ -519,9 +531,54 @@ final class Timeline extends UIElement {
 			Move.Spot current = screen.moveKeys().current();
 			keys().forEach(key -> {
 				boolean picked = current != null && key.band.phase() == screen.movePhase() && current.at() == key.at[0];
-				context.graphics.blitSprite(picked ? SELECTED : KEY, Math.round(x(key.band.time(key.at[0]))) - 3, (int) getPositionY() + 1, 7, 7);
+				context.graphics.blitSprite(picked ? key.icon.picked : key.icon.sprite, Math.round(x(key.band.time(key.at[0]))) - 3, (int) getPositionY() + 1, 7, 7);
 			});
 		}
+	}
+
+	private final class Box {
+		private final Set<Clip.Key> before;
+		private final float x, y;
+		private float toX, toY;
+
+		private Box(Set<Clip.Key> before, Vector2f mouse) {
+			this.before = before;
+			x = toX = mouse.x;
+			y = toY = mouse.y - rows.viewContainer.getPositionY();
+		}
+
+		private void drag(Vector2f mouse) {
+			toX = mouse.x;
+			toY = mouse.y - rows.viewContainer.getPositionY();
+			Set<Clip.Key> inside = new HashSet<>(before);
+			for (Lane lane : lanes) {
+				float top = lane.getPositionY() - rows.viewContainer.getPositionY();
+				if (top > Math.max(y, toY) || top + ROW < Math.min(y, toY)) continue;
+				for (Lane.Marker marker : lane.markers()) {
+					if (x(marker.time) > Math.min(x, toX) - 3 && x(marker.time) < Math.max(x, toX) + 3) inside.addAll(marker.keys);
+				}
+			}
+			screen.boneKeys().set(inside);
+		}
+
+		private void draw(GUIContext context) {
+			float above = rows.viewContainer.getPositionY(), port = rows.viewPort.getPositionY();
+			float left = Math.max(Math.min(x, toX), first.getPositionX()), right = Math.min(Math.max(x, toX), first.getPositionX() + first.getSizeWidth());
+			float top = Math.max(Math.min(y, toY) + above, port), bottom = Math.min(Math.max(y, toY) + above, port + rows.viewPort.getSizeHeight());
+			if (right - left < 1 || bottom - top < 1) return;
+			int color = EditorTheme.current().selected;
+			DrawerHelper.drawSolidRect(context.graphics, left, top, right - left, bottom - top, color & 0xFFFFFF | 0x30000000);
+			DrawerHelper.drawSolidRect(context.graphics, left, top, right - left, 1, color);
+			DrawerHelper.drawSolidRect(context.graphics, left, bottom - 1, right - left, 1, color);
+			DrawerHelper.drawSolidRect(context.graphics, left, top, 1, bottom - top, color);
+			DrawerHelper.drawSolidRect(context.graphics, right - 1, top, 1, bottom - top, color);
+		}
+	}
+
+	@Override
+	protected void drawChildren(GUIContext context) {
+		super.drawChildren(context);
+		if (box != null) box.draw(context);
 	}
 
 	private final class Lane extends UIElement {
@@ -529,8 +586,12 @@ final class Timeline extends UIElement {
 		private final String bone;
 		@Nullable
 		private final Kind kind;
+		private List<Marker> markers = List.of();
+		private int read;
+		@Nullable
+		private Marker clicked;
 
-		private record Dragged(List<Clip.Track> tracks, float[] time) {
+		private record Marker(float time, List<Clip.Key> keys, KeyIcon icon) {
 		}
 
 		Lane(@Nullable String bone, @Nullable Kind kind) {
@@ -538,55 +599,101 @@ final class Timeline extends UIElement {
 			this.kind = kind;
 			addEventListener(UIEvents.MOUSE_DOWN, this::pressed);
 			addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::dragged);
+			addEventListener(UIEvents.DRAG_END, this::dropped);
 		}
 
 		private void pressed(UIEvent event) {
-			float key = keyNear(getLocalMouse(event.x, event.y).x);
-			if (event.button == 1 && !Float.isNaN(key)) screen.deleteKeys(at(key), key);
+			Vector2f mouse = getLocalMouse(event.x, event.y);
+			Marker near = near(mouse.x);
+			BoneKeys keys = screen.boneKeys();
+			if (event.button == 1 && near != null && !near.keys.isEmpty() && !getModularUI().getDragHandler().isDragging()) {
+				if (!isPicked(near)) keys.set(near.keys);
+				keys.delete();
+			}
 			if (event.button != 0) return;
-			if (Float.isNaN(key)) {
+			clicked = null;
+			if (event.isShiftDown() || event.isCtrlDown()) {
+				if (near == null) {
+					box = new Box(event.isCtrlDown() ? Set.copyOf(keys.picked()) : Set.of(), mouse);
+					startDrag(box, null);
+				} else if (keys.toggle(near.keys)) {
+					startDrag(keys.new Drag(keys.picked(), near.time), null);
+				}
+				return;
+			}
+			if (near == null) {
 				scrub(this, event);
 				startDrag(this, null);
-			} else {
-				screen.scrub(key);
-				startDrag(new Dragged(at(key), new float[] {key}), null);
+				pick(null);
+				return;
 			}
+			screen.scrub(near.time);
+			if (keys.several() && isPicked(near)) clicked = near;
+			startDrag(keys.new Drag(clicked == null ? near.keys : keys.picked(), near.time), null);
+			if (clicked == null) pick(near);
+		}
+
+		private void pick(@Nullable Marker marker) {
+			screen.boneKeys().row(kind == null ? bone : null);
 			if (kind != null) screen.kind(kind);
 			if (bone != null) screen.select(bone);
+			else if (marker != null) screen.boneKeys().set(marker.keys);
 		}
 
 		private void dragged(UIEvent event) {
-			if (!(event.dragHandler.getDraggingObject() instanceof Dragged drag)) {
-				scrub(this, event);
-				return;
+			Vector2f mouse = getLocalMouse(event.x, event.y);
+			switch (event.dragHandler.getDraggingObject()) {
+				case Box drawn -> drawn.drag(mouse);
+				case BoneKeys.Drag drag -> {
+					if (!drag.moved() && Math.abs(event.x - event.dragStartX) < 3) return;
+					clicked = null;
+					float to = time(mouse.x, event.isShiftDown());
+					if (event.isAltDown()) drag.stretch(to);
+					else drag.move(to);
+				}
+				default -> scrub(this, event);
 			}
-			if (Math.abs(event.x - event.dragStartX) < 3 && drag.time[0] == screen.time()) return;
-			float to = time(getLocalMouse(event.x, event.y).x, event.isShiftDown());
-			if (screen.moveKeys(drag.tracks, drag.time[0], to)) drag.time[0] = to;
 		}
 
-		private float keyNear(float mouse) {
-			float best = Float.NaN, distance = 5;
-			for (float key : times()) {
-				if (Math.abs(x(key) - mouse) >= distance) continue;
-				distance = Math.abs(x(key) - mouse);
-				best = key;
+		private void dropped(UIEvent event) {
+			box = null;
+			if (clicked != null) pick(clicked);
+			clicked = null;
+		}
+
+		@Nullable
+		private Marker near(float mouse) {
+			return markers().stream().min(Comparator.comparingDouble(marker -> Math.abs(x(marker.time) - mouse))).filter(marker -> Math.abs(x(marker.time) - mouse) < 5).orElse(null);
+		}
+
+		private boolean isPicked(Marker marker) {
+			return !marker.keys.isEmpty() && marker.keys.stream().allMatch(screen.boneKeys()::has);
+		}
+
+		private List<Marker> markers() {
+			Clip clip = screen.clip();
+			if (clip == null || read == clip.changed()) return markers;
+			read = clip.changed();
+			TreeMap<Float, List<Clip.Key>> times = new TreeMap<>();
+			for (Clip.Track track : clip.tracks()) {
+				if (bone != null && !track.bone().equals(bone) || kind != null && track.kind() != kind) continue;
+				for (float time : clip.times(track.bone(), track.kind())) {
+					Float before = times.floorKey(time);
+					List<Clip.Key> keys = times.computeIfAbsent(before != null && time - before < Clip.SAME_TIME ? before : time, at -> new ArrayList<>());
+					if (clip.editable(track.bone(), track.kind())) keys.add(new Clip.Key(track, time));
+				}
 			}
-			return best;
+			markers = new ArrayList<>();
+			times.forEach((time, keys) -> {
+				List<KeyIcon> icons = keys.stream().map(this::icon).distinct().toList();
+				markers.add(new Marker(time, keys, icons.size() == 1 ? icons.getFirst() : KeyIcon.LINEAR));
+			});
+			return markers;
 		}
 
-		private Stream<Clip.Track> tracks() {
-			return screen.clip().tracks().stream().filter(track -> (bone == null || track.bone().equals(bone)) && (kind == null || track.kind() == kind));
-		}
-
-		private List<Clip.Track> at(float key) {
-			return tracks().filter(track -> screen.clip().editable(track.bone(), track.kind()) && !Float.isNaN(screen.clip().keyAt(track.bone(), track.kind(), key))).toList();
-		}
-
-		private TreeSet<Float> times() {
-			TreeSet<Float> times = new TreeSet<>();
-			tracks().forEach(track -> times.addAll(screen.clip().times(track.bone(), track.kind())));
-			return times;
+		private KeyIcon icon(Clip.Key key) {
+			Clip.Track track = key.track();
+			return screen.clip().holds(track.bone(), track.kind(), key.time()) ? KeyIcon.STEP : KeyIcon.of(screen.clip().easing(track.bone(), track.kind(), key.time()));
 		}
 
 		@Override
@@ -597,10 +704,9 @@ final class Timeline extends UIElement {
 			playhead(context, this);
 			context.graphics.flush();
 			if (bone != null && kind == null && folders.contains(bone) && !open.contains(bone)) drawInside(context.graphics);
-			for (float key : times()) {
-				boolean at = picked && Math.abs(key - screen.time()) < 0.0005F;
-				boolean locked = kind != null && !screen.clip().editable(bone, kind);
-				context.graphics.blitSprite(locked ? LOCKED : at ? SELECTED : KEY, Math.round(x(key)) - 3, (int) getPositionY() + 1, 7, 7);
+			for (Marker marker : markers()) {
+				ResourceLocation sprite = marker.keys.isEmpty() ? LOCKED : isPicked(marker) ? marker.icon.picked : marker.icon.sprite;
+				context.graphics.blitSprite(sprite, Math.round(x(marker.time)) - 3, (int) getPositionY() + 1, 7, 7);
 			}
 		}
 
@@ -608,7 +714,7 @@ final class Timeline extends UIElement {
 			RenderSystem.enableBlend();
 			graphics.setColor(1, 1, 1, 0.4F);
 			screen.clip().tracks().stream().filter(track -> MobPose.under(parents, track.bone(), bone)).flatMap(track -> screen.clip().times(track.bone(), track.kind()).stream()).distinct()
-				.forEach(key -> graphics.blitSprite(KEY, Math.round(x(key)) - 3, (int) getPositionY() + 1, 7, 7));
+				.forEach(key -> graphics.blitSprite(KeyIcon.LINEAR.sprite, Math.round(x(key)) - 3, (int) getPositionY() + 1, 7, 7));
 			graphics.setColor(1, 1, 1, 1);
 		}
 	}

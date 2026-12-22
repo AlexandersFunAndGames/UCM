@@ -24,9 +24,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.monster.Illusioner;
-import net.minecraft.world.entity.monster.Vindicator;
 import net.minecraft.world.level.Level;
 import net.neoforged.fml.ModList;
 import org.joml.Vector3f;
@@ -66,7 +63,6 @@ final class PreviewMob implements Preview {
 		entity.setYRot(0);
 		entity.yRotO = 0;
 		if (entity instanceof LivingEntity living) living.yBodyRot = living.yBodyRotO = living.yHeadRot = living.yHeadRotO = 0;
-		if (entity instanceof Vindicator || entity instanceof Illusioner) ((Mob) entity).setAggressive(true);
 		draw(AnimationScreen.NOTHING, 0, new PoseStack(), layer -> new Corners(new ArrayList<>()));
 	}
 

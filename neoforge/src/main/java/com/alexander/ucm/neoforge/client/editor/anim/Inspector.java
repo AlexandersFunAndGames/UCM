@@ -6,17 +6,21 @@ import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.Themes;
+import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import javax.annotation.Nullable;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -27,15 +31,16 @@ final class Inspector extends UIElement {
 
 	private final AnimationScreen screen;
 	private final Aim aim;
-	private final Label title = new Label(), noHandles = new Label(), formula = new Label();
+	private final Label title = new Label(), noHandles = new Label(), formula = new Label(), several = new Label();
 	private final Map<Kind, Button> kinds = new EnumMap<>(Kind.class);
 	private final NumberRow[] axes = new NumberRow[3];
 	private final Selector<Easing> easing = new Selector<>();
-	private final Button key = new Button();
+	private final Button key = new Button(), reset = new Button();
 	private final Button arc;
 	private final UIElement blade;
 	private final TextField length = new TextField();
 	private final Selector<Animation.Loop> loop = new Selector<>();
+	private final Toggle override = new Toggle();
 	private final float[] shown = new float[3];
 	private boolean hasKey;
 
@@ -65,17 +70,20 @@ final class Inspector extends UIElement {
 		formula.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		formula.setText("ucm.animator.formula").layout(l -> l.widthPercent(100));
 		easing.setCandidates(List.of(Easing.values()));
-		easing.setCandidateUIProvider(e -> new Label().setText(Component.literal(Clip.name(e == null ? Easing.LINEAR : e))));
+		easing.setCandidateUIProvider(Inspector::easing);
 		easing.setOnValueChanged(e -> {
-			if (hasKey) screen.changed(() -> screen.clip().easing(screen.bone(), screen.kind(), screen.time(), e));
+			if (easing.isActive()) screen.boneKeys().ease(e);
 		});
 		easing.style(s -> s.tooltips(Component.translatable("ucm.animator.easing.tooltip")));
 		easing.layout(l -> l.flex(1));
 		key.setOnClick(e -> {
-			if (hasKey) screen.deleteKey();
+			if (hasKey || screen.boneKeys().several()) screen.deleteKey();
 			else screen.setValue(screen.kind(), shown[0], shown[1], shown[2]);
 		});
-		key.layout(l -> l.widthPercent(100));
+		key.layout(l -> l.flex(1));
+		reset.setOnClick(e -> screen.boneKeys().reset());
+		reset.style(s -> s.tooltips(Component.translatable("ucm.animator.key.reset.tooltip")));
+		reset.layout(l -> l.flex(1));
 
 		length.setNumbersOnlyFloat(0.05F, 60).setWheelDur(3, 0.05F);
 		length.setTextResponder(text -> {
@@ -83,6 +91,7 @@ final class Inspector extends UIElement {
 			screen.clip().startDrag();
 			screen.changed(() -> screen.clip().length(Float.parseFloat(text)));
 		});
+		length.style(s -> s.tooltips(Component.translatable("ucm.animator.length.tooltip")));
 		length.layout(l -> l.width(36));
 		loop.setCandidates(List.of(Animation.Loop.values()));
 		loop.setCandidateUIProvider(l -> new Label().setText("ucm.animator.loop." + (l == null ? Animation.Loop.ONCE : l).name().toLowerCase(Locale.ROOT)));
@@ -91,26 +100,39 @@ final class Inspector extends UIElement {
 		});
 		loop.style(s -> s.tooltips(Component.translatable("ucm.animator.loop.tooltip")));
 		loop.layout(l -> l.flex(1));
+		override.setText("ucm.animator.override").setOnToggleChanged(on -> screen.changed(() -> screen.clip().override(on)));
+		override.style(s -> s.tooltips(Component.translatable("ucm.animator.override.tooltip")));
+		override.layout(l -> l.widthPercent(100));
 		arc = blade("arc", aim::arc);
 		blade = row().addChildren(name("blade"), blade("edge", () -> aim.edge(Screen.hasShiftDown())), arc);
-		addChildren(formula, row().addChildren(name("easing"), easing), key,
-			row().addChildren(name("pose"), pose("copy", "Ctrl+C", screen::copyPose), pose("paste", "Ctrl+V", screen::pastePose), pose("key", "K", screen::keyPose)),
+		Label animation = new Label();
+		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
+		several.style(s -> s.tooltips(Timeline.pickingHelp()));
+		several.layout(l -> l.widthPercent(100));
+		addChildren(formula, several, row().addChildren(name("easing"), easing), row().addChildren(key, reset),
+			row().addChildren(name("pose"), pose("copy", screen.boneKeys()::copyPose), pose("paste", screen.boneKeys()::paste), pose("key", screen::keyPose)),
 			blade,
-			row().addChildren(name("length"), length, loop));
+			animation, row().addChildren(name("length"), length, loop), override);
 	}
 
 	private static UIElement row() {
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
 	}
 
+	private static UIElement easing(@Nullable Easing easing) {
+		if (easing == null) return new Label().setText("ucm.animator.easing.mixed");
+		UIElement icon = new UIElement().layout(l -> l.width(7).height(7)).style(s -> s.backgroundTexture(VanillaSpriteTexture.of(KeyIcon.of(easing).sprite)));
+		return row().addChildren(icon, new Label().setText(Component.literal(Clip.name(easing))).layout(l -> l.flex(1)));
+	}
+
 	private static UIElement name(String key) {
 		return new Label().setText("ucm.animator." + key).layout(l -> l.width(36));
 	}
 
-	private static UIElement pose(String name, String shortcut, Runnable action) {
+	private static UIElement pose(String name, Runnable action) {
 		Button button = new Button();
 		button.setText("ucm.animator.pose." + name).setOnClick(e -> action.run());
-		button.style(s -> s.tooltips(Component.translatable("ucm.animator.pose." + name + ".tooltip", shortcut)));
+		button.style(s -> s.tooltips(Component.translatable("ucm.animator.pose." + name + ".tooltip")));
 		return button.layout(l -> l.flex(1));
 	}
 
@@ -132,7 +154,7 @@ final class Inspector extends UIElement {
 		Kind kind = screen.kind();
 		Clip clip = screen.clip();
 		boolean editable = screen.canEdit();
-		title.setText(Preview.name(screen.bone()));
+		title.setText(Preview.name(screen.bone()).copy().withStyle(ChatFormatting.BOLD));
 		Preview preview = screen.preview();
 		noHandles.setText(preview.isPosed() ? "ucm.animator.no_handles.bone" : "ucm.animator.no_handles");
 		noHandles.setDisplay(screen.mob() != null && preview.bones().contains(screen.bone()) && preview.posed(screen.bone()) == null);
@@ -146,16 +168,25 @@ final class Inspector extends UIElement {
 			axes[i].show(values[i], kind == Kind.SCALE ? 0 : -range, range, kind == Kind.ROTATION ? 0.5F : 0.05F, editable);
 		}
 		formula.setDisplay(clip != null && !editable);
-		easing.setActive(hasKey && editable && clip.times(screen.bone(), kind).getFirst() < screen.time());
-		easing.setSelected(hasKey ? clip.easing(screen.bone(), kind, screen.time()) : Easing.LINEAR, false);
-		key.setText(hasKey ? "ucm.animator.key.delete" : "ucm.animator.key.add");
-		key.setActive(editable);
+		BoneKeys keys = screen.boneKeys();
+		boolean more = keys.several();
+		several.setDisplay(more);
+		several.setText(Component.translatable("ucm.animator.keys.picked", keys.picked().size()));
+		List<Clip.Key> eased = keys.eased();
+		easing.setActive((more || hasKey) && !eased.isEmpty());
+		easing.setSelected(keys.easing(eased), false);
+		key.setText(more ? "ucm.animator.keys.delete" : hasKey ? "ucm.animator.key.delete" : "ucm.animator.key.add");
+		key.setActive(more || editable);
+		reset.setText(more ? "ucm.animator.keys.reset" : "ucm.animator.key.reset");
+		reset.setActive(more || hasKey && editable);
 		blade.setDisplay(aim.isOn());
 		if (aim.isOn()) {
 			String problem = aim.arcProblem();
 			arc.setActive(problem == null).style(s -> s.tooltips(Component.translatable("ucm.animator.blade.arc." + (problem == null ? "tooltip" : problem))));
 		}
 		loop.setSelected(screen.animation().loop(), false);
+		override.setDisplay(clip != null && screen.animation().copyOf() == null);
+		override.setOn(screen.animation().override(), false);
 		if (!length.isFocused()) length.setText(Clip.text(screen.animation().length()), false);
 	}
 }

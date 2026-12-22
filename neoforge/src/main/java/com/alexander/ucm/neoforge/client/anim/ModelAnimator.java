@@ -33,12 +33,17 @@ public final class ModelAnimator {
 	private static final Vector3f VALUE = new Vector3f();
 	public static final Set<String> ITEMS = Set.of("right_item", "left_item");
 	static final Map<String, String> OUTER = Map.of("right_sleeve", "right_arm", "left_sleeve", "left_arm", "right_pants", "right_leg", "left_pants", "left_leg", "jacket", "body", "hat", "head");
+	private static final List<String> FOLDING = List.of("arms", "right_arm", "left_arm");
+	private static final List<String> ARMS = List.of("right_arm", "left_arm", "right_item", "left_item");
 	private static final MolangContext MOLANG = new MolangContext();
 	@Nullable
 	private static Draw drawing;
 	@Nullable
 	private static Entity leaning;
 	private static float leanAngle, hipY, hipZ;
+	private static boolean armsOut;
+	@Nullable
+	private static Entity showing;
 	@Nullable
 	private static Object followed;
 	@Nullable
@@ -83,6 +88,12 @@ public final class ModelAnimator {
 			if (p.move()) lean = Math.max(lean, weight);
 			add(model, entity, animation, seconds, weight, touched);
 		}
+		Map<String, Bone> bones = bones(model);
+		if (foldsArms(bones) && needsArms(playing)) {
+			for (String name : FOLDING) touch(bones.get(name), touched);
+			unfold(bones);
+			if (followed == null) armsOut = true;
+		}
 		if (model instanceof PlayerModel<?> player) {
 			leaning = lean > 0 && leans(entity) ? entity : null;
 			if (leaning != null) lean(player, entity.getViewXRot(partialTick) * Mth.DEG_TO_RAD * lean, touched);
@@ -90,6 +101,42 @@ public final class ModelAnimator {
 		}
 		molangDone();
 		return touched;
+	}
+
+	private static boolean foldsArms(Map<String, Bone> bones) {
+		ModelPart folded = ModelPartBones.part(bones.get("arms")), right = ModelPartBones.part(bones.get("right_arm")), left = ModelPartBones.part(bones.get("left_arm"));
+		return folded != null && right != null && left != null && folded.visible != right.visible && left.visible == right.visible;
+	}
+
+	private static boolean needsArms(List<Playing> playing) {
+		for (Playing p : playing) {
+			Map<String, Animation.Bone> keyed = p.animation().bones();
+			if (ClientAnimations.previews() && !keyed.containsKey("arms")) return true;
+			for (String arm : ARMS) if (keyed.containsKey(arm)) return true;
+		}
+		return false;
+	}
+
+	private static void unfold(Map<String, Bone> bones) {
+		for (String name : FOLDING) ModelPartBones.part(bones.get(name)).visible = !name.equals("arms");
+	}
+
+	public static boolean armsOut(boolean out) {
+		boolean outer = armsOut;
+		armsOut = out;
+		return outer;
+	}
+
+	public static void beginItem(Entity entity) {
+		showing = armsOut ? entity : null;
+	}
+
+	public static void endItem() {
+		showing = null;
+	}
+
+	public static boolean showsItem(Object mob) {
+		return mob == showing;
 	}
 
 	static void add(Object model, Entity entity, Animation animation, float seconds, float weight, List<Bone> touched) {
@@ -283,6 +330,7 @@ public final class ModelAnimator {
 		bones.forEach((name, bone) -> {
 			if (bone instanceof DrawnBone to && from.get(name) instanceof DrawnBone own) copy(own.now(), to);
 		});
+		if (armsOut) unfold(bones);
 		return true;
 	}
 

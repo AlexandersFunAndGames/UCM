@@ -18,15 +18,25 @@ import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 
 public final class Clip extends Draft {
 	public static final float SAME_TIME = 0.0005F;
 
 	public record Track(String bone, Kind kind) {
+	}
+
+	public record Key(Track track, float time) {
+		public Key rounded() {
+			return new Key(track, Clip.rounded(time));
+		}
 	}
 
 	private final String name;
@@ -56,7 +66,16 @@ public final class Clip extends Draft {
 	}
 
 	public static Clip empty(ResourceLocation file, String name) {
+		return empty(file, name, new JsonObject());
+	}
+
+	public static Clip emptyForMob(ResourceLocation file, String name) {
 		JsonObject json = new JsonObject();
+		json.addProperty("override_previous_animation", true);
+		return empty(file, name, json);
+	}
+
+	private static Clip empty(ResourceLocation file, String name, JsonObject json) {
 		json.add("animation_length", number(1, 1));
 		json.add("bones", new JsonObject());
 		Clip made = new Clip(file, name, json);
@@ -79,10 +98,18 @@ public final class Clip extends Draft {
 	}
 
 	public float keyAt(String bone, Kind kind, float time) {
-		for (float key : times(bone, kind)) {
+		return near(times(bone, kind), time);
+	}
+
+	private static float near(Iterable<Float> times, float time) {
+		for (float key : times) {
 			if (Math.abs(key - time) < SAME_TIME) return key;
 		}
 		return Float.NaN;
+	}
+
+	public List<Key> keys() {
+		return tracks().stream().filter(track -> editable(track.bone, track.kind)).flatMap(track -> times(track.bone, track.kind).stream().map(time -> new Key(track, time))).toList();
 	}
 
 	public boolean editable(String bone, Kind kind) {
@@ -101,9 +128,17 @@ public final class Clip extends Draft {
 	}
 
 	public boolean set(String bone, Kind kind, float time, float x, float y, float z) {
-		if (!editable(bone, kind)) return false;
+		return set(bone, kind, time, vector(x, y, z));
+	}
+
+	private static JsonArray vector(float... values) {
 		JsonArray vector = new JsonArray();
-		for (float value : new float[] {x, y, z}) vector.add(number(value, 3));
+		for (float value : values) vector.add(number(value, 3));
+		return vector;
+	}
+
+	private boolean set(String bone, Kind kind, float time, JsonArray vector) {
+		if (!editable(bone, kind)) return false;
 		edit(() -> {
 			TreeMap<Float, JsonElement> keys = keys(bone, kind);
 			float at = Float.isNaN(keyAt(bone, kind, time)) ? time : keyAt(bone, kind, time);
@@ -117,26 +152,69 @@ public final class Clip extends Draft {
 		return true;
 	}
 
-	public boolean move(String bone, Kind kind, float from, float to) {
-		float key = keyAt(bone, kind, from), other = keyAt(bone, kind, to);
-		if (!editable(bone, kind) || Float.isNaN(key) || to < 0 || !Float.isNaN(other) && other != key) return false;
-		edit(() -> {
-			TreeMap<Float, JsonElement> keys = keys(bone, kind);
-			keys.put(to, keys.remove(key));
-			write(bone, kind, keys);
-		});
-		return true;
+	private void change(List<Key> keys, BiConsumer<TreeMap<Float, JsonElement>, Key> change) {
+		Map<Track, List<Key>> tracks = keys.stream().filter(key -> editable(key.track.bone, key.track.kind)).sorted(Comparator.comparing(Key::time)).collect(Collectors.groupingBy(Key::track));
+		if (tracks.isEmpty()) return;
+		edit(() -> tracks.forEach((track, picked) -> {
+			TreeMap<Float, JsonElement> all = keys(track.bone, track.kind);
+			picked.forEach(key -> change.accept(all, key));
+			write(track.bone, track.kind, all);
+		}));
 	}
 
-	public boolean delete(String bone, Kind kind, float time) {
-		float key = keyAt(bone, kind, time);
-		if (!editable(bone, kind) || Float.isNaN(key)) return false;
-		edit(() -> {
-			TreeMap<Float, JsonElement> keys = keys(bone, kind);
-			keys.remove(key);
-			write(bone, kind, keys);
+	public void reset(List<Key> keys) {
+		change(keys, (all, at) -> {
+			float rest = at.track.kind == Kind.SCALE ? 1 : 0;
+			JsonObject key = object(all.get(at.time));
+			for (String side : List.of("pre", "post", "vector")) if (key.has(side)) key.add(side, vector(rest, rest, rest));
+			all.put(at.time, key);
 		});
-		return true;
+	}
+
+	public void delete(List<Key> keys) {
+		change(keys, (all, key) -> all.remove(key.time));
+	}
+
+	public List<Key> move(List<Key> keys, List<Float> to) {
+		Map<Track, TreeMap<Float, JsonElement>> tracks = new HashMap<>();
+		List<JsonElement> values = new ArrayList<>();
+		for (Key key : keys) {
+			JsonElement value = tracks.computeIfAbsent(key.track, track -> keys(track.bone, track.kind)).remove(key.time);
+			if (value == null || !editable(key.track.bone, key.track.kind)) return List.of();
+			values.add(value);
+		}
+		List<Key> moved = new ArrayList<>();
+		for (int i = 0; i < keys.size(); i++) {
+			Track track = keys.get(i).track;
+			float time = rounded(to.get(i));
+			if (time < 0 || !Float.isNaN(near(tracks.get(track).keySet(), time))) return List.of();
+			tracks.get(track).put(time, values.get(i));
+			moved.add(new Key(track, time));
+		}
+		edit(() -> tracks.forEach((track, all) -> write(track.bone, track.kind, all)));
+		return moved;
+	}
+
+	public Map<Key, JsonObject> copyKeys(List<Key> keys) {
+		float first = keys.stream().map(Key::time).min(Comparator.naturalOrder()).orElse(0F);
+		Map<Key, JsonObject> copied = new LinkedHashMap<>();
+		for (Key key : keys) copied.put(new Key(key.track, key.time - first), wholeKey(key.track, key.time, keys(key.track.bone, key.track.kind).get(key.time)));
+		return copied;
+	}
+
+	public List<Key> pasteKeys(Map<Key, JsonObject> copied, float time) {
+		List<Key> fits = copied.keySet().stream().filter(key -> editable(key.track.bone, key.track.kind)).sorted(Comparator.comparing(Key::time)).toList(), pasted = new ArrayList<>();
+		if (fits.isEmpty()) return fits;
+		edit(() -> {
+			Map<Track, TreeMap<Float, JsonElement>> tracks = new LinkedHashMap<>();
+			for (Key key : fits) {
+				TreeMap<Float, JsonElement> all = tracks.computeIfAbsent(key.track, track -> keys(track.bone, track.kind));
+				pasted.add(new Key(key.track, put(all, rounded(time + key.time), copied.get(key))));
+			}
+			tracks.forEach((track, all) -> write(track.bone, track.kind, all));
+			if (pasted.getLast().time > animation.length()) json.add("animation_length", number(pasted.getLast().time, 4));
+		});
+		return pasted;
 	}
 
 	public Easing easing(String bone, Kind kind, float time) {
@@ -160,20 +238,26 @@ public final class Clip extends Draft {
 		return isMode(before.getValue(), "step") || easing(bone, kind, after.getKey()) == Easing.STEP;
 	}
 
+	public boolean holds(String bone, Kind kind, float time) {
+		return isMode(keys(bone, kind).get(keyAt(bone, kind, time)), "step");
+	}
+
 	public boolean easing(String bone, Kind kind, float time, Easing easing) {
 		float at = keyAt(bone, kind, time);
 		if (!editable(bone, kind) || Float.isNaN(at)) return false;
-		edit(() -> {
-			TreeMap<Float, JsonElement> keys = keys(bone, kind);
-			unsmooth(keys, at);
-			JsonObject key = object(keys.get(at));
+		easing(List.of(new Key(new Track(bone, kind), at)), easing);
+		return true;
+	}
+
+	public void easing(List<Key> keys, Easing easing) {
+		change(keys, (all, at) -> {
+			unsmooth(all, at.time);
+			JsonObject key = object(all.get(at.time));
 			key.remove("easing");
 			key.remove("easingArgs");
 			if (easing != Easing.LINEAR) key.addProperty("easing", name(easing));
-			keys.put(at, key);
-			write(bone, kind, keys);
+			all.put(at.time, key);
 		});
-		return true;
 	}
 
 	private static void unsmooth(TreeMap<Float, JsonElement> keys, float at) {
@@ -210,34 +294,49 @@ public final class Clip extends Draft {
 		return tracks;
 	}
 
-	public Map<Track, float[]> pose(float time) {
-		Map<Track, float[]> pose = new LinkedHashMap<>();
+	public Map<Track, JsonElement> pose(float time) {
+		Map<Track, JsonElement> pose = new LinkedHashMap<>();
 		for (Track track : tracks()) {
-			if (editable(track.bone, track.kind)) pose.put(track, value(track.bone, track.kind, time));
+			if (!editable(track.bone, track.kind)) continue;
+			JsonElement key = keys(track.bone, track.kind).get(keyAt(track.bone, track.kind, time));
+			pose.put(track, key == null ? vector(value(track.bone, track.kind, time)) : wholeKey(track, time, key));
 		}
 		return pose;
 	}
 
-	public void paste(Map<Track, float[]> pose, float time) {
-		Map<Track, float[]> all = new LinkedHashMap<>(pose);
+	private JsonObject wholeKey(Track track, float time, JsonElement key) {
+		JsonObject whole = object(key.deepCopy());
+		if (!isSmooth(whole) && easing(track.bone, track.kind, time) == Easing.CATMULLROM) whole.addProperty("easing", name(Easing.CATMULLROM));
+		return whole;
+	}
+
+	public void paste(Map<Track, JsonElement> pose, float time) {
+		Map<Track, JsonElement> all = new LinkedHashMap<>(pose);
 		for (Track track : tracks()) {
 			float rest = track.kind == Kind.SCALE ? 1 : 0;
-			all.putIfAbsent(track, new float[] {rest, rest, rest});
+			all.putIfAbsent(track, vector(rest, rest, rest));
 		}
-		grouped(() -> all.forEach((track, value) -> set(track.bone, track.kind, time, value[0], value[1], value[2])));
+		grouped(() -> all.forEach((track, key) -> {
+			if (key instanceof JsonObject whole) replace(track, time, whole);
+			else set(track.bone, track.kind, time, key.getAsJsonArray());
+		}));
 	}
 
-	public void delete(List<Track> tracks, float time) {
-		grouped(() -> tracks.forEach(track -> delete(track.bone, track.kind, time)));
+	private void replace(Track track, float time, JsonObject key) {
+		if (!editable(track.bone, track.kind)) return;
+		edit(() -> {
+			TreeMap<Float, JsonElement> keys = keys(track.bone, track.kind);
+			put(keys, time, key);
+			write(track.bone, track.kind, keys);
+		});
 	}
 
-	public boolean move(List<Track> tracks, float from, float to) {
-		for (Track track : tracks) {
-			float other = keyAt(track.bone, track.kind, to);
-			if (!Float.isNaN(other) && other != keyAt(track.bone, track.kind, from)) return false;
-		}
-		grouped(() -> tracks.forEach(track -> move(track.bone, track.kind, from, to)));
-		return true;
+	private static float put(TreeMap<Float, JsonElement> keys, float time, JsonObject key) {
+		float there = near(keys.keySet(), time), at = Float.isNaN(there) ? time : there;
+		keys.putIfAbsent(at, new JsonArray());
+		if (!isSmooth(key)) unsmooth(keys, at);
+		keys.put(at, key.deepCopy());
+		return at;
 	}
 
 	public void length(float seconds) {
@@ -258,6 +357,13 @@ public final class Clip extends Draft {
 		edit(() -> {
 			if (on) json.addProperty("replaces_original", true);
 			else json.remove("replaces_original");
+		});
+	}
+
+	public void override(boolean on) {
+		edit(() -> {
+			if (on) json.addProperty("override_previous_animation", true);
+			else json.remove("override_previous_animation");
 		});
 	}
 
@@ -345,6 +451,10 @@ public final class Clip extends Draft {
 
 	public static String text(float value) {
 		return number(value, 3).getAsString();
+	}
+
+	private static float rounded(float time) {
+		return Float.parseFloat(number(time, 4).getAsString());
 	}
 
 	static JsonPrimitive number(float value, int digits) {

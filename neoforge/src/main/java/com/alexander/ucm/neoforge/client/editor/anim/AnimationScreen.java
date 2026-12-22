@@ -54,9 +54,6 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	private static float sideWidth = 150, timelineHeight;
 	private static final int WIDE_TIMELINE = 440;
 
-	@Nullable
-	private static Map<Clip.Track, float[]> copied;
-
 	private final UIElement root;
 	final Drafts drafts = new Drafts();
 	private final Picker picker = new Picker(this, drafts);
@@ -93,6 +90,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	private List<Band> bands = List.of();
 	private final MoveKeys moveKeys = new MoveKeys(this);
 	private final HitKeys hitKeys = new HitKeys(this);
+	private final BoneKeys boneKeys = new BoneKeys(this);
 	private final Shortcuts shortcuts = new Shortcuts(this, picker);
 	@Nullable
 	private Flight flight;
@@ -284,6 +282,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 			return;
 		}
 		clip = opened;
+		boneKeys.clear();
 		if (!saving.busy()) message = null;
 		refresh();
 	}
@@ -379,6 +378,10 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 
 	HitKeys hitKeys() {
 		return hitKeys;
+	}
+
+	BoneKeys boneKeys() {
+		return boneKeys;
 	}
 
 	boolean onPhase(Band band) {
@@ -516,6 +519,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		}
 		if (old == Tab.BONES) thirdPerson.zoomBack(false);
 		tab = picked;
+		boneKeys.clear();
 		findBands();
 		if (plays != null) open(plays);
 		arrange();
@@ -620,6 +624,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 
 	void select(String picked) {
 		tab(Tab.BONES);
+		boneKeys.clear();
 		if (picked.equals(bone)) return;
 		bone = picked;
 		refresh();
@@ -627,6 +632,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 
 	void kind(Kind picked) {
 		tab(Tab.BONES);
+		boneKeys.clear();
 		if (picked == kind) return;
 		kind = picked;
 		refresh();
@@ -650,6 +656,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	void setValue(Kind of, float x, float y, float z) {
 		if (clip == null) return;
 		play(false);
+		boneKeys.clear();
 		changed(() -> clip.set(bone, of, time, x, y, z));
 	}
 
@@ -662,18 +669,6 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		refreshValues();
 	}
 
-	boolean moveKeys(List<Clip.Track> tracks, float from, float to) {
-		if (clip == null || from == to || tracks.isEmpty() || copyPanel.asksFirst() || !clip.move(tracks, from, to)) return false;
-		time = to;
-		changed(() -> {
-		});
-		return true;
-	}
-
-	void deleteKeys(List<Clip.Track> tracks, float at) {
-		changed(() -> clip.delete(tracks, at));
-	}
-
 	void deleteKey() {
 		if (whole()) {
 			moveKeys.delete();
@@ -683,19 +678,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 			hitKeys.delete();
 			return;
 		}
-		if (clip != null) changed(() -> clip.delete(bone, kind, time));
-	}
-
-	void copyPose() {
-		if (clip == null) return;
-		tab(Tab.BONES);
-		copied = clip.pose(time);
-	}
-
-	void pastePose() {
-		if (clip == null || copied == null) return;
-		play(false);
-		changed(() -> clip.paste(copied, time));
+		if (clip != null) boneKeys.delete();
 	}
 
 	void keyPose() {
@@ -709,6 +692,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		}
 		if (clip == null) return;
 		play(false);
+		boneKeys.clear();
 		changed(() -> clip.paste(clip.pose(time), time));
 	}
 
@@ -752,6 +736,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	}
 
 	private void undone() {
+		boneKeys.clear();
 		time = Math.min(time, length());
 		if (!saving.busy()) message = null;
 		follow();
@@ -801,6 +786,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		findBands();
 		if (attack != null && !attack.hits().contains(hitPhase) && !attack.hits().isEmpty()) hitPhase = attack.hits().getFirst();
 		if (attack != null) movePhase = Math.min(movePhase, attack.move().phases().size() - 1);
+		boneKeys.prune();
 		timeline.showPhases();
 		time = Math.min(time, length());
 		thirdPerson.target(kind, tab);
@@ -909,7 +895,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		if (!asking) {
 			boolean typing = modularUI.getFocusedElement() instanceof TextField;
 			if (!typing) endDrags();
-			if (Screen.hasControlDown() && (shortcuts.control(key) || !typing && shortcuts.pose(key))) return true;
+			if (Screen.hasControlDown() && (shortcuts.control(key) || !typing && shortcuts.keys(key))) return true;
 			if (!typing && shortcuts.single(key)) return true;
 			if (key == GLFW.GLFW_KEY_ENTER) endDrags();
 		}

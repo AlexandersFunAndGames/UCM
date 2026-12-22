@@ -54,7 +54,7 @@ public final class ModelPartBones implements BoneAdapter {
 	}
 
 	@Nullable
-	static ModelPart part(Bone bone) {
+	static ModelPart part(@Nullable Bone bone) {
 		return bone instanceof PartBone part ? part.part : null;
 	}
 
@@ -127,6 +127,7 @@ public final class ModelPartBones implements BoneAdapter {
 	private static final class PartBone implements DrawnBone {
 		private final ModelPart part;
 		private float x, y, z, xRot, yRot, zRot, xScale, yScale, zScale;
+		private boolean visible;
 
 		PartBone(ModelPart part) {
 			this.part = part;
@@ -144,7 +145,8 @@ public final class ModelPartBones implements BoneAdapter {
 
 		@Override
 		public MobPose.Values now() {
-			return new MobPose.Values(new Vector3f(part.x, part.y, part.z), new Vector3f(part.xRot, part.yRot, part.zRot), new Vector3f(part.xScale, part.yScale, part.zScale));
+			return new MobPose.Values(new Vector3f(part.x, part.y, part.z), new Vector3f(part.xRot, part.yRot, part.zRot),
+				new Vector3f(part.xScale, part.yScale, part.zScale));
 		}
 
 		@Override
@@ -164,6 +166,7 @@ public final class ModelPartBones implements BoneAdapter {
 			xScale = part.xScale;
 			yScale = part.yScale;
 			zScale = part.zScale;
+			visible = part.visible;
 		}
 
 		@Override
@@ -177,6 +180,7 @@ public final class ModelPartBones implements BoneAdapter {
 			part.xScale = xScale;
 			part.yScale = yScale;
 			part.zScale = zScale;
+			part.visible = visible;
 		}
 
 		@Override
