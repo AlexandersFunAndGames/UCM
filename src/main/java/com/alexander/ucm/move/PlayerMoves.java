@@ -46,6 +46,11 @@ public final class PlayerMoves {
 		private long started;
 		private int sequence;
 		private int played;
+		private boolean starting;
+		@Nullable
+		private Move hitMove;
+		@Nullable
+		private Move.Phase hitPhase;
 	}
 
 	public static boolean start(Player player, Move move, int index, int sequence, int played) {
@@ -93,23 +98,53 @@ public final class PlayerMoves {
 	}
 
 	public static boolean play(Player player, Move move) {
+		return play(player, move, false);
+	}
+
+	public static boolean play(Player player, Move move, boolean force) {
 		State state = STATES.computeIfAbsent(player, p -> new State());
-		if (state.timeline != null && state.started == player.level().getGameTime()) return false;
+		if (state.starting || state.timeline != null && state.started == player.level().getGameTime()) return false;
 		Weapon weapon = Scripts.current().moves().weapon(player.getMainHandItem());
-		if (!run(player, state, move, -(state.played + 1), weapon, 0)) return false;
+		int sequence = -(state.played + 1);
+		state.starting = true;
+		boolean ran = force ? replace(player, state, move, sequence, weapon, 0) : run(player, state, move, sequence, weapon, 0);
+		state.starting = false;
+		if (!ran) return false;
 		state.played++;
-		if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().playMove(serverPlayer, move.id(), state.played);
+		if (player instanceof ServerPlayer serverPlayer) {
+			PlatformHelper.getInstance().playMove(serverPlayer, move.id(), state.played);
+			if (state.timeline == null) PlatformHelper.getInstance().cancelMove(serverPlayer, sequence);
+		}
 		return true;
 	}
 
+	public static boolean playing(Player player, @Nullable ResourceLocation id, @Nullable String phase) {
+		State state = STATES.get(player);
+		if (state == null) return false;
+		Move move = state.hitMove;
+		Move.Phase at = state.hitPhase;
+		if (move == null) {
+			if (state.timeline == null) return false;
+			move = state.timeline.move();
+			at = state.timeline.phase();
+		}
+		return (id == null || move.id().equals(id)) && (phase == null || phase.equals(at.name()));
+	}
+
 	private static boolean run(Player player, State state, Move move, int sequence, @Nullable Weapon weapon, int next) {
+		if (state.timeline != null && !state.timeline.comboOpen(SLACK)) return false;
+		return replace(player, state, move, sequence, weapon, next);
+	}
+
+	private static boolean replace(Player player, State state, Move move, int sequence, @Nullable Weapon weapon, int next) {
 		if (!player.isAlive() || player.isSpectator() || Hits.stunned(player)) return false;
 		long now = player.level().getGameTime();
 		if (state.ready.getOrDefault(move.id(), 0L) - SLACK > now) return false;
 		if (state.timeline != null) {
-			if (!state.timeline.comboOpen(SLACK) || move.cooldown() > 0 && state.timeline.move().id().equals(move.id())) return false;
-			end(player, state);
+			if (move.cooldown() > 0 && state.timeline.move().id().equals(move.id())) return false;
 		}
+		if (!PlatformHelper.getInstance().canStart(player, move)) return false;
+		if (state.timeline != null) end(player, state);
 		state.timeline = new Timeline(move, player.getAttributeValue(Attributes.ATTACK_SPEED));
 		state.last = null;
 		state.weapon = weapon;
@@ -184,6 +219,8 @@ public final class PlayerMoves {
 		int count = 0;
 		int freeze = 0;
 		float shake = 0;
+		state.hitMove = timeline.move();
+		state.hitPhase = hitPhase;
 		for (int id : targets) {
 			if (!(player.level().getEntity(id) instanceof LivingEntity target) || !Hits.canTarget(player, target)) continue;
 			Move.Hit touched = touched(player, hits, paths, target);
@@ -203,6 +240,7 @@ public final class PlayerMoves {
 			script(timeline.move(), hitPhase.hitScript(), player, target);
 			if (state.timeline != running) break;
 		}
+		state.hitMove = null;
 		if (count > 0 && player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().landed(serverPlayer, sequence, phase, count, freeze, shake);
 	}
 
@@ -226,6 +264,13 @@ public final class PlayerMoves {
 		State state = STATES.get(player);
 		if (state == null || state.timeline == null) return;
 		end(player, state);
+		state.next = 0;
+	}
+
+	public static void stop(Player player) {
+		State state = STATES.get(player);
+		if (state == null || state.timeline == null) return;
+		cancel(player, state);
 		state.next = 0;
 	}
 

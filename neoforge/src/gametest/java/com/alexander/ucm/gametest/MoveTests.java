@@ -8,6 +8,7 @@ import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.move.Weapon;
+import com.alexander.ucm.neoforge.MoveCancelPayload;
 import com.alexander.ucm.neoforge.MovePlayPayload;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
@@ -564,7 +565,12 @@ public class MoveTests {
 		player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(0.5);
 		Connection connection = player.connection.getConnection();
 		ChannelAttributes.getOrCreateCommonChannels(connection, ConnectionProtocol.PLAY).add(MovePlayPayload.TYPE.id());
-		helper.assertValueEqual(false, start.invoke(new Ctx(0, 100_000), player, "ucmgametest:nope"), "unknown move started");
+		try {
+			start.invoke(new Ctx(0, 100_000), player, "ucmgametest:nope");
+			helper.fail("unknown move didn't error");
+		} catch (ScriptException e) {
+			helper.assertTrue(e.getMessage().contains("unknown attack"), e.getMessage());
+		}
 		helper.assertValueEqual(true, start.invoke(new Ctx(0, 100_000), player, "ucmgametest:slash"), "slash didn't start");
 		helper.assertValueEqual(id("slash"), PlayerMoves.timeline(player).move().id(), "server timeline");
 		List<MovePlayPayload> sent = new ArrayList<>();
@@ -599,6 +605,48 @@ public class MoveTests {
 				PlayerMoves.forget(p);
 				Animator.forget(p);
 			}
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void forceAndStopMove(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/force", """
+			{"params": {"p": "player", "move": "string", "force": "boolean"}, "returns": "boolean", "value": {"type": "start_move", "of": "$p", "move": "$move", "force": "$force"}}""", "functions/stop", """
+			{"params": {"p": "player"}, "body": [{"type": "stop_move", "of": "$p"}]}""", "functions/playing", """
+			{"params": {"p": "player"}, "returns": "boolean", "value": {"type": "move_playing", "of": "$p"}}""", "functions/playing_phase", """
+			{"params": {"p": "player", "move": "string", "phase": "string"}, "returns": "boolean", "value": {"type": "move_playing", "of": "$p", "move": "$move", "phase": "$phase"}}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "nodes didn't compile: " + scripts.errors());
+		ScriptFunction start = scripts.function(id("force")), stop = scripts.function(id("stop")), playing = scripts.function(id("playing")), phase = scripts.function(id("playing_phase"));
+
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(0.5);
+		Connection connection = player.connection.getConnection();
+		ChannelAttributes.getOrCreateCommonChannels(connection, ConnectionProtocol.PLAY).add(MovePlayPayload.TYPE.id());
+		ChannelAttributes.getOrCreateCommonChannels(connection, ConnectionProtocol.PLAY).add(MoveCancelPayload.TYPE.id());
+		helper.assertValueEqual(true, start.invoke(new Ctx(0, 100_000), player, "ucmgametest:slash", false), "slash didn't start");
+		helper.assertValueEqual(true, phase.invoke(new Ctx(0, 100_000), player, "ucmgametest:slash", "windup"), "slash windup isn't playing");
+		helper.assertValueEqual(false, phase.invoke(new Ctx(0, 100_000), player, "ucmgametest:slash", "swing"), "slash already swinging");
+		helper.runAfterDelay(1, () -> {
+			helper.assertValueEqual(false, start.invoke(new Ctx(0, 100_000), player, "ucmgametest:jab", false), "jab started mid swing");
+			helper.assertValueEqual(true, phase.invoke(new Ctx(0, 100_000), player, "ucmgametest:slash", "windup"), "slash got dropped");
+			helper.assertValueEqual(true, start.invoke(new Ctx(0, 100_000), player, "ucmgametest:jab", true), "force didn't start jab");
+			helper.assertValueEqual(true, phase.invoke(new Ctx(0, 100_000), player, "ucmgametest:jab", "jab"), "jab isn't playing");
+			helper.assertValueEqual(false, phase.invoke(new Ctx(0, 100_000), player, "ucmgametest:slash", "windup"), "slash still playing");
+			stop.invoke(new Ctx(0, 100_000), player);
+			stop.invoke(new Ctx(0, 100_000), player);
+			helper.assertValueEqual(false, playing.invoke(new Ctx(0, 100_000), player), "still playing after stop_move");
+			List<MoveCancelPayload> sent = new ArrayList<>();
+			// the server holds packets back while it ticks
+			((EmbeddedChannel) connection.channel()).flushOutbound();
+			for (Object message : ((EmbeddedChannel) connection.channel()).outboundMessages()) {
+				if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof MoveCancelPayload cancel) sent.add(cancel);
+			}
+			helper.assertValueEqual(List.of(new MoveCancelPayload(-2)), sent, "client wasn't told to drop it");
+			helper.assertValueEqual(false, start.invoke(new Ctx(0, 100_000), player, "ucmgametest:slash", true), "force skipped the cooldown");
+			PlayerMoves.forget(player);
+			Animator.forget(player);
 			helper.getLevel().getServer().getPlayerList().remove(player);
 			helper.succeed();
 		});

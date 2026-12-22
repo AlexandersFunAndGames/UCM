@@ -20,6 +20,7 @@ import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.BladeSampler;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
+import com.alexander.ucm.platform.PlatformHelper;
 import com.mojang.blaze3d.platform.InputConstants;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
@@ -169,7 +170,7 @@ public final class LocalMoves {
 			Move.Branch branch = branches.get(i);
 			if (at < branch.after() || at > branch.before() || !fired(player, branch.on()) || !meets(player, branch, now)) continue;
 			Move move = branch.move() == null ? null : ClientMoves.moves().move(branch.move());
-			if (move != null && cooling(move, now)) continue;
+			if (move != null && blocked(player, move, now)) continue;
 			switch (branch.on()) {
 				case CLICK -> Minecraft.getInstance().options.keyAttack.consumeClick();
 				case HOLD -> holdUsed = true;
@@ -188,7 +189,7 @@ public final class LocalMoves {
 			Move.Branch branch = branches.get(i);
 			if (branch.on() != Move.Trigger.HIT || at < branch.after() || at > branch.before() || !meets(player, branch, now)) continue;
 			Move move = branch.move() == null ? null : ClientMoves.moves().move(branch.move());
-			if (move != null && cooling(move, now)) continue;
+			if (move != null && blocked(player, move, now)) continue;
 			take(player, hitPhase, i, move);
 			return true;
 		}
@@ -248,7 +249,7 @@ public final class LocalMoves {
 			Move.Branch branch = held.branches().get(i);
 			if (branch.on() != on || !meets(player, branch, now)) continue;
 			Move move = ClientMoves.moves().move(branch.move());
-			if (cooling(move, now)) continue;
+			if (blocked(player, move, now)) continue;
 			replace(player);
 			weapon = held;
 			running = ++sequence;
@@ -267,6 +268,10 @@ public final class LocalMoves {
 		return READY.getOrDefault(move.id(), 0L) > now || timeline != null && move.cooldown() > 0 && timeline.move().id().equals(move.id());
 	}
 
+	private static boolean blocked(LocalPlayer player, Move move, long now) {
+		return cooling(move, now) || !PlatformHelper.getInstance().canStart(player, move);
+	}
+
 	private static void click(LocalPlayer player, Weapon held) {
 		if (!open()) {
 			if (timeline.move().earlyClicks()) early = 0;
@@ -280,7 +285,7 @@ public final class LocalMoves {
 		list = current;
 		int index = combo % current.size();
 		Move move = current.get(index);
-		if (cooling(move, now)) return;
+		if (blocked(player, move, now)) return;
 		replace(player);
 		combo = index + 1;
 		running = ++sequence;
@@ -297,7 +302,7 @@ public final class LocalMoves {
 			return;
 		}
 		if (weaponBranch(player, held, Move.Trigger.values()[Move.Trigger.KEY_1.ordinal() + number - 1])) return;
-		if (move == null || cooling(move, player.level().getGameTime())) return;
+		if (move == null || blocked(player, move, player.level().getGameTime())) return;
 		replace(player);
 		weapon = held;
 		running = ++sequence;
@@ -476,6 +481,10 @@ public final class LocalMoves {
 		if (animation != null) ClientAnimations.stop(player.level().getGameTime(), player.getId(), animation, PlayerMoves.END_FADE);
 		timeline = null;
 		animation = null;
+	}
+
+	public static void interrupt() {
+		if (timeline != null) replace(Minecraft.getInstance().player);
 	}
 
 	private static void drop(LocalPlayer player) {

@@ -13,6 +13,7 @@ public enum IdKind {
 	FUNCTION,
 	ITEM,
 	MEMORY,
+	MOVE,
 	OPERATION,
 	PARTICLE,
 	PROPERTY,

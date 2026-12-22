@@ -6,6 +6,7 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
 import net.neoforged.neoforge.common.CommonHooks;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.registries.RegistryBuilder;
@@ -14,6 +15,7 @@ import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.MobAttack;
+import com.alexander.ucm.move.Move;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
@@ -213,6 +215,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public boolean canAttack(Player player, Entity target) {
 		return CommonHooks.onPlayerAttackTarget(player, target);
+	}
+
+	@Override
+	public boolean canStart(Player player, Move move) {
+		return !NeoForge.EVENT_BUS.post(new MoveStartEvent(player, move)).isCanceled();
 	}
 
 	@Override

@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.model.IdSource;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.script.IdKind;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Registry;
@@ -31,7 +32,7 @@ final class ClientIds {
 	private static Collection<String> load(IdKind kind) {
 		return switch (kind) {
 			case ACTIVITY -> names(BuiltInRegistries.ACTIVITY);
-			case ANIMATION -> ClientAnimations.ids().stream().map(id -> id.getNamespace().equals(Constants.MOD_ID) ? id.getPath() : id.toString()).sorted().toList();
+			case ANIMATION -> scripted(ClientAnimations.ids());
 			case ATTRIBUTE -> names(BuiltInRegistries.ATTRIBUTE);
 			case BLOCK -> tagged(BuiltInRegistries.BLOCK);
 			case DAMAGE_TYPE -> names(Minecraft.getInstance().getConnection().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE));
@@ -42,10 +43,15 @@ final class ClientIds {
 			case FUNCTION -> files("functions/");
 			case ITEM -> tagged(BuiltInRegistries.ITEM);
 			case MEMORY -> names(BuiltInRegistries.MEMORY_MODULE_TYPE);
+			case MOVE -> scripted(ClientMoves.moves().moves().keySet());
 			case PARTICLE -> names(BuiltInRegistries.PARTICLE_TYPE);
 			case SOUND -> names(BuiltInRegistries.SOUND_EVENT);
 			case OPERATION, PROPERTY, SOUND_SOURCE -> IdSource.COMMON.ids(kind);
 		};
+	}
+
+	private static List<String> scripted(Collection<ResourceLocation> ids) {
+		return ids.stream().map(id -> id.getNamespace().equals(Constants.MOD_ID) ? id.getPath() : id.toString()).sorted().toList();
 	}
 
 	private static List<String> names(Registry<?> registry) {

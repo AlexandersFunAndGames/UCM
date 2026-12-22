@@ -2,6 +2,7 @@ package com.alexander.ucm.platform;
 
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.move.Move;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
@@ -87,6 +88,8 @@ public interface PlatformHelper {
 	void playNativeState(Entity entity, String name);
 
 	boolean canAttack(Player player, Entity target);
+
+	boolean canStart(Player player, Move move);
 
 	boolean multipart(Entity entity);
 

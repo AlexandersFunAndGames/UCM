@@ -66,6 +66,7 @@ final class Combat {
 				return e != null && t != null && e.hasLineOfSight(t);
 			};
 		}));
+		r.accept("stun", NodeType.action().in("of", LIVING).in("ticks", NUMBER).side(Side.SERVER).build(Combat::stun));
 		r.accept("is_stunned", NodeType.value(BOOLEAN).in("of", LIVING).side(Side.SERVER).build(a -> {
 			ValueNode<?> of = a.value("of");
 			return (BoolNode) c -> of.eval(c) instanceof LivingEntity e && Hits.stunned(e);
@@ -78,6 +79,19 @@ final class Combat {
 				return x != null && y != null && x.getBoundingBox().inflate(margin.eval(c)).intersects(y.getBoundingBox());
 			};
 		}));
+	}
+
+	private static ActionNode stun(Args a) {
+		ValueNode<?> of = a.value("of");
+		NumberNode ticks = a.number("ticks");
+		Where where = a.where();
+		return c -> {
+			LivingEntity e = (LivingEntity) of.eval(c);
+			if (e == null) throw new ScriptException("tried to stun nothing", where);
+			double t = ticks.eval(c);
+			if (!Double.isFinite(t) || t < 0) throw new ScriptException("stun ticks can't be " + t, where);
+			if (t >= 1) Hits.stun(e, (int) t);
+		};
 	}
 
 	private static ActionNode hurt(Args a) {

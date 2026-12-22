@@ -66,6 +66,20 @@ public class NodeTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void stunNode(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/stun", """
+			{"params": {"e": "living"}, "body": [{"type": "stun", "of": "$e", "ticks": 3}]}""", "functions/stunned", """
+			{"params": {"e": "living"}, "returns": "boolean", "value": {"type": "is_stunned", "of": "$e"}}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		call(helper, scripts, "stun", zombie);
+		helper.assertValueEqual(true, call(helper, scripts, "stunned", zombie), "is_stunned after stun");
+		helper.runAfterDelay(4, () -> {
+			helper.assertValueEqual(false, call(helper, scripts, "stunned", zombie), "is_stunned once the ticks are over");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
 	public static void addAndRemoveEffect(GameTestHelper helper) {
 		Scripts scripts = load(helper, "functions/slow", """
 			{"params": {"e": "living"}, "body": [{"type": "add_effect", "of": "$e", "effect": "slowness", "duration": 5, "amplifier": 1}]}""", "functions/slowed", """
