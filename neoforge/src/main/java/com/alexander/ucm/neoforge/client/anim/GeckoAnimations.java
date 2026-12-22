@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.anim;
 
+import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.GeckoJson;
 import com.alexander.ucm.mixin.geckolib.AnimationControllerAccessor;
@@ -42,13 +43,16 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+// only load this class when geckolib is installed
 public final class GeckoAnimations {
 	private record Replacement(JsonObject json, Animation animation) {
 	}
 
 	private record Animated(GeoModel<GeoAnimatable> model, GeoAnimatable animatable) {
 		private List<ResourceLocation> files() {
-			return Stream.concat(Stream.of(model.getAnimationResource(animatable)), Stream.of(model.getAnimationResourceFallbacks(animatable))).filter(Objects::nonNull).toList();
+			return Stream.concat(Stream.of(model.getAnimationResource(animatable)), Stream.of(model.getAnimationResourceFallbacks(animatable)))
+				.filter(Objects::nonNull)
+				.toList();
 		}
 
 		@Nullable
@@ -60,20 +64,27 @@ public final class GeckoAnimations {
 	private static Map<Original, Replacement> replacements = Map.of();
 
 	static void replace(Map<Original, JsonObject> copies) {
-		Map<Original, Replacement> before = replacements, now = new HashMap<>();
+		Map<Original, Replacement> before = replacements, next = new HashMap<>();
 		copies.forEach((original, json) -> {
 			Replacement old = before.get(original);
 			if (old != null && old.json.equals(json)) {
-				now.put(original, old);
+				next.put(original, old);
 				return;
 			}
 			JsonObject list = new JsonObject();
 			list.add(original.animation(), GeckoJson.toGecko(json));
-			Animation baked = KeyFramesAdapter.GEO_GSON.fromJson(list, BakedAnimations.class).getAnimation(original.animation());
-			if (baked != null) now.put(original, new Replacement(json, baked));
+			// geckolib throws on molang it can't read, don't crash the payload handler
+			try {
+				Animation baked = KeyFramesAdapter.GEO_GSON.fromJson(list, BakedAnimations.class).getAnimation(original.animation());
+				if (baked != null) next.put(original, new Replacement(json, baked));
+			} catch (RuntimeException e) {
+				Constants.LOGGER.warn("GeckoLib couldn't read the copy of {} in {}, the mod's own one plays", original.animation(), original.file(), e);
+			}
 		});
-		replacements = now;
-		Set<Original> changed = Stream.concat(before.keySet().stream(), now.keySet().stream()).filter(original -> before.get(original) != now.get(original)).collect(Collectors.toSet());
+		replacements = next;
+		Set<Original> changed = Stream.concat(before.keySet().stream(), next.keySet().stream())
+			.filter(original -> before.get(original) != next.get(original))
+			.collect(Collectors.toSet());
 		if (changed.isEmpty()) return;
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level != null) {
@@ -82,17 +93,24 @@ public final class GeckoAnimations {
 				if (animated != null) changeOver(animated, animated.animatable.getAnimatableInstanceCache().getManagerForId(entity.getId()), changed);
 			}
 		}
+		// replaced renderers keep managers by entity id, even after the entity or world is gone
 		for (EntityRenderer<?> renderer : ((EntityRenderDispatcherAccessor) mc.getEntityRenderDispatcher()).ucm$getRenderers().values()) {
-			if (!(renderer instanceof GeoReplacedEntityRenderer<?, ?> replaced) || !(replaced.getAnimatable().getAnimatableInstanceCache() instanceof SingletonAnimatableInstanceCache cache)) continue;
-			((SingletonAnimatableInstanceCacheAccessor) cache).ucm$getManagers().values().forEach(manager -> changeOver(animated(replaced), manager, changed));
+			if (!(renderer instanceof GeoReplacedEntityRenderer<?, ?> replaced)) continue;
+			if (!(replaced.getAnimatable().getAnimatableInstanceCache() instanceof SingletonAnimatableInstanceCache cache)) continue;
+			var managers = ((SingletonAnimatableInstanceCacheAccessor) cache).ucm$getManagers();
+			managers.values().forEach(manager -> changeOver(animated(replaced), manager, changed));
 		}
 	}
 
+	// swap in place, a reset would restart finished controllers and miss paused ones
 	private static void changeOver(Animated animated, AnimatableManager<?> manager, Set<Original> changed) {
 		for (AnimationController<?> controller : manager.getAnimationControllers().values()) {
-			AnimationControllerAccessor playing = (AnimationControllerAccessor) controller;
-			if (controller.getCurrentAnimation() != null) playing.ucm$setCurrentAnimation(changeOver(animated, controller.getCurrentAnimation(), changed));
-			playing.ucm$setAnimationQueue(playing.ucm$getAnimationQueue().stream().map(next -> changeOver(animated, next, changed)).collect(Collectors.toCollection(LinkedList::new)));
+			AnimationControllerAccessor accessor = (AnimationControllerAccessor) controller;
+			QueuedAnimation current = controller.getCurrentAnimation();
+			if (current != null) accessor.ucm$setCurrentAnimation(changeOver(animated, current, changed));
+			accessor.ucm$setAnimationQueue(accessor.ucm$getAnimationQueue().stream()
+				.map(next -> changeOver(animated, next, changed))
+				.collect(Collectors.toCollection(LinkedList::new)));
 		}
 	}
 
@@ -122,6 +140,7 @@ public final class GeckoAnimations {
 	public static float length(Original original) {
 		Animation baked = baked(original);
 		if (baked == null) return Float.NaN;
+		// geckolib uses MAX_VALUE for a single pose without a length
 		return baked.length() == Double.MAX_VALUE ? 0 : (float) (baked.length() / 20);
 	}
 
@@ -153,7 +172,8 @@ public final class GeckoAnimations {
 	private static Animated animated(Entity entity) {
 		EntityRenderer<?> renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
 		if (renderer instanceof GeoReplacedEntityRenderer<?, ?> replaced) return animated(replaced);
-		return renderer instanceof GeoRenderer<?> geo && entity instanceof GeoAnimatable animatable ? new Animated((GeoModel<GeoAnimatable>) geo.getGeoModel(), animatable) : null;
+		if (!(renderer instanceof GeoRenderer<?> geo) || !(entity instanceof GeoAnimatable animatable)) return null;
+		return new Animated((GeoModel<GeoAnimatable>) geo.getGeoModel(), animatable);
 	}
 
 	@SuppressWarnings("unchecked")

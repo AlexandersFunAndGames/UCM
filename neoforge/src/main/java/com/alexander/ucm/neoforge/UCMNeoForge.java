@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge;
 
+import com.alexander.ucm.anim.NativeMoves;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -42,6 +43,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.entity.PartEntity;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -96,7 +98,7 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("13")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("14")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorOpenPayload.TYPE, EditorOpenPayload.CODEC, EditorOpenPayload::handle)
 			.playToClient(AnimationEditorPayload.TYPE, AnimationEditorPayload.CODEC, AnimationEditorPayload::handle)
@@ -110,6 +112,7 @@ public class UCMNeoForge {
 			.playToClient(TargetPayload.TYPE, TargetPayload.CODEC, TargetPayload::handle)
 			.playToClient(MoveCancelPayload.TYPE, MoveCancelPayload.CODEC, MoveCancelPayload::handle)
 			.playToClient(MoveCarryPayload.TYPE, MoveCarryPayload.CODEC, MoveCarryPayload::handle)
+			.playToClient(MoveLandedPayload.TYPE, MoveLandedPayload.CODEC, MoveLandedPayload::handle)
 			.playToClient(MovePlayPayload.TYPE, MovePlayPayload.CODEC, MovePlayPayload::handle)
 			.playToClient(StunPayload.TYPE, StunPayload.CODEC, StunPayload::handle)
 			.playToServer(MoveStartPayload.TYPE, MoveStartPayload.CODEC, MoveStartPayload::handle)
@@ -155,7 +158,8 @@ public class UCMNeoForge {
 		NeoForge.EVENT_BUS.addListener(AttackEntityEvent.class, event -> {
 			Player player = event.getEntity();
 			if (player.level().isClientSide || player instanceof FakePlayer || Hits.attacking()) return;
-			if (Hits.stunned(player) || Hits.fighter(event.getTarget()) && Scripts.current().moves().weapon(player.getMainHandItem()) != null) event.setCanceled(true);
+			Entity target = event.getTarget() instanceof PartEntity<?> part ? part.getParent() : event.getTarget();
+			if (Hits.stunned(player) || Hits.fighter(target) && Scripts.current().moves().weapon(player.getMainHandItem()) != null) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(SweepAttackEvent.class, event -> {
 			if (!event.getEntity().level().isClientSide && Hits.attacking()) event.setSweeping(false);
@@ -166,7 +170,7 @@ public class UCMNeoForge {
 			event.setDamageMultiplier(1.5F);
 		});
 		NeoForge.EVENT_BUS.addListener(LivingFallEvent.class, event -> {
-			if (event.getEntity() instanceof Player player && !player.level().isClientSide && PlayerMoves.softLanding(player)) event.setCanceled(true);
+			if (event.getEntity() instanceof Player player && !player.level().isClientSide && PlayerMoves.softLanding(PlayerMoves.timeline(player))) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(LivingKnockBackEvent.class, event -> {
 			if (!event.getEntity().level().isClientSide) event.setStrength(Hits.knockback(event.getEntity(), event.getStrength()));
@@ -176,6 +180,7 @@ public class UCMNeoForge {
 			DataStore.forgetResync();
 			EditorFiles.reset();
 			Animator.clear();
+			NativeMoves.clear();
 		});
 		NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, event -> {
 			if (!(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
@@ -260,11 +265,14 @@ public class UCMNeoForge {
 			for (Playing playing : Animator.active(target)) {
 				sendIfListening((ServerPlayer) event.getEntity(), AnimationPlayPayload.of(target, playing));
 			}
+			NativeMoves.Replay replay = NativeMoves.replay(target);
+			if (replay != null) sendIfListening((ServerPlayer) event.getEntity(), new NativeStatePayload(target.getId(), replay.name(), replay.age()));
 			if (target instanceof AiMob mob && mob.ucm$hasTarget()) sendIfListening((ServerPlayer) event.getEntity(), new TargetPayload(target.getId(), true));
 		});
 		NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, event -> {
 			if (event.getLevel().isClientSide) return;
 			Animator.forget(event.getEntity());
+			NativeMoves.forget(event.getEntity());
 			if (event.getEntity() instanceof Player player && player.getRemovalReason() != Entity.RemovalReason.CHANGED_DIMENSION) PlayerMoves.forget(player);
 		});
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> resend((ServerPlayer) event.getEntity()));

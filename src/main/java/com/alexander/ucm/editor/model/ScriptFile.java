@@ -3,7 +3,11 @@ package com.alexander.ucm.editor.model;
 import com.alexander.ucm.editor.model.Slot.ListOf;
 import com.alexander.ucm.editor.model.Slot.MapOf;
 import com.alexander.ucm.editor.model.Slot.Raw;
+import com.alexander.ucm.event.Trigger;
+import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.script.NodeType.InputKind;
+import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -123,6 +127,17 @@ public final class ScriptFile {
 
 	public void setHeader(String key, JsonElement value) {
 		edit(() -> fields.put(key, new Raw(value)));
+	}
+
+	public void setTrigger(String picked) {
+		ResourceLocation id = Parser.id(picked);
+		Trigger trigger = id == null ? null : Triggers.REGISTRY.get(id);
+		edit(() -> {
+			fields.put("trigger", new Raw(new JsonPrimitive(picked)));
+			if (trigger == null) return;
+			if (trigger.flag() == null) fields.remove("key");
+			if (trigger.self() == ValueType.LEVEL) fields.remove("entities");
+		});
 	}
 
 	public void insert(String listPath, int index, Slot slot) {

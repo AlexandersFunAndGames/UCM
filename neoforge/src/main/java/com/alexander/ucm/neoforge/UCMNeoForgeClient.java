@@ -9,6 +9,7 @@ import com.alexander.ucm.neoforge.client.anim.RecordedCopies;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.neoforge.client.move.LocalMoves;
+import com.alexander.ucm.move.PlayerMoves;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.neoforged.bus.api.IEventBus;
@@ -58,7 +59,7 @@ public class UCMNeoForgeClient {
 			if (event.getEntity() == Minecraft.getInstance().player) LocalMoves.jumped();
 		});
 		NeoForge.EVENT_BUS.addListener(LivingFallEvent.class, event -> {
-			if (event.getEntity() == Minecraft.getInstance().player && LocalMoves.timeline() != null && LocalMoves.timeline().move().lands()) event.setCanceled(true);
+			if (event.getEntity() == Minecraft.getInstance().player && PlayerMoves.softLanding(LocalMoves.timeline())) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> LocalMoves.holdTurn());
 		NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, event -> LocalMoves.input(event.getInput()));

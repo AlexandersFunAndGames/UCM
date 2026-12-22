@@ -12,6 +12,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
@@ -72,9 +73,15 @@ public interface PlatformHelper {
 
 	void carry(ServerPlayer player, int sequence, int target);
 
+	void landed(ServerPlayer player, int sequence, int phase, int hits);
+
 	void playMove(ServerPlayer player, ResourceLocation move, int played);
 
 	void stun(ServerPlayer player, int ticks);
 
 	void playNativeState(Entity entity, String name);
+
+	boolean canAttack(Player player, Entity target);
+
+	boolean multipart(Entity entity);
 }

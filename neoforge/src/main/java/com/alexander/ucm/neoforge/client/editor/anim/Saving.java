@@ -23,6 +23,8 @@ final class Saving {
 	private final Deque<Copy> next = new ArrayDeque<>();
 	@Nullable
 	private Draft overwrite;
+	@Nullable
+	private String warning;
 
 	boolean busy() {
 		return current != null;
@@ -37,6 +39,7 @@ final class Saving {
 	}
 
 	Component start(Collection<Draft> drafts) {
+		warning = null;
 		for (Draft draft : drafts) next.add(new Copy(draft, draft.json().deepCopy()));
 		return send(next.poll());
 	}
@@ -62,7 +65,9 @@ final class Saving {
 		if (result.ok()) current.draft.saved(current.json);
 		else next.clear();
 		if (result.message().equals(EditorFiles.CHANGED)) overwrite = current.draft;
+		if (result.message().equals("ucm.editor.shadowed")) warning = result.message();
 		current = null;
-		return next.isEmpty() ? Component.translatable(result.message()) : send(next.poll());
+		if (!next.isEmpty()) return send(next.poll());
+		return Component.translatable(result.ok() && warning != null ? warning : result.message());
 	}
 }

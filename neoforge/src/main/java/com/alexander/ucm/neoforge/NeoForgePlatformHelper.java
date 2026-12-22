@@ -5,6 +5,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
+import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.registries.RegistryBuilder;
@@ -25,6 +26,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
@@ -169,6 +171,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
+	public void landed(ServerPlayer player, int sequence, int phase, int hits) {
+		PacketDistributor.sendToPlayer(player, new MoveLandedPayload(sequence, phase, hits));
+	}
+
+	@Override
 	public void playMove(ServerPlayer player, ResourceLocation move, int played) {
 		PacketDistributor.sendToPlayer(player, new MovePlayPayload(move, played));
 	}
@@ -180,6 +187,16 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 
 	@Override
 	public void playNativeState(Entity entity, String name) {
-		PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, new NativeStatePayload(entity.getId(), name));
+		PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, new NativeStatePayload(entity.getId(), name, 0));
+	}
+
+	@Override
+	public boolean canAttack(Player player, Entity target) {
+		return CommonHooks.onPlayerAttackTarget(player, target);
+	}
+
+	@Override
+	public boolean multipart(Entity entity) {
+		return entity.isMultipartEntity();
 	}
 }

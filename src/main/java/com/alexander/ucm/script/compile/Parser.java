@@ -68,7 +68,8 @@ public final class Parser {
 	@Nullable
 	public Expr parse(JsonElement json, Where where, NodeType.InputKind kind) {
 		return switch (kind) {
-			case VALUE, ACTIONS -> expr(json, where);
+			case VALUE -> json instanceof JsonObject object && !object.has("type") ? arguments(object, where) : expr(json, where);
+			case ACTIONS -> expr(json, where);
 			case NAME -> json instanceof JsonPrimitive p && p.isString() && isName(p.getAsString())
 				? new Expr.Literal(p, where) : fail(where, "expected a variable name like \"my_var\"");
 			case ID -> json instanceof JsonPrimitive p && p.isString() && id(p.getAsString()) != null

@@ -139,7 +139,7 @@ public final class EditorFiles {
 
 	private static void reloadCopy(MinecraftServer server, String id, String message, Consumer<Result> reply) {
 		reload(server, id, message, result -> reply.accept(!result.ok() || isEditable(result, id) ? result
-			: new Result(id, false, "ucm.editor.shadowed", result.errors(), result.files())));
+			: new Result(id, true, "ucm.editor.shadowed", result.errors(), result.files())));
 	}
 
 	public static void saveAnimation(ServerPlayer player, String id, String name, String json, String base, Consumer<Result> reply) {

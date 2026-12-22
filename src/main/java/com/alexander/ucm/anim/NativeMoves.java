@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -31,6 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
+// reflection keeps the animation libs optional
 public final class NativeMoves {
 	private static final String ATTACK_STATE = "attack_state/";
 	private static final Map<Class<?>, Table> TABLES = new ConcurrentHashMap<>();
@@ -39,8 +41,18 @@ public final class NativeMoves {
 		ANIMATION, ATTACK_STATE, GECKOLIB, MCREATOR, STATE
 	}
 
+	// ticks, -1 when the mob doesn't say
 	public record Move(String name, Kind kind, int duration, @Nullable Object target) {
 	}
+
+	public record Replay(String name, int age) {
+	}
+
+	private record Sent(Move move, long time) {
+	}
+
+	// STATE and MCREATOR moves only play on clients, resent to late trackers
+	private static final Map<Entity, Sent> SENT = new HashMap<>();
 
 	private record Trigger(String controller, String anim) {
 	}
@@ -88,7 +100,9 @@ public final class NativeMoves {
 
 	public static void play(Object entity, Move move) {
 		if (move.kind == Kind.STATE || move.kind == Kind.MCREATOR) {
-			PlatformHelper.getInstance().playNativeState((Entity) entity, move.name);
+			Entity target = (Entity) entity;
+			SENT.put(target, new Sent(move, target.level().getGameTime()));
+			PlatformHelper.getInstance().playNativeState(target, move.name);
 			return;
 		}
 		Table table = table(entity);
@@ -105,6 +119,23 @@ public final class NativeMoves {
 		}
 	}
 
+	@Nullable
+	public static Replay replay(Entity entity) {
+		Sent sent = SENT.get(entity);
+		if (sent == null) return null;
+		int age = (int) (entity.level().getGameTime() - sent.time);
+		// mcreator moves restart from the beginning, only replay while still running
+		return sent.move.kind == Kind.MCREATOR && age >= sent.move.duration ? null : new Replay(sent.move.name, age);
+	}
+
+	public static void forget(Entity entity) {
+		SENT.remove(entity);
+	}
+
+	public static void clear() {
+		SENT.clear();
+	}
+
 	public static boolean playing(Object entity, @Nullable Move move) {
 		Table table = table(entity);
 		if (move != null) return switch (move.kind) {
@@ -116,10 +147,13 @@ public final class NativeMoves {
 			|| table.attackState != null && !Objects.equals(current(table.attackState.get, entity), 0);
 	}
 
-	public static void start(Entity entity, String name) {
+	public static void start(Entity entity, String name, int age) {
 		Move move = find(entity, name);
 		if (move == null) return;
-		if (move.kind == Kind.STATE && read((Field) move.target, entity) instanceof AnimationState state) state.start(entity.tickCount);
+		// a replay must not restart a state the mob started itself
+		if (move.kind == Kind.STATE && read((Field) move.target, entity) instanceof AnimationState state && (age == 0 || !state.isStarted()))
+			state.start(entity.tickCount - age);
+		// the mob's geckolib predicate plays this, then resets it to "empty"
 		if (move.kind == Kind.MCREATOR) {
 			try {
 				entity.getClass().getField("animationprocedure").set(entity, name);
@@ -150,6 +184,7 @@ public final class NativeMoves {
 	private static Table table(Object entity) {
 		Table table = TABLES.get(entity.getClass());
 		if (table != null) return table;
+		// built outside computeIfAbsent, it runs the mob's own code
 		Table built = build(entity);
 		table = TABLES.putIfAbsent(entity.getClass(), built);
 		return table == null ? built : table;
@@ -165,8 +200,10 @@ public final class NativeMoves {
 		return new Table(moves, animated, attackState, trigger, anyProcedure);
 	}
 
+	// mod code can throw anything, like NoClassDefFoundError on servers
 	private static void skip(Class<?> type, String kind, Throwable e) {
-		Constants.LOGGER.warn("Couldn't read the {} moves of {}, leaving them out", kind, type.getName(), e instanceof InvocationTargetException ite ? ite.getCause() : e);
+		Constants.LOGGER.warn("Couldn't read the {} moves of {}, leaving them out", kind, type.getName(),
+			e instanceof InvocationTargetException ite ? ite.getCause() : e);
 	}
 
 	private static void states(Class<?> type, Map<String, Move> moves) {
@@ -225,6 +262,7 @@ public final class NativeMoves {
 		}
 	}
 
+	// cataclysm syncs this state, setting it server side is enough
 	@Nullable
 	private static AttackState attackState(Class<?> type) {
 		try {
@@ -240,6 +278,7 @@ public final class NativeMoves {
 		}
 	}
 
+	// triggerAnim syncs itself but only knows triggerableAnim names
 	@Nullable
 	private static Method geckolib(Object entity, Map<String, Move> moves) {
 		Class<?> type = entity.getClass();
@@ -269,6 +308,8 @@ public final class NativeMoves {
 		}
 	}
 
+	// read from the animation file so dedicated servers can list them
+	// true when mcreator's file isn't there, then any name goes
 	private static boolean mcreator(Object entity, Map<String, Move> moves) {
 		Class<?> type = entity.getClass();
 		try {
@@ -282,7 +323,9 @@ public final class NativeMoves {
 			try (Reader reader = new InputStreamReader(file.openStream(), StandardCharsets.UTF_8)) {
 				if (!(JsonParser.parseReader(reader) instanceof JsonObject root) || !(root.get("animations") instanceof JsonObject list)) return true;
 				for (Map.Entry<String, JsonElement> animation : list.entrySet()) {
-					int ticks = animation.getValue() instanceof JsonObject a && a.get("animation_length") instanceof JsonPrimitive p && p.isNumber() ? Math.round(p.getAsFloat() * 20) : -1;
+					int ticks = animation.getValue() instanceof JsonObject a && a.get("animation_length") instanceof JsonPrimitive p && p.isNumber()
+						? Math.round(p.getAsFloat() * 20)
+						: -1;
 					found.put(animation.getKey(), new Move(animation.getKey(), Kind.MCREATOR, ticks, null));
 				}
 			}

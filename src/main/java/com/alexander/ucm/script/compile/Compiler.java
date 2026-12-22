@@ -136,7 +136,7 @@ public final class Compiler {
 			case Expr.Literal literal -> literal(literal, expected);
 			case Expr.Var var -> variable(var);
 			case Expr.ListOf list -> list(list, expected);
-			case Expr.MapOf map -> throw new CompileException(map.where(), "expected a value, not an object");
+			case Expr.MapOf map -> throw new CompileException(map.where(), "missing \"type\"");
 		};
 		if (!expected.accepts(compiled.type())) throw new CompileException(slot, "expected " + expected + ", got " + compiled.type());
 		return compiled;

@@ -299,7 +299,6 @@ public class MoveTests {
 		}
 		Player clicker = players.get(0), hitter = players.get(1), stopper = players.get(2);
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(2.5, 0, 3));
-		helper.assertFalse(PlayerMoves.branch(clicker, 1, 1, 0, 2, 0), "branch on a phase that isn't near");
 		helper.assertFalse(PlayerMoves.branch(clicker, 7, 0, 0, 2, 0), "branch from the wrong run");
 		helper.assertFalse(PlayerMoves.branch(clicker, 1, 0, 5, 2, 0), "branch past the list");
 		helper.assertFalse(PlayerMoves.branch(stopper, 0, 0, 0, 2, 0), "weapon branch during the windup");
@@ -312,9 +311,10 @@ public class MoveTests {
 			helper.assertTrue(PlayerMoves.branch(clicker, 1, 0, 0, 2, 0), "click branch mid windup");
 			helper.assertTrue(PlayerMoves.timeline(clicker).move() == jab, "click branch didn't start jab");
 			for (int i = 0; i < 10; i++) PlayerMoves.tick(hitter);
-			helper.assertFalse(PlayerMoves.branch(hitter, 1, 1, 0, 2, 0), "hit branch before a hit");
 			PlayerMoves.hit(hitter, 1, 1, List.of(zombie.getId()));
-			helper.assertTrue(PlayerMoves.branch(hitter, 1, 1, 0, 2, 0), "hit branch after a hit");
+			for (int i = 0; i < 4; i++) PlayerMoves.tick(hitter);
+			helper.assertFalse(PlayerMoves.branch(hitter, 1, 0, 0, 2, 0), "branch on a phase that isn't near");
+			helper.assertTrue(PlayerMoves.branch(hitter, 1, 1, 0, 2, 0), "hit branch after its phase ended");
 			helper.assertTrue(PlayerMoves.timeline(hitter).move() == jab, "hit branch didn't start jab");
 		});
 		helper.runAfterDelay(2, () -> {
@@ -465,6 +465,38 @@ public class MoveTests {
 			helper.assertValueEqual(ticks, count(player, "phase_ticks"), "tick script after cancel");
 			PlayerMoves.forget(player);
 			Animator.forget(player);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void blockedHitsDontCount(GameTestHelper helper) {
+		List<Player> players = new ArrayList<>();
+		for (String move : List.of("scripted", "charge")) {
+			Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+			player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+			helper.assertTrue(PlayerMoves.play(player, Scripts.current().moves().move(id(move))), move + " didn't start");
+			players.add(player);
+		}
+		Player scripter = players.get(0), charger = players.get(1);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(2.5, 0, 3));
+		zombie.setInvulnerable(true);
+		helper.runAfterDelay(1, () -> {
+			for (int i = 0; i < 3; i++) PlayerMoves.tick(scripter);
+			for (int i = 0; i < 10; i++) PlayerMoves.tick(charger);
+			PlayerMoves.hit(scripter, -1, 1, List.of(zombie.getId()));
+			PlayerMoves.hit(charger, -1, 1, List.of(zombie.getId()));
+			helper.assertValueEqual(0.0, count(zombie, "phase_hits"), "hit script on an invulnerable target");
+			helper.assertFalse(PlayerMoves.branch(charger, -1, 1, 0, 2, 1), "hit branch on an invulnerable target");
+			helper.assertTrue(PlayerMoves.timeline(charger) == null, "refused hit branch left the run going");
+			zombie.setInvulnerable(false);
+			PlayerMoves.hit(scripter, -1, 1, List.of(zombie.getId()));
+			helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), "blocked target got a second try");
+			for (Player player : players) {
+				PlayerMoves.forget(player);
+				Animator.forget(player);
+			}
 			helper.succeed();
 		});
 	}

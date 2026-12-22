@@ -72,6 +72,16 @@ class EditorModelTests {
 	}
 
 	@Test
+	void triggerDropsWhatItDoesNotTake() {
+		ScriptFile file = decode("events/a", """
+			{"trigger": "data_set", "entities": ["minecraft:zombie"], "key": "ucmtest:mana", "actions": []}""");
+		file.setTrigger("entity_hurt");
+		assertEquals(List.of("trigger", "entities"), List.copyOf(file.header().keySet()));
+		file.setTrigger("world_data_set");
+		assertEquals(List.of("trigger"), List.copyOf(file.header().keySet()));
+	}
+
+	@Test
 	void keepsWhatItCannotMap() {
 		String json = """
 			{"trigger": "entity_tick", "actions": [

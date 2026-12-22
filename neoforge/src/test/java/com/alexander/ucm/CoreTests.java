@@ -1,6 +1,7 @@
 package com.alexander.ucm;
 
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ScriptFunction;
@@ -60,6 +61,24 @@ class CoreTests {
 		List<LoadError> errors = new ArrayList<>();
 		JsonElement json = JsonParser.parseString(value);
 		assertEquals(json, new Parser(id("functions/t1"), errors).expr(json, "value").encode(), "encoded ast");
+	}
+
+	@Test
+	void firstPerson() {
+		ResourceLocation own = id("own");
+		assertEquals(new Moves.View(null, false), Moves.view(JsonParser.parseString("\"vanilla\"")));
+		assertEquals(new Moves.View(null, true), Moves.view(JsonParser.parseString("\"model\"")));
+		assertEquals(new Moves.View(own, false), Moves.view(JsonParser.parseString("\"ucmtest:own\"")));
+		assertEquals(new Moves.View(own, true), Moves.view(JsonParser.parseString("{\"model\": \"ucmtest:own\"}")));
+
+		String play = """
+			{"params": {"e": "living"}, "body": [{"type": "play_animation", "of": "$e", "animation": "ucmtest:swing", "first_person": %s}]}""";
+		for (String view : List.of("\"vanilla\"", "\"model\"", "\"ucmtest:own\"", "{\"model\": \"ucmtest:own\"}")) {
+			assertNoErrors(load("functions/play", play.formatted(view)));
+		}
+		for (String view : List.of("\"Not An Id\"", "{\"model\": \"vanilla hands\"}", "{\"model\": \"ucmtest:own\", \"hands\": 1}")) {
+			assertEquals(1, load("functions/play", play.formatted(view)).errors().size(), view);
+		}
 	}
 
 	@Test

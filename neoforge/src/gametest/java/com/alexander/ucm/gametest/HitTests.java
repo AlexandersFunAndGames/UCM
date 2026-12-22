@@ -26,6 +26,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.monster.Creeper;
@@ -421,7 +422,7 @@ public class HitTests {
 		});
 	}
 
-	@GameTest(template = "empty")
+	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void slamsLandSoftly(GameTestHelper helper) {
 		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
@@ -433,8 +434,55 @@ public class HitTests {
 		player.invulnerableTime = 0;
 		PlayerMoves.play(player, Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "launch")));
 		player.causeFallDamage(8, 1, player.damageSources().fall());
-		helper.assertValueEqual(player.getMaxHealth(), player.getHealth(), "health after a slam");
-		done(helper, player);
+		helper.assertTrue(player.getHealth() < player.getMaxHealth(), "fall before the slam was soft");
+		player.setHealth(player.getMaxHealth());
+		player.invulnerableTime = 0;
+		helper.runAfterDelay(1, () -> {
+			for (int i = 0; i < 4; i++) PlayerMoves.tick(player);
+			helper.assertValueEqual("slam", PlayerMoves.timeline(player).phase().name(), "phase");
+			player.causeFallDamage(8, 1, player.damageSources().fall());
+			helper.assertValueEqual(player.getMaxHealth(), player.getHealth(), "health after a slam");
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 100)
+	public static void harmlessGrabsLand(GameTestHelper helper) {
+		ServerPlayer grabbed = helper.makeMockServerPlayerInLevel();
+		grabbed.setGameMode(GameType.SURVIVAL);
+		grabbed.moveTo(helper.absoluteVec(new Vec3(3.5, 0, 3.5)), 0, 0);
+		ChannelAttributes.getOrCreateCommonChannels(grabbed.connection.getConnection(), ConnectionProtocol.PLAY).add(StunPayload.TYPE.id());
+		helper.runAfterDelay(65, () -> {
+			Player player = striker(helper, "grab");
+			Vec3 ground = player.position();
+			Zombie zombie = zombie(helper, 2.5, 3.5);
+			boolean pvp = helper.getLevel().getServer().isPvpAllowed();
+			helper.getLevel().getServer().setPvpAllowed(true);
+			PlayerMoves.hit(player, -1, 0, List.of(zombie.getId(), grabbed.getId()));
+			helper.getLevel().getServer().setPvpAllowed(pvp);
+			for (LivingEntity target : List.of(zombie, grabbed)) {
+				helper.assertValueEqual(target.getMaxHealth(), target.getHealth(), "health after a 0 damage grab");
+				helper.assertTrue(Hits.stunned(target), "0 damage hit didn't stun " + target.getName().getString());
+			}
+			player.setPos(ground.add(0, 2, 0));
+			PlayerMoves.tick(player);
+			helper.assertTrue(zombie.getY() > ground.y + 0.5, "0 damage grab didn't carry");
+			PlayerMoves.forget(grabbed);
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void movesHitTheDragon(GameTestHelper helper) {
+		Player player = striker(helper, "jab");
+		EnderDragon dragon = helper.spawnWithNoFreeWill(EntityType.ENDER_DRAGON, new Vec3(2.5, 0, 12));
+		helper.assertTrue(NeoForge.EVENT_BUS.post(new AttackEntityEvent(player, dragon.getSubEntities()[0])).isCanceled(), "clicking a dragon part didn't go to the move");
+		helper.runAfterDelay(1, () -> {
+			PlayerMoves.hit(player, -1, 0, List.of(dragon.getId()));
+			helper.assertTrue(dragon.getHealth() < dragon.getMaxHealth(), "move didn't hit the dragon");
+			dragon.discard();
+			done(helper, player);
+		});
 	}
 
 	@GameTest(template = "empty")

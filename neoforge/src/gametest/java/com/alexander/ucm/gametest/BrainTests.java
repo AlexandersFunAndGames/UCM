@@ -404,10 +404,12 @@ public class BrainTests {
 		ScriptReloadListener.attach(villager, scripts);
 		helper.assertFalse(startLookSink(helper, villager), "started with the edit");
 		Brain<?> first = villager.getBrain();
+		BehaviorControl<?> old = behaviors(villager, "core", "LookAtTargetSink").get(0);
 		villager.setVillagerData(villager.getVillagerData().setProfession(VillagerProfession.FARMER));
 		villager.refreshBrain(helper.getLevel());
 		helper.assertTrue(villager.getBrain() != first, "refreshBrain kept the old brain");
 		helper.assertFalse(startLookSink(helper, villager), "started after refreshBrain");
+		helper.assertFalse(AiEdit.removed(villager, old), "still holding the old brain's behaviors");
 		Brain<?> second = villager.getBrain();
 		villager.load(villager.saveWithoutId(new CompoundTag()));
 		helper.assertTrue(villager.getBrain() != second, "load kept the old brain");

@@ -70,7 +70,7 @@ public final class Carry {
 			held.put(target, target.position().subtract(player.position()));
 		}
 		target.resetFallDistance();
-		if (!target.level().isClientSide) Hits.stun(target, 5);
+		if (!target.level().isClientSide && ((Stunnable) target).ucm$stunnedUntil() - target.level().getGameTime() <= 2) Hits.stun(target, 5);
 		if (target.position().distanceToSqr(to) > STUCK * STUCK) held.remove(target);
 	}
 

@@ -40,6 +40,7 @@ public final class Hits {
 	private static Move.Hit hit;
 	@Nullable
 	private static LivingEntity target;
+	private static boolean landed;
 
 	public static List<LivingEntity> targets(Player player, List<Move.Area> path) {
 		Vec3 eye = player.getEyePosition();
@@ -80,7 +81,7 @@ public final class Hits {
 	}
 
 	public static boolean canTarget(Player player, LivingEntity entity) {
-		return entity != player && fighter(entity) && entity.isAlive() && entity.isPickable() && !entity.isSpectator()
+		return entity != player && fighter(entity) && entity.isAlive() && (entity.isPickable() || PlatformHelper.getInstance().multipart(entity)) && !entity.isSpectator()
 			&& !player.isAlliedTo(entity) && !entity.isAlliedTo(player) && !player.isPassengerOfSameVehicle(entity);
 	}
 
@@ -184,23 +185,31 @@ public final class Hits {
 		AttributeInstance damage = player.getAttribute(Attributes.ATTACK_DAMAGE);
 		Move.Interrupt interrupt = with.interrupt();
 		boolean open = interrupt != null && open(entity);
-		float bonus = open ? interrupt.damage() : 1;
-		damage.addTransientModifier(new AttributeModifier(DAMAGE, with.damage() * bonus * (first ? 1 : with.cleave()) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-		((LivingEntityAccessor) player).ucm$setAttackStrengthTicker(Integer.MAX_VALUE / 2);
-		float before = entity.getHealth() + entity.getAbsorptionAmount();
+		float scale = with.damage() * (open ? interrupt.damage() : 1) * (first ? 1 : with.cleave());
 		Move.Hit outerHit = hit;
 		LivingEntity outerTarget = target;
+		boolean outerLanded = landed;
 		hit = with;
 		target = entity;
+		landed = false;
+		boolean hurt;
 		try {
-			player.attack(entity);
+			if (scale > 0) {
+				damage.addTransientModifier(new AttributeModifier(DAMAGE, scale - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+				((LivingEntityAccessor) player).ucm$setAttackStrengthTicker(Integer.MAX_VALUE / 2);
+				player.attack(entity);
+			} else if (PlatformHelper.getInstance().canAttack(player, entity) && entity.isAttackable() && !entity.skipAttackInteraction(player)) {
+				landed = entity.hurt(player.damageSources().playerAttack(player), Float.MIN_VALUE);
+				if (landed) player.setLastHurtMob(entity);
+			}
+			hurt = landed;
 		} finally {
 			hit = outerHit;
 			target = outerTarget;
+			landed = outerLanded;
 			damage.removeModifier(DAMAGE);
 			player.resetAttackStrengthTicker();
 		}
-		boolean hurt = entity.getHealth() + entity.getAbsorptionAmount() < before;
 		if (!hurt) return false;
 		int hitstun = open ? Math.max(with.hitstun(), interrupt.hitstun()) : with.hitstun();
 		if (open && entity instanceof Player) hitstun = Math.max(hitstun, 1);
@@ -232,6 +241,10 @@ public final class Hits {
 
 	public static boolean attacking() {
 		return hit != null;
+	}
+
+	public static void landed(Entity entity, boolean hurt) {
+		if (entity == target) landed = hurt;
 	}
 
 	public static boolean crit() {

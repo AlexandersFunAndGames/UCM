@@ -168,7 +168,6 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 
 	private void changed(EditorFiles.Result result) {
 		errors = result.errors();
-		if (result.message().equals("ucm.editor.shadowed")) dirty = edits != savedAt;
 		if (result.ok()) {
 			boolean couldEdit = editable;
 			EditorFiles.File saved = nodes.containsKey(id) ? nodes.get(id).getContent() : null;
@@ -182,6 +181,10 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			} else {
 				editable = saved.editable();
 				dirty = edits != savedAt;
+				if (!dirty && result.message().equals("ucm.editor.shadowed")) {
+					load(id);
+					status.setText(Component.translatable(result.message()));
+				}
 			}
 			if (saved == null || couldEdit != editable) showWorkspace();
 		}
@@ -221,6 +224,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 
 	private void load(String fileId) {
 		loading = fileId;
+		status.setText(Component.empty());
 		PacketDistributor.sendToServer(new EditorLoadPayload(fileId));
 	}
 
@@ -229,7 +233,6 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		editable = canEdit;
 		errors = fileErrors;
 		selectedPath = null;
-		status.setText(Component.empty());
 		json.setValue(text.split("\n", -1), false);
 		decode(text);
 		showWorkspace();
@@ -318,11 +321,17 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	}
 
 	private void create(String fileId) {
+		if (nodes.containsKey(fileId)) {
+			load(fileId);
+			status.setText(Component.translatable("ucm.editor.new.exists", fileId));
+			return;
+		}
 		String folder = fileId.substring(fileId.indexOf(':') + 1, fileId.indexOf('/'));
 		open(fileId, Starters.of(folder));
 	}
 
 	void open(String fileId, String text) {
+		status.setText(Component.empty());
 		show(fileId, text, true, List.of());
 		dirty = true;
 		refresh();

@@ -5,10 +5,12 @@ import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NumberNode;
 import com.alexander.ucm.script.ScriptException;
@@ -20,6 +22,8 @@ import com.alexander.ucm.script.compile.Args;
 import com.alexander.ucm.script.compile.CompileException;
 import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.store.Behavior;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonPrimitive;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.arguments.ParticleArgument;
@@ -38,6 +42,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Map;
 import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.ANY;
@@ -155,8 +160,15 @@ public final class Effects {
 	private static ActionNode playAnimation(Args a) {
 		ValueNode<?> of = a.value("of"), name = a.value("animation");
 		NumberNode speed = a.number("speed"), fadeIn = a.number("fade_in"), fadeOut = a.number("fade_out");
-		ValueNode<?> companion = a.has("first_person") ? a.value("first_person") : null;
 		Where where = a.where();
+		Map<String, Expr> body = a.map("first_person");
+		String word = a.literal("first_person");
+		JsonElement written = !body.isEmpty() ? new Expr.MapOf(body, where).encode() : word != null ? new JsonPrimitive(word) : null;
+		Moves.View fixed = written == null ? null : Moves.view(written);
+		if (written != null && (fixed == null || body.size() > 1)) {
+			throw new CompileException(where.child("first_person"), "expected \"vanilla\", \"model\", an animation id or {\"model\": id}");
+		}
+		ValueNode<?> companion = written == null && a.has("first_person") ? a.value("first_person") : null;
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
 			if (e == null) throw new ScriptException("tried to animate nothing", where);
@@ -165,16 +177,17 @@ public final class Effects {
 			if (animation == null) throw new ScriptException("unknown animation " + id, where);
 			double s = speed.eval(c);
 			if (!Double.isFinite(s) || s <= 0) throw new ScriptException("animation speed can't be " + s, where);
-			ResourceLocation firstPerson = null;
-			boolean model = false;
+			Moves.View view = fixed;
 			if (companion != null) {
 				String text = (String) companion.eval(c);
-				model = text.equals("model");
-				if (!model) {
-					firstPerson = animationId(text, where);
-					if (Scripts.current().animation(firstPerson) == null) throw new ScriptException("unknown animation " + firstPerson, where);
-					if (firstPerson.equals(id)) throw new ScriptException("first_person is the same as animation, first person needs its own file", where);
-				}
+				view = Moves.view(new JsonPrimitive(text));
+				if (view == null) throw new ScriptException("'" + text + "' isn't a valid animation id", where);
+			}
+			ResourceLocation firstPerson = view == null ? null : view.animation();
+			boolean model = view != null && view.model();
+			if (firstPerson != null) {
+				if (Scripts.current().animation(firstPerson) == null) throw new ScriptException("unknown animation " + firstPerson, where);
+				if (firstPerson.equals(id)) throw new ScriptException("first_person is the same as animation, first person needs its own file", where);
 			}
 			Animator.play(e, animation, (float) s, ticks("fade_in", fadeIn, c, where), ticks("fade_out", fadeOut, c, where), firstPerson, model);
 		};

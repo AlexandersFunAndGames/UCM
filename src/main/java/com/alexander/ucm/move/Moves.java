@@ -361,14 +361,13 @@ public final class Moves {
 		boolean model = animation != null && !object.has("first_person");
 		if (object.has("first_person")) {
 			JsonElement view = object.get("first_person");
-			String mode = view instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
-			model = mode.equals("model") || view instanceof JsonObject;
-			if (view instanceof JsonObject body) {
-				unknownKeys(body, Set.of("model"), at + "first_person.", parser);
-				view = body.get("model");
-			}
-			if (!mode.equals("model") && !mode.equals("vanilla")) {
-				firstPerson = id(view, at + "first_person", parser);
+			if (view instanceof JsonObject body) unknownKeys(body, Set.of("model"), at + "first_person.", parser);
+			View parsed = view(view);
+			if (parsed == null) {
+				parser.fail(at + "first_person", "expected an id like \"mypack:name\"");
+			} else {
+				model = parsed.model();
+				firstPerson = parsed.animation();
 				if (firstPerson != null && !animations.test(firstPerson)) parser.fail(at + "first_person", "unknown animation '" + firstPerson + "'");
 				else if (firstPerson != null && firstPerson.equals(animation)) parser.fail(at + "first_person", "same as \"animation\", first person needs its own one");
 			}
@@ -653,6 +652,20 @@ public final class Moves {
 		}
 		parser.fail(path, positive ? "expected [width, height, depth]" : "expected [forward, up, right]");
 		return Vec3.ZERO;
+	}
+
+	public record View(@Nullable ResourceLocation animation, boolean model) {
+	}
+
+	@Nullable
+	public static View view(JsonElement json) {
+		boolean model = json instanceof JsonObject;
+		if (model) json = ((JsonObject) json).get("model");
+		String text = json instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+		if (!model && text.equals("vanilla")) return new View(null, false);
+		if (!model && text.equals("model")) return new View(null, true);
+		ResourceLocation id = text.isEmpty() ? null : Parser.id(text);
+		return id == null ? null : new View(id, model);
 	}
 
 	@Nullable

@@ -302,16 +302,16 @@ class BlockView extends ScrollerView {
 				}));
 				selector.setOnValueChanged(picked -> {
 					flush();
-					file.setHeader("trigger", new JsonPrimitive(picked));
+					file.setTrigger(picked);
 					edited(true);
 				});
 				selector.setActive(editable);
 				form.addChild(EditorScreen.field("ucm.editor.header.trigger", selector));
-				form.addChild(EditorScreen.field("ucm.editor.header.entities", entities(header.get("entities"))));
-				form.addChild(EditorScreen.field("ucm.editor.header.priority", headerField("priority", header.get("priority"), "-?[0-9]*")));
 				ResourceLocation triggerId = Parser.id(trigger);
 				Trigger picked = triggerId == null ? null : Triggers.REGISTRY.get(triggerId);
-				if (picked != null && picked.flag() != null) form.addChild(EditorScreen.field("ucm.editor.header.key", headerField("key", header.get("key"), ".*")));
+				if (picked == null || picked.self() != ValueType.LEVEL || header.containsKey("entities")) form.addChild(EditorScreen.field("ucm.editor.header.entities", entities(header.get("entities"))));
+				form.addChild(EditorScreen.field("ucm.editor.header.priority", headerField("priority", header.get("priority"), "-?[0-9]*")));
+				if (picked != null && picked.flag() != null || header.containsKey("key")) form.addChild(EditorScreen.field("ucm.editor.header.key", headerField("key", header.get("key"), ".*")));
 			}
 			case GOAL -> {
 				boolean brain = header.get("selector") instanceof JsonPrimitive p && p.getAsString().equals("brain");

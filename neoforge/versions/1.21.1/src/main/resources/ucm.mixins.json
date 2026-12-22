@@ -31,6 +31,7 @@
     "PickRadiusMixin",
     "PickableMixin",
     "PistonPushReactionMixin",
+    "PlayerMixin",
     "ProjectileHittableMixin",
     "SeenAsEnemyMixin",
     "SeenByAnyoneMixin",

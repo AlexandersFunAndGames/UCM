@@ -326,6 +326,8 @@ public final class AiEdit {
 
 		private Set<String> match(Brain<?> current) {
 			brain = current;
+			blocked.clear();
+			unsupported.clear();
 			Set<String> hit = new HashSet<>();
 			for (Map<Activity, Set<BehaviorControl<?>>> activities : ((BrainAccessor) current).ucm$behaviors().values()) {
 				activities.forEach((activity, behaviors) -> behaviors.forEach(behavior -> match(behavior, activity, hit)));

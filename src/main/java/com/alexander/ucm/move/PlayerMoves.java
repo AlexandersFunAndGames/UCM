@@ -31,6 +31,7 @@ public final class PlayerMoves {
 	private static final class State {
 		private final Map<ResourceLocation, Long> ready = new HashMap<>();
 		private final Map<Integer, IntSet> hit = new HashMap<>();
+		private final IntSet landed = new IntOpenHashSet();
 		private final Carry carry = new Carry();
 		@Nullable
 		private Timeline timeline;
@@ -76,11 +77,16 @@ public final class PlayerMoves {
 			return run(player, state, Scripts.current().moves().move(weapon.branches().get(branch).move()), sequence, weapon, 0);
 		}
 		Timeline timeline = state.timeline != null ? state.timeline : player.level().getGameTime() - state.ended <= SLACK && late(player, state) ? state.last : null;
-		if (timeline == null || state.sequence != from || !timeline.near(phase, SLACK)) return false;
+		if (timeline == null || state.sequence != from || phase < 0 || phase >= timeline.move().phases().size()) return false;
 		List<Move.Branch> branches = timeline.move().phases().get(phase).branches();
 		if (branch < 0 || branch >= branches.size()) return false;
 		Move.Branch taken = branches.get(branch);
-		if (taken.on() == Move.Trigger.HIT && state.hit.values().stream().allMatch(IntSet::isEmpty)) return false;
+		if (taken.on() != Move.Trigger.HIT && !timeline.near(phase, SLACK)) return false;
+		if (taken.on() == Move.Trigger.HIT && !state.landed.contains(phase)) {
+			if (state.timeline != null) end(player, state);
+			state.next = 0;
+			return false;
+		}
 		if (state.timeline != null) end(player, state);
 		if (taken.move() == null) return true;
 		return run(player, state, Scripts.current().moves().move(taken.move()), sequence, weapon, state.next);
@@ -111,6 +117,7 @@ public final class PlayerMoves {
 		state.started = now;
 		state.sequence = sequence;
 		state.hit.clear();
+		state.landed.clear();
 		player.resetAttackStrengthTicker();
 		phaseStarted(player, state);
 		return true;
@@ -147,9 +154,8 @@ public final class PlayerMoves {
 		if (state != null && state.timeline != null && state.sequence == sequence && state.timeline.near(phase, SLACK)) state.timeline.land(phase);
 	}
 
-	public static boolean softLanding(Player player) {
-		Timeline timeline = timeline(player);
-		return timeline != null && timeline.move().lands();
+	public static boolean softLanding(@Nullable Timeline timeline) {
+		return timeline != null && timeline.landing(SLACK);
 	}
 
 	private static boolean late(Player player, State state) {
@@ -175,21 +181,25 @@ public final class PlayerMoves {
 			else paths.add(hit.path(Math.max(since, hit.start()), Math.min(until, hit.end())));
 		}
 		IntSet struck = state.hit.computeIfAbsent(timeline.move().round(phase), round -> new IntOpenHashSet());
+		int count = 0;
 		for (int id : targets) {
 			if (!(player.level().getEntity(id) instanceof LivingEntity target) || !Hits.canTarget(player, target)) continue;
-			Move.Hit landed = landed(player, hits, paths, target);
-			if (landed == null || !Hits.seen(player, target) || !struck.add(id)) continue;
-			if (Hits.attack(player, target, landed, struck.size() == 1) && state.timeline == timeline && timeline.move().carries(phase) && Carry.canCarry(target)) {
+			Move.Hit touched = touched(player, hits, paths, target);
+			if (touched == null || !Hits.seen(player, target) || !struck.add(id) || !Hits.attack(player, target, touched, struck.size() == 1)) continue;
+			state.landed.add(phase);
+			count++;
+			if (state.timeline == timeline && timeline.move().carries(phase) && Carry.canCarry(target)) {
 				state.carry.add(player, target);
 				if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().carry(serverPlayer, sequence, id);
 			}
 			script(timeline.move(), hitPhase.hitScript(), player, target);
-			if (state.timeline != running) return;
+			if (state.timeline != running) break;
 		}
+		if (count > 0 && player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().landed(serverPlayer, sequence, phase, count);
 	}
 
 	@Nullable
-	private static Move.Hit landed(Player player, List<Move.Hit> hits, List<List<Move.Area>> paths, LivingEntity target) {
+	private static Move.Hit touched(Player player, List<Move.Hit> hits, List<List<Move.Area>> paths, LivingEntity target) {
 		AABB box = target.getBoundingBox();
 		Move.Hit loose = null;
 		for (int i = 0; i < hits.size(); i++) {

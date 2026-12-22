@@ -57,8 +57,8 @@ public class NativeTests {
 		call(scripts, "play", warden, "roar");
 		helper.assertValueEqual(false, call(scripts, "playing", warden), "server can't see state moves");
 		// what the client does with the payload
-		NativeStatePayload payload = new NativeStatePayload(warden.getId(), "roar");
-		NativeMoves.start(warden, payload.state());
+		NativeStatePayload payload = new NativeStatePayload(warden.getId(), "roar", 0);
+		NativeMoves.start(warden, payload.state(), payload.age());
 		helper.assertTrue(warden.roarAnimationState.isStarted(), "roar started");
 		helper.assertTrue(!warden.sniffAnimationState.isStarted(), "only roar started");
 
@@ -103,6 +103,7 @@ public class NativeTests {
 		helper.succeed();
 	}
 
+	// mcreator's geckolib entity shape, its file is assets/minecraft/animations/zombie.animation.json
 	public static class McreatorMob extends Zombie {
 		public String animationprocedure = "empty";
 
@@ -130,7 +131,7 @@ public class NativeTests {
 		String moves = NativeMoves.list(mob).stream().map(move -> move.name() + ":" + move.kind() + ":" + move.duration()).toList().toString();
 		helper.assertValueEqual("[attack:MCREATOR:15, idle:MCREATOR:40]", moves, "moves from the animation file");
 		helper.assertTrue(NativeMoves.find(mob, "dance") == null, "names not in the file are unknown");
-		NativeMoves.start(mob, "attack");
+		NativeMoves.start(mob, "attack", 0);
 		helper.assertValueEqual("attack", mob.animationprocedure, "what the client handler sets");
 		helper.assertValueEqual(false, NativeMoves.playing(mob, NativeMoves.find(mob, "attack")), "server doesn't know");
 
