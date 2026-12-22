@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Attack;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.neoforge.client.editor.Themes;
@@ -41,6 +42,7 @@ final class PhasePanel extends UIElement {
 	private static final ResourceLocation KEEP = ResourceLocation.withDefaultNamespace("keep");
 	private static final ResourceLocation STOP = ResourceLocation.withDefaultNamespace("stop");
 	private static final List<String> STATES = List.of("any", "yes", "no");
+	private static final List<String> LENGTHS = List.of("phases", "speed", "fixed");
 
 	private final AnimationScreen screen;
 	private final Label title = new Label(), none = new Label(), moving = new Label(), height = new Label();
@@ -48,7 +50,10 @@ final class PhasePanel extends UIElement {
 	private final Selector<Integer> phases = new Selector<>();
 	private List<String> listed = List.of();
 	private final TextField name = new TextField();
-	private final NumberRow ticks, steer;
+	private final NumberRow ticks, steer, cooldown, lengthTicks;
+	private final Selector<String> length = new Selector<>();
+	private final EffectPicker sound;
+	private final WeaponPane weapons;
 	private final NumberRow[] push = new NumberRow[3];
 	private final Selector<ResourceLocation> animation = new Selector<>();
 	private final Selector<JsonElement> firstPerson = new Selector<>();
@@ -108,7 +113,16 @@ final class PhasePanel extends UIElement {
 		early.setText("ucm.animator.move.early_clicks").setOnToggleChanged(on -> screen.changeMove(() -> screen.attack().earlyClicks(on)));
 		early.style(s -> s.tooltips(Component.translatable("ucm.animator.move.early_clicks.tooltip")));
 		early.layout(l -> l.widthPercent(100));
-		all.addChildren(title, early, phases, named("name", name), ticks, named("animation", animation), views, moving);
+		cooldown = row("cooldown", 0, 72000, value -> screen.attack().cooldown(Math.round(value)));
+		length.setCandidates(LENGTHS);
+		length.setCandidateUIProvider(mode -> new Label().setText("ucm.animator.move.length." + (mode == null ? "phases" : mode)));
+		length.setOnValueChanged(mode -> screen.changeMove(() -> screen.attack().length(length(mode), screen.attackSpeed())));
+		length.style(s -> s.tooltips(Component.translatable("ucm.animator.move.length.tooltip")));
+		length.layout(l -> l.flex(1));
+		lengthTicks = row("length_ticks", 1, 72000, value -> screen.attack().length(Math.max(1, Math.round(value)), screen.attackSpeed()));
+		sound = EffectPicker.sounds("ucm.animator.effect.none", "ucm.animator.move.sound.tooltip", id -> screen.changeMove(() -> screen.attack().phaseSound(screen.movePhase(), id)));
+		weapons = new WeaponPane(screen);
+		all.addChildren(title, early, cooldown, named("length", length), lengthTicks, weapons.section, phases, named("name", name), ticks, named("animation", animation), views, named("sound", sound), moving);
 		for (Direction.Axis axis : Direction.Axis.values()) {
 			push[axis.ordinal()] = new NumberRow(Component.translatable("ucm.animator.move." + PUSH[axis.ordinal()]), NAMES, -64, 64, (value, typed) -> {
 				if (typed) screen.attack().startDrag();
@@ -172,7 +186,17 @@ final class PhasePanel extends UIElement {
 		for (Button button : List.of(add, delete)) button.layout(l -> l.flex(1));
 		hit.layout(l -> l.widthPercent(100));
 		all.addChildren(hit, line().addChildren(add, delete));
-		addChildren(none, all);
+		addChildren(none, all, weapons);
+	}
+
+	@Nullable
+	Draft weapon() {
+		return weapons.draft();
+	}
+
+	private int length(String mode) {
+		if (mode.equals("phases")) return 0;
+		return mode.equals("speed") ? Move.ATTACK_SPEED : Arrays.stream(screen.attack().move().durations(screen.attackSpeed())).sum();
 	}
 
 	private static UIElement line() {
@@ -332,12 +356,18 @@ final class PhasePanel extends UIElement {
 	void refresh() {
 		Attack attack = screen.attack();
 		none.setDisplay(attack == null);
-		all.setDisplay(attack != null);
-		if (attack == null) return;
+		boolean pane = weapons.refresh();
+		all.setDisplay(attack != null && !pane);
+		if (attack == null || pane) return;
 		Move move = attack.move();
 		Move.Phase phase = phase();
 		title.setText(Component.literal(move.id().getPath()));
 		early.setOn(move.earlyClicks(), false);
+		cooldown.show(move.cooldown(), 0, 200, 1, true);
+		length.setSelected(move.length() == 0 ? "phases" : move.length() == Move.ATTACK_SPEED ? "speed" : "fixed", false);
+		lengthTicks.setDisplay(move.length() > 0);
+		if (move.length() > 0) lengthTicks.show(move.length(), 1, 100, 1, true);
+		sound.current(attack.phaseSound(screen.movePhase()));
 		List<String> names = move.phases().stream().map(Move.Phase::name).toList();
 		if (!names.equals(listed)) phases.setCandidates(IntStream.range(0, names.size()).boxed().toList());
 		listed = names;

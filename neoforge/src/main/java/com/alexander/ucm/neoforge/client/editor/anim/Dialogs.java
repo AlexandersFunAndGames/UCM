@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -27,12 +28,16 @@ final class Dialogs {
 	}
 
 	static Dialog name(AnimationScreen screen, Component title, String start, Function<String, Component> make) {
+		return name(screen, title, start, make, text(Component.empty()));
+	}
+
+	static Dialog name(AnimationScreen screen, Component title, String start, Function<String, Component> make, Label refused, UIElement... more) {
 		Dialog dialog = new Dialog();
 		dialog.titleBar.setDisplay(false);
 		TextField name = new TextField();
 		name.setText(start, false);
 		name.layout(l -> l.widthPercent(100).height(16));
-		Label refused = text(Component.empty());
+		name.setTextResponder(typed -> refused.setText(Component.empty()));
 		Runnable done = () -> {
 			Component why = make.apply(name.getText());
 			if (why == null) dialog.close();
@@ -41,7 +46,9 @@ final class Dialogs {
 		name.addEventListener(UIEvents.KEY_DOWN, e -> {
 			if (e.keyCode == GLFW.GLFW_KEY_ENTER) done.run();
 		});
-		dialog.addContent(text(title)).addContent(name).addContent(refused);
+		dialog.addContent(text(title)).addContent(name);
+		for (UIElement element : more) dialog.addContent(element);
+		dialog.addContent(refused);
 		dialog.addButton(new Button().setText("ucm.animator.new.create").setOnClick(e -> done.run()));
 		dialog.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> dialog.close()));
 		screen.show(dialog);
@@ -49,7 +56,7 @@ final class Dialogs {
 		return dialog;
 	}
 
-	private static Label text(Component text) {
+	static Label text(Component text) {
 		Label label = new Label();
 		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		label.setText(text).layout(l -> l.widthPercent(100));

@@ -4,9 +4,12 @@ import com.alexander.ucm.anim.molang.MolangContext;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.Starters;
+import com.alexander.ucm.editor.anim.Attack;
 import com.alexander.ucm.editor.anim.MobAttack;
+import com.alexander.ucm.editor.anim.WeaponDraft;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.Side;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -20,6 +23,8 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Sheep;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -552,6 +557,54 @@ public class EditorTests {
 				Move.Phase phase = Scripts.current().moves().move(ResourceLocation.parse("ucmgametest:editor_batch")).phases().getFirst();
 				helper.assertValueEqual(5F, phase.duration(), "duration in the game");
 				helper.assertValueEqual(ResourceLocation.parse("ucmgametest:editor_batch_a"), phase.animation(), "attack animation");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_weapon", timeoutTicks = 400)
+	public static void saveWeapon(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		ResourceLocation cleave = ResourceLocation.parse("ucmgametest:editor_cleave");
+		Attack attack = Attack.empty(cleave.withPrefix(Moves.MOVES), cleave);
+		WeaponDraft mace = WeaponDraft.empty(ResourceLocation.parse("ucmgametest:weapons/editor_mace"), ResourceLocation.parse("minecraft:mace"), cleave, () -> Map.of(cleave, attack.move()));
+		String axe = "{\"items\": [\"minecraft:golden_axe\"], \"attacks\": [\"ucmgametest:slash\"], \"combo_reset\": 12}";
+		Path axeFile = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_axes/data/ucmgametest/ucm/weapons/editor_axe.json");
+		for (String id : List.of("ucmgametest:animations/editor_cleave", attack.file().toString(), mace.file().toString())) {
+			try {
+				Files.deleteIfExists(server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm/data/ucmgametest/ucm/" + ResourceLocation.parse(id).getPath() + ".json"));
+			} catch (IOException e) {
+				throw new UncheckedIOException(e);
+			}
+		}
+		AtomicReference<Boolean> ready = addPack(server, "ucm_axes", Map.of("data/ucmgametest/ucm/weapons/editor_axe.json", axe));
+		List<EditorFiles.Result> made = new ArrayList<>(), keyed = new ArrayList<>();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> EditorFiles.save(server, List.of(new EditorFiles.Edit("ucmgametest:animations/editor_cleave", "animation.editor_cleave", "{\"animation_length\": 1, \"bones\": {}}", "null"),
+				new EditorFiles.Edit(attack.file().toString(), "", EditorFiles.pretty(attack.json()), "null"),
+				new EditorFiles.Edit(mace.file().toString(), "", EditorFiles.pretty(mace.json()), "null")), made::addAll))
+			.thenWaitUntil(() -> helper.assertFalse(made.isEmpty(), "waiting for the new files"))
+			.thenExecute(() -> {
+				helper.assertValueEqual(List.of("ucm.editor.saved", "ucm.editor.saved", "ucm.editor.saved"), made.stream().map(EditorFiles.Result::message).toList(), "new files");
+				Move move = Scripts.current().moves().move(cleave);
+				helper.assertTrue(move != null, "new move didn't load");
+				helper.assertValueEqual(List.of(move), Scripts.current().moves().weapon(new ItemStack(Items.MACE)).attacks(), "mace attacks");
+				List<EditorFiles.Result> refused = new ArrayList<>();
+				EditorFiles.save(server, List.of(new EditorFiles.Edit(mace.file().toString(), "", EditorFiles.pretty(mace.json()), "null")), refused::addAll);
+				EditorFiles.save(server, List.of(new EditorFiles.Edit("ucmgametest:weapons/editor_nothing", "", axe.replace("ucmgametest:slash", "ucmgametest:nothing"), "null")), refused::addAll);
+				helper.assertValueEqual(List.of("ucm.editor.exists", "ucm.editor.bad_weapon"), refused.stream().map(EditorFiles.Result::message).toList(), "refused weapons");
+				WeaponDraft open = new WeaponDraft(ResourceLocation.parse("ucmgametest:weapons/editor_axe"), JsonParser.parseString(axe).getAsJsonObject(), () -> Scripts.current().moves().moves());
+				helper.assertTrue(open.key(1, cleave) == null, "couldn't put the move on key 1");
+				EditorFiles.save(server, List.of(new EditorFiles.Edit(open.file().toString(), "", EditorFiles.pretty(open.json()), open.saved().toString())), keyed::addAll);
+			})
+			.thenWaitUntil(() -> helper.assertFalse(keyed.isEmpty(), "waiting for the key"))
+			.thenExecute(() -> {
+				helper.assertValueEqual("ucm.editor.saved", keyed.getFirst().message(), "keyed weapon");
+				JsonObject saved = JsonParser.parseString(read(axeFile)).getAsJsonObject();
+				helper.assertValueEqual("ucmgametest:editor_cleave", saved.getAsJsonObject("keys").get("1").getAsString(), "key 1 in the pack file");
+				helper.assertValueEqual(12, saved.get("combo_reset").getAsInt(), "combo_reset kept");
+				helper.assertFalse(Files.exists(server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm/data/ucmgametest/ucm/weapons/editor_axe.json")), "also wrote a copy to the ucm pack");
+				helper.assertValueEqual(Scripts.current().moves().move(cleave), Scripts.current().moves().weapon(new ItemStack(Items.GOLDEN_AXE)).keys().get(1), "axe key 1");
 			})
 			.thenSucceed();
 	}

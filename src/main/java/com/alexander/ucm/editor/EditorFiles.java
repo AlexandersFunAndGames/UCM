@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.Gson;
@@ -36,6 +37,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
@@ -52,6 +54,7 @@ public final class EditorFiles {
 	private static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "goals", "ai");
 	private static final Set<String> ANIMATIONS = Set.of("animations");
 	private static final Set<String> MOVES = Set.of("moves");
+	private static final Set<String> WEAPONS = Set.of("weapons");
 	private static boolean saving;
 
 	public record File(String id, String pack, boolean editable, int errors) {
@@ -147,13 +150,19 @@ public final class EditorFiles {
 	public static void save(MinecraftServer server, List<Edit> edits, Consumer<List<Result>> reply) {
 		List<Written> written = new ArrayList<>();
 		String stop = saving ? "ucm.editor.busy" : null;
+		Map<ResourceLocation, Move> moves = new HashMap<>(Scripts.current().moves().moves());
 		for (Edit edit : edits) {
 			if (stop != null) {
 				written.add(new Written(edit.id(), null, stop));
 				continue;
 			}
-			Written file = edit.id().startsWith(Moves.MOVES, edit.id().indexOf(':') + 1) ? saveMove(server, edit) : saveAnimation(server, edit);
+			String path = edit.id().substring(edit.id().indexOf(':') + 1);
+			Written file = path.startsWith(Moves.MOVES) ? saveMove(server, edit) : path.startsWith(Moves.WEAPONS) ? saveWeapon(server, edit, moves) : saveAnimation(server, edit);
 			written.add(file);
+			if (file.pack() != null && path.startsWith(Moves.MOVES)) {
+				Move move = Moves.parse(ResourceLocation.parse(edit.id()), JsonParser.parseString(edit.json()));
+				moves.put(move.id(), move);
+			}
 			if (file.pack() == null) stop = "ucm.editor.skipped";
 		}
 		finish(server, written, reply);
@@ -180,12 +189,23 @@ public final class EditorFiles {
 	}
 
 	private static Written saveMove(MinecraftServer server, Edit edit) {
-		return change(server, edit.id(), MOVES, null, (file, source, root) -> {
-			JsonObject move = JsonParser.parseString(edit.json()).getAsJsonObject();
-			if (Moves.parse(file, move) == null) return "ucm.editor.bad_move";
-			if (changed(edit.base(), root, move)) return CHANGED;
+		return replace(server, edit, MOVES, (file, json) -> Moves.parse(file, json) == null ? "ucm.editor.bad_move" : null);
+	}
+
+	private static Written saveWeapon(MinecraftServer server, Edit edit, Map<ResourceLocation, Move> moves) {
+		return replace(server, edit, WEAPONS, (file, json) -> Moves.parseWeapon(file, json, moves, new ArrayList<>()) == null ? "ucm.editor.bad_weapon" : null);
+	}
+
+	private static Written replace(MinecraftServer server, Edit edit, Set<String> folders, BiFunction<ResourceLocation, JsonObject, String> refused) {
+		boolean fresh = edit.base().equals("null");
+		return change(server, edit.id(), folders, fresh ? new JsonObject() : null, (file, source, root) -> {
+			JsonObject json = JsonParser.parseString(edit.json()).getAsJsonObject();
+			String reason = refused.apply(file, json);
+			if (reason != null) return reason;
+			if (fresh && !root.isEmpty()) return "ucm.editor.exists";
+			if (!fresh && changed(edit.base(), root, json)) return CHANGED;
 			List.copyOf(root.keySet()).forEach(root::remove);
-			move.entrySet().forEach(entry -> root.add(entry.getKey(), entry.getValue()));
+			json.entrySet().forEach(entry -> root.add(entry.getKey(), entry.getValue()));
 			return null;
 		});
 	}

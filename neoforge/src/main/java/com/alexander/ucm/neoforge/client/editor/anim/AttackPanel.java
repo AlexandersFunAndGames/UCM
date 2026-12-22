@@ -19,6 +19,7 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -42,7 +43,7 @@ final class AttackPanel extends UIElement {
 	private final ScrollerView boxScroll = new ScrollerView();
 	private int scrolledTo = -1;
 	private final List<Button> numbers = new ArrayList<>();
-	private final Button add = new Button(), earlier = new Button(), later = new Button(), remove = new Button();
+	private final Button create = new Button(), add = new Button(), earlier = new Button(), later = new Button(), remove = new Button();
 	private final UIElement boxLine;
 	private final Selector<Move.Shape> shape = new Selector<>();
 	@Nullable
@@ -50,13 +51,18 @@ final class AttackPanel extends UIElement {
 	private final Button key = new Button();
 	private final Toggle interrupt = new Toggle();
 	private final Map<String, NumberRow> rows = new LinkedHashMap<>();
-	private final Section interrupts = new Section("interrupt"), timing = new Section("timing");
+	private final Section effects = new Section("effects"), interrupts = new Section("interrupt"), timing = new Section("timing");
+	private final Toggle crit = new Toggle(), ignoreIframes = new Toggle();
+	private final EffectPicker hitSound, hitParticle, interruptSound, interruptParticle;
+	private final UIElement interruptEffects = new UIElement().layout(l -> l.widthPercent(100).gapAll(3));
 
 	AttackPanel(AnimationScreen screen) {
 		this.screen = screen;
 		layout(l -> l.widthPercent(100).gapAll(3));
 		none.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		none.layout(l -> l.widthPercent(100));
+		create.setText("ucm.animator.move.hit.add").setOnClick(e -> screen.toggleHit());
+		create.layout(l -> l.widthPercent(100));
 		phases.setCandidateUIProvider(phase -> new Label().setText(name(phase)));
 		phases.setOnValueChanged(screen::hitPhase);
 		phases.layout(l -> l.widthPercent(100));
@@ -78,7 +84,7 @@ final class AttackPanel extends UIElement {
 		boxScroll.viewPort.layout(l -> l.paddingAll(0));
 		boxScroll.addScrollViewChild(boxes);
 		boxLine = line().addChildren(boxScroll, add, earlier, later, remove);
-		addChildren(title, none, phases, boxLine, shape);
+		addChildren(title, none, create, phases, boxLine, shape);
 		keyed("range", 0.1F, 64);
 		keyed("angle", 1, 360);
 		vector("size", SIZE, 0.1F, Move.Area::size);
@@ -94,16 +100,25 @@ final class AttackPanel extends UIElement {
 		addChild(key);
 		addChildren(number("damage", 0, 100), number("cleave", 0, 100), number("knockback", 0, 100));
 		addChild(row("hitstun", 0, 72000, value -> screen.changedAttack(() -> screen.attack().set(screen.hitPhase(), box(), "hitstun", Math.round(value)))));
+		hitSound = EffectPicker.sounds("ucm.animator.effect.none", "ucm.animator.hit.sound.tooltip", id -> effect("sound", id));
+		hitParticle = EffectPicker.particles("ucm.animator.effect.none", "ucm.animator.hit.particle.tooltip", id -> effect("particle", id));
+		flag(crit, "crit");
+		flag(ignoreIframes, "ignore_iframes");
+		effects.body.addChildren(named("sound", hitSound), named("particle", hitParticle), crit, ignoreIframes);
+		interruptSound = EffectPicker.sounds("ucm.animator.effect.default", "ucm.animator.hit.interrupt_sound.tooltip", id -> interruptEffect("sound", id));
+		interruptParticle = EffectPicker.particles("ucm.animator.effect.default", "ucm.animator.hit.interrupt_particle.tooltip", id -> interruptEffect("particle", id));
+		interruptEffects.addChildren(named("sound", interruptSound), named("particle", interruptParticle));
 		interrupt.setText("ucm.animator.hit.interrupt").setOnToggleChanged(on -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), box(), on)));
 		interrupt.style(s -> s.tooltips(Component.translatable("ucm.animator.hit.interrupt.tooltip")));
 		interrupt.layout(l -> l.widthPercent(100));
 		interrupts.body.addChildren(interrupt,
-			row("interrupt_damage", 1, 10, value -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), box(), "damage", value))),
-			row("interrupt_hitstun", 0, 72000, value -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), box(), "hitstun", Math.round(value)))));
+			row("interrupt_damage", 0, 100, value -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), box(), "damage", value))),
+			row("interrupt_hitstun", 0, 72000, value -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), box(), "hitstun", Math.round(value)))),
+			interruptEffects);
 		for (String field : List.of("start", "end", "from", "to")) {
 			timing.body.addChild(row(field, 0, 1, value -> screen.changeMove(() -> screen.attack().span(screen.hitPhase(), box(), field, value))));
 		}
-		addChildren(interrupts, timing);
+		addChildren(effects, interrupts, timing);
 		for (String tipped : List.of("interrupt_damage", "interrupt_hitstun", "damage", "cleave", "hitstun", "start", "end", "from", "to")) {
 			rows.get(tipped).style(s -> s.tooltips(Component.translatable("ucm.animator.hit." + tipped + ".tooltip")));
 		}
@@ -111,6 +126,24 @@ final class AttackPanel extends UIElement {
 
 	private static UIElement line() {
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
+	}
+
+	private static UIElement named(String key, UIElement field) {
+		return line().addChildren(new Label().setText("ucm.animator.hit." + key).layout(l -> l.width(NAMES)), field);
+	}
+
+	private void flag(Toggle toggle, String field) {
+		toggle.setText("ucm.animator.hit." + field).setOnToggleChanged(on -> screen.changeMove(() -> screen.attack().hitFlag(screen.hitPhase(), box(), field, on)));
+		toggle.style(s -> s.tooltips(Component.translatable("ucm.animator.hit." + field + ".tooltip")));
+		toggle.layout(l -> l.widthPercent(100));
+	}
+
+	private void effect(String field, @Nullable ResourceLocation id) {
+		screen.changeMove(() -> screen.attack().hitEffect(screen.hitPhase(), box(), field, id));
+	}
+
+	private void interruptEffect(String field, @Nullable ResourceLocation id) {
+		screen.changeMove(() -> screen.attack().interruptEffect(screen.hitPhase(), box(), field, id));
 	}
 
 	private static void iconButton(Button button, IGuiTexture icon, String name, Runnable click) {
@@ -165,10 +198,12 @@ final class AttackPanel extends UIElement {
 		title.setText(attack == null ? Component.empty() : Component.literal(attack.move().id().getPath()));
 		none.setText(attack == null ? "ucm.animator.hit.no_attack" : "ucm.animator.hit.none");
 		none.setDisplay(!hits);
+		create.setDisplay(attack != null && !hits);
 		phases.setDisplay(hits && attack.hits().size() > 1);
 		boxLine.setDisplay(hits);
 		shape.setDisplay(hits);
 		key.setDisplay(hits);
+		effects.setDisplay(hits);
 		interrupts.setDisplay(hits);
 		timing.setDisplay(hits);
 		rows.values().forEach(row -> row.setDisplay(hits));
@@ -208,11 +243,18 @@ final class AttackPanel extends UIElement {
 		rows.get("to").setDisplay(blade);
 		rows.get("from").show(hit.from(), 0, 1, 0.05F, true);
 		rows.get("to").show(hit.to(), 0, 1, 0.05F, true);
+		hitSound.current(attack.hitEffect(screen.hitPhase(), box(), "sound"));
+		hitParticle.current(attack.hitEffect(screen.hitPhase(), box(), "particle"));
+		crit.setOn(hit.crit(), false);
+		ignoreIframes.setOn(hit.ignoreIframes(), false);
 		interrupt.setOn(hit.interrupt() != null, false);
+		interruptEffects.setDisplay(hit.interrupt() != null);
 		rows.get("interrupt_damage").setDisplay(hit.interrupt() != null);
 		rows.get("interrupt_hitstun").setDisplay(hit.interrupt() != null);
 		if (hit.interrupt() == null) return;
-		rows.get("interrupt_damage").show(hit.interrupt().damage(), 1, 3, 0.05F, true);
+		interruptSound.current(attack.interruptEffect(screen.hitPhase(), box(), "sound"));
+		interruptParticle.current(attack.interruptEffect(screen.hitPhase(), box(), "particle"));
+		rows.get("interrupt_damage").show(hit.interrupt().damage(), 0, 3, 0.05F, true);
 		rows.get("interrupt_hitstun").show(hit.interrupt().hitstun(), 0, 60, 1, true);
 	}
 

@@ -27,8 +27,8 @@ record Entry(ResourceLocation id, @Nullable ResourceLocation move, @Nullable Res
 		Moves moves = drafts.moves();
 		Weapon held = moves.weapon(Minecraft.getInstance().player.getMainHandItem());
 		List<Entry> entries = new ArrayList<>();
-		List<Weapon> weapons = new ArrayList<>(moves.weapons());
-		weapons.sort(Comparator.comparing((Weapon weapon) -> weapon != held).thenComparing(Weapon::id));
+		List<Weapon> weapons = new ArrayList<>(drafts.weapons());
+		weapons.sort(Comparator.comparing((Weapon weapon) -> held == null || !weapon.id().equals(held.id())).thenComparing(Weapon::id));
 		for (Weapon weapon : weapons) {
 			combo(entries, drafts, weapon, "attack", weapon.attacks());
 			combo(entries, drafts, weapon, "sprint", weapon.sprint());
@@ -38,10 +38,10 @@ record Entry(ResourceLocation id, @Nullable ResourceLocation move, @Nullable Res
 			new TreeMap<>(weapon.keys()).forEach((key, move) -> attack(entries, drafts, weapon, Component.translatable("ucm.animator.slot.key", key), move));
 		}
 		Set<ResourceLocation> grouped = entries.stream().map(Entry::move).collect(Collectors.toSet());
-		for (Move move : new TreeMap<>(moves.moves()).values()) {
+		for (Move move : new TreeMap<>(drafts.allMoves()).values()) {
 			if (!grouped.contains(move.id())) attack(entries, drafts, null, Component.literal(move.id().getPath()), move);
 		}
-		Set<ResourceLocation> played = moves.moves().values().stream().flatMap(move -> drafts.move(move).phases().stream()).flatMap(phase -> Stream.of(phase.animation(), phase.firstPerson())).collect(Collectors.toSet());
+		Set<ResourceLocation> played = drafts.allMoves().values().stream().flatMap(move -> drafts.move(move).phases().stream()).flatMap(phase -> Stream.of(phase.animation(), phase.firstPerson())).collect(Collectors.toSet());
 		for (ResourceLocation id : drafts.animations()) {
 			if (!played.contains(id)) entries.add(new Entry(id, null, null, Component.translatable("ucm.animator.group.animations"), Component.literal(id.toString()), null, null));
 		}

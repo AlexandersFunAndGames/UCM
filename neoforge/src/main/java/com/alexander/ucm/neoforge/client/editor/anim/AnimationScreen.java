@@ -59,7 +59,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private static Map<Clip.Track, float[]> copied;
 
 	private final UIElement root;
-	private final Drafts drafts = new Drafts();
+	final Drafts drafts = new Drafts();
 	private final Picker picker = new Picker(this, drafts);
 	private final Label status = new Label();
 	private final Button save = new Button(), undo = new Button(), redo = new Button(), play = new Button();
@@ -235,11 +235,11 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		return true;
 	}
 
-	private void openNew(Clip made) {
+	void openNew(Clip made) {
 		list().stream().filter(row -> row.id().equals(made.animation().id())).findFirst().ifPresent(this::open);
 	}
 
-	private List<Entry> list() {
+	List<Entry> list() {
 		drafts.fit(preview().bones(), who.file(), preview().originals());
 		return rows();
 	}
@@ -574,7 +574,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		hitPhase(band.phase());
 	}
 
-	private double attackSpeed() {
+	double attackSpeed() {
 		return player.armed().getAttributeValue(Attributes.ATTACK_SPEED);
 	}
 
@@ -718,12 +718,12 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	@Nullable
 	private Draft editing() {
 		boolean made = clip != null && clip.isNew() && !clip.canUndo() && attack != null && attack.lastAdded(clip.animation().id());
-		return onAttack() || made ? attack : clip;
+		return drafts.newest(attack, onAttack() || made ? attack : clip, Draft::canUndo);
 	}
 
 	@Nullable
 	private Draft redoing() {
-		return onAttack() || phase() >= 0 && drafts.isNew(attack.nextAdded(phase())) ? attack : clip;
+		return drafts.newest(attack, onAttack() || phase() >= 0 && drafts.isNew(attack.nextAdded(phase())) ? attack : clip, Draft::canRedo);
 	}
 
 	void undo() {
@@ -791,11 +791,12 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 			bands = Band.of(entry.goal(), entry.id(), animation().length());
 			return;
 		}
-		flight = attack == null ? null : Flight.of(attack.move(), attackSpeed(), Flight.jump(attack.move().id(), drafts.moves().weapons()));
+		flight = attack == null ? null : Flight.of(attack.move(), attackSpeed(), Flight.jump(attack.move().id(), drafts.weapons()));
 		bands = clip == null || attack == null ? List.of() : whole() ? Band.whole(attack.move(), flight, attackSpeed()) : Band.of(phase(), attack.move(), attackSpeed());
 	}
 
 	void refreshValues() {
+		stage.item.refresh();
 		findBands();
 		if (attack != null && !attack.hits().contains(hitPhase) && !attack.hits().isEmpty()) hitPhase = attack.hits().getFirst();
 		if (attack != null) movePhase = Math.min(movePhase, attack.move().phases().size() - 1);
@@ -870,7 +871,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
 		if (pressed == null) {
-			pressed = Stream.of(clip, attack).filter(Objects::nonNull).toList();
+			pressed = Stream.of(clip, attack, phasePanel.weapon()).filter(Objects::nonNull).toList();
 			pressedButton = button;
 			endDrags();
 			pressed.forEach(Draft::startDrag);
@@ -894,19 +895,21 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	private void endDrags() {
 		if (clip != null) clip.endDrag();
 		if (attack != null) attack.endDrag();
+		if (phasePanel.weapon() != null) phasePanel.weapon().endDrag();
 	}
 
 	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
-		if (dialog == null || dialog.getParent() == null) {
-			if (pressed != null && key != GLFW.GLFW_KEY_ESCAPE) return true;
-			SearchList open = who.isOpen() ? who : stage.item.isOpen() ? stage.item : picker;
-			if (open.isOpen()) {
-				if (key == GLFW.GLFW_KEY_ESCAPE) open.hide();
-				else if (key == GLFW.GLFW_KEY_ENTER) open.pickFirst();
-				else return super.keyPressed(key, scanCode, modifiers);
-				return true;
-			}
+		boolean asking = dialog != null && dialog.getParent() != null;
+		if (!asking && pressed != null && key != GLFW.GLFW_KEY_ESCAPE) return true;
+		SearchList open = SearchList.open();
+		if (open != null) {
+			if (key == GLFW.GLFW_KEY_ESCAPE) open.hide();
+			else if (key == GLFW.GLFW_KEY_ENTER) open.pickFirst();
+			else return super.keyPressed(key, scanCode, modifiers);
+			return true;
+		}
+		if (!asking) {
 			boolean typing = modularUI.getFocusedElement() instanceof TextField;
 			if (!typing) endDrags();
 			if (Screen.hasControlDown() && (shortcuts.control(key) || !typing && shortcuts.pose(key))) return true;

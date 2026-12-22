@@ -21,6 +21,8 @@ import java.util.Locale;
 
 abstract class SearchList extends UIElement {
 	protected static final int MOST = 60;
+	@Nullable
+	private static SearchList open;
 
 	protected final Button button = new Button();
 	protected final UIElement list = new UIElement();
@@ -30,6 +32,7 @@ abstract class SearchList extends UIElement {
 	private Runnable first;
 
 	SearchList() {
+		open = null;
 		button.setOnClick(e -> {
 			if (isOpen()) hide();
 			else show();
@@ -59,7 +62,13 @@ abstract class SearchList extends UIElement {
 		return list.getParent() != null;
 	}
 
+	@Nullable
+	static SearchList open() {
+		return open;
+	}
+
 	void show() {
+		open = this;
 		place();
 		getModularUI().ui.rootElement.addChild(list);
 		search.setText("", false);
@@ -69,9 +78,11 @@ abstract class SearchList extends UIElement {
 
 	private void place() {
 		UIElement root = getModularUI().ui.rootElement;
-		float top = getPositionY() + getSizeHeight() + 1 - root.getPositionY(), width = Math.max(button.getSizeWidth(), 190);
+		float y = getPositionY() - root.getPositionY(), below = y + getSizeHeight() + 1, width = Math.max(button.getSizeWidth(), 190);
+		boolean up = root.getSizeHeight() - below < 100 && y > root.getSizeHeight() - below;
+		float top = up ? 6 : below, bottom = up ? root.getSizeHeight() - y + 1 : 6;
 		float left = Math.min(getPositionX() - root.getPositionX(), root.getSizeWidth() - width - 6);
-		list.layout(l -> l.left(left).top(top).bottom(6).width(width));
+		list.layout(l -> l.left(left).top(top).bottom(bottom).width(width));
 	}
 
 	@Override
@@ -84,6 +95,7 @@ abstract class SearchList extends UIElement {
 		if (!isOpen()) return;
 		getModularUI().clearFocus();
 		if (isOpen()) list.getParent().removeChild(list);
+		if (open == this) open = null;
 	}
 
 	void pickFirst() {

@@ -1,8 +1,9 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.editor.anim.Attack;
+import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.editor.Themes;
-import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -26,7 +27,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 final class Picker extends SearchList {
-	private static final Pattern NAME = Pattern.compile("[a-z0-9_.-]{1,64}");
+	private static final Pattern NAME = Pattern.compile("(?=.{1,64}$)[a-z0-9_-]+(\\.[a-z0-9_-]+)*");
 
 	private enum Filter {
 		ALL, ATTACKS, ANIMATIONS
@@ -36,7 +37,7 @@ final class Picker extends SearchList {
 	private final Drafts drafts;
 	private final Map<Filter, Button> filters = new EnumMap<>(Filter.class);
 	private Filter filter = Filter.ALL;
-	private final Button previous = new Button(), next = new Button(), make = new Button();
+	private final Button previous = new Button(), next = new Button(), make = new Button(), duplicate = new Button();
 	private int mobRows;
 	private List<Entry> entries = List.of();
 	private final Map<ResourceLocation, List<String>> items = new HashMap<>();
@@ -60,11 +61,18 @@ final class Picker extends SearchList {
 		}
 		filter(Filter.ALL);
 		list.addChildAt(tabs, 1);
-		make.setText("ucm.animator.new").setOnClick(e -> {
+		make.setOnClick(e -> {
 			hide();
-			askName();
+			if (screen.mob() == null) NewAttack.open(screen);
+			else askName();
 		});
-		list.addChild(make.layout(l -> l.widthPercent(100)));
+		duplicate.setText("ucm.animator.duplicate").setOnClick(e -> {
+			hide();
+			askCopy();
+		}).style(s -> s.tooltips(Component.translatable("ucm.animator.duplicate.tooltip")));
+		make.layout(l -> l.flexGrow(1));
+		duplicate.layout(l -> l.flexGrow(1));
+		list.addChild(new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(2)).addChildren(make, duplicate));
 	}
 
 	private void filter(Filter picked) {
@@ -80,6 +88,29 @@ final class Picker extends SearchList {
 		Dialogs.name(screen, title, EntityType.getKey(screen.mob()).getPath() + "_", name -> refused(name, screen::make));
 	}
 
+	private void askCopy() {
+		Attack attack = screen.attack();
+		if (attack != null) {
+			ResourceLocation from = attack.move().id();
+			String start = from.getPath().replace('/', '_') + "_copy";
+			Dialogs.name(screen, Component.translatable("ucm.animator.duplicate.title", from.getPath()), start, name -> {
+				Component why = refused(name, n -> true);
+				if (why == null) why = drafts.copy(attack, name);
+				if (why == null) NewAttack.show(screen, from.withPath(name));
+				return why;
+			});
+			return;
+		}
+		Clip clip = screen.clip();
+		String from = clip.animation().id().getPath();
+		Dialogs.name(screen, Component.translatable("ucm.animator.duplicate.title", from), from.substring(from.lastIndexOf('/') + 1) + "_copy", name -> refused(name, n -> {
+			if (drafts.original(screen.entry().id()) != null) return screen.makeCopy(n);
+			Clip made = drafts.copy(clip, clip.file(), n);
+			if (made != null) screen.openNew(made);
+			return made != null;
+		}));
+	}
+
 	@Nullable
 	static Component refused(String name, Predicate<String> make) {
 		if (!NAME.matcher(name).matches()) return Component.translatable("ucm.animator.new.bad_name");
@@ -89,7 +120,8 @@ final class Picker extends SearchList {
 	void entries(List<Entry> found) {
 		entries = found;
 		items.clear();
-		make.setDisplay(screen.mob() != null);
+		make.setText(screen.mob() == null ? "ucm.animator.new_attack" : "ucm.animator.new");
+		make.style(s -> s.tooltips(Component.translatable(screen.mob() == null ? "ucm.animator.new_attack.tooltip" : "ucm.animator.new.tooltip")));
 		if (isOpen()) refill();
 	}
 
@@ -109,6 +141,7 @@ final class Picker extends SearchList {
 
 	@Override
 	protected void fill() {
+		duplicate.setActive(screen.attack() != null || screen.clip() != null);
 		rows(entries, screen.mob());
 		if (screen.mob() != null && search.getText().isBlank() && filter != Filter.ATTACKS && drafts.originals().isEmpty()) note("ucm.animator.native.none");
 		if (screen.mob() != null || search.getText().isBlank()) return;
@@ -140,11 +173,11 @@ final class Picker extends SearchList {
 		if (entry.goal() != null) text += " " + entry.goal().goal() + " " + mob.getDescription().getString() + " " + EntityType.getKey(mob);
 		if (matches(text)) return true;
 		String words = text;
-		return items.computeIfAbsent(entry.weapon(), Picker::itemNames).stream().anyMatch(item -> matches(words + " " + item));
+		return items.computeIfAbsent(entry.weapon(), this::itemNames).stream().anyMatch(item -> matches(words + " " + item));
 	}
 
-	private static List<String> itemNames(@Nullable ResourceLocation id) {
-		return ClientMoves.moves().weapons().stream().filter(weapon -> weapon.id().equals(id))
+	private List<String> itemNames(@Nullable ResourceLocation id) {
+		return drafts.weapons().stream().filter(weapon -> weapon.id().equals(id))
 			.flatMap(weapon -> Stream.concat(weapon.items().stream(), weapon.tags().stream().flatMap(tag -> BuiltInRegistries.ITEM.getOrCreateTag(tag).stream()).map(Holder::value)))
 			.map(item -> item.getDescription().getString()).distinct().toList();
 	}

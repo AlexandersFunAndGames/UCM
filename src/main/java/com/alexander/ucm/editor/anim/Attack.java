@@ -6,6 +6,7 @@ import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
@@ -17,9 +18,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -35,6 +38,55 @@ public final class Attack extends Draft {
 
 	public Move move() {
 		return move;
+	}
+
+	public static Attack empty(ResourceLocation file, ResourceLocation animation) {
+		JsonObject windup = new JsonObject();
+		windup.addProperty("name", "windup");
+		windup.addProperty("duration", 6);
+		windup.addProperty("animation", animation.toString());
+		JsonObject strike = new JsonObject();
+		strike.addProperty("name", "strike");
+		strike.addProperty("duration", 6);
+		strike.add("hit", arc());
+		JsonArray phases = new JsonArray();
+		phases.add(windup);
+		phases.add(strike);
+		JsonObject json = new JsonObject();
+		json.add("phases", phases);
+		Attack made = new Attack(file, json);
+		made.saved(JsonNull.INSTANCE);
+		return made;
+	}
+
+	public Attack copy(String name, Predicate<ResourceLocation> copies) {
+		String old = file().getPath().substring(Moves.MOVES.length());
+		ResourceLocation id = move.id().withPath(name);
+		JsonObject copied = json.deepCopy();
+		JsonArray phases = copied.getAsJsonArray("phases");
+		for (int i = 0; i < phases.size(); i++) {
+			JsonObject phase = object(phases, i);
+			Move.Phase from = move.phases().get(i);
+			for (int b = 0; b < from.branches().size(); b++) {
+				if (move.id().equals(from.branches().get(b).move())) phase.getAsJsonArray("branches").get(b).getAsJsonObject().addProperty("move", id.toString());
+			}
+			ResourceLocation animation = renamed(from.animation(), old, name, copies), view = renamed(from.firstPerson(), old, name, copies);
+			if (!Objects.equals(animation, from.animation())) phase.addProperty("animation", animation.toString());
+			if (Objects.equals(view, from.firstPerson())) continue;
+			if (phase.get("first_person") instanceof JsonObject body) body.addProperty("model", view.toString());
+			else phase.addProperty("first_person", view.toString());
+		}
+		Attack made = new Attack(id.withPrefix(Moves.MOVES), copied);
+		made.saved(JsonNull.INSTANCE);
+		return made;
+	}
+
+	@Nullable
+	private ResourceLocation renamed(@Nullable ResourceLocation animation, String from, String to, Predicate<ResourceLocation> copies) {
+		if (animation == null || !animation.getNamespace().equals(file().getNamespace()) || !copies.test(animation)) return animation;
+		String path = animation.getPath();
+		boolean own = path.equals(from) || path.startsWith(from + "_") || path.startsWith(from + ".");
+		return animation.withPath(own ? to + path.substring(from.length()) : to + "_" + path);
 	}
 
 	public List<Integer> hits() {
@@ -188,6 +240,78 @@ public final class Attack extends Draft {
 	}
 
 	@Nullable
+	public String cooldown(int ticks) {
+		return attemptAll(json -> {
+			if (ticks == 0) json.remove("cooldown");
+			else json.addProperty("cooldown", ticks);
+		});
+	}
+
+	@Nullable
+	public String length(int length, double attackSpeed) {
+		int[] ticks = move.durations(attackSpeed);
+		return attemptAll(json -> {
+			if (length == Move.ATTACK_SPEED) json.addProperty("length", "attack_speed");
+			else if (length != 0) json.addProperty("length", length);
+			else {
+				json.remove("length");
+				for (int i = 0; i < ticks.length; i++) object(json.getAsJsonArray("phases"), i).addProperty("duration", ticks[i]);
+			}
+		});
+	}
+
+	@Nullable
+	public ResourceLocation phaseSound(int phase) {
+		return id(object(json.getAsJsonArray("phases"), phase).get("sound"));
+	}
+
+	@Nullable
+	public String phaseSound(int phase, @Nullable ResourceLocation sound) {
+		return attempt(phases -> effect(object(phases, phase), "sound", sound));
+	}
+
+	@Nullable
+	public ResourceLocation hitEffect(int phase, int box, String field) {
+		return id(json(phase, box).get(field));
+	}
+
+	@Nullable
+	public String hitEffect(int phase, int box, String field, @Nullable ResourceLocation effect) {
+		return attempt(phases -> effect(hit(object(phases, phase), box), field, effect));
+	}
+
+	@Nullable
+	public ResourceLocation interruptEffect(int phase, int box, String field) {
+		return id(json(phase, box).getAsJsonObject("interrupt").get(field));
+	}
+
+	@Nullable
+	public String interruptEffect(int phase, int box, String field, @Nullable ResourceLocation effect) {
+		return attempt(phases -> effect(hit(object(phases, phase), box).getAsJsonObject("interrupt"), field, effect));
+	}
+
+	private static void effect(JsonObject owner, String field, @Nullable ResourceLocation effect) {
+		if (effect == null) owner.remove(field);
+		else if (owner.get(field) instanceof JsonObject sound) sound.addProperty("id", effect.toString());
+		else owner.addProperty(field, effect.toString());
+	}
+
+	@Nullable
+	private static ResourceLocation id(@Nullable JsonElement effect) {
+		if (effect == null) return null;
+		return ResourceLocation.parse((effect instanceof JsonObject sound ? sound.get("id") : effect).getAsString());
+	}
+
+	@Nullable
+	public String hitFlag(int phase, int box, String field, boolean on) {
+		return attempt(phases -> {
+			JsonObject hit = hit(object(phases, phase), box);
+			if (on) hit.addProperty(field, true);
+			else hit.remove(field);
+		});
+	}
+
+	@Nullable
 	private String movement(int phase, String field, @Nullable JsonElement value) {
 		return attempt(phases -> {
 			JsonObject json = object(phases, phase);
@@ -220,13 +344,14 @@ public final class Attack extends Draft {
 
 	@Nullable
 	public String addHit(int phase) {
-		return attempt(phases -> object(phases, phase).add("hit", sphere()));
+		return attempt(phases -> object(phases, phase).add("hit", arc()));
 	}
 
-	private static JsonObject sphere() {
+	private static JsonObject arc() {
 		JsonObject hit = new JsonObject();
-		hit.addProperty("shape", "sphere");
+		hit.addProperty("shape", "arc");
 		hit.addProperty("range", 3);
+		hit.addProperty("angle", 90);
 		return hit;
 	}
 
@@ -237,7 +362,7 @@ public final class Attack extends Draft {
 
 	@Nullable
 	public String addHitbox(int phase) {
-		return hitboxes(phase, boxes -> boxes.add(sphere()));
+		return hitboxes(phase, boxes -> boxes.add(arc()));
 	}
 
 	@Nullable

@@ -10,12 +10,14 @@ import java.util.Deque;
 
 public abstract class Draft {
 	private static final int UNDO_LIMIT = 200;
+	private static int edits;
 
 	private final ResourceLocation file;
 	private final Deque<JsonObject> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
 	protected JsonObject json;
 	private JsonElement saved;
 	private boolean dragging;
+	private int changed;
 
 	protected Draft(ResourceLocation file, JsonObject json) {
 		this.file = file;
@@ -37,6 +39,14 @@ public abstract class Draft {
 		return !json.equals(saved);
 	}
 
+	public static int edits() {
+		return edits;
+	}
+
+	public int changed() {
+		return changed;
+	}
+
 	public JsonElement saved() {
 		return saved;
 	}
@@ -52,7 +62,7 @@ public abstract class Draft {
 			trim();
 		}
 		change.run();
-		compile();
+		stamp();
 	}
 
 	protected void grouped(Runnable edits) {
@@ -95,7 +105,7 @@ public abstract class Draft {
 		if (undo.isEmpty()) return;
 		redo.push(json);
 		json = undo.pop();
-		compile();
+		stamp();
 	}
 
 	public void redo() {
@@ -103,7 +113,7 @@ public abstract class Draft {
 		if (redo.isEmpty()) return;
 		undo.push(json);
 		json = redo.pop();
-		compile();
+		stamp();
 	}
 
 	@Nullable
@@ -114,6 +124,11 @@ public abstract class Draft {
 	@Nullable
 	protected JsonObject after() {
 		return redo.peek();
+	}
+
+	private void stamp() {
+		changed = ++edits;
+		compile();
 	}
 
 	private void push() {

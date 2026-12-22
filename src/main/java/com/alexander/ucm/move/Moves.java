@@ -24,11 +24,13 @@ import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -214,12 +216,17 @@ public final class Moves {
 	}
 
 	@Nullable
+	public static Weapon parseWeapon(ResourceLocation file, JsonElement json, Map<ResourceLocation, Move> moves, List<LoadError> errors) {
+		return weapon(file, json, moves, Set.of(), errors);
+	}
+
+	@Nullable
 	private static Weapon weapon(ResourceLocation file, JsonElement json, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, List<LoadError> errors) {
 		Parser parser = new Parser(file, errors);
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 		unknownKeys(object, WEAPON_KEYS, "", parser);
 
-		Set<Item> items = new HashSet<>();
+		Set<Item> items = new LinkedHashSet<>();
 		List<TagKey<Item>> tags = new ArrayList<>();
 		if (object.get("items") instanceof JsonArray list && !list.isEmpty()) {
 			for (int i = 0; i < list.size(); i++) {
@@ -250,7 +257,7 @@ public final class Moves {
 		float reach = number(object, "reach", 0, MAX_RANGE, "", parser);
 		List<Move.Branch> branches = branches(object, "", true, parser);
 		if (!parser.failed()) targets(branches, "", moves, files, parser);
-		return parser.failed() ? null : new Weapon(file.withPath(file.getPath().substring(WEAPONS.length())), Set.copyOf(items), List.copyOf(tags), priority, attacks, sprint, jump, air, sneak, keys,
+		return parser.failed() ? null : new Weapon(file.withPath(file.getPath().substring(WEAPONS.length())), Collections.unmodifiableSet(items), List.copyOf(tags), priority, attacks, sprint, jump, air, sneak, keys,
 			comboReset, reach, branches);
 	}
 

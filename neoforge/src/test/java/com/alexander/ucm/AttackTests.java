@@ -52,6 +52,37 @@ class AttackTests {
 	}
 
 	@Test
+	void writesEffectsAndTiming() {
+		Attack attack = attack();
+		ResourceLocation sound = ResourceLocation.parse("minecraft:entity.player.attack.crit"), crit = ResourceLocation.parse("minecraft:crit");
+		assertNull(attack.cooldown(30));
+		assertNull(attack.length(0, 1.6));
+		assertEquals(0, attack.move().length());
+		assertArrayEquals(new int[] {9, 4}, attack.move().durations(1.6));
+		assertNull(attack.length(Move.ATTACK_SPEED, 1.6));
+		assertNull(attack.phaseSound(0, sound));
+		assertNull(attack.hitEffect(1, 0, "sound", sound));
+		assertNull(attack.hitEffect(1, 0, "particle", crit));
+		assertNull(attack.hitFlag(1, 0, "ignore_iframes", true));
+		assertNull(attack.hitFlag(1, 0, "crit", false));
+		attack.interrupt(1, 0, true);
+		assertNull(attack.interruptEffect(1, 0, "sound", sound));
+		assertEquals(30, attack.move().cooldown());
+		assertEquals("attack_speed", attack.json().get("length").getAsString());
+		assertEquals(sound, attack.hitEffect(1, 0, "sound"));
+		assertEquals(sound, attack.interruptEffect(1, 0, "sound"));
+		assertEquals(crit, attack.hit(1, 0).particle());
+		assertTrue(attack.hit(1, 0).ignoreIframes());
+		assertFalse(attack.hit(1, 0).crit());
+		assertNull(attack.hitEffect(1, 0, "sound", null));
+		assertNull(attack.hit(1, 0).sound());
+		Attack loud = new Attack(ResourceLocation.parse("ucmtest:moves/sweep"), JsonParser.parseString(JSON.replace("\"crit\": true", "\"sound\": {\"id\": \"mypack:a\", \"pitch\": 1.5}")).getAsJsonObject());
+		loud.hitEffect(1, 0, "sound", sound);
+		assertEquals(1.5F, loud.hit(1, 0).sound().pitch());
+		assertEquals(sound, loud.hitEffect(1, 0, "sound"));
+	}
+
+	@Test
 	void knowsWhatRedoBringsBack() {
 		Attack attack = attack();
 		ResourceLocation own = ResourceLocation.parse("ucmtest:sweep.first_person");
@@ -423,6 +454,18 @@ class AttackTests {
 	}
 
 	@Test
+	void newHitboxesAreArcsInFront() {
+		Attack attack = attack();
+		assertNull(attack.addHitbox(1));
+		assertNull(attack.addHit(0));
+		for (Move.Area area : List.of(attack.hit(1, 1).area(), attack.hit(0, 0).area())) {
+			assertEquals(Move.Shape.ARC, area.shape());
+			assertEquals(3, area.range());
+			assertEquals(90, area.angle());
+		}
+	}
+
+	@Test
 	void keysStayOnTheirHitbox() {
 		Attack attack = attack();
 		attack.addHitbox(1);
@@ -459,5 +502,25 @@ class AttackTests {
 		assertEquals(before, attack.json());
 		assertNull(attack.span(1, 1, "start", 0));
 		assertFalse(hitJson(attack).get(1).getAsJsonObject().has("start"));
+	}
+
+	@Test
+	void copyRenamesItsOwnAnimations() {
+		Attack attack = new Attack(ResourceLocation.parse("ucmtest:moves/sweep"), JsonParser.parseString("""
+			{"cooldown": 3, "phases": [
+				{"name": "windup", "duration": 5, "animation": "ucmtest:sweep", "first_person": {"model": "ucmtest:sweep.first_person"}},
+				{"name": "swing", "duration": 2, "animation": "other:swing", "first_person": "ucmtest:sweeping",
+					"branches": [{"on": "click", "move": "ucmtest:sweep"}, {"on": "click", "move": "ucmtest:jab"}]},
+				{"name": "end", "duration": 2, "animation": "ucmtest:gone"}]}""").getAsJsonObject());
+		Attack copy = attack.copy("cleave", id -> !id.getPath().equals("gone"));
+		assertEquals(ResourceLocation.parse("ucmtest:moves/cleave"), copy.file());
+		assertTrue(copy.dirty());
+		assertEquals(JsonParser.parseString("""
+			{"cooldown": 3, "phases": [
+				{"name": "windup", "duration": 5, "animation": "ucmtest:cleave", "first_person": {"model": "ucmtest:cleave.first_person"}},
+				{"name": "swing", "duration": 2, "animation": "other:swing", "first_person": "ucmtest:cleave_sweeping",
+					"branches": [{"on": "click", "move": "ucmtest:cleave"}, {"on": "click", "move": "ucmtest:jab"}]},
+				{"name": "end", "duration": 2, "animation": "ucmtest:gone"}]}"""), copy.json());
+		assertEquals(ResourceLocation.parse("ucmtest:sweep"), attack.move().phases().getFirst().animation());
 	}
 }
