@@ -2,7 +2,8 @@
 	"phases": [
 		{"name": "windup", "duration": 10, "branches": [
 			{"on": "click", "after": 0.5, "move": "ucmgametest:jab"},
-			{"on": "use", "stop": true}
+			{"on": "use", "stop": true},
+			{"on": "key_1", "move": "ucmgametest:slash"}
 		]},
 		{"name": "swing", "duration": 4, "hit": {"shape": "sphere", "range": 3, "knockback": 0, "hitstun": 0}, "branches": [
 			{"on": "hit", "move": "ucmgametest:jab"}

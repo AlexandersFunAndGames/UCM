@@ -2,12 +2,12 @@ package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.move.PlayerMoves;
+import com.alexander.ucm.platform.PlatformHelper;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record MoveBranchPayload(int from, int phase, int branch, int sequence, int played) implements CustomPacketPayload {
@@ -22,7 +22,7 @@ public record MoveBranchPayload(int from, int phase, int branch, int sequence, i
 
 	public void handle(IPayloadContext context) {
 		ServerPlayer player = (ServerPlayer) context.player();
-		if (!PlayerMoves.branch(player, from, phase, branch, sequence, played)) PacketDistributor.sendToPlayer(player, new MoveCancelPayload(sequence));
+		if (!PlayerMoves.branch(player, from, phase, branch, sequence, played)) PlatformHelper.getInstance().cancelMove(player, sequence);
 	}
 
 	@Override

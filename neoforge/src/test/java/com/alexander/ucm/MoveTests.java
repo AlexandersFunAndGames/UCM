@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MoveTests {
 	private static Move move(int length, float... durations) {
 		List<Move.Phase> phases = new ArrayList<>();
-		for (int i = 0; i < durations.length; i++) phases.add(new Move.Phase("p" + i, durations[i], null, null, false, null, List.of(), false, false, false, null, null, null, null, List.of()));
+		for (int i = 0; i < durations.length; i++) phases.add(new Move.Phase("p" + i, durations[i], null, null, false, null, List.of(), false, false, false, false, null, null, null, null, List.of()));
 		return new Move(ResourceLocation.fromNamespaceAndPath("test", "move"), phases, 0, length, false, null);
 	}
 
@@ -113,6 +113,15 @@ class MoveTests {
 		assertEquals(1, slam.round(3));
 	}
 
+	@Test
+	void hitAgainStartsANewRound() {
+		String hit = "\"duration\": 2, \"hit\": {\"shape\": \"sphere\", \"range\": 2}";
+		Move slashes = parsed("{\"name\": \"a\", " + hit + "}, {\"name\": \"b\", \"hit_again\": true, " + hit + "}, {\"name\": \"c\", " + hit + "}");
+		assertEquals(0, slashes.round(0));
+		assertEquals(1, slashes.round(1));
+		assertEquals(1, slashes.round(2));
+	}
+
 	private static List<Boolean> windows(String phases) {
 		return parsed(phases).phases().stream().map(Move.Phase::combo).toList();
 	}
@@ -132,7 +141,7 @@ class MoveTests {
 			{"name": "recover", "duration": 6}"""), 4);
 		List<Integer> open = new ArrayList<>();
 		for (int tick = 0; !timeline.done(); tick++) {
-			if (timeline.comboOpen(2)) open.add(tick);
+			if (timeline.comboOpen(2, 2)) open.add(tick);
 			timeline.advance();
 		}
 		assertEquals(List.of(3, 4, 5, 6, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22), open);

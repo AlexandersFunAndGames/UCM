@@ -22,6 +22,7 @@ import com.alexander.ucm.mixin.LivingEntityAccessor;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
+import com.alexander.ucm.move.Rewindable;
 import com.alexander.ucm.neoforge.compat.BetterCombat;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Frame;
@@ -162,12 +163,13 @@ public class UCMNeoForge {
 			if (!event.getEntity().level().isClientSide && Hits.attacking()) event.setSweeping(false);
 		});
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOW, CriticalHitEvent.class, event -> {
-			if (event.getEntity().level().isClientSide || !Hits.crit() || event.isCriticalHit()) return;
-			event.setCriticalHit(true);
-			event.setDamageMultiplier(1.5F);
+			Boolean crit = Hits.crit();
+			if (event.getEntity().level().isClientSide || crit == null || crit == event.isCriticalHit()) return;
+			event.setCriticalHit(crit);
+			if (crit) event.setDamageMultiplier(1.5F);
 		});
 		NeoForge.EVENT_BUS.addListener(LivingFallEvent.class, event -> {
-			if (event.getEntity() instanceof Player player && !player.level().isClientSide && PlayerMoves.softLanding(PlayerMoves.timeline(player))) event.setCanceled(true);
+			if (event.getEntity() instanceof Player player && !player.level().isClientSide && PlayerMoves.softLanding(player)) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(LivingKnockBackEvent.class, event -> {
 			if (!event.getEntity().level().isClientSide) event.setStrength(Hits.knockback(event.getEntity(), event.getStrength()));
@@ -259,6 +261,7 @@ public class UCMNeoForge {
 			if (event.getLevel().isClientSide) return;
 			Animator.forget(event.getEntity());
 			NativeMoves.forget(event.getEntity());
+			if (event.getEntity() instanceof Rewindable rewindable) rewindable.ucm$forgetPast();
 			if (event.getEntity() instanceof Player player && player.getRemovalReason() != Entity.RemovalReason.CHANGED_DIMENSION) PlayerMoves.forget(player);
 		});
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> resend((ServerPlayer) event.getEntity()));

@@ -26,7 +26,7 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 		CLICK, HOLD, RELEASE, USE, KEY_1, KEY_2, KEY_3, KEY_4, HIT, LAND
 	}
 
-	public record Phase(String name, float duration, @Nullable ResourceLocation animation, @Nullable ResourceLocation firstPerson, boolean model, @Nullable Movement movement, List<Hit> hits, boolean combo, boolean carry, boolean land,
+	public record Phase(String name, float duration, @Nullable ResourceLocation animation, @Nullable ResourceLocation firstPerson, boolean model, @Nullable Movement movement, List<Hit> hits, boolean combo, boolean carry, boolean land, boolean hitAgain,
 		@Nullable ResourceLocation startScript, @Nullable ResourceLocation tickScript, @Nullable ResourceLocation hitScript, @Nullable Sound sound, List<Branch> branches) {
 		@Nullable
 		public ResourceLocation played() {
@@ -94,7 +94,7 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 	public record Interrupt(float damage, int hitstun, Sound sound, ResourceLocation particle, int freeze, float shake) {
 	}
 
-	public record Hit(Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, boolean crit, @Nullable Interrupt interrupt,
+	public record Hit(Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, @Nullable Boolean crit, @Nullable Interrupt interrupt,
 		float start, float end, float from, float to, @Nullable Sound sound, @Nullable ResourceLocation particle, int freeze, float shake) {
 		public boolean active(float since, float until) {
 			return start <= until && end >= since;
@@ -154,10 +154,11 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 
 	public int round(int phase) {
 		int round = 0;
-		boolean carried = false;
+		boolean fresh = phases.get(phase).hitAgain();
 		for (int i = phase - 1; i >= 0; i--) {
-			carried |= phases.get(i).carry();
-			if (carried && !phases.get(i).hits().isEmpty()) round++;
+			fresh |= phases.get(i).carry();
+			if (fresh && !phases.get(i).hits().isEmpty()) round++;
+			fresh |= phases.get(i).hitAgain();
 		}
 		return round;
 	}

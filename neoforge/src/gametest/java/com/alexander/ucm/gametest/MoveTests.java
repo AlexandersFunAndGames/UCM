@@ -331,6 +331,79 @@ public class MoveTests {
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void branchesNeedTheirWindowAndHits(GameTestHelper helper) {
+		Move charge = Scripts.current().moves().move(id("charge"));
+		Move jab = Scripts.current().moves().move(id("jab"));
+		List<Player> players = new ArrayList<>();
+		for (int i = 0; i < 2; i++) {
+			Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+			player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GOLDEN_HOE));
+			players.add(player);
+		}
+		Player refused = players.get(0), hitter = players.get(1);
+		int first = helper.spawnWithNoFreeWill(EntityType.PIG, new Vec3(2.5, 0, 3)).getId(), second = helper.spawnWithNoFreeWill(EntityType.PIG, new Vec3(3.5, 0, 3)).getId();
+		PlayerMoves.play(refused, Scripts.current().moves().move(id("slash")));
+		PlayerMoves.stop(refused);
+		helper.assertTrue(PlayerMoves.start(refused, charge, 0, 1, 1), "charge didn't start");
+		helper.assertFalse(PlayerMoves.branch(refused, 1, 0, 2, 2, 1), "branch into a move on cooldown");
+		helper.assertTrue(PlayerMoves.timeline(refused) != null, "branch into a move on cooldown ended the run");
+		helper.assertFalse(PlayerMoves.branch(refused, 1, 0, 0, 2, 1), "click branch before its window");
+		helper.assertTrue(PlayerMoves.timeline(refused) != null, "refused branch ended the run");
+
+		helper.assertTrue(PlayerMoves.play(hitter, jab), "jab didn't start");
+		PlayerMoves.hit(hitter, -1, 0, List.of(first));
+		helper.runAfterDelay(1, () -> {
+			for (int i = 0; i < 11; i++) PlayerMoves.tick(refused);
+			helper.assertFalse(PlayerMoves.start(refused, charge, 0, 3, 1), "refused branch skipped the rest of the attack");
+			for (int i = 0; i < 7; i++) PlayerMoves.tick(refused);
+			helper.assertTrue(PlayerMoves.start(refused, charge, 0, 4, 1), "nothing started once the attack was over");
+
+			for (int i = 0; i < 3; i++) PlayerMoves.tick(hitter);
+			helper.assertFalse(PlayerMoves.branch(hitter, 0, 0, 1, 3, 1), "branch for 2 hits after one");
+			helper.assertTrue(PlayerMoves.play(hitter, jab), "second jab didn't start");
+			PlayerMoves.hit(hitter, -2, 0, List.of(second));
+		});
+		helper.runAfterDelay(2, () -> {
+			for (int i = 0; i < 3; i++) PlayerMoves.tick(hitter);
+			helper.assertTrue(PlayerMoves.branch(hitter, 0, 0, 1, 4, 2), "branch for 2 hits after two");
+			for (Player player : players) {
+				PlayerMoves.forget(player);
+				Animator.forget(player);
+			}
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void scriptsSwapMovesMidHit(GameTestHelper helper) {
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		int zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(2.5, 0, 3)).getId();
+		helper.assertTrue(PlayerMoves.play(player, Scripts.current().moves().move(id("switch"))), "switch didn't start: " + Scripts.current().errors());
+		PlayerMoves.hit(player, -1, 0, List.of(zombie));
+		helper.assertValueEqual(id("named"), PlayerMoves.timeline(player).move().id(), "move after the hit script");
+		DataStore.Entry named = PlatformHelper.getInstance().dataStore(player).get(DataKey.active(id("named_itself")));
+		helper.assertTrue(named != null && (boolean) named.value(), "move_playing named the old move");
+		PlayerMoves.forget(player);
+		Animator.forget(player);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void playStoppedByItsOwnScript(GameTestHelper helper) {
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		PlayerMoves.play(player, Scripts.current().moves().move(id("quitter")));
+		helper.assertTrue(PlayerMoves.timeline(player) == null, "quitter kept running: " + Scripts.current().errors());
+		helper.assertTrue(PlayerMoves.start(player, Scripts.current().moves().move(id("slash")), 0, 1, 0), "it still counted as played");
+		PlayerMoves.forget(player);
+		Animator.forget(player);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void itemSwitchEndsTheMove(GameTestHelper helper) {
 		Move slash = Scripts.current().moves().move(id("slash"));
 		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -490,7 +563,7 @@ public class MoveTests {
 			PlayerMoves.hit(charger, -1, 1, List.of(zombie.getId()));
 			helper.assertValueEqual(0.0, count(zombie, "phase_hits"), "hit script on an invulnerable target");
 			helper.assertFalse(PlayerMoves.branch(charger, -1, 1, 0, 2, 1), "hit branch on an invulnerable target");
-			helper.assertTrue(PlayerMoves.timeline(charger) == null, "refused hit branch left the run going");
+			helper.assertTrue(PlayerMoves.timeline(charger) != null, "refused hit branch ended the run");
 			zombie.setInvulnerable(false);
 			PlayerMoves.hit(scripter, -1, 1, List.of(zombie.getId()));
 			helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), "blocked target got a second try");
@@ -643,7 +716,7 @@ public class MoveTests {
 			for (Object message : ((EmbeddedChannel) connection.channel()).outboundMessages()) {
 				if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof MoveCancelPayload cancel) sent.add(cancel);
 			}
-			helper.assertValueEqual(List.of(new MoveCancelPayload(-2)), sent, "client wasn't told to drop it");
+			helper.assertValueEqual(List.of(new MoveCancelPayload(-2, 0)), sent, "client wasn't told to drop it");
 			helper.assertValueEqual(false, start.invoke(new Ctx(0, 100_000), player, "ucmgametest:slash", true), "force skipped the cooldown");
 			PlayerMoves.forget(player);
 			Animator.forget(player);

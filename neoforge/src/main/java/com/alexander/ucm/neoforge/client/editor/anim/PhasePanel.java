@@ -61,6 +61,7 @@ final class PhasePanel extends UIElement {
 	private final Button own = new Button();
 	private final UIElement views;
 	private final Map<Toggle, Function<Move.Phase, Boolean>> flags = new LinkedHashMap<>();
+	private final Toggle hitAgain;
 	private final Toggle early = new Toggle();
 	private final Selector<Easing> easing = new Selector<>();
 	private final UIElement eased;
@@ -160,6 +161,7 @@ final class PhasePanel extends UIElement {
 		flag("carry", Move.Phase::carry);
 		flag("land", Move.Phase::land);
 		flag("combo", Move.Phase::combo);
+		hitAgain = flag("hit_again", Move.Phase::hitAgain);
 		branches.setCandidateUIProvider(i -> new Label().setText(branchName(i)));
 		branches.setOnValueChanged(i -> {
 			branch = i;
@@ -310,13 +312,14 @@ final class PhasePanel extends UIElement {
 		within.setDisplay(c.recentHits() > 0);
 	}
 
-	private void flag(String key, Function<Move.Phase, Boolean> of) {
+	private Toggle flag(String key, Function<Move.Phase, Boolean> of) {
 		Toggle toggle = new Toggle();
 		toggle.setText("ucm.animator.move." + key).setOnToggleChanged(on -> screen.changeMove(() -> screen.attack().flag(screen.movePhase(), key, on)));
 		toggle.style(s -> s.tooltips(Component.translatable("ucm.animator.move." + key + ".tooltip")));
 		toggle.layout(l -> l.widthPercent(100));
 		flags.put(toggle, of);
 		all.addChild(toggle);
+		return toggle;
 	}
 
 	private Component viewName(@Nullable JsonElement view) {
@@ -411,6 +414,7 @@ final class PhasePanel extends UIElement {
 		key.setText(!keyed ? "ucm.animator.move.use_keys" : current == null ? "ucm.animator.key.add" : "ucm.animator.key.delete");
 		steer.show(phase.movement() == null ? 1 : phase.movement().input(), 0, 1, 0.05F, true);
 		flags.forEach((toggle, of) -> toggle.setOn(of.apply(phase), false));
+		hitAgain.setDisplay(!phase.hits().isEmpty() && attack.hits().getFirst() < screen.movePhase());
 		double peak = screen.flight().peak();
 		height.setDisplay(peak > 0.1);
 		height.setText(Component.translatable("ucm.animator.move.height", String.format("%.1f", peak)));

@@ -56,6 +56,8 @@ public interface PlatformHelper {
 
 	int stepBudget();
 
+	int hitRewind();
+
 	@Nullable
 	Behaviors behaviors(Entity entity);
 

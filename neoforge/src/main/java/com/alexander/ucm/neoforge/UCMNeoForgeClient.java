@@ -1,7 +1,6 @@
 package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
-import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelExport;
@@ -11,9 +10,9 @@ import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.neoforge.client.move.HitFeedback;
 import com.alexander.ucm.neoforge.client.move.LocalMoves;
 import com.alexander.ucm.neoforge.client.move.MoveTooltip;
-import com.alexander.ucm.move.PlayerMoves;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
@@ -57,6 +56,9 @@ public class UCMNeoForgeClient {
 			LocalMoves.reset();
 			SeeThrough.free();
 		});
+		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.Clone.class, event -> {
+			if (event.getOldPlayer().isDeadOrDying()) LocalMoves.respawned();
+		});
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> EditorClient.clear());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalMoves.carryAlong());
@@ -64,7 +66,7 @@ public class UCMNeoForgeClient {
 			if (event.getEntity() == Minecraft.getInstance().player) LocalMoves.jumped();
 		});
 		NeoForge.EVENT_BUS.addListener(LivingFallEvent.class, event -> {
-			if (event.getEntity() == Minecraft.getInstance().player && PlayerMoves.softLanding(LocalMoves.timeline())) event.setCanceled(true);
+			if (event.getEntity() instanceof Player player && player == Minecraft.getInstance().player && LocalMoves.landing()) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> LocalMoves.holdTurn());
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, HitFeedback::camera);
@@ -76,7 +78,7 @@ public class UCMNeoForgeClient {
 				event.setSwingHand(false);
 				return;
 			}
-			if (!event.isAttack() || !LocalMoves.handles(mc) && !Hits.stunned(mc.player)) return;
+			if (!event.isAttack() || !LocalMoves.handles(mc) && !LocalMoves.waiting(mc.player)) return;
 			event.setCanceled(true);
 			event.setSwingHand(false);
 		});

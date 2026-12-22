@@ -203,7 +203,8 @@ public final class UCMCommand {
 			if (phase.firstPerson() != null) parts.add((phase.model() ? "first_person model " : "first_person ") + phase.firstPerson());
 			else if (phase.model()) parts.add("first_person model");
 			else if (phase.animation() != null) parts.add("first_person vanilla");
-			for (Move.Hit hit : phase.hits()) parts.add("hit " + hit.area().shape().name().toLowerCase(Locale.ROOT) + (hit.crit() ? " crit" : ""));
+			for (Move.Hit hit : phase.hits()) parts.add("hit " + hit.area().shape().name().toLowerCase(Locale.ROOT) + (hit.crit() == null ? "" : hit.crit() ? " crit" : " no crit"));
+			if (phase.hitAgain()) parts.add("hit_again");
 			if (phase.combo()) parts.add("combo");
 			if (phase.startScript() != null) parts.add("scripts.start " + phase.startScript());
 			if (phase.tickScript() != null) parts.add("scripts.tick " + phase.tickScript());

@@ -6,10 +6,14 @@ import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ScriptFunction;
+import it.unimi.dsi.fastutil.ints.Int2IntMap;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -25,13 +29,18 @@ import java.util.Map;
 public final class PlayerMoves {
 	public static final int FADE = 3;
 	public static final int END_FADE = 6;
-	private static final int SLACK = 2;
+	public static final int SLACK = 2;
+	private static final int MAX_SLACK = 5;
+	private static final int INTERPOLATION = 3;
+	private static final int HITS_KEPT = 1000;
 	private static final Map<Player, State> STATES = new HashMap<>();
 
 	private static final class State {
 		private final Map<ResourceLocation, Long> ready = new HashMap<>();
 		private final Map<Integer, IntSet> hit = new HashMap<>();
 		private final IntSet landed = new IntOpenHashSet();
+		private final Int2IntMap swung = new Int2IntOpenHashMap();
+		private final LongArrayList recent = new LongArrayList();
 		private final Carry carry = new Carry();
 		@Nullable
 		private Timeline timeline;
@@ -51,6 +60,33 @@ public final class PlayerMoves {
 		private Move hitMove;
 		@Nullable
 		private Move.Phase hitPhase;
+	}
+
+	private static int latency(Player player) {
+		return player instanceof ServerPlayer serverPlayer ? serverPlayer.connection.latency() : 0;
+	}
+
+	private static int roundTrip(Player player) {
+		return Math.min(Mth.positiveCeilDiv(latency(player), 50), Hits.MAX_REWIND);
+	}
+
+	private static int slack(Player player) {
+		return Math.min(SLACK + latency(player) / 100, MAX_SLACK);
+	}
+
+	private static int behind(Player player, State state) {
+		return state.sequence < 0 ? roundTrip(player) : 0;
+	}
+
+	private static int lateSlack(Player player, State state) {
+		return slack(player) + behind(player, state);
+	}
+
+	@Nullable
+	private static Timeline current(Player player, State state) {
+		if (state.timeline != null) return state.timeline;
+		if (state.weapon != Scripts.current().moves().weapon(player.getMainHandItem())) return null;
+		return player.level().getGameTime() - state.ended <= lateSlack(player, state) ? state.last : null;
 	}
 
 	public static boolean start(Player player, Move move, int index, int sequence, int played) {
@@ -74,27 +110,41 @@ public final class PlayerMoves {
 
 	public static boolean branch(Player player, int from, int phase, int branch, int sequence, int played) {
 		Weapon weapon = Scripts.current().moves().weapon(player.getMainHandItem());
-		if (weapon == null) return false;
 		State state = STATES.computeIfAbsent(player, p -> new State());
 		if (played < state.played) return false;
 		if (from == 0) {
-			if (branch < 0 || branch >= weapon.branches().size()) return false;
-			return run(player, state, Scripts.current().moves().move(weapon.branches().get(branch).move()), sequence, weapon, 0);
+			if (weapon == null || branch < 0 || branch >= weapon.branches().size()) return false;
+			Move.Branch taken = weapon.branches().get(branch);
+			return enoughHits(player, state, taken.conditions()) && run(player, state, Scripts.current().moves().move(taken.move()), sequence, weapon, 0);
 		}
-		Timeline timeline = state.timeline != null ? state.timeline : player.level().getGameTime() - state.ended <= SLACK && late(player, state) ? state.last : null;
+		int early = slack(player), late = lateSlack(player, state);
+		Timeline timeline = current(player, state);
 		if (timeline == null || state.sequence != from || phase < 0 || phase >= timeline.move().phases().size()) return false;
 		List<Move.Branch> branches = timeline.move().phases().get(phase).branches();
 		if (branch < 0 || branch >= branches.size()) return false;
 		Move.Branch taken = branches.get(branch);
-		if (taken.on() != Move.Trigger.HIT && !timeline.near(phase, SLACK)) return false;
-		if (taken.on() == Move.Trigger.HIT && !state.landed.contains(phase)) {
+		boolean onHit = taken.on() == Move.Trigger.HIT;
+		if (onHit ? !state.landed.contains(phase) : !timeline.near(phase, early, late)) return false;
+		int at = onHit ? state.swung.get(phase) - timeline.since(phase) : 0;
+		if (timeline.progress(phase, at + early) < taken.after() || timeline.progress(phase, at - late) > taken.before()) return false;
+		if (taken.on() == Move.Trigger.LAND && !grounded(player) || !enoughHits(player, state, taken.conditions())) return false;
+		if (taken.move() == null) {
 			if (state.timeline != null) end(player, state);
-			state.next = 0;
-			return false;
+			return true;
 		}
-		if (state.timeline != null) end(player, state);
-		if (taken.move() == null) return true;
-		return run(player, state, Scripts.current().moves().move(taken.move()), sequence, weapon, state.next);
+		if (replace(player, state, Scripts.current().moves().move(taken.move()), sequence, weapon, state.next)) return true;
+		if (taken.on() == Move.Trigger.RELEASE && state.timeline == timeline) timeline.skip(phase);
+		return false;
+	}
+
+	private static boolean enoughHits(Player player, State state, Move.Conditions conditions) {
+		int wanted = conditions.recentHits(), size = state.recent.size();
+		if (wanted == 0) return true;
+		return size >= wanted && player.level().getGameTime() - state.recent.getLong(size - wanted) <= conditions.within() + roundTrip(player) + slack(player);
+	}
+
+	private static boolean grounded(Player player) {
+		return player.onGround() || player.isInLiquid() || !player.level().noCollision(player, player.getBoundingBox().expandTowards(0, -1.5, 0));
 	}
 
 	public static boolean play(Player player, Move move) {
@@ -103,18 +153,23 @@ public final class PlayerMoves {
 
 	public static boolean play(Player player, Move move, boolean force) {
 		State state = STATES.computeIfAbsent(player, p -> new State());
-		if (state.starting || state.timeline != null && state.started == player.level().getGameTime()) return false;
+		Timeline replaced = state.timeline;
+		Weapon held = state.weapon;
+		int before = state.sequence, next = state.next;
 		Weapon weapon = Scripts.current().moves().weapon(player.getMainHandItem());
 		int sequence = -(state.played + 1);
-		state.starting = true;
-		boolean ran = force ? replace(player, state, move, sequence, weapon, 0) : run(player, state, move, sequence, weapon, 0);
-		state.starting = false;
-		if (!ran) return false;
-		state.played++;
-		if (player instanceof ServerPlayer serverPlayer) {
-			PlatformHelper.getInstance().playMove(serverPlayer, move.id(), state.played);
-			if (state.timeline == null) PlatformHelper.getInstance().cancelMove(serverPlayer, sequence);
+		if (!(force ? replace(player, state, move, sequence, weapon, 0) : run(player, state, move, sequence, weapon, 0))) return false;
+		if (state.timeline == null) {
+			if (replaced == null) {
+				state.weapon = held;
+				state.next = next;
+			} else if (player instanceof ServerPlayer serverPlayer) {
+				PlatformHelper.getInstance().cancelMove(serverPlayer, before);
+			}
+			return true;
 		}
+		state.played++;
+		if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().playMove(serverPlayer, move.id(), state.played);
 		return true;
 	}
 
@@ -132,29 +187,34 @@ public final class PlayerMoves {
 	}
 
 	private static boolean run(Player player, State state, Move move, int sequence, @Nullable Weapon weapon, int next) {
-		if (state.timeline != null && !state.timeline.comboOpen(SLACK)) return false;
+		if (state.timeline != null && !state.timeline.comboOpen(SLACK, SLACK + behind(player, state))) return false;
 		return replace(player, state, move, sequence, weapon, next);
 	}
 
 	private static boolean replace(Player player, State state, Move move, int sequence, @Nullable Weapon weapon, int next) {
-		if (!player.isAlive() || player.isSpectator() || Hits.stunned(player)) return false;
+		if (state.starting || !player.isAlive() || player.isSpectator() || Hits.stunned(player)) return false;
 		long now = player.level().getGameTime();
 		if (state.ready.getOrDefault(move.id(), 0L) - SLACK > now) return false;
-		if (state.timeline != null) {
-			if (move.cooldown() > 0 && state.timeline.move().id().equals(move.id())) return false;
+		if (state.timeline != null && move.cooldown() > 0 && state.timeline.move().id().equals(move.id())) return false;
+		state.starting = true;
+		try {
+			if (!PlatformHelper.getInstance().canStart(player, move)) return false;
+			if (state.timeline != null) end(player, state);
+			state.timeline = new Timeline(move, player.getAttributeValue(Attributes.ATTACK_SPEED));
+			state.last = null;
+			state.weapon = weapon;
+			state.next = next;
+			state.started = now;
+			state.sequence = sequence;
+			state.hit.clear();
+			state.landed.clear();
+			state.swung.clear();
+			state.hitMove = null;
+			player.resetAttackStrengthTicker();
+			phaseStarted(player, state);
+		} finally {
+			state.starting = false;
 		}
-		if (!PlatformHelper.getInstance().canStart(player, move)) return false;
-		if (state.timeline != null) end(player, state);
-		state.timeline = new Timeline(move, player.getAttributeValue(Attributes.ATTACK_SPEED));
-		state.last = null;
-		state.weapon = weapon;
-		state.next = next;
-		state.started = now;
-		state.sequence = sequence;
-		state.hit.clear();
-		state.landed.clear();
-		player.resetAttackStrengthTicker();
-		phaseStarted(player, state);
 		return true;
 	}
 
@@ -186,29 +246,36 @@ public final class PlayerMoves {
 
 	public static void land(Player player, int sequence, int phase) {
 		State state = STATES.get(player);
-		if (state != null && state.timeline != null && state.sequence == sequence && state.timeline.near(phase, SLACK)) state.timeline.land(phase);
+		if (state != null && state.timeline != null && state.sequence == sequence && state.timeline.near(phase, slack(player), lateSlack(player, state)) && grounded(player)) state.timeline.land(phase);
 	}
 
-	public static boolean softLanding(@Nullable Timeline timeline) {
-		return timeline != null && timeline.landing(SLACK);
-	}
-
-	private static boolean late(Player player, State state) {
-		return state.weapon == Scripts.current().moves().weapon(player.getMainHandItem());
+	public static boolean softLanding(Player player) {
+		State state = STATES.get(player);
+		return state != null && state.timeline != null && state.timeline.landing(slack(player), lateSlack(player, state));
 	}
 
 	public static void hit(Player player, int sequence, int phase, List<Integer> targets) {
 		if (!player.isAlive() || player.isSpectator()) return;
 		State state = STATES.get(player);
 		if (state == null || state.sequence != sequence) return;
+		Timeline timeline = current(player, state);
+		if (timeline == null || !timeline.near(phase, slack(player), lateSlack(player, state)) || timeline.move().phases().get(phase).hits().isEmpty()) return;
+		state.swung.put(phase, timeline.since(phase));
+		state.hitMove = timeline.move();
+		state.hitPhase = timeline.move().phases().get(phase);
+		try {
+			strike(player, state, timeline, phase, targets);
+		} finally {
+			state.hitMove = null;
+		}
+	}
+
+	private static void strike(Player player, State state, Timeline timeline, int phase, List<Integer> targets) {
 		Timeline running = state.timeline;
-		Timeline timeline = running != null ? running : player.level().getGameTime() - state.ended <= SLACK && late(player, state) ? state.last : null;
-		if (timeline == null) return;
-		if (!timeline.near(phase, SLACK)) return;
+		int sequence = state.sequence;
 		Move.Phase hitPhase = timeline.move().phases().get(phase);
 		List<Move.Hit> hits = hitPhase.hits();
-		if (hits.isEmpty()) return;
-		float since = timeline.progress(phase, -SLACK), until = timeline.progress(phase, SLACK + 1);
+		float since = timeline.progress(phase, -lateSlack(player, state)), until = timeline.progress(phase, slack(player) + 1);
 		List<List<Move.Area>> paths = new ArrayList<>();
 		for (Move.Hit hit : hits) {
 			if (!hit.active(since, until)) paths.add(List.of());
@@ -216,48 +283,54 @@ public final class PlayerMoves {
 			else paths.add(hit.path(Math.max(since, hit.start()), Math.min(until, hit.end())));
 		}
 		IntSet struck = state.hit.computeIfAbsent(timeline.move().round(phase), round -> new IntOpenHashSet());
+		int rewind = player instanceof ServerPlayer ? PlatformHelper.getInstance().hitRewind() : 0;
 		int count = 0;
 		int freeze = 0;
 		float shake = 0;
-		state.hitMove = timeline.move();
-		state.hitPhase = hitPhase;
 		for (int id : targets) {
 			if (!(player.level().getEntity(id) instanceof LivingEntity target) || !Hits.canTarget(player, target)) continue;
-			Move.Hit touched = touched(player, hits, paths, target);
-			if (touched == null || !Hits.seen(player, target) || !struck.add(id)) continue;
+			int behind = roundTrip(player) + INTERPOLATION + target.getType().updateInterval();
+			Move.Hit touched = touched(player, hits, paths, target, Hits.past(target, Math.min(behind, rewind)));
+			if (touched == null || !struck.add(id)) continue;
 			Move.Interrupt cuts = touched.interrupt() != null && Hits.open(target) ? touched.interrupt() : null;
-			if (!Hits.attack(player, target, touched, struck.size() == 1)) continue;
-			if (cuts != null) {
-				freeze = Math.max(freeze, cuts.freeze());
-				shake = Math.max(shake, cuts.shake());
+			if (Hits.attack(player, target, touched, struck.size() == 1)) {
+				if (cuts != null) {
+					freeze = Math.max(freeze, cuts.freeze());
+					shake = Math.max(shake, cuts.shake());
+				}
+				if (state.timeline == running) state.landed.add(phase);
+				state.recent.add(player.level().getGameTime());
+				count++;
+				if (state.timeline == timeline && timeline.move().carries(phase) && Carry.canCarry(target)) {
+					state.carry.add(player, target);
+					if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().carry(serverPlayer, sequence, id);
+				}
+				script(timeline.move(), hitPhase.hitScript(), player, target);
 			}
-			state.landed.add(phase);
-			count++;
-			if (state.timeline == timeline && timeline.move().carries(phase) && Carry.canCarry(target)) {
-				state.carry.add(player, target);
-				if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().carry(serverPlayer, sequence, id);
-			}
-			script(timeline.move(), hitPhase.hitScript(), player, target);
-			if (state.timeline != running) break;
+			if (state.timeline != running || Hits.stunned(player)) break;
 		}
-		state.hitMove = null;
+		state.recent.removeElements(0, Math.max(0, state.recent.size() - HITS_KEPT));
 		if (count > 0 && player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().landed(serverPlayer, sequence, phase, count, freeze, shake);
 	}
 
 	@Nullable
-	private static Move.Hit touched(Player player, List<Move.Hit> hits, List<List<Move.Area>> paths, LivingEntity target) {
+	private static Move.Hit touched(Player player, List<Move.Hit> hits, List<List<Move.Area>> paths, LivingEntity target, List<AABB> past) {
 		AABB box = target.getBoundingBox();
-		Move.Hit loose = null;
 		for (int i = 0; i < hits.size(); i++) {
-			List<Move.Area> path = paths.get(i);
-			Move.Hit hit = hits.get(i);
-			if (path.isEmpty()) continue;
-			boolean blade = path.getFirst().shape() == Move.Shape.BLADE;
-			double reach = path.getFirst().range();
-			if ((!blade || Hits.along(player, hit, reach, box, 0)) && Hits.touches(player, path, box)) return hit;
-			if (loose == null && (!blade || Hits.along(player, hit, reach, box, Hits.SLACK)) && Hits.touches(player, path, box.inflate(Hits.SLACK))) loose = hit;
+			if (touches(player, hits.get(i), paths.get(i), box, 0) && Hits.seen(player, box)) return hits.get(i);
 		}
-		return loose;
+		for (int i = 0; i < hits.size(); i++) {
+			Move.Hit hit = hits.get(i);
+			List<Move.Area> path = paths.get(i);
+			if (touches(player, hit, path, box, Hits.SLACK) && Hits.seen(player, box) || past.stream().anyMatch(was -> touches(player, hit, path, was, 0) && Hits.seen(player, was))) return hit;
+		}
+		return null;
+	}
+
+	private static boolean touches(Player player, Move.Hit hit, List<Move.Area> path, AABB box, double slack) {
+		if (path.isEmpty()) return false;
+		Move.Area area = path.getFirst();
+		return (area.shape() != Move.Shape.BLADE || Hits.along(player, hit, area.range(), box, slack)) && Hits.touches(player, path, box.inflate(slack));
 	}
 
 	public static void interrupt(Player player) {
@@ -288,6 +361,11 @@ public final class PlayerMoves {
 	public static Timeline timeline(Player player) {
 		State state = STATES.get(player);
 		return state == null ? null : state.timeline;
+	}
+
+	public static int left(Player player) {
+		Timeline timeline = timeline(player);
+		return timeline == null ? 0 : timeline.left();
 	}
 
 	private static void phaseStarted(Player player, State state) {
@@ -329,7 +407,7 @@ public final class PlayerMoves {
 
 	private static void cancel(Player player, State state) {
 		end(player, state);
-		if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().cancelMove(serverPlayer, state.sequence);
+		if (state.sequence >= -state.played && player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().cancelMove(serverPlayer, state.sequence);
 	}
 
 	public static void endAll() {

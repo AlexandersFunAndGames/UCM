@@ -320,10 +320,10 @@ public final class Attack extends Draft {
 	}
 
 	@Nullable
-	public String hitFlag(int phase, int box, String field, boolean on) {
+	public String hitFlag(int phase, int box, String field, @Nullable Boolean value) {
 		return attempt(phases -> {
 			JsonObject hit = hit(object(phases, phase), box);
-			if (on) hit.addProperty(field, true);
+			if (value != null) hit.addProperty(field, value);
 			else hit.remove(field);
 		});
 	}
@@ -374,7 +374,11 @@ public final class Attack extends Draft {
 
 	@Nullable
 	public String removeHit(int phase) {
-		return attempt(phases -> object(phases, phase).remove("hit"));
+		return attempt(phases -> {
+			JsonObject json = object(phases, phase);
+			json.remove("hit");
+			json.remove("hit_again");
+		});
 	}
 
 	@Nullable

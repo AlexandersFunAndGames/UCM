@@ -27,8 +27,12 @@ public final class Timeline {
 	}
 
 	public boolean near(int index, int slack) {
+		return near(index, slack, slack);
+	}
+
+	public boolean near(int index, int early, int late) {
 		if (index < 0 || index >= ends.length) return false;
-		return tick >= start(index) - slack && tick < ends[index] + slack;
+		return tick >= start(index) - early && tick < ends[index] + late;
 	}
 
 	public float progress(int index, int ticks) {
@@ -44,7 +48,10 @@ public final class Timeline {
 	}
 
 	public void land(int index) {
-		if (index < phase || index >= ends.length || !move.phases().get(index).land()) return;
+		if (index >= phase && index < ends.length && move.phases().get(index).land()) skip(index);
+	}
+
+	public void skip(int index) {
 		int early = ends[index] - Math.max(tick, start(index)) - 1;
 		if (early <= 0) return;
 		for (int i = index; i < ends.length; i++) ends[i] -= early;
@@ -61,17 +68,21 @@ public final class Timeline {
 		return tick >= ends[ends.length - 1];
 	}
 
-	public boolean landing(int slack) {
+	public int left() {
+		return ends[ends.length - 1] - tick;
+	}
+
+	public boolean landing(int early, int late) {
 		for (int i = 0; i < ends.length; i++) {
-			if (move.phases().get(i).land() && near(i, slack)) return true;
+			if (move.phases().get(i).land() && near(i, early, late)) return true;
 		}
 		return false;
 	}
 
-	public boolean comboOpen(int slack) {
+	public boolean comboOpen(int early, int late) {
 		for (int i = 0; i < ends.length; i++) {
-			if (move.phases().get(i).combo() && near(i, slack)) return true;
+			if (move.phases().get(i).combo() && near(i, early, late)) return true;
 		}
-		return ends[ends.length - 1] - tick <= slack;
+		return ends[ends.length - 1] - tick <= early;
 	}
 }

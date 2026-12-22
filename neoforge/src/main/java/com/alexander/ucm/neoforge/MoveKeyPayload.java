@@ -4,13 +4,13 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.PlayerMoves;
+import com.alexander.ucm.platform.PlatformHelper;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record MoveKeyPayload(ResourceLocation move, int key, int sequence, int played) implements CustomPacketPayload {
@@ -25,7 +25,7 @@ public record MoveKeyPayload(ResourceLocation move, int key, int sequence, int p
 	public void handle(IPayloadContext context) {
 		ServerPlayer player = (ServerPlayer) context.player();
 		Move found = Scripts.current().moves().move(move);
-		if (found == null || !PlayerMoves.key(player, found, key, sequence, played)) PacketDistributor.sendToPlayer(player, new MoveCancelPayload(sequence));
+		if (found == null || !PlayerMoves.key(player, found, key, sequence, played)) PlatformHelper.getInstance().cancelMove(player, sequence);
 	}
 
 	@Override

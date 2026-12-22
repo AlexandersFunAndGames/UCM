@@ -34,6 +34,8 @@ import java.util.function.Function;
 public final class Hits {
 	public static final int MAX_TARGETS = 32;
 	public static final double SLACK = 1;
+	public static final int MAX_REWIND = 20;
+	private static final double TELEPORTED = 8;
 	private static final ResourceLocation CREATIVE_REACH = ResourceLocation.withDefaultNamespace("creative_mode_entity_range");
 	private static final ResourceLocation DAMAGE = Constants.id("move_damage");
 	@Nullable
@@ -164,9 +166,24 @@ public final class Hits {
 		return new Vec3(Mth.clamp(point.x, box.minX, box.maxX), Mth.clamp(point.y, box.minY, box.maxY), Mth.clamp(point.z, box.minZ, box.maxZ));
 	}
 
+	static List<AABB> past(LivingEntity entity, int ticks) {
+		List<AABB> boxes = new ArrayList<>();
+		Vec3 now = entity.position(), last = now;
+		for (int i = 1; i <= ticks; i++) {
+			Vec3 was = ((Rewindable) entity).ucm$was(i);
+			if (was == null || was.distanceToSqr(last) > TELEPORTED * TELEPORTED) break;
+			if (!was.equals(last)) boxes.add(entity.getBoundingBox().move(was.subtract(now)));
+			last = was;
+		}
+		return boxes;
+	}
+
 	public static boolean seen(Player player, LivingEntity entity) {
+		return seen(player, entity.getBoundingBox());
+	}
+
+	static boolean seen(Player player, AABB box) {
 		Vec3 eye = player.getEyePosition();
-		AABB box = entity.getBoundingBox();
 		return clear(player, eye, box.getCenter()) || clear(player, eye, closest(box, eye));
 	}
 
@@ -247,8 +264,9 @@ public final class Hits {
 		if (entity == target) landed = hurt;
 	}
 
-	public static boolean crit() {
-		return hit != null && hit.crit();
+	@Nullable
+	public static Boolean crit() {
+		return hit != null ? hit.crit() : null;
 	}
 
 	public static float knockback(LivingEntity entity, float strength) {

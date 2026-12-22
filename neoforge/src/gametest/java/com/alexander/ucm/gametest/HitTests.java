@@ -8,6 +8,7 @@ import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
+import com.alexander.ucm.neoforge.MoveLandedPayload;
 import com.alexander.ucm.neoforge.MovePlayPayload;
 import com.alexander.ucm.neoforge.StunPayload;
 import com.alexander.ucm.store.Behavior;
@@ -18,6 +19,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerCommonPacketListenerImpl;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -40,6 +42,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.util.ObfuscationReflectionHelper;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.PlayLevelSoundEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -229,6 +232,27 @@ public class HitTests {
 			PlayerMoves.hit(player, -1, 0, List.of(tooLate.getId()));
 			helper.assertValueEqual(tooLate.getMaxHealth(), tooLate.getHealth(), "hit long after the move");
 			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void fallingCritCanBeTurnedOff(GameTestHelper helper) {
+		Player never = striker(helper, "crit_never");
+		Player vanilla = striker(helper, "crit_vanilla");
+		Zombie spared = zombie(helper, 2.5, 3.5);
+		Zombie target = zombie(helper, 3.0, 3.0);
+		helper.runAfterDelay(1, () -> {
+			for (Player player : List.of(never, vanilla)) {
+				player.setOnGround(false);
+				player.fallDistance = 1;
+			}
+			float damage = (float) never.getAttributeValue(Attributes.ATTACK_DAMAGE);
+			PlayerMoves.hit(never, -1, 0, List.of(spared.getId()));
+			PlayerMoves.hit(vanilla, -1, 0, List.of(target.getId()));
+			helper.assertTrue(Math.abs(spared.getMaxHealth() - spared.getHealth() - damage) < 0.01F, "crit false did " + (spared.getMaxHealth() - spared.getHealth()));
+			helper.assertTrue(Math.abs(target.getMaxHealth() - target.getHealth() - damage * 1.5F) < 0.01F, "no crit did " + (target.getMaxHealth() - target.getHealth()));
+			PlayerMoves.forget(never);
+			done(helper, vanilla);
 		});
 	}
 
@@ -606,6 +630,30 @@ public class HitTests {
 			PlayerMoves.hit(player, -1, 0, both);
 			helper.assertTrue(right.getHealth() < full, "right one missed at the end");
 			helper.assertValueEqual(hurt, left.getHealth(), "health on the left at the end");
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void pingLooksBack(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.moveTo(helper.absoluteVec(new Vec3(0.5, 0, 1.5)), 0, 0);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(), ConnectionProtocol.PLAY).addAll(List.of(MovePlayPayload.TYPE.id(), MoveLandedPayload.TYPE.id()));
+		Zombie zombie = zombie(helper, 3.5, 1.5);
+		zombie.setNoAi(true);
+		for (int i = 1; i <= 8; i++) {
+			Vec3 spot = helper.absoluteVec(new Vec3(3.5 + i * 0.5, 0, 1.5));
+			helper.runAfterDelay(i + 2, () -> zombie.setPos(spot));
+		}
+		helper.runAfterDelay(10, () -> {
+			helper.assertTrue(PlayerMoves.play(player, Scripts.current().moves().move(ResourceLocation.fromNamespaceAndPath("ucmgametest", "jab"))), "jab didn't start");
+			PlayerMoves.hit(player, -1, 0, List.of(zombie.getId()));
+			helper.assertTrue(lost(zombie) == 0, "hit without any ping");
+			ObfuscationReflectionHelper.setPrivateValue(ServerCommonPacketListenerImpl.class, player.connection, 200, "latency");
+			PlayerMoves.hit(player, -1, 0, List.of(zombie.getId()));
+			helper.assertTrue(lost(zombie) > 0, "200 ms didn't look back far enough");
+			helper.getLevel().getServer().getPlayerList().remove(player);
 			done(helper, player);
 		});
 	}

@@ -52,7 +52,7 @@ public final class Moves {
 	public static final Moves EMPTY = new Moves(Map.of(), List.of(), Map.of());
 	private static final Set<String> WEAPON_KEYS = Set.of("items", "priority", "attacks", "sprint", "jump", "air", "sneak", "combo_reset", "keys", "reach", "branches");
 	private static final Set<String> MOVE_KEYS = Set.of("name", "phases", "cooldown", "length", "early_clicks");
-	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "first_person", "movement", "hit", "combo", "carry", "land", "scripts", "sound", "branches");
+	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "first_person", "movement", "hit", "combo", "carry", "land", "hit_again", "scripts", "sound", "branches");
 	private static final Set<String> BRANCH_KEYS = Set.of("on", "move", "stop", "after", "before", "if");
 	private static final Set<String> IF_KEYS = Set.of("ground", "sprinting", "sneaking", "falling", "held", "recent_hits", "within");
 	private static final Set<String> SOUND_KEYS = Set.of("id", "volume", "pitch");
@@ -431,6 +431,7 @@ public final class Moves {
 		boolean combo = flag(object, "combo", afterHits, at, parser);
 		boolean carry = flag(object, "carry", false, at, parser);
 		boolean land = flag(object, "land", false, at, parser);
+		boolean hitAgain = flag(object, "hit_again", false, at, parser);
 
 		ResourceLocation[] scripts = new ResourceLocation[3];
 		if (object.get("scripts") instanceof JsonObject scriptsJson) {
@@ -443,7 +444,7 @@ public final class Moves {
 		}
 		Move.Sound sound = object.has("sound") ? sound(object.get("sound"), at + "sound", parser) : null;
 		List<Move.Branch> branches = branches(object, at, false, parser);
-		return new Move.Phase(name, duration, animation, firstPerson, model, movement, List.copyOf(hits), combo, carry, land, scripts[0], scripts[1], scripts[2], sound, branches);
+		return new Move.Phase(name, duration, animation, firstPerson, model, movement, List.copyOf(hits), combo, carry, land, hitAgain, scripts[0], scripts[1], scripts[2], sound, branches);
 	}
 
 	private static List<Move.Branch> branches(JsonObject object, String at, boolean weapon, Parser parser) {
@@ -625,7 +626,7 @@ public final class Moves {
 		float knockback = number(object, "knockback", 1, MAX_DAMAGE, at, parser);
 		int hitstun = whole(object, "hitstun", 0, MAX_TICKS, at, parser);
 		boolean ignoreIframes = flag(object, "ignore_iframes", false, at, parser);
-		boolean crit = flag(object, "crit", false, at, parser);
+		Boolean crit = state(object, "crit", at, parser);
 		Move.Interrupt interrupt = null;
 		if (object.get("interrupt") instanceof JsonObject block) {
 			String path = at + "interrupt.";

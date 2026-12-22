@@ -52,7 +52,8 @@ final class AttackPanel extends UIElement {
 	private final Toggle interrupt = new Toggle();
 	private final Map<String, NumberRow> rows = new LinkedHashMap<>();
 	private final Section effects = new Section("effects"), interrupts = new Section("interrupt"), timing = new Section("timing");
-	private final Toggle crit = new Toggle(), ignoreIframes = new Toggle();
+	private final Selector<String> crit = new Selector<>();
+	private final Toggle ignoreIframes = new Toggle();
 	private final EffectPicker hitSound, hitParticle, interruptSound, interruptParticle;
 	private final UIElement interruptEffects = new UIElement().layout(l -> l.widthPercent(100).gapAll(3));
 
@@ -102,11 +103,18 @@ final class AttackPanel extends UIElement {
 		addChild(row("hitstun", 0, 72000, value -> screen.changedAttack(() -> screen.attack().set(screen.hitPhase(), box(), "hitstun", Math.round(value)))));
 		hitSound = EffectPicker.sounds("ucm.animator.effect.none", "ucm.animator.hit.sound.tooltip", id -> effect("sound", id));
 		hitParticle = EffectPicker.particles("ucm.animator.effect.none", "ucm.animator.hit.particle.tooltip", id -> effect("particle", id));
-		flag(crit, "crit");
-		flag(ignoreIframes, "ignore_iframes");
+		crit.setCandidates(List.of("vanilla", "always", "never"));
+		crit.setCandidateUIProvider(c -> new Label().setText("ucm.animator.hit.crit." + (c == null ? "vanilla" : c)));
+		crit.setOnValueChanged(picked -> screen.changeMove(() -> screen.attack().hitFlag(screen.hitPhase(), box(), "crit", picked.equals("vanilla") ? null : picked.equals("always"))));
+		crit.layout(l -> l.flex(1));
+		ignoreIframes.setText("ucm.animator.hit.ignore_iframes").setOnToggleChanged(on -> screen.changeMove(() -> screen.attack().hitFlag(screen.hitPhase(), box(), "ignore_iframes", on ? true : null)));
+		ignoreIframes.style(s -> s.tooltips(Component.translatable("ucm.animator.hit.ignore_iframes.tooltip")));
+		ignoreIframes.layout(l -> l.widthPercent(100));
+		UIElement crits = named("crit", crit);
+		crits.style(s -> s.tooltips(Component.translatable("ucm.animator.hit.crit.tooltip")));
 		effects.body.addChildren(named("sound", hitSound), named("particle", hitParticle),
 			row("freeze", 0, 10, value -> screen.changedAttack(() -> screen.attack().set(screen.hitPhase(), box(), "freeze", Math.round(value)))),
-			number("shake", 0, 5), crit, ignoreIframes);
+			number("shake", 0, 5), crits, ignoreIframes);
 		interruptSound = EffectPicker.sounds("ucm.animator.effect.default", "ucm.animator.hit.interrupt_sound.tooltip", id -> interruptEffect("sound", id));
 		interruptParticle = EffectPicker.particles("ucm.animator.effect.default", "ucm.animator.hit.interrupt_particle.tooltip", id -> interruptEffect("particle", id));
 		interruptEffects.addChildren(named("sound", interruptSound), named("particle", interruptParticle));
@@ -134,12 +142,6 @@ final class AttackPanel extends UIElement {
 
 	private static UIElement named(String key, UIElement field) {
 		return line().addChildren(new Label().setText("ucm.animator.hit." + key).layout(l -> l.width(NAMES)), field);
-	}
-
-	private void flag(Toggle toggle, String field) {
-		toggle.setText("ucm.animator.hit." + field).setOnToggleChanged(on -> screen.changeMove(() -> screen.attack().hitFlag(screen.hitPhase(), box(), field, on)));
-		toggle.style(s -> s.tooltips(Component.translatable("ucm.animator.hit." + field + ".tooltip")));
-		toggle.layout(l -> l.widthPercent(100));
 	}
 
 	private void effect(String field, @Nullable ResourceLocation id) {
@@ -251,7 +253,7 @@ final class AttackPanel extends UIElement {
 		hitParticle.current(attack.hitEffect(screen.hitPhase(), box(), "particle"));
 		rows.get("freeze").show(hit.freeze(), 0, 10, 1, true);
 		rows.get("shake").show(hit.shake(), 0, 5, 0.1F, true);
-		crit.setOn(hit.crit(), false);
+		crit.setSelected(hit.crit() == null ? "vanilla" : hit.crit() ? "always" : "never", false);
 		ignoreIframes.setOn(hit.ignoreIframes(), false);
 		interrupt.setOn(hit.interrupt() != null, false);
 		interruptEffects.setDisplay(hit.interrupt() != null);

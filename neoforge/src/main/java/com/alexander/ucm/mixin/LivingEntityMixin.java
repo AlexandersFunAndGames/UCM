@@ -1,18 +1,27 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.Rewindable;
 import com.alexander.ucm.move.Stunnable;
 import com.alexander.ucm.store.Behavior;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
-public abstract class LivingEntityMixin implements Stunnable {
+public abstract class LivingEntityMixin implements Stunnable, Rewindable {
 	@Unique
 	private long ucm$stunnedUntil;
+	@Unique
+	private Vec3[] ucm$past;
+	@Unique
+	private int ucm$next;
 
 	@Override
 	public long ucm$stunnedUntil() {
@@ -22,6 +31,25 @@ public abstract class LivingEntityMixin implements Stunnable {
 	@Override
 	public void ucm$setStunnedUntil(long until) {
 		ucm$stunnedUntil = until;
+	}
+
+	@Override
+	public Vec3 ucm$was(int ticks) {
+		return ucm$past == null ? null : ucm$past[Math.floorMod(ucm$next - ticks, Hits.MAX_REWIND)];
+	}
+
+	@Override
+	public void ucm$forgetPast() {
+		ucm$past = null;
+	}
+
+	@Inject(method = "tick", at = @At("HEAD"))
+	private void ucm$remember(CallbackInfo ci) {
+		LivingEntity self = (LivingEntity) (Object) this;
+		if (self.level().isClientSide) return;
+		if (ucm$past == null) ucm$past = new Vec3[Hits.MAX_REWIND];
+		ucm$past[ucm$next] = self.position();
+		ucm$next = (ucm$next + 1) % Hits.MAX_REWIND;
 	}
 
 	@ModifyExpressionValue(method = "tickDeath", at = @At(value = "CONSTANT", args = "intValue=20"))

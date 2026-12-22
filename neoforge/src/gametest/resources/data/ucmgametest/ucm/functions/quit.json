@@ -1,0 +1,4 @@
+{
+	"params": {"this": "player"},
+	"body": [{"type": "stop_move", "of": "$this"}]
+}

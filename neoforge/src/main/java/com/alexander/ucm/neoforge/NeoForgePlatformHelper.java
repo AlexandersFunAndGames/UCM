@@ -16,6 +16,7 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.MobAttack;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
@@ -129,6 +130,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
+	public int hitRewind() {
+		return UCMConfig.HIT_REWIND.getAsInt();
+	}
+
+	@Override
 	public Behaviors behaviors(Entity entity) {
 		return entity.getExistingDataOrNull(UCMAttachments.BEHAVIORS);
 	}
@@ -184,7 +190,7 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 
 	@Override
 	public void cancelMove(ServerPlayer player, int sequence) {
-		PacketDistributor.sendToPlayer(player, new MoveCancelPayload(sequence));
+		PacketDistributor.sendToPlayer(player, new MoveCancelPayload(sequence, PlayerMoves.left(player)));
 	}
 
 	@Override
