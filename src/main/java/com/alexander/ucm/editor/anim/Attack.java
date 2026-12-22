@@ -63,6 +63,7 @@ public final class Attack extends Draft {
 		String old = file().getPath().substring(Moves.MOVES.length());
 		ResourceLocation id = move.id().withPath(name);
 		JsonObject copied = json.deepCopy();
+		copied.remove("name");
 		JsonArray phases = copied.getAsJsonArray("phases");
 		for (int i = 0; i < phases.size(); i++) {
 			JsonObject phase = object(phases, i);
@@ -89,6 +90,19 @@ public final class Attack extends Draft {
 		return animation.withPath(own ? to + path.substring(from.length()) : to + "_" + path);
 	}
 
+	public String name() {
+		if (json.get("name") instanceof JsonPrimitive p) return p.getAsString();
+		return move.name() == null ? "" : move.name().getString();
+	}
+
+	@Nullable
+	public String name(String name) {
+		return attemptAll(json -> {
+			if (name.isBlank()) json.remove("name");
+			else json.addProperty("name", name);
+		});
+	}
+
 	public List<Integer> hits() {
 		return IntStream.range(0, move.phases().size()).filter(i -> !move.phases().get(i).hits().isEmpty()).boxed().toList();
 	}
@@ -98,7 +112,10 @@ public final class Attack extends Draft {
 	}
 
 	public void set(int phase, int box, String field, float value) {
-		edit(() -> json(phase, box).add(field, Clip.number(value, 3)));
+		edit(() -> {
+			if (field.equals("freeze") && value == 2 || field.equals("shake") && value == 1) json(phase, box).remove(field);
+			else json(phase, box).add(field, Clip.number(value, 3));
+		});
 	}
 
 	public void set(int phase, int box, float at, String field, float value) {
@@ -517,7 +534,13 @@ public final class Attack extends Draft {
 	public String interrupt(int phase, int box, String field, float value) {
 		return attempt(phases -> {
 			JsonObject interrupt = hit(object(phases, phase), box).getAsJsonObject("interrupt");
-			if (value == (field.equals("damage") ? 1 : 0)) interrupt.remove(field);
+			float unset = switch (field) {
+				case "damage" -> 1;
+				case "freeze" -> 4;
+				case "shake" -> 2;
+				default -> 0;
+			};
+			if (value == unset) interrupt.remove(field);
 			else interrupt.add(field, Clip.number(value, 3));
 		});
 	}

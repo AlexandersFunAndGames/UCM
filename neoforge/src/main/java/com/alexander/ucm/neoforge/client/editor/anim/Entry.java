@@ -100,13 +100,14 @@ record Entry(ResourceLocation id, @Nullable ResourceLocation move, @Nullable Res
 		return plays(other) && group.equals(other.group) && slot.equals(other.slot);
 	}
 
-	Component label() {
+	Component label(Drafts drafts) {
 		if (goal != null && "".equals(phase)) return Component.literal(id.getPath());
-		return phase == null ? title() : Component.translatable("ucm.animator.attack", phase, id.getPath());
+		return phase == null ? title(drafts) : Component.translatable("ucm.animator.attack", phase, id.getPath());
 	}
 
-	Component title() {
-		if (phase != null && !phase.isEmpty()) return Component.translatable("ucm.animator.attack", slot, phase);
-		return move == null || slot.getString().equals(move.getPath()) ? slot : Component.translatable("ucm.animator.attack", slot, move.getPath());
+	Component title(Drafts drafts) {
+		Component by = move != null && weapon == null ? drafts.moveName(move) : slot;
+		if (phase != null && !phase.isEmpty()) return Component.translatable("ucm.animator.attack", by, phase);
+		return move == null || weapon == null ? by : Component.translatable("ucm.animator.attack", slot, drafts.moveName(move));
 	}
 }

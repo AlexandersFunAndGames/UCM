@@ -67,7 +67,7 @@ public final class UCMCommand {
 	private static final int MAX_LINES = 50;
 
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
-		dispatcher.register(Commands.literal(Constants.MOD_ID).requires(source -> source.hasPermission(2))
+		dispatcher.register(Commands.literal(Constants.MOD_ID).requires(source -> source.hasPermission(2) || source.getPlayer() != null && EditorFiles.allowed(source.getPlayer()))
 			.then(Commands.literal("errors").executes(c -> errors(c.getSource())))
 			.then(Commands.literal("editor").executes(c -> editor(c.getSource()))
 				.then(Commands.literal("animations").executes(c -> animationEditor(c.getSource()))))

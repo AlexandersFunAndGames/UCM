@@ -1,6 +1,7 @@
 package com.alexander.ucm;
 
 import com.alexander.ucm.ai.GoalScript;
+import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
@@ -69,6 +70,53 @@ class InterruptTests {
 		assertEquals(at + "hitstun", error(", \"interrupt\": {\"hitstun\": 2.5}").path());
 		assertEquals(at + "stun", error(", \"interrupt\": {\"stun\": 4}").path());
 		assertEquals("phases[1].hit.interrupt", error(", \"interrupt\": 2").path());
+	}
+
+	@Test
+	void freezeAndShake() {
+		Move.Hit plain = Moves.parse(FILE, JsonParser.parseString(move(", \"interrupt\": {}"))).phases().get(1).hits().getFirst();
+		assertEquals(2, plain.freeze());
+		assertEquals(1, plain.shake());
+		assertEquals(4, plain.interrupt().freeze());
+		assertEquals(2, plain.interrupt().shake());
+		Move.Hit set = Moves.parse(FILE, JsonParser.parseString(move(", \"freeze\": 10, \"shake\": 0, \"interrupt\": {\"freeze\": 6, \"shake\": 5}"))).phases().get(1).hits().getFirst();
+		assertEquals(10, set.freeze());
+		assertEquals(0, set.shake());
+		assertEquals(6, set.interrupt().freeze());
+		assertEquals(5, set.interrupt().shake());
+		assertEquals("phases[1].hit.freeze", error(", \"freeze\": 11").path());
+	}
+
+	@Test
+	void frozenTimeHoldsAndCatchesUp() {
+		assertEquals(10, Playing.frozen(10, 10, 12));
+		assertEquals(10, Playing.frozen(12, 10, 12));
+		double last = 0;
+		for (double now = 8; now < 20; now += 0.25) {
+			double shown = Playing.frozen(now, 10, 12);
+			assertTrue(shown >= last && shown <= now, now + " shows " + shown);
+			last = shown;
+		}
+		assertTrue(Playing.frozen(13, 10, 12) < 13);
+		assertEquals(15, Playing.frozen(15, 10, 12));
+	}
+
+	@Test
+	void hitsNeverPutItMoreThanOneFreezeBehind() {
+		Playing swing = new Playing(null, 0, 1, 0, 0);
+		for (int tick = 10; tick < 20; tick++) {
+			swing = swing.freeze(tick, 2);
+			for (double now = tick; now < tick + 1; now += 0.25) assertTrue(now - swing.shown(now) <= 2, now + " shows " + swing.shown(now));
+		}
+		assertEquals(30, swing.shown(30));
+	}
+
+	@Test
+	void onlyWhatWasPlayingHolds() {
+		Playing swing = new Playing(null, 0, 1, 0, 0).freeze(10, 4);
+		Playing next = new Playing(null, 11, 1, 0, 0);
+		assertEquals(10, swing.shown(12));
+		assertEquals(12, next.shown(12));
 	}
 
 	private static Scripts goal(String windup) {

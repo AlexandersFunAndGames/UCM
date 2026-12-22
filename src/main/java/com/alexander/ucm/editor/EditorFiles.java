@@ -67,7 +67,7 @@ public final class EditorFiles {
 	}
 
 	public static boolean allowed(ServerPlayer player) {
-		return player.hasPermissions(2);
+		return player.hasPermissions(2) || player.server.isSingleplayerOwner(player.getGameProfile());
 	}
 
 	public static void reset() {

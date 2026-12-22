@@ -191,8 +191,8 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
-	public void landed(ServerPlayer player, int sequence, int phase, int hits) {
-		PacketDistributor.sendToPlayer(player, new MoveLandedPayload(sequence, phase, hits));
+	public void landed(ServerPlayer player, int sequence, int phase, int hits, int freeze, float shake) {
+		PacketDistributor.sendToPlayer(player, new MoveLandedPayload(sequence, phase, hits, freeze, shake));
 	}
 
 	@Override

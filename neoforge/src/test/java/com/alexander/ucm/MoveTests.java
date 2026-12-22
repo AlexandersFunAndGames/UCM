@@ -6,6 +6,8 @@ import com.alexander.ucm.move.Timeline;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -27,7 +29,7 @@ class MoveTests {
 	private static Move move(int length, float... durations) {
 		List<Move.Phase> phases = new ArrayList<>();
 		for (int i = 0; i < durations.length; i++) phases.add(new Move.Phase("p" + i, durations[i], null, null, false, null, List.of(), false, false, false, null, null, null, null, List.of()));
-		return new Move(ResourceLocation.fromNamespaceAndPath("test", "move"), phases, 0, length, false);
+		return new Move(ResourceLocation.fromNamespaceAndPath("test", "move"), phases, 0, length, false, null);
 	}
 
 	@Test
@@ -164,5 +166,20 @@ class MoveTests {
 			Moves.betterCombat = stack -> false;
 		}
 		assertNotNull(moves.weapon(new ItemStack(Items.IRON_SWORD)));
+	}
+
+	@Test
+	void namesAreKeysTextOrComponents() {
+		assertEquals(Component.translatable("move.test.slam"), named("\"move.test.slam\"").title());
+		assertEquals("Big Slam", named("\"Big Slam\"").title().getString());
+		assertEquals(Component.literal("Slam").withStyle(ChatFormatting.RED), named("{\"text\": \"Slam\", \"color\": \"red\"}").title());
+		assertEquals("Air slam", named(null).title().getString());
+		assertNull(named("5"));
+		assertNull(named("\" \""));
+	}
+
+	private static Move named(String name) {
+		String json = "{" + (name == null ? "" : "\"name\": " + name + ", ") + "\"phases\": [{\"name\": \"a\", \"duration\": 1}]}";
+		return Moves.parse(ResourceLocation.parse("ucm_air_slam:moves/air_slam"), JsonParser.parseString(json));
 	}
 }

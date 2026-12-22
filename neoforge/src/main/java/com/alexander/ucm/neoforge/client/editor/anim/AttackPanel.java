@@ -104,7 +104,9 @@ final class AttackPanel extends UIElement {
 		hitParticle = EffectPicker.particles("ucm.animator.effect.none", "ucm.animator.hit.particle.tooltip", id -> effect("particle", id));
 		flag(crit, "crit");
 		flag(ignoreIframes, "ignore_iframes");
-		effects.body.addChildren(named("sound", hitSound), named("particle", hitParticle), crit, ignoreIframes);
+		effects.body.addChildren(named("sound", hitSound), named("particle", hitParticle),
+			row("freeze", 0, 10, value -> screen.changedAttack(() -> screen.attack().set(screen.hitPhase(), box(), "freeze", Math.round(value)))),
+			number("shake", 0, 5), crit, ignoreIframes);
 		interruptSound = EffectPicker.sounds("ucm.animator.effect.default", "ucm.animator.hit.interrupt_sound.tooltip", id -> interruptEffect("sound", id));
 		interruptParticle = EffectPicker.particles("ucm.animator.effect.default", "ucm.animator.hit.interrupt_particle.tooltip", id -> interruptEffect("particle", id));
 		interruptEffects.addChildren(named("sound", interruptSound), named("particle", interruptParticle));
@@ -114,12 +116,14 @@ final class AttackPanel extends UIElement {
 		interrupts.body.addChildren(interrupt,
 			row("interrupt_damage", 0, 100, value -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), box(), "damage", value))),
 			row("interrupt_hitstun", 0, 72000, value -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), box(), "hitstun", Math.round(value)))),
+			row("interrupt_freeze", 0, 10, value -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), box(), "freeze", Math.round(value)))),
+			row("interrupt_shake", 0, 5, value -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), box(), "shake", value))),
 			interruptEffects);
 		for (String field : List.of("start", "end", "from", "to")) {
 			timing.body.addChild(row(field, 0, 1, value -> screen.changeMove(() -> screen.attack().span(screen.hitPhase(), box(), field, value))));
 		}
 		addChildren(effects, interrupts, timing);
-		for (String tipped : List.of("interrupt_damage", "interrupt_hitstun", "damage", "cleave", "hitstun", "start", "end", "from", "to")) {
+		for (String tipped : List.of("interrupt_damage", "interrupt_hitstun", "interrupt_freeze", "interrupt_shake", "freeze", "shake", "damage", "cleave", "hitstun", "start", "end", "from", "to")) {
 			rows.get(tipped).style(s -> s.tooltips(Component.translatable("ucm.animator.hit." + tipped + ".tooltip")));
 		}
 	}
@@ -245,17 +249,23 @@ final class AttackPanel extends UIElement {
 		rows.get("to").show(hit.to(), 0, 1, 0.05F, true);
 		hitSound.current(attack.hitEffect(screen.hitPhase(), box(), "sound"));
 		hitParticle.current(attack.hitEffect(screen.hitPhase(), box(), "particle"));
+		rows.get("freeze").show(hit.freeze(), 0, 10, 1, true);
+		rows.get("shake").show(hit.shake(), 0, 5, 0.1F, true);
 		crit.setOn(hit.crit(), false);
 		ignoreIframes.setOn(hit.ignoreIframes(), false);
 		interrupt.setOn(hit.interrupt() != null, false);
 		interruptEffects.setDisplay(hit.interrupt() != null);
 		rows.get("interrupt_damage").setDisplay(hit.interrupt() != null);
 		rows.get("interrupt_hitstun").setDisplay(hit.interrupt() != null);
+		rows.get("interrupt_freeze").setDisplay(hit.interrupt() != null);
+		rows.get("interrupt_shake").setDisplay(hit.interrupt() != null);
 		if (hit.interrupt() == null) return;
 		interruptSound.current(attack.interruptEffect(screen.hitPhase(), box(), "sound"));
 		interruptParticle.current(attack.interruptEffect(screen.hitPhase(), box(), "particle"));
 		rows.get("interrupt_damage").show(hit.interrupt().damage(), 0, 3, 0.05F, true);
 		rows.get("interrupt_hitstun").show(hit.interrupt().hitstun(), 0, 60, 1, true);
+		rows.get("interrupt_freeze").show(hit.interrupt().freeze(), 0, 10, 1, true);
+		rows.get("interrupt_shake").show(hit.interrupt().shake(), 0, 5, 0.1F, true);
 	}
 
 	private void refreshBoxes(int count) {

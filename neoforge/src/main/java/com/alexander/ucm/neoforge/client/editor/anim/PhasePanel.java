@@ -49,7 +49,8 @@ final class PhasePanel extends UIElement {
 	private final UIElement all = new UIElement();
 	private final Selector<Integer> phases = new Selector<>();
 	private List<String> listed = List.of();
-	private final TextField name = new TextField();
+	private final TextField name = new TextField(), attackName = new TextField();
+	private ResourceLocation placeholderFor;
 	private final NumberRow ticks, steer, cooldown, lengthTicks;
 	private final Selector<String> length = new Selector<>();
 	private final EffectPicker sound;
@@ -90,6 +91,14 @@ final class PhasePanel extends UIElement {
 		phases.setCandidateUIProvider(phase -> new Label().setText(phaseName(phase)));
 		phases.setOnValueChanged(screen::movePhase);
 		phases.layout(l -> l.widthPercent(100)).style(s -> s.tooltips(Component.translatable("ucm.animator.phases.words")));
+		attackName.setAnyString();
+		attackName.setTextResponder(text -> {
+			if (text.equals(screen.attack().name())) return;
+			screen.attack().startDrag();
+			screen.changeMove(() -> screen.attack().name(text));
+		});
+		attackName.layout(l -> l.flex(1));
+		attackName.style(s -> s.tooltips(Component.translatable("ucm.animator.move.attack_name.tooltip")));
 		name.setAnyString();
 		name.setTextResponder(text -> {
 			if (text.equals(phase().name())) return;
@@ -122,7 +131,7 @@ final class PhasePanel extends UIElement {
 		lengthTicks = row("length_ticks", 1, 72000, value -> screen.attack().length(Math.max(1, Math.round(value)), screen.attackSpeed()));
 		sound = EffectPicker.sounds("ucm.animator.effect.none", "ucm.animator.move.sound.tooltip", id -> screen.changeMove(() -> screen.attack().phaseSound(screen.movePhase(), id)));
 		weapons = new WeaponPane(screen);
-		all.addChildren(title, early, cooldown, named("length", length), lengthTicks, weapons.section, phases, named("name", name), ticks, named("animation", animation), views, named("sound", sound), moving);
+		all.addChildren(title, named("attack_name", attackName), early, cooldown, named("length", length), lengthTicks, weapons.section, phases, named("name", name), ticks, named("animation", animation), views, named("sound", sound), moving);
 		for (Direction.Axis axis : Direction.Axis.values()) {
 			push[axis.ordinal()] = new NumberRow(Component.translatable("ucm.animator.move." + PUSH[axis.ordinal()]), NAMES, -64, 64, (value, typed) -> {
 				if (typed) screen.attack().startDrag();
@@ -373,6 +382,16 @@ final class PhasePanel extends UIElement {
 		listed = names;
 		phases.setSelected(screen.movePhase(), false);
 		if (!name.isFocused()) name.setText(phase.name(), false);
+		if (!move.id().equals(placeholderFor)) {
+			placeholderFor = move.id();
+			attackName.textFieldStyle(s -> s.placeholder(Component.literal(Move.readable(move.id()))));
+		}
+		boolean component = attack.json().get("name") instanceof JsonObject;
+		if (component == attackName.isActive()) {
+			attackName.setActive(!component);
+			attackName.style(s -> s.tooltips(Component.translatable("ucm.animator.move.attack_name." + (component ? "component" : "tooltip"))));
+		}
+		if (!attackName.isFocused()) attackName.setText(attack.name(), false);
 		boolean weights = move.length() != 0;
 		ticks.name(Component.translatable(weights ? "ucm.animator.move.weight" : phase.land() ? "ucm.animator.move.ticks.land" : "ucm.animator.move.ticks"));
 		ticks.show(phase.duration(), weights ? 0.1F : 1, weights ? 20 : 60, weights ? 0.1F : 1, true);

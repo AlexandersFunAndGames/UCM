@@ -182,10 +182,18 @@ public final class PlayerMoves {
 		}
 		IntSet struck = state.hit.computeIfAbsent(timeline.move().round(phase), round -> new IntOpenHashSet());
 		int count = 0;
+		int freeze = 0;
+		float shake = 0;
 		for (int id : targets) {
 			if (!(player.level().getEntity(id) instanceof LivingEntity target) || !Hits.canTarget(player, target)) continue;
 			Move.Hit touched = touched(player, hits, paths, target);
-			if (touched == null || !Hits.seen(player, target) || !struck.add(id) || !Hits.attack(player, target, touched, struck.size() == 1)) continue;
+			if (touched == null || !Hits.seen(player, target) || !struck.add(id)) continue;
+			Move.Interrupt cuts = touched.interrupt() != null && Hits.open(target) ? touched.interrupt() : null;
+			if (!Hits.attack(player, target, touched, struck.size() == 1)) continue;
+			if (cuts != null) {
+				freeze = Math.max(freeze, cuts.freeze());
+				shake = Math.max(shake, cuts.shake());
+			}
 			state.landed.add(phase);
 			count++;
 			if (state.timeline == timeline && timeline.move().carries(phase) && Carry.canCarry(target)) {
@@ -195,7 +203,7 @@ public final class PlayerMoves {
 			script(timeline.move(), hitPhase.hitScript(), player, target);
 			if (state.timeline != running) break;
 		}
-		if (count > 0 && player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().landed(serverPlayer, sequence, phase, count);
+		if (count > 0 && player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().landed(serverPlayer, sequence, phase, count, freeze, shake);
 	}
 
 	@Nullable

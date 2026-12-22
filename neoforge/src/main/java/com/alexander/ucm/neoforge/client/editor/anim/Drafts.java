@@ -232,6 +232,12 @@ final class Drafts {
 		return open == null ? saved : open.move();
 	}
 
+	Component moveName(ResourceLocation id) {
+		Attack open = attacks.get(id.withPrefix(Moves.MOVES));
+		Move move = open == null ? moves.move(id) : open.move();
+		return move == null ? Component.literal(Move.readable(id)) : move.title();
+	}
+
 	Attack attack(ResourceLocation move) {
 		return attacks.computeIfAbsent(move.withPrefix(Moves.MOVES), file -> new Attack(file, moves.files().get(file).getAsJsonObject()));
 	}

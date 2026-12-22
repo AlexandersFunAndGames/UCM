@@ -26,6 +26,16 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.see_through_opacity")
 		.defineInRange("see_through_opacity", 0.4, 0, 1);
 
+	public static final ModConfigSpec.BooleanValue HIT_FREEZE = BUILDER
+		.comment("Your swing holds for a moment when it hits something. Only you see it and the attack isn't any slower")
+		.translation("ucm.configuration.hit_freeze")
+		.define("hit_freeze", true);
+
+	public static final ModConfigSpec.DoubleValue HIT_SHAKE = BUILDER
+		.comment("How hard the camera shakes when you hit something. 0 turns it off")
+		.translation("ucm.configuration.hit_shake")
+		.defineInRange("hit_shake", 1.0, 0, 1);
+
 	public static final ModConfigSpec.BooleanValue SWING_THROUGH_GRASS = BUILDER
 		.comment("Clicking grass, flowers and other blocks without collision with a weapon attacks instead of breaking them")
 		.translation("ucm.configuration.swing_through_grass")
@@ -40,6 +50,15 @@ public final class UCMClientConfig {
 		.comment("Look of the script and animation editors. Deepslate is a darker Minecraft")
 		.translation("ucm.configuration.editor_theme")
 		.defineEnum("editor_theme", EditorTheme.MINECRAFT);
+
+	public enum AttackTooltip {
+		HOLD_SHIFT, ALWAYS, OFF
+	}
+
+	public static final ModConfigSpec.EnumValue<AttackTooltip> ATTACK_TOOLTIP = BUILDER
+		.comment("Weapon tooltips list their attacks. HOLD_SHIFT while shift is down, ALWAYS right away, OFF never")
+		.translation("ucm.configuration.attack_tooltip")
+		.defineEnum("attack_tooltip", AttackTooltip.HOLD_SHIFT);
 
 	static final ModConfigSpec SPEC = BUILDER.build();
 

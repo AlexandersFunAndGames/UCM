@@ -2,17 +2,19 @@ package com.alexander.ucm.move;
 
 import com.alexander.ucm.anim.Easing;
 import net.minecraft.core.Holder;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import org.apache.commons.lang3.StringUtils;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int length, boolean earlyClicks) {
+public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int length, boolean earlyClicks, @Nullable Component name) {
 	public static final int ATTACK_SPEED = -1;
 	private static final int MAX_LENGTH = 1200;
 
@@ -89,11 +91,11 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 	public record Key(float at, Area area) {
 	}
 
-	public record Interrupt(float damage, int hitstun, Sound sound, ResourceLocation particle) {
+	public record Interrupt(float damage, int hitstun, Sound sound, ResourceLocation particle, int freeze, float shake) {
 	}
 
 	public record Hit(Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, boolean crit, @Nullable Interrupt interrupt,
-		float start, float end, float from, float to, @Nullable Sound sound, @Nullable ResourceLocation particle) {
+		float start, float end, float from, float to, @Nullable Sound sound, @Nullable ResourceLocation particle, int freeze, float shake) {
 		public boolean active(float since, float until) {
 			return start <= until && end >= since;
 		}
@@ -125,6 +127,14 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 			}
 			return path;
 		}
+	}
+
+	public Component title() {
+		return name != null ? name : Component.literal(readable(id));
+	}
+
+	public static String readable(ResourceLocation id) {
+		return StringUtils.capitalize(id.getPath().substring(id.getPath().lastIndexOf('/') + 1).replace('_', ' '));
 	}
 
 	public int swing(int phase) {

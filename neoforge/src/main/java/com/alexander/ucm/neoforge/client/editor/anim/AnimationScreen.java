@@ -807,7 +807,7 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		boolean dirty = !drafts.toSave(clip, attack).isEmpty();
 		boolean unsaved = !drafts.unsaved().isEmpty();
 		status.setText(message != null ? message : unsaved ? Component.translatable("ucm.animator.unsaved") : Component.empty());
-		picker.name(entry == null ? Component.translatable(mob() == null ? "ucm.animator.none" : "ucm.animator.none.mob") : Component.translatable(dirty ? "ucm.animator.open.unsaved" : "ucm.animator.open", entry.group(), entry.title()));
+		picker.name(entry == null ? Component.translatable(mob() == null ? "ucm.animator.none" : "ucm.animator.none.mob") : Component.translatable(dirty ? "ucm.animator.open.unsaved" : "ucm.animator.open", entry.group(), entry.title(drafts)));
 		save.setActive(unsaved && !saving.busy());
 		undo.setActive(editing() != null && (editing().canUndo() || drafts.canRemove(clip, who.file())));
 		redo.setActive(redoing() != null && redoing().canRedo() || drafts.canPutBack(who.file()));

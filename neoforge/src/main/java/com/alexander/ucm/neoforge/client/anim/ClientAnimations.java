@@ -88,6 +88,16 @@ public final class ClientAnimations {
 		list.replaceAll(playing -> id == null || playing.animation().id().equals(id) ? playing.stop(now, fade) : playing);
 	}
 
+	public static void freeze(int entity, double at, int ticks) {
+		List<Playing> list = PLAYING.get(entity);
+		if (list != null) list.replaceAll(playing -> playing.freeze(at, ticks));
+	}
+
+	public static void thaw(int entity) {
+		List<Playing> list = PLAYING.get(entity);
+		if (list != null) list.replaceAll(Playing::thaw);
+	}
+
 	@Nullable
 	public static List<Playing> playing(int entity, double now) {
 		List<Playing> list = PLAYING.get(entity);

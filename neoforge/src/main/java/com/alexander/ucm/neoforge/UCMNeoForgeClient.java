@@ -8,7 +8,9 @@ import com.alexander.ucm.neoforge.client.anim.ModelExport;
 import com.alexander.ucm.neoforge.client.anim.RecordedCopies;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
+import com.alexander.ucm.neoforge.client.move.HitFeedback;
 import com.alexander.ucm.neoforge.client.move.LocalMoves;
+import com.alexander.ucm.neoforge.client.move.MoveTooltip;
 import com.alexander.ucm.move.PlayerMoves;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -29,11 +31,13 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderTooltipEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
 @Mod(value = Constants.MOD_ID, dist = Dist.CLIENT)
@@ -63,6 +67,7 @@ public class UCMNeoForgeClient {
 			if (event.getEntity() == Minecraft.getInstance().player && PlayerMoves.softLanding(LocalMoves.timeline())) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> LocalMoves.holdTurn());
+		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, HitFeedback::camera);
 		NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, event -> LocalMoves.input(event.getInput()));
 		NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, event -> {
 			Minecraft mc = Minecraft.getInstance();
@@ -86,6 +91,7 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(RenderHandEvent.class, event -> {
 			if (FirstPerson.bodyWeight() == 1) event.setCanceled(true);
 		});
+		NeoForge.EVENT_BUS.addListener(ItemTooltipEvent.class, MoveTooltip::add);
 		NeoForge.EVENT_BUS.addListener(RenderTooltipEvent.Pre.class, event -> {
 			if (EditorClient.listener != null && EditorClient.listener == Minecraft.getInstance().screen && event.getY() < 24) event.setY(event.getY() + 24);
 		});

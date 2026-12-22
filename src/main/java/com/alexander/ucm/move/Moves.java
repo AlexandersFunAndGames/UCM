@@ -10,11 +10,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.TagKey;
@@ -48,15 +51,15 @@ public final class Moves {
 	public static final String WEAPONS = "weapons/";
 	public static final Moves EMPTY = new Moves(Map.of(), List.of(), Map.of());
 	private static final Set<String> WEAPON_KEYS = Set.of("items", "priority", "attacks", "sprint", "jump", "air", "sneak", "combo_reset", "keys", "reach", "branches");
-	private static final Set<String> MOVE_KEYS = Set.of("phases", "cooldown", "length", "early_clicks");
+	private static final Set<String> MOVE_KEYS = Set.of("name", "phases", "cooldown", "length", "early_clicks");
 	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "first_person", "movement", "hit", "combo", "carry", "land", "scripts", "sound", "branches");
 	private static final Set<String> BRANCH_KEYS = Set.of("on", "move", "stop", "after", "before", "if");
 	private static final Set<String> IF_KEYS = Set.of("ground", "sprinting", "sneaking", "falling", "held", "recent_hits", "within");
 	private static final Set<String> SOUND_KEYS = Set.of("id", "volume", "pitch");
 	private static final Set<String> MOVEMENT_KEYS = Set.of("impulse", "keys", "reset", "relative", "input", "turn");
 	private static final Set<String> SPOT_KEYS = Set.of("to", "easing");
-	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "cleave", "knockback", "hitstun", "ignore_iframes", "crit", "offset", "yaw", "keys", "interrupt", "start", "end", "from", "to", "sound", "particle");
-	private static final Set<String> INTERRUPT_KEYS = Set.of("damage", "hitstun", "sound", "particle");
+	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "cleave", "knockback", "hitstun", "ignore_iframes", "crit", "offset", "yaw", "keys", "interrupt", "start", "end", "from", "to", "sound", "particle", "freeze", "shake");
+	private static final Set<String> INTERRUPT_KEYS = Set.of("damage", "hitstun", "sound", "particle", "freeze", "shake");
 	private static final Move.Sound INTERRUPT_SOUND = new Move.Sound(Holder.direct(SoundEvent.createVariableRangeEvent(ResourceLocation.withDefaultNamespace("item.shield.break"))), 1, 1);
 	private static final ResourceLocation INTERRUPT_PARTICLE = ResourceLocation.withDefaultNamespace("enchanted_hit");
 	private static final Set<String> AREA_KEYS = Set.of("range", "angle", "size", "offset", "yaw");
@@ -271,7 +274,7 @@ public final class Moves {
 		List<Move> air = combo(object, "air", moves, files, parser);
 		List<Move> sneak = combo(object, "sneak", moves, files, parser);
 		Map<Integer, Move> keys = keys(object, moves, files, parser);
-		int comboReset = whole(object, "combo_reset", 10, "", parser);
+		int comboReset = whole(object, "combo_reset", 10, MAX_TICKS, "", parser);
 		float reach = number(object, "reach", 0, MAX_RANGE, "", parser);
 		List<Move.Branch> branches = branches(object, "", true, parser);
 		if (!parser.failed()) targets(branches, "", moves, files, parser);
@@ -329,8 +332,9 @@ public final class Moves {
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 		unknownKeys(object, MOVE_KEYS, "", parser);
 
-		int cooldown = whole(object, "cooldown", 0, "", parser);
+		int cooldown = whole(object, "cooldown", 0, MAX_TICKS, "", parser);
 		boolean earlyClicks = flag(object, "early_clicks", false, "", parser);
+		Component name = object.has("name") ? name(object.get("name"), parser) : null;
 		int length = 0;
 		if (object.get("length") instanceof JsonPrimitive p && p.isString() && p.getAsString().equals("attack_speed")) length = Move.ATTACK_SPEED;
 		else if (object.get("length") instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() > 0 && p.getAsInt() <= MAX_TICKS) length = p.getAsInt();
@@ -349,7 +353,7 @@ public final class Moves {
 			parser.fail("phases", object.has("phases") ? "needs a list of at least one phase" : "missing \"phases\"");
 		}
 		if (parser.failed()) return null;
-		Move move = new Move(file.withPath(file.getPath().substring(MOVES.length())), List.copyOf(phases), cooldown, length, earlyClicks);
+		Move move = new Move(file.withPath(file.getPath().substring(MOVES.length())), List.copyOf(phases), cooldown, length, earlyClicks, name);
 		JsonArray list = object.getAsJsonArray("phases");
 		for (int i = 0; i < phases.size(); i++) {
 			List<Move.Hit> hits = phases.get(i).hits();
@@ -360,6 +364,13 @@ public final class Moves {
 			}
 		}
 		return parser.failed() ? null : move;
+	}
+
+	@Nullable
+	private static Component name(JsonElement json, Parser parser) {
+		if (json instanceof JsonPrimitive p && p.isString() && !p.getAsString().isBlank()) return Component.translatable(p.getAsString());
+		Optional<Component> text = json instanceof JsonObject ? ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, json).result() : Optional.empty();
+		return text.isPresent() ? text.get() : parser.fail("name", "expected a lang key, plain text or a text component");
 	}
 
 	@Nullable
@@ -478,11 +489,11 @@ public final class Moves {
 
 	private static Move.Conditions conditions(JsonObject object, String at, Parser parser) {
 		unknownKeys(object, IF_KEYS, at, parser);
-		int held = whole(object, "held", 0, at, parser);
+		int held = whole(object, "held", 0, MAX_TICKS, at, parser);
 		int recentHits = 0;
 		if (object.get("recent_hits") instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() > 0) recentHits = p.getAsInt();
 		else if (object.has("recent_hits")) parser.fail(at + "recent_hits", "expected a whole number above 0");
-		int within = whole(object, "within", 100, at, parser);
+		int within = whole(object, "within", 100, MAX_TICKS, at, parser);
 		if (object.has("within") && !object.has("recent_hits")) parser.fail(at + "within", "only goes with \"recent_hits\"");
 		else if (within == 0) parser.fail(at + "within", "expected whole ticks, 1 to " + MAX_TICKS);
 		return new Move.Conditions(state(object, "ground", at, parser), state(object, "sprinting", at, parser), state(object, "sneaking", at, parser), state(object, "falling", at, parser), held, recentHits,
@@ -612,7 +623,7 @@ public final class Moves {
 		float damage = number(object, "damage", 1, MAX_DAMAGE, at, parser);
 		float cleave = number(object, "cleave", shape == Move.Shape.BLADE ? 0.5F : 1, MAX_DAMAGE, at, parser);
 		float knockback = number(object, "knockback", 1, MAX_DAMAGE, at, parser);
-		int hitstun = whole(object, "hitstun", 0, at, parser);
+		int hitstun = whole(object, "hitstun", 0, MAX_TICKS, at, parser);
 		boolean ignoreIframes = flag(object, "ignore_iframes", false, at, parser);
 		boolean crit = flag(object, "crit", false, at, parser);
 		Move.Interrupt interrupt = null;
@@ -621,7 +632,8 @@ public final class Moves {
 			unknownKeys(block, INTERRUPT_KEYS, path, parser);
 			Move.Sound sound = block.has("sound") ? sound(block.get("sound"), path + "sound", parser) : INTERRUPT_SOUND;
 			ResourceLocation particle = block.has("particle") ? particle(block.get("particle"), path + "particle", parser) : INTERRUPT_PARTICLE;
-			interrupt = new Move.Interrupt(number(block, "damage", 1, MAX_DAMAGE, path, parser), whole(block, "hitstun", 0, path, parser), sound, particle);
+			interrupt = new Move.Interrupt(number(block, "damage", 1, MAX_DAMAGE, path, parser), whole(block, "hitstun", 0, MAX_TICKS, path, parser), sound, particle,
+				whole(block, "freeze", 4, 10, path, parser), number(block, "shake", 2, 5, path, parser));
 		} else if (object.has("interrupt")) {
 			parser.fail(at + "interrupt", "expected an object like {\"damage\": 1.5, \"hitstun\": 10}");
 		}
@@ -636,7 +648,9 @@ public final class Moves {
 		if (from >= to) parser.fail(at + "to", "has to be above \"from\"");
 		Move.Sound sound = object.has("sound") ? sound(object.get("sound"), at + "sound", parser) : null;
 		ResourceLocation particle = object.has("particle") ? particle(object.get("particle"), at + "particle", parser) : null;
-		return new Move.Hit(area, List.copyOf(keys), damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, start, end, from, to, sound, particle);
+		int freeze = whole(object, "freeze", 2, 10, at, parser);
+		float shake = number(object, "shake", 1, 5, at, parser);
+		return new Move.Hit(area, List.copyOf(keys), damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, start, end, from, to, sound, particle, freeze, shake);
 	}
 
 	private static Move.Area area(JsonObject object, Move.Area base, boolean required, String at, Parser parser) {
@@ -710,10 +724,10 @@ public final class Moves {
 		return fallback;
 	}
 
-	private static int whole(JsonObject object, String key, int fallback, String at, Parser parser) {
+	private static int whole(JsonObject object, String key, int fallback, int max, String at, Parser parser) {
 		if (!object.has(key)) return fallback;
-		if (object.get(key) instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() >= 0 && p.getAsInt() <= MAX_TICKS) return p.getAsInt();
-		parser.fail(at + key, "expected whole ticks, 0 to " + MAX_TICKS);
+		if (object.get(key) instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() >= 0 && p.getAsInt() <= max) return p.getAsInt();
+		parser.fail(at + key, "expected whole ticks, 0 to " + max);
 		return fallback;
 	}
 

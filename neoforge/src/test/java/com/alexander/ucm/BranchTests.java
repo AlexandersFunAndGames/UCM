@@ -188,7 +188,7 @@ class BranchTests {
 		assertNull(attack.interrupt(1, 0, "damage", 2));
 		assertNull(attack.interrupt(1, 0, "hitstun", 12));
 		assertEquals(JsonParser.parseString("{\"damage\": 2, \"hitstun\": 12}"), attack.json().getAsJsonArray("phases").get(1).getAsJsonObject().getAsJsonObject("hit").get("interrupt"));
-		assertEquals(new Move.Interrupt(2, 12, attack.hit(1, 0).interrupt().sound(), attack.hit(1, 0).interrupt().particle()), attack.hit(1, 0).interrupt());
+		assertEquals(new Move.Interrupt(2, 12, attack.hit(1, 0).interrupt().sound(), attack.hit(1, 0).interrupt().particle(), 4, 2), attack.hit(1, 0).interrupt());
 		assertNull(attack.interrupt(1, 0, "damage", 1));
 		assertNull(attack.interrupt(1, 0, "hitstun", 0));
 		assertEquals(JsonParser.parseString("{}"), attack.json().getAsJsonArray("phases").get(1).getAsJsonObject().getAsJsonObject("hit").get("interrupt"));

@@ -78,7 +78,7 @@ public interface PlatformHelper {
 
 	void carry(ServerPlayer player, int sequence, int target);
 
-	void landed(ServerPlayer player, int sequence, int phase, int hits);
+	void landed(ServerPlayer player, int sequence, int phase, int hits, int freeze, float shake);
 
 	void playMove(ServerPlayer player, ResourceLocation move, int played);
 

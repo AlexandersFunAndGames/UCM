@@ -228,7 +228,7 @@ public final class Hits {
 		}
 	}
 
-	private static boolean open(LivingEntity entity) {
+	static boolean open(LivingEntity entity) {
 		if (entity instanceof Player player) return PlayerMoves.winding(player);
 		if (!(entity instanceof Mob mob)) return false;
 		if (ScriptGoal.winding(mob)) return true;

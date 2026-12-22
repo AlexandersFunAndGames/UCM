@@ -394,6 +394,8 @@ public final class LocalMoves {
 		IntSet struck = HIT.computeIfAbsent(timeline.move().round(phase), round -> new IntOpenHashSet());
 		float since = timeline.progress(phase, 0), until = timeline.progress(phase, 1);
 		List<Blade> swing = null;
+		int freeze = 0;
+		float shake = 0;
 		for (Move.Hit hit : hits) {
 			if (!hit.active(since, until)) continue;
 			boolean blade = hit.area().shape() == Move.Shape.BLADE;
@@ -406,15 +408,21 @@ public final class LocalMoves {
 				if (struck.contains(target.getId()) || blade && !Hits.along(player, hit, reach, target.getBoundingBox(), 0) || !Hits.seen(player, target)) continue;
 				struck.add(target.getId());
 				targets.add(target.getId());
+				freeze = Math.max(freeze, hit.freeze());
+				shake = Math.max(shake, hit.shake());
 			}
 		}
 		if (targets.isEmpty()) return;
 		sent[phase] = since;
+		HitFeedback.hit(freeze, shake);
 		PacketDistributor.sendToServer(new MoveHitPayload(running, phase, targets));
 	}
 
-	public static void landed(int sequence, int phase, int hits) {
-		if (timeline != null && sequence == running) hitPhase = phase;
+	public static void landed(int sequence, int phase, int hits, int freeze, float shake) {
+		if (timeline != null && sequence == running) {
+			hitPhase = phase;
+			HitFeedback.interrupted(freeze, shake);
+		}
 		long now = Minecraft.getInstance().player.level().getGameTime();
 		for (int i = 0; i < hits; i++) LANDED.add(now);
 		int old = 0;
@@ -535,6 +543,7 @@ public final class LocalMoves {
 		early = -1;
 		combo = 0;
 		ended = 0;
+		HitFeedback.reset();
 	}
 
 	private LocalMoves() {

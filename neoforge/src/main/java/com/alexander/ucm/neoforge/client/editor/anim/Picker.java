@@ -160,8 +160,9 @@ final class Picker extends SearchList {
 			Component header = mob == screen.mob() ? entry.group() : mob.getDescription();
 			if (!header.equals(group)) header(header);
 			group = header;
-			Component name = screen.unsaved(entry) ? Component.translatable("ucm.animator.unsaved.mark", entry.label()) : entry.label();
-			row(name, entry.id().toString(), entry.equals(screen.entry()), entry.phase() == null ? 8 : 18, () -> {
+			Component name = screen.unsaved(entry) ? Component.translatable("ucm.animator.unsaved.mark", entry.label(drafts)) : entry.label(drafts);
+			ResourceLocation tooltip = entry.move() != null && entry.phase() == null ? entry.move() : entry.id();
+			row(name, tooltip.toString(), entry.equals(screen.entry()), entry.phase() == null ? 8 : 18, () -> {
 				screen.pick(mob);
 				screen.open(entry);
 			});
@@ -169,7 +170,7 @@ final class Picker extends SearchList {
 	}
 
 	private boolean finds(Entry entry, @Nullable EntityType<?> mob) {
-		String text = entry.group().getString() + " " + entry.title().getString() + " " + entry.id() + " " + entry.move() + " " + entry.weapon();
+		String text = entry.group().getString() + " " + entry.title(drafts).getString() + " " + entry.id() + " " + entry.move() + " " + entry.weapon();
 		if (entry.goal() != null) text += " " + entry.goal().goal() + " " + mob.getDescription().getString() + " " + EntityType.getKey(mob);
 		if (matches(text)) return true;
 		String words = text;
