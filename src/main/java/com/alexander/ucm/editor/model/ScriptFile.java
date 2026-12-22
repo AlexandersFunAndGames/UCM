@@ -109,14 +109,14 @@ public final class ScriptFile {
 	@Nullable
 	public Slot get(String path) {
 		for (String at = path; at != null; at = parent(at)) {
-			Slot slot = exact(at);
+			Slot slot = find(at);
 			if (slot != null) return slot;
 		}
 		return null;
 	}
 
 	@Nullable
-	private Slot exact(String path) {
+	public Slot find(String path) {
 		Slot slot = null;
 		for (String part : path.split("\\.")) {
 			int bracket = part.indexOf('[');
@@ -254,7 +254,7 @@ public final class ScriptFile {
 	}
 
 	private ListOf list(String path) {
-		if (exact(path) instanceof ListOf list) return list;
+		if (find(path) instanceof ListOf list) return list;
 		throw new IllegalArgumentException("No list at " + path);
 	}
 
@@ -272,7 +272,7 @@ public final class ScriptFile {
 		}
 
 		String name = path.substring(dot + 1);
-		Slot parent = dot < 0 ? null : exact(path.substring(0, dot));
+		Slot parent = dot < 0 ? null : find(path.substring(0, dot));
 		Map<String, Slot> entries = switch (parent) {
 			case null -> dot < 0 ? fields : null;
 			case Block block -> block.inputs();

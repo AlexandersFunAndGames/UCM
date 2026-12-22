@@ -86,7 +86,7 @@ class Header {
 
 	private UIElement trigger(String trigger) {
 		List<String> triggers = new ArrayList<>();
-		for (Trigger t : Triggers.REGISTRY) triggers.add(BlockView.shortId(Triggers.REGISTRY.getKey(t)));
+		for (Trigger t : Triggers.REGISTRY) triggers.add(Parser.shortId(Triggers.REGISTRY.getKey(t)));
 		if (!triggers.contains(trigger)) triggers.add(trigger);
 		Selector<String> selector = new Selector<String>().setCandidates(triggers).setSelected(trigger, false);
 		selector.setCandidateUIProvider(id -> {

@@ -99,7 +99,7 @@ final class Flow {
 		r.accept("let", NodeType.action().name("name").in("value", ANY).build(a -> assign(a, a.type("value"), -1)));
 		r.accept("set_var", NodeType.action().name("name").in("value", ANY).build(a -> {
 			Compiler.Var target = a.variable("name");
-			if (target.readOnly()) throw a.error("'" + a.name("name") + "' can't be changed");
+			if (target.readOnly()) throw a.error("name", "$" + a.name("name") + " can only be read, not changed");
 			return assign(a, target.type(), target.slot());
 		}));
 		r.accept("cancel", NodeType.action().build(a -> {

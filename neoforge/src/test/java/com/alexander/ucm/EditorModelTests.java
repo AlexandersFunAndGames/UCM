@@ -6,6 +6,7 @@ import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.ValueType;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
@@ -70,6 +71,43 @@ class EditorModelTests {
 			{"trigger": "entity_tick", "actions": [
 				{"type": "let", "name": "r", "value": {"type": "call", "function": "ucmtest:f", "args": {"x": 1, "y": {"type": "add", "a": "$a", "b": 2}}}}
 			]}""");
+	}
+
+	private static Slot value(String json) {
+		return decode("events/v", "{\"actions\": [{\"type\": \"set\", \"value\": " + json + "}]}").get("actions[0].value");
+	}
+
+	private static String around(String type, String old) {
+		Block block = Block.around(Block.create(ResourceLocation.fromNamespaceAndPath("ucm", type)), value(old), name -> name.equals("dir") ? ValueType.VEC3 : name.equals("target") ? ValueType.LIVING : ValueType.ANY);
+		return block == null ? null : block.encode().toString();
+	}
+
+	@Test
+	void newBlocksTakeInWhatWasThere() {
+		assertEquals("""
+			{"type":"vec_scale","vec":{"type":"vec_add","a":"$x","b":"$y"}}""", around("multiply", """
+			{"type": "vec_add", "a": "$x", "b": "$y"}"""), "a vector turns multiply into scale");
+		assertEquals("""
+			{"type":"vec_scale","vec":{"type":"get","property":"motion","of":"$this"}}""", around("multiply", """
+			{"type": "get", "property": "motion", "of": "$this"}"""), "a property counts as what it gives");
+		assertEquals("""
+			{"type":"multiply","a":{"type":"get","property":"health","of":"$this"}}""", around("multiply", """
+			{"type": "get", "property": "health", "of": "$this"}"""));
+		assertEquals("""
+			{"type":"and","a":{"type":"get","property":"on_ground","of":"$this"}}""", around("and", """
+			{"type": "get", "property": "on_ground", "of": "$this"}"""));
+		assertEquals("""
+			{"type":"multiply","a":"$amount"}""", around("multiply", "\"$amount\""));
+		assertEquals("""
+			{"type":"vec_scale","vec":"$dir"}""", around("multiply", "\"$dir\""));
+		assertEquals("""
+			{"type":"select","then":"$target"}""", around("select", "\"$target\""), "an entity is no condition");
+		assertNull(around("if", """
+			{"type": "cancel"}"""), "an action is no value");
+		assertNull(around("less", """
+			{"type": "get", "property": "on_ground", "of": "$this"}"""), "true or false doesn't fit a number");
+		assertNull(around("vec3", """
+			{"type": "random"}"""), "x, y and z are filled in already");
 	}
 
 	@Test

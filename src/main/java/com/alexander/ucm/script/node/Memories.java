@@ -47,6 +47,7 @@ import static com.alexander.ucm.script.ValueType.VEC3;
 
 @SuppressWarnings("unchecked")
 final class Memories {
+	// vanilla only, modded memories are typed by their current value
 	private static final Map<MemoryModuleType<?>, Class<?>> VANILLA_TYPES = vanillaTypes();
 
 	static void register(BiConsumer<String, NodeType> r) {
@@ -87,7 +88,7 @@ final class Memories {
 	}
 
 	private static MemoryModuleType<?> memory(Args a) {
-		return BuiltInRegistries.MEMORY_MODULE_TYPE.getOptional(a.id("memory")).orElseThrow(() -> a.error("unknown memory " + a.name("memory")));
+		return BuiltInRegistries.MEMORY_MODULE_TYPE.getOptional(a.id("memory")).orElseThrow(() -> a.error("memory", "unknown memory " + a.name("memory")));
 	}
 
 	@Nullable
@@ -95,7 +96,7 @@ final class Memories {
 		Class<?> held = VANILLA_TYPES.get(memory);
 		if (held == null) return null;
 		ValueType type = scriptType(held);
-		if (type == null) throw a.error(memory + " holds a " + held.getSimpleName() + ", which scripts can't use");
+		if (type == null) throw a.error("memory", memory + " holds a " + held.getSimpleName() + ", which scripts can't use");
 		return type;
 	}
 
@@ -103,7 +104,8 @@ final class Memories {
 	private static ValueType scriptType(Class<?> held) {
 		if (LivingEntity.class.isAssignableFrom(held)) return LIVING;
 		if (Entity.class.isAssignableFrom(held) || held == UUID.class) return ENTITY;
-		if (held == Vec3.class || BlockPos.class.isAssignableFrom(held) || held == GlobalPos.class || held == WalkTarget.class || PositionTracker.class.isAssignableFrom(held)) return VEC3;
+		if (held == Vec3.class || BlockPos.class.isAssignableFrom(held) || held == GlobalPos.class || held == WalkTarget.class
+			|| PositionTracker.class.isAssignableFrom(held)) return VEC3;
 		if (held == Boolean.class || held == Unit.class) return BOOLEAN;
 		if (held == Integer.class || held == Long.class) return NUMBER;
 		return null;

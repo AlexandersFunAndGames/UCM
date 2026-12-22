@@ -177,8 +177,8 @@ final class Entities {
 		ValueNode<?> at = a.value("at");
 		ValueType atType = a.type("at");
 		boolean around = ENTITY.accepts(atType);
-		if (!around && atType != VEC3) throw a.error("'at' needs an entity or a position, got " + atType);
-		if (!around && !a.has("level")) throw a.error("searching around a position needs a level, like \"level\": \"$level\"");
+		if (!around && atType != VEC3) throw a.error("at", "needs an entity or a position, but this is " + atType.words());
+		if (!around && !a.has("level")) throw a.error("level", "missing, searching around a position needs a world, like $level");
 		ValueNode<?> level = around ? null : a.value("level");
 		NumberNode radius = a.number("radius");
 		Predicate<Holder<EntityType<?>>> filter = a.has("filter") ? a.idOrTag("filter", BuiltInRegistries.ENTITY_TYPE) : type -> true;
@@ -206,7 +206,7 @@ final class Entities {
 	private static ValueNode<Entity> spawn(Args a) {
 		ResourceLocation id = a.vanillaId("entity");
 		EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id).filter(EntityType::canSummon)
-			.orElseThrow(() -> a.error("'" + id + "' isn't an entity that can be summoned"));
+			.orElseThrow(() -> a.error("entity", "'" + id + "' isn't an entity that can be summoned"));
 		ValueNode<?> level = a.value("level"), at = a.value("at");
 		Where where = a.where();
 		return c -> {
@@ -238,7 +238,7 @@ final class Entities {
 	private static ActionNode reset(Args a) {
 		ResourceLocation id = a.id("property");
 		Behavior behavior = Arrays.stream(Behavior.values()).filter(b -> Constants.id(b.id()).equals(id)).findFirst()
-			.orElseThrow(() -> a.error(a.name("property") + " isn't an override, so it can't be reset"));
+			.orElseThrow(() -> a.error("property", a.name("property") + " isn't an override, so it can't be reset"));
 		ValueNode<?> of = a.value("of", behavior.owner());
 		Where where = a.where();
 		return c -> {

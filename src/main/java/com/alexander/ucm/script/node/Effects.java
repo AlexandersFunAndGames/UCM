@@ -147,8 +147,8 @@ public final class Effects {
 					positive("volume", volume, c, where), positive("pitch", pitch, c, where));
 			};
 		}
-		if (atType != VEC3) throw a.error("'at' needs an entity or a position, got " + atType);
-		if (!a.has("level")) throw a.error("playing at a position needs a level, like \"level\": \"$level\"");
+		if (atType != VEC3) throw a.error("at", "needs an entity or a position, but this is " + atType.words());
+		if (!a.has("level")) throw a.error("level", "missing, playing at a position needs a world, like $level");
 		ValueNode<?> level = a.value("level");
 		SoundSource category = source == null ? SoundSource.NEUTRAL : source;
 		return c -> {
@@ -338,7 +338,7 @@ public final class Effects {
 
 	private static Holder<MobEffect> effect(Args a) {
 		ResourceLocation id = a.vanillaId("effect");
-		return BuiltInRegistries.MOB_EFFECT.getHolder(id).orElseThrow(() -> a.error("unknown effect '" + id + "'"));
+		return BuiltInRegistries.MOB_EFFECT.getHolder(id).orElseThrow(() -> a.error("effect", "unknown effect '" + id + "'"));
 	}
 
 	private static ActionNode message(Args a) {

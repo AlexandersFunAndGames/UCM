@@ -11,6 +11,7 @@ import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -199,6 +200,19 @@ public class EditorTests {
 				helper.assertFalse(Files.exists(EditorFiles.path(server, GOAL)), "goal is still on disk");
 			})
 			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor")
+	public static void checkUnsaved(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		Scripts before = Scripts.current();
+		String id = "ucmgametest:events/unsaved", json = """
+			{"trigger": "entity_tick", "actions": [{"type": "set", "property": "motion", "of": "$this", "value": %s}]}""";
+		helper.assertValueEqual(List.of("actions[0].value"), EditorFiles.check(server, id, json.formatted(5)).stream().map(LoadError::path).toList(), "error paths");
+		helper.assertValueEqual(List.of(), EditorFiles.check(server, id, json.formatted("{\"type\": \"vec3\"}")), "errors of a good script");
+		helper.assertTrue(Scripts.current() == before, "checking swapped the scripts");
+		helper.assertFalse(Files.exists(EditorFiles.path(server, id)), "checking wrote the file");
+		helper.succeed();
 	}
 
 	@GameTest(template = "empty", batch = "ucm_editor")

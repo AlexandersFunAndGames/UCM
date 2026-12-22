@@ -109,6 +109,7 @@ public class UCMNeoForge {
 			.playToClient(EditorOpenPayload.TYPE, EditorOpenPayload.CODEC, EditorOpenPayload::handle)
 			.playToClient(AnimationEditorPayload.TYPE, AnimationEditorPayload.CODEC, AnimationEditorPayload::handle)
 			.playToClient(EditorSourcePayload.TYPE, EditorSourcePayload.CODEC, EditorSourcePayload::handle)
+			.playToClient(EditorErrorsPayload.TYPE, EditorErrorsPayload.CODEC, EditorErrorsPayload::handle)
 			.playToClient(EditorResultPayload.TYPE, EditorResultPayload.CODEC, EditorResultPayload::handle)
 			.playToClient(AnimationFilesPayload.TYPE, AnimationFilesPayload.CODEC, AnimationFilesPayload::handle)
 			.playToClient(MoveFilesPayload.TYPE, MoveFilesPayload.CODEC, MoveFilesPayload::handle)
@@ -128,6 +129,7 @@ public class UCMNeoForge {
 			.playToServer(MoveReleasePayload.TYPE, MoveReleasePayload.CODEC, MoveReleasePayload::handle)
 			.playToServer(MoveHitPayload.TYPE, MoveHitPayload.CODEC, MoveHitPayload::handle)
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
+			.playToServer(EditorCheckPayload.TYPE, EditorCheckPayload.CODEC, EditorCheckPayload::handle)
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
 			.playToServer(EditorBatchPayload.TYPE, EditorBatchPayload.CODEC, EditorBatchPayload::handle)
 			.playToServer(EditorDeletePayload.TYPE, EditorDeletePayload.CODEC, EditorDeletePayload::handle));

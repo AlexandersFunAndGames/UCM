@@ -36,7 +36,7 @@ final class Properties {
 	private static Property property(Args a) {
 		ResourceLocation id = a.id("property");
 		Property property = ScriptRegistries.PROPERTIES.get(id);
-		if (property == null) throw a.error("unknown property '" + id + "'");
+		if (property == null) throw a.error("property", "unknown property '" + id + "'");
 		return property;
 	}
 
@@ -51,7 +51,7 @@ final class Properties {
 
 	private static ActionNode set(Args a) {
 		Property property = property(a);
-		if (!property.settable()) throw a.error(a.name("property") + " can't be set");
+		if (!property.settable()) throw a.error("property", a.name("property") + " can only be read, not set");
 		ValueNode<?> of = a.value("of", property.owner());
 		Where where = a.where();
 		String name = a.name("property");
@@ -68,10 +68,12 @@ final class Properties {
 		List<String> names = property.names();
 		if (names != null) {
 			String literal = a.literal("value");
-			if (literal != null && !names.contains(literal)) throw a.error("unknown " + name + " '" + literal + "', it takes " + String.join(", ", names));
+			if (literal != null && !names.contains(literal))
+				throw a.error("value", "unknown " + name + " '" + literal + "', it takes " + String.join(", ", names));
 			return c -> {
 				Object v = value.eval(c);
-				if (!(v instanceof String s) || !names.contains(s)) throw new ScriptException("unknown " + name + " '" + v + "', it takes " + String.join(", ", names), where);
+				if (!(v instanceof String s) || !names.contains(s))
+					throw new ScriptException("unknown " + name + " '" + v + "', it takes " + String.join(", ", names), where);
 				property.set(owner(of, c, where), v);
 			};
 		}

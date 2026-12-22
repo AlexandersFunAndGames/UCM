@@ -206,7 +206,7 @@ public class CombatTriggerTests {
 		helper.assertValueEqual(4, scripts.errors().size(), "error count " + scripts.errors());
 		for (LoadError error : scripts.errors()) {
 			helper.assertTrue(!error.file().equals(id("events/good")), "writable new_target failed: " + error);
-			helper.assertValueEqual("actions[0]", error.path(), "error path of " + error.file());
+			helper.assertValueEqual(error.file().getPath().startsWith("events/set") ? "actions[0].name" : "actions[0]", error.path(), "error path of " + error.file());
 		}
 		helper.assertTrue(scripts.events(Triggers.TARGET_CHANGE).all().size() == 1, "good event didn't load");
 		helper.succeed();

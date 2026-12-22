@@ -1,13 +1,18 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.script.IdKind;
+import com.alexander.ucm.script.Property;
+import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.compile.Parser;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.SearchComponent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -19,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 
 class IdSearch extends SearchComponent<String> {
 	private static final Map<IdKind, Map<String, Component>> KNOWN = new EnumMap<>(IdKind.class);
@@ -26,6 +32,10 @@ class IdSearch extends SearchComponent<String> {
 	private final Map<String, Component> known;
 
 	IdSearch(Map<String, Component> known, Component empty) {
+		this(known, empty, id -> List.of());
+	}
+
+	IdSearch(Map<String, Component> known, Component empty, Function<String, List<Component>> info) {
 		super(new ISearchUI<>() {
 			@Override
 			public String resultText(String value) {
@@ -45,7 +55,15 @@ class IdSearch extends SearchComponent<String> {
 			}
 		});
 		this.known = known;
-		setCandidateUIProvider(UIElementProvider.text(id -> known.getOrDefault(id, Component.literal(id))));
+		UIElementProvider<String> names = UIElementProvider.text(id -> known.getOrDefault(id, Component.literal(id)));
+		setCandidateUIProvider(id -> {
+			UIElement row = names.apply(id);
+			row.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
+				List<Component> lines = info.apply(id);
+				if (!lines.isEmpty() && !preview.isAncestorOf(row)) e.hoverTooltips = new HoverTooltips(lines, null, null, null);
+			});
+			return row;
+		});
 		preview.addChild(new Label().setText(empty).textStyle(s -> s.textColor(ColorPattern.LIGHT_GRAY.color).textShadow(false)));
 		textField.textFieldStyle(s -> s.placeholder(empty));
 		dialog.layout(l -> l.minWidth(240));
@@ -113,6 +131,15 @@ class IdSearch extends SearchComponent<String> {
 			});
 		}
 		return names;
+	}
+
+	static List<Component> property(String id) {
+		ResourceLocation key = Parser.id(id);
+		Property property = key == null ? null : ScriptRegistries.PROPERTIES.get(key);
+		if (property == null) return List.of();
+		Component type = BlockView.typeName(property.type());
+		Component desc = Component.translatableWithFallback("ucm.property." + key.getNamespace() + "." + key.getPath() + ".desc", id);
+		return List.of(desc, (property.settable() ? type.copy() : Component.translatable("ucm.editor.property.read_only", type)).withStyle(ChatFormatting.GRAY));
 	}
 
 	static Component entityName(String id) {

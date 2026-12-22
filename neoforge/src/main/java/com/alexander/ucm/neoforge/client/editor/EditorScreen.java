@@ -5,11 +5,13 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.editor.model.Cursor;
 import com.alexander.ucm.editor.model.ScriptFile;
+import com.alexander.ucm.neoforge.EditorCheckPayload;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorDeletePayload;
 import com.alexander.ucm.neoforge.EditorLoadPayload;
 import com.alexander.ucm.neoforge.EditorSavePayload;
 import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
+import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
@@ -87,6 +89,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	private boolean showingBlocks;
 	private int edits;
 	private int savedAt = -1;
+	private int checkIn;
 	private List<LoadError> errors = List.of();
 	@Nullable
 	private String selectedPath;
@@ -107,6 +110,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			blockView.flush();
 			blockMode = !showingBlocks;
 			showWorkspace();
+			showErrors();
 		});
 		title.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flex(1));
 		UIElement top = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(
@@ -116,7 +120,10 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			delete,
 			blocks,
 			new Button().setText("ucm.editor.animations").setOnClick(e -> leave(AnimationScreen::open)),
-			Themes.button(json::recolor),
+			Themes.button(() -> {
+				json.recolor();
+				if (showingBlocks) blockView.rebuild();
+			}),
 			new Button().setText("ucm.editor.close").setOnClick(e -> onClose()));
 
 		tree.getTreeListStyle().hoverTexture(DynamicTexture.of(Themes::picked));
@@ -151,6 +158,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		errorList.layout(l -> l.height(52));
 		root.addClasses("panel_bg", "ucm_editor").layout(l -> l.widthPercent(100).heightPercent(100)).addChildren(top, middle, status, errorList);
 
+		status.setText(Component.empty());
 		refreshTree();
 		refresh();
 		showWorkspace();
@@ -192,8 +200,24 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		refresh();
 	}
 
+	@Override
+	public void checked(int edit, String fileId, List<LoadError> found) {
+		if (edit != edits || !fileId.equals(id)) return;
+		errors = found;
+		showErrors();
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (checkIn == 0 || --checkIn > 0 || file == null) return;
+		String text = String.join("\n", json.getValue());
+		if (text.length() <= EditorFiles.MAX_JSON) PacketDistributor.sendToServer(new EditorCheckPayload(edits, id, text));
+	}
+
 	private void changed(EditorFiles.Result result) {
-		errors = result.errors();
+		if (result.ok() && edits == savedAt) errors = result.errors();
+		else checkIn = 1;
 		if (result.ok()) {
 			boolean couldEdit = editable;
 			EditorFiles.File saved = nodes.containsKey(id) ? nodes.get(id).getContent() : null;
@@ -273,6 +297,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		editable = canEdit;
 		errors = fileErrors;
 		selectedPath = null;
+		checkIn = 0;
 		json.file = ResourceLocation.parse(fileId);
 		json.hidePopup();
 		json.setValue(text.split("\n", -1), false);
@@ -283,7 +308,9 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	private void edited(String[] lines) {
 		edits++;
 		dirty = true;
+		checkIn = 10;
 		decode(String.join("\n", lines));
+		if (file == null) dropErrors();
 		blocks.setActive(file != null && file.hasBlocks());
 		refreshTitle();
 	}
@@ -323,19 +350,36 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			workspace.addChild(jsonPane);
 			return;
 		}
+		blockView.mark(errors);
 		blockView.show(file, ResourceLocation.parse(id), editable, selectedPath);
 		palette.update(ResourceLocation.parse(id), String.join("\n", json.getValue()));
 		workspace.addChild(blockView);
 		if (file.kind() != ScriptFile.Kind.DATA && file.kind() != ScriptFile.Kind.AI) workspace.addChild(palette);
 	}
 
-	void blocksEdited() {
+	private void dropErrors() {
+		errors = List.of();
+		showErrors();
+	}
+
+	void blocksEdited(boolean moved) {
 		edits++;
 		dirty = true;
+		checkIn = 1;
 		String text = EditorFiles.pretty(file.encode());
 		json.setValue(text.split("\n", -1), false);
 		palette.update(ResourceLocation.parse(id), text);
+		if (moved) dropErrors();
 		refreshTitle();
+	}
+
+	@Nullable
+	Component variable(String name) {
+		return palette.variable(name).map(JsonArea::line).orElse(null);
+	}
+
+	ValueType variableType(String name) {
+		return palette.variable("$" + name).map(variable -> ValueType.parse(variable.type())).orElse(ValueType.ANY);
 	}
 
 	void later(Runnable task) {
@@ -402,6 +446,8 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		show(fileId, text, true, List.of());
 		base = from;
 		dirty = true;
+		edits++;
+		checkIn = 1;
 		refresh();
 	}
 
@@ -486,12 +532,18 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		blocks.setActive(file != null && file.hasBlocks());
 		delete.setActive(id != null && nodes.containsKey(id) && nodes.get(id).getContent().pack().equals(EditorFiles.PACK));
 		selectCurrent();
+		showErrors();
+	}
+
+	private void showErrors() {
 		markErrors();
+		blockView.mark(errors);
 		errorList.clearAllScrollViewChildren();
 		if (errors.isEmpty()) errorList.addScrollViewChild(new Label().setText(id == null ? "ucm.editor.errors.none_open" : "ucm.editor.errors.none"));
 		for (LoadError error : errors) {
 			Label row = new Label();
-			row.setText(error.path().isEmpty() ? Component.literal(error.message()) : Component.translatable("ucm.editor.error", error.path(), error.message()));
+			Component place = showingBlocks ? blockView.where(error.path()) : Component.literal(error.path());
+			row.setText(error.path().isEmpty() ? Component.literal(error.message()) : Component.translatable("ucm.editor.error", place, error.message()));
 			row.addEventListener(UIEvents.CLICK, e -> {
 				selectedPath = error.path();
 				if (showingBlocks) blockView.reveal(error.path());

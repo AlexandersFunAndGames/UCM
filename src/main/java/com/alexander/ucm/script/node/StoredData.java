@@ -79,7 +79,8 @@ final class StoredData {
 		DataKey key = a.dataKey("key");
 		ValueNode<Object> holder = holder(a);
 		ValueNode<?> value = a.value("value", key.type());
-		if (key.sync() == DataKey.Sync.SELF && a.type("of") == LEVEL) throw a.error(key.id() + " syncs to \"self\", which only works on players, not the world");
+		if (key.sync() == DataKey.Sync.SELF && a.type("of") == LEVEL)
+			throw a.error(key.id() + " syncs to \"self\", which only works on players, not the world");
 		if (!a.has("duration")) return c -> PlatformHelper.getInstance().dataStore(holder.eval(c)).set(key, value.eval(c), -1);
 		NumberNode duration = a.number("duration");
 		Where where = a.where();
@@ -100,7 +101,7 @@ final class StoredData {
 			return entity;
 		};
 		if (type == LEVEL) return c -> ((Level) of.eval(c)).getServer().overworld();
-		throw a.error("'of' needs an entity or a level, got " + type);
+		throw a.error("of", "needs an entity or a world, but this is " + type.words());
 	}
 
 	@Nullable

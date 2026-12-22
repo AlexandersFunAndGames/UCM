@@ -49,6 +49,10 @@ public final class Args {
 		return new CompileException(spec.where(), message);
 	}
 
+	public CompileException error(String input, String message) {
+		return new CompileException(spec.where().child(input), message);
+	}
+
 	public boolean has(String input) {
 		return spec.args().containsKey(input) || type.input(input).fallback() != null;
 	}

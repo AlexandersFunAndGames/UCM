@@ -1,8 +1,11 @@
 package com.alexander.ucm.editor.model;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
+import com.alexander.ucm.script.Property;
 import com.alexander.ucm.script.ScriptRegistries;
+import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.script.node.Nodes;
 import com.google.gson.JsonElement;
@@ -12,11 +15,15 @@ import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 public final class Block implements Slot {
+	private static final Map<String, String> VECTOR_MATH = Map.of("add", "vec_add", "subtract", "vec_subtract", "multiply", "vec_scale");
+
 	private final String type;
 	private final Map<String, Slot> inputs;
 	@Nullable
@@ -38,7 +45,53 @@ public final class Block implements Slot {
 			else if (input.name().equals("of")) inputs.put("of", new Var("this"));
 			else if (input.required() && input.kind() == NodeType.InputKind.ACTIONS) inputs.put(input.name(), new ListOf(new ArrayList<>()));
 		}
-		return new Block(typeId.getNamespace().equals(Constants.MOD_ID) ? typeId.getPath() : typeId.toString(), inputs, null, null);
+		return new Block(Parser.shortId(typeId), inputs, null, null);
+	}
+
+	@Nullable
+	public static Block around(Block block, Slot old, Function<String, ValueType> variables) {
+		if (old instanceof Block action && action.nodeType().isAction()) return null;
+		ValueType type = type(old, variables);
+		String vectors = type == ValueType.VEC3 ? VECTOR_MATH.get(block.type) : null;
+		Block outer = vectors == null ? block : create(Constants.id(vectors));
+		List<NodeType.Input> free = outer.nodeType().inputs().stream()
+			.filter(input -> input.kind() == NodeType.InputKind.VALUE && input.ids() == null && !outer.inputs.containsKey(input.name()))
+			.filter(input -> type == ValueType.ANY || input.type().accepts(type))
+			.toList();
+		if (free.isEmpty()) return null;
+		NodeType.Input into = free.stream().filter(input -> (input.type() == ValueType.ANY) == (type == ValueType.ANY)).findFirst().orElse(free.getFirst());
+		outer.inputs.put(into.name(), old);
+		return outer;
+	}
+
+	private static ValueType type(Slot slot, Function<String, ValueType> variables) {
+		return switch (slot) {
+			case Block block when block.property() != null -> block.property().type();
+			case Block block -> block.nodeType().declaredOutput();
+			case Var var -> variables.apply(var.name());
+			default -> ValueType.ANY;
+		};
+	}
+
+	@Nullable
+	public Property property() {
+		NodeType.Input input = nodeType().input("property");
+		if (input == null || input.ids() != IdKind.PROPERTY || !(inputs.get("property") instanceof Literal name)) return null;
+		ResourceLocation property = Parser.id(name.value().getAsString());
+		return property == null ? null : ScriptRegistries.PROPERTIES.get(property);
+	}
+
+	public static int depth(@Nullable Slot slot) {
+		return switch (slot) {
+			case Block block -> 1 + deepest(block.inputs.values());
+			case ListOf list -> deepest(list.items());
+			case MapOf map -> deepest(map.entries().values());
+			case null, default -> 0;
+		};
+	}
+
+	private static int deepest(Collection<Slot> slots) {
+		return slots.stream().mapToInt(Block::depth).max().orElse(0);
 	}
 
 	public static Map<String, List<ResourceLocation>> palette() {

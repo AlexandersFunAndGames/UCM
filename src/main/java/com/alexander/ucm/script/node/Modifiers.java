@@ -82,8 +82,9 @@ final class Modifiers {
 
 	private static Holder<Attribute> attribute(Args a) {
 		ResourceLocation id = ResourceLocation.tryParse(a.name("attribute"));
-		Holder<Attribute> attribute = BuiltInRegistries.ATTRIBUTE.getHolder(id).orElseThrow(() -> a.error("unknown attribute '" + id + "'"));
-		if (a.type("of") == PLAYER && !DefaultAttributes.getSupplier(EntityType.PLAYER).hasAttribute(attribute)) throw a.error("players don't have " + id);
+		Holder<Attribute> attribute = BuiltInRegistries.ATTRIBUTE.getHolder(id).orElseThrow(() -> a.error("attribute", "unknown attribute '" + id + "'"));
+		if (a.type("of") == PLAYER && !DefaultAttributes.getSupplier(EntityType.PLAYER).hasAttribute(attribute))
+			throw a.error("attribute", "players don't have " + id);
 		return attribute;
 	}
 
@@ -92,7 +93,7 @@ final class Modifiers {
 		for (AttributeModifier.Operation operation : AttributeModifier.Operation.values()) {
 			if (operation.getSerializedName().equals(name)) return operation;
 		}
-		throw a.error("unknown operation '" + name + "', use add_value, add_multiplied_base or add_multiplied_total");
+		throw a.error("operation", "unknown operation '" + name + "', use add_value, add_multiplied_base or add_multiplied_total");
 	}
 
 	private static LivingEntity entity(ValueNode<?> of, Ctx c, Where where) {

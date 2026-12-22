@@ -5,6 +5,7 @@ import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.editor.anim.MobAttack;
 import com.alexander.ucm.neoforge.client.editor.EditorScreen;
 import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
+import com.alexander.ucm.script.compile.LoadError;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.neoforged.fml.ModList;
@@ -31,6 +32,9 @@ public final class EditorClient {
 
 	public interface Listener {
 		default void source(EditorFiles.Source source) {
+		}
+
+		default void checked(int edit, String id, List<LoadError> errors) {
 		}
 
 		void result(int batch, EditorFiles.Result result);

@@ -39,6 +39,10 @@ public final class Parser {
 		return id.indexOf(':') < 0 ? ResourceLocation.tryBuild(Constants.MOD_ID, id) : ResourceLocation.tryParse(id);
 	}
 
+	public static String shortId(ResourceLocation id) {
+		return id.getNamespace().equals(Constants.MOD_ID) ? id.getPath() : id.toString();
+	}
+
 	public static boolean whole(JsonPrimitive p) {
 		if (!p.isNumber()) return false;
 		double value = p.getAsDouble();
@@ -122,15 +126,25 @@ public final class Parser {
 				case "meta" -> meta = entry.getValue() instanceof JsonObject m ? m : fail(at, "meta must be an object");
 				default -> {
 					NodeType.Input input = type.input(key);
-					if (input == null) fail(at, "unknown input '" + key + "' on " + typeId);
+					if (input == null) fail(at, "unknown input '" + key + "' on " + shortId(typeId));
 					else args.put(key, parse(entry.getValue(), at, input.kind()));
 				}
 			}
 		}
 		for (NodeType.Input input : type.inputs()) {
-			if (input.required() && !args.containsKey(input.name())) fail(where, "missing input '" + input.name() + "' on " + typeId);
+			if (input.required() && !args.containsKey(input.name())) fail(where.child(input.name()), "missing, it needs " + needs(input));
 		}
 		return new NodeSpec(typeId, args, id, meta, where);
+	}
+
+	private static String needs(NodeType.Input input) {
+		return switch (input.kind()) {
+			case VALUE -> input.type().words();
+			case ACTIONS -> "a list of actions";
+			case NAME -> "a name";
+			case ID -> "an id";
+			case ARGS -> "arguments";
+		};
 	}
 
 	@Nullable

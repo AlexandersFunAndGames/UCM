@@ -9,40 +9,42 @@ import java.util.Map;
 public final class ValueType {
 	private static final Map<String, ValueType> BY_NAME = new LinkedHashMap<>();
 
-	public static final ValueType ANY = named("any", null);
-	public static final ValueType BOOLEAN = named("boolean", null);
-	public static final ValueType NUMBER = named("number", null);
-	public static final ValueType STRING = named("string", null);
-	public static final ValueType TEXT = named("text", null);
-	public static final ValueType VEC3 = named("vec3", null);
-	public static final ValueType ENTITY = named("entity", null);
-	public static final ValueType LIVING = named("living", ENTITY);
-	public static final ValueType MOB = named("mob", LIVING);
-	public static final ValueType PLAYER = named("player", LIVING);
-	public static final ValueType ITEM_STACK = named("item_stack", null);
-	public static final ValueType NBT = named("nbt", null);
-	public static final ValueType LEVEL = named("level", null);
+	public static final ValueType ANY = named("any", "a value", null);
+	public static final ValueType BOOLEAN = named("boolean", "true or false", null);
+	public static final ValueType NUMBER = named("number", "a number", null);
+	public static final ValueType STRING = named("string", "text", null);
+	public static final ValueType TEXT = named("text", "formatted text", null);
+	public static final ValueType VEC3 = named("vec3", "a vector", null);
+	public static final ValueType ENTITY = named("entity", "an entity", null);
+	public static final ValueType LIVING = named("living", "a living entity", ENTITY);
+	public static final ValueType MOB = named("mob", "a mob", LIVING);
+	public static final ValueType PLAYER = named("player", "a player", LIVING);
+	public static final ValueType ITEM_STACK = named("item_stack", "an item", null);
+	public static final ValueType NBT = named("nbt", "NBT", null);
+	public static final ValueType LEVEL = named("level", "a world", null);
 
 	private final String name;
+	private final String words;
 	@Nullable
 	private final ValueType parent;
 	@Nullable
 	private final ValueType element;
 
-	private ValueType(String name, @Nullable ValueType parent, @Nullable ValueType element) {
+	private ValueType(String name, String words, @Nullable ValueType parent, @Nullable ValueType element) {
 		this.name = name;
+		this.words = words;
 		this.parent = parent;
 		this.element = element;
 	}
 
-	private static ValueType named(String name, @Nullable ValueType parent) {
-		ValueType type = new ValueType(name, parent, null);
+	private static ValueType named(String name, String words, @Nullable ValueType parent) {
+		ValueType type = new ValueType(name, words, parent, null);
 		BY_NAME.put(name, type);
 		return type;
 	}
 
 	public static ValueType list(ValueType element) {
-		return new ValueType("list<" + element.name + ">", null, element);
+		return new ValueType("list<" + element.name + ">", "a list<" + element.name + ">", null, element);
 	}
 
 	@Nullable
@@ -58,6 +60,10 @@ public final class ValueType {
 		List<String> names = new ArrayList<>(BY_NAME.keySet());
 		BY_NAME.keySet().forEach(name -> names.add("list<" + name + ">"));
 		return names;
+	}
+
+	public String words() {
+		return words;
 	}
 
 	public boolean isList() {

@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -213,7 +214,7 @@ class CoreTests {
 		assertEquals(1, scripts.errors().size(), "target's own mistake shouldn't blame the override: " + scripts.errors());
 		error = scripts.errors().get(0);
 		assertEquals(id("functions/knob"), error.file(), "original node error file");
-		assertEquals("value", error.path(), "original node error path");
+		assertEquals("value.property", error.path(), "original node error path");
 
 		Scripts far = load("functions/knob", """
 			{"returns": "number", "value": {"type": "abs", "id": "base", "value": -5}}""", "overrides/far_knob", """
@@ -263,6 +264,25 @@ class CoreTests {
 		assertEquals(id("functions/living"), scripts.errors().get(0).file(), "file of " + scripts.errors());
 		assertEquals("body[0].of", scripts.errors().get(0).path(), "path of " + scripts.errors());
 		assertNotNull(scripts.function(id("mob")), "as_mob version should load");
+	}
+
+	@Test
+	void errorsSayWhatToDo() {
+		Scripts scripts = load("functions/empty", """
+			{"params": {"e": "entity"}, "body": [{"type": "set", "property": "motion", "of": "$e", "value": {"type": "vec_scale", "vec": {"type": "vec3"}}}]}""", "functions/math", """
+			{"params": {"v": "vec3"}, "body": [{"type": "let", "name": "n", "value": {"type": "multiply", "a": "$v", "b": 2}}]}""", "functions/mob", """
+			{"params": {"e": "entity"}, "body": [{"type": "stop_moving", "of": "$e"}]}""", "functions/typo", """
+			{"params": {"amount": "number"}, "returns": "number", "value": "$amuont"}""", "functions/word", """
+			{"returns": "number", "value": "lots"}""", "functions/later", """
+			{"body": [{"type": "let", "name": "n", "value": {"type": "add", "a": 1, "b": true}}, {"type": "let", "name": "m", "value": "$n"}]}""");
+		Map<String, String> errors = scripts.errors().stream().collect(Collectors.toMap(e -> e.file().getPath() + " " + e.path(), LoadError::message));
+		assertEquals(Map.of(
+			"functions/empty body[0].value.factor", "missing, it needs a number",
+			"functions/later body[0].value.b", "needs a number, but true is true or false",
+			"functions/math body[0].value.a", "needs a number, but this is a vector. Vectors have their own math: vec_add, vec_subtract and vec_scale",
+			"functions/mob body[0].of", "needs a mob, but this is an entity. Put it in as_mob first",
+			"functions/typo value", "there's no variable $amuont here, only $amount",
+			"functions/word value", "needs a number, but \"lots\" is text"), errors);
 	}
 
 	@Test

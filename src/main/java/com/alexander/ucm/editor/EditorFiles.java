@@ -6,6 +6,7 @@ import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -364,6 +365,27 @@ public final class EditorFiles {
 		boolean full = server.getResourceManager().listPacks().noneMatch(pack -> pack.packId().equals(PACK));
 		reload(server, full, () -> reply.accept(new Result(id, true, "ucm.editor.deleted", errors(ResourceLocation.parse(id)), list(server))),
 			() -> reply.accept(fail(server, id, "ucm.editor.reload_failed")));
+	}
+
+	public static List<LoadError> check(MinecraftServer server, String id, String json) {
+		ResourceLocation file = ResourceLocation.tryParse(id);
+		if (file == null || path(server, id) == null) return List.of();
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		FILES.listMatchingResources(server.getResourceManager()).forEach((location, resource) -> {
+			ResourceLocation other = FILES.fileToId(location);
+			if (!FOLDERS.contains(other.getPath().split("/", 2)[0])) return;
+			try {
+				files.put(other, JsonParser.parseString(read(resource)));
+			} catch (IOException | JsonParseException e) {
+				Constants.LOGGER.debug("Skipped {} while checking {}", other, id, e);
+			}
+		});
+		try {
+			files.put(file, JsonParser.parseString(json));
+		} catch (JsonParseException e) {
+			return List.of();
+		}
+		return Scripts.load(files, Side.SERVER, server.registryAccess()).errors().stream().filter(error -> error.file().equals(file)).toList();
 	}
 
 	@Nullable

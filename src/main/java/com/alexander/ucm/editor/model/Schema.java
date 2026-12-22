@@ -1,6 +1,5 @@
 package com.alexander.ucm.editor.model;
 
-import com.alexander.ucm.Constants;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.script.IdKind;
@@ -341,7 +340,7 @@ public record Schema(ResourceLocation file, IdSource ids) {
 	}
 
 	private static Completion triggerValue(ResourceLocation id) {
-		String name = shortId(id);
+		String name = Parser.shortId(id);
 		String key = "ucm.trigger." + id.getNamespace() + "." + id.getPath();
 		return new Completion(name, quote(name), Component.translatableWithFallback(key, name), "trigger", false, null, Component.translatable(key + ".desc"));
 	}
@@ -351,7 +350,7 @@ public record Schema(ResourceLocation file, IdSource ids) {
 		for (NodeType type : ScriptRegistries.NODE_TYPES) {
 			if (!fits(shape, type)) continue;
 			ResourceLocation id = ScriptRegistries.NODE_TYPES.getKey(type);
-			String name = shortId(id);
+			String name = Parser.shortId(id);
 			String key = "ucm.node." + id.getNamespace() + "." + id.getPath();
 			String insert = wholeObject ? "{\"type\": " + quote(name) + "}" : quote(name);
 			nodes.add(new Completion(name, insert, Component.translatableWithFallback(key, name), type.isAction() ? "action" : type.declaredOutput().toString(),
@@ -481,10 +480,6 @@ public record Schema(ResourceLocation file, IdSource ids) {
 			if (type != null) return type;
 		}
 		return ValueType.ANY;
-	}
-
-	private static String shortId(ResourceLocation id) {
-		return id.getNamespace().equals(Constants.MOD_ID) ? id.getPath() : id.toString();
 	}
 
 	private static String quote(String s) {

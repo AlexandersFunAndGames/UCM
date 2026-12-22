@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 class Palette extends UIElement {
@@ -64,6 +65,10 @@ class Palette extends UIElement {
 		fill();
 	}
 
+	Optional<Completion> variable(String name) {
+		return variables.stream().filter(variable -> variable.name().equals(name)).findFirst();
+	}
+
 	private void fill() {
 		entries.clearAllScrollViewChildren();
 		if (!search.isEmpty() || category.equals(VARIABLES)) {
@@ -83,7 +88,7 @@ class Palette extends UIElement {
 			if (search.isEmpty() && !group.getKey().equals(category)) continue;
 			for (ResourceLocation id : group.getValue()) {
 				Component name = BlockView.name(id);
-				if (!search.isEmpty() && !name.getString().toLowerCase(Locale.ROOT).contains(search)) continue;
+				if (!name.getString().toLowerCase(Locale.ROOT).contains(search) && !id.getPath().contains(search)) continue;
 				Label label = entry(name, group.getKey(), () -> Block.create(id));
 				String desc = "ucm.node." + id.getNamespace() + "." + id.getPath() + ".desc";
 				if (Language.getInstance().has(desc)) label.style(s -> s.tooltips(Component.translatable(desc)));

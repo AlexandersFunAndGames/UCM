@@ -18,6 +18,7 @@ import com.google.gson.JsonPrimitive;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.apache.commons.lang3.StringUtils;
 
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
@@ -28,6 +29,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public final class Compiler {
 	private final ResourceLocation file;
@@ -40,6 +42,7 @@ public final class Compiler {
 	private final Set<ScriptFunction> calls = new HashSet<>();
 	private final ArrayDeque<Map<String, Var>> scopes = new ArrayDeque<>();
 	private final ArrayDeque<Integer> scopeStarts = new ArrayDeque<>();
+	private final Set<String> broken = new HashSet<>();
 	private int next;
 	private int frameSize;
 	private boolean failed;
@@ -90,6 +93,7 @@ public final class Compiler {
 				wheres.add(item.where());
 			} catch (CompileException e) {
 				while (scopes.size() > depth) pop();
+				if (item instanceof NodeSpec spec && spec.args().get("name") instanceof Expr.Literal name) broken.add(name.value().getAsString());
 				report(e);
 			}
 		}
@@ -114,12 +118,12 @@ public final class Compiler {
 	}
 
 	private void report(CompileException e) {
-		errors.add(new LoadError(e.where(), e.getMessage()));
 		failed = true;
+		if (e.getMessage() != null) errors.add(new LoadError(e.where(), e.getMessage()));
 	}
 
 	private ActionNode action(Expr item) {
-		if (!(item instanceof NodeSpec spec)) throw new CompileException(item.where(), "expected an action");
+		if (!(item instanceof NodeSpec spec)) throw new CompileException(item.where(), "a value on its own does nothing, this needs an action");
 		Compiled compiled = node(spec, ValueType.ANY);
 		if (compiled.node() instanceof ActionNode action) return action;
 		ValueNode<?> value = asValue(compiled);
@@ -130,7 +134,7 @@ public final class Compiler {
 		Compiled compiled = switch (expr) {
 			case NodeSpec spec -> {
 				Compiled n = node(spec, expected);
-				if (n.type() == null) throw new CompileException(spec.where(), spec.type() + " doesn't give a value");
+				if (n.type() == null) throw new CompileException(spec.where(), Parser.shortId(spec.type()) + " does something but gives no value, so it can't go here");
 				yield n;
 			}
 			case Expr.Literal literal -> literal(literal, expected);
@@ -138,7 +142,7 @@ public final class Compiler {
 			case Expr.ListOf list -> list(list, expected);
 			case Expr.MapOf map -> throw new CompileException(map.where(), "missing \"type\"");
 		};
-		if (!expected.accepts(compiled.type())) throw new CompileException(slot, "expected " + expected + ", got " + compiled.type());
+		if (!expected.accepts(compiled.type())) throw mismatch(slot, expected, compiled.type() == ValueType.ANY ? "this could be anything" : "this is " + compiled.type().words(), compiled.type());
 		return compiled;
 	}
 
@@ -171,8 +175,16 @@ public final class Compiler {
 			String v = p.getAsString();
 			return new Compiled((ValueNode<String>) c -> v, ValueType.STRING);
 		}
-		String got = p.isNumber() ? "number" : p.isBoolean() ? "boolean" : "string";
-		throw new CompileException(literal.where(), "expected " + expected + ", got " + got);
+		ValueType got = p.isNumber() ? ValueType.NUMBER : p.isBoolean() ? ValueType.BOOLEAN : ValueType.STRING;
+		throw mismatch(literal.where(), expected, StringUtils.abbreviate(literal.value().toString(), 40) + " is " + got.words(), got);
+	}
+
+	private static CompileException mismatch(Where where, ValueType expected, String given, ValueType got) {
+		String message = "needs " + expected.words() + ", but " + given;
+		if (ValueType.ENTITY.accepts(got) && got.accepts(expected)) message += ". Put it in as_" + expected + " first";
+		else if (got == ValueType.VEC3 && expected == ValueType.NUMBER) message += ". Vectors have their own math: vec_add, vec_subtract and vec_scale";
+		else if (expected == ValueType.STRING) message += ". Put it in to_string first";
+		return new CompileException(where, message);
 	}
 
 	private Compiled variable(Expr.Var var) {
@@ -184,7 +196,7 @@ public final class Compiler {
 	}
 
 	private Compiled list(Expr.ListOf list, ValueType expected) {
-		if (expected != ValueType.ANY && !expected.isList()) throw new CompileException(list.where(), "expected " + expected + ", got a list");
+		if (expected != ValueType.ANY && !expected.isList()) throw new CompileException(list.where(), "needs " + expected.words() + ", but this is a list");
 		ValueType want = expected.element();
 		ValueNode<?>[] items = new ValueNode<?>[list.items().size()];
 		ValueType element = null;
@@ -217,7 +229,9 @@ public final class Compiler {
 			Var v = scope.get(name);
 			if (v != null) return v;
 		}
-		throw new CompileException(where, "unknown variable '$" + name + "'");
+		if (broken.contains(name)) throw new CompileException(where, null);
+		String known = scopes.stream().flatMap(scope -> scope.keySet().stream()).distinct().sorted().map(var -> "$" + var).collect(Collectors.joining(", "));
+		throw new CompileException(where, "there's no variable $" + name + " here" + (known.isEmpty() ? "" : ", only " + known));
 	}
 
 	boolean canCancel() {
