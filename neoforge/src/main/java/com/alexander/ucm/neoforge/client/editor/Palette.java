@@ -1,7 +1,11 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.model.Block;
+import com.alexander.ucm.editor.model.Completion;
+import com.alexander.ucm.editor.model.Schema;
+import com.alexander.ucm.editor.model.Slot;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
@@ -12,22 +16,27 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 
 class Palette extends UIElement {
+	private static final String VARIABLES = "variables";
 	private final BlockView view;
 	private final Map<String, List<ResourceLocation>> groups = Block.palette();
 	private final ScrollerView entries = new ScrollerView();
-	private String category;
+	private List<Completion> variables = List.of();
+	private String category = VARIABLES;
 	private String search = "";
 
 	Palette(BlockView view) {
 		this.view = view;
-		category = groups.keySet().iterator().next();
 
-		Selector<String> categories = new Selector<String>().setCandidates(List.copyOf(groups.keySet())).setSelected(category, false);
+		List<String> names = new ArrayList<>(List.of(VARIABLES));
+		names.addAll(groups.keySet());
+		Selector<String> categories = new Selector<String>().setCandidates(names).setSelected(category, false);
 		categories.setCandidateUIProvider(UIElementProvider.text(c -> Component.translatableWithFallback("ucm.editor.category." + c, c)));
 		categories.setOnValueChanged(picked -> {
 			category = picked;
@@ -48,28 +57,50 @@ class Palette extends UIElement {
 		fill();
 	}
 
+	void update(ResourceLocation file, String text) {
+		List<Completion> found = new Schema(file, ClientIds::ids).variables(text);
+		if (found.equals(variables)) return;
+		variables = found;
+		fill();
+	}
+
 	private void fill() {
 		entries.clearAllScrollViewChildren();
+		if (!search.isEmpty() || category.equals(VARIABLES)) {
+			for (Completion variable : variables) {
+				if (!variable.name().toLowerCase(Locale.ROOT).contains(search)) continue;
+				Label label = entry(variable.label(), VARIABLES, () -> new Slot.Var(variable.name().substring(1)));
+				entries.addScrollViewChild(label.style(s -> s.tooltips(JsonArea.line(variable))));
+			}
+			if (search.isEmpty() && variables.isEmpty()) {
+				Label none = new Label();
+				none.setText(Component.translatable("ucm.editor.palette.no_variables"));
+				none.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+				entries.addScrollViewChild(none);
+			}
+		}
 		for (Map.Entry<String, List<ResourceLocation>> group : groups.entrySet()) {
 			if (search.isEmpty() && !group.getKey().equals(category)) continue;
 			for (ResourceLocation id : group.getValue()) {
 				Component name = BlockView.name(id);
-				if (search.isEmpty() || name.getString().toLowerCase(Locale.ROOT).contains(search)) entries.addScrollViewChild(entry(id, name, group.getKey()));
+				if (!search.isEmpty() && !name.getString().toLowerCase(Locale.ROOT).contains(search)) continue;
+				Label label = entry(name, group.getKey(), () -> Block.create(id));
+				String desc = "ucm.node." + id.getNamespace() + "." + id.getPath() + ".desc";
+				if (Language.getInstance().has(desc)) label.style(s -> s.tooltips(Component.translatable(desc)));
+				entries.addScrollViewChild(label);
 			}
 		}
 	}
 
-	private UIElement entry(ResourceLocation id, Component name, String group) {
+	private Label entry(Component name, String group, Supplier<Slot> slot) {
 		Label label = BlockView.white(name);
 		label.textStyle(s -> s.adaptiveWidth(false));
 		label.layout(l -> l.paddingHorizontal(4).paddingVertical(3));
 		label.style(s -> s.background(BlockView.sprite(0, 2, BlockView.color(group))));
-		String desc = "ucm.node." + id.getNamespace() + "." + id.getPath() + ".desc";
-		if (Language.getInstance().has(desc)) label.style(s -> s.tooltips(Component.translatable(desc)));
 		label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
 			if (e.button != 0 || !view.editable()) return;
-			Block block = Block.create(id);
-			label.startDrag(new BlockView.Drag(block, null), view.dragTexture(block)).setDragTexture(4, 4, 90, 14);
+			Slot dragged = slot.get();
+			label.startDrag(new BlockView.Drag(dragged, null), view.dragTexture(dragged)).setDragTexture(4, 4, 90, 14);
 		});
 		return label;
 	}

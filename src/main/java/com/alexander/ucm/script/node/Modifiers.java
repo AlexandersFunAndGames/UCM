@@ -4,6 +4,7 @@ import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NumberNode;
 import com.alexander.ucm.script.ScriptException;
@@ -31,10 +32,10 @@ import static com.alexander.ucm.script.ValueType.PLAYER;
 
 final class Modifiers {
 	static void register(BiConsumer<String, NodeType> r) {
-		r.accept("add_modifier", NodeType.action().in("of", LIVING).id("attribute").id("modifier").in("amount", NUMBER).id("operation")
+		r.accept("add_modifier", NodeType.action().in("of", LIVING).id("attribute", IdKind.ATTRIBUTE).id("modifier").in("amount", NUMBER).id("operation", IdKind.OPERATION)
 			.optional("duration", NUMBER).side(Side.SERVER)
 			.build(Modifiers::add));
-		r.accept("remove_modifier", NodeType.action().in("of", LIVING).id("attribute").id("modifier").side(Side.SERVER).build(a -> {
+		r.accept("remove_modifier", NodeType.action().in("of", LIVING).id("attribute", IdKind.ATTRIBUTE).id("modifier").side(Side.SERVER).build(a -> {
 			Holder<Attribute> attribute = attribute(a);
 			ResourceLocation id = a.id("modifier");
 			ValueNode<?> of = a.value("of");
@@ -46,7 +47,7 @@ final class Modifiers {
 				if (store != null) store.timeModifier(attribute, id, -1);
 			};
 		}));
-		r.accept("has_modifier", NodeType.value(BOOLEAN).in("of", LIVING).id("attribute").id("modifier").side(Side.SERVER).build(a -> {
+		r.accept("has_modifier", NodeType.value(BOOLEAN).in("of", LIVING).id("attribute", IdKind.ATTRIBUTE).id("modifier").side(Side.SERVER).build(a -> {
 			Holder<Attribute> attribute = attribute(a);
 			ResourceLocation id = a.id("modifier");
 			ValueNode<?> of = a.value("of");

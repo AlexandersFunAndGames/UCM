@@ -1,0 +1,127 @@
+package com.alexander.ucm.neoforge.client.editor;
+
+import com.alexander.ucm.script.IdKind;
+import com.alexander.ucm.script.compile.Parser;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.SearchComponent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
+import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import org.lwjgl.glfw.GLFW;
+
+import javax.annotation.Nullable;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+class IdSearch extends SearchComponent<String> {
+	private static final Map<IdKind, Map<String, Component>> KNOWN = new EnumMap<>(IdKind.class);
+
+	private final Map<String, Component> known;
+
+	IdSearch(Map<String, Component> known, Component empty) {
+		super(new ISearchUI<>() {
+			@Override
+			public String resultText(String value) {
+				return value;
+			}
+
+			@Override
+			public void onResultSelected(@Nullable String value) {
+			}
+
+			@Override
+			public void search(String word, IResultHandler<String> find) {
+				String typed = word.trim().toLowerCase(Locale.ROOT);
+				known.forEach((id, name) -> {
+					if (matches(id, name, typed)) find.accept(id);
+				});
+			}
+		});
+		this.known = known;
+		setCandidateUIProvider(UIElementProvider.text(id -> known.getOrDefault(id, Component.literal(id))));
+		preview.addChild(new Label().setText(empty).textStyle(s -> s.textColor(ColorPattern.LIGHT_GRAY.color).textShadow(false)));
+		textField.textFieldStyle(s -> s.placeholder(empty));
+		dialog.layout(l -> l.minWidth(240));
+		textField.addEventListener(UIEvents.KEY_DOWN, e -> {
+			if (e.keyCode != GLFW.GLFW_KEY_ENTER) return;
+			String picked = typed();
+			if (picked == null) picked = onlyMatch();
+			if (picked == null) return;
+			pick(picked);
+			textField.blur();
+		});
+		textField.addEventListener(UIEvents.BLUR, e -> {
+			if (e.relatedTarget != null && dialog.isAncestorOf(e.relatedTarget)) return;
+			if (isOpen() && dialog.isMouseOver(getModularUI().getLastMouseDownX(), getModularUI().getLastMouseDownY())) return;
+			String picked = typed();
+			if (picked != null) pick(picked);
+		}, true);
+	}
+
+	@Override
+	public String name() {
+		return "search-component";
+	}
+
+	@Nullable
+	private String typed() {
+		String text = textField.getValue().trim();
+		if (text.isEmpty() || text.equals(getValue()) || known.containsKey(text) || text.contains(":") || text.startsWith("$")) return text;
+		return null;
+	}
+
+	@Nullable
+	private String onlyMatch() {
+		String typed = textField.getValue().trim().toLowerCase(Locale.ROOT);
+		List<String> hits = known.entrySet().stream().filter(e -> matches(e.getKey(), e.getValue(), typed)).limit(2).map(Map.Entry::getKey).toList();
+		return hits.size() == 1 ? hits.getFirst() : null;
+	}
+
+	private void pick(String id) {
+		if (!id.equals(getValue() == null ? "" : getValue())) setSelected(id);
+	}
+
+	private static boolean matches(String id, Component name, String typed) {
+		return id.contains(typed) || name.getString().toLowerCase(Locale.ROOT).contains(typed);
+	}
+
+	static Map<String, Component> known(IdKind kind) {
+		return KNOWN.computeIfAbsent(kind, IdSearch::names);
+	}
+
+	static void clear() {
+		KNOWN.clear();
+	}
+
+	private static Map<String, Component> names(IdKind kind) {
+		Map<String, Component> names = new LinkedHashMap<>();
+		for (String id : ClientIds.ids(kind)) {
+			names.put(id, switch (kind) {
+				case ENTITY, ENTITIES -> entityName(id);
+				case PROPERTY -> {
+					ResourceLocation key = Parser.id(id);
+					yield key == null ? Component.literal(id) : Component.translatableWithFallback("ucm.property." + key.getNamespace() + "." + key.getPath(), id);
+				}
+				default -> Component.literal(shown(id));
+			});
+		}
+		return names;
+	}
+
+	static Component entityName(String id) {
+		ResourceLocation key = ResourceLocation.tryParse(id);
+		if (key == null || !BuiltInRegistries.ENTITY_TYPE.containsKey(key)) return Component.literal(id);
+		return Component.translatable("ucm.editor.header.entities.entry", shown(id), BuiltInRegistries.ENTITY_TYPE.get(key).getDescription());
+	}
+
+	private static String shown(String id) {
+		return id.startsWith("minecraft:") ? id.substring("minecraft:".length()) : id;
+	}
+}

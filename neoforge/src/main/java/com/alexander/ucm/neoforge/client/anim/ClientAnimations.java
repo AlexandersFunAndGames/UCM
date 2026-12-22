@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class ClientAnimations {
 	private static final Int2ObjectMap<List<Playing>> PLAYING = new Int2ObjectOpenHashMap<>();
@@ -44,6 +45,10 @@ public final class ClientAnimations {
 
 	public static Map<ResourceLocation, JsonElement> files() {
 		return files;
+	}
+
+	public static Set<ResourceLocation> ids() {
+		return animations.keySet();
 	}
 
 	@Nullable

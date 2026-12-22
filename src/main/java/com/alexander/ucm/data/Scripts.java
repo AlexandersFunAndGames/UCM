@@ -482,7 +482,7 @@ public final class Scripts {
 		if (start == null) return played;
 		start.map(expr -> {
 			if (expr instanceof NodeSpec node && node.type().equals(PLAY_ANIMATION) && node.args().get("animation") instanceof Expr.Literal name) {
-				ResourceLocation id = ResourceLocation.tryParse(name.value().getAsString());
+				ResourceLocation id = Parser.id(name.value().getAsString());
 				if (id != null && !played.contains(id)) played.add(id);
 			}
 			return expr;

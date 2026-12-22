@@ -11,6 +11,7 @@ import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Expr;
+import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NumberNode;
 import com.alexander.ucm.script.ScriptException;
@@ -63,25 +64,25 @@ public final class Effects {
 	public static final int MAX_PARTICLES = 10_000;
 
 	static void register(BiConsumer<String, NodeType> r) {
-		r.accept("particle", NodeType.action().in("particle", STRING).in("level", LEVEL).in("at", VEC3).optional("spread", VEC3)
+		r.accept("particle", NodeType.action().in("particle", IdKind.PARTICLE).in("level", LEVEL).in("at", VEC3).optional("spread", VEC3)
 			.in("count", NUMBER, 1).in("speed", NUMBER, 0).optional("force", BOOLEAN).side(Side.SERVER)
 			.build(Effects::particle));
-		r.accept("play_sound", NodeType.action().id("sound").in("at", ANY).optional("level", LEVEL).optional("source", STRING)
+		r.accept("play_sound", NodeType.action().id("sound", IdKind.SOUND).in("at", ANY).optional("level", LEVEL).optional("source", IdKind.SOUND_SOURCE)
 			.in("volume", NUMBER, 1).in("pitch", NUMBER, 1).side(Side.SERVER)
 			.build(Effects::playSound));
-		r.accept("play_animation", NodeType.action().in("of", LIVING).in("animation", STRING).in("speed", NUMBER, 1).in("fade_in", NUMBER, 3)
+		r.accept("play_animation", NodeType.action().in("of", LIVING).in("animation", IdKind.ANIMATION).in("speed", NUMBER, 1).in("fade_in", NUMBER, 3)
 			.in("fade_out", NUMBER, 3).optional("first_person", STRING).side(Side.SERVER).build(Effects::playAnimation));
-		r.accept("stop_animation", NodeType.action().in("of", LIVING).optional("animation", STRING).in("fade", NUMBER, 3).side(Side.SERVER)
+		r.accept("stop_animation", NodeType.action().in("of", LIVING).optional("animation", IdKind.ANIMATION).in("fade", NUMBER, 3).side(Side.SERVER)
 			.build(Effects::stopAnimation));
 		r.accept("play_native", NodeType.action().in("of", LIVING).in("move", STRING).optional("interrupt", BOOLEAN).side(Side.SERVER)
 			.build(Effects::playNative));
 		r.accept("native_playing", NodeType.value(BOOLEAN).in("of", LIVING).optional("move", STRING).side(Side.SERVER)
 			.build(Effects::nativePlaying));
 		r.accept("start_move", NodeType.value(BOOLEAN).in("of", PLAYER).in("move", STRING).side(Side.SERVER).build(Effects::startMove));
-		r.accept("add_effect", NodeType.action().in("of", LIVING).id("effect").optional("duration", NUMBER).in("amplifier", NUMBER, 0)
+		r.accept("add_effect", NodeType.action().in("of", LIVING).id("effect", IdKind.EFFECT).optional("duration", NUMBER).in("amplifier", NUMBER, 0)
 			.optional("hide_particles", BOOLEAN).side(Side.SERVER).build(Effects::addEffect));
-		r.accept("remove_effect", NodeType.action().in("of", LIVING).id("effect").side(Side.SERVER).build(Effects::removeEffect));
-		r.accept("has_effect", NodeType.value(BOOLEAN).in("of", LIVING).id("effect").build(Effects::hasEffect));
+		r.accept("remove_effect", NodeType.action().in("of", LIVING).id("effect", IdKind.EFFECT).side(Side.SERVER).build(Effects::removeEffect));
+		r.accept("has_effect", NodeType.value(BOOLEAN).in("of", LIVING).id("effect", IdKind.EFFECT).build(Effects::hasEffect));
 		r.accept("message", NodeType.action().in("to", PLAYER).in("text", ANY).optional("action_bar", BOOLEAN).side(Side.SERVER)
 			.build(Effects::message));
 	}

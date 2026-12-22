@@ -1,6 +1,7 @@
 package com.alexander.ucm.script.node;
 
 import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.compile.Args;
@@ -22,7 +23,7 @@ import static com.alexander.ucm.script.ValueType.VEC3;
 final class World {
 	static void register(BiConsumer<String, NodeType> r) {
 		r.accept("block", NodeType.value(STRING).in("level", LEVEL).in("at", VEC3).build(World::block));
-		r.accept("is_block", NodeType.value(BOOLEAN).in("level", LEVEL).in("at", VEC3).in("block", STRING).build(World::isBlock));
+		r.accept("is_block", NodeType.value(BOOLEAN).in("level", LEVEL).in("at", VEC3).in("block", IdKind.BLOCK).build(World::isBlock));
 	}
 
 	private static ValueNode<String> block(Args a) {

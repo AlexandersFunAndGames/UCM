@@ -2,6 +2,7 @@ package com.alexander.ucm.script.node;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.script.ActionNode;
+import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.Property;
 import com.alexander.ucm.script.ScriptException;
@@ -65,9 +66,9 @@ final class Entities {
 		r.accept("nearby", NodeType.value(ValueType.list(LIVING)).in("at", ANY).in("radius", NUMBER).optional("level", LEVEL)
 			.optional("filter", STRING).optional("exclude", ENTITY)
 			.in("max", NUMBER, 64).build(Entities::nearby));
-		r.accept("spawn", NodeType.value(ENTITY).id("entity").in("level", LEVEL).in("at", VEC3).side(Side.SERVER).build(Entities::spawn));
-		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", STRING).optional("hand", STRING).build(Entities::holding));
-		r.accept("reset", NodeType.action().id("property").in("of", ENTITY).build(Entities::reset));
+		r.accept("spawn", NodeType.value(ENTITY).id("entity", IdKind.ENTITY).in("level", LEVEL).in("at", VEC3).side(Side.SERVER).build(Entities::spawn));
+		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", IdKind.ITEM).optional("hand", STRING).build(Entities::holding));
+		r.accept("reset", NodeType.action().id("property", IdKind.PROPERTY).in("of", ENTITY).build(Entities::reset));
 		r.accept("as_living", NodeType.value(LIVING).in("entity", ENTITY).build(a -> {
 			ValueNode<?> entity = a.value("entity");
 			return (ValueNode<LivingEntity>) c -> entity.eval(c) instanceof LivingEntity living ? living : null;

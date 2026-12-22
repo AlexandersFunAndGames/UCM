@@ -1,0 +1,21 @@
+package com.alexander.ucm.script;
+
+public enum IdKind {
+	ACTIVITY,
+	ANIMATION,
+	ATTRIBUTE,
+	BLOCK,
+	DAMAGE_TYPE,
+	DATA_KEY,
+	EFFECT,
+	ENTITY,
+	ENTITIES,
+	FUNCTION,
+	ITEM,
+	MEMORY,
+	OPERATION,
+	PARTICLE,
+	PROPERTY,
+	SOUND,
+	SOUND_SOURCE
+}

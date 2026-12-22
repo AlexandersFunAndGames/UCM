@@ -1,0 +1,558 @@
+package com.alexander.ucm.editor.model;
+
+import com.alexander.ucm.Constants;
+import com.alexander.ucm.event.Trigger;
+import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.script.IdKind;
+import com.alexander.ucm.script.NodeType;
+import com.alexander.ucm.script.Property;
+import com.alexander.ucm.script.ScriptRegistries;
+import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.script.compile.Parser;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.pathfinder.PathType;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Stream;
+
+public record Schema(ResourceLocation file, IdSource ids) {
+	private static final Shape CONDITION = new Value(ValueType.BOOLEAN, null);
+	private static final Shape ANY = new Value(ValueType.ANY, null);
+	private static final Shape ENTITIES = new Ids(IdKind.ENTITIES);
+	private static final Shape TYPES = new Words(ValueType.names());
+
+	private static final Obj EVENT = object(
+		required("trigger", Simple.TRIGGER),
+		field("entities", ENTITIES),
+		field("priority", Simple.NUMBER, "0"),
+		field("key", new Ids(IdKind.DATA_KEY)),
+		required("actions", Simple.ACTIONS));
+	private static final Obj FUNCTION = object(
+		field("params", new Dict(null, TYPES)),
+		field("returns", TYPES),
+		field("body", Simple.ACTIONS),
+		field("result", ANY),
+		field("value", ANY));
+	private static final Obj OVERRIDE = object(
+		required("target", Simple.STRING),
+		required("replace", Simple.EXPR),
+		field("priority", Simple.NUMBER, "0"));
+	private static final Obj PHASE = object(
+		required("name", Simple.STRING),
+		field("duration", Simple.NUMBER),
+		field("windup", Simple.BOOLEAN, "false"),
+		field("until", CONDITION),
+		field("start", Simple.ACTIONS),
+		field("tick", Simple.ACTIONS));
+	private static final Obj GOAL = object(
+		required("entities", ENTITIES),
+		field("selector", words("goal", "target", "brain"), "goal"),
+		field("activity", new Ids(IdKind.ACTIVITY)),
+		required("priority", Simple.NUMBER),
+		field("flags", new ListOf(words("move", "look", "jump", "target"))),
+		field("interruptible", Simple.BOOLEAN, "true"),
+		field("pause_brain", Simple.BOOLEAN),
+		field("cooldown", Simple.NUMBER, "0"),
+		field("state", new Dict(null, TYPES)),
+		required("can_start", CONDITION),
+		field("can_continue", CONDITION),
+		field("start", Simple.ACTIONS),
+		field("tick", Simple.ACTIONS),
+		field("stop", Simple.ACTIONS),
+		field("phases", new ListOf(PHASE)));
+	private static final Obj DATA = object(
+		required("type", words("boolean", "number", "string", "vec3", "nbt", "text",
+			"list<boolean>", "list<number>", "list<string>", "list<vec3>", "list<nbt>", "list<text>")),
+		field("default", Simple.STRING),
+		field("save", Simple.BOOLEAN, "true"),
+		field("sync", words("none", "self", "all"), "none"),
+		field("keep_on_death", Simple.BOOLEAN, "false"));
+	private static final Obj ACTIVITY = object(
+		field("remove", Simple.BOOLEAN),
+		field("before", new Ids(IdKind.ACTIVITY)),
+		field("after", new Ids(IdKind.ACTIVITY)),
+		field("requires", new Dict(new Ids(IdKind.MEMORY), words("present", "absent", "registered"))));
+	private static final Obj AI = object(
+		required("entities", ENTITIES),
+		field("remove", new ListOf(Simple.STRING)),
+		field("brain", object(field("remove", new ListOf(Simple.STRING)), field("activities", new Dict(new Ids(IdKind.ACTIVITY), ACTIVITY)))),
+		field("set_priority", new Dict(null, Simple.NUMBER)),
+		field("path_malus", new Dict(words(Arrays.stream(PathType.values()).map(t -> t.name().toLowerCase(Locale.ROOT)).toArray(String[]::new)), Simple.NUMBER)),
+		field("can_open_doors", Simple.BOOLEAN),
+		field("can_pass_doors", Simple.BOOLEAN),
+		field("can_float", Simple.BOOLEAN));
+
+	public List<Completion> complete(Cursor cursor) {
+		String typed = cursor.prefix().toLowerCase(Locale.ROOT);
+		return all(cursor).stream()
+			.filter(c -> rank(c, typed) < 3)
+			.sorted(Comparator.comparingInt(c -> rank(c, typed)))
+			.toList();
+	}
+
+	private static int rank(Completion completion, String typed) {
+		String name = completion.name().toLowerCase(Locale.ROOT), label = completion.label().getString().toLowerCase(Locale.ROOT);
+		if (name.equals(typed)) return 0;
+		if (name.startsWith(typed) || label.startsWith(typed)) return 1;
+		return name.contains(typed) || label.contains(typed) ? 2 : 3;
+	}
+
+	private List<Completion> all(Cursor cursor) {
+		if (cursor.stack().isEmpty()) return List.of();
+		Shape shape = shape(cursor, cursor.path().size());
+		if (!cursor.inKey()) return values(cursor, shape);
+		Cursor.Tree tree = cursor.stack().getLast();
+		return keys(cursor, shape, tree).stream()
+			.filter(c -> !tree.has(c.name()) && !hidden(shape, c.name(), tree))
+			.sorted(Comparator.comparing(c -> !c.required()))
+			.toList();
+	}
+
+	@Nullable
+	public Completion describe(Cursor cursor) {
+		if (cursor.stack().isEmpty()) return null;
+		if (cursor.inKey()) return find(keys(cursor, shape(cursor, cursor.path().size()), cursor.stack().getLast()), cursor.word());
+		Completion value = find(values(cursor, shape(cursor, cursor.path().size())), cursor.word());
+		if (value != null) return value;
+		for (int i = cursor.path().size() - 1; i >= 0; i--) {
+			if (cursor.path().get(i) instanceof String key) return find(keys(cursor, shape(cursor, i), cursor.stack().get(i)), key);
+		}
+		return null;
+	}
+
+	@Nullable
+	private static Completion find(List<Completion> completions, String name) {
+		return completions.stream().filter(c -> c.name().equals(name)).findFirst().orElse(null);
+	}
+
+	private String folder() {
+		return file.getPath().substring(0, Math.max(file.getPath().indexOf('/'), 0));
+	}
+
+	@Nullable
+	private Obj top() {
+		return switch (folder()) {
+			case "events" -> EVENT;
+			case "functions" -> FUNCTION;
+			case "overrides" -> OVERRIDE;
+			case "goals" -> GOAL;
+			case "data" -> DATA;
+			case "ai" -> AI;
+			default -> null;
+		};
+	}
+
+	@Nullable
+	private Shape shape(Cursor cursor, int steps) {
+		Shape shape = top();
+		for (int i = 0; i < steps && shape != null; i++) {
+			shape = child(shape, cursor.stack().get(i), cursor.path().get(i));
+		}
+		return shape;
+	}
+
+	@Nullable
+	private static Shape child(Shape shape, Cursor.Tree tree, Object step) {
+		if (!(step instanceof String key)) {
+			return switch (shape) {
+				case ListOf list -> list.item();
+				case Value value -> new Value(value.type().element(), value.hints());
+				default -> shape;
+			};
+		}
+		if (shape == FUNCTION && (key.equals("result") || key.equals("value"))) {
+			String returns = tree.string("returns");
+			ValueType type = returns == null ? null : ValueType.parse(returns);
+			return type == null ? ANY : new Value(type, null);
+		}
+		if (shape == DATA && key.equals("default") && "boolean".equals(tree.string("type"))) return Simple.BOOLEAN;
+		return switch (shape) {
+			case Obj object -> object.fields().containsKey(key) ? object.fields().get(key).shape() : null;
+			case Dict dict -> dict.value();
+			case Value value -> nodeInput(tree, key);
+			case Simple simple when simple == Simple.ACTIONS || simple == Simple.EXPR -> nodeInput(tree, key);
+			default -> null;
+		};
+	}
+
+	@Nullable
+	private static Shape nodeInput(Cursor.Tree tree, String key) {
+		NodeType type = nodeType(tree);
+		if (type == null) return key.equals("type") ? Simple.STRING : ANY;
+		NodeType.Input input = type.input(key);
+		if (input == null) return Simple.STRING;
+		return switch (input.kind()) {
+			case ACTIONS -> Simple.ACTIONS;
+			case NAME -> Simple.STRING;
+			case ARGS -> new Dict(null, ANY);
+			case ID -> input.ids() == null ? Simple.STRING : new Ids(input.ids());
+			case VALUE -> valueShape(tree, input);
+		};
+	}
+
+	private static Shape valueShape(Cursor.Tree tree, NodeType.Input input) {
+		String name = tree.string("property");
+		ResourceLocation id = name == null ? null : Parser.id(name);
+		Property property = id == null ? null : ScriptRegistries.PROPERTIES.get(id);
+		if (property != null && input.name().equals("of")) return new Value(property.owner(), null);
+		if (property != null && input.name().equals("value")) {
+			return new Value(property.type(), property.names() == null ? null : new Words(property.names()));
+		}
+		return new Value(input.type(), input.ids() == null ? null : new Ids(input.ids()));
+	}
+
+	@Nullable
+	private static NodeType nodeType(Cursor.Tree tree) {
+		String name = tree.string("type");
+		ResourceLocation id = name == null ? null : Parser.id(name);
+		return id == null ? null : ScriptRegistries.NODE_TYPES.get(id);
+	}
+
+	private static boolean hidden(Shape shape, String key, Cursor.Tree tree) {
+		if (shape == EVENT) {
+			Trigger trigger = trigger(tree);
+			if (trigger == null) return false;
+			return key.equals("entities") && trigger.self() == ValueType.LEVEL || key.equals("key") && trigger.flag() == null;
+		}
+		if (shape == GOAL) {
+			boolean brain = "brain".equals(tree.string("selector"));
+			return switch (key) {
+				case "activity" -> !brain;
+				case "flags", "interruptible", "pause_brain" -> brain;
+				case "start", "tick" -> tree.has("phases");
+				case "phases" -> tree.has("start") || tree.has("tick");
+				default -> false;
+			};
+		}
+		if (shape == FUNCTION) {
+			if (key.equals("value")) return tree.has("body") || tree.has("result");
+			return (key.equals("body") || key.equals("result")) && tree.has("value");
+		}
+		return false;
+	}
+
+	@Nullable
+	private static Trigger trigger(Cursor.Tree root) {
+		String name = root.string("trigger");
+		ResourceLocation id = name == null ? null : Parser.id(name);
+		return id == null ? null : Triggers.REGISTRY.get(id);
+	}
+
+	private static boolean needed(Shape shape, String key, Cursor.Tree tree) {
+		if (shape == GOAL) return key.equals("activity") && "brain".equals(tree.string("selector"));
+		if (shape == FUNCTION) return key.equals("returns") && (tree.has("result") || tree.has("value"));
+		return false;
+	}
+
+	private List<Completion> keys(Cursor cursor, @Nullable Shape shape, Cursor.Tree tree) {
+		return switch (shape) {
+			case Obj object -> object.fields().values().stream().map(f -> {
+				Component desc = object == top() ? Component.translatable("ucm.editor.field." + folder() + "." + f.name()) : null;
+				String type = object == DATA && f.name().equals("default") && tree.string("type") != null ? tree.string("type") : f.shape().label();
+				return key(cursor, f.name(), Component.literal(f.name()), type, f.required() || needed(object, f.name(), tree), f.fallback(), desc);
+			}).toList();
+			case Dict dict when dict.keys() != null -> (dict.keys() instanceof Words words ? words.words() : ids.ids(((Ids) dict.keys()).kind())).stream()
+				.map(word -> key(cursor, word, Component.literal(word), dict.value().label(), false, null, null))
+				.toList();
+			case Value value -> nodeKeys(cursor, tree);
+			case Simple simple when simple == Simple.ACTIONS || simple == Simple.EXPR -> nodeKeys(cursor, tree);
+			case null, default -> List.of();
+		};
+	}
+
+	private static List<Completion> nodeKeys(Cursor cursor, Cursor.Tree tree) {
+		NodeType type = nodeType(tree);
+		List<Completion> keys = new ArrayList<>();
+		keys.add(key(cursor, "type", Component.literal("type"), "string", true, null, null));
+		if (type == null) return keys;
+		ResourceLocation id = Parser.id(tree.string("type"));
+		for (NodeType.Input input : type.inputs()) {
+			String kind = input.kind() == NodeType.InputKind.VALUE ? input.type().toString() : input.kind().name().toLowerCase(Locale.ROOT);
+			String fallback = input.fallback() == null ? null : input.fallback().getAsString();
+			keys.add(key(cursor, input.name(), inputName(id, input.name()), kind, input.required(), fallback, null));
+		}
+		keys.add(key(cursor, "id", Component.literal("id"), "string", false, null, null));
+		keys.add(key(cursor, "meta", Component.literal("meta"), "object", false, null, null));
+		return keys;
+	}
+
+	private static Component inputName(ResourceLocation type, String input) {
+		String key = "ucm.node." + type.getNamespace() + "." + type.getPath() + "." + input;
+		return Language.getInstance().getOrDefault(key, input).isEmpty() ? Component.literal(input) : Component.translatableWithFallback(key, input);
+	}
+
+	private static Completion key(Cursor cursor, String name, Component label, String type, boolean required, @Nullable String fallback, @Nullable Component desc) {
+		String insert = cursor.colon() ? quote(name) : quote(name) + ": ";
+		return new Completion(name, insert, label, type, required, fallback, desc);
+	}
+
+	private List<Completion> values(Cursor cursor, @Nullable Shape shape) {
+		if (cursor.path().isEmpty() || shape == null) return List.of();
+		if ("type".equals(cursor.path().getLast())) {
+			Shape node = shape(cursor, cursor.path().size() - 1);
+			if (node instanceof Value || node == Simple.ACTIONS || node == Simple.EXPR) return nodes(node, false);
+		}
+		return switch (shape) {
+			case Words words -> words.words().stream().map(word -> word(quote(word), word, "string")).toList();
+			case Ids idShape -> ids(idShape.kind());
+			case Value value -> {
+				List<Completion> list = new ArrayList<>(variables(cursor, value.type()));
+				if (value.type() == ValueType.BOOLEAN || value.type() == ValueType.ANY) list.addAll(booleans());
+				if (value.hints() != null) list.addAll(values(cursor, value.hints()));
+				list.addAll(nodes(value, true));
+				yield list;
+			}
+			case Simple simple -> switch (simple) {
+				case BOOLEAN -> booleans();
+				case TRIGGER -> Triggers.REGISTRY.keySet().stream().map(Schema::triggerValue).sorted(Comparator.comparing(Completion::name)).toList();
+				case ACTIONS -> nodes(simple, true);
+				case EXPR -> Stream.concat(variables(cursor, ValueType.ANY).stream(), nodes(simple, true).stream()).toList();
+				case NUMBER, STRING -> List.of();
+			};
+			default -> List.of();
+		};
+	}
+
+	private static List<Completion> booleans() {
+		return List.of(word("true", "true", "boolean"), word("false", "false", "boolean"));
+	}
+
+	private static Completion word(String insert, String name, String type) {
+		return new Completion(name, insert, Component.literal(name), type, false, null, null);
+	}
+
+	private List<Completion> ids(IdKind kind) {
+		return ids.ids(kind).stream().map(name -> {
+			if (kind != IdKind.PROPERTY) return word(quote(name), name, "id");
+			ResourceLocation id = Parser.id(name);
+			String key = "ucm.property." + id.getNamespace() + "." + id.getPath();
+			return new Completion(name, quote(name), Component.translatableWithFallback(key, name), ScriptRegistries.PROPERTIES.get(id).type().toString(), false, null,
+				Component.translatable(key + ".desc"));
+		}).toList();
+	}
+
+	private static Completion triggerValue(ResourceLocation id) {
+		String name = shortId(id);
+		String key = "ucm.trigger." + id.getNamespace() + "." + id.getPath();
+		return new Completion(name, quote(name), Component.translatableWithFallback(key, name), "trigger", false, null, Component.translatable(key + ".desc"));
+	}
+
+	private static List<Completion> nodes(Shape shape, boolean wholeObject) {
+		List<Completion> nodes = new ArrayList<>();
+		for (NodeType type : ScriptRegistries.NODE_TYPES) {
+			if (!fits(shape, type)) continue;
+			ResourceLocation id = ScriptRegistries.NODE_TYPES.getKey(type);
+			String name = shortId(id);
+			String key = "ucm.node." + id.getNamespace() + "." + id.getPath();
+			String insert = wholeObject ? "{\"type\": " + quote(name) + "}" : quote(name);
+			nodes.add(new Completion(name, insert, Component.translatableWithFallback(key, name), type.isAction() ? "action" : type.declaredOutput().toString(),
+				false, null, Component.translatable(key + ".desc")));
+		}
+		return nodes;
+	}
+
+	private static boolean fits(Shape shape, NodeType type) {
+		if (shape == Simple.EXPR) return true;
+		if (shape == Simple.ACTIONS) return type.isAction();
+		if (type.isAction()) return false;
+		ValueType expected = ((Value) shape).type();
+		ValueType output = type.declaredOutput();
+		if (output == ValueType.ANY || expected.accepts(output)) return true;
+		return expected.isList() && output.isList() && output.element() == ValueType.ANY;
+	}
+
+	private List<Completion> variables(Cursor cursor, ValueType expected) {
+		Cursor.Tree root = cursor.stack().getFirst();
+		Map<String, String> own = declared(root);
+		locals(cursor, own);
+		Map<String, String> vars = scope(root);
+		vars.putAll(own);
+		return vars.entrySet().stream()
+			.filter(e -> {
+				ValueType type = ValueType.parse(e.getValue());
+				return type == null || expected.accepts(type) || type == ValueType.ANY;
+			})
+			.map(e -> variable(e.getKey(), e.getValue(), !own.containsKey(e.getKey())))
+			.toList();
+	}
+
+	public List<Completion> variables(String text) {
+		Cursor.Tree root = Cursor.tree(text);
+		if (root == null) return List.of();
+		Map<String, String> own = declared(root);
+		Map<String, String> vars = scope(root);
+		vars.putAll(own);
+		return vars.entrySet().stream().map(e -> variable(e.getKey(), e.getValue(), !own.containsKey(e.getKey()))).toList();
+	}
+
+	private Map<String, String> scope(Cursor.Tree root) {
+		Map<String, String> vars = new LinkedHashMap<>();
+		switch (ScriptFile.Kind.of(file)) {
+			case EVENT -> {
+				Trigger trigger = trigger(root);
+				vars.put("this", trigger == null ? "entity" : trigger.self().toString());
+				vars.put("level", "level");
+				if (trigger == null) break;
+				if (trigger.flag() != null) {
+					vars.put("key", "string");
+					vars.put(trigger.flag(), "boolean");
+				}
+				trigger.vars().forEach(var -> vars.put(var.name(), var.type().toString()));
+			}
+			case GOAL -> {
+				vars.put("this", "mob");
+				vars.put("level", "level");
+				vars.put("target", "living");
+				vars.put("time", "number");
+				vars.put("phase", "string");
+			}
+			case OVERRIDE -> {
+				vars.put("original", "any");
+				vars.put("this", "any");
+				vars.put("level", "level");
+			}
+			case FUNCTION, DATA -> {
+			}
+		}
+		return vars;
+	}
+
+	private Completion variable(String name, String type, boolean builtIn) {
+		String desc = "ucm.trigger.var." + name;
+		boolean known = builtIn && Language.getInstance().has(desc);
+		return new Completion("$" + name, quote("$" + name), Component.literal("$" + name), type, false, null, known ? Component.translatable(desc) : null);
+	}
+
+	private Map<String, String> declared(Cursor.Tree root) {
+		Map<String, String> vars = new LinkedHashMap<>();
+		String key = switch (ScriptFile.Kind.of(file)) {
+			case GOAL -> "state";
+			case FUNCTION -> "params";
+			default -> null;
+		};
+		if (key == null || !(root.get(key) instanceof Cursor.Tree types)) return vars;
+		for (Object name : types.keys()) {
+			if (name instanceof String var && types.string(var) != null) vars.put(var, types.string(var));
+		}
+		return vars;
+	}
+
+	private static void locals(Cursor cursor, Map<String, String> vars) {
+		for (int i = 0; i < cursor.path().size(); i++) {
+			Cursor.Tree tree = cursor.stack().get(i);
+			if (cursor.path().get(i) instanceof Integer index) {
+				for (int item = 0; item < index; item++) {
+					if (tree.get(item) instanceof Cursor.Tree node && "let".equals(node.string("type")) && node.string("name") != null) {
+						vars.put(node.string("name"), output(node.get("value"), vars).toString());
+					}
+				}
+				continue;
+			}
+			NodeType type = nodeType(tree);
+			NodeType.Input into = type == null ? null : type.input((String) cursor.path().get(i));
+			if (into == null || into.kind() != NodeType.InputKind.ACTIONS) continue;
+			for (NodeType.Input input : type.inputs()) {
+				String name = input.kind() == NodeType.InputKind.NAME ? tree.string(input.name()) : null;
+				if (name == null) continue;
+				ValueType var = switch (input.name()) {
+					case "index" -> ValueType.NUMBER;
+					case "element" -> output(tree.get("list"), vars).element();
+					default -> ValueType.ANY;
+				};
+				vars.put(name, var.toString());
+			}
+		}
+	}
+
+	private static ValueType output(@Nullable Object value, Map<String, String> vars) {
+		if (value instanceof Cursor.Tree node && nodeType(node) != null && !nodeType(node).isAction()) return nodeType(node).declaredOutput();
+		if (value instanceof String var && var.startsWith("$") && vars.containsKey(var.substring(1))) {
+			ValueType type = ValueType.parse(vars.get(var.substring(1)));
+			if (type != null) return type;
+		}
+		return ValueType.ANY;
+	}
+
+	private static String shortId(ResourceLocation id) {
+		return id.getNamespace().equals(Constants.MOD_ID) ? id.getPath() : id.toString();
+	}
+
+	private static String quote(String s) {
+		return "\"" + s + "\"";
+	}
+
+	private static Words words(String... words) {
+		return new Words(List.of(words));
+	}
+
+	private static Obj object(Field... fields) {
+		Map<String, Field> map = new LinkedHashMap<>();
+		for (Field field : fields) map.put(field.name(), field);
+		return new Obj(map);
+	}
+
+	private static Field field(String name, Shape shape) {
+		return new Field(name, shape, false, null);
+	}
+
+	private static Field field(String name, Shape shape, String fallback) {
+		return new Field(name, shape, false, fallback);
+	}
+
+	private static Field required(String name, Shape shape) {
+		return new Field(name, shape, true, null);
+	}
+
+	private record Field(String name, Shape shape, boolean required, @Nullable String fallback) {
+	}
+
+	private sealed interface Shape {
+		default String label() {
+			return switch (this) {
+				case Obj o -> "object";
+				case Dict d -> "object";
+				case ListOf list -> "list";
+				case Words w -> "string";
+				case Ids i -> "id";
+				case Value value -> value.type().toString();
+				case Simple simple -> simple.name().toLowerCase(Locale.ROOT);
+			};
+		}
+	}
+
+	private enum Simple implements Shape {
+		BOOLEAN,
+		NUMBER,
+		STRING,
+		TRIGGER,
+		ACTIONS,
+		EXPR
+	}
+
+	private record Obj(Map<String, Field> fields) implements Shape {
+	}
+
+	private record Dict(@Nullable Shape keys, Shape value) implements Shape {
+	}
+
+	private record ListOf(Shape item) implements Shape {
+	}
+
+	private record Words(List<String> words) implements Shape {
+	}
+
+	private record Ids(IdKind kind) implements Shape {
+	}
+
+	private record Value(ValueType type, @Nullable Shape hints) implements Shape {
+	}
+}

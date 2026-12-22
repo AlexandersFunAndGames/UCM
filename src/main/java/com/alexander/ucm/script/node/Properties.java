@@ -3,6 +3,7 @@ package com.alexander.ucm.script.node;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.Node;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NumberNode;
@@ -25,10 +26,10 @@ import static com.alexander.ucm.script.ValueType.VEC3;
 
 final class Properties {
 	static void register(BiConsumer<String, NodeType> r) {
-		r.accept("get", NodeType.value(ANY).id("property").in("of", ANY)
+		r.accept("get", NodeType.value(ANY).id("property", IdKind.PROPERTY).in("of", ANY)
 			.output(a -> property(a).type())
 			.build(Properties::get));
-		r.accept("set", NodeType.action().id("property").in("of", ANY).in("value", ANY)
+		r.accept("set", NodeType.action().id("property", IdKind.PROPERTY).in("of", ANY).in("value", ANY)
 			.build(Properties::set));
 	}
 

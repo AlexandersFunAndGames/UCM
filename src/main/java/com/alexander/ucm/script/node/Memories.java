@@ -3,6 +3,7 @@ package com.alexander.ucm.script.node;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.Node;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NumberNode;
@@ -49,20 +50,20 @@ final class Memories {
 	private static final Map<MemoryModuleType<?>, Class<?>> VANILLA_TYPES = vanillaTypes();
 
 	static void register(BiConsumer<String, NodeType> r) {
-		r.accept("memory", NodeType.value(ANY).id("memory").in("of", LIVING).side(Side.SERVER)
+		r.accept("memory", NodeType.value(ANY).id("memory", IdKind.MEMORY).in("of", LIVING).side(Side.SERVER)
 			.output(a -> {
 				ValueType type = scriptType(a, memory(a));
 				return type == null ? ANY : type;
 			})
 			.build(Memories::recall));
-		r.accept("has_memory", NodeType.value(BOOLEAN).id("memory").in("of", LIVING).side(Side.SERVER).build(a -> {
+		r.accept("has_memory", NodeType.value(BOOLEAN).id("memory", IdKind.MEMORY).in("of", LIVING).side(Side.SERVER).build(a -> {
 			MemoryModuleType<?> memory = memory(a);
 			ValueNode<?> of = a.value("of");
 			return (BoolNode) c -> of.eval(c) instanceof LivingEntity e && e.getBrain().hasMemoryValue(memory);
 		}));
-		r.accept("set_memory", NodeType.action().id("memory").in("of", LIVING).in("value", ANY).optional("expiry", NUMBER).side(Side.SERVER)
+		r.accept("set_memory", NodeType.action().id("memory", IdKind.MEMORY).in("of", LIVING).in("value", ANY).optional("expiry", NUMBER).side(Side.SERVER)
 			.build(Memories::set));
-		r.accept("forget_memory", NodeType.action().id("memory").in("of", LIVING).side(Side.SERVER).build(a -> {
+		r.accept("forget_memory", NodeType.action().id("memory", IdKind.MEMORY).in("of", LIVING).side(Side.SERVER).build(a -> {
 			MemoryModuleType<?> memory = memory(a);
 			ValueNode<?> of = a.value("of");
 			Where where = a.where();

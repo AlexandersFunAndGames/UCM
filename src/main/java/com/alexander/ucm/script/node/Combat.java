@@ -3,6 +3,7 @@ package com.alexander.ucm.script.node;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NumberNode;
 import com.alexander.ucm.script.ScriptException;
@@ -39,7 +40,7 @@ import static com.alexander.ucm.script.ValueType.VEC3;
 
 final class Combat {
 	static void register(BiConsumer<String, NodeType> r) {
-		r.accept("hurt", NodeType.action().in("of", LIVING).in("amount", NUMBER).optional("damage_type", STRING).optional("attacker", ENTITY)
+		r.accept("hurt", NodeType.action().in("of", LIVING).in("amount", NUMBER).optional("damage_type", IdKind.DAMAGE_TYPE).optional("attacker", ENTITY)
 			.side(Side.SERVER).build(Combat::hurt));
 		r.accept("heal", NodeType.action().in("of", LIVING).in("amount", NUMBER).side(Side.SERVER).build(Combat::heal));
 		r.accept("melee_attack", NodeType.action().in("attacker", MOB).in("target", ENTITY).side(Side.SERVER).build(a -> {

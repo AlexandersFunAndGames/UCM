@@ -1,11 +1,13 @@
 package com.alexander.ucm.script;
 
 import javax.annotation.Nullable;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class ValueType {
-	private static final Map<String, ValueType> BY_NAME = new HashMap<>();
+	private static final Map<String, ValueType> BY_NAME = new LinkedHashMap<>();
 
 	public static final ValueType ANY = named("any", null);
 	public static final ValueType BOOLEAN = named("boolean", null);
@@ -50,6 +52,12 @@ public final class ValueType {
 			return element == null ? null : list(element);
 		}
 		return BY_NAME.get(name);
+	}
+
+	public static List<String> names() {
+		List<String> names = new ArrayList<>(BY_NAME.keySet());
+		BY_NAME.keySet().forEach(name -> names.add("list<" + name + ">"));
+		return names;
 	}
 
 	public boolean isList() {

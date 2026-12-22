@@ -10,15 +10,11 @@ import com.alexander.ucm.editor.model.Slot.Literal;
 import com.alexander.ucm.editor.model.Slot.MapOf;
 import com.alexander.ucm.editor.model.Slot.Raw;
 import com.alexander.ucm.editor.model.Slot.Var;
-import com.alexander.ucm.event.Trigger;
-import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NodeType.InputKind;
-import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.script.node.Nodes;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -32,19 +28,15 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.SearchComponent;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -58,7 +50,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -69,9 +60,6 @@ class BlockView extends ScrollerView {
 	private static final IGuiTexture DROP = sprite(48, 0, 0xFFFFA0);
 	private static final IGuiTexture EMPTY_LIST = sprite(64, 2, 0xE0E0E0);
 	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body");
-	private static final Set<String> NUMBERS = Set.of("priority", "cooldown");
-	private static final List<String> SELECTORS = List.of("goal", "target", "brain");
-	private static final List<String> FLAGS = List.of("move", "look", "jump", "target");
 	private static final Predicate<Drag> VALUES = drag -> !drag.action();
 	private static final Map<String, Integer> COLORS = Map.ofEntries(
 		Map.entry("logic", 0x5B80A5),
@@ -84,7 +72,10 @@ class BlockView extends ScrollerView {
 		Map.entry("entities", 0xB55B8A),
 		Map.entry("data", 0x9A8A60),
 		Map.entry("modifiers", 0x5BA5A5),
-		Map.entry("effects", 0xC05050));
+		Map.entry("combat", 0xA0453A),
+		Map.entry("ai", 0x6A8F3C),
+		Map.entry("effects", 0xC05050),
+		Map.entry("variables", 0x7A7A9A));
 
 	record Drag(Slot slot, @Nullable String from) {
 		boolean action() {
@@ -92,10 +83,11 @@ class BlockView extends ScrollerView {
 		}
 	}
 
-	private final EditorScreen screen;
+	final EditorScreen screen;
 	private final Map<String, UIElement> elements = new HashMap<>();
+	final Map<String, UIElement> fields = new HashMap<>();
 	private final Set<UIElement> targets = new HashSet<>();
-	private ScriptFile file;
+	ScriptFile file;
 	private ResourceLocation fileId;
 	private boolean editable;
 	@Nullable
@@ -114,7 +106,12 @@ class BlockView extends ScrollerView {
 		this.editable = editable;
 		pending = null;
 		rebuild();
-		if (select != null) reveal(select);
+		for (String at = select; at != null; at = parent(at)) {
+			if (!elements.containsKey(at)) continue;
+			pick(at);
+			scrollTo(elements.get(at));
+			return;
+		}
 	}
 
 	boolean editable() {
@@ -124,8 +121,9 @@ class BlockView extends ScrollerView {
 	void rebuild() {
 		clearAllScrollViewChildren();
 		elements.clear();
+		fields.clear();
 		targets.clear();
-		addScrollViewChild(header());
+		addScrollViewChild(new Header(this).form());
 		Map<String, Slot> roots = file.roots();
 		if (file.kind() == ScriptFile.Kind.GOAL) goal(roots);
 		else roots.forEach((name, slot) -> {
@@ -224,13 +222,22 @@ class BlockView extends ScrollerView {
 
 	void reveal(String path) {
 		for (String at = path; at != null; at = parent(at)) {
-			UIElement element = elements.get(at);
-			if (element == null) continue;
-			pick(at);
-			float range = getContainerHeight() - viewPort.getContentHeight();
-			if (range > 0) verticalScroller.setValue(Math.clamp((element.getPositionY() - viewContainer.getPositionY()) / range, 0, 1), true);
+			UIElement field = fields.get(at);
+			if (field == null && !elements.containsKey(at)) continue;
+			if (field == null) pick(at);
+			scrollTo(field == null ? elements.get(at) : field);
+			if (field instanceof IdSearch search) search.addEventListener(UIEvents.TICK, e -> {
+				search.removeEventListener(UIEvents.TICK, e.currentListener);
+				search.textField.focus();
+			});
+			else if (field != null) field.focus();
 			return;
 		}
+	}
+
+	private void scrollTo(UIElement element) {
+		float range = getContainerHeight() - viewPort.getContentHeight();
+		if (range > 0) verticalScroller.setValue(Math.clamp((element.getPositionY() - viewContainer.getPositionY()) / range, 0, 1), true);
 	}
 
 	boolean shortcut(int key, int modifiers) {
@@ -275,7 +282,7 @@ class BlockView extends ScrollerView {
 		edited(true);
 	}
 
-	private void edited(boolean rebuild) {
+	void edited(boolean rebuild) {
 		screen.blocksEdited();
 		if (rebuild) screen.later(this::rebuild);
 	}
@@ -284,229 +291,6 @@ class BlockView extends ScrollerView {
 		if (selected != null && elements.containsKey(selected)) elements.get(selected).style(s -> s.overlay(IGuiTexture.EMPTY));
 		selected = path;
 		if (path != null && elements.containsKey(path)) elements.get(path).style(s -> s.overlay(OUTLINE));
-	}
-
-	private UIElement header() {
-		UIElement form = new UIElement().layout(l -> l.gapAll(2).paddingVertical(2));
-		Map<String, JsonElement> header = file.header();
-		switch (file.kind()) {
-			case EVENT -> {
-				String trigger = header.get("trigger") instanceof JsonPrimitive p ? p.getAsString() : "";
-				List<String> triggers = new ArrayList<>();
-				for (Trigger t : Triggers.REGISTRY) triggers.add(shortId(Triggers.REGISTRY.getKey(t)));
-				if (!triggers.contains(trigger)) triggers.add(trigger);
-				Selector<String> selector = new Selector<String>().setCandidates(triggers).setSelected(trigger, false);
-				selector.setCandidateUIProvider(UIElementProvider.text(id -> {
-					ResourceLocation key = Parser.id(id);
-					return key == null ? Component.literal(id) : Component.translatableWithFallback("ucm.trigger." + key.getNamespace() + "." + key.getPath(), id);
-				}));
-				selector.setOnValueChanged(picked -> {
-					flush();
-					file.setTrigger(picked);
-					edited(true);
-				});
-				selector.setActive(editable);
-				form.addChild(EditorScreen.field("ucm.editor.header.trigger", selector));
-				ResourceLocation triggerId = Parser.id(trigger);
-				Trigger picked = triggerId == null ? null : Triggers.REGISTRY.get(triggerId);
-				if (picked == null || picked.self() != ValueType.LEVEL || header.containsKey("entities")) form.addChild(EditorScreen.field("ucm.editor.header.entities", entities(header.get("entities"))));
-				form.addChild(EditorScreen.field("ucm.editor.header.priority", headerField("priority", header.get("priority"), "-?[0-9]*")));
-				if (picked != null && picked.flag() != null || header.containsKey("key")) form.addChild(EditorScreen.field("ucm.editor.header.key", headerField("key", header.get("key"), ".*")));
-			}
-			case GOAL -> {
-				boolean brain = header.get("selector") instanceof JsonPrimitive p && p.getAsString().equals("brain");
-				form.addChild(EditorScreen.field("ucm.editor.header.entities", entities(header.get("entities"))));
-				form.addChild(EditorScreen.field("ucm.editor.header.selector", selector(header.get("selector"))));
-				if (brain) form.addChild(EditorScreen.field("ucm.editor.header.activity", headerField("activity", header.get("activity"), "[a-z0-9_.:/-]*")));
-				form.addChild(EditorScreen.field("ucm.editor.header.priority", headerField("priority", header.get("priority"), "-?[0-9]*")));
-				form.addChild(EditorScreen.field("ucm.editor.header.cooldown", headerField("cooldown", header.get("cooldown"), "[0-9.]*")));
-				if (!brain) form.addChild(EditorScreen.field("ucm.editor.header.flags", flags(header.get("flags"))));
-				form.addChild(EditorScreen.field("ucm.editor.header.state", types("state", header.get("state"))));
-			}
-			case FUNCTION -> {
-				form.addChild(EditorScreen.field("ucm.editor.header.params", types("params", header.get("params"))));
-				form.addChild(EditorScreen.field("ucm.editor.header.returns", headerField("returns", header.get("returns"), "[a-z0-9_<>]*")));
-			}
-			case OVERRIDE -> {
-				form.addChild(EditorScreen.field("ucm.editor.header.target", headerField("target", header.get("target"), ".*")));
-				form.addChild(EditorScreen.field("ucm.editor.header.priority", headerField("priority", header.get("priority"), "-?[0-9]*")));
-			}
-		}
-		return form;
-	}
-
-	private UIElement headerField(String key, @Nullable JsonElement value, String regex) {
-		if (value != null && !(value instanceof JsonPrimitive)) return raw(key, value);
-		boolean numeric = NUMBERS.contains(key);
-		TextField field = new TextField().setTextRegexValidator(regex);
-		if (numeric && !(file.kind() == ScriptFile.Kind.GOAL && key.equals("priority"))) field.textFieldStyle(s -> s.placeholder(Component.literal("0")));
-		commitOn(field, value == null ? "" : value.getAsString(), text -> {
-			if (text.isEmpty()) file.clear(key);
-			else file.setHeader(key, numeric ? number(text) : new JsonPrimitive(text));
-		});
-		return field;
-	}
-
-	private UIElement selector(@Nullable JsonElement value) {
-		String current = value instanceof JsonPrimitive p ? p.getAsString() : "goal";
-		if (value != null && !SELECTORS.contains(current)) return raw("selector", value);
-		Selector<String> selector = new Selector<String>().setCandidates(SELECTORS).setSelected(current, false);
-		selector.setCandidateUIProvider(UIElementProvider.text(id -> Component.translatable("ucm.editor.header.selector." + id)));
-		selector.setOnValueChanged(picked -> {
-			flush();
-			Map<String, JsonElement> header = file.header();
-			for (String key : picked.equals("brain") ? List.of("flags", "interruptible", "pause_brain") : List.of("activity")) {
-				if (header.containsKey(key)) file.clear(key);
-			}
-			if (picked.equals("goal")) file.clear("selector");
-			else file.setHeader("selector", new JsonPrimitive(picked));
-			edited(true);
-		});
-		selector.setActive(editable);
-		return selector;
-	}
-
-	private UIElement flags(@Nullable JsonElement value) {
-		List<String> on = new ArrayList<>();
-		if (value instanceof JsonArray array) {
-			for (JsonElement item : array) {
-				if (!(item instanceof JsonPrimitive p) || !p.isString()) return raw("flags", value);
-				on.add(p.getAsString());
-			}
-		} else if (value != null) return raw("flags", value);
-
-		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
-		for (String flag : FLAGS) {
-			Switch toggle = new Switch().setOn(on.contains(flag), false);
-			toggle.setOnSwitchChanged(enabled -> {
-				flush();
-				List<String> next = new ArrayList<>(on);
-				if (enabled) next.add(flag);
-				else next.remove(flag);
-				if (next.isEmpty()) file.clear("flags");
-				else {
-					JsonArray array = new JsonArray();
-					next.forEach(array::add);
-					file.setHeader("flags", array);
-				}
-				edited(true);
-			});
-			toggle.setActive(editable);
-			row.addChildren(toggle, plain(Component.translatable("ucm.editor.header.flags." + flag)));
-		}
-		return row;
-	}
-
-	private UIElement entities(@Nullable JsonElement value) {
-		List<String> ids = new ArrayList<>();
-		if (value instanceof JsonPrimitive p && p.isString()) ids.add(p.getAsString());
-		else if (value instanceof JsonArray array) {
-			for (JsonElement item : array) {
-				if (!(item instanceof JsonPrimitive p) || !p.isString()) return raw("entities", value);
-				ids.add(p.getAsString());
-			}
-		} else if (value != null) return raw("entities", value);
-
-		UIElement column = new UIElement().layout(l -> l.gapAll(2));
-		UIElement chips = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(2));
-		for (String id : ids) {
-			UIElement chip = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2).height(14).paddingHorizontal(3));
-			chip.style(s -> s.background(sprite(16, 1, 0x404040)));
-			chip.addChild(white(entityName(id)));
-			if (editable) chip.addChild(button(Themes.REMOVE, "ucm.editor.header.entities.remove", () -> {
-				List<String> left = new ArrayList<>(ids);
-				left.remove(id);
-				setEntities(left);
-			}));
-			chips.addChild(chip);
-		}
-		if (!ids.isEmpty()) column.addChild(chips);
-		if (!editable) {
-			if (ids.isEmpty()) column.addChild(plain(Component.translatable("ucm.editor.header.entities.hint")));
-			return column;
-		}
-
-		Map<String, Component> known = new LinkedHashMap<>();
-		BuiltInRegistries.ENTITY_TYPE.keySet().stream().sorted().map(ResourceLocation::toString).forEach(id -> known.put(id, entityName(id)));
-		BuiltInRegistries.ENTITY_TYPE.getTagNames().map(tag -> "#" + tag.location()).sorted().forEach(tag -> known.put(tag, Component.literal(tag)));
-		ids.forEach(known::remove);
-
-		SearchComponent<String> search = new SearchComponent<>(new SearchComponent.ISearchUI<>() {
-			@Override
-			public String resultText(String value) {
-				return value;
-			}
-
-			@Override
-			public void onResultSelected(@Nullable String value) {
-			}
-
-			@Override
-			public void search(String word, IResultHandler<String> find) {
-				String typed = word.trim().toLowerCase(Locale.ROOT);
-				known.forEach((id, name) -> {
-					if (id.contains(typed) || name.getString().toLowerCase(Locale.ROOT).contains(typed)) find.accept(id);
-				});
-			}
-		});
-		search.setCandidateUIProvider(UIElementProvider.text(id -> id == null ? Component.translatable("ucm.editor.header.entities.add") : known.getOrDefault(id, Component.literal(id))));
-		search.preview.addChild(new Label().setText("ucm.editor.header.entities.add"));
-		search.textField.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.header.entities.add")));
-		search.setOnValueChanged(picked -> {
-			ResourceLocation id = ResourceLocation.tryParse(picked.startsWith("#") ? picked.substring(1) : picked);
-			if (id == null || id.getPath().isEmpty() || ids.contains(picked)) return;
-			List<String> added = new ArrayList<>(ids);
-			added.add(picked);
-			setEntities(added);
-		});
-		search.textField.addEventListener(UIEvents.KEY_DOWN, e -> {
-			String typed = search.textField.getValue().trim();
-			if (e.keyCode == GLFW.GLFW_KEY_ENTER && typed.indexOf(':') > 0) search.setSelected(typed);
-		});
-		return column.addChild(search);
-	}
-
-	private void setEntities(List<String> ids) {
-		flush();
-		if (ids.isEmpty()) file.clear("entities");
-		else if (ids.size() == 1) file.setHeader("entities", new JsonPrimitive(ids.getFirst()));
-		else {
-			JsonArray array = new JsonArray();
-			ids.forEach(array::add);
-			file.setHeader("entities", array);
-		}
-		edited(true);
-	}
-
-	private static Component entityName(String id) {
-		ResourceLocation key = ResourceLocation.tryParse(id);
-		if (key == null || !BuiltInRegistries.ENTITY_TYPE.containsKey(key)) return Component.literal(id);
-		return Component.translatable("ucm.editor.header.entities.entry", id, BuiltInRegistries.ENTITY_TYPE.get(key).getDescription());
-	}
-
-	private UIElement types(String key, @Nullable JsonElement value) {
-		List<String> parts = new ArrayList<>();
-		if (value instanceof JsonObject object) {
-			for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
-				if (!(entry.getValue() instanceof JsonPrimitive p) || !p.isString()) return raw(key, value);
-				parts.add(entry.getKey() + ": " + p.getAsString());
-			}
-		} else if (value != null) return raw(key, value);
-
-		TextField field = new TextField();
-		field.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.header." + key + ".hint")));
-		commitOn(field, String.join(", ", parts), text -> {
-			JsonObject types = new JsonObject();
-			for (String part : text.split(",")) {
-				if (part.isBlank()) continue;
-				int colon = part.indexOf(':');
-				if (colon < 0) types.addProperty(part.trim(), "any");
-				else types.addProperty(part.substring(0, colon).trim(), part.substring(colon + 1).trim());
-			}
-			if (types.isEmpty()) file.clear(key);
-			else file.setHeader(key, types);
-		});
-		return field;
 	}
 
 	private UIElement actions(String path, @Nullable ListOf list) {
@@ -553,13 +337,14 @@ class BlockView extends ScrollerView {
 			Slot slot = block.inputs().get(input.name());
 			if (collapsed || (input.kind() == InputKind.ARGS && slot == null && !editable)) continue;
 			if (input.kind() == InputKind.ACTIONS) lists.add(input);
-			else row.addChildren(inputName(type, input.name()), value(path + "." + input.name(), slot, input, VALUES));
+			else row.addChildren(inputName(type, input, slot == null), value(path + "." + input.name(), slot, input, VALUES));
 		}
 		if (collapsed) row.addChild(white(Component.translatable("ucm.editor.block.collapsed")));
 		body.addChild(row);
 		for (NodeType.Input input : lists) {
-			body.addChild(inputName(type, input.name()));
-			body.addChild(actions(path + "." + input.name(), block.inputs().get(input.name()) instanceof ListOf list ? list : null));
+			Slot slot = block.inputs().get(input.name());
+			body.addChild(inputName(type, input, slot == null));
+			body.addChild(actions(path + "." + input.name(), slot instanceof ListOf list ? list : null));
 		}
 		if (block.meta() != null && block.meta().get("comment") instanceof JsonPrimitive comment) {
 			Label note = new Label();
@@ -589,7 +374,7 @@ class BlockView extends ScrollerView {
 		else if (slot instanceof ListOf list) holder = list(path, list);
 		else if (slot instanceof MapOf || input.kind() == InputKind.ARGS) holder = args(path, (MapOf) slot);
 		else if (slot instanceof Literal literal && literal.value().isBoolean()) holder = toggle(path, literal.value().getAsBoolean());
-		else if (input.kind() == InputKind.ID && input.name().equals("property")) holder = property(path, slot);
+		else if (input.ids() != null) holder = ids(path, slot, input);
 		else holder = literal(path, slot, input);
 		if (input.kind() == InputKind.VALUE) dropTarget(holder, accepts, drag -> transfer(drag, drag.slot(), path, false));
 		return holder;
@@ -600,20 +385,34 @@ class BlockView extends ScrollerView {
 		TextField field = new TextField();
 		if (plain) field.setTextRegexValidator("(?!\\$).*");
 		else if (input.type() == ValueType.NUMBER) field.setTextRegexValidator("-?[0-9.]*|\\$.*");
-		field.textFieldStyle(s -> s.placeholder(Component.literal(input.name())));
+		field.textFieldStyle(s -> s.placeholder(placeholder(input)));
 		field.layout(l -> l.width(56));
-		String text = switch (slot) {
+		commitOn(field, text(slot), typed -> {
+			Slot parsed = slot(input, typed);
+			file.set(path, parsed);
+			if (parsed == null) screen.later(this::rebuild);
+		});
+		fields.put(path, field);
+		return field;
+	}
+
+	private static Component placeholder(NodeType.Input input) {
+		return Component.literal(input.fallback() == null ? input.name() : input.fallback().getAsString());
+	}
+
+	private static String text(@Nullable Slot slot) {
+		return switch (slot) {
 			case Var var -> "$" + var.name();
 			case Literal literal when literal.value().isString() -> literal.value().getAsString().startsWith("$") ? "$" + literal.value().getAsString() : literal.value().getAsString();
 			case Literal literal -> literal.value().toString();
 			case null, default -> "";
 		};
-		commitOn(field, text, typed -> {
-			Slot parsed = plain ? (typed.isEmpty() ? null : new Literal(new JsonPrimitive(typed))) : parse(typed, input.type());
-			file.set(path, parsed);
-			if (parsed == null) screen.later(this::rebuild);
-		});
-		return field;
+	}
+
+	@Nullable
+	private static Slot slot(NodeType.Input input, String typed) {
+		if (input.kind() == InputKind.NAME || input.kind() == InputKind.ID) return typed.isEmpty() ? null : new Literal(new JsonPrimitive(typed));
+		return parse(typed, input.type());
 	}
 
 	@Nullable
@@ -626,7 +425,7 @@ class BlockView extends ScrollerView {
 		return new Literal(number(text));
 	}
 
-	private static JsonPrimitive number(String text) {
+	static JsonPrimitive number(String text) {
 		try {
 			return new JsonPrimitive(new BigDecimal(text));
 		} catch (NumberFormatException e) {
@@ -645,26 +444,21 @@ class BlockView extends ScrollerView {
 		return toggle;
 	}
 
-	private UIElement property(String path, @Nullable Slot slot) {
-		String current = slot instanceof Literal literal ? literal.value().getAsString() : "";
-		List<String> ids = new ArrayList<>();
-		for (var property : ScriptRegistries.PROPERTIES) ids.add(shortId(ScriptRegistries.PROPERTIES.getKey(property)));
-		if (!current.isEmpty() && !ids.contains(current)) ids.add(current);
-		Selector<String> selector = new Selector<String>().setCandidates(ids);
-		if (!current.isEmpty()) selector.setSelected(current, false);
-		selector.setCandidateUIProvider(UIElementProvider.text(id -> {
-			if (id == null) return Component.translatable("ucm.editor.property.pick");
-			ResourceLocation key = Parser.id(id);
-			return key == null ? Component.literal(id) : Component.translatableWithFallback("ucm.property." + key.getNamespace() + "." + key.getPath(), id);
-		}));
-		selector.setOnValueChanged(picked -> {
+	private UIElement ids(String path, @Nullable Slot slot, NodeType.Input input) {
+		IdSearch search = new IdSearch(IdSearch.known(input.ids()), input.fallback() == null ? Component.translatable("ucm.editor.id.pick") : placeholder(input));
+		if (input.kind() != InputKind.VALUE) search.textField.setTextRegexValidator("(?!\\$).*");
+		String current = text(slot);
+		if (!current.isEmpty()) search.setSelected(current, false);
+		search.setOnValueChanged(picked -> {
 			flush();
-			file.set(path, new Literal(new JsonPrimitive(picked)));
-			edited(false);
+			Slot parsed = slot(input, picked);
+			file.set(path, parsed);
+			edited(parsed == null);
 		});
-		selector.setActive(editable);
-		selector.layout(l -> l.width(90));
-		return selector;
+		search.setActive(editable);
+		search.layout(l -> l.width(120));
+		fields.put(path, search);
+		return search;
 	}
 
 	private UIElement list(String path, ListOf list) {
@@ -736,7 +530,7 @@ class BlockView extends ScrollerView {
 		copy.forEach((key, slot) -> entries.put(key.equals(from) ? to : key, slot));
 	}
 
-	private Button button(IGuiTexture icon, String tooltip, Runnable click) {
+	Button button(IGuiTexture icon, String tooltip, Runnable click) {
 		Button button = new Button().noText().addPreIcon(icon);
 		button.layout(l -> l.width(14));
 		button.style(s -> s.tooltips(Component.translatable(tooltip)));
@@ -747,7 +541,7 @@ class BlockView extends ScrollerView {
 		return button;
 	}
 
-	private UIElement raw(String path, JsonElement json) {
+	UIElement raw(String path, JsonElement json) {
 		Label label = white(Component.translatable("ucm.editor.raw", json.toString()));
 		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveWidth(false));
 		label.layout(l -> l.paddingAll(3).maxWidth(260));
@@ -761,7 +555,7 @@ class BlockView extends ScrollerView {
 		return label;
 	}
 
-	private void commitOn(TextField field, String text, Consumer<String> commit) {
+	void commitOn(TextField field, String text, Consumer<String> commit) {
 		field.setText(text, false);
 		field.setActive(editable);
 		field.setTextResponder(typed -> pending = () -> {
@@ -921,15 +715,19 @@ class BlockView extends ScrollerView {
 		return label;
 	}
 
-	private static Label plain(Component text) {
+	static Label plain(Component text) {
 		Label label = new Label();
 		label.setText(text);
 		label.textStyle(s -> s.adaptiveWidth(true).adaptiveHeight(true));
 		return label;
 	}
 
-	private static Label inputName(ResourceLocation type, String name) {
-		return inputName(Component.translatableWithFallback("ucm.node." + type.getNamespace() + "." + type.getPath() + "." + name, name));
+	private static Label inputName(ResourceLocation type, NodeType.Input input, boolean empty) {
+		Component name = Component.translatableWithFallback("ucm.node." + type.getNamespace() + "." + type.getPath() + "." + input.name(), input.name());
+		if (!input.required() || !empty || name.getString().isEmpty()) return inputName(name);
+		Label label = inputName(name.copy().append("*"));
+		label.style(s -> s.tooltips(Component.translatable("ucm.editor.input.required")));
+		return label;
 	}
 
 	private static Label inputName(Component name) {
@@ -939,18 +737,18 @@ class BlockView extends ScrollerView {
 	}
 
 	private static NodeType.Input input(String name) {
-		return new NodeType.Input(name, InputKind.VALUE, ValueType.ANY, false, null);
+		return new NodeType.Input(name, InputKind.VALUE, ValueType.ANY, false, null, null);
 	}
 
 	private static NodeType.Input condition(String name) {
-		return new NodeType.Input(name, InputKind.VALUE, ValueType.BOOLEAN, false, null);
+		return new NodeType.Input(name, InputKind.VALUE, ValueType.BOOLEAN, false, null, null);
 	}
 
 	private static boolean collapsed(Block block) {
 		return block.meta() != null && block.meta().get("collapsed") instanceof JsonPrimitive p && p.isBoolean() && p.getAsBoolean();
 	}
 
-	private static String shortId(ResourceLocation id) {
+	static String shortId(ResourceLocation id) {
 		return id.getNamespace().equals(Constants.MOD_ID) ? id.getPath() : id.toString();
 	}
 

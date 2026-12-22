@@ -12,6 +12,7 @@ public final class NodeType {
 	private final boolean action;
 	private final List<Input> inputs;
 	private final OutputRule rule;
+	private final ValueType declared;
 	private final Factory factory;
 
 	private NodeType(Builder builder, Factory factory) {
@@ -19,6 +20,7 @@ public final class NodeType {
 		action = builder.action;
 		inputs = List.copyOf(builder.inputs);
 		rule = builder.rule;
+		declared = builder.declared;
 		this.factory = factory;
 	}
 
@@ -51,6 +53,11 @@ public final class NodeType {
 	}
 
 	@Nullable
+	public ValueType declaredOutput() {
+		return declared;
+	}
+
+	@Nullable
 	public ValueType output(Args args) {
 		return rule.type(args);
 	}
@@ -67,7 +74,7 @@ public final class NodeType {
 		ARGS
 	}
 
-	public record Input(String name, InputKind kind, ValueType type, boolean required, @Nullable JsonPrimitive fallback) {
+	public record Input(String name, InputKind kind, ValueType type, boolean required, @Nullable JsonPrimitive fallback, @Nullable IdKind ids) {
 	}
 
 	@FunctionalInterface
@@ -84,48 +91,62 @@ public final class NodeType {
 	public static final class Builder {
 		private final List<Input> inputs = new ArrayList<>();
 		private final boolean action;
+		private final ValueType declared;
 		private Side side = Side.COMMON;
 		private OutputRule rule;
 
 		private Builder(@Nullable ValueType output) {
 			action = output == null;
+			declared = output;
 			rule = args -> output;
 		}
 
 		public Builder in(String name, ValueType type) {
-			return add(name, InputKind.VALUE, type, true, null);
+			return add(name, InputKind.VALUE, type, true, null, null);
 		}
 
 		public Builder in(String name, ValueType type, Number fallback) {
-			return add(name, InputKind.VALUE, type, false, new JsonPrimitive(fallback));
+			return add(name, InputKind.VALUE, type, false, new JsonPrimitive(fallback), null);
+		}
+
+		public Builder in(String name, IdKind ids) {
+			return add(name, InputKind.VALUE, ValueType.STRING, true, null, ids);
 		}
 
 		public Builder optional(String name, ValueType type) {
-			return add(name, InputKind.VALUE, type, false, null);
+			return add(name, InputKind.VALUE, type, false, null, null);
+		}
+
+		public Builder optional(String name, IdKind ids) {
+			return add(name, InputKind.VALUE, ValueType.STRING, false, null, ids);
 		}
 
 		public Builder actions(String name) {
-			return add(name, InputKind.ACTIONS, ValueType.ANY, true, null);
+			return add(name, InputKind.ACTIONS, ValueType.ANY, true, null, null);
 		}
 
 		public Builder optionalActions(String name) {
-			return add(name, InputKind.ACTIONS, ValueType.ANY, false, null);
+			return add(name, InputKind.ACTIONS, ValueType.ANY, false, null, null);
 		}
 
 		public Builder name(String name) {
-			return add(name, InputKind.NAME, ValueType.STRING, true, null);
+			return add(name, InputKind.NAME, ValueType.STRING, true, null, null);
 		}
 
 		public Builder optionalName(String name) {
-			return add(name, InputKind.NAME, ValueType.STRING, false, null);
+			return add(name, InputKind.NAME, ValueType.STRING, false, null, null);
+		}
+
+		public Builder id(String name, IdKind ids) {
+			return add(name, InputKind.ID, ValueType.STRING, true, null, ids);
 		}
 
 		public Builder id(String name) {
-			return add(name, InputKind.ID, ValueType.STRING, true, null);
+			return add(name, InputKind.ID, ValueType.STRING, true, null, null);
 		}
 
 		public Builder args(String name) {
-			return add(name, InputKind.ARGS, ValueType.ANY, false, null);
+			return add(name, InputKind.ARGS, ValueType.ANY, false, null, null);
 		}
 
 		public Builder side(Side side) {
@@ -142,8 +163,8 @@ public final class NodeType {
 			return new NodeType(this, factory);
 		}
 
-		private Builder add(String name, InputKind kind, ValueType type, boolean required, @Nullable JsonPrimitive fallback) {
-			inputs.add(new Input(name, kind, type, required, fallback));
+		private Builder add(String name, InputKind kind, ValueType type, boolean required, @Nullable JsonPrimitive fallback, @Nullable IdKind ids) {
+			inputs.add(new Input(name, kind, type, required, fallback, ids));
 			return this;
 		}
 	}

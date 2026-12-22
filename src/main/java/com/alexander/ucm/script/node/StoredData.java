@@ -4,6 +4,7 @@ import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.Node;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NumberNode;
@@ -29,17 +30,17 @@ import static com.alexander.ucm.script.ValueType.NUMBER;
 
 final class StoredData {
 	static void register(BiConsumer<String, NodeType> r) {
-		r.accept("data", NodeType.value(ANY).id("key").in("of", ANY).side(Side.SERVER)
+		r.accept("data", NodeType.value(ANY).id("key", IdKind.DATA_KEY).in("of", ANY).side(Side.SERVER)
 			.output(a -> a.dataKey("key").type())
 			.build(StoredData::data));
-		r.accept("has_data", NodeType.value(BOOLEAN).id("key").in("of", ANY).side(Side.SERVER).build(a -> {
+		r.accept("has_data", NodeType.value(BOOLEAN).id("key", IdKind.DATA_KEY).in("of", ANY).side(Side.SERVER).build(a -> {
 			DataKey key = a.dataKey("key");
 			ValueNode<Object> holder = holder(a);
 			return (BoolNode) c -> entry(holder, key, c) != null;
 		}));
-		r.accept("store", NodeType.action().id("key").in("of", ANY).in("value", ANY).optional("duration", NUMBER).side(Side.SERVER)
+		r.accept("store", NodeType.action().id("key", IdKind.DATA_KEY).in("of", ANY).in("value", ANY).optional("duration", NUMBER).side(Side.SERVER)
 			.build(StoredData::store));
-		r.accept("remove_data", NodeType.action().id("key").in("of", ANY).side(Side.SERVER).build(a -> {
+		r.accept("remove_data", NodeType.action().id("key", IdKind.DATA_KEY).in("of", ANY).side(Side.SERVER).build(a -> {
 			DataKey key = a.dataKey("key");
 			ValueNode<Object> holder = holder(a);
 			return (ActionNode) c -> {
@@ -47,7 +48,7 @@ final class StoredData {
 				if (store != null) store.remove(key);
 			};
 		}));
-		r.accept("data_time_left", NodeType.value(NUMBER).id("key").in("of", ANY).side(Side.SERVER).build(a -> {
+		r.accept("data_time_left", NodeType.value(NUMBER).id("key", IdKind.DATA_KEY).in("of", ANY).side(Side.SERVER).build(a -> {
 			DataKey key = a.dataKey("key");
 			ValueNode<Object> holder = holder(a);
 			return (NumberNode) c -> {

@@ -42,6 +42,16 @@ public final class ScriptFile {
 		Kind(String... roots) {
 			this.roots = Set.of(roots);
 		}
+
+		public static Kind of(ResourceLocation id) {
+			return switch (id.getPath().substring(0, Math.max(id.getPath().indexOf('/'), 0))) {
+				case "events" -> EVENT;
+				case "functions" -> FUNCTION;
+				case "overrides" -> OVERRIDE;
+				case "goals" -> GOAL;
+				default -> DATA;
+			};
+		}
 	}
 
 	private final Kind kind;
@@ -56,14 +66,7 @@ public final class ScriptFile {
 	}
 
 	public static ScriptFile decode(ResourceLocation id, JsonElement json) {
-		String folder = id.getPath().substring(0, Math.max(id.getPath().indexOf('/'), 0));
-		ScriptFile file = new ScriptFile(switch (folder) {
-			case "events" -> Kind.EVENT;
-			case "functions" -> Kind.FUNCTION;
-			case "overrides" -> Kind.OVERRIDE;
-			case "goals" -> Kind.GOAL;
-			default -> Kind.DATA;
-		});
+		ScriptFile file = new ScriptFile(Kind.of(id));
 		file.load(json);
 		return file;
 	}

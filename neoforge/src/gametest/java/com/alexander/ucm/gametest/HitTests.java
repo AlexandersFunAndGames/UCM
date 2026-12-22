@@ -472,7 +472,7 @@ public class HitTests {
 		});
 	}
 
-	@GameTest(template = "empty", timeoutTicks = 20)
+	@GameTest(template = "empty", batch = "ucm_dragon", timeoutTicks = 20)
 	public static void movesHitTheDragon(GameTestHelper helper) {
 		Player player = striker(helper, "jab");
 		EnderDragon dragon = helper.spawnWithNoFreeWill(EntityType.ENDER_DRAGON, new Vec3(2.5, 0, 12));

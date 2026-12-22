@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.Starters;
+import com.alexander.ucm.editor.model.Cursor;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorDeletePayload;
@@ -21,7 +22,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TextArea;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -33,6 +33,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -41,8 +42,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 public class EditorScreen extends ModularUIScreen implements EditorClient.Listener {
+	private static final Pattern SYNTAX_LINE = Pattern.compile("line (\\d+)");
 	private static final List<String> FOLDERS = List.of("events", "functions", "overrides", "data", "goals", "ai");
 
 	private final UIElement root;
@@ -57,12 +62,14 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	private final UIElement workspace = new UIElement();
 	private final BlockView blockView = new BlockView(this);
 	private final Palette palette = new Palette(blockView);
-	private final TextArea json = new TextArea() {
+	private final JsonArea json = new JsonArea() {
 		@Override
 		public boolean isEditable() {
 			return editable && super.isEditable();
 		}
 	};
+	private final Label info = new Label();
+	private final UIElement jsonPane = new UIElement();
 	private final ScrollerView errorList = new ScrollerView();
 
 	@Nullable
@@ -84,6 +91,9 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	private String selectedPath;
 	@Nullable
 	private Dialog dialog;
+	@Nullable
+	private Component syntaxError;
+	private int syntaxLine = -1;
 
 	private EditorScreen(UIElement root) {
 		super(Themes.ui(root), Component.translatable("ucm.editor.title"));
@@ -105,8 +115,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			delete,
 			blocks,
 			new Button().setText("ucm.editor.animations").setOnClick(e -> leave(AnimationScreen::open)),
-			Themes.button(() -> {
-			}),
+			Themes.button(json::recolor),
 			new Button().setText("ucm.editor.close").setOnClick(e -> onClose()));
 
 		tree.getTreeListStyle().hoverTexture(DynamicTexture.of(Themes::picked));
@@ -130,8 +139,11 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		files.layout(l -> l.widthPercent(30));
 
 		json.setLinesResponder(this::edited);
-		json.layout(l -> l.flex(1).widthPercent(100).heightPercent(100));
+		json.moved = this::refreshInfo;
+		json.layout(l -> l.flex(1).widthPercent(100));
 		json.textAreaStyle(s -> s.font(Constants.id("json")));
+		info.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100).height(10));
+		jsonPane.layout(l -> l.flex(1).gapAll(2)).addChildren(json, info);
 		workspace.layout(l -> l.flex(1).flexDirection(FlexDirection.ROW).gapAll(4));
 		UIElement middle = new UIElement().layout(l -> l.flex(1).flexDirection(FlexDirection.ROW).gapAll(4)).addChildren(files, workspace);
 
@@ -187,8 +199,11 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			if (saved == null) {
 				id = null;
 				file = null;
+				json.file = null;
 				editable = false;
 				errors = List.of();
+				syntaxError = null;
+				syntaxLine = -1;
 				json.setValue(new String[0], false);
 				dirty = false;
 			} else {
@@ -211,6 +226,10 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
 		if (showingBlocks() && !(modularUI.getFocusedElement() instanceof TextField) && blockView.shortcut(key, modifiers)) return true;
+		if (key == GLFW.GLFW_KEY_ESCAPE && json.popupOpen()) {
+			json.hidePopup();
+			return true;
+		}
 		return super.keyPressed(key, scanCode, modifiers);
 	}
 
@@ -253,6 +272,8 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		editable = canEdit;
 		errors = fileErrors;
 		selectedPath = null;
+		json.file = ResourceLocation.parse(fileId);
+		json.hidePopup();
 		json.setValue(text.split("\n", -1), false);
 		decode(text);
 		showWorkspace();
@@ -266,11 +287,30 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	}
 
 	private void decode(String text) {
+		syntaxError = null;
+		syntaxLine = -1;
 		try {
 			file = ScriptFile.decode(ResourceLocation.parse(id), JsonParser.parseString(text));
 		} catch (JsonParseException e) {
 			file = null;
+			String message = (e.getCause() == null ? e : e.getCause()).getMessage();
+			syntaxError = Component.translatable("ucm.editor.syntax_error", message == null ? "" : message.lines().findFirst().orElse(""));
+			Matcher line = message == null ? null : SYNTAX_LINE.matcher(message);
+			if (line != null && line.find()) syntaxLine = Integer.parseInt(line.group(1)) - 1;
 		}
+		markErrors();
+	}
+
+	private void refreshInfo() {
+		Component text = json.info();
+		if (text == null && syntaxError != null) text = syntaxError.copy().withStyle(s -> s.withColor(json.getTextAreaStyle().errorColor() & 0xFFFFFF));
+		info.setText(text == null ? Component.empty() : text);
+	}
+
+	private void markErrors() {
+		List<String> paths = errors.stream().map(LoadError::path).filter(path -> !path.isEmpty()).toList();
+		List<Integer> lines = Cursor.lines(String.join("\n", json.getValue()), paths);
+		json.mark(lines.stream().map(line -> line - 1).collect(Collectors.toSet()), syntaxLine);
 	}
 
 	private void showWorkspace() {
@@ -278,10 +318,11 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		blocks.setText(showing ? "ucm.editor.json" : "ucm.editor.blocks");
 		workspace.clearAllChildren();
 		if (!showing) {
-			workspace.addChild(json);
+			workspace.addChild(jsonPane);
 			return;
 		}
 		blockView.show(file, ResourceLocation.parse(id), editable, selectedPath);
+		palette.update(ResourceLocation.parse(id), String.join("\n", json.getValue()));
 		workspace.addChildren(blockView, palette);
 	}
 
@@ -292,7 +333,9 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	void blocksEdited() {
 		edits++;
 		dirty = true;
-		json.setValue(EditorFiles.pretty(file.encode()).split("\n", -1), false);
+		String text = EditorFiles.pretty(file.encode());
+		json.setValue(text.split("\n", -1), false);
+		palette.update(ResourceLocation.parse(id), text);
 		refreshTitle();
 	}
 
@@ -402,6 +445,8 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	}
 
 	private void refreshTree() {
+		ClientIds.clear();
+		IdSearch.clear();
 		TreeNode<String, EditorFiles.File> top = new TreeNode<>("");
 		nodes.clear();
 		for (EditorFiles.File entry : EditorClient.files) {
@@ -442,6 +487,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		blocks.setActive(file != null && file.kind() != ScriptFile.Kind.DATA);
 		delete.setActive(id != null && nodes.containsKey(id) && nodes.get(id).getContent().pack().equals(EditorFiles.PACK));
 		selectCurrent();
+		markErrors();
 		errorList.clearAllScrollViewChildren();
 		if (errors.isEmpty()) errorList.addScrollViewChild(new Label().setText(id == null ? "ucm.editor.errors.none_open" : "ucm.editor.errors.none"));
 		for (LoadError error : errors) {
@@ -450,6 +496,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			row.addEventListener(UIEvents.CLICK, e -> {
 				selectedPath = error.path();
 				if (showingBlocks()) blockView.reveal(error.path());
+				else json.reveal(Cursor.line(String.join("\n", json.getValue()), error.path()) - 1);
 			});
 			errorList.addScrollViewChild(row);
 		}
