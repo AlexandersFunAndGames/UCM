@@ -9,6 +9,7 @@ import com.alexander.ucm.editor.model.Slot.Literal;
 import com.alexander.ucm.editor.model.Slot.MapOf;
 import com.alexander.ucm.editor.model.Slot.Raw;
 import com.alexander.ucm.editor.model.Slot.Var;
+import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NodeType.InputKind;
@@ -835,7 +836,7 @@ class BlockView extends ScrollerView {
 			}));
 		} else {
 			if (block.id() != null) menu.leaf("ucm.editor.block.override", () -> override(block));
-			menu.leaf("ucm.editor.copy_to_pack", screen::copyToPack);
+			menu.leaf(Component.translatable("ucm.editor.copy_to_pack", PackPicker.name(EditorClient.pack, false)), screen::copyToPack);
 		}
 		UIElement root = getModularUI().ui.rootElement;
 		Vector2f at = root.worldToLocalLayoutOffset(new Vector2f(e.x, e.y));

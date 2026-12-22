@@ -1,6 +1,5 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
-import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.Animations;
@@ -14,6 +13,7 @@ import com.alexander.ucm.move.WeaponParser;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.neoforge.client.editor.PackPicker;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -113,14 +113,18 @@ final class Drafts {
 		Set<ResourceLocation> fitting = new TreeSet<>();
 		sources.forEach((id, source) -> {
 			Set<String> keyed = source.animation.bones().keySet();
-			if (isTheirs(source.animation) || bones.containsAll(keyed) && (own == null || own.equals(source.file) || !keyed.isEmpty())) fitting.add(id);
+			if (isTheirs(source.animation) || bones.containsAll(keyed) && (own == null || isFor(source.file, own) || !keyed.isEmpty())) fitting.add(id);
 		});
 		clips.forEach((id, open) -> {
 			Set<String> keyed = open.animation().bones().keySet();
 			if (sources.containsKey(id) || open.isVersion()) return;
-			if (isTheirs(open.animation()) || bones.containsAll(keyed) && (open.file().equals(own) || !keyed.isEmpty() || own == null && attacks.values().stream().anyMatch(attack -> attack.plays(id)))) fitting.add(id);
+			if (isTheirs(open.animation()) || bones.containsAll(keyed) && (isFor(open.file(), own) || !keyed.isEmpty() || own == null && attacks.values().stream().anyMatch(attack -> attack.plays(id)))) fitting.add(id);
 		});
 		animations = List.copyOf(fitting);
+	}
+
+	private static boolean isFor(ResourceLocation file, @Nullable ResourceLocation own) {
+		return own != null && own.getPath().equals(file.getPath());
 	}
 
 	private boolean isTheirs(Animation animation) {
@@ -252,7 +256,7 @@ final class Drafts {
 	}
 
 	boolean canRemove(@Nullable Clip open, @Nullable ResourceLocation file) {
-		return open != null && open.isNew() && !open.isVersion() && !open.canUndo() && !saving.has(open) && open.file().equals(file)
+		return open != null && open.isNew() && !open.isVersion() && !open.canUndo() && !saving.has(open) && isFor(open.file(), file)
 			&& attacks.values().stream().noneMatch(attack -> attack.plays(open.animation().id()));
 	}
 
@@ -262,7 +266,7 @@ final class Drafts {
 	}
 
 	boolean canPutBack(@Nullable ResourceLocation file) {
-		return removed != null && removed.file().equals(file) && !canOpen(removed.animation().id());
+		return removed != null && isFor(removed.file(), file) && !canOpen(removed.animation().id());
 	}
 
 	Clip putBack() {
@@ -289,9 +293,9 @@ final class Drafts {
 
 	@Nullable
 	Attack makeAttack(String name) {
-		ResourceLocation file = Constants.id(Moves.MOVES + name), animation = Constants.id(name);
+		ResourceLocation file = inPack(Moves.MOVES + name), animation = inPack(name);
 		if (has(file) || canOpen(animation)) return null;
-		clips.put(animation, Clip.empty(Constants.id("animations/" + name), "animation." + name));
+		clips.put(animation, Clip.empty(inPack("animations/" + name), "animation." + name));
 		Attack made = Attack.empty(file, animation);
 		attacks.put(file, made);
 		return made;
@@ -338,7 +342,7 @@ final class Drafts {
 
 	@Nullable
 	Component copy(Attack from, String name) {
-		Attack made = from.copy(name, this::canOpen);
+		Attack made = from.copy(inPack(name), this::canOpen);
 		if (has(made.file())) return Component.translatable("ucm.animator.new.taken", name);
 		Map<ResourceLocation, ResourceLocation> copies = new HashMap<>();
 		for (int i = 0; i < made.move().phases().size(); i++) {
@@ -354,7 +358,7 @@ final class Drafts {
 		}
 		copies.forEach((old, id) -> {
 			Clip original = clip(old);
-			clips.put(id, original.copy(original.file(), "animation." + id.getPath()));
+			clips.put(id, original.copy(inPack(original.file().getPath()), "animation." + id.getPath()));
 		});
 		attacks.put(made.file(), made);
 		dropped.clear();
@@ -406,9 +410,13 @@ final class Drafts {
 	}
 
 	private ResourceLocation fileFor(String name) {
-		ResourceLocation file = Constants.id(Moves.WEAPONS + name);
-		for (int i = 2; has(file); i++) file = Constants.id(Moves.WEAPONS + name + "_" + i);
+		ResourceLocation file = inPack(Moves.WEAPONS + name);
+		for (int i = 2; has(file); i++) file = inPack(Moves.WEAPONS + name + "_" + i);
 		return file;
+	}
+
+	static ResourceLocation inPack(String path) {
+		return ResourceLocation.fromNamespaceAndPath(PackPicker.namespace(), path);
 	}
 
 	boolean has(ResourceLocation file) {

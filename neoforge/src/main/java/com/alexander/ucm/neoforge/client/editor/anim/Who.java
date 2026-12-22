@@ -1,6 +1,5 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
-import com.alexander.ucm.Constants;
 import com.alexander.ucm.neoforge.EditorClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -61,7 +60,7 @@ final class Who extends SearchList {
 
 	@Nullable
 	ResourceLocation file() {
-		return mob == null ? null : Constants.id("animations/" + EntityType.getKey(mob).getPath());
+		return mob == null ? null : Drafts.inPack("animations/" + EntityType.getKey(mob).getPath());
 	}
 
 	private boolean hasSomething(EntityType<?> type) {

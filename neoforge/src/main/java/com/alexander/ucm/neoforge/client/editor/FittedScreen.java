@@ -1,5 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.editor.EditorPacks;
+import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
@@ -12,12 +14,16 @@ import com.lowdragmc.lowdraglib2.gui.ui.rendering.UISurface;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
-public abstract class FittedScreen extends ModularUIScreen {
+public abstract class FittedScreen extends ModularUIScreen implements EditorClient.Listener {
 	private static boolean warned;
 
 	protected final Button window = Themes.windowButton(DynamicTexture.of(() -> EditorWindow.hosts(this) ? Themes.PUT_BACK : Themes.POP_OUT), () -> {
@@ -25,6 +31,7 @@ public abstract class FittedScreen extends ModularUIScreen {
 		else popOut();
 	});
 	protected final Button theme = Themes.button(this::roomForStyle, this::restyled);
+	protected final PackZips zips = new PackZips(this);
 	@Nullable
 	protected Dialog dialog;
 	private boolean moving;
@@ -42,6 +49,27 @@ public abstract class FittedScreen extends ModularUIScreen {
 	protected abstract FittedScreen fresh();
 
 	protected abstract void restyled();
+
+	protected abstract void say(Component message);
+
+	protected abstract Stream<ResourceLocation> unsaved();
+
+	protected abstract void opened(String pack, Component message);
+
+	@Override
+	public void exported(boolean ok, String message, @Nullable Path file) {
+		zips.exported(ok, message, file);
+	}
+
+	@Override
+	public void imported(EditorPacks.Imported imported) {
+		zips.imported(imported);
+	}
+
+	@Override
+	public void onFilesDrop(List<Path> paths) {
+		if (!asking()) zips.drop(paths);
+	}
 
 	protected void frame() {
 	}

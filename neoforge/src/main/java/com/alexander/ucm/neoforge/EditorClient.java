@@ -1,9 +1,11 @@
 package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.editor.anim.MobAttack;
 import com.alexander.ucm.neoforge.client.editor.EditorScreen;
+import com.alexander.ucm.neoforge.client.editor.PackTransfer;
 import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import com.alexander.ucm.script.compile.LoadError;
 import net.minecraft.client.Minecraft;
@@ -11,11 +13,16 @@ import net.minecraft.network.chat.Component;
 import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 public final class EditorClient {
 	public static List<EditorFiles.File> files = List.of();
+	public static List<EditorPacks.Pack> packs = List.of();
+	public static String pack = EditorFiles.PACK;
+	public static boolean packGone;
+	private static boolean gotPacks;
 	@Nullable
 	public static EditorFiles.Source source;
 	@Nullable
@@ -38,6 +45,15 @@ public final class EditorClient {
 		default void checked(int edit, String id, List<LoadError> errors) {
 		}
 
+		default void made(EditorPacks.Made made) {
+		}
+
+		default void exported(boolean ok, String message, @Nullable Path file) {
+		}
+
+		default void imported(EditorPacks.Imported imported) {
+		}
+
 		void result(int batch, EditorFiles.Result result);
 	}
 
@@ -50,6 +66,30 @@ public final class EditorClient {
 	public static void openAnimations() {
 		if (ModList.get().isLoaded("ldlib2")) openAnimationEditor();
 		else needsLdlib();
+	}
+
+	static void packs(List<EditorPacks.Pack> packs) {
+		boolean gone = isListed(EditorClient.packs) && !isListed(packs);
+		if (gone || !gotPacks) pack = packs.isEmpty() ? EditorFiles.PACK : packs.getFirst().id();
+		packGone |= gone;
+		gotPacks = true;
+		EditorClient.packs = packs;
+	}
+
+	private static boolean isListed(List<EditorPacks.Pack> packs) {
+		return packs.stream().anyMatch(listed -> listed.id().equals(pack));
+	}
+
+	static void made(EditorPacks.Made made) {
+		if (listener != null) listener.made(made);
+	}
+
+	public static void exported(boolean ok, String message, @Nullable Path file) {
+		if (listener != null) listener.exported(ok, message, file);
+	}
+
+	public static void imported(EditorPacks.Imported imported) {
+		if (listener != null) listener.imported(imported);
 	}
 
 	static void source(EditorFiles.Source source) {
@@ -68,6 +108,11 @@ public final class EditorClient {
 		script = null;
 		mobAttacks = List.of();
 		files = List.of();
+		packs = List.of();
+		pack = EditorFiles.PACK;
+		packGone = false;
+		gotPacks = false;
+		PackTransfer.clear();
 		source = null;
 		result = null;
 	}

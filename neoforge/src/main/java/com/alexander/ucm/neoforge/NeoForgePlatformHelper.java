@@ -155,11 +155,13 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 
 	@Override
 	public void openEditor(ServerPlayer player, List<EditorFiles.File> files) {
+		EditorPacksPayload.send(player);
 		PacketDistributor.sendToPlayer(player, new EditorOpenPayload(files));
 	}
 
 	@Override
 	public void openAnimationEditor(ServerPlayer player) {
+		EditorPacksPayload.send(player);
 		PacketDistributor.sendToPlayer(player, new AnimationEditorPayload(EditorFiles.allowed(player) ? MobAttack.of(Scripts.current()) : List.of()));
 	}
 

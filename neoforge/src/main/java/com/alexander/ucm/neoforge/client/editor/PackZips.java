@@ -1,0 +1,170 @@
+package com.alexander.ucm.neoforge.client.editor;
+
+import com.alexander.ucm.Constants;
+import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.EditorPacks;
+import com.alexander.ucm.editor.PackZip;
+import com.alexander.ucm.neoforge.EditorClient;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.FileNode;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+
+import javax.annotation.Nullable;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Predicate;
+
+public class PackZips {
+	private final FittedScreen screen;
+	@Nullable
+	private String importing;
+	private byte[] zip;
+
+	PackZips(FittedScreen screen) {
+		this.screen = screen;
+	}
+
+	void export(String pack) {
+		if (unsaved(pack)) screen.say(Component.translatable("ucm.editor.zip.export_save_first"));
+		else {
+			screen.say(Component.translatable("ucm.editor.zip.exporting", PackPicker.name(pack, false)));
+			PackTransfer.export(pack);
+		}
+	}
+
+	void exported(boolean ok, String message, @Nullable Path file) {
+		screen.say(Component.translatable(message, String.valueOf(file)));
+		if (ok) Util.getPlatform().openPath(file.getParent());
+	}
+
+	void choose() {
+		Path own = Minecraft.getInstance().gameDirectory.toPath().resolve("ucm_packs").toAbsolutePath().normalize();
+		Predicate<FileNode> zips = Dialog.suffixFilter(".zip");
+		Predicate<FileNode> shown = node -> zips.test(node) && (!node.getKey().getName().startsWith(".") || own.startsWith(node.getKey().toPath()));
+		File home = new File(System.getProperty("user.home"));
+		Dialog dialog = Dialog.showFileDialog("ucm.editor.zip.import", home, true, new File(home, "Downloads"), shown,
+			Dialog.FileFeature.OPEN_FOLDER, file -> read(file.toPath()));
+		TextField path = (TextField) dialog.contentContainer.getChildren().get(0).getChildren().get(0);
+		Button confirm = (Button) dialog.buttonContainer.getChildren().get(0);
+		confirm.setText("ucm.editor.zip.confirm").setActive(false);
+		dialog.addEventListener(UIEvents.TICK, e -> confirm.setActive(isZip(Path.of(path.getText()))));
+		dialog.overlay.layout(l -> l.maxHeightPercent(100));
+		dialog.contentContainer.layout(l -> l.flexShrink(1).minHeight(0));
+		dialog.contentContainer.getChildren().get(1).layout(l -> l.flexShrink(1).minHeight(30));
+		dialog.addContent(text(Component.translatable("ucm.editor.zip.drop_too")));
+		screen.show(dialog);
+	}
+
+	void drop(List<Path> files) {
+		if (files.size() == 1) read(files.getFirst());
+		else screen.say(Component.translatable("ucm.editor.zip.pick"));
+	}
+
+	private void read(Path file) {
+		if (!isZip(file)) {
+			screen.say(Component.translatable("ucm.editor.zip.pick"));
+			return;
+		}
+		if (importing != null) {
+			screen.say(Component.translatable("ucm.editor.zip.busy"));
+			return;
+		}
+		String name = String.valueOf(file.getFileName());
+		importing = name;
+		Util.ioPool().execute(() -> {
+			byte[] bytes = null;
+			String refused = "ucm.editor.zip.too_big";
+			try {
+				if (Files.size(file) <= PackZip.MAX_ZIP) bytes = Files.readAllBytes(file);
+			} catch (IOException e) {
+				Constants.LOGGER.warn("Couldn't read {}", file, e);
+				refused = "ucm.editor.zip.unreadable";
+			}
+			byte[] read = bytes;
+			String why = refused;
+			Minecraft.getInstance().execute(() -> {
+				if (EditorClient.listener != screen) return;
+				if (read != null) send(name, read, EditorPacks.Choice.ASK);
+				else {
+					importing = null;
+					screen.say(Component.translatable(why, name));
+				}
+			});
+		});
+	}
+
+	private static boolean isZip(Path file) {
+		return String.valueOf(file.getFileName()).toLowerCase(Locale.ROOT).endsWith(".zip") && Files.isRegularFile(file);
+	}
+
+	private void send(String name, byte[] bytes, EditorPacks.Choice choice) {
+		importing = name;
+		zip = bytes;
+		screen.say(Component.translatable("ucm.editor.zip.importing", name));
+		PackTransfer.send(name, bytes, choice);
+	}
+
+	void imported(EditorPacks.Imported imported) {
+		if (imported.message().equals("ucm.editor.zip.taken")) {
+			if (zip != null) taken(imported.id());
+			return;
+		}
+		importing = null;
+		zip = null;
+		Object names = String.join(", ", imported.shared());
+		int more = imported.count() - imported.shared().size();
+		if (more > 0) names = Component.translatable("ucm.editor.renamed.more", names, more);
+		Component message = Component.translatable(imported.message(), names);
+		if (imported.ok()) screen.opened(imported.id(), message);
+		else screen.say(message);
+	}
+
+	private void taken(String pack) {
+		String name = importing;
+		byte[] bytes = zip;
+		screen.say(Component.empty());
+		Dialog ask = new Dialog();
+		ask.titleBar.setDisplay(false);
+		ask.overlay.layout(l -> l.width(220));
+		ask.addContent(text(Component.translatable("ucm.editor.zip.taken", PackPicker.name(pack, true))));
+		ask.addContent(text(Component.translatable("ucm.editor.zip.replace_note")).layout(l -> l.marginTop(4)));
+		ask.addButton(new Button().setText("ucm.editor.zip.replace").setOnClick(e -> {
+			ask.close();
+			if (unsaved(pack)) screen.say(Component.translatable("ucm.editor.zip.replace_save_first"));
+			else send(name, bytes, EditorPacks.Choice.REPLACE);
+		}));
+		ask.addButton(new Button().setText("ucm.editor.zip.keep_both").setOnClick(e -> {
+			ask.close();
+			send(name, bytes, EditorPacks.Choice.KEEP_BOTH);
+		}));
+		ask.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> ask.close()));
+		ask.setOnClose(() -> {
+			importing = null;
+			zip = null;
+		});
+		screen.show(ask);
+	}
+
+	private boolean unsaved(String pack) {
+		return screen.unsaved().anyMatch(id -> EditorClient.files.stream().filter(listed -> listed.id().equals(id.toString()))
+			.map(EditorFiles.File::pack).findFirst().map(pack::equals).orElse(true));
+	}
+
+	private static Label text(Component text) {
+		Label label = new Label();
+		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		label.setText(text).layout(l -> l.widthPercent(100));
+		return label;
+	}
+}

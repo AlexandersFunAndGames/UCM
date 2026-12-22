@@ -12,6 +12,7 @@ import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
+import com.alexander.ucm.neoforge.client.editor.PackPicker;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.google.gson.JsonObject;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -44,7 +45,7 @@ import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-public class AnimationScreen extends FittedScreen implements EditorClient.Listener {
+public class AnimationScreen extends FittedScreen {
 	static final Animation NOTHING = new Animation(ResourceLocation.withDefaultNamespace("empty"), 1, Animation.Loop.ONCE, false, Map.of(), null, false);
 
 	private static final Map<EntityType<?>, Entry> LAST = new HashMap<>();
@@ -61,13 +62,13 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	private final Button bones = new Button(), hits = new Button(), moving = new Button();
 	private final UIElement top = row(), bottom = new UIElement(), left = new UIElement();
 	final PreviewPlayer player = new PreviewPlayer(Minecraft.getInstance().player, drafts);
-	private final Who who = new Who(this, player);
+	final Who who = new Who(this, player);
 	private final Stage stage = new Stage(this, player, status);
 	private final ThirdPersonView thirdPerson = stage.thirdPerson;
 	private final CopyPanel copyPanel;
 	private final Inspector inspector;
 	private final AttackPanel attackPanel;
-	private final PhasePanel phasePanel;
+	final PhasePanel phasePanel;
 	private final Timeline timeline;
 
 	private final Saving saving = drafts.saving;
@@ -87,14 +88,15 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	private List<Band> bands = List.of();
 	private final MoveKeys moveKeys = new MoveKeys(this);
 	private final HitKeys hitKeys = new HitKeys(this);
-	private final BoneKeys boneKeys = new BoneKeys(this);
+	final BoneKeys boneKeys = new BoneKeys(this);
 	private final Shortcuts shortcuts = new Shortcuts(this, picker);
 	@Nullable
 	private Flight flight;
 	private String bone = "right_arm";
 	private Kind kind = Kind.ROTATION;
 	private Divider above;
-	private final Playback playback = new Playback(this);
+	final Playback playback = new Playback(this);
+	private final History history = new History(this);
 	private boolean discarded;
 
 	private AnimationScreen(UIElement root) {
@@ -110,7 +112,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		picker.layout(l -> l.flexGrow(1).flexShrink(1).flexBasis(108));
 		undo.setText("ucm.animator.undo").setOnClick(e -> undo()).style(s -> s.tooltips(Component.literal("Ctrl+Z")));
 		redo.setText("ucm.animator.redo").setOnClick(e -> redo()).style(s -> s.tooltips(Component.literal("Ctrl+Y")));
-		save.setText("ucm.editor.save").setOnClick(e -> save()).style(s -> s.tooltips(Component.literal("Ctrl+S")));
+		save.setText("ucm.editor.save").setOnClick(e -> save());
 		top.addChildren(who, picker, undo, redo, save, theme, stage.away, window, new Button().setText("ucm.editor.close").setOnClick(e -> leave(AnimationScreen::openFiles)));
 
 		timeline.layout(l -> l.widthPercent(100));
@@ -232,7 +234,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		return entries;
 	}
 
-	private void reload() {
+	void reload() {
 		drafts.reload();
 		List<Entry> entries = list();
 		Entry current = entry == null ? null : drafts.find(entries, entry);
@@ -276,7 +278,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		return phase == null || phase.firstPerson() == null || !drafts.canOpen(phase.firstPerson()) ? null : phase.firstPerson();
 	}
 
-	private int phase() {
+	int phase() {
 		if (attack == null) return -1;
 		List<Move.Phase> phases = attack.move().phases();
 		int at = started(Math.min(movePhase, phases.size() - 1));
@@ -404,7 +406,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		scrub(at);
 	}
 
-	private void follow() {
+	void follow() {
 		List<Entry> rows = rows();
 		if (attack != null && phase() < 0) {
 			int last = attack.move().phases().size() - 1;
@@ -577,7 +579,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		refreshValues();
 	}
 
-	private void touched() {
+	void touched() {
 		discarded = false;
 		if (!saving.busy()) message = null;
 	}
@@ -685,52 +687,17 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		return bands;
 	}
 
-	@Nullable
-	private Draft editing() {
-		boolean made = clip != null && clip.isNew() && !clip.canUndo() && attack != null && attack.lastAdded(clip.animation().id());
-		return drafts.newest(attack, onAttack() || made ? attack : clip, Draft::canUndo);
-	}
-
-	@Nullable
-	private Draft redoing() {
-		return drafts.newest(attack, onAttack() || phase() >= 0 && drafts.isNew(attack.nextAdded(phase())) ? attack : clip, Draft::canRedo);
-	}
-
-	private void dropFocus() {
+	void dropFocus() {
 		modularUI.clearFocus();
 		stage.getModularUI().clearFocus();
 	}
 
 	void undo() {
-		if (editing() == null) return;
-		dropFocus();
-		endDrags();
-		if (phasePanel.weapons.canUndo(editing())) phasePanel.weapons.undo(editing());
-		else if (drafts.canRemove(clip, who.file())) {
-			drafts.remove(clip);
-			reload();
-		} else {
-			editing().undo();
-			undone();
-		}
+		history.undo();
 	}
 
 	void redo() {
-		dropFocus();
-		endDrags();
-		if (phasePanel.weapons.canRedo(redoing())) phasePanel.weapons.redo();
-		else if (redoing() != null && redoing().canRedo()) {
-			redoing().redo();
-			undone();
-		} else if (drafts.canPutBack(who.file())) openNew(drafts.putBack());
-	}
-
-	private void undone() {
-		boneKeys.clear();
-		playback.trim();
-		touched();
-		follow();
-		refreshValues();
+		history.redo();
 	}
 
 	void save() {
@@ -744,9 +711,25 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		if (said != null) say(said);
 	}
 
-	void say(Component said) {
+	@Override
+	protected void say(Component said) {
 		message = said;
 		refreshValues();
+	}
+
+	@Override
+	protected Stream<ResourceLocation> unsaved() {
+		Stream<ResourceLocation> script = EditorClient.script == null ? Stream.empty() : Stream.of(ResourceLocation.parse(EditorClient.script.id()));
+		return Stream.concat(drafts.unsaved().stream().map(Draft::file), script);
+	}
+
+	@Override
+	protected void opened(String pack, Component imported) {
+		if (unsaved().findAny().isEmpty()) {
+			EditorClient.pack = pack;
+			EditorClient.packGone = false;
+		}
+		say(imported);
 	}
 
 	void arrange() {
@@ -797,8 +780,9 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		status.setText(message != null ? message : stage.status(unsaved));
 		picker.name(entry == null ? Component.translatable(mob() == null ? "ucm.animator.none" : "ucm.animator.none.mob") : Component.translatable(dirty ? "ucm.animator.open.unsaved" : "ucm.animator.open", entry.group(), entry.title(drafts)));
 		save.setActive(unsaved && !saving.busy());
-		undo.setActive(editing() != null && (editing().canUndo() || phasePanel.weapons.canUndo(editing()) || drafts.canRemove(clip, who.file())));
-		redo.setActive(redoing() != null && redoing().canRedo() || phasePanel.weapons.canRedo(redoing()) || drafts.canPutBack(who.file()));
+		save.style(s -> s.tooltips(Component.literal("Ctrl+S"), Component.translatable("ucm.animator.save.pack", PackPicker.name(EditorClient.pack, false))));
+		undo.setActive(history.canUndo());
+		redo.setActive(history.canRedo());
 	}
 
 	private void refreshPanel() {
@@ -881,7 +865,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		return used;
 	}
 
-	private void endDrags() {
+	void endDrags() {
 		if (clip != null) clip.endDrag();
 		if (attack != null) attack.endDrag();
 		if (phasePanel.weapon() != null) phasePanel.weapon().endDrag();

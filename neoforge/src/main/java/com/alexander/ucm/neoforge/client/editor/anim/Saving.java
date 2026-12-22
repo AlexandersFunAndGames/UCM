@@ -4,6 +4,8 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.neoforge.EditorBatchPayload;
+import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.client.editor.PackPicker;
 import com.google.gson.JsonObject;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -77,7 +79,7 @@ final class Saving {
 		warning = null;
 		then = null;
 		waited = 0;
-		PacketDistributor.sendToServer(new EditorBatchPayload(batch = ++batches, edits));
+		PacketDistributor.sendToServer(new EditorBatchPayload(batch = ++batches, EditorClient.pack, edits));
 		return Component.translatable("ucm.animator.saving");
 	}
 
@@ -93,6 +95,6 @@ final class Saving {
 		if (result.message().equals("ucm.editor.shadowed")) warning = result.message();
 		if (!sent.isEmpty()) return null;
 		if (failed == null && warning == null && then != null) then.run();
-		return Component.translatable(failed != null ? failed : warning != null ? warning : result.message());
+		return PackPicker.message(failed != null ? failed : warning != null ? warning : result.message());
 	}
 }

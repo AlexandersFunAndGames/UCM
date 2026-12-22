@@ -93,7 +93,7 @@ final class Picker extends SearchList {
 			Dialogs.name(screen, Component.translatable("ucm.animator.duplicate.title", from.getPath()), start, name -> {
 				Component why = refused(name, n -> true);
 				if (why == null) why = drafts.copy(attack, name);
-				if (why == null) NewAttack.show(screen, from.withPath(name));
+				if (why == null) NewAttack.show(screen, Drafts.inPack(name));
 				return why;
 			});
 			return;
@@ -102,7 +102,7 @@ final class Picker extends SearchList {
 		String from = clip.animation().id().getPath();
 		Dialogs.name(screen, Component.translatable("ucm.animator.duplicate.title", from), from.substring(from.lastIndexOf('/') + 1) + "_copy", name -> refused(name, n -> {
 			if (drafts.original(screen.entry().id()) != null) return screen.makeCopy(n);
-			Clip made = drafts.copy(clip, clip.file(), n);
+			Clip made = drafts.copy(clip, Drafts.inPack(clip.file().getPath()), n);
 			if (made != null) screen.openNew(made);
 			return made != null;
 		}));
@@ -157,13 +157,20 @@ final class Picker extends SearchList {
 			Component header = mob == screen.mob() ? entry.group() : mob.getDescription();
 			if (!header.equals(group)) header(header);
 			group = header;
-			Component name = screen.unsaved(entry) ? Component.translatable("ucm.animator.unsaved.mark", entry.label(drafts)) : entry.label(drafts);
+			Component label = label(found, entry);
+			Component name = screen.unsaved(entry) ? Component.translatable("ucm.animator.unsaved.mark", label) : label;
 			ResourceLocation tooltip = entry.move() != null && entry.phase() == null ? entry.move() : entry.id();
 			row(name, tooltip.toString(), entry.equals(screen.entry()), entry.phase() == null ? 8 : 18, () -> {
 				screen.pick(mob);
 				screen.open(entry);
 			});
 		}
+	}
+
+	private Component label(List<Entry> found, Entry entry) {
+		Component label = entry.label(drafts);
+		boolean twice = found.stream().anyMatch(other -> !other.namespace().equals(entry.namespace()) && other.group().equals(entry.group()) && other.label(drafts).equals(label));
+		return twice ? Component.translatable("ucm.animator.namespace", label, entry.namespace()) : label;
 	}
 
 	private boolean finds(Entry entry, @Nullable EntityType<?> mob) {

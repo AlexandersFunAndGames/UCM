@@ -61,9 +61,8 @@ public final class Attack extends Draft {
 		return made;
 	}
 
-	public Attack copy(String name, Predicate<ResourceLocation> copies) {
+	public Attack copy(ResourceLocation id, Predicate<ResourceLocation> copies) {
 		String old = file().getPath().substring(Moves.MOVES.length());
-		ResourceLocation id = move.id().withPath(name);
 		JsonObject copied = json.deepCopy();
 		copied.remove("name");
 		JsonArray phases = copied.getAsJsonArray("phases");
@@ -73,7 +72,7 @@ public final class Attack extends Draft {
 			for (int b = 0; b < from.branches().size(); b++) {
 				if (move.id().equals(from.branches().get(b).move())) phase.getAsJsonArray("branches").get(b).getAsJsonObject().addProperty("move", id.toString());
 			}
-			ResourceLocation animation = renamed(from.animation(), old, name, copies), view = renamed(from.firstPerson(), old, name, copies);
+			ResourceLocation animation = renamed(from.animation(), old, id, copies), view = renamed(from.firstPerson(), old, id, copies);
 			if (!Objects.equals(animation, from.animation())) phase.addProperty("animation", animation.toString());
 			if (Objects.equals(view, from.firstPerson())) continue;
 			if (phase.get("first_person") instanceof JsonObject body) body.addProperty("model", view.toString());
@@ -85,11 +84,11 @@ public final class Attack extends Draft {
 	}
 
 	@Nullable
-	private ResourceLocation renamed(@Nullable ResourceLocation animation, String from, String to, Predicate<ResourceLocation> copies) {
+	private ResourceLocation renamed(@Nullable ResourceLocation animation, String from, ResourceLocation to, Predicate<ResourceLocation> copies) {
 		if (animation == null || !animation.getNamespace().equals(file().getNamespace()) || !copies.test(animation)) return animation;
 		String path = animation.getPath();
 		boolean own = path.equals(from) || path.startsWith(from + "_") || path.startsWith(from + ".");
-		return animation.withPath(own ? to + path.substring(from.length()) : to + "_" + path);
+		return to.withSuffix(own ? path.substring(from.length()) : "_" + path);
 	}
 
 	public String name() {

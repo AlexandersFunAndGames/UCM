@@ -10,13 +10,16 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-public record EditorDeletePayload(String id) implements CustomPacketPayload {
+public record EditorDeletePayload(String pack, String id) implements CustomPacketPayload {
 	public static final Type<EditorDeletePayload> TYPE = new Type<>(Constants.id("editor_delete"));
-	public static final StreamCodec<ByteBuf, EditorDeletePayload> CODEC = ByteBufCodecs.stringUtf8(EditorFiles.MAX_ID).map(EditorDeletePayload::new, EditorDeletePayload::id);
+	public static final StreamCodec<ByteBuf, EditorDeletePayload> CODEC = StreamCodec.composite(
+		ByteBufCodecs.STRING_UTF8, EditorDeletePayload::pack,
+		ByteBufCodecs.stringUtf8(EditorFiles.MAX_ID), EditorDeletePayload::id,
+		EditorDeletePayload::new);
 
 	public void handle(IPayloadContext context) {
 		ServerPlayer player = (ServerPlayer) context.player();
-		EditorFiles.delete(player, id, result -> PacketDistributor.sendToPlayer(player, new EditorResultPayload(0, result)));
+		EditorFiles.delete(player, pack, id, result -> PacketDistributor.sendToPlayer(player, new EditorResultPayload(0, result)));
 	}
 
 	@Override

@@ -536,14 +536,14 @@ class AttackTests {
 				{"name": "swing", "duration": 2, "animation": "other:swing", "first_person": "ucmtest:sweeping",
 					"branches": [{"on": "click", "move": "ucmtest:sweep"}, {"on": "click", "move": "ucmtest:jab"}]},
 				{"name": "end", "duration": 2, "animation": "ucmtest:gone"}]}""").getAsJsonObject());
-		Attack copy = attack.copy("cleave", id -> !id.getPath().equals("gone"));
-		assertEquals(ResourceLocation.parse("ucmtest:moves/cleave"), copy.file());
+		Attack copy = attack.copy(ResourceLocation.parse("mypack:cleave"), id -> !id.getPath().equals("gone"));
+		assertEquals(ResourceLocation.parse("mypack:moves/cleave"), copy.file());
 		assertTrue(copy.dirty());
 		assertEquals(JsonParser.parseString("""
 			{"cooldown": 3, "phases": [
-				{"name": "windup", "duration": 5, "animation": "ucmtest:cleave", "first_person": {"model": "ucmtest:cleave.first_person"}},
-				{"name": "swing", "duration": 2, "animation": "other:swing", "first_person": "ucmtest:cleave_sweeping",
-					"branches": [{"on": "click", "move": "ucmtest:cleave"}, {"on": "click", "move": "ucmtest:jab"}]},
+				{"name": "windup", "duration": 5, "animation": "mypack:cleave", "first_person": {"model": "mypack:cleave.first_person"}},
+				{"name": "swing", "duration": 2, "animation": "other:swing", "first_person": "mypack:cleave_sweeping",
+					"branches": [{"on": "click", "move": "mypack:cleave"}, {"on": "click", "move": "ucmtest:jab"}]},
 				{"name": "end", "duration": 2, "animation": "ucmtest:gone"}]}"""), copy.json());
 		assertEquals(ResourceLocation.parse("ucmtest:sweep"), attack.move().phases().getFirst().animation());
 	}

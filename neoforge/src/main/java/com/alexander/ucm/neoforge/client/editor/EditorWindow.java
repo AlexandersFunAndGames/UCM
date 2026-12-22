@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.lowdragmc.lowdraglib2.client.window.OsWindowEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -13,6 +14,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
+import java.io.File;
 
 public final class EditorWindow extends OwnWindow {
 	@Nullable
@@ -90,6 +92,12 @@ public final class EditorWindow extends OwnWindow {
 	@Override
 	public void onCloseRequested() {
 		screen.closeWindow();
+	}
+
+	@Override
+	protected void handleEvent(OsWindowEvent event) {
+		if (event instanceof OsWindowEvent.FileDrop drop) screen.onFilesDrop(drop.files().stream().map(File::toPath).toList());
+		else super.handleEvent(event);
 	}
 
 	@Override

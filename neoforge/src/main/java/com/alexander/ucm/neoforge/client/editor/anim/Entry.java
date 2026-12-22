@@ -86,10 +86,21 @@ record Entry(ResourceLocation id, @Nullable ResourceLocation move, @Nullable Res
 			if (phase.played() != null && drafts.canOpen(phase.played())) parts.putIfAbsent(phase.played(), phase.name());
 		}
 		if (parts.isEmpty()) return;
-		Component group = weapon == null ? Component.translatable("ucm.animator.group.attacks") : Component.literal(weapon.id().getPath());
+		Component group = weapon == null ? Component.translatable("ucm.animator.group.attacks") : Component.literal(weaponName(drafts, weapon.id()));
 		ResourceLocation of = weapon == null ? null : weapon.id();
 		entries.add(new Entry(parts.keySet().iterator().next(), move.id(), of, group, slot, null, null));
 		if (parts.size() > 1) parts.forEach((id, phase) -> entries.add(new Entry(id, move.id(), of, group, slot, phase, null)));
+	}
+
+	private static String weaponName(Drafts drafts, ResourceLocation id) {
+		boolean twice = drafts.weapons().stream().anyMatch(other -> !other.id().equals(id) && other.id().getPath().equals(id.getPath()));
+		return twice ? id.toString() : id.getPath();
+	}
+
+	String namespace() {
+		if (phase != null) return id.getNamespace();
+		if (goal != null) return goal.goal().getNamespace();
+		return (move != null ? move : id).getNamespace();
 	}
 
 	boolean plays(Entry other) {
