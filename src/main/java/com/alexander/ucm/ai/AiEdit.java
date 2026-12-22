@@ -7,6 +7,7 @@ import com.alexander.ucm.mixin.BrainAccessor;
 import com.alexander.ucm.mixin.DrownedAccessor;
 import com.alexander.ucm.mixin.GateBehaviorAccessor;
 import com.alexander.ucm.mixin.MobAccessor;
+import com.alexander.ucm.script.compile.LoadError;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -34,6 +35,7 @@ import net.minecraft.world.entity.monster.Vindicator;
 import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.level.pathfinder.NodeEvaluator;
 import net.minecraft.world.level.pathfinder.PathType;
+import org.slf4j.helpers.MessageFormatter;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -61,9 +63,10 @@ public final class AiEdit {
 	@Nullable
 	final Boolean canFloat;
 	private final Map<EntityType<?>, Set<String>> warned = new IdentityHashMap<>();
+	private final List<LoadError> warnings;
 
 	public AiEdit(ResourceLocation file, EntityFilter filter, List<String> remove, List<String> brain, Map<Activity, Activities.Edit> activities, Map<String, Integer> priorities,
-			Map<PathType, Float> malus, @Nullable Boolean openDoors, @Nullable Boolean passDoors, @Nullable Boolean canFloat) {
+			Map<PathType, Float> malus, @Nullable Boolean openDoors, @Nullable Boolean passDoors, @Nullable Boolean canFloat, List<LoadError> warnings) {
 		this.file = file;
 		this.filter = filter;
 		this.remove = remove;
@@ -74,6 +77,7 @@ public final class AiEdit {
 		this.openDoors = openDoors;
 		this.passDoors = passDoors;
 		this.canFloat = canFloat;
+		this.warnings = warnings;
 	}
 
 	public boolean matches(EntityType<?> type) {
@@ -87,7 +91,7 @@ public final class AiEdit {
 		((AiMob) mob).ucm$setAiOriginals(originals);
 		for (AiEdit edit : edits) {
 			for (String name : edit.editGoals(mob, originals)) {
-				edit.warn(mob, name, "UCM ai {} found no goal named {} on {} right now");
+				edit.warn(mob, name, "found no goal named {} on {} right now");
 			}
 			edit.editNavigation(mob, originals);
 		}
@@ -101,10 +105,10 @@ public final class AiEdit {
 		Set<String> hit = originals.match(mob.getBrain());
 		for (AiEdit edit : originals.edits) {
 			for (String name : edit.brain) {
-				if (!hit.contains(name)) edit.warn(mob, name, "UCM ai {} found no brain behavior named {} on {} right now");
+				if (!hit.contains(name)) edit.warn(mob, name, "found no brain behavior named {} on {} right now");
 			}
 		}
-		originals.unsupported.forEach((name, edit) -> edit.warn(mob, name, "UCM ai {} can't remove {} on {}, that behavior doesn't go through the usual start path"));
+		originals.unsupported.forEach((name, edit) -> edit.warn(mob, name, "can't remove {} on {}, that behavior doesn't go through the usual start path"));
 		ServerLevel level = (ServerLevel) mob.level();
 		for (BehaviorControl<?> behavior : originals.blocked) {
 			if (behavior.getStatus() == Behavior.Status.RUNNING) ((BehaviorControl<LivingEntity>) behavior).doStop(level, mob, level.getGameTime());
@@ -229,7 +233,7 @@ public final class AiEdit {
 		});
 		// vindicators set it every tick
 		boolean vindicator = mob instanceof Vindicator && openDoors != null;
-		if (vindicator) warn(mob, "can_open_doors", "UCM ai {} can't change {} on {}, it resets that every tick");
+		if (vindicator) warn(mob, "can_open_doors", "can't change {} on {}, it resets that every tick");
 		for (Nav nav : originals.navs) {
 			NodeEvaluator nodes = nav.navigation.getNodeEvaluator();
 			boolean doors = nav.navigation instanceof GroundPathNavigation || nav.navigation instanceof FlyingPathNavigation;
@@ -250,7 +254,10 @@ public final class AiEdit {
 
 	void warn(Mob mob, String name, String message) {
 		if (warned.computeIfAbsent(mob.getType(), type -> new HashSet<>()).add(name)) {
-			Constants.LOGGER.warn(message, file, name, BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()));
+			ResourceLocation type = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
+			String text = MessageFormatter.arrayFormat(message, new Object[]{name, type}).getMessage();
+			Constants.LOGGER.warn("UCM ai {} {}", file, text);
+			warnings.add(new LoadError(file, "", text));
 		}
 	}
 
@@ -352,6 +359,10 @@ public final class AiEdit {
 
 		public List<Saved> removed() {
 			return removed;
+		}
+
+		public List<Saved> moved() {
+			return moved;
 		}
 
 		@Nullable

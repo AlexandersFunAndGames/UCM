@@ -197,6 +197,27 @@ public class GoalTests {
 		});
 	}
 
+	private static ScriptGoal ours(Mob mob, String path) {
+		return goals(mob).map(WrappedGoal::getGoal).filter(goal -> goal instanceof ScriptGoal script && script.script().file().equals(id(path)))
+			.map(ScriptGoal.class::cast).findFirst().orElseThrow();
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 60)
+	public static void goalState(GameTestHelper helper) {
+		Scripts scripts = load(helper, "goals/hold", """
+			{"entities": "minecraft:pig", "priority": 0, "flags": ["move"], "can_start": true}""", "goals/waiting", """
+			{"entities": "minecraft:pig", "priority": 1, "flags": ["move"], "can_start": true}""", "goals/once", """
+			{"entities": "minecraft:pig", "priority": 2, "cooldown": 20, "can_start": true, "phases": [{"name": "a", "duration": 0.05}]}""");
+		Mob pig = helper.spawn(EntityType.PIG, 1, 1, 1);
+		replace(pig, scripts);
+		helper.succeedWhen(() -> {
+			double left = ours(pig, "goals/once").cooldownSeconds();
+			helper.assertTrue(left > 17 && left <= 20, "cooldown left " + left);
+			WrappedGoal blocker = ours(pig, "goals/waiting").blocker();
+			helper.assertTrue(blocker != null && blocker.getGoal() == ours(pig, "goals/hold"), "blocker " + (blocker == null ? null : blocker.getGoal()));
+		});
+	}
+
 	@GameTest(template = "empty")
 	public static void goalErrors(GameTestHelper helper) {
 		Scripts scripts = load(helper, "goals/bad_flag", """

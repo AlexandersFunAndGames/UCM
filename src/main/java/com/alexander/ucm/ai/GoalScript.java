@@ -5,12 +5,14 @@ import com.alexander.ucm.event.EntityFilter;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.script.compile.LoadError;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.schedule.Activity;
+import org.slf4j.helpers.MessageFormatter;
 
 import javax.annotation.Nullable;
 import java.util.Collections;
@@ -47,12 +49,13 @@ public final class GoalScript {
 	@Nullable
 	private String firstFailure;
 	private final Set<EntityType<?>> warned = Collections.newSetFromMap(new IdentityHashMap<>());
+	private final List<LoadError> warnings;
 
 	public record Phase(String name, int duration, boolean windup, @Nullable BoolNode until, ActionNode start, ActionNode tick, List<ResourceLocation> animations) {
 	}
 
 	public GoalScript(ResourceLocation file, EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
-			int frameSize, int self, int level, int targetSlot, int time, int phase, int[] state, ValueType[] stateTypes, BoolNode canStart, @Nullable BoolNode canContinue, Phase[] phases, ActionNode stop) {
+			int frameSize, int self, int level, int targetSlot, int time, int phase, int[] state, ValueType[] stateTypes, BoolNode canStart, @Nullable BoolNode canContinue, Phase[] phases, ActionNode stop, List<LoadError> warnings) {
 		this.file = file;
 		this.filter = filter;
 		this.target = target;
@@ -74,6 +77,7 @@ public final class GoalScript {
 		this.canContinue = canContinue;
 		this.phases = phases;
 		this.stop = stop;
+		this.warnings = warnings;
 	}
 
 	public ResourceLocation file() {
@@ -98,7 +102,11 @@ public final class GoalScript {
 	}
 
 	void warn(Mob mob, String message) {
-		if (warned.add(mob.getType())) Constants.LOGGER.warn(message, file, activity.getName(), BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()));
+		if (!warned.add(mob.getType())) return;
+		ResourceLocation type = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
+		String text = MessageFormatter.arrayFormat(message, new Object[]{activity.getName(), type}).getMessage();
+		Constants.LOGGER.warn("UCM goal {} {}", file, text);
+		warnings.add(new LoadError(file, "", text));
 	}
 
 	void fail(String message) {

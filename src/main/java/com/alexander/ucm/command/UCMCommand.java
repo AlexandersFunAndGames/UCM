@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.ai.Activities;
 import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
+import com.alexander.ucm.ai.ScriptBehavior;
 import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.data.Scripts;
@@ -24,6 +25,7 @@ import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataStore;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -49,8 +51,10 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.schedule.Activity;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -68,6 +72,7 @@ public final class UCMCommand {
 			.then(Commands.literal("editor").executes(c -> editor(c.getSource()))
 				.then(Commands.literal("animations").executes(c -> animationEditor(c.getSource()))))
 			.then(Commands.literal("moves").executes(c -> weapons(c.getSource()))
+				.then(Commands.literal("held").executes(c -> held(c.getSource())))
 				.then(Commands.argument("move", ResourceLocationArgument.id())
 					.suggests((c, builder) -> SharedSuggestionProvider.suggestResource(Scripts.current().moves().moves().keySet(), builder))
 					.executes(c -> move(c.getSource(), ResourceLocationArgument.getId(c, "move")))))
@@ -90,9 +95,10 @@ public final class UCMCommand {
 		}
 		List<GoalScript> failingGoals = scripts.goals().stream().filter(goal -> goal.failures() > 0).toList();
 		Map<ResourceLocation, Moves.Failure> failingMoves = scripts.moves().failures();
-		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", scripts.errors().size(), failing.size(), failingGoals.size(), failingMoves.size()), false);
+		List<LoadError> errors = scripts.errorsWithoutTies(), warnings = scripts.warnings();
+		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", errors.size(), failing.size(), failingGoals.size(), failingMoves.size(), warnings.size()), false);
 		List<Component> lines = new ArrayList<>();
-		for (LoadError error : scripts.errors()) {
+		for (LoadError error : errors) {
 			lines.add(copyable(Component.literal(error.toString()), error.toString()));
 		}
 		for (ScriptEvent event : failing) {
@@ -102,6 +108,9 @@ public final class UCMCommand {
 			lines.add(copyable(Component.translatable("commands.ucm.errors.goal", goal.failures(), goal.firstFailure()), goal.firstFailure()));
 		}
 		failingMoves.forEach((move, failure) -> lines.add(copyable(Component.translatable("commands.ucm.errors.move", move.toString(), failure.count(), failure.first()), failure.first())));
+		for (LoadError warning : warnings) {
+			lines.add(copyable(Component.literal(warning.toString()).withStyle(ChatFormatting.YELLOW), warning.toString()));
+		}
 		for (int i = 0; i < Math.min(lines.size(), MAX_LINES); i++) {
 			Component line = lines.get(i);
 			source.sendSuccess(() -> line, false);
@@ -124,27 +133,54 @@ public final class UCMCommand {
 		Moves moves = Scripts.current().moves();
 		source.sendSuccess(() -> Component.translatable("commands.ucm.moves", moves.weapons().size(), moves.moves().size()), false);
 		List<Component> lines = new ArrayList<>();
-		for (Weapon weapon : moves.weapons()) {
-			List<String> items = new ArrayList<>();
-			weapon.items().forEach(item -> items.add(BuiltInRegistries.ITEM.getKey(item).toString()));
-			weapon.tags().forEach(tag -> items.add("#" + tag.location()));
-			lines.add(Component.translatable("commands.ucm.moves.weapon", weapon.id().toString(), weapon.priority(), String.join(", ", items)));
-			Map<String, List<Move>> combos = new LinkedHashMap<>();
-			combos.put("attacks", weapon.attacks());
-			combos.put("sprint", weapon.sprint());
-			combos.put("jump", weapon.jump());
-			combos.put("air", weapon.air());
-			combos.put("sneak", weapon.sneak());
-			combos.forEach((state, list) -> {
-				if (!list.isEmpty()) lines.add(Component.translatable("commands.ucm.moves.combo", state, list.stream().map(move -> move.id().toString()).collect(Collectors.joining(", "))));
-			});
-			if (!weapon.keys().isEmpty()) {
-				String keys = new TreeMap<>(weapon.keys()).entrySet().stream().map(entry -> entry.getKey() + " = " + entry.getValue().id()).collect(Collectors.joining(", "));
-				lines.add(Component.translatable("commands.ucm.moves.combo", "keys", keys));
-			}
-		}
+		for (Weapon weapon : moves.weapons()) lines.addAll(weaponLines(weapon));
 		lines.forEach(line -> source.sendSuccess(() -> line, false));
 		return moves.weapons().size();
+	}
+
+	private static List<Component> weaponLines(Weapon weapon) {
+		List<String> items = new ArrayList<>();
+		weapon.items().forEach(item -> items.add(BuiltInRegistries.ITEM.getKey(item).toString()));
+		weapon.tags().forEach(tag -> items.add("#" + tag.location()));
+		List<Component> lines = new ArrayList<>();
+		lines.add(Component.translatable("commands.ucm.moves.weapon", weapon.id().toString(), weapon.priority(), String.join(", ", items)));
+		Map<String, List<Move>> combos = new LinkedHashMap<>();
+		combos.put("attacks", weapon.attacks());
+		combos.put("sprint", weapon.sprint());
+		combos.put("jump", weapon.jump());
+		combos.put("air", weapon.air());
+		combos.put("sneak", weapon.sneak());
+		combos.forEach((state, list) -> {
+			if (!list.isEmpty()) lines.add(Component.translatable("commands.ucm.moves.combo", state, list.stream().map(move -> move.id().toString()).collect(Collectors.joining(", "))));
+		});
+		if (!weapon.keys().isEmpty()) {
+			String keys = new TreeMap<>(weapon.keys()).entrySet().stream().map(entry -> entry.getKey() + " = " + entry.getValue().id()).collect(Collectors.joining(", "));
+			lines.add(Component.translatable("commands.ucm.moves.combo", "keys", keys));
+		}
+		return lines;
+	}
+
+	private static int held(CommandSourceStack source) throws CommandSyntaxException {
+		ItemStack stack = source.getPlayerOrException().getMainHandItem();
+		if (stack.isEmpty()) {
+			source.sendSuccess(() -> Component.translatable("commands.ucm.moves.held.empty"), false);
+			return 0;
+		}
+		String item = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+		Weapon weapon = Scripts.current().moves().find(stack);
+		if (Moves.betterCombat.test(stack)) {
+			source.sendSuccess(() -> weapon == null
+				? Component.translatable("commands.ucm.moves.held.better_combat", item)
+				: Component.translatable("commands.ucm.moves.held.better_combat.skipped", item, weapon.file().toString()), false);
+			return 0;
+		}
+		if (weapon == null) {
+			source.sendSuccess(() -> Component.translatable("commands.ucm.moves.held.none", item), false);
+			return 0;
+		}
+		source.sendSuccess(() -> Component.translatable("commands.ucm.moves.held", item, weapon.file().toString()), false);
+		weaponLines(weapon).forEach(line -> source.sendSuccess(() -> line, false));
+		return 1;
 	}
 
 	private static int move(CommandSourceStack source, ResourceLocation id) {
@@ -208,18 +244,26 @@ public final class UCMCommand {
 			return 0;
 		}
 		List<Component> lines = new ArrayList<>();
+		AiEdit.Originals originals = AiEdit.originals(mob);
 		for (GoalSelector selector : List.of(mob.goalSelector, mob.targetSelector)) {
 			Component kind = selectorName(mob, selector);
-			for (WrappedGoal wrapped : selector.getAvailableGoals()) {
+			for (WrappedGoal wrapped : selector.getAvailableGoals().stream().sorted(Comparator.comparingInt(WrappedGoal::getPriority)).toList()) {
 				String flags = wrapped.getFlags().stream().map(flag -> flag.name().toLowerCase(Locale.ROOT)).collect(Collectors.joining(", "));
-				lines.add(Component.translatable("commands.ucm.goals.entry", kind, wrapped.getPriority(), name(wrapped.getGoal()), flags,
-					Component.translatable(wrapped.isRunning() ? "gui.yes" : "gui.no")));
+				MutableComponent line = Component.translatable("commands.ucm.goals.entry", kind, wrapped.getPriority(), name(wrapped.getGoal()), flags,
+					Component.translatable(wrapped.isRunning() ? "gui.yes" : "gui.no"));
+				if (wrapped.isRunning()) line.withStyle(ChatFormatting.GREEN);
+				if (originals != null) {
+					for (AiEdit.Saved saved : originals.moved()) {
+						if (saved.goal() == wrapped.getGoal()) line.append(Component.translatable("commands.ucm.goals.moved", saved.priority()));
+					}
+				}
+				if (wrapped.getGoal() instanceof ScriptGoal goal) state(line, goal, wrapped.isRunning());
+				lines.add(copyable(line, name(wrapped.getGoal())));
 			}
 		}
-		AiEdit.Originals originals = AiEdit.originals(mob);
 		List<AiEdit.Saved> removed = originals == null ? List.of() : originals.removed();
 		for (AiEdit.Saved saved : removed) {
-			lines.add(Component.translatable("commands.ucm.goals.removed", selectorName(mob, saved.selector()), saved.priority(), name(saved.goal())));
+			lines.add(copyable(Component.translatable("commands.ucm.goals.removed", selectorName(mob, saved.selector()), saved.priority(), name(saved.goal())), name(saved.goal())));
 		}
 		source.sendSuccess(() -> Component.translatable("commands.ucm.goals", mob.getDisplayName(), lines.size() - removed.size(), removed.size()), false);
 		lines.forEach(line -> source.sendSuccess(() -> line, false));
@@ -253,10 +297,36 @@ public final class UCMCommand {
 
 	private static void behavior(List<Component> lines, Mob mob, Activity activity, int priority, BehaviorControl<?> behavior, String parent) {
 		String name = parent + AiEdit.name(behavior);
-		lines.add(AiEdit.removed(mob, behavior)
-			? Component.translatable("commands.ucm.goals.behavior_removed", activity.getName(), priority, name)
-			: Component.translatable("commands.ucm.goals.behavior", activity.getName(), priority, name, Component.translatable(behavior.getStatus() == Status.RUNNING ? "gui.yes" : "gui.no")));
+		boolean running = behavior.getStatus() == Status.RUNNING;
+		MutableComponent line;
+		if (AiEdit.removed(mob, behavior)) {
+			line = Component.translatable("commands.ucm.goals.behavior_removed", activity.getName(), priority, name);
+		} else {
+			line = Component.translatable("commands.ucm.goals.behavior", activity.getName(), priority, name, Component.translatable(running ? "gui.yes" : "gui.no"));
+			if (running) line.withStyle(ChatFormatting.GREEN);
+			if (behavior instanceof ScriptBehavior script) state(line, script.goal(), running);
+		}
+		lines.add(copyable(line, AiEdit.name(behavior)));
 		for (BehaviorControl<?> child : AiEdit.children(behavior)) behavior(lines, mob, activity, priority, child, name + " > ");
+	}
+
+	private static void state(MutableComponent line, ScriptGoal goal, boolean running) {
+		if (running) {
+			String seconds = Text.format(goal.phaseSeconds());
+			line.append(goal.phaseName().isEmpty()
+				? Component.translatable("commands.ucm.goals.active", seconds)
+				: Component.translatable("commands.ucm.goals.phase", goal.phaseName(), seconds));
+		} else if (goal.inactiveActivity() != null) {
+			line.append(Component.translatable("commands.ucm.goals.inactive", goal.inactiveActivity().getName()));
+		} else if (goal.cooldownSeconds() > 0) {
+			line.append(Component.translatable("commands.ucm.goals.cooldown", Text.format(goal.cooldownSeconds())));
+		} else {
+			WrappedGoal blocker = goal.blocker();
+			if (blocker != null) line.append(Component.translatable("commands.ucm.goals.blocked", blocker.getPriority(), name(blocker.getGoal())));
+			else if (goal.refused()) line.append(Component.translatable("commands.ucm.goals.refused"));
+		}
+		int failures = goal.script().failures();
+		if (failures > 0) line.append(Component.translatable("commands.ucm.goals.failures", failures));
 	}
 
 	private static String shortValue(Object value) {

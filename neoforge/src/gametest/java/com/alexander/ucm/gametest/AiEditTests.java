@@ -3,6 +3,7 @@ package com.alexander.ucm.gametest;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.commands.CommandSource;
@@ -153,6 +154,20 @@ public class AiEditTests {
 			{"entities": "minecraft:zombie", "path_malus": {"lava_pool": 2}}""");
 		List<String> errors = bad.errors().stream().map(e -> e.file().getPath() + " " + e.path()).toList();
 		helper.assertValueEqual(List.of("ai/bad path_malus.lava_pool"), errors, "errors " + bad.errors());
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void missingGoalWarnsOnce(GameTestHelper helper) {
+		Scripts scripts = load(helper, "ai/zombie", """
+			{"entities": "minecraft:zombie", "remove": ["NoSuchGoal"]}""");
+		reload(helper.spawn(EntityType.ZOMBIE, 1, 1, 1), scripts);
+		helper.assertValueEqual(1, scripts.warnings().size(), "warnings " + scripts.warnings());
+		LoadError warning = scripts.warnings().get(0);
+		helper.assertValueEqual(id("ai/zombie"), warning.file(), "warning file");
+		helper.assertTrue(warning.message().contains("NoSuchGoal"), "warning " + warning);
+		reload(helper.spawn(EntityType.ZOMBIE, 3, 1, 1), scripts);
+		helper.assertValueEqual(1, scripts.warnings().size(), "warnings " + scripts.warnings());
 		helper.succeed();
 	}
 

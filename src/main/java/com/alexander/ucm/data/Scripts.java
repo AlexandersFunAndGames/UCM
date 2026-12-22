@@ -45,6 +45,7 @@ import net.minecraft.world.level.pathfinder.PathType;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -93,9 +94,10 @@ public final class Scripts {
 	private final Map<ResourceLocation, JsonElement> animationFiles;
 	private final Moves moves;
 	private final List<LoadError> errors;
+	private final List<LoadError> warnings;
 
 	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai,
-		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, List<LoadError> errors) {
+		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
 		this.events = events;
 		this.keys = keys;
@@ -105,6 +107,7 @@ public final class Scripts {
 		this.animationFiles = animationFiles;
 		this.moves = moves;
 		this.errors = errors;
+		this.warnings = warnings;
 	}
 
 	public static Scripts current() {
@@ -162,8 +165,17 @@ public final class Scripts {
 		return errors;
 	}
 
+	public List<LoadError> errorsWithoutTies() {
+		return errors;
+	}
+
+	public List<LoadError> warnings() {
+		return Stream.of(moves.ties(), warnings, moves.shadowed()).flatMap(Collection::stream).toList();
+	}
+
 	public static Scripts load(Map<ResourceLocation, JsonElement> files, Side side, @Nullable HolderLookup.Provider registries) {
 		List<LoadError> errors = new ArrayList<>();
+		List<LoadError> warnings = new ArrayList<>();
 		Map<ResourceLocation, Source> sources = new TreeMap<>();
 		Map<ResourceLocation, EventSource> eventSources = new TreeMap<>();
 		Map<ResourceLocation, GoalSource> goalSources = new TreeMap<>();
@@ -187,7 +199,7 @@ public final class Scripts {
 				if (source == null) broken.add(file);
 				else goalSources.put(file, source);
 			} else if (file.getPath().startsWith(AI)) {
-				AiEdit edit = aiEdit(file, json, errors);
+				AiEdit edit = aiEdit(file, json, errors, warnings);
 				if (edit != null) ai.put(file, edit);
 			} else if (file.getPath().startsWith(ANIMATIONS)) {
 				animationFiles.put(file, json);
@@ -334,7 +346,7 @@ public final class Scripts {
 				return;
 			}
 			goals.add(new GoalScript(file, source.filter(), source.target(), source.activity(), source.priority(), source.flags(), source.interruptible(), source.pauseBrain(), source.cooldown(),
-				compiler.frameSize(), self, level, target, time, phaseName, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop));
+				compiler.frameSize(), self, level, target, time, phaseName, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop, warnings));
 		});
 
 		Map<ResourceLocation, Animation> animations = Animations.load(animationFiles, errors);
@@ -342,11 +354,11 @@ public final class Scripts {
 		failed.forEach(function -> functions.remove(function.id()));
 		Moves moves = Moves.load(moveFiles, animations::containsKey, id -> functions.containsKey(id) ? functions.get(id).params() : null, errors);
 		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
-			Map.copyOf(animations), Map.copyOf(animationFiles), moves, List.copyOf(errors));
+			Map.copyOf(animations), Map.copyOf(animationFiles), moves, List.copyOf(errors), warnings);
 	}
 
 	@Nullable
-	private static AiEdit aiEdit(ResourceLocation file, JsonElement json, List<LoadError> errors) {
+	private static AiEdit aiEdit(ResourceLocation file, JsonElement json, List<LoadError> errors, List<LoadError> warnings) {
 		Parser parser = new Parser(file, errors);
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 		for (String key : object.keySet()) {
@@ -410,7 +422,7 @@ public final class Scripts {
 		}
 
 		Boolean openDoors = flag(object, "can_open_doors", parser), passDoors = flag(object, "can_pass_doors", parser), canFloat = flag(object, "can_float", parser);
-		return parser.failed() ? null : new AiEdit(file, filter, List.copyOf(remove), List.copyOf(brain), activities, priorities, malus, openDoors, passDoors, canFloat);
+		return parser.failed() ? null : new AiEdit(file, filter, List.copyOf(remove), List.copyOf(brain), activities, priorities, malus, openDoors, passDoors, canFloat, warnings);
 	}
 
 	private static void activityEdit(String key, JsonElement json, Parser parser, Map<Activity, Activities.Edit> activities) {

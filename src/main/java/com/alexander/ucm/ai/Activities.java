@@ -28,7 +28,7 @@ public final class Activities {
 	private final List<Activity> placed = new ArrayList<>();
 	private final Set<Activity> removed = Collections.newSetFromMap(new IdentityHashMap<>());
 	private final List<Activity> order = new ArrayList<>();
-	private final List<Activity> one = new ArrayList<>(1);
+	private final List<Activity> single = new ArrayList<>(1);
 	@Nullable
 	Brain<?> brain;
 
@@ -46,6 +46,7 @@ public final class Activities {
 		placed.add(activity);
 	}
 
+	// always the same instance, the brain's maps and sets match by identity
 	public static Activity of(ResourceLocation id) {
 		return BuiltInRegistries.ACTIVITY.getOptional(id).orElseGet(() -> UNREGISTERED.computeIfAbsent(id, key -> new Activity(key.toString())));
 	}
@@ -64,25 +65,28 @@ public final class Activities {
 		edits.forEach((activity, owned) -> {
 			Edit edit = owned.edit;
 			AiEdit file = owned.file;
-			if (edit.anchor() != null && !(edits.get(edit.anchor()) instanceof Owned anchor && anchor.edit.added()) && !uses(access, edit.anchor())) {
-				file.warn(mob, edit.anchor().getName(), "UCM ai {} places an activity next to {}, which the brain of {} never uses");
+			boolean addedAnchor = edit.anchor() != null && edits.get(edit.anchor()) instanceof Owned anchor && anchor.edit.added();
+			if (edit.anchor() != null && !addedAnchor && !uses(access, edit.anchor())) {
+				file.warn(mob, edit.anchor().getName(), "places an activity next to {}, which the brain of {} never uses");
 			}
 			if (edit.remove() && (activity.equals(access.ucm$defaultActivity()) || access.ucm$coreActivities().contains(activity))) {
-				file.warn(mob, activity.getName(), "UCM ai {} can't remove {} on {}, it's the brain's default or core activity");
+				file.warn(mob, activity.getName(), "can't remove {} on {}, it's the brain's default or core activity");
 			} else if (edit.remove()) {
 				removed.add(activity);
 			}
 			if (edit.requires() == null) return;
 			for (Pair<MemoryModuleType<?>, MemoryStatus> requirement : edit.requires()) {
 				if (!current.checkMemory(requirement.getFirst(), MemoryStatus.REGISTERED)) {
-					file.warn(mob, BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(requirement.getFirst()).toString(), "UCM ai {} requires memory {}, but the brain of {} never has it");
+					file.warn(mob, BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(requirement.getFirst()).toString(),
+						"requires memory {}, but the brain of {} never has it");
 				}
 			}
 		});
 	}
 
 	static boolean uses(BrainAccessor brain, Activity activity) {
-		return brain.ucm$requirements().containsKey(activity) || brain.ucm$behaviors().values().stream().anyMatch(activities -> activities.containsKey(activity));
+		return brain.ucm$requirements().containsKey(activity) || brain.ucm$behaviors().values().stream()
+			.anyMatch(activities -> activities.containsKey(activity));
 	}
 
 	void detach() {
@@ -106,9 +110,9 @@ public final class Activities {
 	}
 
 	public Activity pick(Brain<?> current, Activity asked) {
-		one.clear();
-		one.add(asked);
-		List<Activity> options = order(one);
+		single.clear();
+		single.add(asked);
+		List<Activity> options = order(single);
 		for (int i = 0; i < options.size(); i++) {
 			if (((BrainAccessor) current).ucm$requirementsMet(options.get(i))) return options.get(i);
 		}
@@ -139,6 +143,7 @@ public final class Activities {
 	private record Owned(Edit edit, AiEdit file) {
 	}
 
-	public record Edit(boolean remove, @Nullable Activity anchor, boolean after, @Nullable List<Pair<MemoryModuleType<?>, MemoryStatus>> requires, boolean added) {
+	public record Edit(boolean remove, @Nullable Activity anchor, boolean after, @Nullable List<Pair<MemoryModuleType<?>, MemoryStatus>> requires,
+		boolean added) {
 	}
 }

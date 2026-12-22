@@ -34,16 +34,22 @@ public class ScriptBehavior implements BehaviorControl<Mob> {
 		return script.file;
 	}
 
+	public ScriptGoal goal() {
+		return goal;
+	}
+
 	public static void add(Mob mob, Scripts scripts) {
 		Brain<?> brain = mob.getBrain();
 		List<ScriptBehavior> behaviors = new ArrayList<>();
 		for (GoalScript script : scripts.goals(mob.getType())) {
 			if (script.activity == null) continue;
 			if (((BrainAccessor) brain).ucm$behaviors().isEmpty()) {
-				script.warn(mob, "UCM goal {} runs in the {} activity, but {} doesn't use a brain");
+				script.warn(mob, "runs in the {} activity, but {} doesn't use a brain");
 				continue;
 			}
-			if (!reachable(brain, script.activity, scripts.ai(mob.getType()))) script.warn(mob, "UCM goal {} runs in the {} activity, which the brain of {} never uses");
+			if (!reachable(brain, script.activity, scripts.ai(mob.getType()))) {
+				script.warn(mob, "runs in the {} activity, which the brain of {} never uses");
+			}
 			behaviors.add(new ScriptBehavior(mob, script));
 		}
 		if (behaviors.isEmpty()) return;
@@ -69,6 +75,7 @@ public class ScriptBehavior implements BehaviorControl<Mob> {
 		}
 	}
 
+	// brains get rebuilt on load and on villager job changes
 	public static void follow(AiMob mob, Brain<?> brain) {
 		List<ScriptBehavior> behaviors = mob.ucm$brainBehaviors();
 		if (behaviors == null || behaviors.get(0).brain == brain) return;
@@ -82,6 +89,7 @@ public class ScriptBehavior implements BehaviorControl<Mob> {
 		}
 	}
 
+	// lithium only drops its cache in this method, don't write the maps directly
 	@SuppressWarnings("unchecked")
 	private static void register(Brain<?> brain, Activity activity, ImmutableList<Pair<Integer, ScriptBehavior>> behaviors) {
 		Map<Activity, Set<Pair<MemoryModuleType<?>, MemoryStatus>>> requirements = ((BrainAccessor) brain).ucm$requirements();
@@ -93,7 +101,9 @@ public class ScriptBehavior implements BehaviorControl<Mob> {
 
 	private static boolean reachable(Brain<?> brain, Activity activity, List<AiEdit> edits) {
 		BrainAccessor access = (BrainAccessor) brain;
-		if (access.ucm$coreActivities().contains(activity) || activity.equals(access.ucm$defaultActivity()) || Activities.uses(access, activity)) return true;
+		if (access.ucm$coreActivities().contains(activity) || activity.equals(access.ucm$defaultActivity()) || Activities.uses(access, activity)) {
+			return true;
+		}
 		return edits.stream().anyMatch(file -> file.activities.get(activity) instanceof Activities.Edit edit && (edit.added() || edit.requires() != null));
 	}
 
@@ -114,6 +124,7 @@ public class ScriptBehavior implements BehaviorControl<Mob> {
 		return true;
 	}
 
+	// unlike vanilla behaviors, stop when the activity ends
 	@Override
 	public void tickOrStop(ServerLevel level, Mob mob, long time) {
 		if (status != Behavior.Status.RUNNING) return;

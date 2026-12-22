@@ -24,6 +24,7 @@ import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -113,11 +114,16 @@ public final class Moves {
 
 	@Nullable
 	public Weapon weapon(ItemStack stack) {
-		if (stack.isEmpty()) return null;
-		Weapon weapon = byItem.computeIfAbsent(stack.getItem(), item -> weapons.stream().filter(w -> w.matches(stack)).findFirst()).orElse(null);
+		Weapon weapon = find(stack);
 		if (weapon == null || !betterCombat.test(stack)) return weapon;
 		if (SHADOWED.add(weapon.id())) Constants.LOGGER.warn("Skipping UCM weapon {} for {} and other Better Combat weapons, Better Combat handles them", weapon.file(), BuiltInRegistries.ITEM.getKey(stack.getItem()));
 		return null;
+	}
+
+	@Nullable
+	public Weapon find(ItemStack stack) {
+		if (stack.isEmpty()) return null;
+		return byItem.computeIfAbsent(stack.getItem(), item -> weapons.stream().filter(w -> w.matches(stack)).findFirst()).orElse(null);
 	}
 
 	public Map<ResourceLocation, JsonElement> files() {
@@ -126,6 +132,18 @@ public final class Moves {
 
 	public List<LoadError> ties() {
 		return ties;
+	}
+
+	public Collection<LoadError> shadowed() {
+		Map<ResourceLocation, LoadError> found = new LinkedHashMap<>();
+		for (Item item : BuiltInRegistries.ITEM) {
+			ItemStack stack = new ItemStack(item);
+			Weapon weapon = find(stack);
+			if (weapon == null || found.containsKey(weapon.id()) || !betterCombat.test(stack)) continue;
+			String text = "skipped for " + BuiltInRegistries.ITEM.getKey(item) + " and other Better Combat weapons, Better Combat handles them";
+			found.put(weapon.id(), new LoadError(weapon.file(), "", text));
+		}
+		return found.values();
 	}
 
 	public void fail(ResourceLocation move, String message) {

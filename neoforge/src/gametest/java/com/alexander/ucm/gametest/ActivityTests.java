@@ -230,6 +230,7 @@ public class ActivityTests {
 				piglin.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
 			})
 			.thenWaitUntil(() -> helper.assertValueEqual(1.0, GoalTests.count(piglin, "goal_stops"), "stops after attack_target is gone"))
+			.thenExecute(() -> helper.assertValueEqual(BERSERK, ((AiMob) piglin).ucm$brainBehaviors().get(0).goal().inactiveActivity(), "inactive activity"))
 			.thenSucceed();
 	}
 
@@ -237,6 +238,7 @@ public class ActivityTests {
 	public static void behaviorSurvivesNewBrain(GameTestHelper helper) {
 		String goal = brainGoal("minecraft:villager", "minecraft:core", "true");
 		Villager villager = spawn(helper, EntityType.VILLAGER, 1, brainScripts(helper, "goals/core", goal));
+		// the reloaded goal counts goal_starts, a stale behavior would keep raising goal_ticks
 		Scripts reloaded = brainScripts(helper, "goals/core", goal.replace("\"key\": \"goal_ticks\"", "\"key\": \"goal_starts\""));
 		double[] ticks = {0};
 		double[] stops = {0};
@@ -252,6 +254,7 @@ public class ActivityTests {
 			})
 			.thenWaitUntil(() -> helper.assertTrue(GoalTests.count(villager, "goal_ticks") > ticks[0], "stopped ticking after refreshBrain"))
 			.thenExecute(() -> {
+				// a jobless farmer resetting its profession rebuilds the brain again, count from here
 				stops[0] = GoalTests.count(villager, "goal_stops") + 1;
 				ScriptReloadListener.detach(villager);
 				ScriptReloadListener.attach(villager, reloaded);

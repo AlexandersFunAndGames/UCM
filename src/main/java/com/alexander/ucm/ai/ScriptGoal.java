@@ -20,9 +20,11 @@ import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
+import net.minecraft.world.entity.schedule.Activity;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class ScriptGoal extends Goal {
@@ -33,6 +35,7 @@ public class ScriptGoal extends Goal {
 	private int ticks;
 	private boolean done;
 	private long cooldownEnd;
+	private boolean refused;
 
 	public ScriptGoal(Mob mob, GoalScript script) {
 		this.mob = mob;
@@ -43,6 +46,37 @@ public class ScriptGoal extends Goal {
 
 	public GoalScript script() {
 		return script;
+	}
+
+	public String phaseName() {
+		return script.phases[phase].name();
+	}
+
+	public double phaseSeconds() {
+		return ticks / 20.0;
+	}
+
+	public double cooldownSeconds() {
+		return Math.max(0, cooldownEnd - mob.level().getGameTime()) / 20.0;
+	}
+
+	public boolean refused() {
+		return refused;
+	}
+
+	@Nullable
+	public Activity inactiveActivity() {
+		return script.activity == null || mob.getBrain().isActive(script.activity) ? null : script.activity;
+	}
+
+	@Nullable
+	public WrappedGoal blocker() {
+		if (script.activity != null) return null;
+		for (WrappedGoal other : (script.target ? mob.targetSelector : mob.goalSelector).getAvailableGoals()) {
+			if (!other.isRunning() || other.getGoal() == this || Collections.disjoint(other.getFlags(), getFlags())) continue;
+			if (!other.isInterruptable() || other.getPriority() <= script.priority) return other;
+		}
+		return null;
 	}
 
 	public static boolean winding(Mob mob) {
@@ -98,7 +132,9 @@ public class ScriptGoal extends Goal {
 	@Override
 	public boolean canUse() {
 		if (script.pauseBrain && (mob.hasPose(Pose.DIGGING) || mob.hasPose(Pose.EMERGING))) return false;
-		return mob.level().getGameTime() >= cooldownEnd && check(script.canStart);
+		if (mob.level().getGameTime() < cooldownEnd) return false;
+		refused = !check(script.canStart);
+		return !refused;
 	}
 
 	@Override
