@@ -29,6 +29,7 @@ import org.lwjgl.opengl.GL11;
 final class FirstPersonView extends UIElement {
 	private final AnimationScreen screen;
 	private final PreviewPlayer player;
+	private final ThrownPreview thrown;
 	private final Label note = new Label();
 	private final Button own = new Button();
 	private final UIElement info = new UIElement();
@@ -36,6 +37,7 @@ final class FirstPersonView extends UIElement {
 	FirstPersonView(AnimationScreen screen, PreviewPlayer player) {
 		this.screen = screen;
 		this.player = player;
+		thrown = new ThrownPreview(screen, player);
 		setOverflowVisible(false);
 		note.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		note.layout(l -> l.widthPercent(100));
@@ -80,7 +82,7 @@ final class FirstPersonView extends UIElement {
 		RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
 		RenderSystem.enableDepthTest();
 		try {
-			draw(view);
+			thrown.hands(() -> draw(view));
 		} finally {
 			RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
 			RenderSystem.disableDepthTest();

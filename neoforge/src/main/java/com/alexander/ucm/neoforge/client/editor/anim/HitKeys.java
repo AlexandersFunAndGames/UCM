@@ -16,11 +16,11 @@ final class HitKeys {
 	}
 
 	boolean canKey() {
-		return screen.shownHit() != null && !screen.onBlade() && screen.inHit(screen.time());
+		return screen.shownHit() != null && !screen.onBlade() && screen.shownHit().thrown() == null && screen.inHit(screen.time());
 	}
 
 	boolean canShape() {
-		return screen.shownHit() != null && (screen.hitBand() != null || screen.shownHit().keys().isEmpty());
+		return screen.shownHit() != null && screen.shownHit().thrown() == null && (screen.hitBand() != null || screen.shownHit().keys().isEmpty());
 	}
 
 	boolean onKey() {

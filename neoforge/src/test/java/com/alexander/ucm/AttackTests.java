@@ -357,6 +357,26 @@ class AttackTests {
 	}
 
 	@Test
+	void thrownSwapsItsFields() {
+		Attack attack = attack();
+		attack.addKey(1, 0, 0.5F);
+		attack.span(1, 0, "end", 0.8F);
+		assertNull(attack.shape(1, 0, Move.Shape.THROWN));
+		assertEquals(3, attack.hit(1, 0).area().range());
+		assertEquals(new Move.Thrown(1.2F, 0.8F, 0, true, 40, 0), attack.hit(1, 0).thrown());
+		for (String field : List.of("speed", "width", "pierce", "spin", "tilt")) attack.set(1, 0, field, 2);
+		attack.hitFlag(1, 0, "returns", false);
+		attack.span(1, 0, "start", 1);
+		assertEquals(new Move.Thrown(2, 2, 2, false, 2, 2), attack.hit(1, 0).thrown());
+		attack.addHitbox(1);
+		assertEquals("a move can only throw the weapon once", attack.shape(1, 1, Move.Shape.THROWN));
+		assertEquals(Move.Shape.ARC, attack.hit(1, 1).area().shape());
+		for (Move.Shape shape : List.of(Move.Shape.BOX, Move.Shape.THROWN, Move.Shape.BLADE, Move.Shape.THROWN, Move.Shape.ARC)) assertNull(attack.shape(1, 0, shape));
+		assertNull(attack.hit(1, 0).thrown());
+		assertEquals(3, attack.hit(1, 0).area().range());
+	}
+
+	@Test
 	void shapesKeepTheKeys() {
 		Attack attack = attack();
 		attack.addKey(1, 0, 0);

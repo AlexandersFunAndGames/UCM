@@ -48,7 +48,10 @@ final class AttackPanel extends UIElement {
 	private final Selector<Move.Shape> shape = new Selector<>();
 	@Nullable
 	private Attack listed;
+	private String startTip = "";
 	private final Button key = new Button();
+	private final UIElement flight = new UIElement().layout(l -> l.widthPercent(100).gapAll(3));
+	private final Toggle returns = new Toggle();
 	private final Toggle interrupt = new Toggle();
 	private final Map<String, NumberRow> rows = new LinkedHashMap<>();
 	private final Section effects = new Section("effects"), interrupts = new Section("interrupt"), timing = new Section("timing");
@@ -68,7 +71,7 @@ final class AttackPanel extends UIElement {
 		phases.setOnValueChanged(screen::hitPhase);
 		phases.layout(l -> l.widthPercent(100));
 		shape.setCandidateUIProvider(s -> new Label().setText("ucm.animator.shape." + (s == null ? Move.Shape.ARC : s).name().toLowerCase(Locale.ROOT)));
-		shape.setOnValueChanged(picked -> screen.changedAttack(() -> screen.attack().shape(screen.hitPhase(), box(), picked)));
+		shape.setOnValueChanged(picked -> screen.changeMove(() -> screen.attack().shape(screen.hitPhase(), box(), picked)));
 		shape.layout(l -> l.widthPercent(100));
 		iconButton(add, Themes.ADD, "add", () -> {
 			int count = screen.attack().move().phases().get(screen.hitPhase()).hits().size();
@@ -92,6 +95,13 @@ final class AttackPanel extends UIElement {
 		keyed("yaw", -360, 360);
 		vector("offset", OFFSET, -64, Move.Area::offset);
 		rows.values().forEach(this::addChild);
+		returns.setText("ucm.animator.hit.returns").setOnToggleChanged(on -> screen.changeMove(() -> screen.attack().hitFlag(screen.hitPhase(), box(), "returns", on ? null : false)));
+		returns.style(s -> s.tooltips(Component.translatable("ucm.animator.hit.returns.tooltip")));
+		returns.layout(l -> l.widthPercent(100));
+		flight.addChildren(thrown("range", 1, 64), thrown("speed", 0.1F, 4), thrown("width", 0.1F, 4),
+			row("thrown_pierce", 0, 100, value -> screen.changedAttack(() -> screen.attack().set(screen.hitPhase(), box(), "pierce", Math.round(value)))).zero(Component.translatable("ucm.animator.hit.thrown_pierce.all")),
+			returns, thrown("spin", -180, 180), thrown("tilt", -180, 180));
+		addChild(flight);
 		key.setOnClick(e -> {
 			if (screen.hitKeys().onKey()) screen.hitKeys().delete();
 			else screen.hitKeys().add();
@@ -131,7 +141,8 @@ final class AttackPanel extends UIElement {
 			timing.body.addChild(row(field, 0, 1, value -> screen.changeMove(() -> screen.attack().span(screen.hitPhase(), box(), field, value))));
 		}
 		addChildren(effects, interrupts, timing);
-		for (String tipped : List.of("interrupt_damage", "interrupt_hitstun", "interrupt_freeze", "interrupt_shake", "freeze", "shake", "damage", "cleave", "hitstun", "start", "end", "from", "to")) {
+		for (String tipped : List.of("thrown_range", "thrown_speed", "thrown_width", "thrown_pierce", "thrown_spin", "thrown_tilt", "interrupt_damage", "interrupt_hitstun", "interrupt_freeze", "interrupt_shake", "freeze", "shake", "damage", "cleave",
+			"hitstun", "end", "from", "to")) {
 			rows.get(tipped).style(s -> s.tooltips(Component.translatable("ucm.animator.hit." + tipped + ".tooltip")));
 		}
 	}
@@ -181,6 +192,10 @@ final class AttackPanel extends UIElement {
 		return row(key, min, max, value -> screen.changedAttack(() -> screen.attack().set(screen.hitPhase(), box(), key, value)));
 	}
 
+	private NumberRow thrown(String field, float min, float max) {
+		return row("thrown_" + field, min, max, value -> screen.changedAttack(() -> screen.attack().set(screen.hitPhase(), box(), field, value)));
+	}
+
 	private NumberRow row(String key, float min, float max, Consumer<Float> set) {
 		NumberRow row = new NumberRow(Component.translatable("ucm.animator.hit." + key), NAMES, min, max, (value, typed) -> {
 			if (typed) screen.attack().startDrag();
@@ -208,6 +223,7 @@ final class AttackPanel extends UIElement {
 		phases.setDisplay(hits && attack.hits().size() > 1);
 		boxLine.setDisplay(hits);
 		shape.setDisplay(hits);
+		flight.setDisplay(hits);
 		key.setDisplay(hits);
 		effects.setDisplay(hits);
 		interrupts.setDisplay(hits);
@@ -223,19 +239,30 @@ final class AttackPanel extends UIElement {
 		List<Move.Shape> shapes = Stream.of(Move.Shape.values()).filter(s -> s != Move.Shape.BLADE || attack.move().swing(screen.hitPhase()) >= 0).toList();
 		if (!shape.getCandidates().equals(shapes)) shape.setCandidates(shapes);
 		shape.setSelected(area.shape(), false);
-		boolean editable = screen.hitKeys().canShape(), box = area.shape() == Move.Shape.BOX, blade = screen.onBlade();
-		rows.get("range").setDisplay(!box);
+		Move.Thrown thrown = hit.thrown();
+		boolean editable = screen.hitKeys().canShape(), box = area.shape() == Move.Shape.BOX, blade = screen.onBlade(), placed = !blade && thrown == null;
+		rows.get("range").setDisplay(!box && thrown == null);
 		rows.get("angle").setDisplay(area.shape() == Move.Shape.ARC);
 		for (String side : SIZE) rows.get(side).setDisplay(box);
-		for (String placed : OFFSET) rows.get(placed).setDisplay(!blade);
-		rows.get("yaw").setDisplay(!blade);
-		key.setDisplay(!blade);
+		for (String way : OFFSET) rows.get(way).setDisplay(placed);
+		rows.get("yaw").setDisplay(placed);
+		key.setDisplay(placed);
 		rows.get("range").show(blade ? screen.reach(screen.shownHit()) : area.range(), 0.1F, 10, 0.1F, editable);
 		rows.get("angle").show(area.angle(), 1, 360, 5, editable);
 		rows.get("yaw").show(area.yaw(), -180, 180, 5, editable);
 		for (Direction.Axis axis : Direction.Axis.values()) {
 			rows.get(SIZE[axis.ordinal()]).show((float) area.size().get(axis), 0.1F, 10, 0.1F, editable);
 			rows.get(OFFSET[axis.ordinal()]).show((float) area.offset().get(axis), -5, 5, 0.1F, editable);
+		}
+		flight.setDisplay(thrown != null);
+		if (thrown != null) {
+			rows.get("thrown_range").show(area.range(), 1, 20, 0.5F, true);
+			rows.get("thrown_speed").show(thrown.speed(), 0.1F, 4, 0.1F, true);
+			rows.get("thrown_width").show(thrown.width(), 0.1F, 4, 0.1F, true);
+			rows.get("thrown_pierce").show(thrown.pierce(), 0, 10, 1, true);
+			returns.setOn(thrown.returns(), false);
+			rows.get("thrown_spin").show(thrown.spin(), -180, 180, 5, true);
+			rows.get("thrown_tilt").show(thrown.tilt(), -180, 180, 5, true);
 		}
 		key.setText(screen.hitKeys().onKey() ? "ucm.animator.key.delete" : "ucm.animator.key.add");
 		key.setActive(screen.hitKeys().canKey());
@@ -244,6 +271,10 @@ final class AttackPanel extends UIElement {
 		rows.get("knockback").show(hit.knockback(), 0, 5, 0.05F, true);
 		rows.get("hitstun").show(hit.hitstun(), 0, 60, 1, true);
 		rows.get("start").show(hit.start(), 0, 1, 0.05F, true);
+		String tip = thrown == null ? "ucm.animator.hit.start.tooltip" : "ucm.animator.hit.start.thrown.tooltip";
+		if (!tip.equals(startTip)) rows.get("start").style(s -> s.tooltips(Component.translatable(tip)));
+		startTip = tip;
+		rows.get("end").setDisplay(thrown == null);
 		rows.get("end").show(hit.end(), 0, 1, 0.05F, true);
 		rows.get("from").setDisplay(blade);
 		rows.get("to").setDisplay(blade);

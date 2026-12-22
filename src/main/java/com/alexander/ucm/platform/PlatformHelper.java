@@ -3,6 +3,7 @@ package com.alexander.ucm.platform;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
@@ -13,6 +14,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
@@ -92,6 +94,8 @@ public interface PlatformHelper {
 	boolean canAttack(Player player, Entity target);
 
 	boolean canStart(Player player, Move move);
+
+	EntityType<ThrownWeapon> thrownWeapon();
 
 	boolean multipart(Entity entity);
 

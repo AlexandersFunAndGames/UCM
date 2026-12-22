@@ -87,6 +87,21 @@ class HitboxTests {
 	}
 
 	@Test
+	void thrownHitsParse() {
+		String thrown = "{\"shape\": \"thrown\", \"range\": 12";
+		assertEquals(new Move.Thrown(1.2F, 0.8F, 0, true, 40, 0), hits(thrown + "}").getFirst().thrown());
+		Move.Hit hit = hits(thrown + ", \"start\": 0.5, \"speed\": 2, \"width\": 1.5, \"pierce\": 3, \"returns\": false, \"spin\": -20, \"tilt\": 90}").getFirst();
+		assertEquals(12, hit.area().range());
+		assertEquals(0.5F, hit.start());
+		assertEquals(new Move.Thrown(2, 1.5F, 3, false, -20, 90), hit.thrown());
+		assertNull(hits(SPHERE + "}").getFirst().thrown());
+		assertEquals("phases[0].hit[1].shape", error("[" + thrown + "}, " + thrown + "}]"));
+		assertEquals("phases[0].hit.end", error(thrown + ", \"end\": 0.5}"));
+		assertEquals("phases[0].hit.speed", error(thrown + ", \"speed\": 9}"));
+		assertEquals("phases[0].hit.spin", error(SPHERE + ", \"spin\": 20}"));
+	}
+
+	@Test
 	void badHitsSayWhere() {
 		assertEquals("phases[0].hit", error("2"));
 		assertEquals("phases[0].hit", error("[]"));

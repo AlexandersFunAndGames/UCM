@@ -53,6 +53,7 @@ final class ThirdPersonView extends SceneEditor {
 	private final PreviewPlayer player;
 	private final ITransform bone, hit;
 	private final PathHandle path;
+	private final ThrownPreview thrown;
 	final Aim aim;
 	private final Zombie dummy;
 	private boolean trail = true;
@@ -70,6 +71,7 @@ final class ThirdPersonView extends SceneEditor {
 		bone = new BoneHandle(screen);
 		hit = new HitHandle(screen, player);
 		path = new PathHandle(screen);
+		thrown = new ThrownPreview(screen, player);
 		aim = new Aim(screen, player);
 		dummy = EntityType.ZOMBIE.create(player.level());
 		dummy.setYBodyRot(180);
@@ -117,7 +119,8 @@ final class ThirdPersonView extends SceneEditor {
 			return;
 		}
 		Pose shown = screen.pose(false);
-		screen.preview().draw(shown.animation(), shown.seconds(), new PoseStack(), buffers);
+		thrown.hands(() -> screen.preview().draw(shown.animation(), shown.seconds(), new PoseStack(), buffers));
+		thrown.draw(buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
 		Preview.Posed selected = screen.onAttack() ? null : screen.preview().seen(screen.bone());
 		if (!screen.onAttack()) drawMoved(buffers);
@@ -170,7 +173,8 @@ final class ThirdPersonView extends SceneEditor {
 		Vector3f spot = ahead(shown.spot()), enemy = ahead(shown.enemy());
 		PoseStack pose = new PoseStack();
 		pose.translate(spot.x, spot.y, spot.z);
-		player.draw(shown.animation(), shown.seconds(), false, pose, buffers);
+		thrown.hands(() -> player.draw(shown.animation(), shown.seconds(), false, pose, buffers));
+		thrown.draw(buffers);
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		dispatcher.setRenderShadow(false);
 		dispatcher.render(dummy, enemy.x, enemy.y, enemy.z, 0, 1, new PoseStack(), buffers, LightTexture.FULL_BRIGHT);
@@ -180,9 +184,9 @@ final class ThirdPersonView extends SceneEditor {
 			if (!band.hit() || !band.at(screen.time())) continue;
 			float progress = band.progress(screen.time());
 			for (Move.Hit hit : screen.attack().move().phases().get(band.phase()).hits()) {
-				if (!hit.active(progress, progress)) continue;
+				if (hit.thrown() != null || !hit.active(progress, progress)) continue;
 				if (hit.area().shape() != Move.Shape.BLADE) {
-					drawHit(hit.at(progress), shown.spot(), 0x58F0642A, 0xFFFF8A50, buffers);
+					drawHit(hit, progress, shown.spot(), 0x58F0642A, 0xFFFF8A50, buffers);
 					continue;
 				}
 				Blade now = player.swing().stream().min(Comparator.comparingDouble(moment -> Math.abs(moment.time() - shown.seconds()))).orElseThrow().blade();
@@ -190,6 +194,8 @@ final class ThirdPersonView extends SceneEditor {
 				line(buffers.getBuffer(RenderType.lines()), scene(now.reaching(reach * hit.from()).tip()).add(spot), scene(now.reaching(reach * hit.to()).tip()).add(spot));
 			}
 		}
+		ThrownPreview.Throw flying = thrown.flying();
+		if (flying != null) drawHit(flying.hit(), 0, flying.spot(), 0x58F0642A, 0xFFFF8A50, buffers);
 		VertexConsumer lines = buffers.getBuffer(RenderType.lines());
 		Flight flight = screen.flight();
 		for (Band band : screen.bands()) {
@@ -267,18 +273,23 @@ final class ThirdPersonView extends SceneEditor {
 		List<Move.Hit> all = screen.attack().move().phases().get(screen.hitPhase()).hits();
 		for (int i = 0; i < all.size(); i++) {
 			Move.Hit other = all.get(i);
-			if (i != screen.hitKeys().box() && other.area().shape() != Move.Shape.BLADE && other.active(progress, progress)) drawHit(other.at(progress), Vec3.ZERO, OTHER_FILL, OTHER_LINE, buffers);
+			if (i != screen.hitKeys().box() && other.area().shape() != Move.Shape.BLADE && other.active(progress, progress)) drawHit(other, progress, Vec3.ZERO, OTHER_FILL, OTHER_LINE, buffers);
 		}
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch(RenderType.lines());
 		Band band = screen.hitBand();
 		float now = band == null ? -1 : band.progress(screen.time());
-		boolean hitting = band != null && band.at(screen.time()) && screen.shownHit().active(now, now);
-		drawHit(screen.shownHit().at(progress), Vec3.ZERO, hitting ? 0x58F0642A : 0x28F0642A, 0xFFFF8A50, buffers);
+		boolean hitting = screen.shownHit().thrown() != null ? thrown.flying() != null : band != null && band.at(screen.time()) && screen.shownHit().active(now, now);
+		drawHit(screen.shownHit(), progress, Vec3.ZERO, hitting ? 0x58F0642A : 0x28F0642A, 0xFFFF8A50, buffers);
 	}
 
-	private void drawHit(Move.Area area, Vec3 from, int fill, int edge, MultiBufferSource buffers) {
+	private void drawHit(Move.Hit hit, float progress, Vec3 from, int fill, int edge, MultiBufferSource buffers) {
 		Vec3 at = new Vec3(ahead(from));
-		List<List<Vec3>> loops = HitOutline.loops(area, player.getEyeHeight(), player.getBbHeight()).stream().map(loop -> loop.stream().map(at::add).toList()).toList();
+		Move.Area area = hit.at(progress);
+		List<List<Vec3>> loops = (hit.thrown() != null ? thrown.box(hit) : HitOutline.loops(area, player.getEyeHeight(), player.getBbHeight())).stream().map(loop -> loop.stream().map(at::add).toList()).toList();
+		if (hit.thrown() != null) {
+			line(buffers.getBuffer(RenderType.lines()), thrown.eyes().add(at).toVector3f(), thrown.far(hit).add(at).toVector3f(), edge);
+			if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch(RenderType.lines());
+		}
 		if (area.shape() != Move.Shape.SPHERE) {
 			VertexConsumer quads = buffers.getBuffer(RenderType.debugQuads());
 			List<Vec3> low = loops.get(0), high = loops.get(1);
@@ -291,7 +302,7 @@ final class ThirdPersonView extends SceneEditor {
 		for (List<Vec3> loop : loops) {
 			for (int i = 0; i < loop.size(); i++) line(lines, loop.get(i).toVector3f(), loop.get((i + 1) % loop.size()).toVector3f(), edge);
 		}
-		if (area.shape() == Move.Shape.BOX) {
+		if (area.shape() == Move.Shape.BOX || hit.thrown() != null) {
 			for (int i = 0; i < 4; i++) line(lines, loops.get(0).get(i).toVector3f(), loops.get(1).get(i).toVector3f(), edge);
 		}
 	}
@@ -328,6 +339,8 @@ final class ThirdPersonView extends SceneEditor {
 
 	void fit(Flight flight) {
 		Vector3f far = ahead(flight.spots().getLast());
+		ThrownPreview.Throw toss = thrown.thrown();
+		if (toss != null) far.z = Math.max(far.z, (float) toss.spot().x + toss.hit().area().range());
 		float high = (float) flight.peak();
 		scene.setCenter(new Vector3f(far.x / 2, 1 + high / 2, far.z / 2)).setZoom(4 + 1.1F * Math.max(high, far.length()));
 	}

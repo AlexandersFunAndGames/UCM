@@ -15,6 +15,7 @@ import com.alexander.ucm.neoforge.MoveBranchPayload;
 import com.alexander.ucm.neoforge.MoveHitPayload;
 import com.alexander.ucm.neoforge.MoveKeyPayload;
 import com.alexander.ucm.neoforge.MoveLandPayload;
+import com.alexander.ucm.neoforge.MoveReleasePayload;
 import com.alexander.ucm.neoforge.MoveStartPayload;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.BladeSampler;
@@ -92,6 +93,9 @@ public final class LocalMoves {
 	private static boolean using;
 	private static boolean usePressed;
 	private static float[] sent = new float[0];
+	private static boolean thrown;
+	private static int thrownBy;
+	private static boolean outBefore;
 	private static boolean useTaken;
 
 	public static void tick() {
@@ -122,7 +126,10 @@ public final class LocalMoves {
 				if (timeline.done()) finish(player);
 			}
 		}
-		if (ClientMoves.moves().weapon(player.getMainHandItem()) != weapon) busyUntil = 0;
+		if (ClientMoves.moves().weapon(player.getMainHandItem()) != weapon) {
+			busyUntil = 0;
+			EmptyHands.stopWaiting();
+		}
 		boolean waiting = waiting(player);
 		if (timeline != null && !waiting) branch(player);
 		if (early >= 0 && open()) {
@@ -140,7 +147,7 @@ public final class LocalMoves {
 		if (!waiting && (player.isUsingItem() || ((KeyMappingAccessor) mc.options.keyAttack).ucm$getClickCount() == 0 || !handles(mc))) return;
 		Weapon held = ClientMoves.moves().weapon(player.getMainHandItem());
 		while (mc.options.keyAttack.consumeClick()) {
-			if (!waiting) click(player, held);
+			if (!waiting && held != null) click(player, held);
 		}
 	}
 
@@ -151,7 +158,9 @@ public final class LocalMoves {
 	public static boolean handles(Minecraft mc) {
 		LocalPlayer player = mc.player;
 		Weapon held = ClientMoves.moves().weapon(player.getMainHandItem());
-		if (player.isSpectator() || held == null) return false;
+		if (player.isSpectator()) return false;
+		if (EmptyHands.has(player)) return true;
+		if (held == null) return false;
 		if (mc.hitResult instanceof EntityHitResult hit) return Hits.fighter(hit.getEntity() instanceof PartEntity<?> part ? part.getParent() : hit.getEntity());
 		if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return true;
 		if (UCMClientConfig.SWING_THROUGH_GRASS.get() && mc.level.getBlockState(hit.getBlockPos()).getCollisionShape(mc.level, hit.getBlockPos()).isEmpty()) return true;
@@ -161,14 +170,21 @@ public final class LocalMoves {
 	private static boolean enemyNear(LocalPlayer player, Weapon held) {
 		for (Move.Phase phase : held.combo(state(player)).get(0).phases()) {
 			for (Move.Hit hit : phase.hits()) {
-				List<Move.Area> path = hit.area().shape() == Move.Shape.BLADE ? List.of(new Move.Area(Move.Shape.ARC, Hits.reach(player, held, hit), 90, Vec3.ZERO, Vec3.ZERO, 0))
-					: hit.path(hit.start(), hit.end());
-				for (LivingEntity target : Hits.targets(player, path)) {
+				for (LivingEntity target : Hits.targets(player, near(player, held, hit))) {
 					if (Hits.seen(player, target)) return true;
 				}
 			}
 		}
 		return false;
+	}
+
+	private static List<Move.Area> near(LocalPlayer player, Weapon held, Move.Hit hit) {
+		float reach = switch (hit.area().shape()) {
+			case BLADE -> Hits.reach(player, held, hit);
+			case THROWN -> Math.min(hit.area().range(), (float) player.entityInteractionRange());
+			default -> 0;
+		};
+		return reach == 0 ? hit.path(hit.start(), hit.end()) : List.of(new Move.Area(Move.Shape.ARC, reach, 90, Vec3.ZERO, Vec3.ZERO, 0));
 	}
 
 	private static void branch(LocalPlayer player) {
@@ -182,7 +198,7 @@ public final class LocalMoves {
 			Move.Branch branch = branches.get(i);
 			if (at < branch.after() || at > branch.before() || !fired(player, branch.on()) || !meets(player, branch, now)) continue;
 			Move move = branch.move() == null ? null : ClientMoves.moves().move(branch.move());
-			if (move != null && blocked(player, move, now)) continue;
+			if (move != null && refused(player, move, now)) continue;
 			switch (branch.on()) {
 				case CLICK -> Minecraft.getInstance().options.keyAttack.consumeClick();
 				case HOLD -> holdUsed = true;
@@ -201,7 +217,7 @@ public final class LocalMoves {
 			Move.Branch branch = branches.get(i);
 			if (branch.on() != Move.Trigger.HIT || at < branch.after() || at > branch.before() || !meets(player, branch, now)) continue;
 			Move move = branch.move() == null ? null : ClientMoves.moves().move(branch.move());
-			if (move != null && blocked(player, move, now)) continue;
+			if (move != null && refused(player, move, now)) continue;
 			take(player, phase, i, move);
 			return true;
 		}
@@ -282,6 +298,10 @@ public final class LocalMoves {
 	}
 
 	private static boolean blocked(LocalPlayer player, Move move, long now) {
+		return EmptyHands.has(player) || refused(player, move, now);
+	}
+
+	private static boolean refused(LocalPlayer player, Move move, long now) {
 		return cooling(move, now) || !PlatformHelper.getInstance().canStart(player, move);
 	}
 
@@ -353,6 +373,8 @@ public final class LocalMoves {
 		HIT.clear();
 		HIT_PHASES.clear();
 		sent = new float[move.phases().size()];
+		thrown = false;
+		outBefore = running > 0 && EmptyHands.has(player);
 		boolean model = UCMClientConfig.FIRST_PERSON_MODEL.get() && FirstPerson.allowed(player);
 		if (Minecraft.getInstance().options.getCameraType().isFirstPerson() && move.phases().stream().noneMatch(phase -> phase.model() ? model : phase.firstPerson() != null)) player.swing(InteractionHand.MAIN_HAND, false);
 		phaseStarted(player);
@@ -418,6 +440,10 @@ public final class LocalMoves {
 		float shake = 0;
 		for (Move.Hit hit : hits) {
 			if (!hit.active(since, until)) continue;
+			if (hit.thrown() != null) {
+				release(player, phase, since);
+				continue;
+			}
 			boolean blade = hit.area().shape() == Move.Shape.BLADE;
 			float reach = blade ? Hits.reach(player, weapon, hit) : 0;
 			if (blade && swing == null) swing = swing(player, phase);
@@ -438,11 +464,22 @@ public final class LocalMoves {
 		PacketDistributor.sendToServer(new MoveHitPayload(running, phase, targets));
 	}
 
+	private static void release(LocalPlayer player, int phase, float since) {
+		if (thrown) return;
+		thrown = true;
+		boolean out = EmptyHands.has(player);
+		if (player.getMainHandItem().isEmpty() || out && outBefore) return;
+		thrownBy = running;
+		sent[phase] = since;
+		if (out) return;
+		EmptyHands.threw(player);
+		PacketDistributor.sendToServer(new MoveReleasePayload(running, phase));
+	}
+
 	public static void landed(int sequence, int phase, int hits, int freeze, float shake) {
-		if (timeline != null && sequence == running) {
-			HIT_PHASES.add(phase);
-			HitFeedback.interrupted(freeze, shake);
-		}
+		boolean current = timeline != null && sequence == running;
+		if (current) HIT_PHASES.add(phase);
+		if (current || sequence == thrownBy) HitFeedback.interrupted(freeze, shake);
 		long now = Minecraft.getInstance().player.level().getGameTime();
 		for (int i = 0; i < hits; i++) LANDED.add(now);
 		int old = 0;
@@ -512,6 +549,7 @@ public final class LocalMoves {
 	public static void cancel(int echoed, int left) {
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (echoed == running || left == 0) busyUntil = player.level().getGameTime() + left;
+		if (echoed == thrownBy) EmptyHands.stopWaiting();
 		if (echoed != running) return;
 		if (left > 0 && replaced != null && replaced.cooldown() > 0) READY.put(replaced.id(), busyUntil + replaced.cooldown());
 		if (timeline != null) drop(player);
@@ -520,6 +558,7 @@ public final class LocalMoves {
 	public static void stunned() {
 		following = false;
 		busyUntil = 0;
+		EmptyHands.stopWaiting();
 		drop(Minecraft.getInstance().player);
 	}
 
@@ -582,6 +621,8 @@ public final class LocalMoves {
 		combo = 0;
 		ended = 0;
 		busyUntil = 0;
+		thrownBy = 0;
+		EmptyHands.clear();
 		HitFeedback.reset();
 	}
 

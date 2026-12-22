@@ -17,6 +17,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -60,6 +61,30 @@ public final class PlayerMoves {
 		private Move hitMove;
 		@Nullable
 		private Move.Phase hitPhase;
+		@Nullable
+		private Throw thrown;
+		private boolean released;
+	}
+
+	private record Throw(ThrownWeapon entity, Timeline timeline, int sequence, int phase, @Nullable Weapon weapon, long until) {
+	}
+
+	private static final class Landing {
+		private final Timeline timeline;
+		private final int sequence;
+		private final int phase;
+		private int count;
+		private int freeze;
+		private float shake;
+		@Nullable
+		private final Vec3 flight;
+
+		private Landing(Timeline timeline, int sequence, int phase, @Nullable Vec3 flight) {
+			this.timeline = timeline;
+			this.sequence = sequence;
+			this.phase = phase;
+			this.flight = flight;
+		}
 	}
 
 	private static int latency(Player player) {
@@ -158,7 +183,7 @@ public final class PlayerMoves {
 		int before = state.sequence, next = state.next;
 		Weapon weapon = Scripts.current().moves().weapon(player.getMainHandItem());
 		int sequence = -(state.played + 1);
-		if (!(force ? replace(player, state, move, sequence, weapon, 0) : run(player, state, move, sequence, weapon, 0))) return false;
+		if (!(force ? !out(player, state) && replace(player, state, move, sequence, weapon, 0) : run(player, state, move, sequence, weapon, 0))) return false;
 		if (state.timeline == null) {
 			if (replaced == null) {
 				state.weapon = held;
@@ -187,7 +212,7 @@ public final class PlayerMoves {
 	}
 
 	private static boolean run(Player player, State state, Move move, int sequence, @Nullable Weapon weapon, int next) {
-		if (state.timeline != null && !state.timeline.comboOpen(SLACK, SLACK + behind(player, state))) return false;
+		if (out(player, state) || state.timeline != null && !state.timeline.comboOpen(SLACK, SLACK + behind(player, state))) return false;
 		return replace(player, state, move, sequence, weapon, next);
 	}
 
@@ -210,6 +235,7 @@ public final class PlayerMoves {
 			state.landed.clear();
 			state.swung.clear();
 			state.hitMove = null;
+			state.released = false;
 			player.resetAttackStrengthTicker();
 			phaseStarted(player, state);
 		} finally {
@@ -220,7 +246,9 @@ public final class PlayerMoves {
 
 	public static void tick(Player player) {
 		State state = STATES.get(player);
-		if (state == null || state.timeline == null) return;
+		if (state == null) return;
+		out(player, state);
+		if (state.timeline == null) return;
 		if (!player.isAlive()) {
 			end(player, state);
 			return;
@@ -237,7 +265,10 @@ public final class PlayerMoves {
 	private static void advance(Player player, State state) {
 		Timeline timeline = state.timeline;
 		if (timeline.advance()) phaseStarted(player, state);
-		else if (!timeline.done()) script(timeline.move(), timeline.phase().tickScript(), player, null);
+		else if (!timeline.done()) {
+			script(timeline.move(), timeline.phase().tickScript(), player, null);
+			if (state.timeline == timeline) release(player, state, timeline.index(), 1);
+		}
 		if (state.timeline == timeline && timeline.done()) {
 			end(player, state);
 			state.last = timeline;
@@ -272,45 +303,71 @@ public final class PlayerMoves {
 
 	private static void strike(Player player, State state, Timeline timeline, int phase, List<Integer> targets) {
 		Timeline running = state.timeline;
-		int sequence = state.sequence;
-		Move.Phase hitPhase = timeline.move().phases().get(phase);
-		List<Move.Hit> hits = hitPhase.hits();
+		Landing landing = new Landing(timeline, state.sequence, phase, null);
+		List<Move.Hit> hits = timeline.move().phases().get(phase).hits();
 		float since = timeline.progress(phase, -lateSlack(player, state)), until = timeline.progress(phase, slack(player) + 1);
 		List<List<Move.Area>> paths = new ArrayList<>();
 		for (Move.Hit hit : hits) {
 			if (!hit.active(since, until)) paths.add(List.of());
+			else if (hit.thrown() != null) paths.add(List.of());
 			else if (hit.area().shape() == Move.Shape.BLADE) paths.add(List.of(new Move.Area(Move.Shape.BLADE, Hits.reach(player, state.weapon, hit), 0, Vec3.ZERO, Vec3.ZERO, 0)));
 			else paths.add(hit.path(Math.max(since, hit.start()), Math.min(until, hit.end())));
 		}
 		IntSet struck = state.hit.computeIfAbsent(timeline.move().round(phase), round -> new IntOpenHashSet());
 		int rewind = player instanceof ServerPlayer ? PlatformHelper.getInstance().hitRewind() : 0;
-		int count = 0;
-		int freeze = 0;
-		float shake = 0;
 		for (int id : targets) {
 			if (!(player.level().getEntity(id) instanceof LivingEntity target) || !Hits.canTarget(player, target)) continue;
 			int behind = roundTrip(player) + INTERPOLATION + target.getType().updateInterval();
 			Move.Hit touched = touched(player, hits, paths, target, Hits.past(target, Math.min(behind, rewind)));
 			if (touched == null || !struck.add(id)) continue;
-			Move.Interrupt cuts = touched.interrupt() != null && Hits.open(target) ? touched.interrupt() : null;
-			if (Hits.attack(player, target, touched, struck.size() == 1)) {
-				if (cuts != null) {
-					freeze = Math.max(freeze, cuts.freeze());
-					shake = Math.max(shake, cuts.shake());
-				}
-				if (state.timeline == running) state.landed.add(phase);
-				state.recent.add(player.level().getGameTime());
-				count++;
-				if (state.timeline == timeline && timeline.move().carries(phase) && Carry.canCarry(target)) {
-					state.carry.add(player, target);
-					if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().carry(serverPlayer, sequence, id);
-				}
-				script(timeline.move(), hitPhase.hitScript(), player, target);
-			}
+			land(player, state, landing, touched, target, struck.size() == 1);
 			if (state.timeline != running || Hits.stunned(player)) break;
 		}
+		sendLanded(player, state, landing);
+	}
+
+	static void thrownHit(Player player, List<LivingEntity> targets, IntSet struck, Vec3 flight) {
+		State state = STATES.get(player);
+		Throw thrown = state.thrown;
+		Move.Hit hit = thrown.entity.hit();
+		Landing landing = new Landing(thrown.timeline, thrown.sequence, thrown.phase, flight);
+		state.hitMove = thrown.timeline.move();
+		state.hitPhase = state.hitMove.phases().get(thrown.phase);
+		try {
+			for (LivingEntity target : targets) {
+				if (!out(player, state)) break;
+				if (!Hits.canTarget(player, target) || !struck.add(target.getId())) continue;
+				land(player, state, landing, hit, target, struck.size() == 1);
+			}
+		} finally {
+			state.hitMove = null;
+		}
+		landing.freeze = Math.max(landing.freeze, hit.freeze());
+		landing.shake = Math.max(landing.shake, hit.shake());
+		sendLanded(player, state, landing);
+	}
+
+	private static void land(Player player, State state, Landing landing, Move.Hit hit, LivingEntity target, boolean first) {
+		Move move = landing.timeline.move();
+		Move.Interrupt cuts = hit.interrupt() != null && Hits.open(target) ? hit.interrupt() : null;
+		if (!Hits.attack(player, target, hit, first, landing.flight)) return;
+		if (cuts != null) {
+			landing.freeze = Math.max(landing.freeze, cuts.freeze());
+			landing.shake = Math.max(landing.shake, cuts.shake());
+		}
+		if (state.sequence == landing.sequence) state.landed.add(landing.phase);
+		state.recent.add(player.level().getGameTime());
+		landing.count++;
+		if (state.timeline == landing.timeline && move.carries(landing.phase) && Carry.canCarry(target)) {
+			state.carry.add(player, target);
+			if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().carry(serverPlayer, landing.sequence, target.getId());
+		}
+		script(move, move.phases().get(landing.phase).hitScript(), player, target);
+	}
+
+	private static void sendLanded(Player player, State state, Landing landing) {
 		state.recent.removeElements(0, Math.max(0, state.recent.size() - HITS_KEPT));
-		if (count > 0 && player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().landed(serverPlayer, sequence, phase, count, freeze, shake);
+		if (landing.count > 0 && player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().landed(serverPlayer, landing.sequence, landing.phase, landing.count, landing.freeze, landing.shake);
 	}
 
 	@Nullable
@@ -380,6 +437,43 @@ public final class PlayerMoves {
 		if (phase.sound() != null) phase.sound().play(player);
 		script(timeline.move(), phase.startScript(), player, null);
 		if (state.timeline == timeline) script(timeline.move(), phase.tickScript(), player, null);
+		if (state.timeline == timeline) release(player, state, timeline.index(), 1);
+	}
+
+	public static void release(Player player, int sequence, int phase) {
+		State state = STATES.get(player);
+		if (state != null && state.timeline != null && state.sequence == sequence && state.timeline.near(phase, slack(player), lateSlack(player, state))) release(player, state, phase, slack(player) + 1);
+	}
+
+	private static void release(Player player, State state, int phase, int ahead) {
+		if (state.released) return;
+		Timeline timeline = state.timeline;
+		for (Move.Hit hit : timeline.move().phases().get(phase).hits()) {
+			if (hit.thrown() == null || hit.start() > timeline.progress(phase, ahead)) continue;
+			state.released = true;
+			if (player.getMainHandItem().isEmpty() || out(player, state)) return;
+			state.swung.put(phase, timeline.since(phase));
+			ThrownWeapon weapon = new ThrownWeapon(player, hit);
+			long until = player.level().getGameTime() + Mth.ceil(hit.area().range() / hit.thrown().speed() * 3) + 100;
+			if (player.level().addFreshEntity(weapon)) state.thrown = new Throw(weapon, timeline, state.sequence, phase, state.weapon, until);
+			return;
+		}
+	}
+
+	private static boolean out(Player player, State state) {
+		Throw thrown = state.thrown;
+		if (thrown == null) return false;
+		ItemStack held = player.getMainHandItem();
+		boolean same = ItemStack.isSameItem(held, thrown.entity.item()) && Scripts.current().moves().weapon(held) == thrown.weapon;
+		if (same && player.isAlive() && !player.isSpectator() && !thrown.entity.isRemoved() && thrown.entity.level() == player.level() && player.level().getGameTime() < thrown.until) return true;
+		thrown.entity.discard();
+		state.thrown = null;
+		return false;
+	}
+
+	static boolean flying(Player player, ThrownWeapon weapon) {
+		State state = STATES.get(player);
+		return state != null && state.thrown != null && state.thrown.entity == weapon && out(player, state);
 	}
 
 	private static void script(Move move, @Nullable ResourceLocation id, Player player, @Nullable LivingEntity target) {

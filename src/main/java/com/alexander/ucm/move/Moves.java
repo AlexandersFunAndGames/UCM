@@ -59,7 +59,8 @@ public final class Moves {
 	private static final Set<String> SOUND_KEYS = Set.of("id", "volume", "pitch");
 	private static final Set<String> MOVEMENT_KEYS = Set.of("impulse", "keys", "reset", "relative", "input", "turn");
 	private static final Set<String> SPOT_KEYS = Set.of("to", "easing");
-	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "cleave", "knockback", "hitstun", "ignore_iframes", "crit", "offset", "yaw", "keys", "interrupt", "start", "end", "from", "to", "sound", "particle", "freeze", "shake");
+	private static final Set<String> HIT_KEYS = Set.of("shape", "range", "angle", "size", "damage", "cleave", "knockback", "hitstun", "ignore_iframes", "crit", "offset", "yaw", "keys", "interrupt", "start", "end", "from", "to", "sound", "particle", "freeze", "shake",
+		"speed", "width", "pierce", "returns", "spin", "tilt");
 	private static final Set<String> INTERRUPT_KEYS = Set.of("damage", "hitstun", "sound", "particle", "freeze", "shake");
 	private static final Move.Sound INTERRUPT_SOUND = new Move.Sound(Holder.direct(SoundEvent.createVariableRangeEvent(ResourceLocation.withDefaultNamespace("item.shield.break"))), 1, 1);
 	private static final ResourceLocation INTERRUPT_PARTICLE = ResourceLocation.withDefaultNamespace("enchanted_hit");
@@ -400,12 +401,16 @@ public final class Moves {
 		if (parser.failed()) return null;
 		Move move = new Move(file.withPath(file.getPath().substring(MOVES.length())), List.copyOf(phases), cooldown, length, earlyClicks, name);
 		JsonArray list = object.getAsJsonArray("phases");
+		boolean thrown = false;
 		for (int i = 0; i < phases.size(); i++) {
 			List<Move.Hit> hits = phases.get(i).hits();
 			boolean listed = list.get(i).getAsJsonObject().get("hit") instanceof JsonArray;
 			for (int j = 0; j < hits.size(); j++) {
 				String at = "phases[" + i + "].hit" + (listed ? "[" + j + "]" : "") + ".shape";
 				if (hits.get(j).area().shape() == Move.Shape.BLADE && move.swing(i) < 0) parser.fail(at, "\"blade\" needs an \"animation\" on this phase or one before it");
+				if (hits.get(j).thrown() == null) continue;
+				if (thrown) parser.fail(at, "a move can only throw the weapon once");
+				thrown = true;
 			}
 		}
 		return parser.failed() ? null : move;
@@ -638,13 +643,18 @@ public final class Moves {
 	private static Move.Hit hit(JsonObject object, String at, Parser parser) {
 		unknownKeys(object, HIT_KEYS, at, parser);
 		Move.Shape shape = object.get("shape") instanceof JsonPrimitive p && p.isString() ? enumOf(Move.Shape.class, p.getAsString()) : null;
-		if (shape == null) parser.fail(at + "shape", object.has("shape") ? "expected \"arc\", \"box\", \"sphere\" or \"blade\"" : "missing \"shape\"");
+		if (shape == null) parser.fail(at + "shape", object.has("shape") ? "expected \"arc\", \"box\", \"sphere\", \"blade\" or \"thrown\"" : "missing \"shape\"");
 
 		Move.Area area = area(object, new Move.Area(shape, 0, 90, Vec3.ZERO, Vec3.ZERO, 0), shape != Move.Shape.BLADE, at, parser);
 		if (shape == Move.Shape.BLADE) {
 			for (String key : List.of("offset", "yaw", "keys")) {
 				if (object.has(key)) parser.fail(at + key, "blade hits follow the animation, they don't use " + key);
 			}
+		} else if (shape == Move.Shape.THROWN) {
+			for (String key : List.of("offset", "yaw", "keys", "end")) {
+				if (object.has(key)) parser.fail(at + key, "thrown hits fly where you look, they don't use " + key);
+			}
+			if (area.range() > 0 && area.range() < 1) parser.fail(at + "range", "expected blocks, 1 to " + (int) MAX_RANGE);
 		}
 		List<Move.Key> keys = new ArrayList<>();
 		if (object.get("keys") instanceof JsonObject list && list.size() > 0) {
@@ -690,13 +700,28 @@ public final class Moves {
 		}
 		float start = number(object, "start", 0, 1, at, parser), end = number(object, "end", 1, 1, at, parser);
 		float from = number(object, "from", 0, 1, at, parser), to = number(object, "to", 1, 1, at, parser);
-		if (start >= end) parser.fail(at + "end", "has to be above \"start\"");
+		if (start >= end && shape != Move.Shape.THROWN) parser.fail(at + "end", "has to be above \"start\"");
 		if (from >= to) parser.fail(at + "to", "has to be above \"from\"");
 		Move.Sound sound = object.has("sound") ? sound(object.get("sound"), at + "sound", parser) : null;
 		ResourceLocation particle = object.has("particle") ? particle(object.get("particle"), at + "particle", parser) : null;
 		int freeze = whole(object, "freeze", 2, 10, at, parser);
 		float shake = number(object, "shake", 1, 5, at, parser);
-		return new Move.Hit(area, List.copyOf(keys), damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, start, end, from, to, sound, particle, freeze, shake);
+		return new Move.Hit(area, List.copyOf(keys), damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, start, end, from, to, sound, particle, freeze, shake, thrown(object, shape, at, parser));
+	}
+
+	@Nullable
+	private static Move.Thrown thrown(JsonObject object, @Nullable Move.Shape shape, String at, Parser parser) {
+		if (shape != Move.Shape.THROWN) {
+			for (String key : List.of("speed", "width", "pierce", "returns", "spin", "tilt")) {
+				if (object.has(key)) parser.fail(at + key, "only thrown hits use " + key);
+			}
+			return null;
+		}
+		int pierce = 0;
+		if (object.get("pierce") instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() >= 0) pierce = p.getAsInt();
+		else if (object.has("pierce")) parser.fail(at + "pierce", "expected a whole number, 0 goes through everyone");
+		return new Move.Thrown(number(object, "speed", 1.2F, 0.1F, 4, at, parser), number(object, "width", 0.8F, 0.1F, 4, at, parser), pierce, flag(object, "returns", true, at, parser),
+			number(object, "spin", 40, -180, 180, at, parser), number(object, "tilt", 0, -180, 180, at, parser));
 	}
 
 	private static Move.Area area(JsonObject object, Move.Area base, boolean required, String at, Parser parser) {
@@ -767,6 +792,13 @@ public final class Moves {
 		if (!object.has(key)) return fallback;
 		if (object.get(key) instanceof JsonPrimitive p && p.isNumber() && inRange(p.getAsFloat(), 0, max, true)) return p.getAsFloat();
 		parser.fail(at + key, "expected a number, 0 to " + (int) max);
+		return fallback;
+	}
+
+	private static float number(JsonObject object, String key, float fallback, float min, float max, String at, Parser parser) {
+		if (!object.has(key)) return fallback;
+		if (object.get(key) instanceof JsonPrimitive p && p.isNumber() && inRange(p.getAsFloat(), min, max, true)) return p.getAsFloat();
+		parser.fail(at + key, "expected a number, " + min + " to " + max);
 		return fallback;
 	}
 

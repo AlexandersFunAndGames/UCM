@@ -17,6 +17,7 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.MobAttack;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.PlayerMoves;
+import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
@@ -28,6 +29,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
@@ -226,6 +228,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public boolean canStart(Player player, Move move) {
 		return !NeoForge.EVENT_BUS.post(new MoveStartEvent(player, move)).isCanceled();
+	}
+
+	@Override
+	public EntityType<ThrownWeapon> thrownWeapon() {
+		return UCMEntities.THROWN_WEAPON;
 	}
 
 	@Override

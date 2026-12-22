@@ -632,18 +632,25 @@ public final class Attack extends Draft {
 		return true;
 	}
 
-	public void shape(int phase, int box, Move.Shape shape) {
-		if (shape == hit(phase, box).area().shape()) return;
-		edit(() -> {
-			JsonObject hit = json(phase, box);
-			if (hit(phase, box).area().shape() == Move.Shape.BLADE && !hit.has("range")) hit.addProperty("range", 3);
+	@Nullable
+	public String shape(int phase, int box, Move.Shape shape) {
+		Move.Shape old = hit(phase, box).area().shape();
+		if (shape == old) return null;
+		return attempt(phases -> {
+			JsonObject hit = hit(object(phases, phase), box);
+			if (old == Move.Shape.BLADE && !hit.has("range")) hit.addProperty("range", 3);
 			hit.addProperty("shape", shape.name().toLowerCase(Locale.ROOT));
 			reshape(hit, shape);
-			if (shape == Move.Shape.BLADE) List.of("range", "offset", "yaw", "keys").forEach(hit::remove);
-			else {
-				hit.remove("from");
-				hit.remove("to");
-				keys(phase, box).values().forEach(key -> reshape(key.getAsJsonObject(), shape));
+			if (hit.get("keys") instanceof JsonObject keys) keys.entrySet().forEach(key -> reshape(key.getValue().getAsJsonObject(), shape));
+			if (shape != Move.Shape.BLADE) List.of("from", "to").forEach(hit::remove);
+			else List.of("range", "offset", "yaw", "keys").forEach(hit::remove);
+			if (shape == Move.Shape.THROWN) {
+				List.of("offset", "yaw", "keys", "end").forEach(hit::remove);
+				if (hit.get("range").getAsFloat() < 1) hit.addProperty("range", 1);
+			}
+			if (old == Move.Shape.THROWN) {
+				List.of("speed", "width", "pierce", "returns", "spin", "tilt").forEach(hit::remove);
+				if (hit.has("start") && hit.get("start").getAsFloat() == 1) hit.remove("start");
 			}
 		});
 	}

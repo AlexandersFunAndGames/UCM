@@ -148,8 +148,8 @@ public class GoalTests {
 		helper.runAfterDelay(5, () -> {
 			helper.assertTrue(running(winding) && running(plain), "goals aren't running");
 			float base = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-			helper.assertTrue(Hits.attack(player, winding, hit, true), "interrupt hit didn't hurt");
-			helper.assertTrue(Hits.attack(player, plain, hit, true), "plain hit didn't hurt");
+			helper.assertTrue(Hits.attack(player, winding, hit, true, null), "interrupt hit didn't hurt");
+			helper.assertTrue(Hits.attack(player, plain, hit, true, null), "plain hit didn't hurt");
 			helper.assertTrue(Math.abs(plain.getMaxHealth() - plain.getHealth() - base) < 0.01F, "plain damage " + (plain.getMaxHealth() - plain.getHealth()));
 			helper.assertTrue(Math.abs(winding.getMaxHealth() - winding.getHealth() - base * 3) < 0.01F, "interrupt damage " + (winding.getMaxHealth() - winding.getHealth()));
 			helper.assertFalse(running(winding), "windup goal kept running");
@@ -183,7 +183,7 @@ public class GoalTests {
 		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
 		helper.runAfterDelay(5, () -> {
 			helper.assertValueEqual(1, Animator.active(hit).size(), "windup animations");
-			Hits.attack(player, hit, Scripts.current().moves().move(id("stagger")).phases().get(1).hits().getFirst(), true);
+			Hits.attack(player, hit, Scripts.current().moves().move(id("stagger")).phases().get(1).hits().getFirst(), true, null);
 			helper.assertValueEqual(1.0, count(hit, "goal_stops"), "stops after the hit");
 			helper.assertValueEqual(1.0, count(hit, "goal_ticks"), "$interrupted after the hit");
 			helper.assertValueEqual(0, Animator.active(hit).size(), "animations after the hit");

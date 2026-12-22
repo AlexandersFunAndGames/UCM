@@ -33,6 +33,11 @@ final class NumberRow extends UIElement {
 		addChildren(name.layout(l -> l.width(nameWidth)), slider, field);
 	}
 
+	NumberRow zero(Component word) {
+		field.setFormatter(text -> text.equals("0") ? word : Component.literal(text));
+		return this;
+	}
+
 	void name(Component text) {
 		name.setText(text);
 	}

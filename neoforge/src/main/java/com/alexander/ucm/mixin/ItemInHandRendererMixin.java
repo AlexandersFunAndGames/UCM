@@ -1,6 +1,7 @@
 package com.alexander.ucm.mixin;
 
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
+import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.alexander.ucm.neoforge.client.move.LocalMoves;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -46,6 +47,8 @@ public abstract class ItemInHandRendererMixin {
 	@Unique
 	private boolean ucm$offWaits;
 	@Unique
+	private boolean ucm$thrown;
+	@Unique
 	private boolean ucm$up;
 	@Unique
 	private int ucm$strengthTicks;
@@ -62,11 +65,18 @@ public abstract class ItemInHandRendererMixin {
 	@Inject(method = "renderHandsWithItems", at = @At("HEAD"))
 	private void ucm$sampleHands(float partialTick, PoseStack pose, MultiBufferSource.BufferSource buffers, LocalPlayer player, int light, CallbackInfo ci) {
 		FirstPerson.sample(player, partialTick, pose);
-		boolean main = FirstPerson.waits(mainHandItem), off = FirstPerson.waits(offHandItem);
-		if (ucm$mainWaits && !main) mainHandHeight = oMainHandHeight = 0;
+		boolean thrown = EmptyHands.has(player);
+		boolean main = FirstPerson.waits(thrown ? ItemStack.EMPTY : mainHandItem), off = FirstPerson.waits(offHandItem);
+		if (ucm$mainWaits && !main || ucm$thrown && !thrown) mainHandHeight = oMainHandHeight = 0;
 		if (ucm$offWaits && !off) offHandHeight = oOffHandHeight = 0;
+		ucm$thrown = thrown;
 		ucm$mainWaits = main;
 		ucm$offWaits = off;
+	}
+
+	@ModifyExpressionValue(method = "renderHandsWithItems", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;mainHandItem:Lnet/minecraft/world/item/ItemStack;"))
+	private ItemStack ucm$emptyHand(ItemStack stack) {
+		return ucm$thrown ? ItemStack.EMPTY : stack;
 	}
 
 	@WrapOperation(method = "renderHandsWithItems", at = @At(value = "INVOKE",

@@ -50,6 +50,7 @@ final class PreviewPlayer extends RemotePlayer implements Preview {
 	private List<Moment> swing = List.of(), keys = List.of();
 	private Animation drawn, swung;
 	private ItemStack swungItem = ItemStack.EMPTY, armedWith = ItemStack.EMPTY;
+	boolean threw;
 
 	record Moment(float time, Blade blade) {
 	}
@@ -198,7 +199,8 @@ final class PreviewPlayer extends RemotePlayer implements Preview {
 	@Override
 	public ItemStack getItemBySlot(EquipmentSlot slot) {
 		if (self == null) return ItemStack.EMPTY;
-		return slot == EquipmentSlot.MAINHAND ? HeldItem.player() : self.getItemBySlot(slot);
+		if (slot != EquipmentSlot.MAINHAND) return self.getItemBySlot(slot);
+		return threw ? ItemStack.EMPTY : HeldItem.player();
 	}
 
 	PreviewPlayer armed() {

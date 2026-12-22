@@ -160,10 +160,10 @@ public class HitTests {
 			// the test server has pvp off
 			boolean pvp = helper.getLevel().getServer().isPvpAllowed();
 			helper.getLevel().getServer().setPvpAllowed(true);
-			boolean hurt = Hits.attack(attacker, winding, hit, true);
+			boolean hurt = Hits.attack(attacker, winding, hit, true, null);
 			helper.getLevel().getServer().setPvpAllowed(pvp);
 			helper.assertTrue(hurt, "interrupt hit didn't hurt");
-			helper.assertTrue(Hits.attack(attacker, swinging, hit, true), "plain hit didn't hurt");
+			helper.assertTrue(Hits.attack(attacker, swinging, hit, true, null), "plain hit didn't hurt");
 			helper.assertTrue(Math.abs(swinging.getMaxHealth() - swinging.getHealth() - base) < 0.01F, "plain damage " + (swinging.getMaxHealth() - swinging.getHealth()));
 			helper.assertTrue(Math.abs(winding.getMaxHealth() - winding.getHealth() - base * 3) < 0.01F, "interrupt damage " + (winding.getMaxHealth() - winding.getHealth()));
 			helper.assertTrue(PlayerMoves.timeline(winding) == null, "interrupted move kept running");

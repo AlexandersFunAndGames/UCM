@@ -32,6 +32,7 @@ import com.alexander.ucm.store.Behavior;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -42,6 +43,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.entity.PartEntity;
@@ -90,6 +92,7 @@ public class UCMNeoForge {
 			event.register(ScriptRegistries.NODE_TYPE_KEY, registry -> Nodes.register(registry::register));
 			event.register(ScriptRegistries.PROPERTY_KEY, registry -> Nodes.properties(registry::register));
 			event.register(Triggers.KEY, registry -> Triggers.register(registry::register));
+			event.register(Registries.ENTITY_TYPE, registry -> registry.register(Constants.id("thrown_weapon"), UCMEntities.THROWN_WEAPON));
 			event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, registry -> {
 				registry.register(Constants.id("data"), UCMAttachments.DATA);
 				registry.register(Constants.id("synced_data"), UCMAttachments.SYNCED);
@@ -118,6 +121,7 @@ public class UCMNeoForge {
 			.playToServer(MoveKeyPayload.TYPE, MoveKeyPayload.CODEC, MoveKeyPayload::handle)
 			.playToServer(MoveBranchPayload.TYPE, MoveBranchPayload.CODEC, MoveBranchPayload::handle)
 			.playToServer(MoveLandPayload.TYPE, MoveLandPayload.CODEC, MoveLandPayload::handle)
+			.playToServer(MoveReleasePayload.TYPE, MoveReleasePayload.CODEC, MoveReleasePayload::handle)
 			.playToServer(MoveHitPayload.TYPE, MoveHitPayload.CODEC, MoveHitPayload::handle)
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
@@ -172,7 +176,12 @@ public class UCMNeoForge {
 			if (event.getEntity() instanceof Player player && !player.level().isClientSide && PlayerMoves.softLanding(player)) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(LivingKnockBackEvent.class, event -> {
-			if (!event.getEntity().level().isClientSide) event.setStrength(Hits.knockback(event.getEntity(), event.getStrength()));
+			if (event.getEntity().level().isClientSide) return;
+			event.setStrength(Hits.knockback(event.getEntity(), event.getStrength()));
+			Vec3 flight = Hits.flight(event.getEntity());
+			if (flight == null || flight.horizontalDistanceSqr() < 1.0E-5) return;
+			event.setRatioX(-flight.x);
+			event.setRatioZ(-flight.z);
 		});
 		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> DataStore.resyncDropped());
 		NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {

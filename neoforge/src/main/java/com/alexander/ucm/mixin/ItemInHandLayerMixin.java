@@ -4,6 +4,8 @@ import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
+import com.alexander.ucm.neoforge.client.move.EmptyHands;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -38,6 +40,12 @@ public abstract class ItemInHandLayerMixin {
 		float headYaw, float headPitch, CallbackInfo ci) {
 		ModelAnimator.hands(entity, partialTick, ucm$items, p -> FirstPerson.body(p, entity));
 		if (entity == FirstPerson.drawing) SeeThrough.arms(pose, (ArmedModel) ((ItemInHandLayer<?, ?>) (Object) this).getParentModel());
+	}
+
+	@ModifyExpressionValue(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/entity/LivingEntity;getMainHandItem()Lnet/minecraft/world/item/ItemStack;"))
+	private ItemStack ucm$emptyHand(ItemStack stack, @Local(argsOnly = true) LivingEntity entity) {
+		return EmptyHands.has(entity) ? ItemStack.EMPTY : stack;
 	}
 
 	@WrapOperation(method = "renderArmWithItem", at = @At(value = "INVOKE",

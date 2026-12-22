@@ -42,6 +42,8 @@ public final class Hits {
 	private static Move.Hit hit;
 	@Nullable
 	private static LivingEntity target;
+	@Nullable
+	private static Vec3 flight;
 	private static boolean landed;
 
 	public static List<LivingEntity> targets(Player player, List<Move.Area> path) {
@@ -95,7 +97,7 @@ public final class Hits {
 		Vec3 from = eye.add(turned(area.offset(), yaw));
 		double reach = area.reach();
 		return switch (area.shape()) {
-			case SPHERE, BLADE -> new AABB(from, from).inflate(reach);
+			case SPHERE, BLADE, THROWN -> new AABB(from, from).inflate(reach);
 			case ARC -> new AABB(from.x - reach, self.minY + area.offset().y, from.z - reach, from.x + reach, self.maxY + area.offset().y, from.z + reach);
 			case BOX -> new AABB(from, from).inflate(reach, area.size().y / 2, reach);
 		};
@@ -110,7 +112,7 @@ public final class Hits {
 		Vec3 from = eye.add(turned(area.offset(), yaw));
 		float facing = yaw + area.yaw();
 		return switch (area.shape()) {
-			case SPHERE, BLADE -> closest(box, from).distanceToSqr(from) <= area.range() * area.range();
+			case SPHERE, BLADE, THROWN -> closest(box, from).distanceToSqr(from) <= area.range() * area.range();
 			case ARC -> box.maxY >= self.minY + area.offset().y && box.minY <= self.maxY + area.offset().y && arc(area, from, facing, box);
 			case BOX -> box(area, from, facing, box);
 		};
@@ -183,8 +185,11 @@ public final class Hits {
 	}
 
 	static boolean seen(Player player, AABB box) {
-		Vec3 eye = player.getEyePosition();
-		return clear(player, eye, box.getCenter()) || clear(player, eye, closest(box, eye));
+		return seen(player, player.getEyePosition(), box);
+	}
+
+	static boolean seen(Player player, Vec3 from, AABB box) {
+		return clear(player, from, box.getCenter()) || clear(player, from, closest(box, from));
 	}
 
 	private static boolean clear(Player player, Vec3 from, Vec3 to) {
@@ -197,7 +202,7 @@ public final class Hits {
 		return share >= hit.from() - slack / reach && share <= hit.to() + slack / reach;
 	}
 
-	public static boolean attack(Player player, LivingEntity entity, Move.Hit with, boolean first) {
+	public static boolean attack(Player player, LivingEntity entity, Move.Hit with, boolean first, @Nullable Vec3 along) {
 		if (with.ignoreIframes()) entity.invulnerableTime = 0;
 		AttributeInstance damage = player.getAttribute(Attributes.ATTACK_DAMAGE);
 		Move.Interrupt interrupt = with.interrupt();
@@ -205,9 +210,11 @@ public final class Hits {
 		float scale = with.damage() * (open ? interrupt.damage() : 1) * (first ? 1 : with.cleave());
 		Move.Hit outerHit = hit;
 		LivingEntity outerTarget = target;
+		Vec3 outerFlight = flight;
 		boolean outerLanded = landed;
 		hit = with;
 		target = entity;
+		flight = along;
 		landed = false;
 		boolean hurt;
 		try {
@@ -223,6 +230,7 @@ public final class Hits {
 		} finally {
 			hit = outerHit;
 			target = outerTarget;
+			flight = outerFlight;
 			landed = outerLanded;
 			damage.removeModifier(DAMAGE);
 			player.resetAttackStrengthTicker();
@@ -271,6 +279,15 @@ public final class Hits {
 
 	public static float knockback(LivingEntity entity, float strength) {
 		return hit != null && entity == target ? strength * hit.knockback() : strength;
+	}
+
+	@Nullable
+	public static Vec3 flight(LivingEntity entity) {
+		return entity == target ? flight : null;
+	}
+
+	public static boolean slows(Player player) {
+		return flight == null || player.level().isClientSide;
 	}
 
 	public static void stun(LivingEntity entity, int ticks) {

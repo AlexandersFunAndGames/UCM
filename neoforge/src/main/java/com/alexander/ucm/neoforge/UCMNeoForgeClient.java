@@ -1,18 +1,22 @@
 package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelExport;
 import com.alexander.ucm.neoforge.client.anim.RecordedCopies;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
+import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.alexander.ucm.neoforge.client.move.HitFeedback;
 import com.alexander.ucm.neoforge.client.move.LocalMoves;
 import com.alexander.ucm.neoforge.client.move.MoveTooltip;
+import com.alexander.ucm.neoforge.client.move.ThrownWeaponRenderer;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
@@ -33,6 +37,7 @@ import net.neoforged.neoforge.client.event.RenderTooltipEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
@@ -48,6 +53,7 @@ public class UCMNeoForgeClient {
 			for (KeyMapping key : LocalMoves.KEYS) event.register(key);
 		});
 		modEventBus.addListener(EntityRenderersEvent.AddLayers.class, event -> RecordedCopies.remeasure());
+		modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerEntityRenderer(UCMEntities.THROWN_WEAPON, ThrownWeaponRenderer::new));
 		modEventBus.addListener(SeeThrough::register);
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
 			EditorClient.clear();
@@ -83,8 +89,13 @@ public class UCMNeoForgeClient {
 			event.setSwingHand(false);
 		});
 		NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent.class, event -> ModelExport.register(event.getDispatcher(), event.getBuildContext()));
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, EntityJoinLevelEvent.class, event -> {
+			if (event.getLevel().isClientSide && event.getEntity() instanceof ThrownWeapon weapon) EmptyHands.spawned(weapon);
+		});
 		NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, event -> {
-			if (event.getLevel().isClientSide) ClientAnimations.remove(event.getEntity().getId());
+			if (!event.getLevel().isClientSide) return;
+			ClientAnimations.remove(event.getEntity().getId());
+			if (event.getEntity() instanceof ThrownWeapon weapon) EmptyHands.gone(weapon);
 		});
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, event -> {
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) SeeThrough.composite();
@@ -98,7 +109,9 @@ public class UCMNeoForgeClient {
 			if (EditorClient.listener != null && EditorClient.listener == Minecraft.getInstance().screen && event.getY() < 24) event.setY(event.getY() + 24);
 		});
 		NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
-			if (event.getLevel().isClientSide()) ClientAnimations.clear();
+			if (!event.getLevel().isClientSide()) return;
+			ClientAnimations.clear();
+			EmptyHands.clear();
 		});
 	}
 }
