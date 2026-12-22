@@ -1,6 +1,7 @@
 package com.alexander.ucm;
 
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
@@ -105,6 +106,22 @@ class EditorModelTests {
 		assertRoundTrip("events/notobject", "[1, 2]");
 		assertRoundTrip("events/notarray", """
 			{"trigger": "entity_tick", "actions": 5}""");
+	}
+
+	@Test
+	void nullsSurviveAnEdit() {
+		ScriptFile file = decode("ai/doors", """
+			{"entities": "minecraft:zombie", "note": null, "brain": {"note": null}}""");
+		file.setHeader("can_float", new JsonPrimitive(true));
+		assertEquals(file.encode(), JsonParser.parseString(EditorFiles.pretty(file.encode())));
+	}
+
+	@Test
+	void onlyObjectsHaveBlocks() {
+		assertTrue(decode("data/mana", "{}").hasBlocks());
+		assertFalse(decode("data/mana", "[]").hasBlocks());
+		assertFalse(decode("events/a", "").hasBlocks());
+		assertFalse(decode("moves/swing", "{}").hasBlocks());
 	}
 
 	@Test
@@ -240,7 +257,7 @@ class EditorModelTests {
 		String lunge = Files.readString(RESOURCES.resolve("goals/husk_lunge.json"));
 		assertRoundTrip("goals/husk_lunge", lunge);
 		assertRoundTrip("ai/zombie_doors", Files.readString(RESOURCES.resolve("ai/zombie_doors.json")));
-		assertEquals(ScriptFile.Kind.DATA, decode("ai/zombie_doors", "{}").kind());
+		assertEquals(ScriptFile.Kind.AI, decode("ai/zombie_doors", "{}").kind());
 		assertRoundTrip("ai/piglin", """
 			{"entities": "minecraft:piglin", "brain": {"remove": ["MeleeAttack"], "activities": {
 				"minecraft:admire_item": {"remove": true},

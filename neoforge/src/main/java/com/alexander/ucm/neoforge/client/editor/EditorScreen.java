@@ -84,6 +84,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	@Nullable
 	private String sent;
 	private boolean blockMode = true;
+	private boolean showingBlocks;
 	private int edits;
 	private int savedAt = -1;
 	private List<LoadError> errors = List.of();
@@ -104,7 +105,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		delete.setText("ucm.editor.delete").setOnClick(e -> confirm(Component.translatable("ucm.editor.delete.confirm", id), "ucm.editor.delete", () -> PacketDistributor.sendToServer(new EditorDeletePayload(id))));
 		blocks.setOnClick(e -> {
 			blockView.flush();
-			blockMode = !showingBlocks();
+			blockMode = !showingBlocks;
 			showWorkspace();
 		});
 		title.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flex(1));
@@ -225,7 +226,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 
 	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
-		if (showingBlocks() && !(modularUI.getFocusedElement() instanceof TextField) && blockView.shortcut(key, modifiers)) return true;
+		if (showingBlocks && !(modularUI.getFocusedElement() instanceof TextField) && blockView.shortcut(key, modifiers)) return true;
 		if (key == GLFW.GLFW_KEY_ESCAPE && json.popupOpen()) {
 			json.hidePopup();
 			return true;
@@ -283,6 +284,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		edits++;
 		dirty = true;
 		decode(String.join("\n", lines));
+		blocks.setActive(file != null && file.hasBlocks());
 		refreshTitle();
 	}
 
@@ -314,20 +316,17 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	}
 
 	private void showWorkspace() {
-		boolean showing = showingBlocks();
-		blocks.setText(showing ? "ucm.editor.json" : "ucm.editor.blocks");
+		showingBlocks = blockMode && file != null && file.hasBlocks();
+		blocks.setText(showingBlocks ? "ucm.editor.json" : "ucm.editor.blocks");
 		workspace.clearAllChildren();
-		if (!showing) {
+		if (!showingBlocks) {
 			workspace.addChild(jsonPane);
 			return;
 		}
 		blockView.show(file, ResourceLocation.parse(id), editable, selectedPath);
 		palette.update(ResourceLocation.parse(id), String.join("\n", json.getValue()));
-		workspace.addChildren(blockView, palette);
-	}
-
-	private boolean showingBlocks() {
-		return blockMode && file != null && file.kind() != ScriptFile.Kind.DATA;
+		workspace.addChild(blockView);
+		if (file.kind() != ScriptFile.Kind.DATA && file.kind() != ScriptFile.Kind.AI) workspace.addChild(palette);
 	}
 
 	void blocksEdited() {
@@ -348,7 +347,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	}
 
 	private void save() {
-		if (showingBlocks()) blockView.flush();
+		if (showingBlocks) blockView.flush();
 		savedAt = edits;
 		String text = String.join("\n", json.getValue());
 		if (text.length() > EditorFiles.MAX_JSON) {
@@ -484,7 +483,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	private void refresh() {
 		refreshTitle();
 		save.setActive(id != null && editable);
-		blocks.setActive(file != null && file.kind() != ScriptFile.Kind.DATA);
+		blocks.setActive(file != null && file.hasBlocks());
 		delete.setActive(id != null && nodes.containsKey(id) && nodes.get(id).getContent().pack().equals(EditorFiles.PACK));
 		selectCurrent();
 		markErrors();
@@ -495,7 +494,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			row.setText(error.path().isEmpty() ? Component.literal(error.message()) : Component.translatable("ucm.editor.error", error.path(), error.message()));
 			row.addEventListener(UIEvents.CLICK, e -> {
 				selectedPath = error.path();
-				if (showingBlocks()) blockView.reveal(error.path());
+				if (showingBlocks) blockView.reveal(error.path());
 				else json.reveal(Cursor.line(String.join("\n", json.getValue()), error.path()) - 1);
 			});
 			errorList.addScrollViewChild(row);

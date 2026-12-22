@@ -1,5 +1,6 @@
 package com.alexander.ucm.gametest;
 
+import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.script.Side;
@@ -39,6 +40,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -289,6 +291,29 @@ public class AiEditTests {
 		reload(zombie, load(helper));
 		helper.assertValueEqual(0L, count(zombie, OpenDoorGoal.class), "open door goal after restore");
 		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void editScriptedGoals(GameTestHelper helper) {
+		String goal = "{\"entities\": [\"minecraft:pig\", \"minecraft:cow\"], \"priority\": %d, \"can_start\": false}";
+		String[] files = {"goals/a", goal.formatted(11), "goals/b", goal.formatted(12), "ai/pig", """
+			{"entities": "minecraft:pig", "remove": ["ucmgametest:goals/a"], "set_priority": {"ucmgametest:goals/b": 13}}"""};
+		Scripts scripts = load(helper, files);
+		Mob pig = helper.spawn(EntityType.PIG, 1, 1, 1);
+		Mob cow = helper.spawn(EntityType.COW, 3, 1, 1);
+		reload(pig, scripts);
+		reload(cow, scripts);
+		helper.assertValueEqual(List.of("a 11", "b 12"), scripted(cow), "cow goals");
+		helper.assertValueEqual(List.of("b 13"), scripted(pig), "edited pig goals");
+		helper.assertTrue(scripts.warnings().isEmpty(), "unexpected warnings: " + scripts.warnings());
+		reload(pig, load(helper, Arrays.copyOf(files, 4)));
+		helper.assertValueEqual(List.of("a 11", "b 12"), scripted(pig), "pig goals without the ai file");
+		helper.succeed();
+	}
+
+	private static List<String> scripted(Mob mob) {
+		return mob.goalSelector.getAvailableGoals().stream().filter(goal -> goal.getGoal() instanceof ScriptGoal)
+			.map(goal -> ((ScriptGoal) goal.getGoal()).script().file().getPath().substring(6) + " " + goal.getPriority()).sorted().toList();
 	}
 
 	private static TranslatableContents line(List<TranslatableContents> out, String key, String name) {

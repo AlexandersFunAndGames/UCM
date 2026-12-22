@@ -89,12 +89,14 @@ public final class AiEdit {
 		if (edits.isEmpty()) return;
 		Originals originals = new Originals(edits, navigations(mob));
 		((AiMob) mob).ucm$setAiOriginals(originals);
+		Map<Goal, Integer> priorities = new HashMap<>();
 		for (AiEdit edit : edits) {
-			for (String name : edit.editGoals(mob, originals)) {
+			for (String name : edit.editGoals(mob, originals, priorities)) {
 				edit.warn(mob, name, "found no goal named {} on {} right now");
 			}
 			edit.editNavigation(mob, originals);
 		}
+		move(mob, originals, priorities);
 		addDoorGoal(mob, originals);
 		if (originals.editsBrain) editBrain(mob, originals);
 		if (originals.activities != null) originals.activities.attach(mob, mob.getBrain());
@@ -156,10 +158,12 @@ public final class AiEdit {
 	public static void reapply(Mob mob) {
 		Originals originals = ((AiMob) mob).ucm$aiOriginals();
 		if (originals == null) return;
+		Map<Goal, Integer> priorities = new HashMap<>();
 		for (AiEdit edit : originals.edits) {
-			edit.editGoals(mob, originals);
+			edit.editGoals(mob, originals, priorities);
 			edit.editNavigation(mob, originals);
 		}
+		move(mob, originals, priorities);
 		addDoorGoal(mob, originals);
 	}
 
@@ -196,7 +200,7 @@ public final class AiEdit {
 		return ((AiMob) mob).ucm$aiOriginals();
 	}
 
-	private List<String> editGoals(Mob mob, Originals originals) {
+	private List<String> editGoals(Mob mob, Originals originals, Map<Goal, Integer> wanted) {
 		List<String> missed = new ArrayList<>();
 		for (String name : remove) {
 			boolean hit = originals.removed.stream().anyMatch(saved -> named(saved.goal(), name));
@@ -214,15 +218,24 @@ public final class AiEdit {
 			for (GoalSelector selector : List.of(mob.goalSelector, mob.targetSelector)) {
 				for (WrappedGoal wrapped : matching(selector, entry.getKey())) {
 					hit = true;
-					if (wrapped.getPriority() == entry.getValue()) continue;
-					save(originals.moved, selector, wrapped);
-					selector.removeGoal(wrapped.getGoal());
-					selector.addGoal(entry.getValue(), wrapped.getGoal());
+					wanted.put(wrapped.getGoal(), entry.getValue());
 				}
 			}
 			if (!hit) missed.add(entry.getKey());
 		}
 		return missed;
+	}
+
+	private static void move(Mob mob, Originals originals, Map<Goal, Integer> priorities) {
+		for (GoalSelector selector : List.of(mob.goalSelector, mob.targetSelector)) {
+			for (WrappedGoal wrapped : List.copyOf(selector.getAvailableGoals())) {
+				Integer priority = priorities.get(wrapped.getGoal());
+				if (priority == null || priority == wrapped.getPriority()) continue;
+				save(originals.moved, selector, wrapped);
+				selector.removeGoal(wrapped.getGoal());
+				selector.addGoal(priority, wrapped.getGoal());
+			}
+		}
 	}
 
 	private void editNavigation(Mob mob, Originals originals) {
@@ -280,10 +293,11 @@ public final class AiEdit {
 	}
 
 	private static List<WrappedGoal> matching(GoalSelector selector, String name) {
-		return selector.getAvailableGoals().stream().filter(wrapped -> !(wrapped.getGoal() instanceof ScriptGoal) && named(wrapped.getGoal(), name)).toList();
+		return selector.getAvailableGoals().stream().filter(wrapped -> named(wrapped.getGoal(), name)).toList();
 	}
 
 	private static boolean named(Goal goal, String name) {
+		if (goal instanceof ScriptGoal script) return name.equals(script.script().file().toString());
 		return goal.getClass().getSimpleName().equals(name) || goal.getClass().getName().equals(name);
 	}
 

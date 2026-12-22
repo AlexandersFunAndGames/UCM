@@ -30,6 +30,8 @@ import static com.alexander.ucm.script.ValueType.TEXT;
 import static com.alexander.ucm.script.ValueType.VEC3;
 
 public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, Object fallback, boolean save, Sync sync, boolean keepOnDeath) {
+	public static final List<String> TYPES = List.of("boolean", "number", "string", "vec3", "nbt", "text",
+		"list<boolean>", "list<number>", "list<string>", "list<vec3>", "list<nbt>", "list<text>");
 	private static final Set<String> KEYS = Set.of("type", "default", "save", "sync", "keep_on_death");
 	private static Map<ResourceLocation, DataKey> active = Map.of();
 	private static int generation;
@@ -83,6 +85,11 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 		boolean save = flag(object, "save", true, parser);
 		boolean keepOnDeath = flag(object, "keep_on_death", false, parser);
 		return parser.failed() ? null : new DataKey(id, type, codec, fallback, save, sync, keepOnDeath);
+	}
+
+	public static boolean accepts(ValueType type, JsonElement value) {
+		Codec<Object> codec = codec(type);
+		return codec != null && codec.parse(JsonOps.INSTANCE, value).isSuccess();
 	}
 
 	@Override

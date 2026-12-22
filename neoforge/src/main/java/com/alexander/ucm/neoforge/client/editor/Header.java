@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 class Header {
@@ -123,20 +124,15 @@ class Header {
 	private UIElement selector(@Nullable JsonElement value) {
 		String current = value instanceof JsonPrimitive p ? p.getAsString() : "goal";
 		if (value != null && !SELECTORS.contains(current)) return view.raw("selector", value);
-		Selector<String> selector = new Selector<String>().setCandidates(SELECTORS).setSelected(current, false);
-		selector.setCandidateUIProvider(UIElementProvider.text(id -> Component.translatable("ucm.editor.header.selector." + id)));
-		selector.setOnValueChanged(picked -> {
-			view.flush();
+		return picker(SELECTORS, current, "ucm.editor.header.selector.", picked -> {
 			Map<String, JsonElement> header = file.header();
 			for (String key : picked.equals("brain") ? List.of("flags", "interruptible", "pause_brain") : List.of("activity")) {
 				if (header.containsKey(key)) file.clear(key);
 			}
 			if (picked.equals("goal")) file.clear("selector");
 			else file.setHeader("selector", new JsonPrimitive(picked));
-			view.edited(true);
+			view.screen.later(view::rebuild);
 		});
-		selector.setActive(view.editable());
-		return selector;
 	}
 
 	private UIElement flags(@Nullable JsonElement value) {
@@ -198,7 +194,7 @@ class Header {
 		row.addChildren(toggle, name);
 	}
 
-	private UIElement entities(@Nullable JsonElement value) {
+	UIElement entities(@Nullable JsonElement value) {
 		List<String> ids = new ArrayList<>();
 		if (value instanceof JsonPrimitive p && p.isString()) ids.add(p.getAsString());
 		else if (value instanceof JsonArray array) {
@@ -211,21 +207,16 @@ class Header {
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
 		UIElement chips = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(2));
 		for (String id : ids) {
-			UIElement chip = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2).height(14).paddingHorizontal(3));
-			chip.style(s -> s.background(BlockView.sprite(16, 1, 0x404040)));
-			chip.addChild(BlockView.white(IdSearch.entityName(id)));
-			if (view.editable()) chip.addChild(view.button(Themes.REMOVE, "ucm.editor.header.entities.remove", () -> {
+			chips.addChild(chip(IdSearch.entityName(id), () -> {
 				List<String> left = new ArrayList<>(ids);
 				left.remove(id);
 				setEntities(left);
 			}));
-			chips.addChild(chip);
 		}
 		if (!ids.isEmpty()) column.addChild(chips);
-		if (!view.editable()) {
-			if (ids.isEmpty()) column.addChild(BlockView.plain(Component.translatable("ucm.editor.header.entities.hint")));
-			return column;
-		}
+		else if (file.kind() != ScriptFile.Kind.EVENT) column.addChild(BlockView.plain(Component.translatable("ucm.editor.header.entities.required")));
+		else if (!view.editable()) column.addChild(BlockView.plain(Component.translatable("ucm.editor.header.entities.hint")));
+		if (!view.editable()) return column;
 
 		Map<String, Component> known = new LinkedHashMap<>(IdSearch.known(IdKind.ENTITIES));
 		ids.forEach(known::remove);
@@ -242,6 +233,46 @@ class Header {
 		});
 		view.fields.put("entities", search);
 		return column.addChild(search);
+	}
+
+	UIElement chip(Component name, Runnable remove) {
+		UIElement chip = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2).height(14).paddingHorizontal(3));
+		chip.style(s -> s.background(BlockView.sprite(16, 1, 0x404040)));
+		chip.addChild(BlockView.white(name));
+		if (view.editable()) chip.addChild(view.button(Themes.REMOVE, "ucm.editor.header.entities.remove", remove));
+		return chip;
+	}
+
+	static UIElement row(String folder, String key, UIElement input) {
+		input.layout(l -> l.flex(1));
+		Label label = new Label();
+		label.setText(Component.translatable("ucm.editor." + folder + "." + key));
+		label.textStyle(s -> s.textAlignVertical(Vertical.CENTER));
+		label.layout(l -> l.width(84).height(14));
+		label.style(s -> s.tooltips(Component.translatable("ucm.editor.field." + folder + "." + key)));
+		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.FLEX_START).gapAll(4))
+			.addChildren(label, input);
+	}
+
+	UIElement choice(String key, @Nullable JsonElement value, String lang, Consumer<Boolean> write) {
+		if (value != null && !(value instanceof JsonPrimitive p && p.isBoolean())) return view.raw(key, value);
+		String current = value == null ? "unset" : value.getAsBoolean() ? "on" : "off";
+		Selector<String> selector = picker(List.of("unset", "on", "off"), current, lang,
+			picked -> write.accept(picked.equals("unset") ? null : picked.equals("on")));
+		view.fields.put(key, selector);
+		return selector;
+	}
+
+	Selector<String> picker(List<String> options, String current, String lang, Consumer<String> write) {
+		Selector<String> selector = new Selector<String>().setCandidates(options).setSelected(current, false);
+		selector.setCandidateUIProvider(UIElementProvider.text(id -> Component.translatable(lang + id)));
+		selector.setOnValueChanged(picked -> {
+			view.flush();
+			view.pend(picked, write);
+			view.flush();
+		});
+		selector.setActive(view.editable());
+		return selector;
 	}
 
 	private void setEntities(List<String> ids) {

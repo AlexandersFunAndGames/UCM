@@ -1,5 +1,6 @@
 package com.alexander.ucm.ai;
 
+import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
@@ -8,6 +9,7 @@ import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ValueType;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -26,6 +28,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 public class ScriptGoal extends Goal {
 	private final Mob mob;
@@ -34,6 +37,7 @@ public class ScriptGoal extends Goal {
 	private int phase;
 	private int ticks;
 	private boolean done;
+	private boolean interrupted;
 	private long cooldownEnd;
 	private boolean refused;
 
@@ -42,6 +46,8 @@ public class ScriptGoal extends Goal {
 		this.script = script;
 		frame = new Frame(script.frameSize);
 		setFlags(script.flags);
+		AiMob.Cooldown left = ((AiMob) mob).ucm$cooldowns().get(script.file);
+		if (left != null && left.file().equals(script.json)) cooldownEnd = left.end();
 	}
 
 	public GoalScript script() {
@@ -72,9 +78,11 @@ public class ScriptGoal extends Goal {
 	@Nullable
 	public WrappedGoal blocker() {
 		if (script.activity != null) return null;
-		for (WrappedGoal other : (script.target ? mob.targetSelector : mob.goalSelector).getAvailableGoals()) {
+		Set<WrappedGoal> goals = (script.target ? mob.targetSelector : mob.goalSelector).getAvailableGoals();
+		int priority = goals.stream().filter(own -> own.getGoal() == this).findFirst().orElseThrow().getPriority();
+		for (WrappedGoal other : goals) {
 			if (!other.isRunning() || other.getGoal() == this || Collections.disjoint(other.getFlags(), getFlags())) continue;
-			if (!other.isInterruptable() || other.getPriority() <= script.priority) return other;
+			if (!other.isInterruptable() || other.getPriority() <= priority) return other;
 		}
 		return null;
 	}
@@ -89,12 +97,23 @@ public class ScriptGoal extends Goal {
 
 	public static void interrupt(Mob mob) {
 		for (WrappedGoal wrapped : mob.goalSelector.getAvailableGoals()) {
-			if (wrapped.isRunning() && wrapped.getGoal() instanceof ScriptGoal goal && goal.winding()) wrapped.stop();
+			if (!wrapped.isRunning() || !(wrapped.getGoal() instanceof ScriptGoal goal) || !goal.winding()) continue;
+			goal.cut();
+			wrapped.stop();
 		}
 		List<ScriptBehavior> behaviors = ((AiMob) mob).ucm$brainBehaviors();
 		if (behaviors == null) return;
 		for (ScriptBehavior behavior : behaviors) {
-			if (behavior.winding()) behavior.doStop((ServerLevel) mob.level(), mob, mob.level().getGameTime());
+			if (!behavior.winding()) continue;
+			behavior.goal().cut();
+			behavior.doStop((ServerLevel) mob.level(), mob, mob.level().getGameTime());
+		}
+	}
+
+	private void cut() {
+		interrupted = true;
+		for (int i = 0; i <= phase; i++) {
+			for (ResourceLocation id : script.phases[i].ownAnimations()) Animator.stop(mob, id, 3);
 		}
 	}
 
@@ -184,8 +203,10 @@ public class ScriptGoal extends Goal {
 	public void stop() {
 		done = true;
 		cooldownEnd = mob.level().getGameTime() + script.cooldown;
+		((AiMob) mob).ucm$cooldowns().put(script.file, new AiMob.Cooldown(script.json, cooldownEnd));
 		if (script.pauseBrain) ((AiMob) mob).ucm$changeBrainPauses(-1);
 		run(script.stop);
+		interrupted = false;
 		phase = 0;
 		ticks = 0;
 	}
@@ -203,6 +224,7 @@ public class ScriptGoal extends Goal {
 		ctx.obj(script.targetSlot, target());
 		ctx.num(script.time, ticks / 20.0);
 		ctx.obj(script.phase, script.phases[phase].name());
+		ctx.num(script.interrupted, interrupted ? 1 : 0);
 		return ctx;
 	}
 

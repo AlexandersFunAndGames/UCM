@@ -6,6 +6,7 @@ import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
+import com.google.gson.JsonElement;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
@@ -23,6 +24,7 @@ import java.util.Set;
 
 public final class GoalScript {
 	final ResourceLocation file;
+	final JsonElement json;
 	final EntityFilter filter;
 	final boolean target;
 	@Nullable
@@ -38,6 +40,7 @@ public final class GoalScript {
 	final int targetSlot;
 	final int time;
 	final int phase;
+	final int interrupted;
 	final int[] state;
 	final ValueType[] stateTypes;
 	final BoolNode canStart;
@@ -51,12 +54,13 @@ public final class GoalScript {
 	private final Set<EntityType<?>> warned = Collections.newSetFromMap(new IdentityHashMap<>());
 	private final List<LoadError> warnings;
 
-	public record Phase(String name, int duration, boolean windup, @Nullable BoolNode until, ActionNode start, ActionNode tick, List<ResourceLocation> animations) {
+	public record Phase(String name, int duration, boolean windup, @Nullable BoolNode until, ActionNode start, ActionNode tick, List<ResourceLocation> animations, List<ResourceLocation> ownAnimations) {
 	}
 
-	public GoalScript(ResourceLocation file, EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
-			int frameSize, int self, int level, int targetSlot, int time, int phase, int[] state, ValueType[] stateTypes, BoolNode canStart, @Nullable BoolNode canContinue, Phase[] phases, ActionNode stop, List<LoadError> warnings) {
+	public GoalScript(ResourceLocation file, JsonElement json, EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
+			int frameSize, int self, int level, int targetSlot, int time, int phase, int interrupted, int[] state, ValueType[] stateTypes, BoolNode canStart, @Nullable BoolNode canContinue, Phase[] phases, ActionNode stop, List<LoadError> warnings) {
 		this.file = file;
+		this.json = json;
 		this.filter = filter;
 		this.target = target;
 		this.activity = activity;
@@ -71,6 +75,7 @@ public final class GoalScript {
 		this.targetSlot = targetSlot;
 		this.time = time;
 		this.phase = phase;
+		this.interrupted = interrupted;
 		this.state = state;
 		this.stateTypes = stateTypes;
 		this.canStart = canStart;

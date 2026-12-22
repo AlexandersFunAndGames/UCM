@@ -1,7 +1,9 @@
 package com.alexander.ucm.gametest;
 
+import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.ai.ScriptGoal;
+import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
@@ -163,6 +165,75 @@ public class GoalTests {
 			helper.assertValueEqual(0.0, count(winding, "goal_ticks"), "strike phase ran after the interrupt");
 			helper.assertValueEqual(1.0, count(winding, "goal_starts"), "goal restarted through the cooldown");
 			helper.assertTrue(count(plain, "goal_ticks") > 0, "plain goal never reached its strike");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 60)
+	public static void stopKnowsAnInterrupt(GameTestHelper helper) {
+		Scripts scripts = load(helper, "goals/slam", """
+			{"entities": "minecraft:pig", "priority": 0, "cooldown": 10, "can_start": true, "phases": [
+				{"name": "wind", "duration": 0.5, "windup": true, "start": [{"type": "play_animation", "of": "$this", "animation": "ucmgametest:test.loop"}]}],
+			"stop": [%s, {"type": "if", "condition": "$interrupted", "then": [%s]}]}""".formatted(counter("goal_stops"), counter("goal_ticks")));
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Pig hit = helper.spawn(EntityType.PIG, 2, 1, 2);
+		Pig plain = helper.spawn(EntityType.PIG, 4, 1, 2);
+		replace(hit, scripts);
+		replace(plain, scripts);
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		helper.runAfterDelay(5, () -> {
+			helper.assertValueEqual(1, Animator.active(hit).size(), "windup animations");
+			Hits.attack(player, hit, Scripts.current().moves().move(id("stagger")).phases().get(1).hits().getFirst(), true);
+			helper.assertValueEqual(1.0, count(hit, "goal_stops"), "stops after the hit");
+			helper.assertValueEqual(1.0, count(hit, "goal_ticks"), "$interrupted after the hit");
+			helper.assertValueEqual(0, Animator.active(hit).size(), "animations after the hit");
+		});
+		helper.runAfterDelay(20, () -> {
+			helper.assertValueEqual(1.0, count(plain, "goal_stops"), "stops after a normal end");
+			helper.assertValueEqual(0.0, count(plain, "goal_ticks"), "$interrupted after a normal end");
+			helper.assertValueEqual(1, Animator.active(plain).size(), "animations after a normal end");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 60)
+	public static void reloadKeepsCooldowns(GameTestHelper helper) {
+		String[] file = {"goals/once", """
+			{"entities": "minecraft:pig", "priority": 0, "cooldown": 10, "can_start": true, "can_continue": false, "start": [%s], "stop": [%s]}"""
+			.formatted(counter("goal_starts"), counter("goal_stops"))};
+		Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
+		replace(pig, load(helper, file));
+		helper.runAfterDelay(10, () -> {
+			helper.assertValueEqual(1.0, count(pig, "goal_stops"), "stops before the reload");
+			replace(pig, load(helper, file));
+			double left = ours(pig, "goals/once").cooldownSeconds();
+			helper.assertTrue(left > 9 && left < 10, "cooldown left " + left);
+		});
+		helper.runAfterDelay(20, () -> {
+			helper.assertValueEqual(1.0, count(pig, "goal_starts"), "starts after the reload");
+			replace(pig, load(helper, file[0], file[1].replace("\"cooldown\": 10", "\"cooldown\": 12")));
+		});
+		helper.runAfterDelay(30, () -> {
+			helper.assertValueEqual(2.0, count(pig, "goal_starts"), "starts after editing the file");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 60)
+	public static void reapplyKeepsGoalRunning(GameTestHelper helper) {
+		String priority = "{\"entities\": \"minecraft:pig\", \"set_priority\": {\"ucmgametest:goals/hold\": %d}}";
+		Scripts scripts = load(helper, "goals/hold", """
+			{"entities": "minecraft:pig", "priority": 5, "can_start": true, "stop": [%s]}""".formatted(counter("goal_stops")),
+			"ai/a", priority.formatted(12), "ai/b", priority.formatted(13));
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
+		replace(pig, scripts);
+		helper.runAfterDelay(5, () -> {
+			AiEdit.reapply(pig);
+			helper.assertValueEqual(0.0, count(pig, "goal_stops"), "stops from reapply");
+			WrappedGoal hold = goals(pig).filter(goal -> goal.getGoal() == ours(pig, "goals/hold")).findFirst().orElseThrow();
+			helper.assertTrue(hold.isRunning(), "goal not running after reapply");
+			helper.assertValueEqual(13, hold.getPriority(), "priority");
 			helper.succeed();
 		});
 	}

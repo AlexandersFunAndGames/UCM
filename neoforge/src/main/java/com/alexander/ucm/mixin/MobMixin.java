@@ -3,12 +3,15 @@ package com.alexander.ucm.mixin;
 import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.AiMob;
 import com.alexander.ucm.ai.ScriptBehavior;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Mob;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
 import javax.annotation.Nullable;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Mixin(Mob.class)
 public abstract class MobMixin implements AiMob {
@@ -20,6 +23,8 @@ public abstract class MobMixin implements AiMob {
 	@Unique
 	@Nullable
 	private List<ScriptBehavior> ucm$brainBehaviors;
+	@Unique
+	private final Map<ResourceLocation, Cooldown> ucm$cooldowns = new HashMap<>();
 	@Unique
 	private boolean ucm$hasTarget;
 
@@ -53,6 +58,11 @@ public abstract class MobMixin implements AiMob {
 	@Override
 	public void ucm$setBrainBehaviors(@Nullable List<ScriptBehavior> behaviors) {
 		ucm$brainBehaviors = behaviors;
+	}
+
+	@Override
+	public Map<ResourceLocation, Cooldown> ucm$cooldowns() {
+		return ucm$cooldowns;
 	}
 
 	@Override

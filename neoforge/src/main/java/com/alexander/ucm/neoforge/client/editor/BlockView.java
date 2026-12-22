@@ -37,6 +37,7 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
+import net.minecraft.client.Minecraft;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -84,8 +85,9 @@ class BlockView extends ScrollerView {
 	}
 
 	final EditorScreen screen;
-	private final Map<String, UIElement> elements = new HashMap<>();
+	final Map<String, UIElement> elements = new HashMap<>();
 	final Map<String, UIElement> fields = new HashMap<>();
+	final Map<String, Runnable> removers = new HashMap<>();
 	private final Set<UIElement> targets = new HashSet<>();
 	ScriptFile file;
 	private ResourceLocation fileId;
@@ -122,8 +124,13 @@ class BlockView extends ScrollerView {
 		clearAllScrollViewChildren();
 		elements.clear();
 		fields.clear();
+		removers.clear();
 		targets.clear();
-		addScrollViewChild(new Header(this).form());
+		addScrollViewChild(switch (file.kind()) {
+			case DATA -> new DataForm(this).form();
+			case AI -> new AiForm(this).form();
+			default -> new Header(this).form();
+		});
 		Map<String, Slot> roots = file.roots();
 		if (file.kind() == ScriptFile.Kind.GOAL) goal(roots);
 		else roots.forEach((name, slot) -> {
@@ -135,7 +142,8 @@ class BlockView extends ScrollerView {
 			addScrollViewChild(plain(Component.literal("result")));
 			addScrollViewChild(value("result", null, input("result"), VALUES));
 		}
-		if (selected != null && elements.containsKey(selected)) elements.get(selected).style(s -> s.overlay(OUTLINE));
+		if (!elements.containsKey(selected)) selected = null;
+		else elements.get(selected).style(s -> s.overlay(OUTLINE));
 	}
 
 	private void goal(Map<String, Slot> roots) {
@@ -277,7 +285,8 @@ class BlockView extends ScrollerView {
 	void remove(String path) {
 		flush();
 		if (path.startsWith("phases[") && path.endsWith("]") && file.get("phases") instanceof ListOf phases && phases.items().size() == 1) path = "phases";
-		file.clear(path);
+		if (removers.containsKey(path)) removers.get(path).run();
+		else file.clear(path);
 		selected = null;
 		edited(true);
 	}
@@ -542,9 +551,10 @@ class BlockView extends ScrollerView {
 	}
 
 	UIElement raw(String path, JsonElement json) {
-		Label label = white(Component.translatable("ucm.editor.raw", json.toString()));
+		Component text = Component.translatable("ucm.editor.raw", json.toString()).withStyle(s -> s.withFont(EditorTheme.current().font));
+		Label label = white(text);
 		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveWidth(false));
-		label.layout(l -> l.paddingAll(3).maxWidth(260));
+		label.layout(l -> l.paddingAll(3).width(Math.min(260, Minecraft.getInstance().font.width(text) + 8)));
 		label.style(s -> s.background(sprite(0, 2, 0x707070)));
 		elements.put(path, label);
 		label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -558,14 +568,23 @@ class BlockView extends ScrollerView {
 	void commitOn(TextField field, String text, Consumer<String> commit) {
 		field.setText(text, false);
 		field.setActive(editable);
-		field.setTextResponder(typed -> pending = () -> {
-			commit.accept(typed);
-			edited(false);
-		});
+		field.setTextResponder(typed -> pend(typed, commit));
 		field.addEventListener(UIEvents.BLUR, e -> flush());
 		field.addEventListener(UIEvents.KEY_DOWN, e -> {
 			if (e.keyCode == GLFW.GLFW_KEY_ENTER) flush();
 		});
+	}
+
+	void commitUntouched(TextField field, Consumer<String> commit) {
+		if (editable) field.addEventListener(UIEvents.FOCUS, e -> pend(field.getValue(), commit));
+	}
+
+	void pend(String typed, Consumer<String> commit) {
+		pending = () -> {
+			String before = file.encode().toString();
+			commit.accept(typed);
+			if (!file.encode().toString().equals(before)) edited(false);
+		};
 	}
 
 	private void dropTarget(UIElement target, Predicate<Drag> accepts, Consumer<Drag> drop) {

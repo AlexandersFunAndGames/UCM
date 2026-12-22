@@ -78,13 +78,14 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 
 	public static void attach(Mob mob, Scripts scripts) {
 		ScriptBehavior.add(mob, scripts);
-		AiEdit.apply(mob, scripts);
 		ScriptGoal.add(mob, scripts);
+		AiEdit.apply(mob, scripts);
 	}
 
 	public static void detach(Mob mob) {
-		ScriptGoal.remove(mob);
 		ScriptBehavior.remove(mob);
+		// puts removed scripted goals back, so before ScriptGoal
 		AiEdit.restore(mob);
+		ScriptGoal.remove(mob);
 	}
 }

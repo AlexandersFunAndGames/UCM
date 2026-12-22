@@ -35,7 +35,9 @@ public final class ScriptFile {
 		FUNCTION("body", "result", "value"),
 		OVERRIDE("replace"),
 		GOAL("can_start", "can_continue", "start", "tick", "stop", "phases"),
-		DATA;
+		DATA,
+		AI,
+		OTHER;
 
 		private final Set<String> roots;
 
@@ -49,7 +51,9 @@ public final class ScriptFile {
 				case "functions" -> FUNCTION;
 				case "overrides" -> OVERRIDE;
 				case "goals" -> GOAL;
-				default -> DATA;
+				case "data" -> DATA;
+				case "ai" -> AI;
+				default -> OTHER;
 			};
 		}
 	}
@@ -73,6 +77,10 @@ public final class ScriptFile {
 
 	public Kind kind() {
 		return kind;
+	}
+
+	public boolean hasBlocks() {
+		return kind != Kind.OTHER && notAnObject == null;
 	}
 
 	public Map<String, JsonElement> header() {
@@ -143,6 +151,13 @@ public final class ScriptFile {
 		});
 	}
 
+	public void setType(String type) {
+		edit(() -> {
+			fields.put("type", new Raw(new JsonPrimitive(type)));
+			fields.remove("default");
+		});
+	}
+
 	public void insert(String listPath, int index, Slot slot) {
 		ListOf list = list(listPath);
 		edit(() -> list.items().add(index, slot));
@@ -179,6 +194,7 @@ public final class ScriptFile {
 	public void edit(Runnable change) {
 		JsonElement before = encode().deepCopy();
 		change.run();
+		if (encode().toString().equals(before.toString())) return;
 		undo.push(before);
 		if (undo.size() > HISTORY) undo.removeLast();
 		redo.clear();

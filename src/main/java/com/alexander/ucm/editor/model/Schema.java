@@ -9,6 +9,7 @@ import com.alexander.ucm.script.Property;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
+import com.alexander.ucm.store.DataKey;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -70,8 +71,7 @@ public record Schema(ResourceLocation file, IdSource ids) {
 		field("stop", Simple.ACTIONS),
 		field("phases", new ListOf(PHASE)));
 	private static final Obj DATA = object(
-		required("type", words("boolean", "number", "string", "vec3", "nbt", "text",
-			"list<boolean>", "list<number>", "list<string>", "list<vec3>", "list<nbt>", "list<text>")),
+		required("type", new Words(DataKey.TYPES)),
 		field("default", Simple.STRING),
 		field("save", Simple.BOOLEAN, "true"),
 		field("sync", words("none", "self", "all"), "none"),
@@ -414,13 +414,14 @@ public record Schema(ResourceLocation file, IdSource ids) {
 				vars.put("target", "living");
 				vars.put("time", "number");
 				vars.put("phase", "string");
+				vars.put("interrupted", "boolean");
 			}
 			case OVERRIDE -> {
 				vars.put("original", "any");
 				vars.put("this", "any");
 				vars.put("level", "level");
 			}
-			case FUNCTION, DATA -> {
+			case FUNCTION, DATA, AI, OTHER -> {
 			}
 		}
 		return vars;

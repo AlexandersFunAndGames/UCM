@@ -58,6 +58,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -80,7 +81,7 @@ public final class Scripts {
 	private static final Set<String> ACTIVITY_KEYS = Set.of("remove", "before", "after", "requires");
 	private static final Map<String, MemoryStatus> MEMORY_STATUSES = Map.of("present", MemoryStatus.VALUE_PRESENT, "absent", MemoryStatus.VALUE_ABSENT, "registered", MemoryStatus.REGISTERED);
 	private static final Map<String, PathType> PATH_TYPES = Arrays.stream(PathType.values()).collect(Collectors.toMap(type -> type.name().toLowerCase(Locale.ROOT), Function.identity()));
-	private static final Set<String> GOAL_CONTEXT = Set.of("this", "level", "target", "time", "phase");
+	private static final Set<String> GOAL_CONTEXT = Set.of("this", "level", "target", "time", "phase", "interrupted");
 	private static Scripts current;
 
 	private final Map<ResourceLocation, ScriptFunction> functions;
@@ -315,6 +316,7 @@ public final class Scripts {
 			int target = compiler.declareContext("target", ValueType.LIVING);
 			int time = compiler.declareContext("time", ValueType.NUMBER);
 			int phaseName = compiler.declareContext("phase", ValueType.STRING);
+			int interrupted = compiler.declareContext("interrupted", ValueType.BOOLEAN);
 			int[] state = new int[source.state().size()];
 			ValueType[] stateTypes = source.state().values().toArray(ValueType[]::new);
 			int i = 0;
@@ -327,13 +329,13 @@ public final class Scripts {
 			if (canContinue == null && source.phases().isEmpty()) canContinue = canStart;
 			List<GoalScript.Phase> phases = new ArrayList<>();
 			if (source.phases().isEmpty()) {
-				phases.add(new GoalScript.Phase("", -1, false, null, actions(compiler, parts.get("start")), actions(compiler, parts.get("tick")), played(parts.get("start"))));
+				phases.add(new GoalScript.Phase("", -1, false, null, actions(compiler, parts.get("start")), actions(compiler, parts.get("tick")), played(parts.get("start"), node -> true), playedOnSelf(parts.get("start"))));
 			}
 			for (int p = 0; p < source.phases().size(); p++) {
 				PhaseSource phase = source.phases().get(p);
 				String at = "phases[" + p + "].";
 				BoolNode until = parts.containsKey(at + "until") ? (BoolNode) compiler.value(parts.get(at + "until"), ValueType.BOOLEAN) : null;
-				phases.add(new GoalScript.Phase(phase.name(), phase.duration(), phase.windup(), until, actions(compiler, parts.get(at + "start")), actions(compiler, parts.get(at + "tick")), played(parts.get(at + "start"))));
+				phases.add(new GoalScript.Phase(phase.name(), phase.duration(), phase.windup(), until, actions(compiler, parts.get(at + "start")), actions(compiler, parts.get(at + "tick")), played(parts.get(at + "start"), node -> true), playedOnSelf(parts.get(at + "start"))));
 			}
 			ActionNode stop = actions(compiler, parts.get("stop"));
 			if (compiler.failed()) {
@@ -345,8 +347,8 @@ public final class Scripts {
 				errors.add(new LoadError(file, "", "calls " + callee.id() + ", which failed to load"));
 				return;
 			}
-			goals.add(new GoalScript(file, source.filter(), source.target(), source.activity(), source.priority(), source.flags(), source.interruptible(), source.pauseBrain(), source.cooldown(),
-				compiler.frameSize(), self, level, target, time, phaseName, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop, warnings));
+			goals.add(new GoalScript(file, files.get(file), source.filter(), source.target(), source.activity(), source.priority(), source.flags(), source.interruptible(), source.pauseBrain(), source.cooldown(),
+				compiler.frameSize(), self, level, target, time, phaseName, interrupted, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop, warnings));
 		});
 
 		Map<ResourceLocation, Animation> animations = Animations.load(animationFiles, errors);
@@ -489,17 +491,21 @@ public final class Scripts {
 		return expr == null ? c -> {} : compiler.actions(expr);
 	}
 
-	private static List<ResourceLocation> played(@Nullable Expr start) {
+	private static List<ResourceLocation> played(@Nullable Expr start, Predicate<NodeSpec> counts) {
 		List<ResourceLocation> played = new ArrayList<>();
 		if (start == null) return played;
 		start.map(expr -> {
-			if (expr instanceof NodeSpec node && node.type().equals(PLAY_ANIMATION) && node.args().get("animation") instanceof Expr.Literal name) {
+			if (expr instanceof NodeSpec node && node.type().equals(PLAY_ANIMATION) && node.args().get("animation") instanceof Expr.Literal name && counts.test(node)) {
 				ResourceLocation id = Parser.id(name.value().getAsString());
 				if (id != null && !played.contains(id)) played.add(id);
 			}
 			return expr;
 		});
 		return played;
+	}
+
+	private static List<ResourceLocation> playedOnSelf(@Nullable Expr start) {
+		return played(start, node -> node.args().get("of") instanceof Expr.Var of && of.name().equals("this"));
 	}
 
 	private static void blameOverrides(ResourceLocation file, List<LoadError> errors, int from) {

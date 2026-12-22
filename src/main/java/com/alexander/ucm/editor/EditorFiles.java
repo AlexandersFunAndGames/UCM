@@ -47,7 +47,7 @@ public final class EditorFiles {
 	public static final String CHANGED = "ucm.editor.changed_on_disk";
 	public static final int MAX_JSON = 262144;
 	private static final String FOLDER_PACK = "file/";
-	private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+	private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().serializeNulls().create();
 	private static final FileToIdConverter FILES = FileToIdConverter.json(Constants.MOD_ID);
 	private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]+");
 	private static final Pattern PATH = Pattern.compile("[a-z0-9_./-]+");
