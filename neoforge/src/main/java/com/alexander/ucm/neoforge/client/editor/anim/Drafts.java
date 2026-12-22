@@ -61,7 +61,6 @@ final class Drafts {
 	void reload() {
 		files = ClientAnimations.files();
 		moves = ClientMoves.moves();
-		saving.reloaded();
 		clips.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(json(open.file(), open.name())));
 		attacks.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(moves.files().get(open.file())));
 		sources = new TreeMap<>();

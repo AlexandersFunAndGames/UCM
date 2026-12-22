@@ -2,6 +2,7 @@ package com.alexander.ucm.editor;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.compile.LoadError;
@@ -31,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,7 +50,8 @@ public final class EditorFiles {
 	private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]+");
 	private static final Pattern PATH = Pattern.compile("[a-z0-9_./-]+");
 	private static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "goals", "ai");
-	private static final Set<String> ANIMATED = Set.of("animations", "moves");
+	private static final Set<String> ANIMATIONS = Set.of("animations");
+	private static final Set<String> MOVES = Set.of("moves");
 	private static boolean saving;
 
 	public record File(String id, String pack, boolean editable, int errors) {
@@ -71,12 +74,13 @@ public final class EditorFiles {
 	public static List<File> list(MinecraftServer server) {
 		List<LoadError> errors = Scripts.current().errors();
 		List<File> files = new ArrayList<>();
+		Map<String, Boolean> editable = new HashMap<>();
 		for (Map.Entry<ResourceLocation, Resource> entry : FILES.listMatchingResources(server.getResourceManager()).entrySet()) {
 			ResourceLocation id = FILES.fileToId(entry.getKey());
 			if (id.toString().length() > MAX_ID) continue;
 			String pack = entry.getValue().sourcePackId();
 			int count = (int) errors.stream().filter(error -> error.file().equals(id)).count();
-			files.add(new File(id.toString(), pack, pack.equals(PACK), count));
+			files.add(new File(id.toString(), pack, editable.computeIfAbsent(pack, key -> editable(server, key)), count));
 		}
 		files.sort((a, b) -> a.id().compareTo(b.id()));
 		return files;
@@ -95,64 +99,73 @@ public final class EditorFiles {
 			Constants.LOGGER.warn("Couldn't read UCM file {}", id, e);
 			return null;
 		}
-		return new Source(id, json, resource.sourcePackId().equals(PACK), errors(file));
+		return new Source(id, json, editable(server, resource.sourcePackId()), errors(file));
 	}
 
-	public static void save(ServerPlayer player, String id, String json, Consumer<Result> reply) {
-		if (allowed(player)) save(player.server, id, json, reply);
+	public static void save(ServerPlayer player, String id, String json, String base, Consumer<Result> reply) {
+		if (allowed(player)) save(player.server, id, json, base, reply);
+		else reply.accept(denied(id));
 	}
 
-	public static void save(MinecraftServer server, String id, String json, Consumer<Result> reply) {
-		Path path = path(server, id);
-		if (path == null) {
-			reply.accept(fail(server, id, "ucm.editor.bad_id"));
-			return;
-		}
-		if (json.getBytes(StandardCharsets.UTF_8).length > MAX_JSON) {
-			reply.accept(fail(server, id, "ucm.editor.too_large"));
-			return;
-		}
-		if (!isObject(json)) {
-			reply.accept(fail(server, id, "ucm.editor.bad_json"));
-			return;
-		}
-		if (saving) {
-			reply.accept(fail(server, id, "ucm.editor.busy"));
-			return;
-		}
+	public static void save(MinecraftServer server, String id, String json, String base, Consumer<Result> reply) {
+		finish(server, List.of(saveScript(server, id, json, base)), results -> reply.accept(results.getFirst()));
+	}
+
+	private static Written saveScript(MinecraftServer server, String id, String json, String base) {
+		Path added = path(server, id);
+		if (added == null) return new Written(id, null, "ucm.editor.bad_id");
+		if (json.getBytes(StandardCharsets.UTF_8).length > MAX_JSON) return new Written(id, null, "ucm.editor.too_large");
+		if (!isObject(json)) return new Written(id, null, "ucm.editor.bad_json");
+		if (saving) return new Written(id, null, "ucm.editor.busy");
+		ResourceLocation file = ResourceLocation.parse(id);
+		Resource resource = server.getResourceManager().getResource(FILES.idToFile(file)).orElse(null);
+		boolean fresh = base.equals("null");
+		if (fresh && (resource != null || Files.exists(added))) return new Written(id, null, "ucm.editor.exists");
+		Path pack = packFor(server, resource);
+		Path path = target(pack, file);
 		try {
 			Files.createDirectories(path.getParent());
-			if (!inside(packDir(server), path) || Files.isSymbolicLink(path)) {
-				reply.accept(fail(server, id, "ucm.editor.bad_id"));
-				return;
-			}
-			Path meta = packDir(server).resolve("pack.mcmeta");
-			if (!Files.exists(meta)) Files.writeString(meta, packMeta());
-			Files.writeString(path, json);
+			if (!inside(pack, path) || Files.isSymbolicLink(path)) return new Written(id, null, "ucm.editor.bad_id");
+			String disk = Files.exists(path) ? Files.readString(path) : resource != null ? read(resource) : null;
+			if (!fresh && disk != null && changed(base, disk, json)) return new Written(id, null, CHANGED);
+			write(pack, path, json);
 		} catch (IOException e) {
-			Constants.LOGGER.warn("Couldn't save UCM file {}", path, e);
-			reply.accept(fail(server, id, "ucm.editor.io_failed"));
-			return;
+			Constants.LOGGER.warn("Couldn't save {} from the UCM editor to {}", id, path, e);
+			return new Written(id, null, "ucm.editor.io_failed");
 		}
-		reloadCopy(server, id, "ucm.editor.saved", reply);
+		return written(server, id, resource);
 	}
 
-	private static void reloadCopy(MinecraftServer server, String id, String message, Consumer<Result> reply) {
-		reload(server, id, message, result -> reply.accept(!result.ok() || isEditable(result, id) ? result
-			: new Result(id, true, "ucm.editor.shadowed", result.errors(), result.files())));
+	public record Edit(String id, String name, String json, String base) {
 	}
 
-	public static void saveAnimation(ServerPlayer player, String id, String name, String json, String base, Consumer<Result> reply) {
-		if (allowed(player)) saveAnimation(player.server, id, name, json, base, reply);
-		else reply.accept(fail(player.server, id, "ucm.editor.no_permission"));
+	public static void save(ServerPlayer player, List<Edit> edits, Consumer<List<Result>> reply) {
+		if (allowed(player)) save(player.server, edits, reply);
+		else reply.accept(edits.stream().map(edit -> denied(edit.id())).toList());
 	}
 
-	public static void saveAnimation(MinecraftServer server, String id, String name, String json, String base, Consumer<Result> reply) {
+	public static void save(MinecraftServer server, List<Edit> edits, Consumer<List<Result>> reply) {
+		List<Written> written = new ArrayList<>();
+		String stop = saving ? "ucm.editor.busy" : null;
+		for (Edit edit : edits) {
+			if (stop != null) {
+				written.add(new Written(edit.id(), null, stop));
+				continue;
+			}
+			Written file = edit.id().startsWith(Moves.MOVES, edit.id().indexOf(':') + 1) ? saveMove(server, edit) : saveAnimation(server, edit);
+			written.add(file);
+			if (file.pack() == null) stop = "ucm.editor.skipped";
+		}
+		finish(server, written, reply);
+	}
+
+	private static Written saveAnimation(MinecraftServer server, Edit edit) {
+		String name = edit.name(), base = edit.base();
 		JsonObject empty = new JsonObject();
 		empty.addProperty("format_version", "1.8.0");
 		empty.add("animations", new JsonObject());
-		change(server, id, "animations/", base.equals("null") ? empty : null, reply, (file, source, root) -> {
-			JsonElement animation = JsonParser.parseString(json);
+		return change(server, edit.id(), ANIMATIONS, base.equals("null") ? empty : null, (file, source, root) -> {
+			JsonElement animation = JsonParser.parseString(edit.json());
 			if (!(source.get("animations") instanceof JsonObject from) || !(root.get("animations") instanceof JsonObject to)
 				|| !from.has(name) && !to.has(name) && !base.equals("null") || Animations.parse(file, name, animation) == null) return "ucm.editor.bad_animation";
 			if (!from.has(name) && !to.has(name) && Scripts.current().animation(Animations.parse(file, name, animation).id()) != null) return "ucm.editor.name_taken";
@@ -166,16 +179,11 @@ public final class EditorFiles {
 		});
 	}
 
-	public static void saveMove(ServerPlayer player, String id, String json, String base, Consumer<Result> reply) {
-		if (allowed(player)) saveMove(player.server, id, json, base, reply);
-		else reply.accept(fail(player.server, id, "ucm.editor.no_permission"));
-	}
-
-	public static void saveMove(MinecraftServer server, String id, String json, String base, Consumer<Result> reply) {
-		change(server, id, Moves.MOVES, null, reply, (file, source, root) -> {
-			JsonObject move = JsonParser.parseString(json).getAsJsonObject();
+	private static Written saveMove(MinecraftServer server, Edit edit) {
+		return change(server, edit.id(), MOVES, null, (file, source, root) -> {
+			JsonObject move = JsonParser.parseString(edit.json()).getAsJsonObject();
 			if (Moves.parse(file, move) == null) return "ucm.editor.bad_move";
-			if (changed(base, root, move)) return CHANGED;
+			if (changed(edit.base(), root, move)) return CHANGED;
 			List.copyOf(root.keySet()).forEach(root::remove);
 			move.entrySet().forEach(entry -> root.add(entry.getKey(), entry.getValue()));
 			return null;
@@ -186,60 +194,101 @@ public final class EditorFiles {
 		return !base.isEmpty() && !JsonParser.parseString(base).equals(disk) && !saving.equals(disk);
 	}
 
+	private static boolean changed(String base, String disk, String saving) {
+		try {
+			return changed(base, JsonParser.parseString(disk), JsonParser.parseString(saving));
+		} catch (JsonParseException e) {
+			return !base.isEmpty() && !base.equals(disk) && !saving.equals(disk);
+		}
+	}
+
 	private interface Change {
 		@Nullable
 		String apply(ResourceLocation file, JsonObject source, JsonObject root);
 	}
 
-	private static void change(MinecraftServer server, String id, String folder, @Nullable JsonObject empty, Consumer<Result> reply, Change change) {
+	private record Written(String id, @Nullable String pack, String message) {
+	}
+
+	private static Written change(MinecraftServer server, String id, Set<String> folders, @Nullable JsonObject empty, Change change) {
+		Path added = path(server, id, folders);
 		ResourceLocation file = ResourceLocation.tryParse(id);
-		boolean fits = file != null && file.getPath().startsWith(folder);
-		Resource resource = fits ? server.getResourceManager().getResource(FILES.idToFile(file)).orElse(null) : null;
-		Path added = fits ? path(server, id, ANIMATED) : null;
-		if (resource == null && (added == null || empty == null && !Files.exists(added))) {
-			reply.accept(fail(server, id, empty == null ? "ucm.editor.not_found" : "ucm.editor.bad_id"));
-			return;
-		}
-		if (saving) {
-			reply.accept(fail(server, id, "ucm.editor.busy"));
-			return;
-		}
-		Path own = resource == null ? null : folderPack(server, resource.sourcePackId());
-		Path pack = own == null ? packDir(server) : own;
-		Path path = pack.resolve("data").resolve(file.getNamespace()).resolve(Constants.MOD_ID).resolve(file.getPath() + ".json").normalize();
+		Resource resource = added != null ? server.getResourceManager().getResource(FILES.idToFile(file)).orElse(null) : null;
+		if (resource == null && (added == null || empty == null && !Files.exists(added))) return new Written(id, null, empty == null ? "ucm.editor.not_found" : "ucm.editor.bad_id");
+		Path pack = packFor(server, resource);
+		Path path = target(pack, file);
 		try {
 			Files.createDirectories(path.getParent());
-			if (!inside(pack, path) || Files.isSymbolicLink(path)) {
-				reply.accept(fail(server, id, "ucm.editor.bad_id"));
-				return;
-			}
+			if (!inside(pack, path) || Files.isSymbolicLink(path)) return new Written(id, null, "ucm.editor.bad_id");
 			JsonObject disk = Files.exists(path) ? JsonParser.parseString(Files.readString(path)).getAsJsonObject() : null;
 			JsonObject source = resource != null ? JsonParser.parseString(read(resource)).getAsJsonObject() : empty != null ? empty : disk;
 			JsonObject root = disk == null ? source : disk;
 			String refused = change.apply(file, source, root);
-			if (refused != null) {
-				reply.accept(fail(server, id, refused));
-				return;
-			}
-			Path meta = pack.resolve("pack.mcmeta");
-			if (!Files.exists(meta)) Files.writeString(meta, packMeta());
-			Files.writeString(path, pretty(root));
+			if (refused != null) return new Written(id, null, refused);
+			write(pack, path, pretty(root));
 		} catch (JsonParseException | IllegalStateException e) {
-			reply.accept(fail(server, id, "ucm.editor.bad_json"));
-			return;
+			return new Written(id, null, "ucm.editor.bad_json");
 		} catch (IOException e) {
 			Constants.LOGGER.warn("Couldn't save {} from the UCM editor to {}", id, path, e);
-			reply.accept(fail(server, id, "ucm.editor.io_failed"));
+			return new Written(id, null, "ucm.editor.io_failed");
+		}
+		return written(server, id, resource);
+	}
+
+	private static Path packFor(MinecraftServer server, @Nullable Resource resource) {
+		Path own = resource == null ? null : folderPack(server, resource.sourcePackId());
+		return own == null ? packDir(server) : own;
+	}
+
+	private static Path target(Path pack, ResourceLocation file) {
+		return pack.resolve("data").resolve(file.getNamespace()).resolve(Constants.MOD_ID).resolve(file.getPath() + ".json").normalize();
+	}
+
+	private static void write(Path pack, Path path, String text) throws IOException {
+		Path meta = pack.resolve("pack.mcmeta");
+		if (!Files.exists(meta)) Files.writeString(meta, packMeta());
+		Files.writeString(path, text);
+	}
+
+	private static Written written(MinecraftServer server, String id, @Nullable Resource resource) {
+		if (resource != null && folderPack(server, resource.sourcePackId()) != null) return new Written(id, resource.sourcePackId(), "ucm.editor.saved");
+		return new Written(id, PACK, resource == null ? "ucm.editor.saved" : "ucm.editor.copied");
+	}
+
+	private static void finish(MinecraftServer server, List<Written> written, Consumer<List<Result>> reply) {
+		if (written.stream().allMatch(file -> file.pack() == null)) {
+			reply.accept(results(server, written));
 			return;
 		}
-		if (own != null) reload(server, id, "ucm.editor.saved", reply);
-		else reloadCopy(server, id, resource == null ? "ucm.editor.saved" : "ucm.editor.copied", reply);
+		boolean full = written.stream().anyMatch(file -> file.pack() != null && !loaded(server, file));
+		reload(server, full, () -> reply.accept(results(server, written)), () -> {
+			List<File> files = list(server);
+			reply.accept(written.stream().map(file -> new Result(file.id(), false, file.pack() == null ? file.message() : "ucm.editor.reload_failed", List.of(), files)).toList());
+		});
+	}
+
+	private static boolean loaded(MinecraftServer server, Written file) {
+		return server.getResourceManager().getResourceStack(FILES.idToFile(ResourceLocation.parse(file.id()))).stream()
+			.anyMatch(resource -> resource.sourcePackId().equals(file.pack()));
+	}
+
+	private static List<Result> results(MinecraftServer server, List<Written> written) {
+		List<File> files = list(server);
+		return written.stream().map(file -> {
+			if (file.pack() == null) return new Result(file.id(), false, file.message(), List.of(), files);
+			boolean shadowed = files.stream().anyMatch(listed -> listed.id().equals(file.id()) && !listed.pack().equals(file.pack()));
+			return new Result(file.id(), true, shadowed ? "ucm.editor.shadowed" : file.message(), errors(ResourceLocation.parse(file.id())), files);
+		}).toList();
 	}
 
 	private static String read(Resource resource) throws IOException {
 		try (InputStream in = resource.open()) {
 			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
 		}
+	}
+
+	private static boolean editable(MinecraftServer server, String pack) {
+		return pack.equals(PACK) || folderPack(server, pack) != null;
 	}
 
 	@Nullable
@@ -259,6 +308,7 @@ public final class EditorFiles {
 
 	public static void delete(ServerPlayer player, String id, Consumer<Result> reply) {
 		if (allowed(player)) delete(player.server, id, reply);
+		else reply.accept(denied(id));
 	}
 
 	public static void delete(MinecraftServer server, String id, Consumer<Result> reply) {
@@ -281,7 +331,9 @@ public final class EditorFiles {
 			reply.accept(fail(server, id, "ucm.editor.io_failed"));
 			return;
 		}
-		reload(server, id, "ucm.editor.deleted", reply);
+		boolean full = server.getResourceManager().listPacks().noneMatch(pack -> pack.packId().equals(PACK));
+		reload(server, full, () -> reply.accept(new Result(id, true, "ucm.editor.deleted", errors(ResourceLocation.parse(id)), list(server))),
+			() -> reply.accept(fail(server, id, "ucm.editor.reload_failed")));
 	}
 
 	@Nullable
@@ -318,25 +370,30 @@ public final class EditorFiles {
 		return "{\n\t\"pack\": {\n\t\t\"pack_format\": " + format + ",\n\t\t\"description\": \"UCM scripts made in the editor\"\n\t}\n}\n";
 	}
 
-	private static boolean isEditable(Result result, String id) {
-		return result.files().stream().anyMatch(file -> file.id().equals(id) && file.editable());
-	}
-
-	private static void reload(MinecraftServer server, String id, String message, Consumer<Result> reply) {
+	private static void reload(MinecraftServer server, boolean full, Runnable done, Runnable failed) {
+		if (!full) {
+			ScriptReloadListener.reload(server);
+			done.run();
+			return;
+		}
 		PackRepository packs = server.getPackRepository();
 		packs.reload();
 		List<String> selected = new ArrayList<>(packs.getSelectedIds());
 		if (!selected.contains(PACK) && Files.isDirectory(packDir(server))) selected.add(PACK);
 		saving = true;
-		server.reloadResources(selected).whenComplete((done, error) -> {
+		server.reloadResources(selected).whenComplete((ok, error) -> {
 			saving = false;
-			if (error != null) {
-				Constants.LOGGER.warn("UCM editor reload failed", error);
-				reply.accept(fail(server, id, "ucm.editor.reload_failed"));
+			if (error == null) {
+				done.run();
 				return;
 			}
-			reply.accept(new Result(id, true, message, errors(ResourceLocation.parse(id)), list(server)));
+			Constants.LOGGER.warn("UCM editor reload failed", error);
+			failed.run();
 		});
+	}
+
+	private static List<LoadError> errors(ResourceLocation file) {
+		return Scripts.current().errors().stream().filter(error -> error.file().equals(file)).toList();
 	}
 
 	private static boolean isObject(String json) {
@@ -347,12 +404,12 @@ public final class EditorFiles {
 		}
 	}
 
-	private static List<LoadError> errors(ResourceLocation file) {
-		return Scripts.current().errors().stream().filter(error -> error.file().equals(file)).toList();
-	}
-
 	public static Result fail(MinecraftServer server, String id, String message) {
 		return new Result(id, false, message, List.of(), list(server));
+	}
+
+	private static Result denied(String id) {
+		return new Result(id, false, "ucm.editor.no_permission", List.of(), List.of());
 	}
 
 	private EditorFiles() {

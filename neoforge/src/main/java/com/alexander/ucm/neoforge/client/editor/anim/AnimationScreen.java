@@ -42,7 +42,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -50,13 +49,6 @@ import java.util.stream.Stream;
 public class AnimationScreen extends ModularUIScreen implements EditorClient.Listener {
 	static final Animation NOTHING = new Animation(ResourceLocation.withDefaultNamespace("empty"), 1, Animation.Loop.ONCE, false, Map.of(), null, false);
 	private static final List<Float> SPEEDS = List.of(1F, 0.5F, 0.25F, 0.1F);
-
-	enum Tab {
-		BONES, HIT, MOVE
-	}
-
-	record Pose(Animation animation, float seconds, int phase, Vec3 spot, @Nullable Vec3 enemy) {
-	}
 
 	private static final Map<EntityType<?>, Entry> LAST = new HashMap<>();
 	private static boolean repeat;
@@ -766,16 +758,17 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	}
 
 	void save() {
-		List<Draft> unsaved = drafts.toSave(clip, attack);
-		if (saving.busy() || unsaved.isEmpty()) return;
-		message = saving.start(unsaved);
-		refreshValues();
+		List<Draft> unsaved = drafts.unsaved();
+		if (!saving.busy() && !unsaved.isEmpty()) say(saving.start(unsaved));
 	}
 
 	@Override
-	public void result(EditorFiles.Result result) {
-		Component said = saving.result(result);
-		if (said == null) return;
+	public void result(int batch, EditorFiles.Result result) {
+		Component said = saving.result(batch, result);
+		if (said != null) say(said);
+	}
+
+	void say(Component said) {
 		message = said;
 		refreshValues();
 	}
@@ -811,9 +804,10 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		thirdPerson.target(kind, tab);
 		refreshPanel();
 		boolean dirty = !drafts.toSave(clip, attack).isEmpty();
-		status.setText(message != null ? message : dirty ? Component.translatable("ucm.animator.unsaved") : Component.empty());
+		boolean unsaved = !drafts.unsaved().isEmpty();
+		status.setText(message != null ? message : unsaved ? Component.translatable("ucm.animator.unsaved") : Component.empty());
 		picker.name(entry == null ? Component.translatable(mob() == null ? "ucm.animator.none" : "ucm.animator.none.mob") : Component.translatable(dirty ? "ucm.animator.open.unsaved" : "ucm.animator.open", entry.group(), entry.title()));
-		save.setActive(dirty && !saving.busy());
+		save.setActive(unsaved && !saving.busy());
 		undo.setActive(editing() != null && (editing().canUndo() || drafts.canRemove(clip, who.file())));
 		redo.setActive(redoing() != null && redoing().canRedo() || drafts.canPutBack(who.file()));
 	}
@@ -844,6 +838,8 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 	public void tick() {
 		super.tick();
 		if (drafts.outdated()) reload();
+		Component late = saving.tick();
+		if (late != null) say(late);
 	}
 
 	@Override
@@ -920,31 +916,31 @@ public class AnimationScreen extends ModularUIScreen implements EditorClient.Lis
 		return super.keyPressed(key, scanCode, modifiers);
 	}
 
-	void jump(boolean forward) {
-		if (clip == null) return;
-		TreeSet<Float> keys = new TreeSet<>();
-		if (whole()) keys.addAll(moveKeys.times());
-		else if (shownHit() != null && hitBand() != null) attack.times(hitPhase, hitKeys.box()).forEach(at -> keys.add(hitBand().time(at)));
-		else clip.tracks().forEach(track -> keys.addAll(clip.times(track.bone(), track.kind())));
-		Float key = forward ? keys.higher(time + 0.0005F) : keys.lower(time - 0.0005F);
-		if (key != null) scrub(key);
-	}
-
 	@Override
 	public void onClose() {
 		if (dialog != null && dialog.getParent() != null) {
 			dialog.close();
 			return;
 		}
-		List<String> unsaved = drafts.unsavedNames();
-		if (unsaved.isEmpty()) {
-			super.onClose();
+		if (saving.busy()) {
+			saving.then(this::closeSaved);
+			say(Component.translatable("ucm.animator.save.closing"));
 			return;
 		}
-		show(Dialogs.discard(unsaved, () -> {
+		List<String> unsaved = drafts.unsavedNames();
+		if (unsaved.isEmpty()) super.onClose();
+		else show(Dialogs.unsaved(unsaved, () -> {
+			save();
+			saving.then(this::closeSaved);
+		}, () -> {
 			drafts.clear();
 			super.onClose();
 		}));
+	}
+
+	private void closeSaved() {
+		if (dialog != null && dialog.getParent() != null) dialog.close();
+		onClose();
 	}
 
 	@Override

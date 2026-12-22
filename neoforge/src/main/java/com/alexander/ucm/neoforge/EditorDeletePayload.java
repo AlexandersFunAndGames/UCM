@@ -16,7 +16,7 @@ public record EditorDeletePayload(String id) implements CustomPacketPayload {
 
 	public void handle(IPayloadContext context) {
 		ServerPlayer player = (ServerPlayer) context.player();
-		EditorFiles.delete(player, id, result -> PacketDistributor.sendToPlayer(player, new EditorResultPayload(result)));
+		EditorFiles.delete(player, id, result -> PacketDistributor.sendToPlayer(player, new EditorResultPayload(0, result)));
 	}
 
 	@Override

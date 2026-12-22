@@ -16,6 +16,7 @@ import net.minecraft.world.entity.player.Player;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 
 public interface PlatformHelper {
@@ -60,6 +61,8 @@ public interface PlatformHelper {
 	void openEditor(ServerPlayer player, List<EditorFiles.File> files);
 
 	void openAnimationEditor(ServerPlayer player);
+
+	void sendFiles(Collection<ServerPlayer> players);
 
 	void playAnimation(LivingEntity entity, Playing playing);
 

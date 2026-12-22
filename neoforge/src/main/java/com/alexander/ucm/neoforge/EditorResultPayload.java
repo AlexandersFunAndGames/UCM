@@ -8,18 +8,21 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-public record EditorResultPayload(EditorFiles.Result result) implements CustomPacketPayload {
+public record EditorResultPayload(int batch, EditorFiles.Result result) implements CustomPacketPayload {
 	public static final Type<EditorResultPayload> TYPE = new Type<>(Constants.id("editor_result"));
 	public static final StreamCodec<ByteBuf, EditorResultPayload> CODEC = StreamCodec.composite(
-		ByteBufCodecs.stringUtf8(EditorFiles.MAX_ID), EditorFiles.Result::id,
-		ByteBufCodecs.BOOL, EditorFiles.Result::ok,
-		ByteBufCodecs.STRING_UTF8, EditorFiles.Result::message,
-		EditorSourcePayload.ERROR.apply(ByteBufCodecs.list()), EditorFiles.Result::errors,
-		EditorOpenPayload.FILE.apply(ByteBufCodecs.list()), EditorFiles.Result::files,
-		EditorFiles.Result::new).map(EditorResultPayload::new, EditorResultPayload::result);
+		ByteBufCodecs.VAR_INT, EditorResultPayload::batch,
+		StreamCodec.composite(
+			ByteBufCodecs.stringUtf8(EditorFiles.MAX_ID), EditorFiles.Result::id,
+			ByteBufCodecs.BOOL, EditorFiles.Result::ok,
+			ByteBufCodecs.STRING_UTF8, EditorFiles.Result::message,
+			EditorSourcePayload.ERROR.apply(ByteBufCodecs.list()), EditorFiles.Result::errors,
+			EditorOpenPayload.FILE.apply(ByteBufCodecs.list()), EditorFiles.Result::files,
+			EditorFiles.Result::new), EditorResultPayload::result,
+		EditorResultPayload::new);
 
 	public void handle(IPayloadContext context) {
-		EditorClient.result(result);
+		EditorClient.result(batch, result);
 	}
 
 	@Override

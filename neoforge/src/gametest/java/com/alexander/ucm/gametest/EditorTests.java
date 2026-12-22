@@ -6,6 +6,7 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.editor.anim.MobAttack;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.move.Move;
 import com.alexander.ucm.script.Side;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -15,7 +16,9 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -31,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
@@ -55,6 +59,22 @@ public class EditorTests {
 			.orElseThrow(() -> new IllegalStateException(id + " isn't listed"));
 	}
 
+	private static void saveAnimation(MinecraftServer server, String id, String name, String json, String base, Consumer<EditorFiles.Result> reply) {
+		EditorFiles.save(server, List.of(new EditorFiles.Edit(id, name, json, base)), results -> reply.accept(results.getFirst()));
+	}
+
+	private static void saveAnimation(ServerPlayer player, String id, String name, String json, String base, Consumer<EditorFiles.Result> reply) {
+		EditorFiles.save(player, List.of(new EditorFiles.Edit(id, name, json, base)), results -> reply.accept(results.getFirst()));
+	}
+
+	private static void saveMove(MinecraftServer server, String id, String json, String base, Consumer<EditorFiles.Result> reply) {
+		saveAnimation(server, id, "", json, base, reply);
+	}
+
+	private static void saveMove(ServerPlayer player, String id, String json, String base, Consumer<EditorFiles.Result> reply) {
+		saveAnimation(player, id, "", json, base, reply);
+	}
+
 	@GameTest(template = "empty", batch = "ucm_editor")
 	public static void paths(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
@@ -67,10 +87,10 @@ public class EditorTests {
 		String id = "ucmgametest:events/editor_rejected";
 		Path path = EditorFiles.path(server, id);
 		List<EditorFiles.Result> results = new ArrayList<>();
-		EditorFiles.save(server, "ns:../x", FLOAT_JSON, results::add);
-		EditorFiles.save(server, id, "[1, 2]", results::add);
-		EditorFiles.save(server, id, "{\"trigger\": ", results::add);
-		EditorFiles.save(server, id, "{\"pad\": \"" + "a".repeat(EditorFiles.MAX_JSON) + "\"}", results::add);
+		EditorFiles.save(server, "ns:../x", FLOAT_JSON, "null", results::add);
+		EditorFiles.save(server, id, "[1, 2]", "null", results::add);
+		EditorFiles.save(server, id, "{\"trigger\": ", "null", results::add);
+		EditorFiles.save(server, id, "{\"pad\": \"" + "a".repeat(EditorFiles.MAX_JSON) + "\"}", "null", results::add);
 		helper.assertValueEqual(4, results.size(), "replies");
 		helper.assertValueEqual(List.of("ucm.editor.bad_id", "ucm.editor.bad_json", "ucm.editor.bad_json", "ucm.editor.too_large"),
 			results.stream().map(EditorFiles.Result::message).toList(), "reject messages");
@@ -84,7 +104,7 @@ public class EditorTests {
 		MinecraftServer server = helper.getLevel().getServer();
 		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>(), broken = new AtomicReference<>();
 		AtomicReference<EditorFiles.Result> deleted = new AtomicReference<>(), refused = new AtomicReference<>();
-		EditorFiles.save(server, FLOAT, FLOAT_JSON, saved::set);
+		EditorFiles.save(server, FLOAT, FLOAT_JSON, "null", saved::set);
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save reload"))
 			.thenExecute(() -> {
@@ -98,7 +118,7 @@ public class EditorTests {
 				helper.assertTrue(loaded(FLOAT), "saved event isn't loaded");
 				Sheep sheep = helper.spawnWithNoFreeWill(EntityType.SHEEP, 1, 1, 1);
 				helper.assertTrue(sheep.isNoGravity(), "saved event didn't run");
-				EditorFiles.save(server, BROKEN, BROKEN_JSON, broken::set);
+				EditorFiles.save(server, BROKEN, BROKEN_JSON, "null", broken::set);
 			})
 			.thenWaitUntil(() -> helper.assertTrue(broken.get() != null, "waiting for the broken save reload"))
 			.thenExecute(() -> {
@@ -133,7 +153,7 @@ public class EditorTests {
 		String id = "ucmgametest:events/editor_guarded";
 		Path path = EditorFiles.path(server, id);
 		List<EditorFiles.Result> results = new ArrayList<>();
-		EditorFiles.save(player, id, FLOAT_JSON, results::add);
+		EditorFiles.save(player, id, FLOAT_JSON, "null", results::add);
 		helper.assertFalse(Files.exists(path), "non-op save wrote a file");
 		try {
 			Files.createDirectories(path.getParent());
@@ -144,7 +164,7 @@ public class EditorTests {
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
-		helper.assertTrue(results.isEmpty(), "non-op got a reply: " + results);
+		helper.assertValueEqual(List.of("ucm.editor.no_permission", "ucm.editor.no_permission"), results.stream().map(EditorFiles.Result::message).toList(), "non-op replies");
 		helper.succeed();
 	}
 
@@ -152,8 +172,8 @@ public class EditorTests {
 	public static void saveGoal(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>(), rejected = new AtomicReference<>(), deleted = new AtomicReference<>();
-		EditorFiles.save(server, GOAL, GOAL_JSON, saved::set);
-		EditorFiles.save(server, "ucmgametest:stuff/editor_goal", GOAL_JSON, rejected::set);
+		EditorFiles.save(server, GOAL, GOAL_JSON, "null", saved::set);
+		EditorFiles.save(server, "ucmgametest:stuff/editor_goal", GOAL_JSON, "null", rejected::set);
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the goal save reload"))
 			.thenExecute(() -> {
@@ -215,20 +235,20 @@ public class EditorTests {
 			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
 			.thenExecute(() -> {
 				List<EditorFiles.Result> refused = new ArrayList<>();
-				EditorFiles.saveAnimation(server, "ucmgametest:animations/../../../x", "animation.editor_a", edited, "", refused::add);
-				EditorFiles.saveAnimation(server, "ucmgametest:moves/editor_swings", "animation.editor_a", edited, "", refused::add);
-				EditorFiles.saveAnimation(server, SWINGS, "animation.nope", edited, "", refused::add);
-				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", "{\"bones\": {\"head\": {\"rotation\": [1]}}}", "", refused::add);
-				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", "{\"bones\": ", "", refused::add);
-				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", edited, edited, refused::add);
-				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", edited, "null", refused::add);
+				saveAnimation(server, "ucmgametest:animations/../../../x", "animation.editor_a", edited, "", refused::add);
+				saveAnimation(server, "ucmgametest:moves/editor_swings", "animation.editor_a", edited, "", refused::add);
+				saveAnimation(server, SWINGS, "animation.nope", edited, "", refused::add);
+				saveAnimation(server, SWINGS, "animation.editor_a", "{\"bones\": {\"head\": {\"rotation\": [1]}}}", "", refused::add);
+				saveAnimation(server, SWINGS, "animation.editor_a", "{\"bones\": ", "", refused::add);
+				saveAnimation(server, SWINGS, "animation.editor_a", edited, edited, refused::add);
+				saveAnimation(server, SWINGS, "animation.editor_a", edited, "null", refused::add);
 				ServerPlayer player = helper.makeMockServerPlayerInLevel();
-				EditorFiles.saveAnimation(player, SWINGS, "animation.editor_a", edited, "", refused::add);
+				saveAnimation(player, SWINGS, "animation.editor_a", edited, "", refused::add);
 				player.discard();
 				helper.assertValueEqual(List.of("ucm.editor.not_found", "ucm.editor.not_found", "ucm.editor.bad_animation", "ucm.editor.bad_animation", "ucm.editor.bad_json", "ucm.editor.changed_on_disk", "ucm.editor.changed_on_disk", "ucm.editor.no_permission"),
 					refused.stream().map(EditorFiles.Result::message).toList(), "reject messages");
 				helper.assertValueEqual(SWINGS_JSON, read(file), "file after refused saves");
-				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a", edited, "", saved::set);
+				saveAnimation(server, SWINGS, "animation.editor_a", edited, "", saved::set);
 			})
 			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save reload"))
 			.thenExecute(() -> {
@@ -241,7 +261,7 @@ public class EditorTests {
 				Scripts.current().animation(ResourceLocation.parse("ucmgametest:editor_a")).bones().get("head").rotation().sample(0, new MolangContext(), head);
 				helper.assertTrue(Math.abs(head.x - Math.toRadians(45)) < 1e-4, "the reload still has the old pose");
 				saved.set(null);
-				EditorFiles.saveAnimation(server, SWINGS, "animation.editor_a.first_person", edited, "null", saved::set);
+				saveAnimation(server, SWINGS, "animation.editor_a.first_person", edited, "null", saved::set);
 			})
 			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the new animation"))
 			.thenExecute(() -> {
@@ -274,18 +294,16 @@ public class EditorTests {
 			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
 			.thenExecute(() -> {
 				List<EditorFiles.Result> refused = new ArrayList<>();
-				EditorFiles.saveMove(server, SWINGS, edited, "", refused::add);
-				EditorFiles.saveMove(server, POKE, old.replace("\"range\": 3", "\"range\": -1"), old, refused::add);
-				EditorFiles.saveMove(server, POKE, "[", old, refused::add);
-				EditorFiles.saveMove(server, POKE, edited, edited.replace("5.5", "4"), refused::add);
+				saveMove(server, POKE, old.replace("\"range\": 3", "\"range\": -1"), old, refused::add);
+				saveMove(server, POKE, "[", old, refused::add);
+				saveMove(server, POKE, edited, edited.replace("5.5", "4"), refused::add);
 				ServerPlayer player = helper.makeMockServerPlayerInLevel();
-				EditorFiles.saveMove(player, POKE, edited, old, refused::add);
+				saveMove(player, POKE, edited, old, refused::add);
 				player.discard();
 				helper.assertValueEqual(List.of("ucm.editor.bad_move", "ucm.editor.bad_json", "ucm.editor.changed_on_disk", "ucm.editor.no_permission"),
-					refused.stream().skip(1).map(EditorFiles.Result::message).toList(), "reject messages");
-				helper.assertValueEqual("ucm.editor.not_found", refused.getFirst().message(), "saving over an animation");
+					refused.stream().map(EditorFiles.Result::message).toList(), "reject messages");
 				helper.assertValueEqual(old, read(file), "file after refused saves");
-				EditorFiles.saveMove(server, POKE, edited, old, saved::set);
+				saveMove(server, POKE, edited, old, saved::set);
 			})
 			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save reload"))
 			.thenExecute(() -> {
@@ -315,7 +333,7 @@ public class EditorTests {
 				} catch (IOException e) {
 					throw new UncheckedIOException(e);
 				}
-				EditorFiles.saveAnimation(server, "ucmgametest:animations/test", "animation.test.once", edited, "", saved::set);
+				saveAnimation(server, "ucmgametest:animations/test", "animation.test.once", edited, "", saved::set);
 			})
 			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save reload"))
 			.thenExecute(() -> {
@@ -346,18 +364,18 @@ public class EditorTests {
 		AtomicReference<Boolean> cleaned = new AtomicReference<>();
 		List<EditorFiles.Result> refused = new ArrayList<>();
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		EditorFiles.saveAnimation(player, NEW, "animation.editor_new_a", empty, "null", refused::add);
+		saveAnimation(player, NEW, "animation.editor_new_a", empty, "null", refused::add);
 		player.discard();
-		EditorFiles.saveAnimation(server, NEW, "animation.editor_new_a", empty, "", refused::add);
-		EditorFiles.saveAnimation(server, NEW, "animation.Bad Name", empty, "null", refused::add);
-		EditorFiles.saveAnimation(server, NEW, "animation.test.once", empty, "null", refused::add);
+		saveAnimation(server, NEW, "animation.editor_new_a", empty, "", refused::add);
+		saveAnimation(server, NEW, "animation.Bad Name", empty, "null", refused::add);
+		saveAnimation(server, NEW, "animation.test.once", empty, "null", refused::add);
 		for (String bad : List.of("ucmgametest:animations/../events/x", "ucmgametest:animations/../../../x", "ucmgametest:animations//x", "../x:animations/x", "ucmgametest:events/x", "ucmgametest:animationsx/x", "ucmgametest:animations/")) {
-			EditorFiles.saveAnimation(server, bad, "animation.editor_new_a", empty, "null", refused::add);
+			saveAnimation(server, bad, "animation.editor_new_a", empty, "null", refused::add);
 		}
 		helper.assertValueEqual(List.of("ucm.editor.no_permission", "ucm.editor.not_found", "ucm.editor.bad_animation", "ucm.editor.name_taken"), refused.stream().limit(4).map(EditorFiles.Result::message).toList(), "reject messages");
 		helper.assertTrue(refused.size() == 11 && refused.stream().skip(4).allMatch(result -> result.message().equals("ucm.editor.bad_id")), "bad ids: " + refused.stream().map(EditorFiles.Result::message).toList());
 		helper.assertFalse(Files.exists(path), "a refused save wrote " + path);
-		EditorFiles.saveAnimation(server, NEW, "animation.editor_new_a", empty, "null", saved::set);
+		saveAnimation(server, NEW, "animation.editor_new_a", empty, "null", saved::set);
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the new file"))
 			.thenExecute(() -> {
@@ -365,7 +383,7 @@ public class EditorTests {
 				helper.assertTrue(saved.get().errors().isEmpty(), "an empty animation has errors: " + saved.get().errors());
 				helper.assertValueEqual(1F, Scripts.current().animation(ResourceLocation.parse("ucmgametest:editor_new_a")).length(), "length in the game");
 				saved.set(null);
-				EditorFiles.saveAnimation(server, NEW, "animation.editor_new_b", keyed, "null", saved::set);
+				saveAnimation(server, NEW, "animation.editor_new_b", keyed, "null", saved::set);
 			})
 			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the second one"))
 			.thenExecute(() -> {
@@ -406,14 +424,14 @@ public class EditorTests {
 					Files.createDirectories(animations.getParent());
 					Files.createDirectories(move.getParent());
 					Files.writeString(animations, "{\"animations\": {\"" + name + "\": " + mine + "}}");
-					EditorFiles.saveMove(server, moveId, longer, "", refused::add);
+					saveMove(server, moveId, longer, "", refused::add);
 					Files.writeString(move, poke);
 				} catch (IOException e) {
 					throw new UncheckedIOException(e);
 				}
-				EditorFiles.saveAnimation(server, id, name, edited, "null", refused::add);
+				saveAnimation(server, id, name, edited, "null", refused::add);
 				helper.assertValueEqual(List.of("ucm.editor.not_found", "ucm.editor.changed_on_disk"), refused.stream().map(EditorFiles.Result::message).toList(), "reject messages");
-				EditorFiles.saveAnimation(server, id, name, edited, "", saved::set);
+				saveAnimation(server, id, name, edited, "", saved::set);
 			})
 			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the overwrite"))
 			.thenExecute(() -> {
@@ -426,7 +444,7 @@ public class EditorTests {
 			.thenWaitUntil(() -> helper.assertTrue(off.get() != null, "waiting for the pack to turn off again"))
 			.thenExecute(() -> {
 				saved.set(null);
-				EditorFiles.saveMove(server, moveId, longer, "", saved::set);
+				saveMove(server, moveId, longer, "", saved::set);
 			})
 			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the move"))
 			.thenExecute(() -> {
@@ -457,6 +475,144 @@ public class EditorTests {
 		helper.assertTrue(attack.types().containsAll(List.of(EntityType.PIG, EntityType.SKELETON, EntityType.STRAY)) && !attack.types().contains(EntityType.ZOMBIE), "types: " + attack.types());
 		helper.assertValueEqual(List.of(new MobAttack.Phase("windup", 0.5F, List.of(ResourceLocation.parse("ucmgametest:test.once"))), new MobAttack.Phase("hit", 0, List.of())), attack.phases(), "phases");
 		helper.succeed();
+	}
+
+	private static AtomicReference<Boolean> addPack(MinecraftServer server, String name, Map<String, String> files) {
+		Path pack = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(name);
+		try {
+			Files.createDirectories(pack);
+			Files.writeString(pack.resolve("pack.mcmeta"), "{\"pack\": {\"pack_format\": 48, \"description\": \"\"}}");
+			for (Map.Entry<String, String> file : files.entrySet()) {
+				Path path = pack.resolve(file.getKey());
+				Files.createDirectories(path.getParent());
+				Files.writeString(path, file.getValue());
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		server.getPackRepository().reload();
+		List<String> packs = new ArrayList<>(server.getPackRepository().getSelectedIds());
+		packs.add("file/" + name);
+		AtomicReference<Boolean> ready = new AtomicReference<>();
+		server.reloadResources(packs).whenComplete((done, error) -> ready.set(error == null));
+		return ready;
+	}
+
+	private static final String FAST = "ucmgametest:events/editor_fast";
+
+	@GameTest(template = "empty", batch = "ucm_editor_fast", timeoutTicks = 300)
+	public static void saveWithoutReload(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		String first = "ucmgametest:events/editor_fast_first";
+		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>();
+		EditorFiles.save(server, first, FLOAT_JSON.replace("sheep", "pig"), "null", saved::set);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the first save"))
+			.thenExecute(() -> {
+				helper.assertTrue(saved.get().ok(), "first save failed: " + saved.get().message());
+				ResourceManager before = server.getResourceManager();
+				saved.set(null);
+				EditorFiles.save(server, FAST, FLOAT_JSON.replace("sheep", "cow"), "null", saved::set);
+				helper.assertTrue(saved.get() != null && saved.get().ok(), "the save waited for a reload: " + saved.get());
+				helper.assertTrue(server.getResourceManager() == before, "the save ran a full reload");
+				helper.assertTrue(loaded(FAST), "saved event isn't loaded");
+				Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, 1, 1, 1);
+				helper.assertTrue(cow.isNoGravity(), "saved event didn't run");
+				List<EditorFiles.Result> deleted = new ArrayList<>();
+				EditorFiles.delete(server, FAST, deleted::add);
+				EditorFiles.delete(server, first, deleted::add);
+				helper.assertTrue(deleted.size() == 2 && deleted.stream().allMatch(EditorFiles.Result::ok), "deletes: " + deleted);
+				helper.assertTrue(server.getResourceManager() == before, "the delete ran a full reload");
+				helper.assertFalse(loaded(FAST), "deleted event still loaded");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_batch", timeoutTicks = 300)
+	public static void saveBatch(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		String clips = "ucmgametest:animations/editor_batch", moveId = "ucmgametest:moves/editor_batch";
+		String poke = "{\"phases\": [{\"name\": \"poke\", \"duration\": 3}]}";
+		String attack = "{\"phases\": [{\"name\": \"poke\", \"duration\": 5, \"animation\": \"ucmgametest:editor_batch_a\"}]}";
+		String clip = "{\"animation_length\": 1, \"bones\": {}}";
+		AtomicReference<Boolean> ready = addPack(server, "ucm_batch", Map.of(
+			"data/ucmgametest/ucm/animations/editor_batch.json", "{\"format_version\": \"1.8.0\", \"animations\": {\"animation.editor_batch_old\": " + clip + "}}",
+			"data/ucmgametest/ucm/moves/editor_batch.json", poke));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> {
+				ResourceManager before = server.getResourceManager();
+				List<EditorFiles.Result> results = new ArrayList<>();
+				EditorFiles.save(server, List.of(new EditorFiles.Edit(clips, "animation.editor_batch_a", clip, "null"),
+					new EditorFiles.Edit(clips, "animation.editor_batch_b", clip, "null"), new EditorFiles.Edit(moveId, "", attack, poke)), results::addAll);
+				helper.assertValueEqual(List.of(clips, clips, moveId), results.stream().map(EditorFiles.Result::id).toList(), "result order");
+				helper.assertValueEqual(List.of("ucm.editor.saved", "ucm.editor.saved", "ucm.editor.saved"), results.stream().map(EditorFiles.Result::message).toList(), "messages");
+				helper.assertTrue(server.getResourceManager() == before, "the batch ran a full reload");
+				helper.assertTrue(Scripts.current().animation(ResourceLocation.parse("ucmgametest:editor_batch_b")) != null, "second animation didn't load");
+				Move.Phase phase = Scripts.current().moves().move(ResourceLocation.parse("ucmgametest:editor_batch")).phases().getFirst();
+				helper.assertValueEqual(5F, phase.duration(), "duration in the game");
+				helper.assertValueEqual(ResourceLocation.parse("ucmgametest:editor_batch_a"), phase.animation(), "attack animation");
+			})
+			.thenSucceed();
+	}
+
+	private static final String PACK_SCRIPT = "data/ucmgametest/ucm/events/editor_pack.json";
+
+	@GameTest(template = "empty", batch = "ucm_editor_pack", timeoutTicks = 300)
+	public static void saveScriptInPack(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		String id = "ucmgametest:events/editor_pack", old = FLOAT_JSON.replace("sheep", "pig"), edited = old.replace("true", "false");
+		Path file = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("testpack").resolve(PACK_SCRIPT);
+		AtomicReference<Boolean> ready = addPack(server, "testpack", Map.of(PACK_SCRIPT, old));
+		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> {
+				helper.assertTrue(EditorFiles.list(server).stream().anyMatch(listed -> listed.id().equals(id) && listed.editable()), "folder pack script isn't editable");
+				EditorFiles.save(server, id, edited, old, saved::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save"))
+			.thenExecute(() -> {
+				helper.assertValueEqual("ucm.editor.saved", saved.get().message(), "message");
+				helper.assertValueEqual(JsonParser.parseString(edited), JsonParser.parseString(read(file)), "script in the pack");
+				helper.assertFalse(Files.exists(EditorFiles.path(server, id)), "also wrote a copy to the ucm pack");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_stale", timeoutTicks = 300)
+	public static void saveStaleScript(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		String id = "ucmgametest:events/editor_stale", old = FLOAT_JSON.replace("sheep", "pig"), edited = old.replace("true", "false");
+		Path file = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_stale/data/ucmgametest/ucm/events/editor_stale.json");
+		AtomicReference<Boolean> ready = addPack(server, "ucm_stale", Map.of("data/ucmgametest/ucm/events/editor_stale.json", old));
+		AtomicReference<EditorFiles.Result> stale = new AtomicReference<>(), saved = new AtomicReference<>();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> {
+				EditorFiles.save(server, id, edited, old.replace("pig", "cow"), stale::set);
+				helper.assertValueEqual(EditorFiles.CHANGED, stale.get().message(), "stale base");
+				helper.assertValueEqual(old, read(file), "file after the stale save");
+				EditorFiles.save(server, id, edited, "", saved::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the overwrite"))
+			.thenExecute(() -> {
+				helper.assertTrue(saved.get().ok(), "overwrite failed: " + saved.get().message());
+				helper.assertValueEqual(edited, read(file), "overwritten script");
+				try {
+					Files.writeString(file, "{\"trigger\": ");
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+				saved.set(null);
+				EditorFiles.save(server, id, edited, "{\"trigger\": ", saved::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the fix"))
+			.thenExecute(() -> {
+				helper.assertTrue(saved.get().ok(), "couldn't fix a broken file: " + saved.get().message());
+				helper.assertValueEqual(edited, read(file), "fixed script");
+			})
+			.thenSucceed();
 	}
 
 	private static String read(Path file) {

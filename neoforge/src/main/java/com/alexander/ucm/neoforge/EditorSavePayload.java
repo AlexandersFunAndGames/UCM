@@ -10,16 +10,17 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-public record EditorSavePayload(String id, String json) implements CustomPacketPayload {
+public record EditorSavePayload(String id, String json, String base) implements CustomPacketPayload {
 	public static final Type<EditorSavePayload> TYPE = new Type<>(Constants.id("editor_save"));
 	public static final StreamCodec<ByteBuf, EditorSavePayload> CODEC = StreamCodec.composite(
 		ByteBufCodecs.stringUtf8(EditorFiles.MAX_ID), EditorSavePayload::id,
 		ByteBufCodecs.stringUtf8(EditorFiles.MAX_JSON), EditorSavePayload::json,
+		ByteBufCodecs.stringUtf8(EditorFiles.MAX_JSON), EditorSavePayload::base,
 		EditorSavePayload::new);
 
 	public void handle(IPayloadContext context) {
 		ServerPlayer player = (ServerPlayer) context.player();
-		EditorFiles.save(player, id, json, result -> PacketDistributor.sendToPlayer(player, new EditorResultPayload(result)));
+		EditorFiles.save(player, id, json, base, result -> PacketDistributor.sendToPlayer(player, new EditorResultPayload(0, result)));
 	}
 
 	@Override

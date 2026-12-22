@@ -80,7 +80,7 @@ final class Timeline extends UIElement {
 		rows.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
 		rows.viewPort.layout(l -> l.paddingAll(0));
 		attackName.setText("ucm.animator.tab.attack").layout(l -> l.width(NAMES).paddingLeft(2));
-		attackName.addEventListener(UIEvents.MOUSE_DOWN, e -> screen.tab(AnimationScreen.Tab.HIT));
+		attackName.addEventListener(UIEvents.MOUSE_DOWN, e -> screen.tab(Tab.HIT));
 		hits = line(attackName, hitLane);
 		movementName.setText("ucm.animator.movement").layout(l -> l.width(NAMES).paddingLeft(2)).style(s -> s.tooltips(Component.translatable("ucm.animator.movement.tooltip")));
 		moves = line(movementName, new MoveLane());
@@ -320,7 +320,7 @@ final class Timeline extends UIElement {
 				float mouse = getLocalMouse(e.x, e.y).x, at = time(mouse, true);
 				Band border = border(mouse);
 				if (border != null) {
-					if (!screen.onAttack()) screen.tab(AnimationScreen.Tab.HIT);
+					if (!screen.onAttack()) screen.tab(Tab.HIT);
 					startDrag(new Dragged(border, screen.attack().move()), null);
 					return;
 				}
@@ -397,7 +397,7 @@ final class Timeline extends UIElement {
 			float mouse = getLocalMouse(event.x, event.y).x;
 			Dragged key = hits().flatMap(band -> screen.attack().times(band.phase(), box(band)).stream().map(at -> new Dragged(band, new float[] {at})))
 				.min(Comparator.<Dragged>comparingDouble(near -> distance(near, mouse)).thenComparing(near -> near.band.phase() != screen.hitPhase())).filter(near -> distance(near, mouse) < 5).orElse(null);
-			screen.tab(AnimationScreen.Tab.HIT);
+			screen.tab(Tab.HIT);
 			if (key != null) {
 				screen.hitPhase(key.band.phase());
 				screen.scrub(key.band.time(key.at[0]));

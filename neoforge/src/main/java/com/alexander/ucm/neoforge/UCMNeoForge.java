@@ -23,6 +23,7 @@ import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.neoforge.compat.BetterCombat;
+import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.node.Nodes;
@@ -31,7 +32,6 @@ import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
@@ -73,8 +73,6 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
-import java.util.HashMap;
-import java.util.Map;
 
 @Mod(Constants.MOD_ID)
 public class UCMNeoForge {
@@ -122,8 +120,7 @@ public class UCMNeoForge {
 			.playToServer(MoveHitPayload.TYPE, MoveHitPayload.CODEC, MoveHitPayload::handle)
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
-			.playToServer(EditorAnimationPayload.TYPE, EditorAnimationPayload.CODEC, EditorAnimationPayload::handle)
-			.playToServer(EditorMovePayload.TYPE, EditorMovePayload.CODEC, EditorMovePayload::handle)
+			.playToServer(EditorBatchPayload.TYPE, EditorBatchPayload.CODEC, EditorBatchPayload::handle)
 			.playToServer(EditorDeletePayload.TYPE, EditorDeletePayload.CODEC, EditorDeletePayload::handle));
 		NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> event.addListener(new ScriptReloadListener(event.getRegistryAccess())));
 		NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> UCMCommand.register(event.getDispatcher(), event.getBuildContext()));
@@ -248,18 +245,7 @@ public class UCMNeoForge {
 			if (outcome instanceof Mob mob) AiEdit.reapply(mob);
 		});
 		// fires on join and after /reload, scripts are installed by then
-		NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> {
-			Map<ResourceLocation, String> files = new HashMap<>();
-			Scripts.current().animationFiles().forEach((file, json) -> files.put(file, json.toString()));
-			AnimationFilesPayload payload = new AnimationFilesPayload(files);
-			Map<ResourceLocation, String> moveFiles = new HashMap<>();
-			Scripts.current().moves().files().forEach((file, json) -> moveFiles.put(file, json.toString()));
-			MoveFilesPayload moves = new MoveFilesPayload(moveFiles);
-			event.getRelevantPlayers().forEach(player -> {
-				sendIfListening(player, payload);
-				sendIfListening(player, moves);
-			});
-		});
+		NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> PlatformHelper.getInstance().sendFiles(event.getRelevantPlayers().toList()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.StartTracking.class, event -> {
 			Entity target = event.getTarget();
 			for (Playing playing : Animator.active(target)) {
@@ -319,7 +305,7 @@ public class UCMNeoForge {
 	}
 
 	// gametest mock players never negotiate channels
-	private static void sendIfListening(ServerPlayer player, CustomPacketPayload payload) {
+	static void sendIfListening(ServerPlayer player, CustomPacketPayload payload) {
 		if (player.connection.hasChannel(payload)) PacketDistributor.sendToPlayer(player, payload);
 	}
 

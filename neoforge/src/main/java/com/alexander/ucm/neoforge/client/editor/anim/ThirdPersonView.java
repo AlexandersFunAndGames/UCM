@@ -88,8 +88,8 @@ final class ThirdPersonView extends SceneEditor {
 		});
 	}
 
-	void target(Kind kind, AnimationScreen.Tab tab) {
-		ITransform target = tab == AnimationScreen.Tab.HIT ? hit : screen.whole() ? path : bone;
+	void target(Kind kind, Tab tab) {
+		ITransform target = tab == Tab.HIT ? hit : screen.whole() ? path : bone;
 		if (transformGizmo.getTargetTransform() != target) setTransformGizmoTarget(target);
 		transformGizmo.setMode(target != bone ? TransformGizmo.Mode.TRANSLATE : switch (kind) {
 			case ROTATION -> TransformGizmo.Mode.ROTATE;
@@ -113,7 +113,7 @@ final class ThirdPersonView extends SceneEditor {
 			super.renderAfterWorld(buffers, partialTicks);
 			return;
 		}
-		AnimationScreen.Pose shown = screen.pose(false);
+		Pose shown = screen.pose(false);
 		screen.preview().draw(shown.animation(), shown.seconds(), new PoseStack(), buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
 		Preview.Posed selected = screen.onAttack() ? null : screen.preview().seen(screen.bone());
@@ -161,7 +161,7 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	private void drawMove(MultiBufferSource buffers) {
-		AnimationScreen.Pose shown = screen.pose(false);
+		Pose shown = screen.pose(false);
 		Vector3f spot = ahead(shown.spot()), enemy = ahead(shown.enemy());
 		PoseStack pose = new PoseStack();
 		pose.translate(spot.x, spot.y, spot.z);

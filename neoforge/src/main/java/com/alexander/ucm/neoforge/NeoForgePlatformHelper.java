@@ -30,7 +30,10 @@ import net.minecraft.world.entity.player.Player;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public class NeoForgePlatformHelper implements PlatformHelper {
@@ -138,6 +141,20 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void openAnimationEditor(ServerPlayer player) {
 		PacketDistributor.sendToPlayer(player, new AnimationEditorPayload(EditorFiles.allowed(player) ? MobAttack.of(Scripts.current()) : List.of()));
+	}
+
+	@Override
+	public void sendFiles(Collection<ServerPlayer> players) {
+		Map<ResourceLocation, String> files = new HashMap<>();
+		Scripts.current().animationFiles().forEach((file, json) -> files.put(file, json.toString()));
+		AnimationFilesPayload payload = new AnimationFilesPayload(files);
+		Map<ResourceLocation, String> moveFiles = new HashMap<>();
+		Scripts.current().moves().files().forEach((file, json) -> moveFiles.put(file, json.toString()));
+		MoveFilesPayload moves = new MoveFilesPayload(moveFiles);
+		players.forEach(player -> {
+			UCMNeoForge.sendIfListening(player, payload);
+			UCMNeoForge.sendIfListening(player, moves);
+		});
 	}
 
 	@Override

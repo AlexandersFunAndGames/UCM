@@ -73,6 +73,9 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	private ScriptFile file;
 	private boolean editable;
 	private boolean dirty;
+	private String base = "null";
+	@Nullable
+	private String sent;
 	private boolean blockMode = true;
 	private int edits;
 	private int savedAt = -1;
@@ -138,6 +141,10 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		refreshTree();
 		refresh();
 		showWorkspace();
+		if (EditorClient.script != null) {
+			open(EditorClient.script.id(), EditorClient.script.text(), EditorClient.script.base());
+			EditorClient.script = null;
+		}
 	}
 
 	public static void open() {
@@ -153,16 +160,22 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		if (!source.id().equals(loading)) return;
 		loading = null;
 		show(source.id(), source.json(), source.editable(), source.errors());
+		base = source.json();
 		dirty = false;
 		refresh();
 	}
 
 	@Override
-	public void result(EditorFiles.Result result) {
+	public void result(int batch, EditorFiles.Result result) {
 		refreshTree();
 		status.setText(Component.translatable(result.message()));
 		if (result.id().equals(loading)) loading = null;
-		if (result.id().equals(id)) changed(result);
+		if (result.id().equals(id)) {
+			if (result.ok() && sent != null) base = sent;
+			if (result.message().equals(EditorFiles.CHANGED)) base = "";
+			sent = null;
+			changed(result);
+		}
 		refresh();
 	}
 
@@ -212,24 +225,31 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 
 	private void leave(Runnable then) {
 		blockView.flush();
-		if (dirty) confirm(Component.translatable("ucm.editor.discard", id), "ucm.editor.discard.confirm", then);
+		if (dirty) confirm(Component.translatable("ucm.editor.discard", id), "ucm.editor.discard.confirm", () -> {
+			dirty = false;
+			then.run();
+		});
 		else then.run();
 	}
 
 	@Override
 	public void removed() {
 		if (EditorClient.listener == this) EditorClient.listener = null;
+		blockView.flush();
+		if (dirty) EditorClient.script = new EditorClient.Script(id, String.join("\n", json.getValue()), base);
 		super.removed();
 	}
 
 	private void load(String fileId) {
 		loading = fileId;
+		dirty = false;
 		status.setText(Component.empty());
 		PacketDistributor.sendToServer(new EditorLoadPayload(fileId));
 	}
 
 	private void show(String fileId, String text, boolean canEdit, List<LoadError> fileErrors) {
 		id = fileId;
+		sent = null;
 		editable = canEdit;
 		errors = fileErrors;
 		selectedPath = null;
@@ -281,7 +301,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	}
 
 	void copyToPack() {
-		open(id, String.join("\n", json.getValue()));
+		open(id, String.join("\n", json.getValue()), base);
 	}
 
 	private void save() {
@@ -292,7 +312,8 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 			status.setText(Component.translatable("ucm.editor.too_large"));
 			return;
 		}
-		PacketDistributor.sendToServer(new EditorSavePayload(id, text));
+		sent = text;
+		PacketDistributor.sendToServer(new EditorSavePayload(id, text, base));
 	}
 
 	private void newFile() {
@@ -331,8 +352,13 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 	}
 
 	void open(String fileId, String text) {
+		open(fileId, text, "null");
+	}
+
+	private void open(String fileId, String text, String from) {
 		status.setText(Component.empty());
 		show(fileId, text, true, List.of());
+		base = from;
 		dirty = true;
 		refresh();
 	}
@@ -414,7 +440,7 @@ public class EditorScreen extends ModularUIScreen implements EditorClient.Listen
 		refreshTitle();
 		save.setActive(id != null && editable);
 		blocks.setActive(file != null && file.kind() != ScriptFile.Kind.DATA);
-		delete.setActive(id != null && editable && nodes.containsKey(id));
+		delete.setActive(id != null && nodes.containsKey(id) && nodes.get(id).getContent().pack().equals(EditorFiles.PACK));
 		selectCurrent();
 		errorList.clearAllScrollViewChildren();
 		if (errors.isEmpty()) errorList.addScrollViewChild(new Label().setText(id == null ? "ucm.editor.errors.none_open" : "ucm.editor.errors.none"));

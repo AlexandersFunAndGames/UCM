@@ -13,11 +13,15 @@ import java.util.List;
 import java.util.function.Function;
 
 final class Dialogs {
-	static Dialog discard(List<String> unsaved, Runnable close) {
+	static Dialog unsaved(List<String> names, Runnable save, Runnable discard) {
 		Dialog dialog = new Dialog();
 		dialog.titleBar.setDisplay(false);
-		dialog.addContent(text(Component.translatable("ucm.editor.discard", String.join(", ", unsaved))));
-		dialog.addButton(new Button().setText("ucm.editor.discard.confirm").setOnClick(e -> close.run()));
+		dialog.addContent(text(Component.translatable("ucm.animator.close.unsaved", String.join(", ", names))));
+		dialog.addButton(new Button().setText("ucm.animator.save_all").setOnClick(e -> {
+			dialog.close();
+			save.run();
+		}));
+		dialog.addButton(new Button().setText("ucm.editor.discard.confirm").setOnClick(e -> discard.run()));
 		dialog.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> dialog.close()));
 		return dialog;
 	}

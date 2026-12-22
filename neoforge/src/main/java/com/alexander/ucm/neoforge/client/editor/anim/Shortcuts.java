@@ -1,7 +1,10 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.editor.anim.Clip;
 import net.minecraft.client.gui.screens.Screen;
 import org.lwjgl.glfw.GLFW;
+
+import java.util.TreeSet;
 
 record Shortcuts(AnimationScreen screen, Picker picker) {
 	boolean control(int key) {
@@ -24,13 +27,24 @@ record Shortcuts(AnimationScreen screen, Picker picker) {
 		switch (key) {
 			case GLFW.GLFW_KEY_C -> screen.copyPose();
 			case GLFW.GLFW_KEY_V -> screen.pastePose();
-			case GLFW.GLFW_KEY_LEFT -> screen.jump(false);
-			case GLFW.GLFW_KEY_RIGHT -> screen.jump(true);
+			case GLFW.GLFW_KEY_LEFT -> jump(false);
+			case GLFW.GLFW_KEY_RIGHT -> jump(true);
 			default -> {
 				return false;
 			}
 		}
 		return true;
+	}
+
+	private void jump(boolean forward) {
+		Clip clip = screen.clip();
+		if (clip == null) return;
+		TreeSet<Float> keys = new TreeSet<>();
+		if (screen.whole()) keys.addAll(screen.moveKeys().times());
+		else if (screen.shownHit() != null && screen.hitBand() != null) screen.attack().times(screen.hitPhase(), screen.hitKeys().box()).forEach(at -> keys.add(screen.hitBand().time(at)));
+		else clip.tracks().forEach(track -> keys.addAll(clip.times(track.bone(), track.kind())));
+		Float key = forward ? keys.higher(screen.time() + 0.0005F) : keys.lower(screen.time() - 0.0005F);
+		if (key != null) screen.scrub(key);
 	}
 
 	boolean single(int key) {

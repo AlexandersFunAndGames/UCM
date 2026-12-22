@@ -23,12 +23,17 @@ public final class EditorClient {
 	public static Listener listener;
 	public static List<MobAttack> mobAttacks = List.of();
 	public static final List<Draft> DRAFTS = new ArrayList<>();
+	@Nullable
+	public static Script script;
+
+	public record Script(String id, String text, String base) {
+	}
 
 	public interface Listener {
 		default void source(EditorFiles.Source source) {
 		}
 
-		void result(EditorFiles.Result result);
+		void result(int batch, EditorFiles.Result result);
 	}
 
 	static void open(List<EditorFiles.File> files) {
@@ -47,14 +52,15 @@ public final class EditorClient {
 		if (listener != null) listener.source(source);
 	}
 
-	static void result(EditorFiles.Result result) {
+	static void result(int batch, EditorFiles.Result result) {
 		EditorClient.result = result;
 		files = result.files();
-		if (listener != null) listener.result(result);
+		if (listener != null) listener.result(batch, result);
 	}
 
 	static void clear() {
 		DRAFTS.clear();
+		script = null;
 		mobAttacks = List.of();
 		files = List.of();
 		source = null;

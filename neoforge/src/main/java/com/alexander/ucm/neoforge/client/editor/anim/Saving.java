@@ -3,71 +3,96 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
-import com.alexander.ucm.neoforge.EditorAnimationPayload;
-import com.alexander.ucm.neoforge.EditorMovePayload;
+import com.alexander.ucm.neoforge.EditorBatchPayload;
 import com.google.gson.JsonObject;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 final class Saving {
 	private record Copy(Draft draft, JsonObject json) {
 	}
 
+	private static final int PATIENCE = 200;
+	private static int batches;
+
+	private int batch;
+	private final Deque<Copy> sent = new ArrayDeque<>();
+	private final Set<Draft> overwrite = new HashSet<>();
 	@Nullable
-	private Copy current;
-	private final Deque<Copy> next = new ArrayDeque<>();
-	@Nullable
-	private Draft overwrite;
+	private String failed;
 	@Nullable
 	private String warning;
+	@Nullable
+	private Runnable then;
+	private int waited;
 
 	boolean busy() {
-		return current != null;
+		return !sent.isEmpty() && waited < PATIENCE;
+	}
+
+	void then(Runnable then) {
+		if (busy()) this.then = then;
+	}
+
+	@Nullable
+	Component tick() {
+		if (!busy() || ++waited < PATIENCE) return null;
+		then = null;
+		return Component.translatable("ucm.animator.save.timeout");
 	}
 
 	boolean has(Draft draft) {
-		return current != null && draft == current.draft;
-	}
-
-	void reloaded() {
-		overwrite = null;
+		return sent.stream().anyMatch(copy -> copy.draft == draft);
 	}
 
 	Component start(Collection<Draft> drafts) {
-		warning = null;
-		for (Draft draft : drafts) next.add(new Copy(draft, draft.json().deepCopy()));
-		return send(next.poll());
-	}
-
-	private Component send(Copy copy) {
-		Draft draft = copy.draft;
-		String text = EditorFiles.pretty(copy.json);
-		String base = overwrite == draft ? "" : draft.saved().toString();
-		if (Math.max(text.length(), base.length()) > EditorFiles.MAX_JSON) {
-			next.clear();
-			return Component.translatable("ucm.editor.too_large");
+		List<Copy> copies = new ArrayList<>();
+		List<EditorFiles.Edit> edits = new ArrayList<>();
+		int size = 0;
+		for (Draft draft : drafts) {
+			Copy copy = new Copy(draft, draft.json().deepCopy());
+			String text = EditorFiles.pretty(copy.json);
+			String base = overwrite.contains(draft) ? "" : draft.saved().toString();
+			size += text.length() + base.length();
+			if (Math.max(text.length(), base.length()) > EditorFiles.MAX_JSON) return Component.translatable("ucm.editor.too_large");
+			copies.add(copy);
+			edits.add(new EditorFiles.Edit(draft.file().toString(), draft instanceof Clip open ? open.name() : "", text, base));
 		}
-		current = copy;
-		overwrite = null;
-		String file = draft.file().toString();
-		PacketDistributor.sendToServer(draft instanceof Clip open ? new EditorAnimationPayload(file, open.name(), text, base) : new EditorMovePayload(file, text, base));
+		// neoforge splits big packets but stops at 8 MiB
+		if (edits.size() > EditorBatchPayload.MAX_EDITS) return Component.translatable("ucm.editor.too_many", EditorBatchPayload.MAX_EDITS);
+		if (size > EditorFiles.MAX_JSON * 8) return Component.translatable("ucm.editor.too_large");
+		sent.clear();
+		sent.addAll(copies);
+		overwrite.clear();
+		failed = null;
+		warning = null;
+		then = null;
+		waited = 0;
+		PacketDistributor.sendToServer(new EditorBatchPayload(batch = ++batches, edits));
 		return Component.translatable("ucm.animator.saving");
 	}
 
 	@Nullable
-	Component result(EditorFiles.Result result) {
-		if (current == null || !result.id().equals(current.draft.file().toString())) return null;
-		if (result.ok()) current.draft.saved(current.json);
-		else next.clear();
-		if (result.message().equals(EditorFiles.CHANGED)) overwrite = current.draft;
+	Component result(int of, EditorFiles.Result result) {
+		Copy copy = sent.peek();
+		if (of != batch || copy == null || !result.id().equals(copy.draft.file().toString())) return null;
+		sent.poll();
+		if (busy()) waited = 0;
+		if (result.ok()) copy.draft.saved(copy.json);
+		else if (failed == null) failed = result.message();
+		if (result.message().equals(EditorFiles.CHANGED)) overwrite.add(copy.draft);
 		if (result.message().equals("ucm.editor.shadowed")) warning = result.message();
-		current = null;
-		if (!next.isEmpty()) return send(next.poll());
-		return Component.translatable(result.ok() && warning != null ? warning : result.message());
+		if (!sent.isEmpty()) return null;
+		if (failed == null && warning == null && then != null) then.run();
+		return Component.translatable(failed != null ? failed : warning != null ? warning : result.message());
 	}
 }

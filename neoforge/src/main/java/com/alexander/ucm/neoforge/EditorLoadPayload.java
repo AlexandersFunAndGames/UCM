@@ -17,8 +17,8 @@ public record EditorLoadPayload(String id) implements CustomPacketPayload {
 		ServerPlayer player = (ServerPlayer) context.player();
 		if (!EditorFiles.allowed(player)) return;
 		EditorFiles.Source source = EditorFiles.load(player.server, id);
-		if (source == null) context.reply(new EditorResultPayload(EditorFiles.fail(player.server, id, "ucm.editor.not_found")));
-		else if (source.json().length() > EditorFiles.MAX_JSON) context.reply(new EditorResultPayload(EditorFiles.fail(player.server, id, "ucm.editor.too_large")));
+		if (source == null) context.reply(new EditorResultPayload(0, EditorFiles.fail(player.server, id, "ucm.editor.not_found")));
+		else if (source.json().length() > EditorFiles.MAX_JSON) context.reply(new EditorResultPayload(0, EditorFiles.fail(player.server, id, "ucm.editor.too_large")));
 		else context.reply(new EditorSourcePayload(source));
 	}
 

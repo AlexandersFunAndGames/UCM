@@ -53,6 +53,7 @@ public class UCMNeoForgeClient {
 			LocalMoves.reset();
 			SeeThrough.free();
 		});
+		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> EditorClient.clear());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalMoves.carryAlong());
 		NeoForge.EVENT_BUS.addListener(LivingEvent.LivingJumpEvent.class, event -> {

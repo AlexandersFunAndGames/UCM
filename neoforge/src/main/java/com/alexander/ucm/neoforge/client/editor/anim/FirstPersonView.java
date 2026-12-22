@@ -94,7 +94,7 @@ final class FirstPersonView extends UIElement {
 	private void draw(Matrix4fStack view) {
 		Minecraft mc = Minecraft.getInstance();
 		MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-		AnimationScreen.Pose shown = screen.pose(true);
+		Pose shown = screen.pose(true);
 		Move.Phase phase = screen.phase(shown.phase());
 		if (phase == null || phase.model()) {
 			float eyes = player.getEyeHeight();
