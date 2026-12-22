@@ -14,13 +14,13 @@ import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
@@ -183,13 +183,16 @@ final class Drafts {
 
 	@Nullable
 	Weapon find(ItemStack held) {
-		return weapons().stream().filter(weapon -> weapon.offhand() == null && weapon.matches(held)).max(Comparator.comparingInt(Weapon::priority)).orElse(null);
+		return open().find(held, ItemStack.EMPTY);
 	}
 
 	@Nullable
 	Weapon group(ItemStack held) {
 		Weapon weapon = find(held);
-		return weapon == null || weapon.items().tags().isEmpty() && weapon.items().ids().size() + weapon.items().missing().size() == 1 ? null : weapon;
+		if (weapon == null) return null;
+		Weapon.Items items = weapon.items();
+		boolean one = items.tags().isEmpty() && items.special().stream().allMatch(each -> each.of().tags().isEmpty()) && items.ids().size() + items.special().size() + items.missing().size() == 1;
+		return one && (items.ids().isEmpty() || WeaponDraft.entry(held).isJsonPrimitive()) ? null : weapon;
 	}
 
 	List<ResourceLocation> animations() {
@@ -372,12 +375,14 @@ final class Drafts {
 		return weapons.computeIfAbsent(file, f -> new WeaponDraft(f, moves.files().get(f).getAsJsonObject(), this::allMoves, this::weaponFiles));
 	}
 
-	WeaponDraft makeWeapon(Item item, ResourceLocation attack) {
-		return add(WeaponDraft.empty(fileFor(item), BuiltInRegistries.ITEM.getKey(item), attack, this::allMoves, this::weaponFiles));
+	WeaponDraft makeWeapon(ItemStack item, ResourceLocation attack) {
+		return add(WeaponDraft.empty(fileFor(item), WeaponDraft.entry(item), attack, this::allMoves, this::weaponFiles));
 	}
 
-	WeaponDraft makeVersion(Weapon parent, Item item) {
-		return add(WeaponDraft.version(fileFor(item), parent.id(), "items", List.of(BuiltInRegistries.ITEM.getKey(item).toString()), this::allMoves, this::weaponFiles));
+	WeaponDraft makeVersion(Weapon parent, ItemStack item) {
+		JsonArray items = new JsonArray();
+		items.add(WeaponDraft.entry(item));
+		return add(WeaponDraft.version(fileFor(item), parent.id(), "items", items, this::allMoves, this::weaponFiles));
 	}
 
 	WeaponDraft makeDual(WeaponDraft of) {
@@ -395,8 +400,8 @@ final class Drafts {
 		return made;
 	}
 
-	private ResourceLocation fileFor(Item item) {
-		return fileFor(BuiltInRegistries.ITEM.getKey(item).getPath().replace('/', '_'));
+	private ResourceLocation fileFor(ItemStack item) {
+		return fileFor(BuiltInRegistries.ITEM.getKey(item.getItem()).getPath().replace('/', '_'));
 	}
 
 	private ResourceLocation fileFor(String name) {

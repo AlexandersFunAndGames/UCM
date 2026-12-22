@@ -782,6 +782,7 @@
 	"ucm.animator.weapon.dual": "Dual wield version",
 	"ucm.animator.weapon.dual.tooltip": "Makes a new weapon for when you hold one in each hand, it starts with everything from this one",
 	"ucm.animator.weapon.add_item": "Add item",
+	"ucm.animator.weapon.exact": "Only this exact %s",
 	"ucm.animator.weapon.type": "Type to search items, or # for tags",
 	"ucm.animator.weapon.priority": "Priority",
 	"ucm.animator.weapon.priority.tooltip": "When two weapons take the same item, the higher one gets it",

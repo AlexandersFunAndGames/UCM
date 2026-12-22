@@ -4,6 +4,7 @@ import com.alexander.ucm.editor.anim.WeaponDraft;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.Weapon;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
@@ -27,6 +28,10 @@ class WeaponDraftTests {
 		return Moves.parse(id.withPrefix(Moves.MOVES), JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 4}]}"));
 	}
 
+	private static JsonArray list(String json) {
+		return JsonParser.parseString(json).getAsJsonArray();
+	}
+
 	@Test
 	void editsKeepTheRest() {
 		Map<ResourceLocation, Move> moves = Map.of(SLASH, move(SLASH), JAB, move(JAB));
@@ -35,7 +40,7 @@ class WeaponDraftTests {
 		assertNull(weapon.reorder(Weapon.State.ATTACK, 1, 0));
 		assertNull(weapon.add(Weapon.State.SPRINT, SLASH));
 		assertNull(weapon.key(1, JAB));
-		assertNull(weapon.items("items", List.of("minecraft:iron_sword", "#minecraft:axes")));
+		assertNull(weapon.items("items", list("[\"minecraft:iron_sword\", \"#minecraft:axes\"]")));
 		assertNull(weapon.priority(2));
 		assertNull(weapon.remove(Weapon.State.SPRINT, 0));
 		assertEquals(JsonParser.parseString("""
@@ -82,18 +87,18 @@ class WeaponDraftTests {
 	void dualVersion() {
 		Map<ResourceLocation, Move> moves = Map.of(SLASH, move(SLASH));
 		Map<ResourceLocation, JsonElement> files = Map.of(ResourceLocation.parse("test:weapons/sword"), JsonParser.parseString(JSON));
-		WeaponDraft dual = WeaponDraft.version(ResourceLocation.parse("test:weapons/sword_dual"), ResourceLocation.parse("test:sword"), "offhand", List.of("#minecraft:swords"), () -> moves, () -> files);
+		WeaponDraft dual = WeaponDraft.version(ResourceLocation.parse("test:weapons/sword_dual"), ResourceLocation.parse("test:sword"), "offhand", list("[\"#minecraft:swords\"]"), () -> moves, () -> files);
 		assertEquals(JsonParser.parseString("""
 			{"parent": "test:sword", "offhand": ["#minecraft:swords"]}"""), dual.json());
 		assertEquals(dual.weapon().items(), dual.weapon().offhand());
-		assertEquals(List.of("#minecraft:swords"), dual.items("items"));
+		assertEquals(list("[\"#minecraft:swords\"]"), dual.items("items"));
 		assertNotNull(dual.twoHanded(true));
 
-		assertNull(dual.items("offhand", List.of()));
+		assertNull(dual.items("offhand", new JsonArray()));
 		assertEquals(JsonParser.parseString("""
 			{"parent": "test:sword", "items": ["#minecraft:swords"]}"""), dual.json());
 		assertNull(dual.twoHanded(true));
-		assertNotNull(dual.items("offhand", List.of("minecraft:shield")));
+		assertNotNull(dual.items("offhand", list("[\"minecraft:shield\"]")));
 	}
 
 	@Test
@@ -109,10 +114,22 @@ class WeaponDraftTests {
 
 		files.put(grandchild, JsonParser.parseString("""
 			{"parent": "test:short", "items": ["minecraft:iron_sword"], "two_handed": true}"""));
-		assertEquals("test:short_dual wouldn't load: use two_handed or offhand, not both", weapon.items("offhand", List.of("minecraft:shield")));
+		assertEquals("test:short_dual wouldn't load: use two_handed or offhand, not both", weapon.items("offhand", list("[\"minecraft:shield\"]")));
 
 		files.put(grandchild, JsonParser.parseString("""
 			{"parent": "test:short", "offhand": []}"""));
 		assertNull(weapon.twoHanded(true));
+	}
+
+	@Test
+	void componentsStayInTheList() {
+		Map<ResourceLocation, Move> moves = Map.of(SLASH, move(SLASH));
+		String moon = "{\"item\": \"minecraft:stick\", \"components\": {\"minecraft:custom_model_data\": 7}}";
+		WeaponDraft weapon = new WeaponDraft(ResourceLocation.parse("test:weapons/moon"), JsonParser.parseString("{\"items\": [" + moon + "], \"attacks\": [\"test:slash\"]}").getAsJsonObject(), () -> moves, Map::of);
+		JsonArray items = weapon.items("items");
+		items.add("minecraft:shears");
+		assertNull(weapon.items("items", items));
+		assertEquals(list("[" + moon + ", \"minecraft:shears\"]"), weapon.json().get("items"));
+		assertEquals(list("[" + moon + ", \"minecraft:shears\"]"), weapon.items("items"));
 	}
 }

@@ -14,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -95,8 +96,13 @@ final class HeldItem extends SearchList {
 		return stacks(items).findFirst().orElse(null);
 	}
 
-	private static Stream<ItemStack> stacks(Weapon.Items items) {
-		return Stream.concat(items.ids().stream(), items.tags().stream().flatMap(tag -> StreamSupport.stream(BuiltInRegistries.ITEM.getTagOrEmpty(tag).spliterator(), false)).map(Holder::value)).map(Item::getDefaultInstance);
+	static Stream<ItemStack> stacks(Weapon.Items items) {
+		Stream<Item> plain = Stream.concat(items.ids().stream(), items.tags().stream().flatMap(tag -> StreamSupport.stream(BuiltInRegistries.ITEM.getTagOrEmpty(tag).spliterator(), false)).map(Holder::value));
+		return Stream.concat(plain.map(Item::getDefaultInstance), special(items));
+	}
+
+	private static Stream<ItemStack> special(Weapon.Items items) {
+		return items.special().stream().flatMap(each -> stacks(each.of()).peek(stack -> stack.applyComponents(each.components())));
 	}
 
 	static void own() {
@@ -127,7 +133,9 @@ final class HeldItem extends SearchList {
 		if (matches(own.getString())) row(own, id(inventory.getSelected()), picked == null && (chosen || screen.mob() == null && standIn == null), 2, () -> pick(null));
 		rows("ucm.animator.item.hotbar", IntStream.range(0, Inventory.getSelectionSize()).mapToObj(inventory::getItem).filter(stack -> !stack.isEmpty()).map(ItemStack::copy));
 		List<Weapon> weapons = screen.drafts.weapons().stream().filter(this::hasAttack).toList();
-		rows("ucm.animator.item.weapon", items.stream().filter(stack -> weapons.stream().anyMatch(weapon -> weapon.matches(stack))));
+		List<ItemStack> special = new ArrayList<>();
+		weapons.stream().flatMap(weapon -> special(weapon.items())).filter(stack -> special.stream().noneMatch(each -> ItemStack.isSameItemSameComponents(each, stack))).forEach(special::add);
+		rows("ucm.animator.item.weapon", Stream.concat(special.stream(), items.stream().filter(stack -> weapons.stream().anyMatch(weapon -> weapon.matches(stack)))));
 		if (search.getText().isBlank()) note("ucm.animator.item.type");
 		else rows("ucm.animator.item.all", items.stream());
 	}

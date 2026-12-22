@@ -1,13 +1,20 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.editor.anim.WeaponDraft;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.CustomModelData;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -16,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class WeaponParentTests {
 	private final List<LoadError> errors = new ArrayList<>();
@@ -89,6 +97,91 @@ class WeaponParentTests {
 		moves.checkTies();
 		assertEquals(List.of(), errors);
 		assertEquals(id("sword"), moves.find(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY).id());
+		assertEquals(List.of("unknown item 'othermod:katana'"), moves.ties().stream().map(LoadError::message).toList());
+	}
+
+	private static ItemStack stick(int model, String data) throws CommandSyntaxException {
+		ItemStack stick = new ItemStack(Items.STICK);
+		if (model > 0) stick.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(model));
+		if (data != null) stick.set(DataComponents.CUSTOM_DATA, CustomData.of(TagParser.parseTag(data)));
+		return stick;
+	}
+
+	@Test
+	void componentsPickTheFile() throws CommandSyntaxException {
+		Moves moves = load("a_stick", """
+			{"items": ["minecraft:stick"], "attacks": ["test:slash"]}""", "b_model", """
+			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7}}], "attacks": ["test:slash"]}""", "c_data", """
+			{"items": [{"item": "minecraft:stick", "components": {"custom_data": {"pack": {"id": "moon", "tier": 3, "parts": [2]}}}}], "attacks": ["test:slash"]}""", "d_low", """
+			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 9}}], "priority": -1, "attacks": ["test:slash"]}""");
+		moves.checkTies();
+		assertEquals(List.of(), errors);
+		assertEquals(List.of(), moves.ties());
+		assertEquals(id("b_model"), moves.find(stick(7, null), ItemStack.EMPTY).id());
+		assertEquals(id("a_stick"), moves.find(stick(0, null), ItemStack.EMPTY).id());
+		assertEquals(id("a_stick"), moves.find(stick(9, null), ItemStack.EMPTY).id());
+		assertEquals(id("c_data"), moves.find(stick(0, "{pack: {id: moon, tier: 3, parts: [I; 1, 2], uses: 40}, other: 1b}"), ItemStack.EMPTY).id());
+		assertEquals(id("a_stick"), moves.find(stick(0, "{pack: {id: moon, tier: 4, parts: [I; 1, 2]}}"), ItemStack.EMPTY).id());
+		assertEquals(id("b_model"), moves.find(stick(7, null), ItemStack.EMPTY).id());
+	}
+
+	@Test
+	void whatTheEditorWritesMatchesTheStack() throws CommandSyntaxException {
+		ItemStack stick = stick(0, "{pos: [I; 1, 300], mixed: [1.0d, 0.5d], offset: -0.5d, thin: -0.1f, big: 9007199254740993L, tags: [{a: 1}, {a: 300}], none: []}");
+		Moves moves = load("moon", "{\"items\": [" + WeaponDraft.entry(stick) + "], \"attacks\": [\"test:slash\"]}");
+		assertEquals(List.of(), errors);
+		assertEquals(id("moon"), moves.find(stick, ItemStack.EMPTY).id());
+		for (String other : List.of("pos: [I; 1, 301]", "offset: 0.5d", "offset: 0", "big: 9007199254740992L", "tags: [{a: 1}]", "none: [1]")) {
+			ItemStack changed = stick.copy();
+			CompoundTag data = changed.get(DataComponents.CUSTOM_DATA).copyTag().merge(TagParser.parseTag("{" + other + "}"));
+			changed.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
+			assertNull(moves.find(changed, ItemStack.EMPTY), other);
+		}
+	}
+
+	@Test
+	void moreComponentsGoFirst() throws CommandSyntaxException {
+		Moves moves = load("a", """
+			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7}}], "attacks": ["test:slash"]}""", "b", """
+			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7, "minecraft:custom_data": {"id": "moon"}, "!minecraft:food": {}}}], "attacks": ["test:slash"]}""");
+		assertEquals(List.of(), errors);
+		assertEquals(id("b"), moves.find(stick(7, "{id: moon}"), ItemStack.EMPTY).id());
+		assertEquals(id("a"), moves.find(stick(7, null), ItemStack.EMPTY).id());
+	}
+
+	@Test
+	void componentsInTheOffHand() throws CommandSyntaxException {
+		Moves moves = load("single", """
+			{"items": ["minecraft:iron_sword"], "attacks": ["test:slash"]}""", "torch", """
+			{"parent": "test:single", "offhand": [{"item": "#minecraft:planks", "components": {"minecraft:custom_model_data": 7}}, {"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7}}]}""", "heavy", """
+			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 8}}], "two_handed": true, "attacks": ["test:slash"]}""", "any", """
+			{"parent": "test:single", "offhand": ["minecraft:stick"]}""");
+		assertEquals(List.of(), errors);
+		ItemStack sword = new ItemStack(Items.IRON_SWORD);
+		assertEquals(id("torch"), moves.find(sword, stick(7, null)).id());
+		assertEquals(id("any"), moves.find(sword, stick(0, null)).id());
+		assertEquals(id("single"), moves.find(sword, stick(8, null)).id());
+	}
+
+	@Test
+	void sameComponentsTie() {
+		String seven = """
+			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7}}], "attacks": ["test:slash"]}""";
+		Moves moves = load("a", seven, "b", seven, "c", seven.replace("7", "8"));
+		moves.checkTies();
+		assertEquals(List.of("b ties with test:weapons/a for minecraft:stick at priority 0"), moves.ties().stream().map(e -> e.file().getPath().substring(Moves.WEAPONS.length()) + " " + e.message()).toList());
+	}
+
+	@Test
+	void badComponentsAreErrors() {
+		Moves moves = load("empty", """
+			{"items": [{"item": "minecraft:stick", "components": {}}], "attacks": ["test:slash"]}""", "key", """
+			{"items": ["minecraft:stick", {"item": "minecraft:stick", "component": {"minecraft:custom_model_data": 7}}], "attacks": ["test:slash"]}""", "unknown", """
+			{"items": [{"item": "minecraft:stick", "components": {"minecraft:nope": 7}}], "attacks": ["test:slash"]}""", "missing", """
+			{"items": [{"item": "othermod:katana", "components": {"othermod:blade": 7}}], "attacks": ["test:slash"]}""");
+		assertEquals(List.of("empty items[0].components", "key items[1].component", "key items[1].components", "unknown items[0].components"),
+			errors.stream().map(e -> e.file().getPath().substring(Moves.WEAPONS.length()) + " " + e.path()).sorted().toList());
+		moves.checkTies();
 		assertEquals(List.of("unknown item 'othermod:katana'"), moves.ties().stream().map(LoadError::message).toList());
 	}
 }

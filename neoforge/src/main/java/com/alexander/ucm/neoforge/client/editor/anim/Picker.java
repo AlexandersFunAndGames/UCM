@@ -9,8 +9,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.core.Holder;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
@@ -24,7 +22,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 final class Picker extends SearchList {
 	private static final Pattern NAME = Pattern.compile("(?=.{1,64}$)[a-z0-9_-]+(\\.[a-z0-9_-]+)*");
@@ -179,7 +176,6 @@ final class Picker extends SearchList {
 
 	private List<String> itemNames(@Nullable ResourceLocation id) {
 		return drafts.weapons().stream().filter(weapon -> weapon.id().equals(id))
-			.flatMap(weapon -> Stream.concat(weapon.items().ids().stream(), weapon.items().tags().stream().flatMap(tag -> BuiltInRegistries.ITEM.getOrCreateTag(tag).stream()).map(Holder::value)))
-			.map(item -> item.getDescription().getString()).distinct().toList();
+			.flatMap(weapon -> HeldItem.stacks(weapon.items())).map(stack -> stack.getHoverName().getString()).distinct().toList();
 	}
 }

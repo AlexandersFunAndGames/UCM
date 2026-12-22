@@ -10,9 +10,11 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -54,6 +56,7 @@ public final class Moves {
 	public static final String WEAPONS = "weapons/";
 	public static final Moves EMPTY = new Moves(Map.of(), List.of(), Map.of());
 	private static final Set<String> WEAPON_KEYS = Set.of("items", "offhand", "two_handed", "parent", "priority", "attacks", "sprint", "jump", "air", "sneak", "combo_reset", "keys", "reach", "branches");
+	private static final Set<String> ITEM_KEYS = Set.of("item", "components");
 	private static final Set<String> OPTIONAL_LISTS = Set.of("sprint", "jump", "air", "sneak", "branches");
 	private static final Set<String> MOVE_KEYS = Set.of("name", "phases", "cooldown", "length", "early_clicks");
 	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "animation", "first_person", "movement", "hit", "combo", "carry", "land", "hit_again", "scripts", "sound", "branches");
@@ -146,10 +149,17 @@ public final class Moves {
 	@Nullable
 	public Weapon find(ItemStack main, ItemStack off) {
 		if (main.isEmpty()) return null;
+		Weapon best = null;
+		int most = -1;
 		for (Weapon weapon : byItem(main)) {
-			if (fits(weapon, off)) return weapon;
+			if (best != null && weapon.priority() < best.priority()) break;
+			if (!weapon.matches(main) || !fits(weapon, off)) continue;
+			int exact = weapon.exact(main, off);
+			if (exact <= most) continue;
+			best = weapon;
+			most = exact;
 		}
-		return null;
+		return best;
 	}
 
 	public boolean fits(Weapon weapon, ItemStack off) {
@@ -157,20 +167,12 @@ public final class Moves {
 	}
 
 	private boolean twoHanded(ItemStack stack) {
-		List<Weapon> files = byItem(stack);
-		return !files.isEmpty() && files.getLast().twoHanded();
+		Weapon weapon = find(stack, ItemStack.EMPTY);
+		return weapon != null && weapon.twoHanded();
 	}
 
 	private List<Weapon> byItem(ItemStack stack) {
-		return byItem.computeIfAbsent(stack.getItem(), item -> {
-			List<Weapon> files = new ArrayList<>();
-			for (Weapon weapon : weapons) {
-				if (!weapon.matches(stack)) continue;
-				files.add(weapon);
-				if (weapon.offhand() == null) break;
-			}
-			return files;
-		});
+		return byItem.computeIfAbsent(stack.getItem(), item -> weapons.stream().filter(weapon -> weapon.items().lists(stack)).toList());
 	}
 
 	public void tagsChanged() {
@@ -190,9 +192,10 @@ public final class Moves {
 		for (Item item : BuiltInRegistries.ITEM) {
 			ItemStack stack = new ItemStack(item);
 			for (Weapon weapon : byItem(stack)) {
-				if (found.containsKey(weapon.id()) || !betterCombat.test(stack)) continue;
+				if (!betterCombat.test(stack)) break;
 				String text = "skipped for " + BuiltInRegistries.ITEM.getKey(item) + " and other Better Combat weapons, Better Combat handles them";
-				found.put(weapon.id(), new LoadError(weapon.file(), "", text));
+				found.putIfAbsent(weapon.id(), new LoadError(weapon.file(), "", text));
+				if (weapon.offhand() == null && weapon.items().plain(stack)) break;
 			}
 		}
 		return found.values();
@@ -212,8 +215,8 @@ public final class Moves {
 	public void checkTies() {
 		tagsChanged();
 		List<LoadError> found = new ArrayList<>();
-		Map<Item, List<Weapon>> owners = new IdentityHashMap<>();
-		Map<Weapon, Set<Item>> offhands = new IdentityHashMap<>();
+		Map<Match, List<Weapon>> owners = new HashMap<>();
+		Map<Weapon, Set<Match>> offhands = new IdentityHashMap<>();
 		Set<Weapon> blamed = new HashSet<>();
 		int priority = Integer.MIN_VALUE;
 		for (Weapon weapon : weapons) {
@@ -221,12 +224,12 @@ public final class Moves {
 				priority = weapon.priority();
 				owners.clear();
 			}
-			Set<Item> offhand = weapon.offhand() == null ? null : resolve(weapon, "offhand", weapon.offhand(), found);
+			Set<Match> offhand = weapon.offhand() == null ? null : resolve(weapon, "offhand", weapon.offhand(), found);
 			offhands.put(weapon, offhand);
-			for (Item item : resolve(weapon, "items", weapon.items(), found)) {
-				List<Weapon> others = owners.computeIfAbsent(item, i -> new ArrayList<>());
+			for (Match match : resolve(weapon, "items", weapon.items(), found)) {
+				List<Weapon> others = owners.computeIfAbsent(match, i -> new ArrayList<>());
 				for (Weapon other : others) {
-					if (overlap(offhand, offhands.get(other)) && blamed.add(other)) found.add(new LoadError(weapon.file(), "priority", "ties with " + other.file() + " for " + BuiltInRegistries.ITEM.getKey(item) + " at priority " + priority));
+					if (overlap(offhand, offhands.get(other)) && blamed.add(other)) found.add(new LoadError(weapon.file(), "priority", "ties with " + other.file() + " for " + BuiltInRegistries.ITEM.getKey(match.item) + " at priority " + priority));
 				}
 				others.add(weapon);
 			}
@@ -235,19 +238,23 @@ public final class Moves {
 		ties = List.copyOf(found);
 	}
 
-	private static boolean overlap(@Nullable Set<Item> a, @Nullable Set<Item> b) {
+	private record Match(Item item, DataComponentPatch components) {}
+
+	private static boolean overlap(@Nullable Set<Match> a, @Nullable Set<Match> b) {
 		return a == null || b == null ? a == b : !Collections.disjoint(a, b);
 	}
 
-	private Set<Item> resolve(Weapon weapon, String key, Weapon.Items list, List<LoadError> found) {
+	private Set<Match> resolve(Weapon weapon, String key, Weapon.Items list, List<LoadError> found) {
 		boolean own = files.get(weapon.file()).getAsJsonObject().has(key);
-		Set<Item> items = new HashSet<>(list.ids());
+		Set<Match> items = new HashSet<>();
+		list.ids().forEach(item -> items.add(new Match(item, DataComponentPatch.EMPTY)));
 		for (TagKey<Item> tag : list.tags()) {
 			Optional<HolderSet.Named<Item>> holders = BuiltInRegistries.ITEM.getTag(tag);
-			if (holders.isPresent()) holders.get().forEach(holder -> items.add(holder.value()));
+			if (holders.isPresent()) holders.get().forEach(holder -> items.add(new Match(holder.value(), DataComponentPatch.EMPTY)));
 			else if (own) found.add(new LoadError(weapon.file(), key, "unknown item tag '#" + tag.location() + "'"));
 		}
 		if (own) list.missing().forEach(id -> found.add(new LoadError(weapon.file(), key, "unknown item '" + id + "'")));
+		list.special().forEach(each -> resolve(weapon, key, each.of(), found).forEach(match -> items.add(new Match(match.item, each.components()))));
 		return items;
 	}
 
@@ -398,17 +405,40 @@ public final class Moves {
 		if (!(object.get(key) instanceof JsonArray list) || list.isEmpty()) return parser.fail(key, object.has(key) ? "expected a list of item ids or tags" : "missing \"" + key + "\"");
 		Set<Item> items = new LinkedHashSet<>();
 		List<TagKey<Item>> tags = new ArrayList<>();
+		List<Weapon.Special> special = new ArrayList<>();
 		List<ResourceLocation> missing = new ArrayList<>();
 		for (int i = 0; i < list.size(); i++) {
-			String name = list.get(i) instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
-			boolean tag = name.startsWith("#");
-			ResourceLocation id = ResourceLocation.tryParse(tag ? name.substring(1) : name);
-			if (id == null || id.getPath().isEmpty()) parser.fail(key + "[" + i + "]", "expected an item id or tag, like \"minecraft:iron_sword\" or \"#minecraft:swords\"");
-			else if (tag) tags.add(TagKey.create(Registries.ITEM, id));
-			else if (BuiltInRegistries.ITEM.containsKey(id)) items.add(BuiltInRegistries.ITEM.get(id));
-			else missing.add(id);
+			String path = key + "[" + i + "]";
+			Weapon.Items item = list.get(i) instanceof JsonObject exact ? special(exact, path, parser) : item(list.get(i), path, parser);
+			if (item == null) continue;
+			items.addAll(item.ids());
+			tags.addAll(item.tags());
+			special.addAll(item.special());
+			missing.addAll(item.missing());
 		}
-		return new Weapon.Items(Collections.unmodifiableSet(items), List.copyOf(tags), List.copyOf(missing));
+		return new Weapon.Items(Collections.unmodifiableSet(items), List.copyOf(tags), List.copyOf(special), List.copyOf(missing));
+	}
+
+	@Nullable
+	private static Weapon.Items item(@Nullable JsonElement json, String path, Parser parser) {
+		String name = json instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+		boolean tag = name.startsWith("#");
+		ResourceLocation id = ResourceLocation.tryParse(tag ? name.substring(1) : name);
+		if (id == null || id.getPath().isEmpty()) return parser.fail(path, "expected an item id or tag, like \"minecraft:iron_sword\" or \"#minecraft:swords\"");
+		if (tag) return new Weapon.Items(Set.of(), List.of(TagKey.create(Registries.ITEM, id)), List.of(), List.of());
+		if (!BuiltInRegistries.ITEM.containsKey(id)) return new Weapon.Items(Set.of(), List.of(), List.of(), List.of(id));
+		return new Weapon.Items(Set.of(BuiltInRegistries.ITEM.get(id)), List.of(), List.of(), List.of());
+	}
+
+	@Nullable
+	private static Weapon.Items special(JsonObject object, String path, Parser parser) {
+		unknownKeys(object, ITEM_KEYS, path + ".", parser);
+		Weapon.Items of = item(object.get("item"), path + ".item", parser);
+		if (of == null || !of.missing().isEmpty()) return of;
+		if (!(object.get("components") instanceof JsonObject wanted) || wanted.isEmpty()) return parser.fail(path + ".components", "expected components, like {\"minecraft:custom_model_data\": 7}");
+		DataResult<DataComponentPatch> components = DataComponentPatch.CODEC.parse(JsonOps.INSTANCE, wanted);
+		if (components.isError()) return parser.fail(path + ".components", components.error().get().message());
+		return new Weapon.Items(Set.of(), List.of(), List.of(new Weapon.Special(of, components.getOrThrow())), List.of());
 	}
 
 	private static void targets(List<Move.Branch> branches, String at, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, Parser parser) {

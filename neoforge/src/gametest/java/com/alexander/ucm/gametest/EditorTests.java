@@ -580,7 +580,7 @@ public class EditorTests {
 		MinecraftServer server = helper.getLevel().getServer();
 		ResourceLocation cleave = ResourceLocation.parse("ucmgametest:editor_cleave");
 		Attack attack = Attack.empty(cleave.withPrefix(Moves.MOVES), cleave);
-		WeaponDraft mace = WeaponDraft.empty(ResourceLocation.parse("ucmgametest:weapons/editor_mace"), ResourceLocation.parse("minecraft:mace"), cleave, () -> Map.of(cleave, attack.move()), Map::of);
+		WeaponDraft mace = WeaponDraft.empty(ResourceLocation.parse("ucmgametest:weapons/editor_mace"), WeaponDraft.entry(new ItemStack(Items.MACE)), cleave, () -> Map.of(cleave, attack.move()), Map::of);
 		String axe = "{\"items\": [\"minecraft:golden_axe\"], \"attacks\": [\"ucmgametest:slash\"], \"combo_reset\": 12}";
 		String dual = "{\"parent\": \"ucmgametest:editor_axe\", \"offhand\": [\"minecraft:golden_axe\"]}", single = dual.replace("offhand", "items");
 		Path axeFile = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_axes/data/ucmgametest/ucm/weapons/editor_axe.json");

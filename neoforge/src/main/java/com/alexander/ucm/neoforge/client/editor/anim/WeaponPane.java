@@ -11,14 +11,19 @@ import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.mojang.serialization.JsonOps;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
@@ -32,6 +37,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 final class WeaponPane extends UIElement {
@@ -77,7 +84,7 @@ final class WeaponPane extends UIElement {
 		parent = named(Component.empty(), "", () -> open(weapon().parent()));
 		parent.style(s -> s.tooltips(Component.translatable("ucm.animator.weapon.parent.tooltip")));
 		parent.layout(l -> l.widthPercent(100));
-		own = named(Component.empty(), "", () -> open(drafts.makeVersion(weapon().weapon(), HeldItem.player().getItem()).file()));
+		own = named(Component.empty(), "", () -> open(drafts.makeVersion(weapon().weapon(), HeldItem.player()).file()));
 		own.style(s -> s.tooltips(Component.translatable("ucm.animator.weapon.own.tooltip")));
 		own.layout(l -> l.widthPercent(100));
 		dual = named(Component.translatable("ucm.animator.weapon.dual"), "", () -> open(drafts.makeDual(weapon()).file()));
@@ -134,7 +141,7 @@ final class WeaponPane extends UIElement {
 			return false;
 		}
 		ItemStack held = HeldItem.player();
-		List<Object> from = List.of(file, attack.move().id(), held.getItem(), drafts.moves(), Draft.edits(), drafts.chain(file));
+		List<Object> from = List.of(file, attack.move().id(), held.getItem(), held.getComponentsPatch(), drafts.moves(), Draft.edits(), drafts.chain(file));
 		if (!from.equals(shown)) rebuild(attack.move().id(), held);
 		shown = from;
 		return true;
@@ -316,7 +323,7 @@ final class WeaponPane extends UIElement {
 		}
 
 		void refresh(@Nullable ResourceLocation from, boolean away) {
-			List<String> ids = weapon().items(field);
+			JsonArray ids = weapon().items(field);
 			boolean theirs = !weapon().json().has(field) && !ids.isEmpty();
 			rows.clearAllChildren();
 			rows.addChild(top("ucm.animator.weapon." + field, theirs ? from(from) : null));
@@ -324,7 +331,7 @@ final class WeaponPane extends UIElement {
 			for (int i = 0; i < ids.size(); i++) {
 				int at = i;
 				Button remove = icon(Themes.REMOVE, "remove", () -> screen.changeMove(() -> {
-					List<String> left = weapon().items(field);
+					JsonArray left = weapon().items(field);
 					left.remove(at);
 					String refused = weapon().items(field, left);
 					return refused != null && left.isEmpty() ? reason("last_item") : refused;
@@ -335,14 +342,22 @@ final class WeaponPane extends UIElement {
 			search.button.setActive(!away);
 		}
 
-		private UIElement name(String id, boolean theirs) {
+		private UIElement name(JsonElement entry, boolean theirs) {
 			Label label = new Label();
+			String id = (entry instanceof JsonObject special ? special.get("item") : entry).getAsString();
 			boolean installed = !id.startsWith("#") && BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(id));
 			Component name = installed ? BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)).getDescription() : Component.literal(id);
+			if (entry instanceof JsonObject special && special.get("components") instanceof JsonObject components) name = special(name, components);
 			label.setText(theirs ? name.copy().withStyle(s -> s.withItalic(true).withColor(EditorTheme.current().faded)) : name);
 			label.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL));
-			label.style(s -> s.tooltips(Component.literal(id)));
+			label.style(s -> s.tooltips(Component.literal(entry.isJsonObject() ? entry.toString() : id)));
 			return label.layout(l -> l.flex(1)).setOverflowVisible(false);
+		}
+
+		private static Component special(Component name, JsonObject components) {
+			Optional<? extends Component> own = DataComponentPatch.CODEC.parse(JsonOps.INSTANCE, components).result().orElse(DataComponentPatch.EMPTY).get(DataComponents.ITEM_NAME);
+			if (own != null && own.isPresent()) return own.get();
+			return name.copy().append(components.entrySet().stream().map(each -> each.getKey().replace("minecraft:", "") + "=" + each.getValue()).collect(Collectors.joining(", ", " [", "]")));
 		}
 	}
 
@@ -365,7 +380,8 @@ final class WeaponPane extends UIElement {
 
 		@Override
 		protected void fill() {
-			List<String> taken = weapon().items(list.field);
+			JsonArray taken = weapon().items(list.field);
+			exact(taken);
 			String typed = search.getText().trim().toLowerCase(Locale.ROOT);
 			if (typed.isEmpty()) {
 				note("ucm.animator.weapon.type");
@@ -380,14 +396,25 @@ final class WeaponPane extends UIElement {
 			}
 		}
 
-		private void rows(List<String> taken, Stream<? extends Map.Entry<String, Component>> found) {
-			List<? extends Map.Entry<String, Component>> rows = found.filter(row -> !taken.contains(row.getKey())).limit(MOST + 1).toList();
-			rows.stream().limit(MOST).forEach(row -> row(row.getValue(), row.getKey(), false, 2, () -> screen.changeMove(() -> {
-				List<String> items = weapon().items(list.field);
-				items.add(row.getKey());
-				return weapon().items(list.field, items);
-			})));
+		private void exact(JsonArray taken) {
+			ItemStack held = Minecraft.getInstance().player.getMainHandItem();
+			JsonElement entry = WeaponDraft.entry(held);
+			Component name = Component.translatable("ucm.animator.weapon.exact", held.getHoverName());
+			if (entry.isJsonObject() && !taken.contains(entry) && matches(name.getString() + " " + entry)) row(name, entry.toString(), false, 2, () -> add(entry));
+		}
+
+		private void rows(JsonArray taken, Stream<? extends Map.Entry<String, Component>> found) {
+			List<? extends Map.Entry<String, Component>> rows = found.filter(row -> !taken.contains(new JsonPrimitive(row.getKey()))).limit(MOST + 1).toList();
+			rows.stream().limit(MOST).forEach(row -> row(row.getValue(), row.getKey(), false, 2, () -> add(new JsonPrimitive(row.getKey()))));
 			if (rows.size() > MOST) note("ucm.animator.search.more");
+		}
+
+		private void add(JsonElement entry) {
+			screen.changeMove(() -> {
+				JsonArray items = weapon().items(list.field);
+				items.add(entry);
+				return weapon().items(list.field, items);
+			});
 		}
 	}
 }

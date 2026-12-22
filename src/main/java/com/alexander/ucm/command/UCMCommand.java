@@ -25,6 +25,7 @@ import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataStore;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -34,6 +35,7 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.commands.synchronization.SuggestionProviders;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.ClickEvent;
@@ -165,6 +167,7 @@ public final class UCMCommand {
 		List<String> names = new ArrayList<>();
 		list.ids().forEach(item -> names.add(BuiltInRegistries.ITEM.getKey(item).toString()));
 		list.tags().forEach(tag -> names.add("#" + tag.location()));
+		list.special().forEach(each -> names.add(itemNames(each.of()) + " " + DataComponentPatch.CODEC.encodeStart(JsonOps.INSTANCE, each.components()).getOrThrow()));
 		list.missing().forEach(id -> names.add(id.toString()));
 		return String.join(", ", names);
 	}

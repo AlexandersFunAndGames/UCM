@@ -9,7 +9,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -34,10 +39,10 @@ public final class WeaponDraft extends Draft {
 		compile();
 	}
 
-	public static WeaponDraft empty(ResourceLocation file, ResourceLocation item, ResourceLocation attack, Supplier<Map<ResourceLocation, Move>> moves,
+	public static WeaponDraft empty(ResourceLocation file, JsonElement item, ResourceLocation attack, Supplier<Map<ResourceLocation, Move>> moves,
 		Supplier<Map<ResourceLocation, JsonElement>> files) {
 		JsonArray items = new JsonArray(), attacks = new JsonArray();
-		items.add(item.toString());
+		items.add(item);
 		attacks.add(attack.toString());
 		JsonObject json = new JsonObject();
 		json.add("items", items);
@@ -47,11 +52,11 @@ public final class WeaponDraft extends Draft {
 		return made;
 	}
 
-	public static WeaponDraft version(ResourceLocation file, ResourceLocation parent, String field, List<String> items, Supplier<Map<ResourceLocation, Move>> moves,
+	public static WeaponDraft version(ResourceLocation file, ResourceLocation parent, String field, JsonArray items, Supplier<Map<ResourceLocation, Move>> moves,
 		Supplier<Map<ResourceLocation, JsonElement>> files) {
 		JsonObject json = new JsonObject();
 		json.addProperty("parent", parent.toString());
-		json.add(field, array(items));
+		json.add(field, items);
 		WeaponDraft made = new WeaponDraft(file, json, moves, files);
 		made.saved(JsonNull.INSTANCE);
 		return made;
@@ -121,30 +126,33 @@ public final class WeaponDraft extends Draft {
 		});
 	}
 
-	public List<String> items(String field) {
+	public static JsonElement entry(ItemStack stack) {
+		String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+		DataComponentPatch components = stack.getComponentsPatch().forget(type -> type != DataComponents.CUSTOM_MODEL_DATA && type != DataComponents.ITEM_NAME);
+		if (components.isEmpty()) components = stack.getComponentsPatch().forget(type -> type != DataComponents.CUSTOM_DATA);
+		if (components.isEmpty()) return new JsonPrimitive(id);
+		JsonObject entry = new JsonObject();
+		entry.addProperty("item", id);
+		entry.add("components", DataComponentPatch.CODEC.encodeStart(JsonOps.INSTANCE, components).getOrThrow());
+		return entry;
+	}
+
+	public JsonArray items(String field) {
 		JsonObject at = json;
 		while (!at.has(field) && weapon() != null && Moves.parentFile(at) != null) at = files.get().get(Moves.parentFile(at)).getAsJsonObject();
-		List<String> items = new ArrayList<>();
-		if (at.has(field)) at.getAsJsonArray(field).forEach(item -> items.add(item.getAsString()));
-		return items;
+		return at.has(field) ? at.getAsJsonArray(field).deepCopy() : new JsonArray();
 	}
 
 	@Nullable
-	public String items(String field, List<String> items) {
+	public String items(String field, JsonArray items) {
 		return attempt(json -> {
 			if (!items.isEmpty()) {
-				json.add(field, array(items));
+				json.add(field, items);
 				return;
 			}
-			if (field.equals("offhand") && !json.has("items")) json.add("items", array(items("items")));
+			if (field.equals("offhand") && !json.has("items")) json.add("items", items("items"));
 			json.remove(field);
 		});
-	}
-
-	private static JsonArray array(List<String> items) {
-		JsonArray array = new JsonArray();
-		items.forEach(array::add);
-		return array;
 	}
 
 	@Nullable

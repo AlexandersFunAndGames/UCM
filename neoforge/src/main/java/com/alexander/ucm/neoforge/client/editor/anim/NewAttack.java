@@ -10,15 +10,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 final class NewAttack extends SearchList {
 	private static final int LISTS = Weapon.State.values().length;
@@ -30,7 +29,7 @@ final class NewAttack extends SearchList {
 	@Nullable
 	private Weapon weapon;
 	@Nullable
-	private Item item;
+	private ItemStack item;
 	private final Selector<Integer> slot = new Selector<>();
 
 	private NewAttack(AnimationScreen screen) {
@@ -108,16 +107,16 @@ final class NewAttack extends SearchList {
 		name(weaponName(picked));
 	}
 
-	private void pick(Item picked) {
+	private void pick(ItemStack picked) {
 		weapon = null;
 		item = picked;
 		refused.setText(Component.empty());
-		name(Component.translatable("ucm.animator.new_attack.new_weapon", picked.getDescription()));
+		name(Component.translatable("ucm.animator.new_attack.new_weapon", picked.getHoverName()));
 	}
 
 	private void pick(Weapon group, ItemStack only) {
 		weapon = group;
-		item = only.getItem();
+		item = only;
 		refused.setText(Component.empty());
 		name(Component.translatable("ucm.animator.new_attack.only", only.getHoverName()));
 	}
@@ -139,7 +138,7 @@ final class NewAttack extends SearchList {
 	@Override
 	protected void fill() {
 		Collection<Weapon> weapons = drafts.weapons();
-		ItemStack held = HeldItem.player();
+		ItemStack held = HeldItem.player().copy();
 		Weapon group = drafts.group(held);
 		Component only = Component.translatable("ucm.animator.new_attack.only", held.getHoverName());
 		String heldId = BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
@@ -148,18 +147,19 @@ final class NewAttack extends SearchList {
 		weapons.forEach(each -> {
 			boolean picked = weapon != null && weapon.id().equals(each.id());
 			if (matches(each)) row(weaponName(each), each.id().toString(), picked && item == null, 8, () -> pick(each));
-			if (offered && each.equals(group)) row(only, heldId, picked && item == held.getItem(), 14, () -> pick(each, held));
+			if (offered && each.equals(group)) row(only, heldId, picked && item != null, 14, () -> pick(each, held));
 		});
 		if (search.getText().isBlank()) {
 			note("ucm.animator.item.type");
 			return;
 		}
-		List<ItemStack> free = items.stream().filter(stack -> matches(stack.getHoverName().getString() + " " + BuiltInRegistries.ITEM.getKey(stack.getItem())))
+		Stream<ItemStack> all = WeaponDraft.entry(held).isJsonObject() ? Stream.concat(Stream.of(held), items.stream()) : items.stream();
+		List<ItemStack> free = all.filter(stack -> matches(stack.getHoverName().getString() + " " + BuiltInRegistries.ITEM.getKey(stack.getItem())))
 			.filter(stack -> weapons.stream().noneMatch(each -> each.matches(stack))).toList();
 		if (free.isEmpty()) return;
 		header(Component.translatable("ucm.animator.new_attack.new"));
 		free.stream().limit(MOST).forEach(stack -> row(Component.translatable("ucm.animator.new_attack.new_weapon", stack.getHoverName()), BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
-			weapon == null && item == stack.getItem(), 8, () -> pick(stack.getItem())));
+			weapon == null && item != null && ItemStack.isSameItemSameComponents(item, stack), 8, () -> pick(stack)));
 		if (free.size() > MOST) note("ucm.animator.search.more");
 	}
 
