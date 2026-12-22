@@ -24,18 +24,19 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 class Palette extends UIElement {
+	private static final String ALL = "all";
 	private static final String VARIABLES = "variables";
 	private final BlockView view;
 	private final Map<String, List<ResourceLocation>> groups = Block.palette();
 	private final ScrollerView entries = new ScrollerView();
 	private List<Completion> variables = List.of();
-	private String category = VARIABLES;
+	private String category = ALL;
 	private String search = "";
 
 	Palette(BlockView view) {
 		this.view = view;
 
-		List<String> names = new ArrayList<>(List.of(VARIABLES));
+		List<String> names = new ArrayList<>(List.of(ALL, VARIABLES));
 		names.addAll(groups.keySet());
 		Selector<String> categories = new Selector<String>().setCandidates(names).setSelected(category, false);
 		categories.setCandidateUIProvider(UIElementProvider.text(c -> Component.translatableWithFallback("ucm.editor.category." + c, c)));
@@ -71,13 +72,14 @@ class Palette extends UIElement {
 
 	private void fill() {
 		entries.clearAllScrollViewChildren();
-		if (!search.isEmpty() || category.equals(VARIABLES)) {
+		boolean all = !search.isEmpty() || category.equals(ALL);
+		if (all || category.equals(VARIABLES)) {
 			for (Completion variable : variables) {
 				if (!variable.name().toLowerCase(Locale.ROOT).contains(search)) continue;
 				Label label = entry(variable.label(), VARIABLES, () -> new Slot.Var(variable.name().substring(1)));
 				entries.addScrollViewChild(label.style(s -> s.tooltips(JsonArea.line(variable))));
 			}
-			if (search.isEmpty() && variables.isEmpty()) {
+			if (!all && variables.isEmpty()) {
 				Label none = new Label();
 				none.setText(Component.translatable("ucm.editor.palette.no_variables"));
 				none.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
@@ -85,7 +87,7 @@ class Palette extends UIElement {
 			}
 		}
 		for (Map.Entry<String, List<ResourceLocation>> group : groups.entrySet()) {
-			if (search.isEmpty() && !group.getKey().equals(category)) continue;
+			if (!all && !group.getKey().equals(category)) continue;
 			for (ResourceLocation id : group.getValue()) {
 				Component name = BlockView.name(id);
 				if (!name.getString().toLowerCase(Locale.ROOT).contains(search) && !id.getPath().contains(search)) continue;

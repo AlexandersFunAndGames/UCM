@@ -480,10 +480,4 @@ final class Drafts {
 		Stream<Clip> played = clips.values().stream().filter(open -> attack != null && attack.plays(open.animation().id()));
 		return Stream.concat(played, Stream.of(clip, attack).filter(Objects::nonNull)).distinct().filter(draft -> draft.dirty() && !isUnused(draft)).toList();
 	}
-
-	void clear() {
-		clips.clear();
-		attacks.clear();
-		weapons.clear();
-	}
 }

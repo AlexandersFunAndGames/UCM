@@ -14,6 +14,10 @@ import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CompletionTests {
@@ -202,5 +207,24 @@ class CompletionTests {
 		assertEquals(6, Cursor.line(text, "actions[1].amount"));
 		assertEquals(6, Cursor.line(text, ".actions[1].amount"));
 		assertEquals(4, Cursor.line(text, "actions[1].gone"));
+	}
+
+	@Test
+	void everyFieldHasANameAndAText() throws IOException {
+		JsonObject lang;
+		try (Reader reader = new InputStreamReader(CompletionTests.class.getResourceAsStream("/assets/ucm/lang/en_us.json"), StandardCharsets.UTF_8)) {
+			lang = JsonParser.parseReader(reader).getAsJsonObject();
+		}
+		List<String> missing = new ArrayList<>();
+		for (String folder : List.of("events", "functions", "overrides", "goals", "data", "ai", "phases")) {
+			List<String> keys = folder.equals("phases") ? names("goals/a", "{\"phases\": [{|}]}") : names(folder + "/a", "{|}");
+			assertFalse(keys.isEmpty(), folder);
+			for (String key : keys) {
+				for (String entry : List.of("ucm.editor." + folder + "." + key, "ucm.editor.field." + folder + "." + key)) {
+					if (!lang.has(entry)) missing.add(entry);
+				}
+			}
+		}
+		assertEquals(List.of(), missing);
 	}
 }

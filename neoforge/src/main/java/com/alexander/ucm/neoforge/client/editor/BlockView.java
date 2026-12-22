@@ -72,6 +72,8 @@ class BlockView extends ScrollerView {
 	private static final IGuiTexture DROP = sprite(48, 0, 0xFFFFA0);
 	private static final IGuiTexture EMPTY_LIST = sprite(64, 2, 0xE0E0E0);
 	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body");
+	static final String FOLD = "advanced";
+	private static final Set<String> FOLDED = Set.of("selector", "activity", "flags", "interruptible", "pause_brain");
 	private static final Predicate<Drag> VALUES = drag -> !drag.action();
 	private static final Map<String, Integer> COLORS = Map.ofEntries(
 		Map.entry("logic", 0x5B80A5),
@@ -107,6 +109,7 @@ class BlockView extends ScrollerView {
 	ScriptFile file;
 	private ResourceLocation fileId;
 	private boolean editable;
+	boolean advanced;
 	@Nullable
 	private String selected;
 	@Nullable
@@ -143,6 +146,7 @@ class BlockView extends ScrollerView {
 		infos.clear();
 		targets.clear();
 		overlays.clear();
+		if (file.kind() != ScriptFile.Kind.OTHER) addScrollViewChild(plain(Component.translatable("ucm.editor.hover")));
 		addScrollViewChild(switch (file.kind()) {
 			case DATA -> new DataForm(this).form();
 			case AI -> new AiForm(this).form();
@@ -151,12 +155,12 @@ class BlockView extends ScrollerView {
 		Map<String, Slot> roots = file.roots();
 		if (file.kind() == ScriptFile.Kind.GOAL) goal(roots);
 		else roots.forEach((name, slot) -> {
-			addScrollViewChild(plain(Component.literal(name)));
+			addScrollViewChild(section(name));
 			if (ACTION_ROOTS.contains(name)) addScrollViewChild(actions(name, slot instanceof ListOf list ? list : null));
 			else addScrollViewChild(value(name, slot, input(name), name.equals("replace") ? drag -> true : VALUES));
 		});
 		if (file.kind() == ScriptFile.Kind.FUNCTION && !roots.containsKey("result") && !roots.containsKey("value")) {
-			addScrollViewChild(plain(Component.literal("result")));
+			addScrollViewChild(section("result"));
 			addScrollViewChild(value("result", null, input("result"), VALUES));
 		}
 		if (!elements.containsKey(selected)) selected = null;
@@ -170,6 +174,7 @@ class BlockView extends ScrollerView {
 		shown.clear();
 		for (LoadError error : errors) {
 			for (String at = error.path(); at != null; at = parent(at)) {
+				if (folded(at)) at = FOLD;
 				if (!elements.containsKey(at) && !fields.containsKey(at)) continue;
 				shown.computeIfAbsent(at, key -> new ArrayList<>()).add(Component.literal(error.message()).withStyle(ChatFormatting.RED));
 				break;
@@ -206,19 +211,39 @@ class BlockView extends ScrollerView {
 		return Component.literal(path);
 	}
 
+	private boolean folded(String path) {
+		return !advanced && file.kind() == ScriptFile.Kind.GOAL && FOLDED.contains(path);
+	}
+
+	private Label section(String key) {
+		Label label = named(plain(Component.empty()), folder(), key);
+		label.layout(l -> l.marginTop(3));
+		return label;
+	}
+
+	private static Label named(Label label, String folder, String key) {
+		label.setText(Component.translatable("ucm.editor." + folder + "." + key));
+		label.style(s -> s.tooltips(Header.help(folder, key)));
+		return label;
+	}
+
+	private String folder() {
+		return fileId.getPath().substring(0, fileId.getPath().indexOf('/'));
+	}
+
 	private void goal(Map<String, Slot> roots) {
 		for (String name : List.of("can_start", "can_continue")) {
-			addScrollViewChild(plain(Component.literal(name)));
+			addScrollViewChild(section(name));
 			addScrollViewChild(value(name, roots.get(name), condition(name), VALUES));
 		}
 		Slot phases = roots.get("phases");
 		for (String name : List.of("start", "tick", "stop")) {
 			if (phases != null && !name.equals("stop") && !roots.containsKey(name)) continue;
-			addScrollViewChild(plain(Component.literal(name)));
+			addScrollViewChild(section(name));
 			addScrollViewChild(actions(name, roots.get(name) instanceof ListOf list ? list : null));
 		}
 
-		addScrollViewChild(plain(Component.literal("phases")));
+		addScrollViewChild(section("phases"));
 		if (phases instanceof ListOf list) {
 			for (int i = 0; i < list.items().size(); i++) addScrollViewChild(phase(i, list.items().size(), list.items().get(i)));
 		} else if (phases != null) {
@@ -240,8 +265,8 @@ class BlockView extends ScrollerView {
 		elements.put(path, frame);
 
 		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
-		row.addChildren(inputName(Component.literal("name")), phaseField(path, "name", phase.entries().get("name"), ".*"));
-		row.addChildren(inputName(Component.literal("duration")), phaseField(path, "duration", phase.entries().get("duration"), "[0-9.]*"));
+		row.addChildren(stepName("name"), phaseField(path, "name", phase.entries().get("name"), ".*"));
+		row.addChildren(stepName("duration"), phaseField(path, "duration", phase.entries().get("duration"), "[0-9.]*"));
 		Switch windup = new Switch().setOn(phase.entries().get("windup") instanceof Raw raw && raw.encode().equals(new JsonPrimitive(true)), false);
 		windup.setOnSwitchChanged(on -> {
 			flush();
@@ -249,8 +274,7 @@ class BlockView extends ScrollerView {
 			edited(false);
 		});
 		windup.setActive(editable);
-		windup.style(s -> s.tooltips(Component.translatable("ucm.editor.phase.windup.tooltip")));
-		row.addChildren(inputName(Component.literal("windup")), windup);
+		row.addChildren(stepName("windup"), windup);
 		if (editable) {
 			if (index > 0) row.addChild(button(Themes.UP, "ucm.editor.phase.up", () -> movePhase(index, index - 1)));
 			if (index < count - 1) row.addChild(button(Themes.DOWN, "ucm.editor.phase.down", () -> movePhase(index, index + 1)));
@@ -258,11 +282,15 @@ class BlockView extends ScrollerView {
 		}
 		frame.addChild(row);
 
-		frame.addChildren(inputName(Component.literal("until")), value(path + ".until", phase.entries().get("until"), condition("until"), VALUES));
+		frame.addChildren(stepName("until"), value(path + ".until", phase.entries().get("until"), condition("until"), VALUES));
 		for (String name : List.of("start", "tick")) {
-			frame.addChildren(inputName(Component.literal(name)), actions(path + "." + name, phase.entries().get(name) instanceof ListOf list ? list : null));
+			frame.addChildren(stepName(name), actions(path + "." + name, phase.entries().get(name) instanceof ListOf list ? list : null));
 		}
 		return frame;
+	}
+
+	private static Label stepName(String key) {
+		return named(inputName(Component.empty()), "phases", key);
 	}
 
 	private UIElement phaseField(String phasePath, String key, @Nullable Slot slot, String regex) {
@@ -289,6 +317,11 @@ class BlockView extends ScrollerView {
 	}
 
 	void reveal(String path) {
+		for (String at = path; at != null; at = parent(at)) {
+			if (!folded(at)) continue;
+			advanced = true;
+			rebuild();
+		}
 		for (String at = path; at != null; at = parent(at)) {
 			UIElement field = fields.get(at);
 			if (field == null && !elements.containsKey(at)) continue;

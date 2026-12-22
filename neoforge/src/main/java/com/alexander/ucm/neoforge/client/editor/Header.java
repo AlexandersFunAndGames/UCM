@@ -12,14 +12,15 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
-import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
+import net.minecraft.ChatFormatting;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -52,36 +53,53 @@ class Header {
 		switch (file.kind()) {
 			case EVENT -> {
 				String trigger = header.get("trigger") instanceof JsonPrimitive p ? p.getAsString() : "";
-				form.addChild(EditorScreen.field("ucm.editor.header.trigger", trigger(trigger)));
+				form.addChild(row("events", "trigger", trigger(trigger)));
 				ResourceLocation triggerId = Parser.id(trigger);
 				Trigger picked = triggerId == null ? null : Triggers.REGISTRY.get(triggerId);
-				if (picked == null || picked.self() != ValueType.LEVEL || header.containsKey("entities")) form.addChild(EditorScreen.field("ucm.editor.header.entities", entities(header.get("entities"))));
-				form.addChild(EditorScreen.field("ucm.editor.header.priority", field("priority", header.get("priority"), "-?[0-9]*")));
-				if (picked != null && picked.flag() != null || header.containsKey("key")) form.addChild(EditorScreen.field("ucm.editor.header.key", field("key", header.get("key"), ".*")));
+				if (picked == null || picked.self() != ValueType.LEVEL || header.containsKey("entities")) form.addChild(row("events", "entities", entities(header.get("entities"))));
+				form.addChild(row("events", "priority", field("priority", header.get("priority"), "-?[0-9]*")));
+				if (picked != null && picked.flag() != null || header.containsKey("key")) form.addChild(row("events", "key", field("key", header.get("key"), ".*")));
 			}
 			case GOAL -> {
-				boolean brain = header.get("selector") instanceof JsonPrimitive p && p.getAsString().equals("brain");
-				form.addChild(EditorScreen.field("ucm.editor.header.entities", entities(header.get("entities"))));
-				form.addChild(EditorScreen.field("ucm.editor.header.selector", selector(header.get("selector"))));
-				if (brain) form.addChild(EditorScreen.field("ucm.editor.header.activity", field("activity", header.get("activity"), "[a-z0-9_.:/-]*")));
-				form.addChild(EditorScreen.field("ucm.editor.header.priority", field("priority", header.get("priority"), "-?[0-9]*")));
-				form.addChild(EditorScreen.field("ucm.editor.header.cooldown", field("cooldown", header.get("cooldown"), "[0-9.]*")));
-				if (!brain) {
-					form.addChild(EditorScreen.field("ucm.editor.header.flags", flags(header.get("flags"))));
-					form.addChild(EditorScreen.field("ucm.editor.header.options", options(header)));
-				}
-				form.addChild(EditorScreen.field("ucm.editor.header.state", types("state", header.get("state"))));
+				form.addChild(row("goals", "entities", entities(header.get("entities"))));
+				form.addChild(row("goals", "priority", field("priority", header.get("priority"), "-?[0-9]*")));
+				form.addChild(row("goals", "cooldown", field("cooldown", header.get("cooldown"), "[0-9.]*")));
+				form.addChild(row("goals", "state", types("state", header.get("state"))));
+				form.addChild(fold());
+				if (view.advanced) advanced(form, header);
 			}
 			case FUNCTION -> {
-				form.addChild(EditorScreen.field("ucm.editor.header.params", types("params", header.get("params"))));
-				form.addChild(EditorScreen.field("ucm.editor.header.returns", field("returns", header.get("returns"), "[a-z0-9_<>]*")));
+				form.addChild(row("functions", "params", types("params", header.get("params"))));
+				form.addChild(row("functions", "returns", field("returns", header.get("returns"), "[a-z0-9_<>]*")));
 			}
 			case OVERRIDE -> {
-				form.addChild(EditorScreen.field("ucm.editor.header.target", field("target", header.get("target"), ".*")));
-				form.addChild(EditorScreen.field("ucm.editor.header.priority", field("priority", header.get("priority"), "-?[0-9]*")));
+				form.addChild(row("overrides", "target", field("target", header.get("target"), ".*")));
+				form.addChild(row("overrides", "priority", field("priority", header.get("priority"), "-?[0-9]*")));
 			}
 		}
 		return form;
+	}
+
+	private UIElement fold() {
+		Button fold = new Button().setText("ucm.editor.advanced").addPreIcon(view.advanced ? Themes.UP : Themes.DOWN);
+		fold.layout(l -> l.width(84));
+		fold.setOnClick(e -> {
+			view.flush();
+			view.advanced = !view.advanced;
+			view.screen.later(view::rebuild);
+		});
+		view.fields.put(BlockView.FOLD, fold);
+		return fold;
+	}
+
+	private void advanced(UIElement form, Map<String, JsonElement> header) {
+		form.addChild(row("goals", "selector", selector(header.get("selector"))));
+		boolean brain = header.get("selector") instanceof JsonPrimitive p && p.getAsString().equals("brain");
+		if (brain || header.containsKey("activity")) form.addChild(row("goals", "activity", field("activity", header.get("activity"), "[a-z0-9_.:/-]*")));
+		if (!brain || header.containsKey("flags")) form.addChild(row("goals", "flags", flags(header.get("flags"))));
+		boolean moves = header.get("flags") instanceof JsonArray flags && Stream.of("move", "look", "jump").anyMatch(flag -> flags.contains(new JsonPrimitive(flag)));
+		if (!brain || header.containsKey("interruptible")) form.addChild(row("goals", "interruptible", option(header, "interruptible", true)));
+		if (!brain || header.containsKey("pause_brain")) form.addChild(row("goals", "pause_brain", option(header, "pause_brain", moves)));
 	}
 
 	private UIElement trigger(String trigger) {
@@ -92,11 +110,7 @@ class Header {
 		selector.setCandidateUIProvider(id -> {
 			ResourceLocation key = Parser.id(id);
 			String lang = key == null ? "" : "ucm.trigger." + key.getNamespace() + "." + key.getPath();
-			Label row = new Label();
-			row.setText(Component.translatableWithFallback(lang, id));
-			row.textStyle(s -> s.textAlignVertical(Vertical.CENTER));
-			if (Language.getInstance().has(lang + ".desc")) row.style(s -> s.tooltips(Component.translatable(lang + ".desc")));
-			return row;
+			return described(new Label(), lang, id);
 		});
 		selector.setOnValueChanged(picked -> {
 			view.flush();
@@ -106,6 +120,13 @@ class Header {
 		selector.setActive(view.editable());
 		view.fields.put("trigger", selector);
 		return selector;
+	}
+
+	private static Label described(Label label, String lang, String fallback) {
+		label.setText(Component.translatableWithFallback(lang, fallback));
+		label.textStyle(s -> s.textAlignVertical(Vertical.CENTER));
+		if (Language.getInstance().has(lang + ".desc")) label.style(s -> s.tooltips(Component.translatable(lang + ".desc")));
+		return label;
 	}
 
 	private UIElement field(String key, @Nullable JsonElement value, String regex) {
@@ -124,7 +145,7 @@ class Header {
 	private UIElement selector(@Nullable JsonElement value) {
 		String current = value instanceof JsonPrimitive p ? p.getAsString() : "goal";
 		if (value != null && !SELECTORS.contains(current)) return view.raw("selector", value);
-		return picker(SELECTORS, current, "ucm.editor.header.selector.", picked -> {
+		return picker(SELECTORS, current, "ucm.editor.goals.selector.", picked -> {
 			Map<String, JsonElement> header = file.header();
 			for (String key : picked.equals("brain") ? List.of("flags", "interruptible", "pause_brain") : List.of("activity")) {
 				if (header.containsKey(key)) file.clear(key);
@@ -161,25 +182,15 @@ class Header {
 				view.edited(true);
 			});
 			toggle.setActive(view.editable());
-			row.addChildren(toggle, BlockView.plain(Component.translatable("ucm.editor.header.flags." + flag)));
+			row.addChildren(toggle, described(BlockView.plain(Component.empty()), "ucm.editor.goals.flags." + flag, flag));
 		}
+		view.fields.put("flags", row);
 		return row;
 	}
 
-	private UIElement options(Map<String, JsonElement> header) {
-		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
-		boolean moves = header.get("flags") instanceof JsonArray flags && Stream.of("move", "look", "jump").anyMatch(flag -> flags.contains(new JsonPrimitive(flag)));
-		option(row, header, "interruptible", true);
-		option(row, header, "pause_brain", moves);
-		return row;
-	}
-
-	private void option(UIElement row, Map<String, JsonElement> header, String key, boolean fallback) {
+	private UIElement option(Map<String, JsonElement> header, String key, boolean fallback) {
 		JsonElement value = header.get(key);
-		if (value != null && !(value instanceof JsonPrimitive p && p.isBoolean())) {
-			row.addChild(view.raw(key, value));
-			return;
-		}
+		if (value != null && !(value instanceof JsonPrimitive p && p.isBoolean())) return view.raw(key, value);
 		Switch toggle = new Switch().setOn(value == null ? fallback : value.getAsBoolean(), false);
 		toggle.setOnSwitchChanged(on -> {
 			view.flush();
@@ -189,9 +200,7 @@ class Header {
 		});
 		toggle.setActive(view.editable());
 		view.fields.put(key, toggle);
-		Label name = BlockView.plain(Component.translatable("ucm.editor.header." + key));
-		name.style(s -> s.tooltips(Component.translatable("ucm.editor.header." + key + ".tooltip")));
-		row.addChildren(toggle, name);
+		return new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW)).addChild(toggle);
 	}
 
 	UIElement entities(@Nullable JsonElement value) {
@@ -249,9 +258,17 @@ class Header {
 		label.setText(Component.translatable("ucm.editor." + folder + "." + key));
 		label.textStyle(s -> s.textAlignVertical(Vertical.CENTER));
 		label.layout(l -> l.width(84).height(14));
-		label.style(s -> s.tooltips(Component.translatable("ucm.editor.field." + folder + "." + key)));
+		label.style(s -> s.tooltips(help(folder, key)));
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.FLEX_START).gapAll(4))
 			.addChildren(label, input);
+	}
+
+	static Component[] help(String folder, String key) {
+		String lang = "ucm.editor.field." + folder + "." + key;
+		List<Component> lines = new ArrayList<>(List.of(Component.translatable(lang)));
+		if (Language.getInstance().has(lang + ".example")) lines.add(Component.translatable(lang + ".example").withStyle(ChatFormatting.GRAY));
+		lines.add(Component.translatable("ucm.editor.field.key", key).withStyle(ChatFormatting.GRAY));
+		return lines.toArray(Component[]::new);
 	}
 
 	UIElement choice(String key, @Nullable JsonElement value, String lang, Consumer<Boolean> write) {
@@ -265,7 +282,7 @@ class Header {
 
 	Selector<String> picker(List<String> options, String current, String lang, Consumer<String> write) {
 		Selector<String> selector = new Selector<String>().setCandidates(options).setSelected(current, false);
-		selector.setCandidateUIProvider(UIElementProvider.text(id -> Component.translatable(lang + id)));
+		selector.setCandidateUIProvider(id -> described(new Label(), lang + id, id));
 		selector.setOnValueChanged(picked -> {
 			view.flush();
 			view.pend(picked, write);

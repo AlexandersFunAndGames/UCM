@@ -123,7 +123,14 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 				json.recolor();
 				if (showingBlocks) blockView.rebuild();
 			}),
-			new Button().setText("ucm.editor.close").setOnClick(e -> onClose()));
+			new Button().setText("ucm.editor.close").setOnClick(e -> {
+				if (id == null) onClose();
+				else leave(() -> {
+					loading = null;
+					status.setText(Component.empty());
+					closeFile();
+				});
+			}));
 
 		tree.getTreeListStyle().hoverTexture(DynamicTexture.of(Themes::picked));
 		tree.setFlattenRoot(true);
@@ -220,26 +227,32 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 		if (result.ok()) {
 			boolean couldEdit = editable;
 			EditorFiles.File saved = nodes.containsKey(id) ? nodes.get(id).getContent() : null;
-			if (saved == null) {
-				id = null;
-				file = null;
-				json.file = null;
-				editable = false;
-				errors = List.of();
-				syntaxError = null;
-				syntaxLine = -1;
-				json.setValue(new String[0], false);
-				dirty = false;
-			} else {
+			if (saved == null) closeFile();
+			else {
 				editable = saved.editable();
 				dirty = edits != savedAt;
 				if (!dirty && result.message().equals("ucm.editor.shadowed")) {
 					load(id);
 					status.setText(Component.translatable(result.message()));
 				}
+				if (couldEdit != editable) showWorkspace();
 			}
-			if (saved == null || couldEdit != editable) showWorkspace();
 		}
+	}
+
+	private void closeFile() {
+		id = null;
+		file = null;
+		json.file = null;
+		json.hidePopup();
+		editable = false;
+		errors = List.of();
+		syntaxError = null;
+		syntaxLine = -1;
+		json.setValue(new String[0], false);
+		dirty = false;
+		showWorkspace();
+		refresh();
 	}
 
 	@Override

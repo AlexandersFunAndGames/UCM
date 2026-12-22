@@ -102,6 +102,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	private long lastFrame;
 	@Nullable
 	private Dialog dialog;
+	private boolean discarded;
 
 	private AnimationScreen(UIElement root) {
 		super(root, Component.translatable("ucm.animator.title"));
@@ -117,7 +118,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		undo.setText("ucm.animator.undo").setOnClick(e -> undo()).style(s -> s.tooltips(Component.literal("Ctrl+Z")));
 		redo.setText("ucm.animator.redo").setOnClick(e -> redo()).style(s -> s.tooltips(Component.literal("Ctrl+Y")));
 		save.setText("ucm.editor.save").setOnClick(e -> save()).style(s -> s.tooltips(Component.literal("Ctrl+S")));
-		UIElement top = row().addChildren(who, picker, undo, redo, save, theme, new Button().setText("ucm.editor.close").setOnClick(e -> onClose()));
+		UIElement top = row().addChildren(who, picker, undo, redo, save, theme, new Button().setText("ucm.editor.close").setOnClick(e -> leave(AnimationScreen::openFiles)));
 
 		play.setOnClick(e -> play(!playing));
 		play.layout(l -> l.width(36));
@@ -589,8 +590,13 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 
 	void changedAttack(Runnable edit) {
 		edit.run();
-		if (!saving.busy()) message = null;
+		touched();
 		refreshValues();
+	}
+
+	private void touched() {
+		discarded = false;
+		if (!saving.busy()) message = null;
 	}
 
 	@Nullable
@@ -665,7 +671,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		if (copyPanel.asksFirst()) return;
 		edit.run();
 		time = Math.min(time, length());
-		if (!saving.busy()) message = null;
+		touched();
 		refreshValues();
 	}
 
@@ -738,7 +744,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	private void undone() {
 		boneKeys.clear();
 		time = Math.min(time, length());
-		if (!saving.busy()) message = null;
+		touched();
 		follow();
 		refreshValues();
 	}
@@ -908,31 +914,40 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 			dialog.close();
 			return;
 		}
+		leave(super::onClose);
+	}
+
+	private static void openFiles() {
+		Minecraft.getInstance().player.connection.sendCommand("ucm editor");
+	}
+
+	private void leave(Runnable then) {
 		if (saving.busy()) {
-			saving.then(this::closeSaved);
+			saving.then(() -> leaveSaved(then));
 			say(Component.translatable("ucm.animator.save.closing"));
 			return;
 		}
 		List<String> unsaved = drafts.unsavedNames();
-		if (unsaved.isEmpty()) super.onClose();
+		if (unsaved.isEmpty()) then.run();
 		else show(Dialogs.unsaved(unsaved, () -> {
 			save();
-			saving.then(this::closeSaved);
+			saving.then(() -> leaveSaved(then));
 		}, () -> {
-			drafts.clear();
-			super.onClose();
+			discarded = true;
+			dialog.close();
+			then.run();
 		}));
 	}
 
-	private void closeSaved() {
+	private void leaveSaved(Runnable then) {
 		if (dialog != null && dialog.getParent() != null) dialog.close();
-		onClose();
+		leave(then);
 	}
 
 	@Override
 	public void removed() {
 		if (EditorClient.listener == this) EditorClient.listener = null;
-		EditorClient.DRAFTS.addAll(drafts.unsaved());
+		if (!discarded) EditorClient.DRAFTS.addAll(drafts.unsaved());
 		super.removed();
 	}
 }
