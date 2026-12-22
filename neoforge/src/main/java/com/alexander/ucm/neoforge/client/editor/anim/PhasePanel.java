@@ -2,7 +2,6 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Attack;
-import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
@@ -142,8 +141,8 @@ final class PhasePanel extends UIElement {
 			push[axis.ordinal()].style(s -> s.tooltips(Component.translatable("ucm.animator.move." + PUSH[axis.ordinal()] + ".tooltip")));
 			all.addChild(push[axis.ordinal()]);
 		}
-		easing.setCandidates(Arrays.stream(Easing.values()).filter(e -> e != Easing.STEP && e != Easing.CATMULLROM).toList());
-		easing.setCandidateUIProvider(e -> new Label().setText(Component.literal(Clip.name(e == null ? Easing.LINEAR : e))));
+		easing.setCandidates(MoveKeys.EASINGS);
+		easing.setCandidateUIProvider(e -> new Label().setText(KeyIcon.label(e == null ? Easing.LINEAR : e)));
 		easing.setOnValueChanged(e -> screen.moveKeys().ease(e));
 		easing.layout(l -> l.flex(1));
 		eased = line().addChildren(new Label().setText("ucm.animator.easing").layout(l -> l.width(NAMES)), easing);

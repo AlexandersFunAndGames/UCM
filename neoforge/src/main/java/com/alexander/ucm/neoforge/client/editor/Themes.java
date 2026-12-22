@@ -14,12 +14,16 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.Stylesheet;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
+import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Tuple;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 
 public final class Themes {
 	private static final IGuiTexture RAISED = VanillaSpriteTexture.of("widget/button");
@@ -53,19 +57,25 @@ public final class Themes {
 		return button;
 	}
 
-	public static Button button(Runnable changed) {
+	public static Button button(BooleanSupplier whole, Runnable changed) {
 		Button button = new Button();
-		button.setText(name()).style(s -> s.tooltips(Component.translatable("ucm.editor.theme.tooltip")));
+		label(button, whole.getAsBoolean());
 		button.setOnClick(e -> {
 			UCMClientConfig.EDITOR_THEME.set(EditorTheme.current().next());
 			UCMClientConfig.EDITOR_THEME.save();
 			var styles = button.getModularUI().getStyleEngine();
 			styles.clearAllStylesheets();
 			styles.addStylesheets(sheets());
-			button.setText(name());
+			label(button, whole.getAsBoolean());
 			changed.run();
 		});
 		return button;
+	}
+
+	public static void label(Button button, boolean whole) {
+		Component name = Component.translatable("ucm.editor.theme." + EditorTheme.current().name().toLowerCase(Locale.ROOT));
+		Component style = Component.translatable("ucm.editor.theme", name), next = Component.translatable("ucm.editor.theme.tooltip");
+		button.setText(whole ? style : name).style(s -> s.tooltips(whole ? new Component[] {next} : new Component[] {style, next}));
 	}
 
 	public static IGuiTexture picked() {
@@ -76,8 +86,8 @@ public final class Themes {
 		};
 	}
 
-	private static String name() {
-		return "ucm.editor.theme." + EditorTheme.current().name().toLowerCase(Locale.ROOT);
+	public static IGuiTexture menuHover(ITreeNode<Tuple<IGuiTexture, Component>, Runnable> item) {
+		return TreeBuilder.Menu.isCrossLine(item.getKey()) ? IGuiTexture.EMPTY : new ColorRectTexture(EditorTheme.current().pickedLane);
 	}
 
 	private static List<Stylesheet> sheets() {

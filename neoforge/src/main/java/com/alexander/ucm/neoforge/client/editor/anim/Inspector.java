@@ -112,7 +112,7 @@ final class Inspector extends UIElement {
 		several.style(s -> s.tooltips(Timeline.pickingHelp()));
 		several.layout(l -> l.widthPercent(100));
 		addChildren(formula, several, row().addChildren(name("easing"), easing), row().addChildren(key, reset),
-			row().addChildren(name("pose"), pose("copy", screen.boneKeys()::copyPose), pose("paste", screen.boneKeys()::paste), pose("key", screen::keyPose)),
+			row().addChildren(name("pose"), pose("copy", screen.boneKeys()::copyPose), pose("paste", () -> screen.boneKeys().paste(null)), pose("key", screen::keyPose)),
 			blade, hinge,
 			animation, row().addChildren(name("length"), length, loop), override);
 	}
@@ -124,7 +124,7 @@ final class Inspector extends UIElement {
 	private static UIElement easing(@Nullable Easing easing) {
 		if (easing == null) return new Label().setText("ucm.animator.easing.mixed");
 		UIElement icon = new UIElement().layout(l -> l.width(7).height(7)).style(s -> s.backgroundTexture(VanillaSpriteTexture.of(KeyIcon.of(easing).sprite)));
-		return row().addChildren(icon, new Label().setText(Component.literal(Clip.name(easing))).layout(l -> l.flex(1)));
+		return row().addChildren(icon, new Label().setText(KeyIcon.label(easing)).layout(l -> l.flex(1)));
 	}
 
 	private static UIElement name(String key) {

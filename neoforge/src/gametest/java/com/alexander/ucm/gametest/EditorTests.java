@@ -56,6 +56,20 @@ public class EditorTests {
 	private static final String GOAL_JSON = """
 		{"entities": "minecraft:sheep", "priority": 11, "can_start": false, "tick": []}""";
 
+	private static final String RENAME_FROM = "ucmgametest:functions/editor_old";
+	private static final String RENAME_TO = "ucmgametest:functions/editor_new";
+	private static final String TAKEN = "ucmgametest:functions/editor_taken";
+	private static final String SHORT_USER = "ucmgametest:events/editor_short_user";
+	private static final String LONG_USER = "ucmgametest:events/editor_long_user";
+	private static final String BARE_USER = "ucmgametest:events/editor_bare_user";
+	private static final String KEY_USER = "ucmgametest:ai/editor_key_user";
+	private static final String OTHER_NAMESPACE = "ucmgametest_other:events/editor_bare";
+	private static final String HIDING = "ucmgametest:data/spawn_count";
+	private static final String UNHIDING = "ucmgametest:data/editor_count";
+	private static final String FUNCTION_JSON = """
+		{"actions":   []}""";
+	private static final String EXTRA_PACK = "ucmgametest_rename";
+
 	private static boolean loaded(String id) {
 		return Triggers.ENTITY_JOIN.events().all().stream().anyMatch(event -> event.file().equals(ResourceLocation.parse(id)));
 	}
@@ -148,6 +162,109 @@ public class EditorTests {
 				helper.assertTrue(result.files().stream().noneMatch(file -> file.id().equals(FLOAT) || file.id().equals(BROKEN)), "deleted files still listed");
 				helper.assertFalse(loaded(FLOAT), "deleted event still loaded");
 			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor", timeoutTicks = 400)
+	public static void rename(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Path extra = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(EXTRA_PACK);
+		Path other = extra.resolve("data/ucmgametest/ucm/functions/editor_other.json");
+		Path moved = other.resolveSibling("sub/editor_moved.json");
+		try {
+			Files.createDirectories(other.getParent());
+			Files.writeString(extra.resolve("pack.mcmeta"), "{\"pack\": {\"pack_format\": 48, \"description\": \"\"}}");
+			Files.writeString(other, FUNCTION_JSON);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		AtomicReference<EditorFiles.Result> ready = new AtomicReference<>(), renamed = new AtomicReference<>(), elsewhere = new AtomicReference<>();
+		AtomicReference<EditorFiles.Result> copied = new AtomicReference<>(), uncovered = new AtomicReference<>();
+		AtomicReference<Boolean> enabled = new AtomicReference<>();
+		List<EditorFiles.Result> refused = new ArrayList<>();
+		List<String> selected = new ArrayList<>(server.getPackRepository().getSelectedIds());
+		server.getPackRepository().reload();
+		selected.add("file/" + EXTRA_PACK);
+		server.reloadResources(selected).thenRun(() -> enabled.set(true));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(enabled.get() != null, "waiting for the extra pack"))
+			.thenExecute(() -> EditorFiles.save(server, RENAME_FROM, FUNCTION_JSON, "null",
+				a -> EditorFiles.save(server, TAKEN, "{\"actions\": [], \"type\": \"editor_old\"}", "null",
+					b -> EditorFiles.save(server, SHORT_USER, "{\"uses\": [\"ucmgametest:editor_old\"]}", "null",
+						c -> EditorFiles.save(server, LONG_USER, "{\"uses\": {\"file\": \"" + RENAME_FROM + "\"}}", "null",
+							d -> EditorFiles.save(server, BARE_USER, "{\"actions\": [{\"type\": \"call\", \"function\": \"editor_old\"}]}", "null",
+								e -> EditorFiles.save(server, KEY_USER, "{\"set_priority\": {\"" + RENAME_FROM + "\": 1}}", "null",
+									f -> EditorFiles.save(server, OTHER_NAMESPACE, "{\"actions\": [{\"type\": \"call\", \"function\": \"editor_old\"}]}", "null", ready::set))))))))
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the files"))
+			.thenExecute(() -> {
+				EditorFiles.rename(player, RENAME_FROM, RENAME_TO, refused::add);
+				EditorFiles.rename(server, RENAME_FROM, TAKEN, refused::add);
+				EditorFiles.rename(server, LONG_USER, "ucmgametest:events/join_float", refused::add);
+				EditorFiles.rename(server, "ucmgametest:events/join_float", "ucmgametest:events/editor_stolen", refused::add);
+				EditorFiles.rename(server, RENAME_FROM, "ucmgametest:events/editor_new", refused::add);
+				EditorFiles.rename(server, RENAME_FROM, "ucmgametest:functions/../editor_new", refused::add);
+				helper.assertValueEqual(List.of("ucm.editor.no_permission", "ucm.editor.exists", "ucm.editor.exists", "ucm.editor.read_only", "ucm.editor.bad_id", "ucm.editor.bad_id"),
+					refused.stream().map(EditorFiles.Result::message).toList(), "refused renames");
+				helper.assertTrue(Files.exists(EditorFiles.path(server, RENAME_FROM)) && Files.exists(EditorFiles.path(server, TAKEN))
+					&& Files.exists(EditorFiles.path(server, LONG_USER)), "a refused rename moved a file");
+				EditorFiles.rename(server, RENAME_FROM, RENAME_TO, renamed::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(renamed.get() != null, "waiting for the rename"))
+			.thenExecute(() -> {
+				EditorFiles.Result result = renamed.get();
+				helper.assertTrue(result.ok(), "rename failed: " + result.message());
+				helper.assertValueEqual(RENAME_TO, result.id(), "renamed id");
+				helper.assertValueEqual(List.of(KEY_USER, BARE_USER, LONG_USER, SHORT_USER), result.used(), "files using the old id");
+				helper.assertFalse(Files.exists(EditorFiles.path(server, RENAME_FROM)), "old file is still there");
+				helper.assertTrue(result.files().stream().noneMatch(file -> file.id().equals(RENAME_FROM)), "old id still listed");
+				helper.assertTrue(file(result, RENAME_TO).editable(), "new id isn't editable");
+				helper.assertValueEqual(FUNCTION_JSON, EditorFiles.load(server, RENAME_TO).json(), "content");
+				List<EditorFiles.Result> late = new ArrayList<>();
+				EditorFiles.save(server, RENAME_FROM, "{}", FUNCTION_JSON, late::add);
+				helper.assertValueEqual("ucm.editor.not_found", late.getFirst().message(), "save under the old id");
+				helper.assertFalse(Files.exists(EditorFiles.path(server, RENAME_FROM)), "a late save brought the old file back");
+				EditorFiles.rename(server, "ucmgametest:functions/editor_other", "ucmgametest:functions/sub/editor_moved", elsewhere::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(elsewhere.get() != null, "waiting for the other pack"))
+			.thenExecute(() -> {
+				EditorFiles.Result result = elsewhere.get();
+				helper.assertTrue(result.ok(), "rename in another pack failed: " + result.message());
+				helper.assertTrue(result.used().isEmpty(), "unused file has users: " + result.used());
+				helper.assertTrue(Files.exists(moved) && !Files.exists(other), "file didn't stay in its pack");
+				helper.assertValueEqual("file/" + EXTRA_PACK, file(result, "ucmgametest:functions/sub/editor_moved").pack(), "pack");
+				String json = EditorFiles.load(server, HIDING).json();
+				EditorFiles.save(server, HIDING, json, json, a -> {
+					copied.set(a);
+					EditorFiles.rename(server, HIDING, UNHIDING, uncovered::set);
+				});
+			})
+			.thenWaitUntil(() -> helper.assertTrue(uncovered.get() != null, "waiting for the copy"))
+			.thenExecute(() -> {
+				EditorFiles.Result result = uncovered.get();
+				helper.assertTrue(copied.get().ok() && result.ok(), "renaming a copy failed: " + copied.get().message() + " " + result.message());
+				helper.assertValueEqual(EditorFiles.PACK, file(copied.get(), HIDING).pack(), "pack of the copy");
+				helper.assertValueEqual(EditorFiles.PACK, file(result, UNHIDING).pack(), "pack of the renamed copy");
+				helper.assertFalse(file(result, HIDING).editable(), "the mod's file isn't back");
+				helper.assertValueEqual(List.of("ucmgametest:events/spawn_count"), result.used(), "files using the data key");
+				try {
+					for (String id : List.of(RENAME_TO, TAKEN, SHORT_USER, LONG_USER, BARE_USER, KEY_USER, OTHER_NAMESPACE, UNHIDING)) Files.delete(EditorFiles.path(server, id));
+					Files.delete(moved);
+					Files.delete(moved.getParent());
+					for (Path path = other.getParent(); !path.equals(extra.getParent()); path = path.getParent()) {
+						Files.deleteIfExists(path.resolve("pack.mcmeta"));
+						Files.delete(path);
+					}
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+				List<String> left = new ArrayList<>(server.getPackRepository().getSelectedIds());
+				left.remove("file/" + EXTRA_PACK);
+				server.getPackRepository().reload();
+				enabled.set(null);
+				server.reloadResources(left).thenRun(() -> enabled.set(true));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(enabled.get() != null, "waiting for the cleanup reload"))
 			.thenSucceed();
 	}
 

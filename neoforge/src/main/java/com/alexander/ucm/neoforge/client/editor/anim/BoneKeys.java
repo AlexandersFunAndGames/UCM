@@ -93,6 +93,24 @@ final class BoneKeys {
 		screen.changed(() -> screen.clip().delete(picked()));
 	}
 
+	List<Kind> missing(@Nullable Kind kind) {
+		Clip clip = screen.clip();
+		String bone = screen.bone();
+		List<Kind> keyed = clip.tracks().stream().filter(track -> track.bone().equals(bone)).map(Clip.Track::kind).toList();
+		return (kind != null ? List.of(kind) : keyed.isEmpty() ? List.of(screen.kind()) : keyed).stream()
+			.filter(of -> clip.editable(bone, of) && Float.isNaN(clip.keyAt(bone, of, screen.time()))).toList();
+	}
+
+	void add(@Nullable Kind kind) {
+		List<Kind> missing = missing(kind);
+		screen.changed(() -> {
+			for (Kind of : missing) {
+				float[] now = screen.clip().value(screen.bone(), of, screen.time());
+				screen.hinges.set(of, now[0], now[1], now[2]);
+			}
+		});
+	}
+
 	void reset() {
 		screen.play(false);
 		boolean whole = screen.bone().equals(wholeBone);
@@ -113,9 +131,9 @@ final class BoneKeys {
 	@Nullable
 	Easing easing(List<Clip.Key> eased) {
 		Clip clip = screen.clip();
-		if (!several()) return clip == null ? Easing.LINEAR : clip.easing(screen.bone(), screen.kind(), screen.time());
+		if (clip == null || eased.isEmpty()) return Easing.LINEAR;
 		List<Easing> easings = eased.stream().map(key -> clip.easing(key.track().bone(), key.track().kind(), key.time())).distinct().limit(2).toList();
-		return easings.isEmpty() ? Easing.LINEAR : easings.size() == 1 ? easings.getFirst() : null;
+		return easings.size() == 1 ? easings.getFirst() : null;
 	}
 
 	void copy() {
@@ -138,13 +156,20 @@ final class BoneKeys {
 		screen.say(Component.translatable("ucm.animator.pose.copied"));
 	}
 
-	void paste() {
-		if (screen.clip() == null || pose == null && copied.isEmpty()) return;
+	boolean canPaste() {
+		return screen.clip() != null && (pose != null || !copied.isEmpty());
+	}
+
+	void paste(@Nullable String bone) {
+		if (!canPaste()) return;
 		screen.play(false);
+		boolean single = bone != null && copied.keySet().stream().map(key -> key.track().bone()).distinct().count() == 1;
+		Map<Clip.Key, JsonObject> keys = !single ? copied : copied.entrySet().stream()
+			.collect(Collectors.toMap(entry -> new Clip.Key(new Clip.Track(bone, entry.getKey().track().kind()), entry.getKey().time()), Map.Entry::getValue));
 		screen.changed(() -> {
 			clear();
 			if (pose != null) screen.clip().paste(pose, screen.time());
-			else set(screen.clip().pasteKeys(copied, screen.time()));
+			else set(screen.clip().pasteKeys(keys, screen.time()));
 		});
 	}
 

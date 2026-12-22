@@ -127,6 +127,8 @@ class IdSearch extends SearchComponent<String> {
 					ResourceLocation key = Parser.id(id);
 					yield key == null ? Component.literal(id) : Component.translatableWithFallback("ucm.property." + key.getNamespace() + "." + key.getPath(), id);
 				}
+				case OPERATION -> Component.translatable("ucm.editor.operation." + id);
+				case SOUND_SOURCE -> Component.translatable("soundCategory." + id);
 				default -> Component.literal(shown(id));
 			});
 		}

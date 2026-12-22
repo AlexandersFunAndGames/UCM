@@ -18,6 +18,7 @@ public record EditorResultPayload(int batch, EditorFiles.Result result) implemen
 			ByteBufCodecs.STRING_UTF8, EditorFiles.Result::message,
 			EditorSourcePayload.ERROR.apply(ByteBufCodecs.list()), EditorFiles.Result::errors,
 			EditorOpenPayload.FILE.apply(ByteBufCodecs.list()), EditorFiles.Result::files,
+			ByteBufCodecs.stringUtf8(EditorFiles.MAX_ID).apply(ByteBufCodecs.list()), EditorFiles.Result::used,
 			EditorFiles.Result::new), EditorResultPayload::result,
 		EditorResultPayload::new);
 

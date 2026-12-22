@@ -57,7 +57,6 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	private final Picker picker = new Picker(this, drafts);
 	private final Label status = new Label();
 	private final Button save = new Button(), undo = new Button(), redo = new Button();
-	private final Button theme = Themes.button(this::refresh);
 	private final ScrollerView scroller = new ScrollerView();
 	private final Button bones = new Button(), hits = new Button(), moving = new Button();
 	private final UIElement top = row(), bottom = new UIElement(), left = new UIElement();
@@ -662,15 +661,9 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 	}
 
 	void deleteKey() {
-		if (whole()) {
-			moveKeys.delete();
-			return;
-		}
-		if (onAttack()) {
-			hitKeys.delete();
-			return;
-		}
-		if (clip != null) boneKeys.delete();
+		if (whole()) moveKeys.delete();
+		else if (onAttack()) hitKeys.delete();
+		else if (clip != null) boneKeys.delete();
 	}
 
 	void keyPose() {
@@ -765,6 +758,11 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		above.setDisplay(!alone);
 		timelineHeight(timelineHeight);
 		stage.refresh();
+	}
+
+	@Override
+	protected void restyled() {
+		refresh();
 	}
 
 	private void refresh() {
@@ -898,7 +896,7 @@ public class AnimationScreen extends FittedScreen implements EditorClient.Listen
 		boolean asking = asking();
 		if (!asking && pressed != null && key != GLFW.GLFW_KEY_ESCAPE) return true;
 		Popup open = Popup.open();
-		if (open != null && open.pressed(key)) return true;
+		if (open != null && open.pressed(key) || timeline.pressed(key)) return true;
 		if (asking || open instanceof SearchList) return false;
 		boolean typing = in.getFocusedElement() instanceof TextField;
 		if (!typing) endDrags();

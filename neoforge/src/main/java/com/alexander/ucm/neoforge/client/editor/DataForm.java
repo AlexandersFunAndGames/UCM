@@ -7,6 +7,7 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
@@ -48,6 +49,7 @@ class DataForm {
 		List<String> types = new ArrayList<>(DataKey.TYPES);
 		if (!types.contains(type)) types.add(type);
 		Selector<String> selector = new Selector<String>().setCandidates(types).setSelected(type, false);
+		selector.setCandidateUIProvider(id -> new Label().setText(Component.translatableWithFallback("ucm.editor.data.type." + id, id)));
 		selector.setOnValueChanged(picked -> {
 			if (picked.equals(type)) return;
 			view.flush();

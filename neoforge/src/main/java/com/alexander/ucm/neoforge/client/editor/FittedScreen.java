@@ -24,6 +24,7 @@ public abstract class FittedScreen extends ModularUIScreen {
 		if (EditorWindow.hosts(this)) putBack();
 		else popOut();
 	});
+	protected final Button theme = Themes.button(this::roomForStyle, this::restyled);
 	@Nullable
 	protected Dialog dialog;
 	private boolean moving;
@@ -39,6 +40,8 @@ public abstract class FittedScreen extends ModularUIScreen {
 	protected abstract void gone();
 
 	protected abstract FittedScreen fresh();
+
+	protected abstract void restyled();
 
 	protected void frame() {
 	}
@@ -57,6 +60,10 @@ public abstract class FittedScreen extends ModularUIScreen {
 		boolean own = hosted != null || UCMClientConfig.EDITOR_WINDOW.get() && !(mc.screen instanceof FittedScreen);
 		FittedScreen next = make.get();
 		if (!own || !EditorWindow.show(next)) mc.setScreen(next);
+	}
+
+	private boolean roomForStyle() {
+		return width >= 480;
 	}
 
 	private void popOut() {
@@ -151,6 +158,7 @@ public abstract class FittedScreen extends ModularUIScreen {
 	@Override
 	public void init() {
 		super.init();
+		Themes.label(theme, roomForStyle());
 		window.style(s -> s.tooltips(Component.translatable(EditorWindow.hosts(this) ? "ucm.editor.window.back" : "ucm.editor.window.out")));
 		boolean auto = minecraft.options.guiScale().get() == 0 && UCMClientConfig.EDITOR_GUI_SCALE.get() == 0;
 		if (warned || !auto || !UCMClientConfig.AUTO_SCALE_WARNING.get()) return;

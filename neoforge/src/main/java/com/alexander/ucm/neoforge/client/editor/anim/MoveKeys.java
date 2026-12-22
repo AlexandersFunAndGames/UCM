@@ -6,11 +6,14 @@ import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 
 final class MoveKeys {
+	static final List<Easing> EASINGS = Arrays.stream(Easing.values()).filter(easing -> easing != Easing.STEP && easing != Easing.CATMULLROM).toList();
+
 	private final AnimationScreen screen;
 	@Nullable
 	private Float held;
@@ -55,6 +58,11 @@ final class MoveKeys {
 	@Nullable
 	Move.Spot current() {
 		return near(list(), at());
+	}
+
+	boolean onKey() {
+		Move.Spot current = current();
+		return current != null && Math.abs(band().time(current.at()) - screen.time()) < 0.026F;
 	}
 
 	@Nullable

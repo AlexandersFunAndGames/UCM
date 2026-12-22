@@ -127,6 +127,12 @@ selector:host:hovered {
   text-shadow: true;
 }
 
+// right click menus are nearly black
+menu label, menu text {
+  text-color: #ffffff;
+  text-shadow: true;
+}
+
 // room for the button behind the selected file
 tree-list label {
   height: 12;

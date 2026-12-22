@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -31,6 +32,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector2f;
+import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -77,6 +79,8 @@ final class Timeline extends UIElement {
 	private final List<Lane> lanes = new ArrayList<>();
 	@Nullable
 	private Box box;
+	@Nullable
+	private Menu<?, ?> menu;
 
 	Timeline(AnimationScreen screen) {
 		this.screen = screen;
@@ -94,6 +98,7 @@ final class Timeline extends UIElement {
 	void rebuild() {
 		float scrolled = rows.verticalScroller.getNormalizedValue() * Math.max(0, rows.getContainerHeight() - rows.viewPort.getContentHeight());
 		rows.clearAllScrollViewChildren();
+		if (menu != null) menu.close();
 		first = null;
 		target = null;
 		boxNames.clear();
@@ -228,7 +233,7 @@ final class Timeline extends UIElement {
 	}
 
 	static Component[] pickingHelp() {
-		return Stream.of("click", "box", "stretch", "copy").map(line -> Component.translatable("ucm.animator.keys.help." + line)).toArray(Component[]::new);
+		return Stream.of("click", "box", "stretch", "copy", "menu").map(line -> Component.translatable("ucm.animator.keys.help." + line)).toArray(Component[]::new);
 	}
 
 	private int indent(String bone) {
@@ -290,6 +295,24 @@ final class Timeline extends UIElement {
 
 	private void scrub(UIElement element, UIEvent event) {
 		screen.scrub(time(element.getLocalMouse(event.x, event.y).x, event.isShiftDown()));
+	}
+
+	private void open(KeyMenu items, UIEvent event) {
+		if (items.isEmpty()) return;
+		UIElement root = getModularUI().ui.rootElement;
+		Vector2f at = root.worldToLocalLayoutOffset(new Vector2f(event.x, event.y));
+		menu = items.build().setOnClose(() -> menu = null);
+		root.addChild(menu.layout(l -> l.left(at.x).top(at.y)));
+	}
+
+	boolean pressed(int key) {
+		if (menu == null) return false;
+		menu.close();
+		return key == GLFW.GLFW_KEY_ESCAPE;
+	}
+
+	private boolean isDragging() {
+		return getModularUI().getDragHandler().isDragging();
 	}
 
 	private final class Ruler extends UIElement {
@@ -400,7 +423,7 @@ final class Timeline extends UIElement {
 		}
 
 		private void pressed(UIEvent event) {
-			if (event.button > 1 || first == null) return;
+			if (event.button > 1 || first == null || isDragging()) return;
 			if (screen.whole()) {
 				scrub(this, event);
 				startDrag(this, null);
@@ -415,14 +438,14 @@ final class Timeline extends UIElement {
 				screen.scrub(key.band.time(key.at[0]));
 				if (event.button == 0) startDrag(key, null);
 				if (box >= 0) screen.hitKeys().pick(box);
-				if (event.button == 1) screen.hitKeys().delete();
-			} else if (event.button == 0) {
+			} else {
 				float at = time(mouse, true);
 				hits().filter(band -> band.at(at)).findFirst().ifPresent(band -> screen.hitPhase(band.phase()));
 				scrub(this, event);
-				startDrag(this, null);
+				if (event.button == 0) startDrag(this, null);
 				if (box >= 0) screen.hitKeys().pick(box);
 			}
+			if (event.button == 1) open(new KeyMenu(screen).hit(), event);
 		}
 
 		private float distance(Dragged key, float mouse) {
@@ -485,17 +508,17 @@ final class Timeline extends UIElement {
 		}
 
 		private void pressed(UIEvent event) {
-			if (event.button > 1) return;
+			if (event.button > 1 || isDragging()) return;
 			float mouse = getLocalMouse(event.x, event.y).x;
 			Dragged key = keys().min(Comparator.comparingDouble(near -> distance(near, mouse))).filter(near -> distance(near, mouse) < 5).orElse(null);
 			if (key != null) {
 				screen.moveKeys().go(key.band.phase(), key.at[0]);
-				if (event.button == 1) screen.moveKeys().delete();
-				else startDrag(key, null);
-			} else if (event.button == 0) {
+				if (event.button == 0) startDrag(key, null);
+			} else {
 				scrub(this, event);
-				startDrag(this, null);
+				if (event.button == 0) startDrag(this, null);
 			}
+			if (event.button == 1) open(new KeyMenu(screen).movement(), event);
 		}
 
 		private void dragged(UIEvent event) {
@@ -603,15 +626,11 @@ final class Timeline extends UIElement {
 		}
 
 		private void pressed(UIEvent event) {
+			if (event.button == 1 && !isDragging()) rightClicked(event);
+			if (event.button != 0) return;
 			Vector2f mouse = getLocalMouse(event.x, event.y);
 			Marker near = near(mouse.x);
 			BoneKeys keys = screen.boneKeys();
-			if (event.button == 1 && near != null && !near.keys.isEmpty() && !getModularUI().getDragHandler().isDragging()) {
-				boolean along = !keys.several() && !screen.bone().equals(bone);
-				if (along || !isPicked(near)) keys.set(keys.together(near.keys));
-				keys.delete();
-			}
-			if (event.button != 0) return;
 			clicked = null;
 			if (event.isShiftDown() || event.isCtrlDown()) {
 				if (near == null) {
@@ -632,6 +651,23 @@ final class Timeline extends UIElement {
 			if (keys.several() && isPicked(near)) clicked = near;
 			startDrag(keys.new Drag(clicked == null ? keys.together(near.keys) : keys.picked(), near.time), null);
 			if (clicked == null) pick(near);
+		}
+
+		private void rightClicked(UIEvent event) {
+			screen.tab(Tab.BONES);
+			BoneKeys keys = screen.boneKeys();
+			Marker near = near(getLocalMouse(event.x, event.y).x);
+			if (near == null) {
+				scrub(this, event);
+				near = near(x(screen.time()));
+			}
+			if (near != null && near.keys.isEmpty()) return;
+			boolean along = !keys.several() && !screen.bone().equals(bone), picked = near != null && !along && isPicked(near);
+			if (near != null) screen.scrub(near.time);
+			if (!picked) pick(near);
+			List<Clip.Key> row = markers().stream().flatMap(marker -> keys.together(marker.keys).stream()).distinct().toList();
+			KeyMenu items = new KeyMenu(screen);
+			open(near == null ? items.spot(bone, kind, row) : items.key(bone, row), event);
 		}
 
 		private void pick(@Nullable Marker marker) {

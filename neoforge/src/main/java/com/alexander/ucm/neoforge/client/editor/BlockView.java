@@ -405,9 +405,17 @@ class BlockView extends ScrollerView {
 
 	private UIElement gap(String listPath, @Nullable ListOf list, int index) {
 		UIElement gap = new UIElement();
-		boolean empty = list == null || list.items().isEmpty();
-		gap.layout(l -> l.height(empty ? 14 : 3).widthPercent(100));
-		if (empty) gap.style(s -> s.background(EMPTY_LIST));
+		int size = list == null ? 0 : list.items().size();
+		boolean box = size == 0 || editable && index == size;
+		gap.layout(l -> l.height(box ? 14 : 3).widthPercent(100));
+		if (box) gap.style(s -> s.background(EMPTY_LIST));
+		if (box && editable) {
+			Label hint = white(Component.translatable(size == 0 ? "ucm.editor.actions.empty" : "ucm.editor.actions.more"));
+			boolean onWhite = EditorTheme.current() == EditorTheme.LIGHT && !listPath.contains("[");
+			hint.textStyle(s -> s.textColor(onWhite ? EditorTheme.LIGHT.faded : 0xE0E0E0).textShadow(!onWhite));
+			gap.layout(l -> l.paddingLeft(4).paddingTop(3));
+			gap.addChild(hint);
+		}
 		dropTarget(gap, Drag::action, drag -> {
 			if (list == null) transfer(drag, new ListOf(new ArrayList<>(List.of(drag.slot()))), listPath, false);
 			else transfer(drag, drag.slot(), listPath + "[" + index + "]", true);
@@ -832,7 +840,7 @@ class BlockView extends ScrollerView {
 		UIElement root = getModularUI().ui.rootElement;
 		Vector2f at = root.worldToLocalLayoutOffset(new Vector2f(e.x, e.y));
 		root.addChild(new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
-			.setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
+			.setHoverTextureProvider(Themes::menuHover)
 			.setOnNodeClicked(node -> {
 				if (node.isLeaf() && node.getContent() != null) screen.later(node.getContent());
 			})

@@ -9,6 +9,7 @@ import com.alexander.ucm.neoforge.EditorCheckPayload;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorDeletePayload;
 import com.alexander.ucm.neoforge.EditorLoadPayload;
+import com.alexander.ucm.neoforge.EditorRenamePayload;
 import com.alexander.ucm.neoforge.EditorSavePayload;
 import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import com.alexander.ucm.script.ValueType;
@@ -29,6 +30,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -54,12 +56,13 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 	private final Label title = new Label();
 	private final Label status = new Label();
 	private final Button save = new Button();
+	private final Button rename = new Button();
 	private final Button delete = new Button();
 	private final Button blocks = new Button();
 	private final TreeList<TreeNode<String, EditorFiles.File>> tree = new TreeList<>();
 	private final Map<String, TreeNode<String, EditorFiles.File>> nodes = new HashMap<>();
 	private final Set<String> seen = new HashSet<>();
-	private final UIElement workspace = new UIElement();
+	private final UIElement bar = new UIElement(), workspace = new UIElement();
 	private final BlockView blockView = new BlockView(this);
 	private final Palette palette = new Palette(blockView);
 	private final JsonArea json = new JsonArea() {
@@ -83,6 +86,8 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 	private String base = "null";
 	@Nullable
 	private String sent;
+	@Nullable
+	private EditorRenamePayload renaming;
 	private boolean blockMode = true;
 	private boolean showingBlocks;
 	private int edits;
@@ -100,7 +105,8 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 		this.root = root;
 		EditorClient.listener = this;
 
-		save.setText("ucm.editor.save").setOnClick(e -> save());
+		save.setText("ucm.editor.save").setOnClick(e -> save()).style(s -> s.tooltips(Component.translatable("ucm.editor.save.tooltip")));
+		rename.setText("ucm.editor.rename").setOnClick(e -> rename());
 		delete.setText("ucm.editor.delete").setOnClick(e -> confirm(Component.translatable("ucm.editor.delete.confirm", id), "ucm.editor.delete", () -> PacketDistributor.sendToServer(new EditorDeletePayload(id))));
 		blocks.setOnClick(e -> {
 			blockView.flush();
@@ -108,18 +114,16 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 			showWorkspace();
 			showErrors();
 		});
-		title.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flex(1));
-		UIElement top = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(
+		title.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flexGrow(1).flexShrink(1));
+		bar.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(
 			title,
 			new Button().setText("ucm.editor.new").setOnClick(e -> newFile()),
 			save,
+			rename,
 			delete,
 			blocks,
 			new Button().setText("ucm.editor.animations").setOnClick(e -> leave(AnimationScreen::open)),
-			Themes.button(() -> {
-				json.recolor();
-				if (showingBlocks) blockView.rebuild();
-			}),
+			theme,
 			window,
 			new Button().setText("ucm.editor.close").setOnClick(e -> {
 				if (id == null) onClose();
@@ -159,8 +163,9 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 		workspace.layout(l -> l.flex(1).flexDirection(FlexDirection.ROW).gapAll(4));
 		UIElement middle = new UIElement().layout(l -> l.flex(1).flexDirection(FlexDirection.ROW).gapAll(4)).addChildren(files, workspace);
 
+		status.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100));
 		errorList.layout(l -> l.height(52));
-		root.addClasses("panel_bg", "ucm_editor").layout(l -> l.widthPercent(100).heightPercent(100)).addChildren(top, middle, status, errorList);
+		root.addClasses("panel_bg", "ucm_editor").layout(l -> l.widthPercent(100).heightPercent(100)).addChildren(bar, middle, status, errorList);
 
 		status.setText(Component.empty());
 		refreshTree();
@@ -193,15 +198,39 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 	@Override
 	public void result(int batch, EditorFiles.Result result) {
 		refreshTree();
-		status.setText(Component.translatable(result.message()));
+		status.setText(message(result));
 		if (result.id().equals(loading)) loading = null;
-		if (result.id().equals(id)) {
+		if (renaming != null && result.id().equals(renaming.to())) {
+			if (result.message().equals("ucm.editor.renamed") && renaming.from().equals(id)) renamed(result);
+			renaming = null;
+		} else if (result.id().equals(id)) {
 			if (result.ok() && sent != null) base = sent;
 			if (result.message().equals(EditorFiles.CHANGED)) base = "";
+			if (result.message().equals("ucm.editor.not_found")) base = "null";
 			sent = null;
 			changed(result);
 		}
 		refresh();
+	}
+
+	private Component message(EditorFiles.Result result) {
+		if (renaming == null || !result.message().equals("ucm.editor.renamed")) return Component.translatable(result.message());
+		List<String> used = result.used();
+		Object names = String.join(", ", used.subList(0, Math.min(3, used.size())));
+		if (used.size() > 3) names = Component.translatable("ucm.editor.renamed.more", names, used.size() - 3);
+		TreeNode<String, EditorFiles.File> back = nodes.get(renaming.from());
+		if (back == null) return used.isEmpty() ? Component.translatable("ucm.editor.renamed") : Component.translatable("ucm.editor.renamed.used", names);
+		String pack = back.getContent().pack().substring(back.getContent().pack().indexOf('/') + 1);
+		return used.isEmpty() ? Component.translatable("ucm.editor.renamed.back", pack) : Component.translatable("ucm.editor.renamed.back.used", pack, names);
+	}
+
+	private void renamed(EditorFiles.Result result) {
+		blockView.flush();
+		id = result.id();
+		json.file = ResourceLocation.parse(id);
+		errors = result.errors();
+		decode(String.join("\n", json.getValue()));
+		showWorkspace();
 	}
 
 	@Override
@@ -254,12 +283,32 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 	}
 
 	@Override
+	public void init() {
+		super.init();
+		boolean narrow = width < 600;
+		bar.layout(l -> l.flexWrap(narrow ? FlexWrap.WRAP : FlexWrap.NO_WRAP));
+		title.layout(l -> l.flexBasisPercent(narrow ? 100 : 0));
+	}
+
+	@Override
+	protected void restyled() {
+		json.recolor();
+		if (showingBlocks) blockView.rebuild();
+	}
+
+	@Override
 	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		graphics.fill(0, 0, width, height, EditorTheme.current().back);
 	}
 
 	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
+		boolean ctrl = (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT)) == GLFW.GLFW_MOD_CONTROL;
+		if (key == GLFW.GLFW_KEY_S && ctrl && save.isActive() && !asking()) {
+			if (modularUI.getFocusedElement() instanceof TextField field && field.getParent() instanceof IdSearch) field.blur();
+			save();
+			return true;
+		}
 		if (showingBlocks && !(modularUI.getFocusedElement() instanceof TextField) && blockView.shortcut(key, modifiers)) return true;
 		if (key == GLFW.GLFW_KEY_ESCAPE && json.popupOpen()) {
 			json.hidePopup();
@@ -410,7 +459,25 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 			return;
 		}
 		sent = text;
+		refreshButtons();
 		PacketDistributor.sendToServer(new EditorSavePayload(id, text, base));
+	}
+
+	private void rename() {
+		blockView.flush();
+		if (dirty) {
+			status.setText(Component.translatable("ucm.editor.rename.save_first"));
+			return;
+		}
+		String from = id, path = ResourceLocation.parse(from).getPath();
+		String folder = path.substring(0, path.indexOf('/') + 1), old = path.substring(folder.length());
+		String start = ResourceLocation.parse(from).getNamespace() + ":" + folder;
+		prompt("ucm.editor.rename", old, "[a-z0-9_./-]{0," + (EditorFiles.MAX_ID - start.length()) + "}", name -> {
+			if (name.equals(old)) return;
+			renaming = new EditorRenamePayload(from, start + name);
+			refreshButtons();
+			PacketDistributor.sendToServer(renaming);
+		});
 	}
 
 	private void newFile() {
@@ -418,6 +485,7 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 		TextField namespace = new TextField().setTextRegexValidator("[a-z0-9_.-]{0,64}");
 		namespace.setText(id == null ? "ucm" : ResourceLocation.parse(id).getNamespace(), false);
 		Selector<String> folder = new Selector<String>().setCandidates(FOLDERS).setSelected("events", false);
+		folder.setCandidateUIProvider(name -> new Label().setText("ucm.editor.new.folder." + name));
 		TextField name = new TextField().setTextRegexValidator("[a-z0-9_./-]{0,180}");
 		name.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.new.name_hint")));
 
@@ -540,11 +608,17 @@ public class EditorScreen extends FittedScreen implements EditorClient.Listener 
 
 	private void refresh() {
 		refreshTitle();
-		save.setActive(id != null && editable);
+		refreshButtons();
 		blocks.setActive(file != null && file.hasBlocks());
-		delete.setActive(id != null && nodes.containsKey(id) && nodes.get(id).getContent().pack().equals(EditorFiles.PACK));
 		selectCurrent();
 		showErrors();
+	}
+
+	private void refreshButtons() {
+		boolean free = id != null && sent == null && renaming == null;
+		save.setActive(free && editable && EditorFiles.isScript(ResourceLocation.parse(id)));
+		rename.setActive(save.isActive() && nodes.containsKey(id));
+		delete.setActive(free && nodes.containsKey(id) && nodes.get(id).getContent().pack().equals(EditorFiles.PACK));
 	}
 
 	private void showErrors() {

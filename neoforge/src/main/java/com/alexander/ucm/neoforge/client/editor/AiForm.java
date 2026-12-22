@@ -131,7 +131,7 @@ class AiForm {
 		if (value != null && !(value instanceof JsonObject)) return view.raw("set_priority", value);
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
 		if (value != null) value.getAsJsonObject().entrySet().forEach(entry ->
-			column.addChild(number("set_priority", entry.getKey(), entry.getValue(), "-?[0-9]*")));
+			column.addChild(number("set_priority", entry.getKey(), Component.literal(entry.getKey()), entry.getValue(), "-?[0-9]*")));
 		if (view.editable()) column.addChild(adder("set_priority", "ucm.editor.ai.set_priority.add", name -> change("set_priority", map -> {
 			if (!map.has(name)) map.addProperty(name, 0);
 		})));
@@ -142,20 +142,20 @@ class AiForm {
 		if (value != null && !(value instanceof JsonObject)) return view.raw("path_malus", value);
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
 		Map<String, Component> types = new LinkedHashMap<>();
-		Arrays.stream(PathType.values()).map(t -> t.name().toLowerCase(Locale.ROOT)).forEach(name -> types.put(name, Component.literal(name)));
+		Arrays.stream(PathType.values()).map(t -> t.name().toLowerCase(Locale.ROOT)).forEach(name -> types.put(name, Component.translatable("ucm.editor.path_type." + name)));
 		if (value != null) value.getAsJsonObject().entrySet().forEach(entry -> {
-			types.remove(entry.getKey());
-			column.addChild(number("path_malus", entry.getKey(), entry.getValue(), "-?[0-9.]*"));
+			Component type = types.remove(entry.getKey());
+			column.addChild(number("path_malus", entry.getKey(), type == null ? Component.literal(entry.getKey()) : type, entry.getValue(), "-?[0-9.]*"));
 		});
 		if (view.editable()) column.addChild(search("path_malus", types, "ucm.editor.ai.path_malus.add", types::containsKey,
 			type -> change("path_malus", map -> map.addProperty(type, 0))));
 		return column;
 	}
 
-	private UIElement number(String key, String name, JsonElement value, String regex) {
+	private UIElement number(String key, String name, Component shown, JsonElement value, String regex) {
 		String path = key + "." + name;
 		UIElement row = row();
-		Label label = BlockView.plain(Component.literal(name));
+		Label label = BlockView.plain(shown);
 		label.layout(l -> l.minWidth(110));
 		row.addChild(label);
 		if (value instanceof JsonPrimitive p && !p.isBoolean()) {
