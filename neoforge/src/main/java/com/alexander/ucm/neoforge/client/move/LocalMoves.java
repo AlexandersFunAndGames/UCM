@@ -15,6 +15,7 @@ import com.alexander.ucm.neoforge.MoveBranchPayload;
 import com.alexander.ucm.neoforge.MoveHitPayload;
 import com.alexander.ucm.neoforge.MoveKeyPayload;
 import com.alexander.ucm.neoforge.MoveLandPayload;
+import com.alexander.ucm.neoforge.MoveRecallPayload;
 import com.alexander.ucm.neoforge.MoveReleasePayload;
 import com.alexander.ucm.neoforge.MoveStartPayload;
 import com.alexander.ucm.neoforge.UCMClientConfig;
@@ -110,6 +111,11 @@ public final class LocalMoves {
 		usePressed = mc.options.keyUse.isDown() && !using;
 		using = mc.options.keyUse.isDown();
 		if (!using) useTaken = false;
+		if (usePressed && EmptyHands.canRecall()) {
+			PacketDistributor.sendToServer(new MoveRecallPayload());
+			usePressed = false;
+			useTaken = true;
+		}
 		if (player.onGround() && player.getDeltaMovement().y <= 0) jumped = false;
 		if (timeline != null) {
 			if (!player.isAlive() || ClientMoves.moves().weapon(player) != weapon) {
@@ -185,7 +191,7 @@ public final class LocalMoves {
 			case THROWN -> Math.min(hit.area().range(), (float) player.entityInteractionRange());
 			default -> 0;
 		};
-		return reach == 0 ? hit.path(hit.start(), hit.end()) : List.of(new Move.Area(Move.Shape.ARC, reach, 90, Vec3.ZERO, Vec3.ZERO, 0));
+		return reach == 0 ? hit.path(hit.after(), hit.before()) : List.of(new Move.Area(Move.Shape.ARC, reach, 90, Vec3.ZERO, Vec3.ZERO, 0));
 	}
 
 	private static void branch(LocalPlayer player) {
@@ -451,7 +457,7 @@ public final class LocalMoves {
 			boolean blade = hit.area().shape() == Move.Shape.BLADE;
 			float reach = blade ? Hits.reach(player, weapon, hit) : 0;
 			List<Blade> swing = blade ? swings.computeIfAbsent(Hits.hand(player, hit.hand()), hand -> swing(player, hand, phase)) : List.of();
-			List<LivingEntity> found = !blade ? Hits.targets(player, hit.path(Math.max(since, hit.start()), Math.min(until, hit.end())))
+			List<LivingEntity> found = !blade ? Hits.targets(player, hit.path(Math.max(since, hit.after()), Math.min(until, hit.before())))
 				: swing.isEmpty() ? List.of() : Hits.struck(player, swing, reach);
 			for (LivingEntity target : found) {
 				if (targets.size() == Hits.MAX_TARGETS) break;

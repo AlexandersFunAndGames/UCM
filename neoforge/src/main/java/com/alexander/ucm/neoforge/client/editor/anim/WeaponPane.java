@@ -18,7 +18,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
-import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.DynamicOps;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
@@ -29,6 +29,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -281,6 +284,14 @@ final class WeaponPane extends UIElement {
 		return Component.translatable("ucm.animator.weapon." + key).getString();
 	}
 
+	private DynamicOps<JsonElement> ops() {
+		return screen.drafts.moves().ops();
+	}
+
+	private static String names(ItemEnchantments enchantments) {
+		return enchantments.entrySet().stream().map(each -> Enchantment.getFullname(each.getKey(), each.getIntValue()).getString()).collect(Collectors.joining(", "));
+	}
+
 	private static UIElement column() {
 		return new UIElement().layout(l -> l.widthPercent(100).gapAll(3));
 	}
@@ -354,10 +365,17 @@ final class WeaponPane extends UIElement {
 			return label.layout(l -> l.flex(1)).setOverflowVisible(false);
 		}
 
-		private static Component special(Component name, JsonObject components) {
-			Optional<? extends Component> own = DataComponentPatch.CODEC.parse(JsonOps.INSTANCE, components).result().orElse(DataComponentPatch.EMPTY).get(DataComponents.ITEM_NAME);
-			if (own != null && own.isPresent()) return own.get();
-			return name.copy().append(components.entrySet().stream().map(each -> each.getKey().replace("minecraft:", "") + "=" + each.getValue()).collect(Collectors.joining(", ", " [", "]")));
+		private Component special(Component name, JsonObject components) {
+			Optional<? extends Component> own = DataComponentPatch.CODEC.parse(ops(), components).result().orElse(DataComponentPatch.EMPTY).get(DataComponents.ITEM_NAME);
+			boolean named = own != null && own.isPresent();
+			List<String> rest = new ArrayList<>();
+			for (Map.Entry<String, JsonElement> each : components.entrySet()) {
+				String key = each.getKey().replace("minecraft:", "");
+				if (key.endsWith("enchantments")) rest.add(ItemEnchantments.CODEC.parse(ops(), each.getValue()).result().map(WeaponPane::names).orElse(each.getValue().toString()));
+				else if (!named) rest.add(key + "=" + each.getValue());
+			}
+			Component base = named ? own.get() : name;
+			return rest.isEmpty() ? base : base.copy().append(rest.stream().collect(Collectors.joining(", ", " [", "]")));
 		}
 	}
 
@@ -401,6 +419,11 @@ final class WeaponPane extends UIElement {
 			JsonElement entry = WeaponDraft.entry(held);
 			Component name = Component.translatable("ucm.animator.weapon.exact", held.getHoverName());
 			if (entry.isJsonObject() && !taken.contains(entry) && matches(name.getString() + " " + entry)) row(name, entry.toString(), false, 2, () -> add(entry));
+
+			JsonObject enchanted = WeaponDraft.enchanted(held, ops());
+			if (enchanted == null || taken.contains(enchanted)) return;
+			Component full = Component.translatable("ucm.animator.weapon.enchanted", held.getHoverName(), names(EnchantmentHelper.getEnchantmentsForCrafting(held)));
+			if (matches(full.getString() + " " + enchanted)) row(full, enchanted.toString(), false, 2, () -> add(enchanted));
 		}
 
 		private void rows(JsonArray taken, Stream<? extends Map.Entry<String, Component>> found) {

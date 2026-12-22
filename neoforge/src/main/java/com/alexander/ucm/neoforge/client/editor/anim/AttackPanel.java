@@ -54,7 +54,7 @@ final class AttackPanel extends UIElement {
 	private String startTip = "";
 	private final Button key = new Button();
 	private final UIElement flight = new UIElement().layout(l -> l.widthPercent(100).gapAll(3));
-	private final Toggle returns = new Toggle();
+	private final Toggle returns = new Toggle(), recall = new Toggle();
 	private final Toggle interrupt = new Toggle();
 	private final Map<String, NumberRow> rows = new LinkedHashMap<>();
 	private final Section effects = new Section("effects"), interrupts = new Section("interrupt"), timing = new Section("timing");
@@ -107,9 +107,12 @@ final class AttackPanel extends UIElement {
 		returns.setText("ucm.animator.hit.returns").setOnToggleChanged(on -> screen.changeMove(() -> screen.attack().hitFlag(screen.hitPhase(), box(), "returns", on ? null : false)));
 		returns.style(s -> s.tooltips(Component.translatable("ucm.animator.hit.returns.tooltip")));
 		returns.layout(l -> l.widthPercent(100));
+		recall.setText("ucm.animator.hit.recall").setOnToggleChanged(on -> screen.changeMove(() -> screen.attack().hitFlag(screen.hitPhase(), box(), "recall", on ? true : null)));
+		recall.style(s -> s.tooltips(Component.translatable("ucm.animator.hit.recall.tooltip")));
+		recall.layout(l -> l.widthPercent(100));
 		flight.addChildren(thrown("range", 1, 64), thrown("speed", 0.1F, 4), thrown("width", 0.1F, 4),
 			row("thrown_pierce", 0, 100, value -> screen.changedAttack(() -> screen.attack().set(screen.hitPhase(), box(), "pierce", Math.round(value)))).zero(Component.translatable("ucm.animator.hit.thrown_pierce.all")),
-			returns, thrown("spin", -180, 180), thrown("tilt", -180, 180));
+			returns, recall, thrown("spin", -180, 180), thrown("tilt", -180, 180));
 		addChild(flight);
 		key.setOnClick(e -> {
 			if (screen.hitKeys().onKey()) screen.hitKeys().delete();
@@ -146,12 +149,12 @@ final class AttackPanel extends UIElement {
 			row("interrupt_freeze", 0, 10, value -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), box(), "freeze", Math.round(value)))),
 			row("interrupt_shake", 0, 5, value -> screen.changeMove(() -> screen.attack().interrupt(screen.hitPhase(), box(), "shake", value))),
 			interruptEffects);
-		for (String field : List.of("start", "end", "from", "to")) {
+		for (String field : List.of("after", "before", "from", "to")) {
 			timing.body.addChild(row(field, 0, 1, value -> screen.changeMove(() -> screen.attack().span(screen.hitPhase(), box(), field, value))));
 		}
 		addChildren(effects, interrupts, timing);
 		for (String tipped : List.of("thrown_range", "thrown_speed", "thrown_width", "thrown_pierce", "thrown_spin", "thrown_tilt", "interrupt_damage", "interrupt_hitstun", "interrupt_freeze", "interrupt_shake", "freeze", "shake", "damage", "cleave",
-			"hitstun", "end", "from", "to")) {
+			"hitstun", "before", "from", "to")) {
 			rows.get(tipped).style(s -> s.tooltips(Component.translatable("ucm.animator.hit." + tipped + ".tooltip")));
 		}
 	}
@@ -273,6 +276,7 @@ final class AttackPanel extends UIElement {
 			rows.get("thrown_width").show(thrown.width(), 0.1F, 4, 0.1F, true);
 			rows.get("thrown_pierce").show(thrown.pierce(), 0, 10, 1, true);
 			returns.setOn(thrown.returns(), false);
+			recall.setOn(thrown.recall(), false);
 			rows.get("thrown_spin").show(thrown.spin(), -180, 180, 5, true);
 			rows.get("thrown_tilt").show(thrown.tilt(), -180, 180, 5, true);
 		}
@@ -282,12 +286,12 @@ final class AttackPanel extends UIElement {
 		rows.get("cleave").show(hit.cleave(), 0, 2, 0.05F, true);
 		rows.get("knockback").show(hit.knockback(), 0, 5, 0.05F, true);
 		rows.get("hitstun").show(hit.hitstun(), 0, 60, 1, true);
-		rows.get("start").show(hit.start(), 0, 1, 0.05F, true);
-		String tip = thrown == null ? "ucm.animator.hit.start.tooltip" : "ucm.animator.hit.start.thrown.tooltip";
-		if (!tip.equals(startTip)) rows.get("start").style(s -> s.tooltips(Component.translatable(tip)));
+		rows.get("after").show(hit.after(), 0, 1, 0.05F, true);
+		String tip = thrown == null ? "ucm.animator.hit.after.tooltip" : "ucm.animator.hit.after.thrown.tooltip";
+		if (!tip.equals(startTip)) rows.get("after").style(s -> s.tooltips(Component.translatable(tip)));
 		startTip = tip;
-		rows.get("end").setDisplay(thrown == null);
-		rows.get("end").show(hit.end(), 0, 1, 0.05F, true);
+		rows.get("before").setDisplay(thrown == null);
+		rows.get("before").show(hit.before(), 0, 1, 0.05F, true);
 		rows.get("from").setDisplay(blade);
 		rows.get("to").setDisplay(blade);
 		rows.get("from").show(hit.from(), 0, 1, 0.05F, true);

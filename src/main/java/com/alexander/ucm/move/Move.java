@@ -95,13 +95,13 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 	public record Interrupt(float damage, int hitstun, Sound sound, ResourceLocation particle, int freeze, float shake) {
 	}
 
-	public record Thrown(float speed, float width, int pierce, boolean returns, float spin, float tilt) {
+	public record Thrown(float speed, float width, int pierce, boolean returns, boolean recall, float spin, float tilt) {
 	}
 
 	public record Hit(InteractionHand hand, Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, @Nullable Boolean crit, @Nullable Interrupt interrupt,
-		float start, float end, float from, float to, @Nullable Sound sound, @Nullable ResourceLocation particle, int freeze, float shake, @Nullable Thrown thrown) {
+		float after, float before, float from, float to, @Nullable Sound sound, @Nullable ResourceLocation particle, int freeze, float shake, @Nullable Thrown thrown) {
 		public boolean active(float since, float until) {
-			return start <= until && end >= since;
+			return after <= until && before >= since;
 		}
 
 		public Area at(float progress) {

@@ -103,6 +103,29 @@ public class ThrowTests {
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 40)
+	public static void rightClickBringsItBackEarly(GameTestHelper helper) {
+		Zombie far = zombie(helper, 6.5);
+		Player player = thrower(helper, "throw_recall");
+		helper.runAfterDelay(3, () -> PlayerMoves.recall(player));
+		helper.runAfterDelay(9, () -> {
+			helper.assertValueEqual(0, flying(helper).size(), "weapons in the air");
+			helper.assertTrue(far.getHealth() == far.getMaxHealth(), "it still flew all the way");
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 40)
+	public static void rightClickDoesNothingWithoutRecall(GameTestHelper helper) {
+		Zombie zombie = zombie(helper, 6.5);
+		Player player = thrower(helper, "throw");
+		helper.runAfterDelay(3, () -> PlayerMoves.recall(player));
+		helper.runAfterDelay(8, () -> {
+			helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "it came back early");
+			done(helper, player);
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void swappingEndsTheFlight(GameTestHelper helper) {
 		Player player = thrower(helper, "throw");
 		player.getInventory().setItem(1, new ItemStack(Items.STICK));

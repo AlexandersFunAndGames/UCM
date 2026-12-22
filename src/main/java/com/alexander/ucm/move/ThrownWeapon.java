@@ -36,6 +36,7 @@ public final class ThrownWeapon extends Entity {
 	private static final EntityDataAccessor<Float> WIDTH = SynchedEntityData.defineId(ThrownWeapon.class, EntityDataSerializers.FLOAT);
 	private static final EntityDataAccessor<Float> SPIN = SynchedEntityData.defineId(ThrownWeapon.class, EntityDataSerializers.FLOAT);
 	private static final EntityDataAccessor<Float> TILT = SynchedEntityData.defineId(ThrownWeapon.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<Boolean> RECALL = SynchedEntityData.defineId(ThrownWeapon.class, EntityDataSerializers.BOOLEAN);
 	private int ownerId;
 	private Player owner;
 	private Move.Hit hit;
@@ -62,6 +63,7 @@ public final class ThrownWeapon extends Entity {
 		entityData.set(WIDTH, hit.thrown().width());
 		entityData.set(SPIN, hit.thrown().spin());
 		entityData.set(TILT, hit.thrown().tilt());
+		entityData.set(RECALL, hit.thrown().recall());
 		setYRot(owner.getYRot());
 		setXRot(owner.getXRot());
 		setPos(owner.getEyePosition().subtract(0, getBbHeight() / 2, 0));
@@ -71,7 +73,7 @@ public final class ThrownWeapon extends Entity {
 
 	@Override
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
-		builder.define(ITEM, ItemStack.EMPTY).define(WIDTH, 0.8F).define(SPIN, 0F).define(TILT, 0F);
+		builder.define(ITEM, ItemStack.EMPTY).define(WIDTH, 0.8F).define(SPIN, 0F).define(TILT, 0F).define(RECALL, false);
 	}
 
 	@Override
@@ -129,8 +131,17 @@ public final class ThrownWeapon extends Entity {
 		setPos(to.subtract(0, half, 0));
 		if (!ends) return;
 		if (returning || !thrown.returns()) discard();
+		turn();
+	}
+
+	void recall() {
+		if (canRecall()) turn();
+	}
+
+	private void turn() {
 		returning = true;
 		struck.clear();
+		entityData.set(RECALL, false);
 	}
 
 	private List<LivingEntity> met(Vec3 from, Vec3 to) {
@@ -175,6 +186,10 @@ public final class ThrownWeapon extends Entity {
 
 	public int ownerId() {
 		return ownerId;
+	}
+
+	public boolean canRecall() {
+		return entityData.get(RECALL);
 	}
 
 	public ItemStack item() {

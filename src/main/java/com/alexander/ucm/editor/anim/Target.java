@@ -154,9 +154,9 @@ public record Target(List<Vec3> spots, List<Taken> taken, float turns) {
 		private float touched(Move.Hit hit, int tick, int phase, Vec3 me, AABB box) {
 			Vec3 eye = me.add(0, you.eyeHeight(), 0);
 			AABB self = you.makeBoundingBox(me);
-			float since = Math.max(progress(tick, phase), hit.start());
+			float since = Math.max(progress(tick, phase), hit.after());
 			for (int i = 0; i <= STEPS; i++) {
-				float into = (float) i / STEPS, until = Math.min(progress(tick + into, phase), hit.end());
+				float into = (float) i / STEPS, until = Math.min(progress(tick + into, phase), hit.before());
 				if (until >= since && hit.path(since, until).stream().anyMatch(area -> Hits.inside(area, eye, 0, self, box))) return into;
 			}
 			return -1;

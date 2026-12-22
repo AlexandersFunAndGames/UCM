@@ -3,6 +3,7 @@ package com.alexander.ucm.gametest;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.editor.anim.WeaponDraft;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
@@ -23,6 +24,8 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -40,6 +43,8 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
@@ -122,11 +127,11 @@ public class MoveTests {
 			{"items": ["minecraft:not_an_item"], "attacks": ["ucmgametest:slash"]}""", "weapons/bad_keys", """
 			{"items": ["minecraft:stick"], "attacks": ["ucmgametest:slash"], "keys": {"5": "ucmgametest:slash", "1": "ucmgametest:missing"}}""", "moves/huge", """
 			{"phases": [{"name": "a", "duration": 2, "movement": {"impulse": [0, 5, 0], "input": 9}, "hit": {"shape": "sphere", "range": 65, "damage": 101}}]}""", "moves/keys", """
-			{"phases": [{"name": "a", "duration": 2, "hit": {"shape": "arc", "range": 2, "yaw": 400, "keys": {"2": {}, "start": {}, "0": {"size": [1, 1, 1], "damage": 2}, "1": {"offset": [0, 99, 0]}}}}]}""", "moves/no_keys", """
-			{"phases": [{"name": "a", "duration": 2, "hit": {"shape": "arc", "range": 2, "keys": []}}]}""");
+			{"phases": [{"name": "a", "duration": 2, "hit": {"shape": "arc", "range": 2, "yaw": 400, "keyframes": {"2": {}, "start": {}, "0": {"size": [1, 1, 1], "damage": 2}, "1": {"offset": [0, 99, 0]}}}}]}""", "moves/no_keys", """
+			{"phases": [{"name": "a", "duration": 2, "hit": {"shape": "arc", "range": 2, "keyframes": []}}]}""");
 		helper.assertValueEqual(List.of("moves/bad_crit phases[0].hit.crit", "moves/bad_shape phases[0].hit.range", "moves/empty phases", "moves/huge phases[0].hit.damage", "moves/huge phases[0].hit.range",
-			"moves/huge phases[0].movement.impulse[1]", "moves/huge phases[0].movement.input", "moves/keys phases[0].hit.keys.0.damage", "moves/keys phases[0].hit.keys.0.size",
-			"moves/keys phases[0].hit.keys.1.offset[1]", "moves/keys phases[0].hit.keys.2", "moves/keys phases[0].hit.keys.start", "moves/keys phases[0].hit.yaw", "moves/negative cooldown", "moves/no_anim phases[0].animation", "moves/no_keys phases[0].hit.keys",
+			"moves/huge phases[0].movement.impulse[1]", "moves/huge phases[0].movement.input", "moves/keys phases[0].hit.keyframes.0.damage", "moves/keys phases[0].hit.keyframes.0.size",
+			"moves/keys phases[0].hit.keyframes.1.offset[1]", "moves/keys phases[0].hit.keyframes.2", "moves/keys phases[0].hit.keyframes.start", "moves/keys phases[0].hit.yaw", "moves/negative cooldown", "moves/no_anim phases[0].animation", "moves/no_keys phases[0].hit.keyframes",
 			"moves/weights phases[1].duration", "weapons/bad_keys keys.1", "weapons/bad_keys keys.5", "weapons/broken attacks[0]", "weapons/unknown attacks[0]"),
 			errors(scripts), "errors " + scripts.errors());
 		helper.assertTrue(scripts.moves().move(id("slash")) != null, "good move didn't load");
@@ -288,9 +293,34 @@ public class MoveTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void enchantmentsPickTheFile(GameTestHelper helper) {
+		HolderLookup<Enchantment> all = helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+		ItemStack plain = new ItemStack(Items.GOLDEN_HOE), sharp = plain.copy(), sharper = plain.copy(), burning = plain.copy(), book = new ItemStack(Items.ENCHANTED_BOOK);
+		sharp.enchant(all.getOrThrow(Enchantments.SHARPNESS), 3);
+		sharper.enchant(all.getOrThrow(Enchantments.SHARPNESS), 5);
+		sharper.enchant(all.getOrThrow(Enchantments.UNBREAKING), 1);
+		burning.enchant(all.getOrThrow(Enchantments.FIRE_ASPECT), 2);
+		book.enchant(all.getOrThrow(Enchantments.MENDING), 1);
+		String attacks = "\"attacks\": [\"ucmgametest:slash\"]}";
+		Moves moves = load(helper, "moves/slash", SLASH, "weapons/hoe", "{\"items\": [\"minecraft:golden_hoe\"], " + attacks,
+			"weapons/sharp", "{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpness\": 1}}}], " + attacks,
+			"weapons/sharper", "{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpness\": 5}}}], " + attacks,
+			"weapons/book", "{\"items\": [" + WeaponDraft.enchanted(book, Scripts.current().moves().ops()) + "], " + attacks).moves();
+		helper.assertValueEqual("hoe", weapon(moves, plain), "without one");
+		helper.assertValueEqual("sharp", weapon(moves, sharp), "sharpness 3");
+		helper.assertValueEqual("sharper", weapon(moves, sharper), "sharpness 5 and unbreaking");
+		helper.assertValueEqual("hoe", weapon(moves, burning), "another enchantment");
+		helper.assertValueEqual("book", weapon(moves, book), "what the editor writes for a book");
+
+		Scripts unknown = load(helper, "moves/slash", SLASH, "weapons/typo", "{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpnes\": 1}}}], " + attacks);
+		helper.assertValueEqual(List.of("weapons/typo items[0].components"), errors(unknown), "errors " + unknown.errors());
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
 	public static void syncedFilesParseToTheSameWeapon(GameTestHelper helper) {
 		Moves server = Scripts.current().moves();
-		Moves client = Moves.load(server.files(), id -> true, id -> Map.of(), new ArrayList<>());
+		Moves client = Moves.load(server.files(), id -> true, id -> Map.of(), server.ops(), new ArrayList<>());
 		ItemStack sword = new ItemStack(Items.IRON_SWORD);
 		helper.assertValueEqual(server.weapon(sword, ItemStack.EMPTY), client.weapon(sword, ItemStack.EMPTY), "weapon");
 		helper.assertValueEqual(server.move(id("slash")), client.move(id("slash")), "move");

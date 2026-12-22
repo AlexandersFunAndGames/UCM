@@ -4,7 +4,7 @@ import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Move;
-import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
@@ -30,14 +30,14 @@ class InterruptTests {
 	}
 
 	private static Move.Interrupt interrupt(String block) {
-		Move move = Moves.parse(FILE, JsonParser.parseString(move(block)));
+		Move move = MoveParser.parse(FILE, JsonParser.parseString(move(block)));
 		assertNotNull(move);
 		return move.phases().get(1).hits().getFirst().interrupt();
 	}
 
 	private static LoadError error(String block) {
 		List<LoadError> errors = new ArrayList<>();
-		assertNull(Moves.parse(FILE, JsonParser.parseString(move(block)), errors));
+		assertNull(MoveParser.parse(FILE, JsonParser.parseString(move(block)), errors));
 		assertEquals(1, errors.size(), errors.toString());
 		return errors.getFirst();
 	}
@@ -74,12 +74,12 @@ class InterruptTests {
 
 	@Test
 	void freezeAndShake() {
-		Move.Hit plain = Moves.parse(FILE, JsonParser.parseString(move(", \"interrupt\": {}"))).phases().get(1).hits().getFirst();
+		Move.Hit plain = MoveParser.parse(FILE, JsonParser.parseString(move(", \"interrupt\": {}"))).phases().get(1).hits().getFirst();
 		assertEquals(2, plain.freeze());
 		assertEquals(1, plain.shake());
 		assertEquals(4, plain.interrupt().freeze());
 		assertEquals(2, plain.interrupt().shake());
-		Move.Hit set = Moves.parse(FILE, JsonParser.parseString(move(", \"freeze\": 10, \"shake\": 0, \"interrupt\": {\"freeze\": 6, \"shake\": 5}"))).phases().get(1).hits().getFirst();
+		Move.Hit set = MoveParser.parse(FILE, JsonParser.parseString(move(", \"freeze\": 10, \"shake\": 0, \"interrupt\": {\"freeze\": 6, \"shake\": 5}"))).phases().get(1).hits().getFirst();
 		assertEquals(10, set.freeze());
 		assertEquals(0, set.shake());
 		assertEquals(6, set.interrupt().freeze());

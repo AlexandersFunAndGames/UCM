@@ -4,6 +4,7 @@ import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.neoforge.client.editor.anim.PreviewPlayer;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.DynamicOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 
@@ -15,10 +16,10 @@ public final class ClientMoves {
 	private static Moves moves = Moves.EMPTY;
 
 	// the server only sends files that loaded, so references are already checked
-	public static void load(Map<ResourceLocation, String> files) {
+	public static void load(Map<ResourceLocation, String> files, DynamicOps<JsonElement> ops) {
 		Map<ResourceLocation, JsonElement> json = new HashMap<>();
 		files.forEach((file, text) -> json.put(file, JsonParser.parseString(text)));
-		moves = Moves.load(json, id -> true, id -> Map.of(), new ArrayList<>());
+		moves = Moves.load(json, id -> true, id -> Map.of(), ops, new ArrayList<>());
 	}
 
 	public static Moves moves() {

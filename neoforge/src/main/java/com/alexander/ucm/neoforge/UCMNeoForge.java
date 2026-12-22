@@ -5,7 +5,6 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.ICancellableEvent;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import com.alexander.ucm.Constants;
@@ -21,10 +20,8 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
 import com.alexander.ucm.move.Hits;
-import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.move.Rewindable;
-import com.alexander.ucm.neoforge.compat.BetterCombat;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.ScriptRegistries;
@@ -85,7 +82,6 @@ import net.neoforged.neoforge.registries.RegisterEvent;
 public class UCMNeoForge {
 	public UCMNeoForge(IEventBus modEventBus, ModContainer container) {
 		UCM.init();
-		if (ModList.get().isLoaded("bettercombat")) Moves.betterCombat = BetterCombat::has;
 		container.registerConfig(ModConfig.Type.SERVER, UCMConfig.SPEC);
 		modEventBus.addListener(NewRegistryEvent.class, event -> {
 			event.register(ScriptRegistries.NODE_TYPES);
@@ -127,6 +123,7 @@ public class UCMNeoForge {
 			.playToServer(MoveBranchPayload.TYPE, MoveBranchPayload.CODEC, MoveBranchPayload::handle)
 			.playToServer(MoveLandPayload.TYPE, MoveLandPayload.CODEC, MoveLandPayload::handle)
 			.playToServer(MoveReleasePayload.TYPE, MoveReleasePayload.CODEC, MoveReleasePayload::handle)
+			.playToServer(MoveRecallPayload.TYPE, MoveRecallPayload.CODEC, MoveRecallPayload::handle)
 			.playToServer(MoveHitPayload.TYPE, MoveHitPayload.CODEC, MoveHitPayload::handle)
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
 			.playToServer(EditorCheckPayload.TYPE, EditorCheckPayload.CODEC, EditorCheckPayload::handle)

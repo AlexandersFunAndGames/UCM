@@ -2,6 +2,7 @@ package com.alexander.ucm.editor.anim;
 
 import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonArray;
@@ -137,7 +138,7 @@ public final class Attack extends Draft {
 		JsonObject changed = json.deepCopy();
 		change.accept(changed);
 		List<LoadError> errors = new ArrayList<>();
-		Move parsed = Moves.parse(file(), changed, errors);
+		Move parsed = MoveParser.parse(file(), changed, errors);
 		if (parsed == null) return errors.getFirst().message();
 		if (plays(move) && !plays(parsed)) return "the attack needs at least one animation";
 		edit(() -> json = changed);
@@ -227,8 +228,8 @@ public final class Attack extends Draft {
 				eased.addProperty("easing", Clip.name(spot.easing()));
 				keys.add(Clip.number(spot.at(), 6).getAsString(), spot.easing() == Easing.LINEAR ? vector(spot.to()) : eased);
 			}
-			if (keys.isEmpty()) movement.remove("keys");
-			else movement.add("keys", keys);
+			if (keys.isEmpty()) movement.remove("keyframes");
+			else movement.add("keyframes", keys);
 			if (movement.isEmpty()) json.remove("movement");
 		});
 	}
@@ -422,7 +423,7 @@ public final class Attack extends Draft {
 	public String span(int phase, int box, String field, float value) {
 		return attempt(phases -> {
 			JsonObject hit = hit(object(phases, phase), box);
-			if (value == (field.equals("start") || field.equals("from") ? 0 : 1)) hit.remove(field);
+			if (value == (field.equals("after") || field.equals("from") ? 0 : 1)) hit.remove(field);
 			else hit.add(field, Clip.number(value, 3));
 		});
 	}
@@ -651,16 +652,16 @@ public final class Attack extends Draft {
 			if (old == Move.Shape.BLADE && !hit.has("range")) hit.addProperty("range", 3);
 			hit.addProperty("shape", shape.name().toLowerCase(Locale.ROOT));
 			reshape(hit, shape);
-			if (hit.get("keys") instanceof JsonObject keys) keys.entrySet().forEach(key -> reshape(key.getValue().getAsJsonObject(), shape));
+			if (hit.get("keyframes") instanceof JsonObject keys) keys.entrySet().forEach(key -> reshape(key.getValue().getAsJsonObject(), shape));
 			if (shape != Move.Shape.BLADE) List.of("from", "to").forEach(hit::remove);
-			else List.of("range", "offset", "yaw", "keys").forEach(hit::remove);
+			else List.of("range", "offset", "yaw", "keyframes").forEach(hit::remove);
 			if (shape == Move.Shape.THROWN) {
-				List.of("offset", "yaw", "keys", "end", "hand").forEach(hit::remove);
+				List.of("offset", "yaw", "keyframes", "before", "hand").forEach(hit::remove);
 				if (hit.get("range").getAsFloat() < 1) hit.addProperty("range", 1);
 			}
 			if (old == Move.Shape.THROWN) {
-				List.of("speed", "width", "pierce", "returns", "spin", "tilt").forEach(hit::remove);
-				if (hit.has("start") && hit.get("start").getAsFloat() == 1) hit.remove("start");
+				List.of("speed", "width", "pierce", "returns", "recall", "spin", "tilt").forEach(hit::remove);
+				if (hit.has("after") && hit.get("after").getAsFloat() == 1) hit.remove("after");
 			}
 		});
 	}
@@ -700,18 +701,18 @@ public final class Attack extends Draft {
 
 	private TreeMap<Float, JsonElement> keys(int phase, int box) {
 		TreeMap<Float, JsonElement> keys = new TreeMap<>();
-		if (json(phase, box).get("keys") instanceof JsonObject list) list.entrySet().forEach(key -> keys.put(Float.parseFloat(key.getKey()), key.getValue()));
+		if (json(phase, box).get("keyframes") instanceof JsonObject list) list.entrySet().forEach(key -> keys.put(Float.parseFloat(key.getKey()), key.getValue()));
 		return keys;
 	}
 
 	private void write(int phase, int box, TreeMap<Float, JsonElement> keys) {
 		if (keys.isEmpty()) {
-			json(phase, box).remove("keys");
+			json(phase, box).remove("keyframes");
 			return;
 		}
 		JsonObject list = new JsonObject();
 		keys.forEach((at, key) -> list.add(Clip.number(at, 4).getAsString(), key));
-		json(phase, box).add("keys", list);
+		json(phase, box).add("keyframes", list);
 	}
 
 	private JsonObject json(int phase, int box) {
@@ -728,7 +729,7 @@ public final class Attack extends Draft {
 
 	@Override
 	protected void compile() {
-		move = Moves.parse(file(), json);
+		move = MoveParser.parse(file(), json);
 		if (move == null) throw new IllegalStateException(file() + " doesn't load");
 	}
 }

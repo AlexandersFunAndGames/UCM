@@ -2,10 +2,12 @@ package com.alexander.ucm;
 
 import com.alexander.ucm.editor.anim.WeaponDraft;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.WeaponParser;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -32,7 +34,7 @@ class WeaponParentTests {
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
 		for (String name : List.of("slash", "jab")) files.put(id("moves/" + name), JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 4}]}"));
 		for (int i = 0; i < weapons.length; i += 2) files.put(id("weapons/" + weapons[i]), JsonParser.parseString(weapons[i + 1]));
-		return Moves.load(files, id -> true, id -> Map.of(), errors);
+		return Moves.load(files, id -> true, id -> Map.of(), JsonOps.INSTANCE, errors);
 	}
 
 	private static ResourceLocation id(String path) {
@@ -45,13 +47,13 @@ class WeaponParentTests {
 			{"items": ["minecraft:iron_sword"], "priority": 3, "attacks": ["test:slash"], "sprint": ["test:jab"], "air": ["test:jab"], "keys": {"1": "test:slash", "2": "test:slash"}}""", "katana", """
 			{"items": ["minecraft:diamond_sword"], "parent": "test:sword", "sprint": ["test:slash"], "air": [], "keys": {"2": "test:jab"}}""");
 		assertEquals(List.of(), errors);
-		Weapon katana = moves.find(new ItemStack(Items.DIAMOND_SWORD), ItemStack.EMPTY);
+		Weapon katana = moves.weapon(new ItemStack(Items.DIAMOND_SWORD), ItemStack.EMPTY);
 		assertEquals(List.of(moves.move(id("slash"))), katana.attacks());
 		assertEquals(List.of(moves.move(id("slash"))), katana.sprint());
 		assertEquals(List.of(), katana.air());
 		assertEquals(Map.of(1, moves.move(id("slash")), 2, moves.move(id("jab"))), katana.keys());
 		assertEquals(4, katana.priority());
-		assertEquals(katana, Moves.parseWeapon(id("weapons/katana"), moves.files().get(id("weapons/katana")), moves.moves(), moves.files(), errors));
+		assertEquals(katana, WeaponParser.parse(id("weapons/katana"), moves.files().get(id("weapons/katana")), moves.moves(), moves.files(), JsonOps.INSTANCE, errors));
 	}
 
 	@Test
@@ -75,9 +77,9 @@ class WeaponParentTests {
 		assertEquals(List.of(), errors);
 		assertEquals(List.of(), moves.ties());
 		ItemStack sword = new ItemStack(Items.IRON_SWORD);
-		assertEquals(id("dual"), moves.find(sword, sword.copy()).id());
-		assertEquals(id("shielded"), moves.find(sword, new ItemStack(Items.SHIELD)).id());
-		assertEquals(id("a_sword"), moves.find(sword, ItemStack.EMPTY).id());
+		assertEquals(id("dual"), moves.weapon(sword, sword.copy()).id());
+		assertEquals(id("shielded"), moves.weapon(sword, new ItemStack(Items.SHIELD)).id());
+		assertEquals(id("a_sword"), moves.weapon(sword, ItemStack.EMPTY).id());
 	}
 
 	@Test
@@ -96,7 +98,7 @@ class WeaponParentTests {
 			{"items": ["othermod:katana", "minecraft:iron_sword"], "attacks": ["test:slash"]}""");
 		moves.checkTies();
 		assertEquals(List.of(), errors);
-		assertEquals(id("sword"), moves.find(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY).id());
+		assertEquals(id("sword"), moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY).id());
 		assertEquals(List.of("unknown item 'othermod:katana'"), moves.ties().stream().map(LoadError::message).toList());
 	}
 
@@ -117,12 +119,12 @@ class WeaponParentTests {
 		moves.checkTies();
 		assertEquals(List.of(), errors);
 		assertEquals(List.of(), moves.ties());
-		assertEquals(id("b_model"), moves.find(stick(7, null), ItemStack.EMPTY).id());
-		assertEquals(id("a_stick"), moves.find(stick(0, null), ItemStack.EMPTY).id());
-		assertEquals(id("a_stick"), moves.find(stick(9, null), ItemStack.EMPTY).id());
-		assertEquals(id("c_data"), moves.find(stick(0, "{pack: {id: moon, tier: 3, parts: [I; 1, 2], uses: 40}, other: 1b}"), ItemStack.EMPTY).id());
-		assertEquals(id("a_stick"), moves.find(stick(0, "{pack: {id: moon, tier: 4, parts: [I; 1, 2]}}"), ItemStack.EMPTY).id());
-		assertEquals(id("b_model"), moves.find(stick(7, null), ItemStack.EMPTY).id());
+		assertEquals(id("b_model"), moves.weapon(stick(7, null), ItemStack.EMPTY).id());
+		assertEquals(id("a_stick"), moves.weapon(stick(0, null), ItemStack.EMPTY).id());
+		assertEquals(id("a_stick"), moves.weapon(stick(9, null), ItemStack.EMPTY).id());
+		assertEquals(id("c_data"), moves.weapon(stick(0, "{pack: {id: moon, tier: 3, parts: [I; 1, 2], uses: 40}, other: 1b}"), ItemStack.EMPTY).id());
+		assertEquals(id("a_stick"), moves.weapon(stick(0, "{pack: {id: moon, tier: 4, parts: [I; 1, 2]}}"), ItemStack.EMPTY).id());
+		assertEquals(id("b_model"), moves.weapon(stick(7, null), ItemStack.EMPTY).id());
 	}
 
 	@Test
@@ -130,12 +132,12 @@ class WeaponParentTests {
 		ItemStack stick = stick(0, "{pos: [I; 1, 300], mixed: [1.0d, 0.5d], offset: -0.5d, thin: -0.1f, big: 9007199254740993L, tags: [{a: 1}, {a: 300}], none: []}");
 		Moves moves = load("moon", "{\"items\": [" + WeaponDraft.entry(stick) + "], \"attacks\": [\"test:slash\"]}");
 		assertEquals(List.of(), errors);
-		assertEquals(id("moon"), moves.find(stick, ItemStack.EMPTY).id());
+		assertEquals(id("moon"), moves.weapon(stick, ItemStack.EMPTY).id());
 		for (String other : List.of("pos: [I; 1, 301]", "offset: 0.5d", "offset: 0", "big: 9007199254740992L", "tags: [{a: 1}]", "none: [1]")) {
 			ItemStack changed = stick.copy();
 			CompoundTag data = changed.get(DataComponents.CUSTOM_DATA).copyTag().merge(TagParser.parseTag("{" + other + "}"));
 			changed.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
-			assertNull(moves.find(changed, ItemStack.EMPTY), other);
+			assertNull(moves.weapon(changed, ItemStack.EMPTY), other);
 		}
 	}
 
@@ -145,8 +147,8 @@ class WeaponParentTests {
 			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7}}], "attacks": ["test:slash"]}""", "b", """
 			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7, "minecraft:custom_data": {"id": "moon"}, "!minecraft:food": {}}}], "attacks": ["test:slash"]}""");
 		assertEquals(List.of(), errors);
-		assertEquals(id("b"), moves.find(stick(7, "{id: moon}"), ItemStack.EMPTY).id());
-		assertEquals(id("a"), moves.find(stick(7, null), ItemStack.EMPTY).id());
+		assertEquals(id("b"), moves.weapon(stick(7, "{id: moon}"), ItemStack.EMPTY).id());
+		assertEquals(id("a"), moves.weapon(stick(7, null), ItemStack.EMPTY).id());
 	}
 
 	@Test
@@ -158,9 +160,9 @@ class WeaponParentTests {
 			{"parent": "test:single", "offhand": ["minecraft:stick"]}""");
 		assertEquals(List.of(), errors);
 		ItemStack sword = new ItemStack(Items.IRON_SWORD);
-		assertEquals(id("torch"), moves.find(sword, stick(7, null)).id());
-		assertEquals(id("any"), moves.find(sword, stick(0, null)).id());
-		assertEquals(id("single"), moves.find(sword, stick(8, null)).id());
+		assertEquals(id("torch"), moves.weapon(sword, stick(7, null)).id());
+		assertEquals(id("any"), moves.weapon(sword, stick(0, null)).id());
+		assertEquals(id("single"), moves.weapon(sword, stick(8, null)).id());
 	}
 
 	@Test

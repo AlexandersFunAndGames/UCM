@@ -25,7 +25,6 @@ import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataStore;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.serialization.JsonOps;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -167,7 +166,7 @@ public final class UCMCommand {
 		List<String> names = new ArrayList<>();
 		list.ids().forEach(item -> names.add(BuiltInRegistries.ITEM.getKey(item).toString()));
 		list.tags().forEach(tag -> names.add("#" + tag.location()));
-		list.special().forEach(each -> names.add(itemNames(each.of()) + " " + DataComponentPatch.CODEC.encodeStart(JsonOps.INSTANCE, each.components()).getOrThrow()));
+		list.special().forEach(each -> names.add(itemNames(each.of()) + " " + DataComponentPatch.CODEC.encodeStart(Scripts.current().moves().ops(), each.components()).getOrThrow()));
 		list.missing().forEach(id -> names.add(id.toString()));
 		return String.join(", ", names);
 	}
@@ -180,13 +179,7 @@ public final class UCMCommand {
 			return 0;
 		}
 		String item = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-		Weapon weapon = Scripts.current().moves().find(stack, player.getOffhandItem());
-		if (Moves.betterCombat.test(stack)) {
-			source.sendSuccess(() -> weapon == null
-				? Component.translatable("commands.ucm.moves.held.better_combat", item)
-				: Component.translatable("commands.ucm.moves.held.better_combat.skipped", item, weapon.file().toString()), false);
-			return 0;
-		}
+		Weapon weapon = Scripts.current().moves().weapon(stack, player.getOffhandItem());
 		if (weapon == null) {
 			source.sendSuccess(() -> Component.translatable("commands.ucm.moves.held.none", item), false);
 			return 0;

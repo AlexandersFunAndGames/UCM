@@ -2,11 +2,13 @@ package com.alexander.ucm;
 
 import com.alexander.ucm.editor.anim.Attack;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
@@ -24,14 +26,14 @@ class BranchTests {
 	private static final ResourceLocation FILE = ResourceLocation.parse("test:moves/slash");
 
 	private static List<Move.Branch> branches(String branches) {
-		Move move = Moves.parse(FILE, JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 4}, {\"name\": \"b\", \"duration\": 4, \"branches\": [" + branches + "]}]}"));
+		Move move = MoveParser.parse(FILE, JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 4}, {\"name\": \"b\", \"duration\": 4, \"branches\": [" + branches + "]}]}"));
 		assertNotNull(move);
 		return move.phases().get(1).branches();
 	}
 
 	private static LoadError error(String branch) {
 		List<LoadError> errors = new ArrayList<>();
-		assertNull(Moves.parse(FILE, JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 4}, {\"name\": \"b\", \"duration\": 4, \"branches\": [" + branch + "]}]}"), errors));
+		assertNull(MoveParser.parse(FILE, JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 4}, {\"name\": \"b\", \"duration\": 4, \"branches\": [" + branch + "]}]}"), errors));
 		assertEquals(1, errors.size(), errors.toString());
 		return errors.getFirst();
 	}
@@ -79,7 +81,7 @@ class BranchTests {
 		Map<ResourceLocation, JsonElement> json = new HashMap<>();
 		files.forEach((file, text) -> json.put(ResourceLocation.parse(file), JsonParser.parseString(text)));
 		List<LoadError> errors = new ArrayList<>();
-		Moves.load(json, id -> true, id -> Map.of(), errors);
+		Moves.load(json, id -> true, id -> Map.of(), JsonOps.INSTANCE, errors);
 		return errors;
 	}
 

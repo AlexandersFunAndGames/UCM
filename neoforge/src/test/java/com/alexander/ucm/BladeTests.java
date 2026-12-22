@@ -8,6 +8,7 @@ import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -70,7 +71,7 @@ class BladeTests {
 	private static List<String> errors(String phases) {
 		Map<ResourceLocation, JsonElement> files = Map.of(ResourceLocation.parse("test:moves/cut"), JsonParser.parseString("{\"phases\": [" + phases + "]}"));
 		List<LoadError> errors = new ArrayList<>();
-		Moves.load(files, id -> true, id -> Map.of(), errors);
+		Moves.load(files, id -> true, id -> Map.of(), JsonOps.INSTANCE, errors);
 		return errors.stream().map(LoadError::path).sorted().toList();
 	}
 
@@ -80,14 +81,14 @@ class BladeTests {
 		assertEquals(List.of(), errors(windup + "{\"name\": \"swing\", \"duration\": 2, \"hit\": {\"shape\": \"blade\"}}"));
 		assertEquals(List.of("phases[0].hit.shape"), errors("{\"name\": \"swing\", \"duration\": 2, \"hit\": {\"shape\": \"blade\"}}"));
 		assertEquals(List.of("phases[1].hit.shape"), errors(windup + "{\"name\": \"swing\", \"duration\": 2, \"first_person\": \"test:hand\", \"hit\": {\"shape\": \"blade\"}}"));
-		assertEquals(List.of("phases[1].hit.angle", "phases[1].hit.keys", "phases[1].hit.offset", "phases[1].hit.size", "phases[1].hit.yaw"), errors(windup
-			+ "{\"name\": \"swing\", \"duration\": 2, \"hit\": {\"shape\": \"blade\", \"angle\": 90, \"size\": [1, 1, 1], \"offset\": [0, 0, 0], \"yaw\": 5, \"keys\": {\"0\": {\"yaw\": 5}}}}"));
+		assertEquals(List.of("phases[1].hit.angle", "phases[1].hit.keyframes", "phases[1].hit.offset", "phases[1].hit.size", "phases[1].hit.yaw"), errors(windup
+			+ "{\"name\": \"swing\", \"duration\": 2, \"hit\": {\"shape\": \"blade\", \"angle\": 90, \"size\": [1, 1, 1], \"offset\": [0, 0, 0], \"yaw\": 5, \"keyframes\": {\"0\": {\"yaw\": 5}}}}"));
 	}
 
 	@Test
 	void editorSwitchesToBladeAndBack() {
 		Attack attack = new Attack(ResourceLocation.parse("test:moves/cut"), JsonParser.parseString("""
-			{"phases": [{"name": "swing", "duration": 4, "animation": "test:cut", "hit": {"shape": "arc", "range": 4, "angle": 90, "yaw": 10, "keys": {"0": {"yaw": -40}, "1": {"yaw": 40}}}}]}""").getAsJsonObject());
+			{"phases": [{"name": "swing", "duration": 4, "animation": "test:cut", "hit": {"shape": "arc", "range": 4, "angle": 90, "yaw": 10, "keyframes": {"0": {"yaw": -40}, "1": {"yaw": 40}}}}]}""").getAsJsonObject());
 		attack.shape(0, 0, Move.Shape.BLADE);
 		assertEquals(JsonParser.parseString("{\"shape\": \"blade\"}"), attack.json().getAsJsonArray("phases").get(0).getAsJsonObject().get("hit"));
 		assertEquals(0.5F, attack.hit(0, 0).cleave());

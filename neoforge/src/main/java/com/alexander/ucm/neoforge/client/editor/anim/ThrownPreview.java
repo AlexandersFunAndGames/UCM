@@ -31,7 +31,7 @@ final class ThrownPreview {
 		for (Band band : screen.bands()) {
 			if (band.phase() < 0) continue;
 			for (Move.Hit hit : screen.attack().move().phases().get(band.phase()).hits()) {
-				float leaves = band.time(hit.start());
+				float leaves = band.time(hit.after());
 				if (hit.thrown() != null && leaves <= band.to() + 0.0005F) return new Throw(hit, leaves, spot(leaves));
 			}
 		}

@@ -163,7 +163,7 @@ public class ScriptGoal extends Goal {
 
 	@Override
 	public boolean isInterruptable() {
-		return script.interruptible;
+		return script.replaceable;
 	}
 
 	@Override

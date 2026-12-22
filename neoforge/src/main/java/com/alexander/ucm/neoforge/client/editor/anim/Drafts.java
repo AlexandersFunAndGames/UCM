@@ -10,6 +10,7 @@ import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.editor.anim.WeaponDraft;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.WeaponParser;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
@@ -72,7 +73,7 @@ final class Drafts {
 			if (draft instanceof Clip open) clips.put(open.animation().id(), open);
 			else if (draft instanceof Attack open) attacks.put(open.file(), open);
 			else if (draft instanceof WeaponDraft open) {
-				open.moves(this::allMoves, this::weaponFiles);
+				open.moves(this::allMoves, this::weaponFiles, moves.ops());
 				weapons.put(open.file(), open);
 			}
 		}
@@ -89,7 +90,7 @@ final class Drafts {
 		clips.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(json(open.file(), open.name())));
 		attacks.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(moves.files().get(open.file())));
 		weapons.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(moves.files().get(open.file())));
-		weapons.values().forEach(open -> open.moves(this::allMoves, this::weaponFiles));
+		weapons.values().forEach(open -> open.moves(this::allMoves, this::weaponFiles, moves.ops()));
 		sources = new TreeMap<>();
 		new TreeMap<>(files).forEach((file, json) -> {
 			if (!(json instanceof JsonObject object) || !(object.get("animations") instanceof JsonObject list)) return;
@@ -169,7 +170,7 @@ final class Drafts {
 		moves.weapons().forEach(weapon -> all.put(weapon.id(), weapon));
 		files.forEach((file, json) -> {
 			if (!file.getPath().startsWith(Moves.WEAPONS) || Collections.disjoint(chain(file).keySet(), weapons.keySet())) return;
-			Weapon weapon = Moves.parseWeapon(file, json, open, files, new ArrayList<>());
+			Weapon weapon = WeaponParser.parse(file, json, open, files, moves.ops(), new ArrayList<>());
 			if (weapon != null) all.put(weapon.id(), weapon);
 		});
 		opened = moves.with(all.values());
@@ -183,7 +184,7 @@ final class Drafts {
 
 	@Nullable
 	Weapon find(ItemStack held) {
-		return open().find(held, ItemStack.EMPTY);
+		return open().weapon(held, ItemStack.EMPTY);
 	}
 
 	@Nullable
@@ -372,26 +373,26 @@ final class Drafts {
 	}
 
 	WeaponDraft weapon(ResourceLocation file) {
-		return weapons.computeIfAbsent(file, f -> new WeaponDraft(f, moves.files().get(f).getAsJsonObject(), this::allMoves, this::weaponFiles));
+		return weapons.computeIfAbsent(file, f -> new WeaponDraft(f, moves.files().get(f).getAsJsonObject(), this::allMoves, this::weaponFiles, moves.ops()));
 	}
 
 	WeaponDraft makeWeapon(ItemStack item, ResourceLocation attack) {
-		return add(WeaponDraft.empty(fileFor(item), WeaponDraft.entry(item), attack, this::allMoves, this::weaponFiles));
+		return add(WeaponDraft.empty(fileFor(item), WeaponDraft.entry(item), attack, this::allMoves, this::weaponFiles, moves.ops()));
 	}
 
 	WeaponDraft makeVersion(Weapon parent, ItemStack item) {
 		JsonArray items = new JsonArray();
 		items.add(WeaponDraft.entry(item));
-		return add(WeaponDraft.version(fileFor(item), parent.id(), "items", items, this::allMoves, this::weaponFiles));
+		return add(WeaponDraft.version(fileFor(item), parent.id(), "items", items, this::allMoves, this::weaponFiles, moves.ops()));
 	}
 
 	WeaponDraft makeDual(WeaponDraft of) {
 		ResourceLocation parent = of.weapon().id();
-		return add(WeaponDraft.version(fileFor(parent.getPath() + "_dual"), parent, "offhand", of.items("items"), this::allMoves, this::weaponFiles));
+		return add(WeaponDraft.version(fileFor(parent.getPath() + "_dual"), parent, "offhand", of.items("items"), this::allMoves, this::weaponFiles, moves.ops()));
 	}
 
 	boolean hasDual(ResourceLocation weapon) {
-		return weaponFiles().values().stream().anyMatch(json -> weapon.equals(Moves.parentFile(json)) && json.getAsJsonObject().has("offhand"));
+		return weaponFiles().values().stream().anyMatch(json -> weapon.equals(WeaponParser.parentFile(json)) && json.getAsJsonObject().has("offhand"));
 	}
 
 	private WeaponDraft add(WeaponDraft made) {
@@ -422,7 +423,7 @@ final class Drafts {
 
 	Map<ResourceLocation, JsonElement> chain(ResourceLocation weapon) {
 		Map<ResourceLocation, JsonElement> chain = new LinkedHashMap<>();
-		for (ResourceLocation at = weapon; at != null && !chain.containsKey(at); at = Moves.parentFile(chain.get(at))) {
+		for (ResourceLocation at = weapon; at != null && !chain.containsKey(at); at = WeaponParser.parentFile(chain.get(at))) {
 			chain.put(at, weapons.containsKey(at) ? weapons.get(at).json() : moves.files().get(at));
 		}
 		return chain;

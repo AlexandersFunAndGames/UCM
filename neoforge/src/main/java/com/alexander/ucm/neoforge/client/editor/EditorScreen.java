@@ -49,7 +49,7 @@ import java.util.stream.Collectors;
 
 public class EditorScreen extends FittedScreen implements EditorClient.Listener {
 	private static final Pattern SYNTAX_LINE = Pattern.compile("line (\\d+)");
-	private static final List<String> FOLDERS = List.of("events", "functions", "overrides", "data", "goals", "ai");
+	private static final List<String> FOLDERS = List.of("events", "functions", "data", "goals", "ai");
 
 	private final UIElement root;
 	private final Label title = new Label();

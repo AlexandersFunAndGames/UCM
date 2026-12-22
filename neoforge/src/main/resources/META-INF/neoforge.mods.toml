@@ -66,10 +66,9 @@ versionRange = "[3.1.11,)"
 ordering = "NONE"
 side = "CLIENT"
 
-# its weapons keep its attacks
 [[dependencies.${mod_id}]]
 modId = "bettercombat"
-type = "optional"
-versionRange = "[2,3)"
+type = "incompatible"
+reason = "Both replace the attack button, use one of them"
 ordering = "NONE"
 side = "BOTH"

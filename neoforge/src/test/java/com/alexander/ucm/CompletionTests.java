@@ -164,7 +164,7 @@ class CompletionTests {
 			"overrides", List.of("""
 				{"target": "ucmtest:events/target#a", "priority": 1, "replace": {"type": "let", "name": "n", "value": 2}}"""),
 			"goals", List.of("""
-				{"entities": "minecraft:zombie", "selector": "goal", "priority": 1, "flags": ["move"], "interruptible": false, "pause_brain": true,
+				{"entities": "minecraft:zombie", "selector": "goal", "priority": 1, "flags": ["move"], "replaceable": false, "pause_brain": true,
 				"cooldown": 1, "state": {"hit": "boolean"}, "can_start": true, "can_continue": true, "start": [], "tick": [], "stop": []}""", """
 				{"entities": "minecraft:villager", "selector": "brain", "activity": "minecraft:fight", "priority": 1, "can_start": true,
 				"phases": [{"name": "a", "duration": 1, "windup": true, "until": true, "start": [], "tick": []}]}"""),

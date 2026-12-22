@@ -14,6 +14,7 @@ import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,6 +23,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 public final class Parser {
+	private static final Map<String, String> RENAMED = Map.of("start", "after", "end", "before", "keys", "keyframes", "interruptible", "replaceable", "interrupt", "replace");
 	private static final Pattern NAME = Pattern.compile("[a-z_][a-z0-9_]*");
 
 	private final ResourceLocation file;
@@ -126,7 +128,7 @@ public final class Parser {
 				case "meta" -> meta = entry.getValue() instanceof JsonObject m ? m : fail(at, "meta must be an object");
 				default -> {
 					NodeType.Input input = type.input(key);
-					if (input == null) fail(at, "unknown input '" + key + "' on " + shortId(typeId));
+					if (input == null) fail(at, "unknown input '" + key + "' on " + shortId(typeId) + renamed(key, type.inputs().stream().map(NodeType.Input::name).toList()));
 					else args.put(key, parse(entry.getValue(), at, input.kind()));
 				}
 			}
@@ -157,5 +159,10 @@ public final class Parser {
 		Map<String, Expr> entries = new LinkedHashMap<>();
 		object.entrySet().forEach(entry -> entries.put(entry.getKey(), expr(entry.getValue(), where.child(entry.getKey()))));
 		return new Expr.MapOf(entries, where);
+	}
+
+	public static String renamed(String key, Collection<String> known) {
+		String now = RENAMED.get(key);
+		return now != null && known.contains(now) ? ", it's '" + now + "' now" : "";
 	}
 }

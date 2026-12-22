@@ -31,7 +31,7 @@ public final class GoalScript {
 	final Activity activity;
 	final int priority;
 	final EnumSet<Goal.Flag> flags;
-	final boolean interruptible;
+	final boolean replaceable;
 	final boolean pauseBrain;
 	final int cooldown;
 	final int frameSize;
@@ -57,7 +57,7 @@ public final class GoalScript {
 	public record Phase(String name, int duration, boolean windup, @Nullable BoolNode until, ActionNode start, ActionNode tick, List<ResourceLocation> animations, List<ResourceLocation> ownAnimations) {
 	}
 
-	public GoalScript(ResourceLocation file, JsonElement json, EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
+	public GoalScript(ResourceLocation file, JsonElement json, EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean replaceable, boolean pauseBrain, int cooldown,
 			int frameSize, int self, int level, int targetSlot, int time, int phase, int interrupted, int[] state, ValueType[] stateTypes, BoolNode canStart, @Nullable BoolNode canContinue, Phase[] phases, ActionNode stop, List<LoadError> warnings) {
 		this.file = file;
 		this.json = json;
@@ -66,7 +66,7 @@ public final class GoalScript {
 		this.activity = activity;
 		this.priority = priority;
 		this.flags = flags;
-		this.interruptible = interruptible;
+		this.replaceable = replaceable;
 		this.pauseBrain = pauseBrain;
 		this.cooldown = cooldown;
 		this.frameSize = frameSize;

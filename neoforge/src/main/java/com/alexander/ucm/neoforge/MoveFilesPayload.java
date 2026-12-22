@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
+import com.mojang.serialization.JsonOps;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -18,7 +19,7 @@ public record MoveFilesPayload(Map<ResourceLocation, String> files) implements C
 		HashMap::new, ResourceLocation.STREAM_CODEC, ByteBufCodecs.stringUtf8(1 << 22)).map(MoveFilesPayload::new, MoveFilesPayload::files);
 
 	public void handle(IPayloadContext context) {
-		ClientMoves.load(files);
+		ClientMoves.load(files, context.player().registryAccess().createSerializationContext(JsonOps.INSTANCE));
 	}
 
 	@Override

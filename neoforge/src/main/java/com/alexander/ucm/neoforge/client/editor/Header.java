@@ -98,7 +98,7 @@ class Header {
 		if (brain || header.containsKey("activity")) form.addChild(row("goals", "activity", field("activity", header.get("activity"), "[a-z0-9_.:/-]*")));
 		if (!brain || header.containsKey("flags")) form.addChild(row("goals", "flags", flags(header.get("flags"))));
 		boolean moves = header.get("flags") instanceof JsonArray flags && Stream.of("move", "look", "jump").anyMatch(flag -> flags.contains(new JsonPrimitive(flag)));
-		if (!brain || header.containsKey("interruptible")) form.addChild(row("goals", "interruptible", option(header, "interruptible", true)));
+		if (!brain || header.containsKey("replaceable")) form.addChild(row("goals", "replaceable", option(header, "replaceable", true)));
 		if (!brain || header.containsKey("pause_brain")) form.addChild(row("goals", "pause_brain", option(header, "pause_brain", moves)));
 	}
 
@@ -147,7 +147,7 @@ class Header {
 		if (value != null && !SELECTORS.contains(current)) return view.raw("selector", value);
 		return picker(SELECTORS, current, "ucm.editor.goals.selector.", picked -> {
 			Map<String, JsonElement> header = file.header();
-			for (String key : picked.equals("brain") ? List.of("flags", "interruptible", "pause_brain") : List.of("activity")) {
+			for (String key : picked.equals("brain") ? List.of("flags", "replaceable", "pause_brain") : List.of("activity")) {
 				if (header.containsKey(key)) file.clear(key);
 			}
 			if (picked.equals("goal")) file.clear("selector");

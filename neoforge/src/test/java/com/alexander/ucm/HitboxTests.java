@@ -1,7 +1,7 @@
 package com.alexander.ucm;
 
 import com.alexander.ucm.move.Move;
-import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
@@ -27,14 +27,14 @@ class HitboxTests {
 	}
 
 	private static List<Move.Hit> hits(String hit) {
-		Move move = Moves.parse(FILE, JsonParser.parseString(move(hit)));
+		Move move = MoveParser.parse(FILE, JsonParser.parseString(move(hit)));
 		assertNotNull(move);
 		return move.phases().getFirst().hits();
 	}
 
 	private static String error(String hit) {
 		List<LoadError> errors = new ArrayList<>();
-		assertNull(Moves.parse(FILE, JsonParser.parseString(move(hit)), errors));
+		assertNull(MoveParser.parse(FILE, JsonParser.parseString(move(hit)), errors));
 		assertEquals(1, errors.size(), errors.toString());
 		return errors.getFirst().path();
 	}
@@ -45,8 +45,8 @@ class HitboxTests {
 		assertEquals(1, hits.size());
 		Move.Hit hit = hits.getFirst();
 		assertEquals(2, hit.damage());
-		assertEquals(0, hit.start());
-		assertEquals(1, hit.end());
+		assertEquals(0, hit.after());
+		assertEquals(1, hit.before());
 		assertEquals(0, hit.from());
 		assertEquals(1, hit.to());
 		assertNull(hit.sound());
@@ -65,9 +65,9 @@ class HitboxTests {
 
 	@Test
 	void timingAndFeedbackParse() {
-		Move.Hit hit = hits(SPHERE + ", \"start\": 0.25, \"end\": 0.75, \"sound\": \"minecraft:entity.player.attack.crit\", \"particle\": \"minecraft:crit\"}").getFirst();
-		assertEquals(0.25F, hit.start());
-		assertEquals(0.75F, hit.end());
+		Move.Hit hit = hits(SPHERE + ", \"after\": 0.25, \"before\": 0.75, \"sound\": \"minecraft:entity.player.attack.crit\", \"particle\": \"minecraft:crit\"}").getFirst();
+		assertEquals(0.25F, hit.after());
+		assertEquals(0.75F, hit.before());
 		assertNotNull(hit.sound());
 		assertEquals(ResourceLocation.withDefaultNamespace("crit"), hit.particle());
 		assertFalse(hit.active(0, 0.2F));
@@ -89,14 +89,14 @@ class HitboxTests {
 	@Test
 	void thrownHitsParse() {
 		String thrown = "{\"shape\": \"thrown\", \"range\": 12";
-		assertEquals(new Move.Thrown(1.2F, 0.8F, 0, true, 40, 0), hits(thrown + "}").getFirst().thrown());
-		Move.Hit hit = hits(thrown + ", \"start\": 0.5, \"speed\": 2, \"width\": 1.5, \"pierce\": 3, \"returns\": false, \"spin\": -20, \"tilt\": 90}").getFirst();
+		assertEquals(new Move.Thrown(1.2F, 0.8F, 0, true, false, 40, 0), hits(thrown + "}").getFirst().thrown());
+		Move.Hit hit = hits(thrown + ", \"after\": 0.5, \"speed\": 2, \"width\": 1.5, \"pierce\": 3, \"returns\": false, \"spin\": -20, \"tilt\": 90}").getFirst();
 		assertEquals(12, hit.area().range());
-		assertEquals(0.5F, hit.start());
-		assertEquals(new Move.Thrown(2, 1.5F, 3, false, -20, 90), hit.thrown());
+		assertEquals(0.5F, hit.after());
+		assertEquals(new Move.Thrown(2, 1.5F, 3, false, false, -20, 90), hit.thrown());
 		assertNull(hits(SPHERE + "}").getFirst().thrown());
 		assertEquals("phases[0].hit[1].shape", error("[" + thrown + "}, " + thrown + "}]"));
-		assertEquals("phases[0].hit.end", error(thrown + ", \"end\": 0.5}"));
+		assertEquals("phases[0].hit.before", error(thrown + ", \"before\": 0.5}"));
 		assertEquals("phases[0].hit.speed", error(thrown + ", \"speed\": 9}"));
 		assertEquals("phases[0].hit.spin", error(SPHERE + ", \"spin\": 20}"));
 	}
@@ -107,8 +107,8 @@ class HitboxTests {
 		assertEquals("phases[0].hit", error("[]"));
 		assertEquals("phases[0].hit[1]", error("[" + SPHERE + "}, 2]"));
 		assertEquals("phases[0].hit[1].damage", error("[" + SPHERE + "}, " + SPHERE + ", \"damage\": -1}]"));
-		assertEquals("phases[0].hit[0].end", error("[" + SPHERE + ", \"start\": 0.8, \"end\": 0.2}]"));
-		assertEquals("phases[0].hit.start", error(SPHERE + ", \"start\": 1.5}"));
+		assertEquals("phases[0].hit[0].before", error("[" + SPHERE + ", \"after\": 0.8, \"before\": 0.2}]"));
+		assertEquals("phases[0].hit.after", error(SPHERE + ", \"after\": 1.5}"));
 		assertEquals("phases[0].hit[0].to", error("[" + BLADE + ", \"from\": 0.5, \"to\": 0.5}]"));
 		assertEquals("phases[0].hit.particle", error(SPHERE + ", \"particle\": 3}"));
 	}
@@ -123,7 +123,14 @@ class HitboxTests {
 	void bladesNeedAnAnimationInTheList() {
 		List<LoadError> errors = new ArrayList<>();
 		String json = "{\"phases\": [{\"name\": \"a\", \"duration\": 4, \"hit\": [" + SPHERE + "}, " + BLADE + "}]}]}";
-		assertNull(Moves.parse(FILE, JsonParser.parseString(json), errors));
+		assertNull(MoveParser.parse(FILE, JsonParser.parseString(json), errors));
 		assertEquals("phases[0].hit[1].shape", errors.getFirst().path());
+	}
+
+	@Test
+	void oldNamesSayTheNewOne() {
+		List<LoadError> errors = new ArrayList<>();
+		MoveParser.parse(FILE, JsonParser.parseString(move(SPHERE + ", \"start\": 0.5, \"keys\": {}}")), errors);
+		assertEquals(List.of("unknown key 'start', it's 'after' now", "unknown key 'keys', it's 'keyframes' now"), errors.stream().map(LoadError::message).toList());
 	}
 }

@@ -14,6 +14,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -33,7 +34,7 @@ public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, 
 		int exact(ItemStack stack) {
 			int most = 0;
 			for (Special each : special) {
-				if (each.components.size() > most && each.of.plain(stack) && each.has(stack)) most = each.components.size();
+				if (each.of.plain(stack) && each.has(stack)) most = Math.max(most, each.weight());
 			}
 			return most;
 		}
@@ -60,9 +61,29 @@ public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, 
 				Object want = entry.getValue().orElse(null), have = stack.get(entry.getKey());
 				if (entry.getKey() == DataComponents.CUSTOM_DATA && want instanceof CustomData data) {
 					if (have == null || !within(data.getUnsafe(), ((CustomData) have).getUnsafe())) return false;
+				} else if (want instanceof ItemEnchantments enchantments) {
+					if (have == null || !within(enchantments, (ItemEnchantments) have)) return false;
 				} else if (!Objects.equals(want, have)) {
 					return false;
 				}
+			}
+			return true;
+		}
+
+		private int weight() {
+			int levels = 0;
+			for (Map.Entry<DataComponentType<?>, Optional<?>> entry : components.entrySet()) {
+				if (entry.getValue().orElse(null) instanceof ItemEnchantments enchantments) {
+					for (var each : enchantments.entrySet()) levels += each.getIntValue();
+				}
+			}
+			return components.size() * 256 + Math.min(levels, 255);
+		}
+
+		private static boolean within(ItemEnchantments want, ItemEnchantments have) {
+			if (want.isEmpty()) return have.isEmpty();
+			for (var each : want.entrySet()) {
+				if (have.getLevel(each.getKey()) < each.getIntValue()) return false;
 			}
 			return true;
 		}
@@ -132,7 +153,7 @@ public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, 
 	}
 
 	int exact(ItemStack main, ItemStack off) {
-		return items.exact(main) * 1000 + (offhand == null ? 0 : offhand.exact(off));
+		return (items.exact(main) << 16) + (offhand == null ? 0 : offhand.exact(off));
 	}
 
 	public ResourceLocation file() {

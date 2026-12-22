@@ -73,7 +73,7 @@ class BlockView extends ScrollerView {
 	private static final IGuiTexture EMPTY_LIST = sprite(64, 2, 0xE0E0E0);
 	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body");
 	static final String FOLD = "advanced";
-	private static final Set<String> FOLDED = Set.of("selector", "activity", "flags", "interruptible", "pause_brain");
+	private static final Set<String> FOLDED = Set.of("selector", "activity", "flags", "replaceable", "pause_brain");
 	private static final Predicate<Drag> VALUES = drag -> !drag.action();
 	private static final Map<String, Integer> COLORS = Map.ofEntries(
 		Map.entry("logic", 0x5B80A5),

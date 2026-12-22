@@ -311,7 +311,7 @@ public final class PlayerMoves {
 			if (!hit.active(since, until)) paths.add(List.of());
 			else if (hit.thrown() != null) paths.add(List.of());
 			else if (hit.area().shape() == Move.Shape.BLADE) paths.add(List.of(new Move.Area(Move.Shape.BLADE, Hits.reach(player, state.weapon, hit), 0, Vec3.ZERO, Vec3.ZERO, 0)));
-			else paths.add(hit.path(Math.max(since, hit.start()), Math.min(until, hit.end())));
+			else paths.add(hit.path(Math.max(since, hit.after()), Math.min(until, hit.before())));
 		}
 		IntSet struck = state.hit.computeIfAbsent(timeline.move().round(phase), round -> new IntOpenHashSet());
 		int rewind = player instanceof ServerPlayer ? PlatformHelper.getInstance().hitRewind() : 0;
@@ -449,7 +449,7 @@ public final class PlayerMoves {
 		if (state.released) return;
 		Timeline timeline = state.timeline;
 		for (Move.Hit hit : timeline.move().phases().get(phase).hits()) {
-			if (hit.thrown() == null || hit.start() > timeline.progress(phase, ahead)) continue;
+			if (hit.thrown() == null || hit.after() > timeline.progress(phase, ahead)) continue;
 			state.released = true;
 			if (Hits.held(player, InteractionHand.MAIN_HAND).isEmpty() || out(player, state)) return;
 			state.swung.put(phase, timeline.since(phase));
@@ -469,6 +469,11 @@ public final class PlayerMoves {
 		thrown.entity.discard();
 		state.thrown = null;
 		return false;
+	}
+
+	public static void recall(Player player) {
+		State state = STATES.get(player);
+		if (state != null && out(player, state)) state.thrown.entity.recall();
 	}
 
 	static boolean flying(Player player, ThrownWeapon weapon) {

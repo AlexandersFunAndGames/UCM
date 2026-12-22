@@ -59,7 +59,7 @@ public record Schema(ResourceLocation file, IdSource ids) {
 		field("activity", new Ids(IdKind.ACTIVITY)),
 		required("priority", Simple.NUMBER),
 		field("flags", new ListOf(words("move", "look", "jump", "target"))),
-		field("interruptible", Simple.BOOLEAN, "true"),
+		field("replaceable", Simple.BOOLEAN, "true"),
 		field("pause_brain", Simple.BOOLEAN),
 		field("cooldown", Simple.NUMBER, "0"),
 		field("state", new Dict(null, TYPES)),
@@ -226,7 +226,7 @@ public record Schema(ResourceLocation file, IdSource ids) {
 			boolean brain = "brain".equals(tree.string("selector"));
 			return switch (key) {
 				case "activity" -> !brain;
-				case "flags", "interruptible", "pause_brain" -> brain;
+				case "flags", "replaceable", "pause_brain" -> brain;
 				case "start", "tick" -> tree.has("phases");
 				case "phases" -> tree.has("start") || tree.has("tick");
 				default -> false;

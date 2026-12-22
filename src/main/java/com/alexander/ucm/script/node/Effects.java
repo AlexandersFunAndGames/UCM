@@ -74,7 +74,7 @@ public final class Effects {
 			.in("fade_out", NUMBER, 3).optional("first_person", STRING).side(Side.SERVER).build(Effects::playAnimation));
 		r.accept("stop_animation", NodeType.action().in("of", LIVING).optional("animation", IdKind.ANIMATION).in("fade", NUMBER, 3).side(Side.SERVER)
 			.build(Effects::stopAnimation));
-		r.accept("play_native", NodeType.action().in("of", LIVING).in("move", STRING).optional("interrupt", BOOLEAN).side(Side.SERVER)
+		r.accept("play_native", NodeType.action().in("of", LIVING).in("move", STRING).optional("replace", BOOLEAN).side(Side.SERVER)
 			.build(Effects::playNative));
 		r.accept("native_playing", NodeType.value(BOOLEAN).in("of", LIVING).optional("move", STRING).side(Side.SERVER)
 			.build(Effects::nativePlaying));
@@ -223,7 +223,7 @@ public final class Effects {
 
 	private static ActionNode playNative(Args a) {
 		ValueNode<?> of = a.value("of"), name = a.value("move");
-		BoolNode interrupt = a.has("interrupt") ? a.bool("interrupt") : c -> false;
+		BoolNode replace = a.has("replace") ? a.bool("replace") : c -> false;
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
@@ -231,7 +231,7 @@ public final class Effects {
 			NativeMoves.Move move = move(e, (String) name.eval(c), where);
 			boolean blocking = move.kind() == NativeMoves.Kind.ANIMATION || move.kind() == NativeMoves.Kind.ATTACK_STATE;
 			try {
-				if (blocking && !interrupt.eval(c) && NativeMoves.playing(e, null)) return;
+				if (blocking && !replace.eval(c) && NativeMoves.playing(e, null)) return;
 				NativeMoves.play(e, move);
 			} catch (NativeMoves.MoveException ex) {
 				throw failed(move.name(), e, ex, where);

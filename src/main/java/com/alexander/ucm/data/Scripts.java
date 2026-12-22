@@ -30,6 +30,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -72,7 +73,7 @@ public final class Scripts {
 	private static final String ANIMATIONS = "animations/";
 	private static final ResourceLocation PLAY_ANIMATION = Constants.id("play_animation");
 	private static final Set<String> EVENT_KEYS = Set.of("trigger", "entities", "key", "priority", "actions");
-	private static final Set<String> GOAL_KEYS = Set.of("entities", "selector", "activity", "priority", "flags", "interruptible", "pause_brain", "cooldown", "state",
+	private static final Set<String> GOAL_KEYS = Set.of("entities", "selector", "activity", "priority", "flags", "replaceable", "pause_brain", "cooldown", "state",
 		"can_start", "can_continue", "phases", "start", "tick", "stop");
 	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "windup", "until", "start", "tick");
 	private static final Map<String, Goal.Flag> FLAGS = Map.of("move", Goal.Flag.MOVE, "look", Goal.Flag.LOOK, "jump", Goal.Flag.JUMP, "target", Goal.Flag.TARGET);
@@ -171,7 +172,7 @@ public final class Scripts {
 	}
 
 	public List<LoadError> warnings() {
-		return Stream.of(moves.ties(), warnings, moves.shadowed()).flatMap(Collection::stream).toList();
+		return Stream.of(moves.ties(), warnings).flatMap(Collection::stream).toList();
 	}
 
 	public static Scripts load(Map<ResourceLocation, JsonElement> files, Side side, @Nullable HolderLookup.Provider registries) {
@@ -347,14 +348,15 @@ public final class Scripts {
 				errors.add(new LoadError(file, "", "calls " + callee.id() + ", which failed to load"));
 				return;
 			}
-			goals.add(new GoalScript(file, files.get(file), source.filter(), source.target(), source.activity(), source.priority(), source.flags(), source.interruptible(), source.pauseBrain(), source.cooldown(),
+			goals.add(new GoalScript(file, files.get(file), source.filter(), source.target(), source.activity(), source.priority(), source.flags(), source.replaceable(), source.pauseBrain(), source.cooldown(),
 				compiler.frameSize(), self, level, target, time, phaseName, interrupted, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop, warnings));
 		});
 
 		Map<ResourceLocation, Animation> animations = Animations.load(animationFiles, errors);
 
 		failed.forEach(function -> functions.remove(function.id()));
-		Moves moves = Moves.load(moveFiles, animations::containsKey, id -> functions.containsKey(id) ? functions.get(id).params() : null, errors);
+		Moves moves = Moves.load(moveFiles, animations::containsKey, id -> functions.containsKey(id) ? functions.get(id).params() : null,
+			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
 		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
 			Map.copyOf(animations), Map.copyOf(animationFiles), moves, List.copyOf(errors), warnings);
 	}
@@ -618,14 +620,14 @@ public final class Scripts {
 	private record PhaseSource(String name, int duration, boolean windup) {
 	}
 
-	private record GoalSource(EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean interruptible, boolean pauseBrain, int cooldown,
+	private record GoalSource(EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean replaceable, boolean pauseBrain, int cooldown,
 			Map<String, ValueType> state, List<PhaseSource> phases, Map<String, Expr> roots) {
 		@Nullable
 		static GoalSource parse(ResourceLocation file, JsonElement json, List<LoadError> errors) {
 			Parser parser = new Parser(file, errors);
 			if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 			for (String key : object.keySet()) {
-				if (!GOAL_KEYS.contains(key)) parser.fail(key, "unknown key '" + key + "'");
+				if (!GOAL_KEYS.contains(key)) parser.fail(key, "unknown key '" + key + "'" + Parser.renamed(key, GOAL_KEYS));
 			}
 
 			EntityFilter filter = object.has("entities") ? EventSource.filter(object.get("entities"), parser) : parser.fail("entities", "missing \"entities\"");
@@ -644,7 +646,7 @@ public final class Scripts {
 				ResourceLocation id = object.get("activity") instanceof JsonPrimitive p && p.isString() ? ResourceLocation.tryParse(p.getAsString()) : null;
 				if (id != null) activity = Activities.of(id);
 				else parser.fail("activity", object.has("activity") ? "expected an activity id like \"minecraft:fight\"" : "missing \"activity\"");
-				for (String key : List.of("flags", "interruptible", "pause_brain")) {
+				for (String key : List.of("flags", "replaceable", "pause_brain")) {
 					if (object.has(key)) parser.fail(key, "brain behaviors don't use " + key);
 				}
 			} else if (object.has("activity")) {
@@ -666,9 +668,9 @@ public final class Scripts {
 				parser.fail("flags", "expected a list like [\"move\", \"look\"]");
 			}
 
-			boolean interruptible = true;
-			if (object.get("interruptible") instanceof JsonPrimitive p && p.isBoolean()) interruptible = p.getAsBoolean();
-			else if (object.has("interruptible")) parser.fail("interruptible", "expected true or false");
+			boolean replaceable = true;
+			if (object.get("replaceable") instanceof JsonPrimitive p && p.isBoolean()) replaceable = p.getAsBoolean();
+			else if (object.has("replaceable")) parser.fail("replaceable", "expected true or false");
 
 			boolean pauseBrain = flags.contains(Goal.Flag.MOVE) || flags.contains(Goal.Flag.LOOK) || flags.contains(Goal.Flag.JUMP);
 			if (object.get("pause_brain") instanceof JsonPrimitive p && p.isBoolean()) pauseBrain = p.getAsBoolean();
@@ -710,7 +712,7 @@ public final class Scripts {
 			} else if (object.has("phases")) {
 				parser.fail("phases", "expected a list of phases");
 			}
-			return parser.failed() ? null : new GoalSource(filter, target, activity, priority, flags, interruptible, pauseBrain, cooldown, state, phases, roots);
+			return parser.failed() ? null : new GoalSource(filter, target, activity, priority, flags, replaceable, pauseBrain, cooldown, state, phases, roots);
 		}
 
 		@Nullable

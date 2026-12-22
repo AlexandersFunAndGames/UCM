@@ -5,7 +5,9 @@ import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.WeaponParser;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.Gson;
@@ -16,6 +18,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.stream.JsonWriter;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.SharedConstants;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
@@ -162,7 +166,7 @@ public final class EditorFiles {
 			Written file = path.startsWith(Moves.MOVES) ? saveMove(server, edit) : path.startsWith(Moves.WEAPONS) ? saveWeapon(server, edit, edits, moves, files) : saveAnimation(server, edit);
 			written.add(file);
 			if (file.pack() != null && path.startsWith(Moves.MOVES)) {
-				Move move = Moves.parse(ResourceLocation.parse(edit.id()), JsonParser.parseString(edit.json()));
+				Move move = MoveParser.parse(ResourceLocation.parse(edit.id()), JsonParser.parseString(edit.json()));
 				moves.put(move.id(), move);
 			}
 			if (file.pack() != null && path.startsWith(Moves.WEAPONS)) files.put(ResourceLocation.parse(edit.id()), JsonParser.parseString(edit.json()));
@@ -192,18 +196,19 @@ public final class EditorFiles {
 	}
 
 	private static Written saveMove(MinecraftServer server, Edit edit) {
-		return replace(server, edit, MOVES, (file, json) -> Moves.parse(file, json) == null ? "ucm.editor.bad_move" : null);
+		return replace(server, edit, MOVES, (file, json) -> MoveParser.parse(file, json) == null ? "ucm.editor.bad_move" : null);
 	}
 
 	private static Written saveWeapon(MinecraftServer server, Edit edit, List<Edit> edits, Map<ResourceLocation, Move> moves, Map<ResourceLocation, JsonElement> files) {
+		DynamicOps<JsonElement> ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
 		return replace(server, edit, WEAPONS, (file, json) -> {
-			if (Moves.parseWeapon(file, json, moves, files, new ArrayList<>()) == null) return "ucm.editor.bad_weapon";
+			if (WeaponParser.parse(file, json, moves, files, ops, new ArrayList<>()) == null) return "ucm.editor.bad_weapon";
 			Map<ResourceLocation, JsonElement> after = new HashMap<>(files);
 			for (Edit each : edits) {
 				ResourceLocation id = ResourceLocation.tryParse(each.id());
 				if (id != null && id.getPath().startsWith(Moves.WEAPONS)) after.put(id, JsonParser.parseString(each.json()));
 			}
-			return Moves.breaks(file, moves, files, after);
+			return WeaponParser.breaks(file, moves, files, after, ops);
 		});
 	}
 

@@ -1,5 +1,5 @@
 {
 	"phases": [
-		{"name": "turn", "duration": 40, "hit": {"shape": "box", "size": [0.2, 2, 4], "keys": {"0": {"yaw": -90}, "1": {"yaw": 90}}}}
+		{"name": "turn", "duration": 40, "hit": {"shape": "box", "size": [0.2, 2, 4], "keyframes": {"0": {"yaw": -90}, "1": {"yaw": 90}}}}
 	]
 }

@@ -1,17 +1,17 @@
 package com.alexander.ucm;
 
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.Timeline;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -66,7 +66,7 @@ class MoveTests {
 	}
 
 	private static Move parsed(String phases) {
-		return Moves.parse(ResourceLocation.fromNamespaceAndPath("test", "moves/move"), JsonParser.parseString("{\"phases\": [" + phases + "]}"));
+		return MoveParser.parse(ResourceLocation.fromNamespaceAndPath("test", "moves/move"), JsonParser.parseString("{\"phases\": [" + phases + "]}"));
 	}
 
 	@Test
@@ -130,7 +130,7 @@ class MoveTests {
 		assertEquals(InteractionHand.MAIN_HAND, both.hand());
 		assertEquals(InteractionHand.OFF_HAND, parsed("{\"name\": \"a\", \"duration\": 2, \"hit\": {\"shape\": \"sphere\", \"range\": 2, \"hand\": \"off\"}}").hand());
 		List<LoadError> errors = new ArrayList<>();
-		Moves.parse(ResourceLocation.fromNamespaceAndPath("test", "moves/move"), JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 2, \"hit\": {\"shape\": \"thrown\", \"range\": 5, \"hand\": \"off\"}}]}").getAsJsonObject(), errors);
+		MoveParser.parse(ResourceLocation.fromNamespaceAndPath("test", "moves/move"), JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 2, \"hit\": {\"shape\": \"thrown\", \"range\": 5, \"hand\": \"off\"}}]}").getAsJsonObject(), errors);
 		assertEquals(List.of("phases[0].hit.hand"), errors.stream().map(LoadError::path).toList());
 	}
 
@@ -163,30 +163,11 @@ class MoveTests {
 	void comboFieldsParse() {
 		JsonElement slash = JsonParser.parseString("{\"early_clicks\": true, \"phases\": [{\"name\": \"a\", \"duration\": 2}]}");
 		ResourceLocation file = ResourceLocation.fromNamespaceAndPath("test", "moves/slash");
-		assertTrue(Moves.parse(file, slash).earlyClicks());
+		assertTrue(MoveParser.parse(file, slash).earlyClicks());
 		assertFalse(parsed("{\"name\": \"a\", \"duration\": 2}").earlyClicks());
 		Moves moves = Moves.load(Map.of(file, slash, ResourceLocation.fromNamespaceAndPath("test", "weapons/sword"), JsonParser.parseString("{\"items\": [\"minecraft:iron_sword\"], \"attacks\": [\"test:slash\"]}")),
-			id -> true, id -> Map.of(), new ArrayList<>());
+			id -> true, id -> Map.of(), JsonOps.INSTANCE, new ArrayList<>());
 		assertEquals(10, moves.weapons().getFirst().comboReset());
-	}
-
-	@Test
-	void betterCombatWeaponsStayVanilla() {
-		Map<ResourceLocation, JsonElement> files = Map.of(
-			ResourceLocation.fromNamespaceAndPath("test", "moves/slash"), JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 2}]}"),
-			ResourceLocation.fromNamespaceAndPath("test", "weapons/swords"), JsonParser.parseString("{\"items\": [\"minecraft:iron_sword\", \"minecraft:golden_sword\"], \"attacks\": [\"test:slash\"]}"));
-		List<LoadError> errors = new ArrayList<>();
-		Moves moves = Moves.load(files, id -> true, id -> Map.of(), errors);
-		assertEquals(List.of(), errors);
-		assertNotNull(moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY));
-		Moves.betterCombat = stack -> stack.is(Items.IRON_SWORD);
-		try {
-			assertNull(moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY));
-			assertNotNull(moves.weapon(new ItemStack(Items.GOLDEN_SWORD), ItemStack.EMPTY));
-		} finally {
-			Moves.betterCombat = stack -> false;
-		}
-		assertNotNull(moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY));
 	}
 
 	@Test
@@ -201,6 +182,6 @@ class MoveTests {
 
 	private static Move named(String name) {
 		String json = "{" + (name == null ? "" : "\"name\": " + name + ", ") + "\"phases\": [{\"name\": \"a\", \"duration\": 1}]}";
-		return Moves.parse(ResourceLocation.parse("ucm_air_slam:moves/air_slam"), JsonParser.parseString(json));
+		return MoveParser.parse(ResourceLocation.parse("ucm_air_slam:moves/air_slam"), JsonParser.parseString(json));
 	}
 }

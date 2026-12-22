@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.anim.WeaponDraft;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -27,7 +28,7 @@ class DraftsTests {
 	void savedVersionFollowsItsOpenParent() {
 		ClientMoves.load(Map.of(id("moves/slash"), "{\"phases\": [{\"name\": \"a\", \"duration\": 4}]}",
 			id("weapons/swords"), "{\"items\": [\"minecraft:iron_sword\", \"minecraft:diamond_sword\"], \"attacks\": [\"test:slash\"]}",
-			id("weapons/katana"), "{\"parent\": \"test:swords\", \"items\": [\"minecraft:iron_sword\"]}"));
+			id("weapons/katana"), "{\"parent\": \"test:swords\", \"items\": [\"minecraft:iron_sword\"]}"), JsonOps.INSTANCE);
 		Drafts drafts = new Drafts();
 		drafts.reload();
 		ItemStack sword = new ItemStack(Items.IRON_SWORD);

@@ -1,5 +1,5 @@
 {
 	"phases": [
-		{"name": "throw", "duration": 4, "hit": {"shape": "thrown", "start": 0.5, "range": 7, "width": 0.1, "knockback": 0}}
+		{"name": "throw", "duration": 4, "hit": {"shape": "thrown", "after": 0.5, "range": 7, "width": 0.1, "knockback": 0}}
 	]
 }

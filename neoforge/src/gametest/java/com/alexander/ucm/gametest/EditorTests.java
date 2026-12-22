@@ -580,7 +580,7 @@ public class EditorTests {
 		MinecraftServer server = helper.getLevel().getServer();
 		ResourceLocation cleave = ResourceLocation.parse("ucmgametest:editor_cleave");
 		Attack attack = Attack.empty(cleave.withPrefix(Moves.MOVES), cleave);
-		WeaponDraft mace = WeaponDraft.empty(ResourceLocation.parse("ucmgametest:weapons/editor_mace"), WeaponDraft.entry(new ItemStack(Items.MACE)), cleave, () -> Map.of(cleave, attack.move()), Map::of);
+		WeaponDraft mace = WeaponDraft.empty(ResourceLocation.parse("ucmgametest:weapons/editor_mace"), WeaponDraft.entry(new ItemStack(Items.MACE)), cleave, () -> Map.of(cleave, attack.move()), Map::of, Scripts.current().moves().ops());
 		String axe = "{\"items\": [\"minecraft:golden_axe\"], \"attacks\": [\"ucmgametest:slash\"], \"combo_reset\": 12}";
 		String dual = "{\"parent\": \"ucmgametest:editor_axe\", \"offhand\": [\"minecraft:golden_axe\"]}", single = dual.replace("offhand", "items");
 		Path axeFile = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_axes/data/ucmgametest/ucm/weapons/editor_axe.json");
@@ -609,7 +609,8 @@ public class EditorTests {
 				EditorFiles.save(server, List.of(new EditorFiles.Edit("ucmgametest:weapons/editor_nothing", "", axe.replace("ucmgametest:slash", "ucmgametest:nothing"), "null")), refused::addAll);
 				EditorFiles.save(server, List.of(new EditorFiles.Edit("ucmgametest:weapons/editor_axe", "", axe.replace("12", "12, \"two_handed\": true"), axe)), refused::addAll);
 				helper.assertValueEqual(List.of("ucm.editor.exists", "ucm.editor.bad_weapon", "ucmgametest:editor_axe_dual wouldn't load: use two_handed or offhand, not both"), refused.stream().map(EditorFiles.Result::message).toList(), "refused weapons");
-				WeaponDraft open = new WeaponDraft(ResourceLocation.parse("ucmgametest:weapons/editor_axe"), JsonParser.parseString(axe).getAsJsonObject(), () -> Scripts.current().moves().moves(), () -> Scripts.current().moves().files());
+				WeaponDraft open = new WeaponDraft(ResourceLocation.parse("ucmgametest:weapons/editor_axe"), JsonParser.parseString(axe).getAsJsonObject(), () -> Scripts.current().moves().moves(), () -> Scripts.current().moves().files(),
+					Scripts.current().moves().ops());
 				helper.assertTrue(open.key(1, cleave) == null, "couldn't put the move on key 1");
 				JsonObject heavy = open.json().deepCopy();
 				heavy.addProperty("two_handed", true);
