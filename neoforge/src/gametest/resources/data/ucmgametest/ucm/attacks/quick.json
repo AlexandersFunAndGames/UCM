@@ -1,0 +1,5 @@
+{
+	"input": "key_4",
+	"holding": ["minecraft:blaze_rod"],
+	"start": {"type": "store", "key": "attack_starts", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "attack_starts", "of": "$this"}, "b": 1}}
+}

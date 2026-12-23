@@ -1,0 +1,8 @@
+{
+	"input": "click",
+	"holding": ["minecraft:blaze_rod"],
+	"start": [
+		{"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.slash"},
+		{"type": "store", "key": "attack_starts", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "attack_starts", "of": "$this"}, "b": 1}}
+	]
+}

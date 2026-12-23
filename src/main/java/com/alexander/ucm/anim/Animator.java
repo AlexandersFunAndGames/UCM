@@ -1,5 +1,6 @@
 package com.alexander.ucm.anim;
 
+import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
@@ -28,6 +29,8 @@ public final class Animator {
 
 	private static final class Track {
 		private final Playing playing;
+		@Nullable
+		private final Attack attack;
 		private double reached = -1;
 		private boolean dead;
 		private final Map<Swing, IntSet> struck = new HashMap<>();
@@ -40,8 +43,9 @@ public final class Animator {
 		private long ended = Long.MAX_VALUE;
 		private long until;
 
-		private Track(Playing playing, Map<String, Object> given) {
+		private Track(Playing playing, Map<String, Object> given, @Nullable Attack attack) {
 			this.playing = playing;
+			this.attack = attack;
 			this.given = given;
 		}
 
@@ -55,22 +59,29 @@ public final class Animator {
 
 	public static void play(LivingEntity entity, Animation animation, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model,
 		Map<String, Object> values) {
-		PlatformHelper.getInstance().playAnimation(entity, add(entity, animation, speed, fadeIn, fadeOut, firstPerson, model, false, plays++, values));
+		Playing playing = new Playing(animation, entity.level().getGameTime(), speed, fadeIn, fadeOut, firstPerson, model, false, plays++);
+		add(entity, playing, values, null);
+		PlatformHelper.getInstance().playAnimation(entity, playing);
 	}
 
 	public static void playToOthers(LivingEntity entity, Animation animation, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model, int sequence) {
-		PlatformHelper.getInstance().playAnimationToOthers(entity, add(entity, animation, 1, fadeIn, fadeOut, firstPerson, model, true, sequence, Map.of()));
+		Playing playing = new Playing(animation, entity.level().getGameTime(), 1, fadeIn, fadeOut, firstPerson, model, true, sequence);
+		add(entity, playing, Map.of(), null);
+		PlatformHelper.getInstance().playAnimationToOthers(entity, playing);
 	}
 
-	private static Playing add(LivingEntity entity, Animation animation, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model, boolean move,
-		int number, Map<String, Object> values) {
-		finish(entity, animation.id());
-		dropEnded(entity, animation.id());
+	public static void playToOthers(Player player, Playing playing, Map<String, Object> values, Attack attack) {
+		add(player, playing, values, attack);
+		PlatformHelper.getInstance().playAnimationToOthers(player, playing);
+	}
+
+	private static void add(LivingEntity entity, Playing playing, Map<String, Object> values, @Nullable Attack attack) {
+		ResourceLocation id = playing.animation().id();
+		finish(entity, id);
+		dropEnded(entity, id);
 		List<Track> list = PLAYING.computeIfAbsent(entity, e -> new ArrayList<>());
-		list.removeIf(track -> track.playing.animation().id().equals(animation.id()));
-		Playing playing = new Playing(animation, entity.level().getGameTime(), speed, fadeIn, fadeOut, firstPerson, model, move, number);
-		list.add(new Track(playing, values));
-		return playing;
+		list.removeIf(track -> track.playing.animation().id().equals(id));
+		list.add(new Track(playing, values, attack));
 	}
 
 	public static void stop(LivingEntity entity, @Nullable ResourceLocation id, int fade) {
@@ -82,8 +93,12 @@ public final class Animator {
 	}
 
 	public static void endToOthers(Player player, ResourceLocation id, int fade) {
+		if (end(player, id)) PlatformHelper.getInstance().stopAnimationToOthers(player, id, fade);
+	}
+
+	public static boolean end(Player player, ResourceLocation id) {
 		tracks(player).stream().filter(track -> track.playing.animation().id().equals(id)).findFirst().ifPresent(track -> keep(player, track));
-		if (removeRunning(player, id)) PlatformHelper.getInstance().stopAnimationToOthers(player, id, fade);
+		return removeRunning(player, id);
 	}
 
 	private static void keep(Player player, Track track) {
@@ -103,7 +118,7 @@ public final class Animator {
 
 	private static void dropOld(Player player, List<Track> ended) {
 		long now = player.level().getGameTime();
-		ended.removeIf(track -> now > track.until || track.playing.move() && !PlayerMoves.sameWeapon(player));
+		ended.removeIf(track -> now > track.until || (track.attack != null ? !track.attack.fits(player) : track.playing.move() && !PlayerMoves.sameWeapon(player)));
 	}
 
 	private static boolean remove(LivingEntity entity, @Nullable ResourceLocation id) {
@@ -139,6 +154,13 @@ public final class Animator {
 	public static List<Playing> active(Entity entity) {
 		long now = entity.level().getGameTime();
 		return tracks(entity).stream().map(track -> track.playing).filter(playing -> !playing.done(now)).toList();
+	}
+
+	public static boolean has(Player player, Playing playing) {
+		for (Track track : tracks(player)) {
+			if (track.playing == playing) return true;
+		}
+		return false;
 	}
 
 	private static List<Track> tracks(Entity entity) {
@@ -263,7 +285,7 @@ public final class Animator {
 		return track.dead || !tracks(entity).contains(track) && !ENDED.getOrDefault(entity, List.of()).contains(track);
 	}
 
-	private static double seconds(Playing playing, long now) {
+	public static double seconds(Playing playing, long now) {
 		return playing.elapsed(now) * (double) playing.speed() / 20 + 1e-4;
 	}
 

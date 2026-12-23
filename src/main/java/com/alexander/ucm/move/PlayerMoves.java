@@ -109,7 +109,7 @@ public final class PlayerMoves {
 	}
 
 	public static int lateSlack(Player player, Playing playing) {
-		return playing.move() ? lateSlack(player, STATES.get(player)) : slack(player) + roundTrip(player);
+		return slack(player) + (playing.number() < 0 ? roundTrip(player) : 0);
 	}
 
 	public static boolean sameWeapon(Player player) {
@@ -178,7 +178,7 @@ public final class PlayerMoves {
 		return size >= wanted && player.level().getGameTime() - state.recent.getLong(size - wanted) <= conditions.within() + roundTrip(player) + slack(player);
 	}
 
-	private static boolean grounded(Player player) {
+	public static boolean grounded(Player player) {
 		return player.onGround() || player.isInLiquid() || !player.level().noCollision(player, player.getBoundingBox().expandTowards(0, -1.5, 0));
 	}
 
@@ -492,6 +492,11 @@ public final class PlayerMoves {
 		thrown.entity.discard();
 		state.thrown = null;
 		return false;
+	}
+
+	public static boolean threw(Player player) {
+		State state = STATES.get(player);
+		return state != null && out(player, state);
 	}
 
 	public static void recall(Player player) {

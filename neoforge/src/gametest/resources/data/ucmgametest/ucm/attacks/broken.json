@@ -1,0 +1,5 @@
+{
+	"input": "key_3",
+	"holding": ["minecraft:blaze_rod"],
+	"start": {"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.poke", "values": {"nope": 1}}
+}

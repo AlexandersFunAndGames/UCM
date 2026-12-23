@@ -243,6 +243,14 @@ class CompletionTests {
 	}
 
 	@Test
+	void attackBlocksHaveTheirTexts() throws IOException {
+		JsonObject lang = lang();
+		for (String block : List.of("start_attack", "stop_attack", "attack_playing")) {
+			assertTrue(lang.has("ucm.node.ucm." + block) && lang.has("ucm.node.ucm." + block + ".desc"), block);
+		}
+	}
+
+	@Test
 	void everyFieldHasANameAndAText() throws IOException {
 		JsonObject lang = lang();
 		List<String> missing = new ArrayList<>();

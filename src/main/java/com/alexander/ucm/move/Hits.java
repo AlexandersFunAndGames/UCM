@@ -3,6 +3,7 @@ package com.alexander.ucm.move;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.anim.NativeMoves;
+import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.mixin.AttributeInstanceAccessor;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -438,7 +439,7 @@ public final class Hits {
 	}
 
 	public static boolean open(LivingEntity entity) {
-		if (entity instanceof Player player) return PlayerMoves.winding(player);
+		if (entity instanceof Player player) return PlayerMoves.winding(player) || PlayerAttacks.winding(player);
 		if (!(entity instanceof Mob mob)) return false;
 		if (ScriptGoal.winding(mob)) return true;
 		try {
@@ -483,6 +484,7 @@ public final class Hits {
 		if (entity instanceof Creeper creeper) creeper.setSwellDir(-1);
 		if (entity instanceof ServerPlayer player) {
 			PlayerMoves.interrupt(player);
+			PlayerAttacks.interrupt(player);
 			PlatformHelper.getInstance().stun(player, ticks);
 		}
 	}

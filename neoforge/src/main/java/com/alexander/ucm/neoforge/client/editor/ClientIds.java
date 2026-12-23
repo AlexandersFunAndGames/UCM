@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.model.IdSource;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.neoforge.client.move.ClientAttacks;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.script.IdKind;
 import net.minecraft.client.Minecraft;
@@ -33,6 +34,7 @@ final class ClientIds {
 		return switch (kind) {
 			case ACTIVITY -> names(BuiltInRegistries.ACTIVITY);
 			case ANIMATION -> scripted(ClientAnimations.ids());
+			case ATTACK -> scripted(ClientAttacks.attacks().attacks().keySet());
 			case ATTRIBUTE -> names(BuiltInRegistries.ATTRIBUTE);
 			case BLOCK -> tagged(BuiltInRegistries.BLOCK);
 			case DAMAGE_TYPE -> names(Minecraft.getInstance().getConnection().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE));

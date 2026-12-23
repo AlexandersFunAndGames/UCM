@@ -13,6 +13,8 @@ import com.alexander.ucm.anim.AnimationTicks;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.attack.Attack;
+import com.alexander.ucm.attack.Attacks;
 import com.alexander.ucm.event.EntityFilter;
 import com.alexander.ucm.event.EventIndex;
 import com.alexander.ucm.event.ScriptEvent;
@@ -109,13 +111,14 @@ public final class Scripts {
 	private final Map<ResourceLocation, AnimationValues> animationValues;
 	private final Map<ResourceLocation, JsonElement> animationFiles;
 	private final Moves moves;
+	private final Attacks attacks;
 	private final List<LoadError> errors;
 	private final List<LoadError> warnings;
 
 	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai,
 		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents, Map<ResourceLocation, List<AnimationTicks>> animationTicks,
 		Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes, Map<ResourceLocation, List<AnimationMovement>> animationMovements, Map<ResourceLocation, List<AnimationWindow>> animationWindows,
-		Map<ResourceLocation, AnimationValues> animationValues, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, List<LoadError> errors, List<LoadError> warnings) {
+		Map<ResourceLocation, AnimationValues> animationValues, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, Attacks attacks, List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
 		this.events = events;
 		this.keys = keys;
@@ -130,6 +133,7 @@ public final class Scripts {
 		this.animationValues = animationValues;
 		this.animationFiles = animationFiles;
 		this.moves = moves;
+		this.attacks = attacks;
 		this.errors = errors;
 		this.warnings = warnings;
 	}
@@ -143,6 +147,7 @@ public final class Scripts {
 		DataKey.use(keys);
 		events.forEach(Trigger::use);
 		moves.checkTies();
+		attacks.checkTies();
 	}
 
 	@Nullable
@@ -208,9 +213,12 @@ public final class Scripts {
 		return moves;
 	}
 
+	public Attacks attacks() {
+		return attacks;
+	}
+
 	public List<LoadError> errors() {
-		if (!moves.ties().isEmpty()) return Stream.concat(errors.stream(), moves.ties().stream()).toList();
-		return errors;
+		return Stream.of(errors, moves.ties(), attacks.ties()).flatMap(Collection::stream).toList();
 	}
 
 	public List<LoadError> errorsWithoutTies() {
@@ -218,7 +226,7 @@ public final class Scripts {
 	}
 
 	public List<LoadError> warnings() {
-		return Stream.of(moves.ties(), warnings).flatMap(Collection::stream).toList();
+		return Stream.of(moves.ties(), attacks.ties(), warnings).flatMap(Collection::stream).toList();
 	}
 
 	public static Scripts load(Map<ResourceLocation, JsonElement> files, Side side, @Nullable HolderLookup.Provider registries) {
@@ -231,6 +239,7 @@ public final class Scripts {
 		Map<ResourceLocation, AiEdit> ai = new TreeMap<>();
 		Map<ResourceLocation, JsonElement> animationFiles = new HashMap<>();
 		Map<ResourceLocation, JsonElement> moveFiles = new HashMap<>();
+		Map<ResourceLocation, JsonElement> attackFiles = new HashMap<>();
 		Map<ResourceLocation, DataKey> keys = new HashMap<>();
 		Set<ResourceLocation> broken = new HashSet<>();
 		files.forEach((file, json) -> {
@@ -253,6 +262,8 @@ public final class Scripts {
 				animationFiles.put(file, json);
 			} else if (file.getPath().startsWith(Moves.MOVES) || file.getPath().startsWith(Moves.WEAPONS)) {
 				moveFiles.put(file, json);
+			} else if (file.getPath().startsWith(Attacks.ATTACKS)) {
+				attackFiles.put(file, json);
 			} else if (file.getPath().startsWith(OVERRIDES)) {
 				overrides.put(file, json);
 			} else if (file.getPath().startsWith(DATA)) {
@@ -260,7 +271,7 @@ public final class Scripts {
 				DataKey key = DataKey.parse(file, id, json, errors);
 				if (key != null) keys.put(id, key);
 			} else {
-				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/animations/, ucm/weapons/, ucm/moves/, ucm/overrides/ or ucm/data/"));
+				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/animations/, ucm/weapons/, ucm/moves/, ucm/attacks/, ucm/overrides/ or ucm/data/"));
 			}
 		});
 
@@ -430,12 +441,20 @@ public final class Scripts {
 			if (body != null) animationHitboxes.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationHitbox(source, body, compiler.frameSize(), self, level, target, values));
 		}
 
+		Attacks attacks = Attacks.load(attackFiles, registries, actions -> {
+			Compiler compiler = new Compiler(actions.where().file(), side, registries, functions, keys, errors);
+			int self = compiler.declareContext("this", ValueType.PLAYER);
+			int level = compiler.declareContext("level", ValueType.LEVEL);
+			ActionNode body = rowActions(compiler, actions, actions.where(), failed, errors);
+			return body == null ? null : new Attack.Start(actions.where(), body, compiler.frameSize(), self, level);
+		}, rows.windows(), errors);
+
 		failed.forEach(function -> functions.remove(function.id()));
 		Moves moves = Moves.load(moveFiles, animations::containsKey, id -> functions.containsKey(id) ? functions.get(id).params() : null,
 			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
 		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
 			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationTicks), Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()),
-			Map.copyOf(rows.values()), Map.copyOf(animationFiles), moves, List.copyOf(errors), warnings);
+			Map.copyOf(rows.values()), Map.copyOf(animationFiles), moves, attacks, List.copyOf(errors), warnings);
 	}
 
 	@Nullable

@@ -1,0 +1,6 @@
+{
+	"input": "hit",
+	"after": "ucmgametest:stab",
+	"holding": ["minecraft:breeze_rod"],
+	"start": {"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.poke"}
+}

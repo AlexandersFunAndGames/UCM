@@ -79,7 +79,7 @@ public class MoveTests {
 		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
 	}
 
-	private static Scripts load(GameTestHelper helper, String... pathsAndJson) {
+	static Scripts load(GameTestHelper helper, String... pathsAndJson) {
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
 		for (int i = 0; i < pathsAndJson.length; i += 2) files.put(id(pathsAndJson[i]), JsonParser.parseString(pathsAndJson[i + 1]));
 		return Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());

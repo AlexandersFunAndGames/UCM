@@ -1,0 +1,6 @@
+{
+	"input": "click",
+	"holding": ["minecraft:blaze_rod"],
+	"after": "ucmgametest:slash_1",
+	"start": {"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.poke"}
+}

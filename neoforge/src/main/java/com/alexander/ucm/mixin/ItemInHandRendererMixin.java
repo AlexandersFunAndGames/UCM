@@ -2,6 +2,7 @@ package com.alexander.ucm.mixin;
 
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
+import com.alexander.ucm.neoforge.client.move.LocalAttacks;
 import com.alexander.ucm.neoforge.client.move.LocalMoves;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -56,7 +57,8 @@ public abstract class ItemInHandRendererMixin {
 	@ModifyExpressionValue(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getAttackStrengthScale(F)F"))
 	private float ucm$keepUp(float strength) {
 		int ticks = ((LivingEntityAccessor) minecraft.player).ucm$getAttackStrengthTicker();
-		if (LocalMoves.timeline() != null && LocalMoves.timeline().phase().model() && FirstPerson.on()) ucm$up = true;
+		boolean model = LocalMoves.timeline() != null && LocalMoves.timeline().phase().model() || LocalAttacks.model();
+		if (model && FirstPerson.on()) ucm$up = true;
 		else if (strength == 1 || ticks <= ucm$strengthTicks) ucm$up = false;
 		ucm$strengthTicks = ticks;
 		return ucm$up ? 1 : strength;

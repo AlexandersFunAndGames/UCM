@@ -10,9 +10,11 @@ import com.alexander.ucm.neoforge.client.anim.RecordedCopies;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.alexander.ucm.neoforge.client.editor.EditorWindow;
 import com.alexander.ucm.neoforge.client.editor.GuideToast;
+import com.alexander.ucm.neoforge.client.move.ClientAttacks;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.alexander.ucm.neoforge.client.move.HitFeedback;
+import com.alexander.ucm.neoforge.client.move.LocalAttacks;
 import com.alexander.ucm.neoforge.client.move.LocalMoves;
 import com.alexander.ucm.neoforge.client.move.LocalRows;
 import com.alexander.ucm.neoforge.client.move.MoveTooltip;
@@ -71,17 +73,22 @@ public class UCMNeoForgeClient {
 			EditorClient.clear();
 			ClientAnimations.reset();
 			ClientMoves.reset();
+			ClientAttacks.reset();
+			LocalAttacks.reset();
 			LocalMoves.reset();
 			SeeThrough.free();
 		});
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.Clone.class, event -> {
-			if (event.getOldPlayer().isDeadOrDying()) LocalMoves.respawned();
+			if (!event.getOldPlayer().isDeadOrDying()) return;
+			LocalAttacks.reset();
+			LocalMoves.respawned();
 		});
 		NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.class, event -> {
 			if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED) ClientMoves.moves().tagsChanged();
 		});
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> EditorClient.clear());
 		if (ModList.get().isLoaded("ldlib2")) EditorWindow.register();
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalAttacks.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalRows.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalMoves.carryAlong());
@@ -101,12 +108,12 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, event -> LocalMoves.input(event.getInput()));
 		NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, event -> {
 			Minecraft mc = Minecraft.getInstance();
-			if (event.isUseItem() && (LocalMoves.blocksUse() || event.getHand() == InteractionHand.OFF_HAND && ClientMoves.moves().twoHanded(mc.player))) {
+			if (event.isUseItem() && (LocalMoves.blocksUse() || LocalAttacks.blocksUse() || event.getHand() == InteractionHand.OFF_HAND && ClientMoves.moves().twoHanded(mc.player))) {
 				event.setCanceled(true);
 				event.setSwingHand(false);
 				return;
 			}
-			if (!event.isAttack() || !LocalMoves.handles(mc) && !LocalMoves.waiting(mc.player)) return;
+			if (!event.isAttack() || !LocalAttacks.handles(mc) && !LocalMoves.handles(mc) && !LocalMoves.waiting(mc.player)) return;
 			event.setCanceled(true);
 			event.setSwingHand(false);
 		});

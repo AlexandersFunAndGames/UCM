@@ -17,7 +17,7 @@ public final class Fields {
 	}
 
 	@Nullable
-	static ResourceLocation id(JsonElement json, String path, Parser parser) {
+	public static ResourceLocation id(JsonElement json, String path, Parser parser) {
 		ResourceLocation id = json instanceof JsonPrimitive p && p.isString() ? Parser.id(p.getAsString()) : null;
 		return id != null ? id : parser.fail(path, "expected an id like \"mypack:name\"");
 	}

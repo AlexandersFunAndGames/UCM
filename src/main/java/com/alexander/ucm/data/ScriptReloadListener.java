@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.ScriptBehavior;
 import com.alexander.ucm.ai.ScriptGoal;
+import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Side;
@@ -23,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 	private static final Gson GSON = new Gson();
@@ -68,10 +70,12 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 		List<Mob> mobs = server == null ? List.of() : ScriptGoal.loadedMobs(server);
 		mobs.forEach(ScriptReloadListener::detach);
 		PlayerMoves.endAll();
+		PlayerAttacks.endAll();
 		scripts.install();
-		if (!scripts.moves().ties().isEmpty()) {
-			String list = scripts.moves().ties().stream().map(LoadError::toString).collect(Collectors.joining("\n  ", "\n  ", ""));
-			Constants.LOGGER.warn("{} problems with UCM weapon items:{}", scripts.moves().ties().size(), list);
+		List<LoadError> ties = Stream.concat(scripts.moves().ties().stream(), scripts.attacks().ties().stream()).toList();
+		if (!ties.isEmpty()) {
+			String list = ties.stream().map(LoadError::toString).collect(Collectors.joining("\n  ", "\n  ", ""));
+			Constants.LOGGER.warn("{} problems with UCM weapon and attack items:{}", ties.size(), list);
 		}
 		mobs.forEach(mob -> attach(mob, scripts));
 	}

@@ -129,7 +129,7 @@ public final class WeaponParser {
 			comboReset, reach, branches);
 	}
 
-	private static Weapon.Items items(JsonObject object, String key, DynamicOps<JsonElement> ops, Parser parser) {
+	public static Weapon.Items items(JsonObject object, String key, DynamicOps<JsonElement> ops, Parser parser) {
 		if (!(object.get(key) instanceof JsonArray list) || list.isEmpty()) return parser.fail(key, object.has(key) ? "expected a list of item ids or tags" : "missing \"" + key + "\"");
 		Set<Item> items = new LinkedHashSet<>();
 		List<TagKey<Item>> tags = new ArrayList<>();

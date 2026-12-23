@@ -31,7 +31,7 @@ public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, 
 			return plain(stack) || exact(stack) > 0;
 		}
 
-		int exact(ItemStack stack) {
+		public int exact(ItemStack stack) {
 			int most = 0;
 			for (Special each : special) {
 				if (each.of.plain(stack) && each.has(stack)) most = Math.max(most, each.weight());

@@ -1,0 +1,140 @@
+package com.alexander.ucm.attack;
+
+import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.AnimationWindow;
+import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.MoveParser;
+import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.Weapon;
+import com.alexander.ucm.move.WeaponParser;
+import com.alexander.ucm.script.Expr;
+import com.alexander.ucm.script.NodeSpec;
+import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.script.compile.Parser;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.DynamicOps;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+
+import static com.alexander.ucm.move.Fields.*;
+
+final class AttackParser {
+	private static final Set<String> KEYS = Set.of("name", "input", "holding", "offhand", "after", "can_start", "priority", "cooldown", "start");
+	private static final Set<String> AFTER_KEYS = Set.of("attack", "window");
+	private static final ResourceLocation PLAY_ANIMATION = Constants.id("play_animation");
+	private static final Set<String> SENT = Set.of("type", "of", "animation", "speed", "swing_time", "hand", "first_person", "fade_in", "fade_out");
+
+	@Nullable
+	static Attack parse(ResourceLocation file, JsonElement json, @Nullable HolderLookup.Provider registries, DynamicOps<JsonElement> ops, @Nullable Function<Expr, Attack.Start> starts, List<LoadError> errors) {
+		Parser parser = new Parser(file, errors);
+		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
+		unknownKeys(object, KEYS, "", parser);
+		Component name = object.has("name") ? MoveParser.name(object.get("name"), parser) : null;
+
+		Move.Trigger input = object.get("input") instanceof JsonPrimitive p && p.isString() ? enumOf(Move.Trigger.class, p.getAsString()) : null;
+		if (input == null && object.has("input")) parser.fail("input", "expected click, hold, release, use, key_1 to key_4, hit or land");
+		else if ((input == Move.Trigger.HIT || input == Move.Trigger.LAND) && !object.has("after")) parser.fail("after", "missing \"after\", " + object.get("input").getAsString() + " only starts an attack out of another one");
+
+		Weapon.Items holding = object.has("holding") ? WeaponParser.items(object, "holding", ops, parser) : null;
+		Weapon.Items offhand = object.has("offhand") ? WeaponParser.items(object, "offhand", ops, parser) : null;
+		List<Attack.After> after = object.has("after") ? after(object.get("after"), parser) : List.of();
+
+		int priority = 0;
+		if (object.get("priority") instanceof JsonPrimitive p && Parser.whole(p)) priority = p.getAsInt();
+		else if (object.has("priority")) parser.fail("priority", "expected a whole number");
+		int cooldown = whole(object, "cooldown", 0, Moves.MAX_TICKS, "", parser);
+
+		Expr check = object.has("can_start") ? parser.expr(object.get("can_start"), "can_start") : null;
+		Expr actions = object.has("start") ? parser.expr(object.get("start"), "start") : null;
+		if (starts != null && !object.has("start")) parser.fail("start", "missing \"start\"");
+		if (parser.failed()) return null;
+
+		int before = errors.size();
+		CanStart canStart = check == null ? null : CanStart.compile(check, registries, errors);
+		Attack.Start start = starts == null ? null : starts.apply(actions);
+		if (errors.size() > before) return null;
+		return new Attack(file.withPath(file.getPath().substring(Attacks.ATTACKS.length())), name, input, holding, offhand, after, canStart, priority, cooldown, play(actions), start);
+	}
+
+	private static List<Attack.After> after(JsonElement json, Parser parser) {
+		if (json instanceof JsonArray list && list.isEmpty()) return parser.fail("after", "expected an attack id or a list of them");
+		List<Attack.After> after = new ArrayList<>();
+		List<JsonElement> entries = json instanceof JsonArray list ? list.asList() : List.of(json);
+		for (int i = 0; i < entries.size(); i++) {
+			String path = json instanceof JsonArray ? "after[" + i + "]" : "after";
+			if (!(entries.get(i) instanceof JsonObject object)) {
+				after.add(new Attack.After(id(entries.get(i), path, parser), Attack.COMBO));
+				continue;
+			}
+			unknownKeys(object, AFTER_KEYS, path + ".", parser);
+			String window = object.get("window") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : Attack.COMBO;
+			if (object.has("window") && !(object.get("window") instanceof JsonPrimitive p && p.isString() && Parser.isName(window))) parser.fail(path + ".window", "expected the name of a window, like \"combo\"");
+			after.add(new Attack.After(id(object.get("attack"), path + ".attack", parser), window));
+		}
+		return List.copyOf(after);
+	}
+
+	static boolean checkAfter(Attack attack, JsonObject file, Map<ResourceLocation, Attack> attacks, Set<ResourceLocation> files, Map<ResourceLocation, List<AnimationWindow>> windows, List<LoadError> errors) {
+		Parser parser = new Parser(attack.file(), errors);
+		for (int i = 0; i < attack.after().size(); i++) {
+			Attack.After after = attack.after().get(i);
+			String path = file.get("after") instanceof JsonArray ? "after[" + i + "]" : "after";
+			Attack other = attacks.get(after.attack());
+			if (other == null) {
+				parser.fail(path, files.contains(after.attack().withPrefix(Attacks.ATTACKS)) ? "uses attack " + after.attack() + ", which failed to load" : "unknown attack '" + after.attack() + "'");
+			} else if (other.animation() == null) {
+				parser.fail(path, after.attack() + " has no windows, its start doesn't begin with a play_animation of $this written out in the file");
+			} else if (windows.getOrDefault(other.animation().animation(), List.of()).stream().noneMatch(window -> window.name().equals(after.window()))) {
+				parser.fail(path, "the animation of " + after.attack() + ", " + other.animation().animation() + ", has no window '" + after.window() + "'");
+			}
+		}
+		return !parser.failed();
+	}
+
+	@Nullable
+	private static Attack.Play play(@Nullable Expr start) {
+		Expr first = start instanceof Expr.ListOf list ? list.items().isEmpty() ? null : list.items().getFirst() : start;
+		if (!(first instanceof NodeSpec node) || !node.type().equals(PLAY_ANIMATION) || !(node.args().get("of") instanceof Expr.Var of && of.name().equals("this"))) return null;
+		Map<String, Expr> args = node.args();
+		for (String key : List.of("animation", "speed", "swing_time", "hand", "fade_in", "fade_out")) {
+			if (args.containsKey(key) && !(args.get(key) instanceof Expr.Literal)) return null;
+		}
+		ResourceLocation animation = Parser.id(literal(args, "animation", new JsonPrimitive("")).getAsString());
+		Moves.View firstPerson = args.containsKey("first_person") ? Moves.view(args.get("first_person").encode()) : new Moves.View(null, false);
+		float speed = literal(args, "speed", new JsonPrimitive(1)).getAsFloat();
+		double fadeIn = literal(args, "fade_in", new JsonPrimitive(3)).getAsDouble(), fadeOut = literal(args, "fade_out", new JsonPrimitive(3)).getAsDouble();
+		if (animation == null || animation.getPath().isEmpty() || firstPerson == null || speed <= 0 || fadeIn < 0 || fadeOut < 0) return null;
+		boolean swingTime = literal(args, "swing_time", new JsonPrimitive(false)).getAsBoolean();
+		InteractionHand hand = literal(args, "hand", new JsonPrimitive("main")).getAsString().equals("off") ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+		return new Attack.Play(animation, speed, swingTime, hand, firstPerson, (int) fadeIn, (int) fadeOut);
+	}
+
+	private static JsonPrimitive literal(Map<String, Expr> args, String key, JsonPrimitive fallback) {
+		return args.get(key) instanceof Expr.Literal literal ? literal.value() : fallback;
+	}
+
+	static JsonElement forClients(Attack attack, JsonObject file) {
+		JsonObject sent = file.deepCopy();
+		JsonElement start = sent.remove("start");
+		if (attack.animation() == null) return sent;
+		JsonObject play = (start instanceof JsonArray list ? list.get(0) : start).getAsJsonObject();
+		play.keySet().retainAll(SENT);
+		sent.add("start", play);
+		return sent;
+	}
+
+	private AttackParser() {
+	}
+}

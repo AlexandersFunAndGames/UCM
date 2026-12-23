@@ -13,6 +13,7 @@ import net.neoforged.neoforge.registries.RegistryBuilder;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.AnimationRows;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.MobAttack;
@@ -174,9 +175,13 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 		Map<ResourceLocation, String> moveFiles = new HashMap<>();
 		Scripts.current().moves().files().forEach((file, json) -> moveFiles.put(file, json.toString()));
 		MoveFilesPayload moves = new MoveFilesPayload(moveFiles);
+		Map<ResourceLocation, String> attackFiles = new HashMap<>();
+		Scripts.current().attacks().files().forEach((file, json) -> attackFiles.put(file, json.toString()));
+		AttackFilesPayload attacks = new AttackFilesPayload(attackFiles);
 		players.forEach(player -> {
 			UCMNeoForge.sendIfListening(player, payload);
 			UCMNeoForge.sendIfListening(player, moves);
+			UCMNeoForge.sendIfListening(player, attacks);
 		});
 	}
 
@@ -206,6 +211,16 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
+	public void cancelAttack(ServerPlayer player, int sequence, int left) {
+		UCMNeoForge.sendIfListening(player, new AttackCancelPayload(sequence, left));
+	}
+
+	@Override
+	public void attackLanded(ServerPlayer player, int sequence, double seconds) {
+		UCMNeoForge.sendIfListening(player, new AttackLandedPayload(sequence, seconds));
+	}
+
+	@Override
 	public void carry(ServerPlayer player, int sequence, int target) {
 		PacketDistributor.sendToPlayer(player, new MoveCarryPayload(sequence, target));
 	}
@@ -226,6 +241,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
+	public void playAttack(ServerPlayer player, ResourceLocation attack, int sequence) {
+		UCMNeoForge.sendIfListening(player, new AttackPlayPayload(attack, sequence));
+	}
+
+	@Override
 	public void stun(ServerPlayer player, int ticks) {
 		PacketDistributor.sendToPlayer(player, new StunPayload(ticks));
 	}
@@ -243,6 +263,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public boolean canStart(Player player, Move move) {
 		return !NeoForge.EVENT_BUS.post(new MoveStartEvent(player, move)).isCanceled();
+	}
+
+	@Override
+	public boolean canStart(Player player, Attack attack) {
+		return !NeoForge.EVENT_BUS.post(new AttackStartEvent(player, attack)).isCanceled();
 	}
 
 	@Override

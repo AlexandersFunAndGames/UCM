@@ -9,7 +9,6 @@ import com.google.gson.JsonObject;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import com.google.gson.JsonPrimitive;
-import net.minecraft.core.HolderSet;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -31,7 +30,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -171,9 +169,12 @@ public final class Moves {
 				priority = weapon.priority();
 				owners.clear();
 			}
-			Set<Match> offhand = weapon.offhand() == null ? null : resolve(weapon, "offhand", weapon.offhand(), found);
+			JsonObject own = files.get(weapon.file()).getAsJsonObject();
+			if (own.has("offhand")) unknownItems(weapon.file(), "offhand", weapon.offhand(), found);
+			if (own.has("items")) unknownItems(weapon.file(), "items", weapon.items(), found);
+			Set<Match> offhand = weapon.offhand() == null ? null : resolve(weapon.offhand());
 			offhands.put(weapon, offhand);
-			for (Match match : resolve(weapon, "items", weapon.items(), found)) {
+			for (Match match : resolve(weapon.items())) {
 				List<Weapon> others = owners.computeIfAbsent(match, i -> new ArrayList<>());
 				for (Weapon other : others) {
 					if (overlap(offhand, offhands.get(other)) && blamed.add(other)) found.add(new LoadError(weapon.file(), "priority", "ties with " + other.file() + " for " + BuiltInRegistries.ITEM.getKey(match.item) + " at priority " + priority));
@@ -191,18 +192,22 @@ public final class Moves {
 		return a == null || b == null ? a == b : !Collections.disjoint(a, b);
 	}
 
-	private Set<Match> resolve(Weapon weapon, String key, Weapon.Items list, List<LoadError> found) {
-		boolean own = files.get(weapon.file()).getAsJsonObject().has(key);
+	private static Set<Match> resolve(Weapon.Items list) {
 		Set<Match> items = new HashSet<>();
 		list.ids().forEach(item -> items.add(new Match(item, DataComponentPatch.EMPTY)));
 		for (TagKey<Item> tag : list.tags()) {
-			Optional<HolderSet.Named<Item>> holders = BuiltInRegistries.ITEM.getTag(tag);
-			if (holders.isPresent()) holders.get().forEach(holder -> items.add(new Match(holder.value(), DataComponentPatch.EMPTY)));
-			else if (own) found.add(new LoadError(weapon.file(), key, "unknown item tag '#" + tag.location() + "'"));
+			BuiltInRegistries.ITEM.getTag(tag).ifPresent(holders -> holders.forEach(holder -> items.add(new Match(holder.value(), DataComponentPatch.EMPTY))));
 		}
-		if (own) list.missing().forEach(id -> found.add(new LoadError(weapon.file(), key, "unknown item '" + id + "'")));
-		list.special().forEach(each -> resolve(weapon, key, each.of(), found).forEach(match -> items.add(new Match(match.item, each.components()))));
+		list.special().forEach(each -> resolve(each.of()).forEach(match -> items.add(new Match(match.item, each.components()))));
 		return items;
+	}
+
+	public static void unknownItems(ResourceLocation file, String key, Weapon.Items list, List<LoadError> found) {
+		for (TagKey<Item> tag : list.tags()) {
+			if (BuiltInRegistries.ITEM.getTag(tag).isEmpty()) found.add(new LoadError(file, key, "unknown item tag '#" + tag.location() + "'"));
+		}
+		list.missing().forEach(id -> found.add(new LoadError(file, key, "unknown item '" + id + "'")));
+		list.special().forEach(each -> unknownItems(file, key, each.of(), found));
 	}
 
 	public static Moves load(Map<ResourceLocation, JsonElement> files, Predicate<ResourceLocation> animations, Function<ResourceLocation, Map<String, ValueType>> functions, DynamicOps<JsonElement> ops, List<LoadError> errors) {

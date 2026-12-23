@@ -1,0 +1,143 @@
+package com.alexander.ucm.attack;
+
+import com.alexander.ucm.anim.AnimationWindow;
+import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.Weapon;
+import com.alexander.ucm.script.Expr;
+import com.alexander.ucm.script.compile.LoadError;
+import com.google.gson.JsonElement;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Function;
+
+public final class Attacks {
+	public static final String ATTACKS = "attacks/";
+
+	private final Map<ResourceLocation, Attack> attacks;
+	private final Map<Move.Trigger, List<Attack>> byInput = new EnumMap<>(Move.Trigger.class);
+	private final Map<ResourceLocation, JsonElement> files;
+	private List<LoadError> ties = List.of();
+
+	private Attacks(Map<ResourceLocation, Attack> attacks, Map<ResourceLocation, JsonElement> files) {
+		this.attacks = Collections.unmodifiableMap(attacks);
+		this.files = files;
+		for (Attack attack : attacks.values()) {
+			if (attack.input() != null) byInput.computeIfAbsent(attack.input(), input -> new ArrayList<>()).add(attack);
+		}
+	}
+
+	public static Attacks load(Map<ResourceLocation, JsonElement> files, @Nullable HolderLookup.Provider registries, Function<Expr, Attack.Start> starts, Map<ResourceLocation, List<AnimationWindow>> windows, List<LoadError> errors) {
+		Map<ResourceLocation, Attack> attacks = parse(files, registries, starts, errors);
+		boolean dropped = true;
+		while (dropped) {
+			dropped = attacks.values().removeIf(attack -> !AttackParser.checkAfter(attack, files.get(attack.file()).getAsJsonObject(), attacks, files.keySet(), windows, errors));
+		}
+		Map<ResourceLocation, JsonElement> sent = new HashMap<>();
+		attacks.values().forEach(attack -> sent.put(attack.file(), AttackParser.forClients(attack, files.get(attack.file()).getAsJsonObject())));
+		return new Attacks(attacks, Map.copyOf(sent));
+	}
+
+	public static Attacks load(Map<ResourceLocation, JsonElement> files, @Nullable HolderLookup.Provider registries) {
+		return new Attacks(parse(files, registries, null, new ArrayList<>()), files);
+	}
+
+	private static Map<ResourceLocation, Attack> parse(Map<ResourceLocation, JsonElement> files, @Nullable HolderLookup.Provider registries, @Nullable Function<Expr, Attack.Start> starts, List<LoadError> errors) {
+		DynamicOps<JsonElement> ops = registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE);
+		Map<ResourceLocation, Attack> attacks = new TreeMap<>();
+		new TreeMap<>(files).forEach((file, json) -> {
+			Attack attack = AttackParser.parse(file, json, registries, ops, starts, errors);
+			if (attack != null) attacks.put(attack.id(), attack);
+		});
+		return attacks;
+	}
+
+	@Nullable
+	public Attack attack(ResourceLocation id) {
+		return attacks.get(id);
+	}
+
+	public Map<ResourceLocation, Attack> attacks() {
+		return attacks;
+	}
+
+	public Map<ResourceLocation, JsonElement> files() {
+		return files;
+	}
+
+	@Nullable
+	public Attack pick(Player player, Move.Trigger input, int held, Chain chain) {
+		for (Attack attack : fitting(player, input)) {
+			if (attack.ready(chain) && attack.canStart(player, held)) return attack;
+		}
+		return null;
+	}
+
+	public List<Attack> fitting(Player player, Move.Trigger input) {
+		List<Attack> fitting = new ArrayList<>(byInput.getOrDefault(input, List.of()));
+		fitting.removeIf(attack -> !attack.fits(player));
+		ItemStack main = Hits.held(player, InteractionHand.MAIN_HAND);
+		fitting.sort(Comparator.comparingInt(Attack::priority).thenComparing(attack -> !attack.after().isEmpty()).thenComparingInt(attack -> attack.exact(main))
+			.thenComparing(attack -> attack.offhand() != null).thenComparing(attack -> attack.canStart() != null).reversed());
+		return fitting;
+	}
+
+	public boolean fits(Player player, Move.Trigger input) {
+		for (Attack attack : byInput.getOrDefault(input, List.of())) {
+			if (attack.fits(player)) return true;
+		}
+		return false;
+	}
+
+	public List<LoadError> ties() {
+		return ties;
+	}
+
+	private record Asks(Move.Trigger input, int priority, Set<Attack.After> after, @Nullable Set<Object> holding, @Nullable Set<Object> offhand) {
+	}
+
+	public void checkTies() {
+		List<LoadError> found = new ArrayList<>();
+		Map<Asks, Attack> firsts = new HashMap<>();
+		for (Attack attack : attacks.values()) {
+			if (attack.holding() != null) Moves.unknownItems(attack.file(), "holding", attack.holding(), found);
+			if (attack.offhand() != null) Moves.unknownItems(attack.file(), "offhand", attack.offhand(), found);
+			if (attack.canStart() != null || attack.input() == null) continue;
+			Asks asks = new Asks(attack.input(), attack.priority(), Set.copyOf(attack.after()), all(attack.holding()), all(attack.offhand()));
+			Attack first = firsts.putIfAbsent(asks, attack);
+			if (first == null) continue;
+			if (first.cooldown() > 0) {
+				if (attack.cooldown() == 0) firsts.put(asks, attack);
+			} else found.add(new LoadError(attack.file(), "priority", "ties with " + first.file() + ", so it can never start"));
+		}
+		ties = List.copyOf(found);
+	}
+
+	@Nullable
+	private static Set<Object> all(@Nullable Weapon.Items items) {
+		if (items == null) return null;
+		Set<Object> all = new HashSet<>(items.ids());
+		all.addAll(items.tags());
+		all.addAll(items.special());
+		all.addAll(items.missing());
+		return all;
+	}
+}

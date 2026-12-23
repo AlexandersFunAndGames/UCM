@@ -1,5 +1,6 @@
 package com.alexander.ucm.script.node;
 
+import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
@@ -144,8 +145,10 @@ final class Combat {
 			Move.Interrupt cut = interrupt.eval(c) ? new Move.Interrupt(1, 0, null, null, 0, 0) : null;
 			Move.Hit hit = Move.Hit.plain(hand, scale, push, (int) ticks, ignoreIframes.eval(c), crit == null ? null : crit.eval(c)).with(rest, cut, sound, particle);
 			if (e instanceof Player player) {
+				PlayerAttacks.Run run = PlayerAttacks.current(player);
 				// a spectator's attack puts their camera into the target
 				if (player.isSpectator() || !Hits.attack(player, t, hit, c.firstTarget(), null)) return;
+				if (run != null) PlayerAttacks.landed(player, run);
 				if (player instanceof ServerPlayer serverPlayer && (held > 0 || kick > 0)) PlatformHelper.getInstance().hitFeedback(serverPlayer, (int) held, kick);
 				landed.run(c);
 				return;

@@ -1,5 +1,9 @@
 package com.alexander.ucm.script;
 
+import com.alexander.ucm.attack.PlayerAttacks;
+
+import javax.annotation.Nullable;
+
 public final class Ctx {
 	public static final int MAX_DEPTH = 64;
 
@@ -9,6 +13,8 @@ public final class Ctx {
 	private int depth;
 	private boolean cancelled;
 	private boolean firstTarget = true;
+	@Nullable
+	private PlayerAttacks.Run attack;
 
 	public Ctx(int frameSize, int budget) {
 		this(new Frame(frameSize), budget);
@@ -37,6 +43,17 @@ public final class Ctx {
 
 	public void firstTarget(boolean first) {
 		firstTarget = first;
+	}
+
+	public void attack(@Nullable PlayerAttacks.Run attack) {
+		this.attack = attack;
+	}
+
+	@Nullable
+	public PlayerAttacks.Run takeAttack() {
+		PlayerAttacks.Run taken = attack;
+		attack = null;
+		return taken;
 	}
 
 	Frame enter(Frame callee, Where where) {

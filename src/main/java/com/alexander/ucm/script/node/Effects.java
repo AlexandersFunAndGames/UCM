@@ -4,6 +4,9 @@ import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.NativeMoves;
+import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.attack.Attack;
+import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
@@ -91,6 +94,11 @@ public final class Effects {
 		r.accept("stop_move", NodeType.action().in("of", PLAYER).side(Side.SERVER).build(Effects::stopMove));
 		r.accept("move_playing", NodeType.value(BOOLEAN).in("of", PLAYER).optional("move", IdKind.MOVE).optional("phase", STRING).side(Side.SERVER)
 			.build(Effects::movePlaying));
+		r.accept("start_attack", NodeType.value(BOOLEAN).in("of", PLAYER).in("attack", IdKind.ATTACK).optional("force", BOOLEAN).side(Side.SERVER).acts()
+			.build(Effects::startAttack));
+		r.accept("stop_attack", NodeType.action().in("of", PLAYER).side(Side.SERVER).build(Effects::stopAttack));
+		r.accept("attack_playing", NodeType.value(BOOLEAN).in("of", PLAYER).optional("attack", IdKind.ATTACK).side(Side.SERVER)
+			.build(Effects::attackPlaying));
 		r.accept("add_effect", NodeType.action().in("of", LIVING).id("effect", IdKind.EFFECT).optional("duration", NUMBER).in("amplifier", NUMBER, 0)
 			.optional("hide_particles", BOOLEAN).side(Side.SERVER).build(Effects::addEffect));
 		r.accept("remove_effect", NodeType.action().in("of", LIVING).id("effect", IdKind.EFFECT).side(Side.SERVER).build(Effects::removeEffect));
@@ -198,6 +206,7 @@ public final class Effects {
 		}
 		ValueNode<?> companion = written == null && a.has("first_person") ? a.value("first_person") : null;
 		return c -> {
+			PlayerAttacks.Run attack = c.takeAttack();
 			LivingEntity e = (LivingEntity) of.eval(c);
 			if (e == null) throw new ScriptException("tried to animate nothing", where);
 			ResourceLocation id = animationId((String) name.eval(c), where);
@@ -218,11 +227,14 @@ public final class Effects {
 				if (Scripts.current().animation(firstPerson) == null) throw new ScriptException("unknown animation " + firstPerson, where);
 				if (firstPerson.equals(id)) throw new ScriptException("first_person is the same as animation, first person needs its own file", where);
 			}
-			Animator.play(e, animation, (float) s, ticks("fade_in", fadeIn, c, where), ticks("fade_out", fadeOut, c, where), firstPerson, model, given(id, values, c, where));
+			int in = ticks("fade_in", fadeIn, c, where), out = ticks("fade_out", fadeOut, c, where);
+			Map<String, Object> passed = given(id, values, c, where);
+			if (attack == null) Animator.play(e, animation, (float) s, in, out, firstPerson, model, passed);
+			else PlayerAttacks.playOwn((Player) e, attack, new Playing(animation, e.level().getGameTime(), (float) s, in, out, firstPerson, model, true, attack.sequence()), passed);
 		};
 	}
 
-	private static double swingSpeed(LivingEntity e, InteractionHand hand, Animation animation) {
+	public static double swingSpeed(LivingEntity e, InteractionHand hand, Animation animation) {
 		AttributeInstance attackSpeed = e.getAttribute(Attributes.ATTACK_SPEED);
 		if (animation.length() <= 0 || attackSpeed == null) return 1;
 		double speed = e instanceof Player player ? Hits.attackSpeed(player, hand) : attackSpeed.getValue();
@@ -328,6 +340,45 @@ public final class Effects {
 		Move move = Scripts.current().moves().move(id);
 		if (move == null) throw new ScriptException("unknown attack " + id, where);
 		return move;
+	}
+
+	private static BoolNode startAttack(Args a) {
+		ValueNode<?> of = a.value("of"), name = a.value("attack");
+		BoolNode force = a.has("force") ? a.bool("force") : c -> false;
+		Where where = a.where();
+		return c -> {
+			Player player = (Player) of.eval(c);
+			return player != null && PlayerAttacks.play(player, playerAttack((String) name.eval(c), where), force.eval(c));
+		};
+	}
+
+	private static ActionNode stopAttack(Args a) {
+		ValueNode<?> of = a.value("of");
+		Where where = a.where();
+		return c -> {
+			Player player = (Player) of.eval(c);
+			if (player == null) throw new ScriptException("tried to stop the attack of nothing", where);
+			PlayerAttacks.stop(player);
+		};
+	}
+
+	private static BoolNode attackPlaying(Args a) {
+		ValueNode<?> of = a.value("of");
+		ValueNode<?> name = a.has("attack") ? a.value("attack") : null;
+		Where where = a.where();
+		return c -> {
+			Player player = (Player) of.eval(c);
+			if (player == null) return false;
+			return PlayerAttacks.playing(player, name == null ? null : playerAttack((String) name.eval(c), where).id());
+		};
+	}
+
+	private static Attack playerAttack(String name, Where where) {
+		ResourceLocation id = Parser.id(name);
+		if (id == null) throw new ScriptException("'" + name + "' isn't a valid attack id", where);
+		Attack attack = Scripts.current().attacks().attack(id);
+		if (attack == null) throw new ScriptException("unknown attack " + id, where);
+		return attack;
 	}
 
 	private static ActionNode addEffect(Args a) {

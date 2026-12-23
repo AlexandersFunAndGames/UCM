@@ -1,0 +1,26 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.attack.slash": {"animation_length": 1, "bones": {}},
+		"animation.attack.poke": {"animation_length": 0.2, "bones": {}},
+		"animation.attack.swing": {"animation_length": 1, "bones": {}},
+		"animation.attack.stab": {"animation_length": 1, "bones": {}},
+		"animation.attack.heavy": {"animation_length": 1, "bones": {}}
+	},
+	"ucm": {
+		"animation.attack.slash": {
+			"windows": {"combo": {"from": 0.5}}
+		},
+		"animation.attack.swing": {
+			"windows": {"combo": {"from": 0}},
+			"hitboxes": {"from": 0, "to": 1, "shape": "sphere", "range": 3, "actions": [{"type": "attack", "attacker": "$this", "target": "$target"}]}
+		},
+		"animation.attack.stab": {
+			"windows": {"combo": {"from": 0, "to": 0.3}},
+			"hitboxes": {"from": 0, "to": 1, "shape": "sphere", "range": 3, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "knockback": 0}]}
+		},
+		"animation.attack.heavy": {
+			"windows": {"windup": {"from": 0.2, "to": 0.4}}
+		}
+	}
+}

@@ -1,0 +1,7 @@
+{
+	"holding": ["minecraft:breeze_rod"],
+	"start": [
+		{"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.poke"},
+		{"type": "hitbox", "of": "$this", "shape": "sphere", "range": 3, "actions": [{"type": "attack", "attacker": "$this", "target": "$target"}]}
+	]
+}

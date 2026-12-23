@@ -1,0 +1,399 @@
+package com.alexander.ucm.gametest;
+
+import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.attack.PlayerAttacks;
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.neoforge.AttackCancelPayload;
+import com.alexander.ucm.neoforge.AttackLandedPayload;
+import com.alexander.ucm.neoforge.AttackPlayPayload;
+import com.alexander.ucm.neoforge.StunPayload;
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.monster.Husk;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.registration.ChannelAttributes;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+@GameTestHolder("ucmgametest")
+@PrefixGameTestTemplate(false)
+public class AttackFileTests {
+	private static ResourceLocation id(String path) {
+		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
+	}
+
+	private static ServerPlayer player(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(), ConnectionProtocol.PLAY).addAll(List.of(AttackCancelPayload.TYPE.id(), AttackPlayPayload.TYPE.id(), AttackLandedPayload.TYPE.id(), StunPayload.TYPE.id()));
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD));
+		return player;
+	}
+
+	private static void request(ServerPlayer player, String attack, int sequence) {
+		PlayerAttacks.request(player, id(attack), sequence, 0, 0);
+	}
+
+	private static void steps(GameTestHelper helper, ServerPlayer player, Map<Integer, Runnable> steps) {
+		int last = steps.keySet().stream().mapToInt(Integer::intValue).max().orElseThrow();
+		for (int i = 1; i <= last; i++) {
+			int tick = i;
+			helper.runAfterDelay(tick, () -> {
+				PlayerAttacks.tick(player);
+				steps.getOrDefault(tick, () -> {}).run();
+				if (tick < last) return;
+				PlayerAttacks.forget(player);
+				Animator.forget(player);
+				helper.getLevel().getServer().getPlayerList().remove(player);
+				helper.succeed();
+			});
+		}
+	}
+
+	private static List<Integer> refused(ServerPlayer player) {
+		Connection connection = player.connection.getConnection();
+		// the server holds packets back while it ticks
+		((EmbeddedChannel) connection.channel()).flushOutbound();
+		List<Integer> refused = new ArrayList<>();
+		for (Object message : ((EmbeddedChannel) connection.channel()).outboundMessages()) {
+			if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof AttackCancelPayload cancel) refused.add(cancel.sequence());
+		}
+		return refused;
+	}
+
+	private static List<AttackPlayPayload> started(ServerPlayer player) {
+		Connection connection = player.connection.getConnection();
+		((EmbeddedChannel) connection.channel()).flushOutbound();
+		List<AttackPlayPayload> started = new ArrayList<>();
+		for (Object message : ((EmbeddedChannel) connection.channel()).outboundMessages()) {
+			if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof AttackPlayPayload play) started.add(play);
+		}
+		return started;
+	}
+
+	private static List<Integer> landed(ServerPlayer player) {
+		Connection connection = player.connection.getConnection();
+		((EmbeddedChannel) connection.channel()).flushOutbound();
+		List<Integer> landed = new ArrayList<>();
+		for (Object message : ((EmbeddedChannel) connection.channel()).outboundMessages()) {
+			if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof AttackLandedPayload hit) landed.add(hit.sequence());
+		}
+		return landed;
+	}
+
+	private static String playing(ServerPlayer player) {
+		return Animator.active(player).stream().map(playing -> playing.animation().id().getPath() + " " + playing.number()).toList().toString();
+	}
+
+	@GameTest(template = "empty")
+	public static void theServerChecksARequest(GameTestHelper helper) {
+		helper.assertTrue(Scripts.current().attacks().attacks().size() >= 4, "attacks didn't load: " + Scripts.current().errors());
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+		request(player, "slash_1", 1);
+		helper.assertValueEqual(List.of(1), refused(player), "refused with a stick");
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD));
+		request(player, "slash_2", 2);
+		helper.assertValueEqual(List.of(1, 2), refused(player), "refused with no window open");
+		request(player, "dash", 3);
+		helper.assertValueEqual(List.of(1, 2), refused(player), "can_start didn't get its wait");
+		steps(helper, player, Map.of(3, () -> {
+			helper.assertValueEqual(List.of(1, 2, 3), refused(player), "refused once can_start stayed false");
+			request(player, "dash", 4);
+			player.setSprinting(true);
+			helper.assertValueEqual("[]", playing(player), "playing before can_start said yes");
+		}, 4, () -> {
+			helper.assertValueEqual("[attack.poke 4]", playing(player), "playing once can_start turned true");
+		}, 10, () -> {
+			request(player, "slash_1", 5);
+			helper.assertValueEqual(1.0, GoalTests.count(player, "attack_starts"), "start actions");
+			helper.assertValueEqual("[attack.slash 5]", playing(player), "playing slash_1");
+			PlayerAttacks.forget(player);
+			Animator.forget(player);
+			Hits.stun(player, 20);
+			request(player, "slash_1", 6);
+			helper.assertValueEqual(List.of(1, 2, 3, 6), refused(player), "refused while stunned");
+		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void scriptsStartAndStopAttacks(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "functions/start", """
+			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "start_attack", "of": "$p", "attack": "$a"}}""", "functions/force", """
+			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "start_attack", "of": "$p", "attack": "$a", "force": true}}""", "functions/stop", """
+			{"params": {"p": "player"}, "body": [{"type": "stop_attack", "of": "$p"}]}""", "functions/playing", """
+			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "attack_playing", "of": "$p", "attack": "$a"}}""", "functions/any", """
+			{"params": {"p": "player"}, "returns": "boolean", "value": {"type": "attack_playing", "of": "$p"}}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "blocks didn't compile: " + scripts.errors());
+		ServerPlayer player = player(helper);
+		helper.assertValueEqual(true, scripts.function(id("start")).invoke(new Ctx(0, 100_000), player, "ucmgametest:scripted"), "start_attack");
+		helper.assertValueEqual("[attack.poke -1]", playing(player), "one start");
+		helper.assertValueEqual(true, scripts.function(id("playing")).invoke(new Ctx(0, 100_000), player, "ucmgametest:scripted"), "its own id");
+		helper.assertValueEqual(false, scripts.function(id("playing")).invoke(new Ctx(0, 100_000), player, "ucmgametest:slash_1"), "another id");
+		scripts.function(id("stop")).invoke(new Ctx(0, 100_000), player);
+		helper.assertValueEqual("[]", playing(player), "playing after stop_attack");
+		helper.assertValueEqual(false, scripts.function(id("any")).invoke(new Ctx(0, 100_000), player), "attack_playing after stop_attack");
+		helper.assertValueEqual(List.of(-1), refused(player), "client told to stop");
+
+		helper.assertValueEqual(false, scripts.function(id("start")).invoke(new Ctx(0, 100_000), player, "ucmgametest:slash_2"), "no window open");
+		helper.assertValueEqual(true, scripts.function(id("force")).invoke(new Ctx(0, 100_000), player, "ucmgametest:slash_2"), "force");
+		helper.assertValueEqual("[attack.poke -2]", playing(player), "playing slash_2");
+		helper.assertValueEqual(List.of(new AttackPlayPayload(id("scripted"), -1), new AttackPlayPayload(id("slash_2"), -2)), started(player), "client told to start");
+		PlayerAttacks.forget(player);
+		Animator.forget(player);
+		helper.getLevel().getServer().getPlayerList().remove(player);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 120)
+	public static void attacksChainInTheirWindow(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		request(player, "slash_1", 1);
+		steps(helper, player, Map.of(5, () -> {
+			request(player, "slash_2", 2);
+			helper.assertValueEqual(List.of(2, 1), refused(player), "refused before the window");
+			helper.assertFalse(PlayerAttacks.playing(player, null), "slash_1 still runs, its client already stopped it");
+			helper.assertValueEqual("[]", playing(player), "playing after the refusal");
+			request(player, "slash_1", 3);
+			request(player, "slash_2", 2);
+			helper.assertValueEqual(List.of(2, 1, 2), refused(player), "refused an old number");
+			helper.assertValueEqual("[attack.slash 3]", playing(player), "an old number stops nothing");
+		}, 17, () -> {
+			request(player, "slash_1", 4);
+			helper.assertValueEqual("[attack.slash 4]", playing(player), "slash_1 again inside the window");
+		}, 29, () -> {
+			request(player, "slash_2", 5);
+			helper.assertValueEqual("[attack.poke 5]", playing(player), "slash_2 inside the window");
+		}, 40, () -> request(player, "slash_1", 6), 65, () -> {
+			helper.assertValueEqual("[]", playing(player), "slash_1 is over");
+			request(player, "slash_2", 7);
+			helper.assertValueEqual("[attack.poke 7]", playing(player), "slash_2 while the window lingers");
+		}, 70, () -> request(player, "slash_1", 8), 104, () -> {
+			request(player, "slash_2", 9);
+			helper.assertValueEqual(List.of(2, 1, 2, 9), refused(player), "refused after the linger");
+		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void theNextOneCanComeATickEarly(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		request(player, "poke", 1);
+		steps(helper, player, Map.of(3, () -> {
+			helper.assertValueEqual("[attack.poke 1]", playing(player), "a tick before its end");
+			request(player, "slash_1", 2);
+			helper.assertValueEqual("[attack.slash 2]", playing(player), "slash_1 right after poke");
+			helper.assertValueEqual(List.of(), refused(player), "refused");
+		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void aBrokenAnimationStopsTheClientToo(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		request(player, "broken", 1);
+		helper.assertValueEqual(List.of(1), refused(player), "client told to stop");
+		steps(helper, player, Map.of(1, () -> helper.assertValueEqual("[]", playing(player), "playing")));
+	}
+
+	@GameTest(template = "empty")
+	public static void aClientStartsOneAttackPerTick(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		request(player, "quick", 1);
+		request(player, "quick", 2);
+		helper.assertValueEqual(1.0, GoalTests.count(player, "attack_starts"), "starts in one tick");
+		steps(helper, player, Map.of(1, () -> {
+			helper.assertValueEqual(2.0, GoalTests.count(player, "attack_starts"), "starts a tick later");
+			helper.assertValueEqual(List.of(), refused(player), "refused");
+		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void cooldownStartsAtTheEnd(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		request(player, "poke", 1);
+		steps(helper, player, Map.of(3, () -> {
+			request(player, "poke", 2);
+			helper.assertValueEqual(List.of(2, 1), refused(player), "refused right before its end");
+		}, 4, () -> {
+			request(player, "poke", 3);
+			helper.assertValueEqual(List.of(2, 1, 3), refused(player), "refused right after its end");
+		}, 24, () -> {
+			request(player, "poke", 4);
+			helper.assertValueEqual("[attack.poke 4]", playing(player), "poke after the cooldown");
+		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void itemStunAndDeathStopAnAttack(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		request(player, "slash_1", 1);
+		steps(helper, player, Map.of(1, () -> {
+			helper.assertValueEqual("[attack.slash 1]", playing(player), "slash_1 runs");
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+		}, 2, () -> {
+			helper.assertValueEqual("[]", playing(player), "playing with a stick");
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD));
+			request(player, "slash_1", 2);
+			Hits.stun(player, 1);
+			helper.assertValueEqual("[]", playing(player), "playing while stunned");
+		}, 4, () -> {
+			request(player, "slash_1", 3);
+			helper.assertValueEqual("[attack.slash 3]", playing(player), "slash_1 after the stun");
+			helper.assertValueEqual(3.0, GoalTests.count(player, "attack_starts"), "started every time");
+			player.setHealth(0);
+		}, 5, () -> helper.assertValueEqual("[]", playing(player), "playing while dead")));
+	}
+
+	@GameTest(template = "empty")
+	public static void aHitAttackNeedsALandedHit(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREEZE_ROD));
+		player.moveTo(helper.absoluteVec(new Vec3(3.5, 0, 0.5)), 0, 0);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 0, 1);
+		request(player, "swing", 1);
+		steps(helper, player, Map.of(1, () -> {
+			request(player, "swing_hit", 2);
+			helper.assertValueEqual(List.of(2, 1), refused(player), "refused before a hit");
+			request(player, "swing", 3);
+		}, 3, () -> {
+			Animator.hit(player, id("attack.swing"), 3, 0, List.of(pig.getId()));
+			helper.assertTrue(pig.getHealth() < pig.getMaxHealth(), "the swing didn't hit");
+			helper.assertValueEqual(List.of(3), landed(player), "client told about the hit");
+			request(player, "swing_hit", 4);
+			helper.assertValueEqual("[attack.poke 4]", playing(player), "playing swing_hit after the hit");
+		}, 9, () -> request(player, "swing", 5), 10, () -> {
+			request(player, "swing_hit", 6);
+			helper.assertValueEqual(List.of(2, 1, 6, 5), refused(player), "refused on a new run that hit nothing");
+			Animator.play(player, Scripts.current().animation(id("attack.swing")), 1, 0, 0, null, false, Map.of());
+		}, 15, () -> {
+			float health = pig.getHealth();
+			Animator.hit(player, id("attack.swing"), Animator.active(player).getFirst().number(), 0, List.of(pig.getId()));
+			helper.assertTrue(pig.getHealth() < health, "the plain animation didn't hit");
+			helper.assertValueEqual(List.of(3), landed(player), "client told about a hit without an attack");
+		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void aWindowThatClosedAfterTheHitStillCounts(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREEZE_ROD));
+		player.moveTo(helper.absoluteVec(new Vec3(3.5, 0, 0.5)), 0, 0);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 0, 1);
+		request(player, "stab", 1);
+		steps(helper, player, Map.of(5, () -> Animator.hit(player, id("attack.stab"), 1, 0, List.of(pig.getId())), 14, () -> {
+			helper.assertValueEqual(List.of(1), landed(player), "client told about the hit in the window");
+			request(player, "stab_hit", 2);
+			helper.assertValueEqual("[attack.poke 2]", playing(player), "playing stab_hit after the window closed");
+		}, 20, () -> request(player, "stab", 3), 32, () -> {
+			Animator.hit(player, id("attack.stab"), 3, 0, List.of(pig.getId()));
+			helper.assertValueEqual(List.of(1, 3), landed(player), "client told about the late hit");
+			request(player, "stab_hit", 4);
+			helper.assertValueEqual(List.of(4, 3), refused(player), "refused with a hit after the window");
+		}, 40, () -> request(player, "stab", 5), 45, () -> Animator.hit(player, id("attack.stab"), 5, 0, List.of(pig.getId())), 67, () -> {
+			helper.assertValueEqual(List.of(1, 3, 5), landed(player), "client told about the last hit");
+			request(player, "stab_hit", 6);
+			helper.assertValueEqual(List.of(4, 3, 6), refused(player), "refused more than 20 ticks after the hit");
+		}));
+	}
+
+	// burst has no input and hits right in its start
+	@GameTest(template = "empty")
+	public static void aScriptStartIsToldBeforeItsHit(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "functions/start", """
+			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "start_attack", "of": "$p", "attack": "$a"}}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "start_attack didn't compile: " + scripts.errors());
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREEZE_ROD));
+		player.moveTo(helper.absoluteVec(new Vec3(3.5, 0, 0.5)), 0, 0);
+		helper.spawnWithNoFreeWill(EntityType.PIG, 3, 0, 1);
+		steps(helper, player, Map.of(2, () -> {
+			helper.assertValueEqual(true, scripts.function(id("start")).invoke(new Ctx(0, 100_000), player, "ucmgametest:burst"), "start_attack");
+			EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+			channel.flushOutbound();
+			List<String> told = new ArrayList<>();
+			for (Object message : channel.outboundMessages()) {
+				if (!(message instanceof ClientboundCustomPayloadPacket packet)) continue;
+				if (packet.payload() instanceof AttackPlayPayload play) told.add("play " + play.sequence());
+				if (packet.payload() instanceof AttackLandedPayload hit) told.add("landed " + hit.sequence());
+			}
+			helper.assertValueEqual(List.of("play -1", "landed -1"), told, "what the client heard");
+		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void aLandAttackWaitsForTheGround(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREEZE_ROD));
+		player.moveTo(helper.absoluteVec(new Vec3(3.5, 20, 3.5)), 0, 0);
+		player.setOnGround(true);
+		request(player, "swing", 1);
+		steps(helper, player, Map.of(1, () -> {
+			request(player, "swing_land", 2);
+			helper.assertValueEqual("[attack.poke 2]", playing(player), "playing swing_land on the ground");
+			player.setOnGround(false);
+		}, 7, () -> request(player, "swing", 3), 8, () -> {
+			request(player, "swing_land", 4);
+			helper.assertValueEqual("[attack.swing 3]", playing(player), "playing in the air");
+			player.setOnGround(true);
+		}, 9, () -> {
+			helper.assertValueEqual("[attack.poke 4]", playing(player), "playing once the ground came");
+			player.setOnGround(false);
+		}, 15, () -> request(player, "swing", 5), 16, () -> request(player, "swing_land", 6), 17, () -> {
+			helper.assertValueEqual(List.of(), refused(player), "refused before the wait was over");
+		}, 18, () -> {
+			helper.assertValueEqual(List.of(6, 5), refused(player), "refused after the wait");
+			helper.assertValueEqual("[]", playing(player), "playing after the refusal");
+		}));
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 120)
+	public static void aWindupWindowCanBeInterrupted(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "functions/winding", """
+			{"params": {"e": "living"}, "returns": "boolean", "value": {"type": "winding_up", "of": "$e"}}""", "functions/interrupt", """
+			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "damage": 0.1, "ignore_iframes": true, "interrupt": true}]}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		ServerPlayer player = player(helper);
+		player.setGameMode(GameType.SURVIVAL);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREEZE_ROD));
+		player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
+		Husk husk = helper.spawnWithNoFreeWill(EntityType.HUSK, 2, 0, 3);
+		steps(helper, player, Map.of(65, () -> request(player, "heavy", 1), 67, () -> {
+			helper.assertValueEqual(false, winding(scripts, player), "winding_up before the window");
+		}, 71, () -> {
+			helper.assertValueEqual(true, winding(scripts, player), "winding_up in the window");
+			scripts.function(id("interrupt")).invoke(new Ctx(0, 100_000), husk, player);
+			helper.assertFalse(PlayerAttacks.playing(player, null), "heavy went on after the interrupt");
+			helper.assertValueEqual(false, winding(scripts, player), "winding_up after the interrupt");
+			helper.assertTrue(Hits.stunned(player), "no stun, so the client heard nothing");
+		}, 75, () -> request(player, "heavy", 2), 85, () -> {
+			helper.assertValueEqual(false, winding(scripts, player), "winding_up after the window");
+			scripts.function(id("interrupt")).invoke(new Ctx(0, 100_000), husk, player);
+			helper.assertTrue(PlayerAttacks.playing(player, id("heavy")), "an interrupt outside the window ended heavy");
+			PlayerAttacks.stop(player);
+			request(player, "swing", 3);
+		}, 91, () -> {
+			helper.assertTrue(PlayerAttacks.playing(player, id("swing")), "swing isn't running");
+			helper.assertValueEqual(false, winding(scripts, player), "winding_up without a windup window");
+		}));
+	}
+
+	private static Object winding(Scripts scripts, ServerPlayer player) {
+		return scripts.function(id("winding")).invoke(new Ctx(0, 100_000), player);
+	}
+}

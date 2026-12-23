@@ -10,6 +10,8 @@ import com.alexander.ucm.anim.AnimationEvent;
 import com.alexander.ucm.anim.AnimationHitbox;
 import com.alexander.ucm.anim.AnimationTicks;
 import com.alexander.ucm.anim.NativeMoves;
+import com.alexander.ucm.attack.Attack;
+import com.alexander.ucm.attack.CanStart;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.ScriptEvent;
@@ -82,6 +84,8 @@ public final class UCMCommand {
 				.then(Commands.argument("move", ResourceLocationArgument.id())
 					.suggests((c, builder) -> SharedSuggestionProvider.suggestResource(Scripts.current().moves().moves().keySet(), builder))
 					.executes(c -> move(c.getSource(), ResourceLocationArgument.getId(c, "move")))))
+			.then(Commands.literal("attacks").executes(c -> attacks(c.getSource()))
+				.then(Commands.literal("held").executes(c -> heldAttacks(c.getSource()))))
 			.then(Commands.literal("data").then(Commands.argument("entity", EntityArgument.entity())
 				.executes(c -> data(c.getSource(), EntityArgument.getEntity(c, "entity")))))
 			.then(Commands.literal("goals").then(Commands.argument("entity", EntityArgument.entity())
@@ -104,8 +108,9 @@ public final class UCMCommand {
 		List<AnimationHitbox> failingHitboxes = scripts.animationHitboxes().values().stream().flatMap(List::stream).filter(hitbox -> hitbox.failures() > 0).toList();
 		List<GoalScript> failingGoals = scripts.goals().stream().filter(goal -> goal.failures() > 0).toList();
 		Map<ResourceLocation, Moves.Failure> failingMoves = scripts.moves().failures();
+		List<Attack> failingAttacks = scripts.attacks().attacks().values().stream().filter(attack -> attack.start().failures() > 0 || attack.canStart() != null && attack.canStart().failures() > 0).toList();
 		List<LoadError> errors = scripts.errorsWithoutTies(), warnings = scripts.warnings();
-		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", errors.size(), failing.size() + failingKeyframes.size() + failingTicks.size() + failingHitboxes.size(), failingGoals.size(), failingMoves.size(), warnings.size()), false);
+		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", errors.size(), failing.size() + failingKeyframes.size() + failingTicks.size() + failingHitboxes.size(), failingGoals.size(), failingMoves.size(), failingAttacks.size(), warnings.size()), false);
 		List<Component> lines = new ArrayList<>();
 		for (LoadError error : errors) {
 			lines.add(copyable(Component.literal(error.toString()), error.toString()));
@@ -126,6 +131,12 @@ public final class UCMCommand {
 			lines.add(copyable(Component.translatable("commands.ucm.errors.goal", goal.failures(), goal.firstFailure()), goal.firstFailure()));
 		}
 		failingMoves.forEach((move, failure) -> lines.add(copyable(Component.translatable("commands.ucm.errors.move", move.toString(), failure.count(), failure.first()), failure.first())));
+		for (Attack attack : failingAttacks) {
+			Attack.Start start = attack.start();
+			if (start.failures() > 0) lines.add(copyable(Component.translatable("commands.ucm.errors.attack", attack.id().toString(), start.failures(), start.firstFailure()), start.firstFailure()));
+			CanStart check = attack.canStart();
+			if (check != null && check.failures() > 0) lines.add(copyable(Component.translatable("commands.ucm.errors.attack", attack.id().toString(), check.failures(), check.firstFailure()), check.firstFailure()));
+		}
 		for (LoadError warning : warnings) {
 			lines.add(copyable(Component.literal(warning.toString()).withStyle(ChatFormatting.YELLOW), warning.toString()));
 		}
@@ -202,6 +213,38 @@ public final class UCMCommand {
 		source.sendSuccess(() -> Component.translatable("commands.ucm.moves.held", item, weapon.file().toString()), false);
 		weaponLines(weapon).forEach(line -> source.sendSuccess(() -> line, false));
 		return 1;
+	}
+
+	private static int attacks(CommandSourceStack source) {
+		Map<ResourceLocation, Attack> attacks = Scripts.current().attacks().attacks();
+		source.sendSuccess(() -> Component.translatable("commands.ucm.attacks", attacks.size()), false);
+		for (Attack attack : attacks.values()) {
+			Component input = attack.input() == null ? Component.translatable("commands.ucm.attacks.script") : Component.literal(inputName(attack.input()));
+			source.sendSuccess(() -> Component.translatable("commands.ucm.attacks.attack", attack.id().toString(), attack.priority(), input), false);
+		}
+		return attacks.size();
+	}
+
+	private static int heldAttacks(CommandSourceStack source) throws CommandSyntaxException {
+		ServerPlayer player = source.getPlayerOrException();
+		ItemStack stack = player.getMainHandItem();
+		List<Component> lines = new ArrayList<>();
+		for (Move.Trigger input : Move.Trigger.values()) {
+			List<Attack> fitting = Scripts.current().attacks().fitting(player, input);
+			if (!fitting.isEmpty()) lines.add(Component.translatable("commands.ucm.moves.combo", inputName(input), fitting.stream().map(attack -> attack.id().toString()).collect(Collectors.joining(", "))));
+		}
+		Component item = stack.isEmpty() ? Component.translatable("commands.ucm.attacks.held.empty") : Component.literal(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+		if (lines.isEmpty()) {
+			source.sendSuccess(() -> Component.translatable("commands.ucm.attacks.held.none", item), false);
+			return 0;
+		}
+		source.sendSuccess(() -> Component.translatable("commands.ucm.attacks.held", item), false);
+		lines.forEach(line -> source.sendSuccess(() -> line, false));
+		return lines.size();
+	}
+
+	private static String inputName(Move.Trigger input) {
+		return input.name().toLowerCase(Locale.ROOT);
 	}
 
 	private static int move(CommandSourceStack source, ResourceLocation id) {

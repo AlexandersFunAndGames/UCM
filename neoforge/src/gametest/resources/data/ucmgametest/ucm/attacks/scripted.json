@@ -1,0 +1,7 @@
+{
+	"holding": ["minecraft:blaze_rod"],
+	"start": [
+		{"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.poke"},
+		{"type": "start_attack", "of": "$this", "attack": "ucmgametest:scripted", "force": true}
+	]
+}

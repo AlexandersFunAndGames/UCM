@@ -117,7 +117,7 @@ public final class MoveParser {
 	}
 
 	@Nullable
-	private static Component name(JsonElement json, Parser parser) {
+	public static Component name(JsonElement json, Parser parser) {
 		if (json instanceof JsonPrimitive p && p.isString() && !p.getAsString().isBlank()) return Component.translatable(p.getAsString());
 		Optional<Component> text = json instanceof JsonObject ? ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, json).result() : Optional.empty();
 		return text.isPresent() ? text.get() : parser.fail("name", "expected a lang key, plain text or a text component");

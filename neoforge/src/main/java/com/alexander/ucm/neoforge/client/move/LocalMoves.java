@@ -50,6 +50,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
@@ -170,11 +171,14 @@ public final class LocalMoves {
 		Weapon held = ClientMoves.moves().weapon(player);
 		if (player.isSpectator()) return false;
 		if (EmptyHands.has(player)) return true;
-		if (held == null) return false;
+		return held != null && swings(mc, () -> enemyNear(player, held));
+	}
+
+	static boolean swings(Minecraft mc, BooleanSupplier enemyNear) {
 		if (mc.hitResult instanceof EntityHitResult hit) return Hits.fighter(hit.getEntity() instanceof PartEntity<?> part ? part.getParent() : hit.getEntity());
 		if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return true;
 		if (UCMClientConfig.SWING_THROUGH_GRASS.get() && mc.level.getBlockState(hit.getBlockPos()).getCollisionShape(mc.level, hit.getBlockPos()).isEmpty()) return true;
-		return !mc.gameMode.isDestroying() && UCMClientConfig.ATTACK_NEAR_ENEMIES.get() && enemyNear(player, held);
+		return !mc.gameMode.isDestroying() && UCMClientConfig.ATTACK_NEAR_ENEMIES.get() && enemyNear.getAsBoolean();
 	}
 
 	private static boolean enemyNear(LocalPlayer player, Weapon held) {
@@ -390,11 +394,13 @@ public final class LocalMoves {
 		thrown = false;
 		outBefore = running > 0 && EmptyHands.has(player);
 		boolean model = UCMClientConfig.FIRST_PERSON_MODEL.get() && FirstPerson.allowed(player);
-		if (Minecraft.getInstance().options.getCameraType().isFirstPerson() && move.phases().stream().noneMatch(phase -> phase.model() ? model : phase.firstPerson() != null)) {
-			InteractionHand hand = Hits.hand(player, move.hand());
-			player.swing(player.getItemInHand(hand).isEmpty() ? InteractionHand.MAIN_HAND : hand, false);
-		}
+		if (move.phases().stream().noneMatch(phase -> phase.model() ? model : phase.firstPerson() != null)) swingArm(player, Hits.hand(player, move.hand()));
 		phaseStarted(player);
+	}
+
+	static void swingArm(LocalPlayer player, InteractionHand hand) {
+		if (!Minecraft.getInstance().options.getCameraType().isFirstPerson()) return;
+		player.swing(player.getItemInHand(hand).isEmpty() ? InteractionHand.MAIN_HAND : hand, false);
 	}
 
 	private static void phaseStarted(LocalPlayer player) {
@@ -585,6 +591,7 @@ public final class LocalMoves {
 	}
 
 	public static void stunned() {
+		LocalAttacks.stunned();
 		following = false;
 		busyUntil = 0;
 		EmptyHands.stopWaiting();

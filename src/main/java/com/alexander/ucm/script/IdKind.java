@@ -3,6 +3,7 @@ package com.alexander.ucm.script;
 public enum IdKind {
 	ACTIVITY,
 	ANIMATION,
+	ATTACK,
 	ATTRIBUTE,
 	BLOCK,
 	DAMAGE_TYPE,

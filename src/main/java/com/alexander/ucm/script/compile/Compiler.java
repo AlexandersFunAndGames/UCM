@@ -243,6 +243,7 @@ public final class Compiler {
 	}
 
 	ScriptFunction function(String name, Where where) {
+		if (side == Side.COMMON) throw new CompileException(where, "can_start also runs on the player's client and can't call functions");
 		ResourceLocation id = resolve(name, where);
 		ScriptFunction function = functions.get(id);
 		if (function == null) throw new CompileException(where, "unknown function '" + id + "'");

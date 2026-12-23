@@ -1,6 +1,7 @@
 package com.alexander.ucm.platform;
 
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
@@ -84,6 +85,10 @@ public interface PlatformHelper {
 
 	void cancelMove(ServerPlayer player, int sequence);
 
+	void cancelAttack(ServerPlayer player, int sequence, int left);
+
+	void attackLanded(ServerPlayer player, int sequence, double seconds);
+
 	void carry(ServerPlayer player, int sequence, int target);
 
 	void landed(ServerPlayer player, int sequence, int phase, int hits, int freeze, float shake);
@@ -92,6 +97,8 @@ public interface PlatformHelper {
 
 	void playMove(ServerPlayer player, ResourceLocation move, int played);
 
+	void playAttack(ServerPlayer player, ResourceLocation attack, int sequence);
+
 	void stun(ServerPlayer player, int ticks);
 
 	void playNativeState(Entity entity, String name);
@@ -99,6 +106,8 @@ public interface PlatformHelper {
 	boolean canAttack(Player player, Entity target);
 
 	boolean canStart(Player player, Move move);
+
+	boolean canStart(Player player, Attack attack);
 
 	EntityType<ThrownWeapon> thrownWeapon();
 

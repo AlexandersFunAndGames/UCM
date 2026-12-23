@@ -1,0 +1,359 @@
+package com.alexander.ucm.neoforge.client.move;
+
+import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationWindow;
+import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.anim.HitboxRow;
+import com.alexander.ucm.anim.Pass;
+import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.attack.Attack;
+import com.alexander.ucm.attack.Chain;
+import com.alexander.ucm.mixin.KeyMappingAccessor;
+import com.alexander.ucm.mixin.MultiPlayerGameModeAccessor;
+import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.PlayerMoves;
+import com.alexander.ucm.neoforge.AnimationPlayPayload;
+import com.alexander.ucm.neoforge.AttackStartPayload;
+import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.neoforge.client.anim.FirstPerson;
+import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.node.Effects;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+public final class LocalAttacks {
+	private static final Map<ResourceLocation, Long> READY = new HashMap<>();
+	private static final Chain CHAIN = new Since(Double.POSITIVE_INFINITY);
+	@Nullable
+	private static Run last;
+	private static boolean running;
+	private static boolean ended;
+	private static long endedAt;
+	private static int sequence;
+	private static int played;
+	@Nullable
+	private static Early early;
+	private static int held;
+	private static boolean holdUsed;
+	private static boolean spent;
+	private static int slot;
+	@Nullable
+	private static Item item;
+	private static boolean using;
+	private static boolean useTaken;
+
+	private static final class Run {
+		private final Attack attack;
+		private final int sequence;
+		@Nullable
+		private Playing playing;
+		private double landed = Double.POSITIVE_INFINITY;
+
+		private Run(Attack attack, int sequence) {
+			this.attack = attack;
+			this.sequence = sequence;
+		}
+	}
+
+	private record Early(Move.Trigger input, int held, double opens) {
+	}
+
+	private record Since(double time) implements Chain {
+		@Override
+		@Nullable
+		public Current current() {
+			if (running) return new Current(last.attack.id(), true);
+			return last != null && windows().stream().anyMatch(w -> LocalAttacks.open(w, time)) ? new Current(last.attack.id(), false) : null;
+		}
+
+		@Override
+		public boolean open(String window) {
+			return last != null && windows().stream().anyMatch(w -> w.name().equals(window) && LocalAttacks.open(w, time));
+		}
+
+		@Override
+		public boolean coolingDown(ResourceLocation attack) {
+			return READY.getOrDefault(attack, 0L) > now();
+		}
+	}
+
+	public static void tick() {
+		Minecraft mc = Minecraft.getInstance();
+		LocalPlayer player = mc.player;
+		if (player == null || mc.isPaused()) return;
+		((MultiPlayerGameModeAccessor) mc.gameMode).ucm$ensureHasSentCarriedItem();
+		boolean down = mc.options.keyAttack.isDown();
+		int released = down ? 0 : held;
+		held = down ? held + 1 : 0;
+		boolean free = free(player);
+		Item inHand = player.getMainHandItem().getItem();
+		if (held == 1) {
+			holdUsed = false;
+			spent = !LocalMoves.swings(mc, () -> enemyNear(player, Move.Trigger.CLICK, 0) || enemyNear(player, Move.Trigger.HOLD, held));
+			slot = player.getInventory().selected;
+			item = inHand;
+		}
+		spent |= !free || mc.gameMode.isDestroying() || slot != player.getInventory().selected || item != inHand;
+		boolean usePressed = mc.options.keyUse.isDown() && !using;
+		using = mc.options.keyUse.isDown();
+		if (!using) useTaken = false;
+		if (running) check(player);
+		if (!player.isAlive() || Hits.stunned(player) || !free) {
+			dropKept();
+			return;
+		}
+		if (early != null && seconds() >= early.opens) {
+			Early kept = early;
+			early = null;
+			if (!player.isUsingItem() && press(player, kept.input, kept.held) && kept.input == Move.Trigger.USE) useTaken = using;
+		}
+		if (last != null && last.landed != Double.POSITIVE_INFINITY) {
+			Chain since = new Since(last.landed);
+			last.landed = Double.POSITIVE_INFINITY;
+			if (!player.isUsingItem()) press(player, Move.Trigger.HIT, 0, since);
+		}
+		if (CHAIN.current() != null && !player.isUsingItem() && (player.onGround() || player.isInLiquid()) && ClientAttacks.attacks().fits(player, Move.Trigger.LAND)) press(player, Move.Trigger.LAND, 0);
+		for (int i = 0; i < LocalMoves.KEYS.length; i++) {
+			Move.Trigger input = Move.Trigger.values()[Move.Trigger.KEY_1.ordinal() + i];
+			if (!ClientAttacks.attacks().fits(player, input)) continue;
+			while (LocalMoves.KEYS[i].consumeClick()) {
+				if (!player.isUsingItem()) press(player, input, 0);
+			}
+		}
+		if (!player.isUsingItem() && ((KeyMappingAccessor) mc.options.keyAttack).ucm$getClickCount() > 0 && handles(mc)) {
+			while (mc.options.keyAttack.consumeClick()) press(player, Move.Trigger.CLICK, 0);
+		}
+		if (held > 0 && !holdUsed && !spent && swings(mc, Move.Trigger.HOLD, held)) holdUsed = press(player, Move.Trigger.HOLD, held);
+		if (released > 0 && !spent) press(player, Move.Trigger.RELEASE, released);
+		if (usePressed && press(player, Move.Trigger.USE, 0)) useTaken = true;
+	}
+
+	private static boolean free(LocalPlayer player) {
+		return !player.isSpectator() && ClientMoves.moves().weapon(player) == null && !EmptyHands.has(player);
+	}
+
+	public static boolean handles(Minecraft mc) {
+		return free(mc.player) && swings(mc, Move.Trigger.CLICK, 0);
+	}
+
+	public static boolean blocksUse() {
+		return useTaken;
+	}
+
+	private static boolean swings(Minecraft mc, Move.Trigger input, int held) {
+		return ClientAttacks.attacks().fits(mc.player, input) && LocalMoves.swings(mc, () -> enemyNear(mc.player, input, held));
+	}
+
+	private static boolean enemyNear(LocalPlayer player, Move.Trigger input, int held) {
+		Attack next = ClientAttacks.attacks().pick(player, input, held, CHAIN);
+		if (next == null) next = running ? last.attack : ClientAttacks.attacks().fitting(player, input).stream().findFirst().orElse(null);
+		if (next == null || next.animation() == null) return false;
+		for (HitboxRow row : ClientAnimations.hitboxes(next.animation().animation())) {
+			List<Move.Area> path = row.blade() ? List.of(new Move.Area(Move.Shape.ARC, Hits.reach(player, null, row.hit()), 90, Vec3.ZERO, Vec3.ZERO, 0)) : row.hit().path(0, 1);
+			if (!Hits.targets(player, path, e -> Hits.targetable(player, e) && row.canHit(player, e)).isEmpty()) return true;
+		}
+		return false;
+	}
+
+	private static boolean press(LocalPlayer player, Move.Trigger input, int held) {
+		return press(player, input, held, CHAIN);
+	}
+
+	private static boolean press(LocalPlayer player, Move.Trigger input, int held, Chain chain) {
+		Attack attack = ClientAttacks.attacks().pick(player, input, held, chain);
+		if (attack == null || !PlatformHelper.getInstance().canStart(player, attack)) {
+			if (input != Move.Trigger.HOLD && input != Move.Trigger.LAND) keep(player, input, held);
+			return false;
+		}
+		replace(player);
+		run(player, attack, ++sequence);
+		PacketDistributor.sendToServer(new AttackStartPayload(attack.id(), sequence, held, played));
+		return true;
+	}
+
+	private static void keep(LocalPlayer player, Move.Trigger input, int held) {
+		if (!running || ClientAttacks.attacks().fitting(player, input).stream().noneMatch(attack -> keeps(player, attack, held))) return;
+		double at = seconds();
+		windows().stream().filter(AnimationWindow::early).mapToDouble(window -> opens(window, at)).filter(opens -> opens > at).min()
+			.ifPresent(opens -> early = new Early(input, held, opens));
+	}
+
+	private static boolean keeps(LocalPlayer player, Attack attack, int held) {
+		return switch (attack.input()) {
+			case RELEASE -> attack.canStart(player, held);
+			case HIT -> attack.after().stream().anyMatch(after -> after.attack().equals(last.attack.id()));
+			default -> true;
+		};
+	}
+
+	private static double opens(AnimationWindow window, double at) {
+		Animation animation = last.playing.animation();
+		if (animation.loop() != Animation.Loop.LOOP) return window.from();
+		double round = Math.floor(at / animation.length()) * animation.length() + window.from();
+		return round > at ? round : round + animation.length();
+	}
+
+	private static long now() {
+		return Minecraft.getInstance().player.level().getGameTime();
+	}
+
+	private static double seconds() {
+		return Animator.seconds(last.playing, now());
+	}
+
+	private static List<AnimationWindow> windows() {
+		return last.playing == null ? List.of() : ClientAnimations.windows(last.playing.animation().id());
+	}
+
+	private static boolean open(AnimationWindow window, double since) {
+		if (!running && !ended) return false;
+		Animation animation = last.playing.animation();
+		if (!running && window.to() >= animation.length() && now() - endedAt <= window.linger()) return true;
+		double at = seconds();
+		for (Pass pass : Pass.between(animation, Math.min(since, at), at)) {
+			if (pass.to() >= window.from() && pass.from() <= window.to()) return true;
+		}
+		return false;
+	}
+
+	private static void run(LocalPlayer player, Attack attack, int number) {
+		last = new Run(attack, number);
+		player.resetAttackStrengthTicker();
+		Attack.Play play = attack.animation();
+		Animation animation = play == null ? null : ClientAnimations.animation(play.animation());
+		if (animation != null) {
+			double speed = play.swingTime() ? play.speed() * Effects.swingSpeed(player, play.hand(), animation) : play.speed();
+			ClientAnimations.play(player.level(), new AnimationPlayPayload(player.getId(), animation.id(), 0, (float) speed, play.fadeIn(), play.fadeOut(),
+				Optional.ofNullable(play.firstPerson().animation()), play.firstPerson().model(), true, number));
+			last.playing = playing(player);
+			boolean seen = play.firstPerson().model() ? UCMClientConfig.FIRST_PERSON_MODEL.get() && FirstPerson.allowed(player) : play.firstPerson().animation() != null;
+			if (!seen) LocalMoves.swingArm(player, play.hand());
+		}
+		running = last.playing != null;
+		if (!running) coolDown();
+	}
+
+	@Nullable
+	private static Playing playing(LocalPlayer player) {
+		List<Playing> list = ClientAnimations.playing(player.getId(), now());
+		if (list == null) return null;
+		ResourceLocation animation = last.attack.animation().animation();
+		for (Playing playing : list) {
+			if (playing.move() && playing.number() == last.sequence && playing.animation().id().equals(animation)) return playing;
+		}
+		return null;
+	}
+
+	private static void check(LocalPlayer player) {
+		Playing playing = playing(player);
+		if (playing != null) last.playing = playing;
+		Animation animation = last.playing.animation();
+		if (!player.isAlive() || last.playing.stoppedAt() != Double.POSITIVE_INFINITY || !last.attack.fits(player)) {
+			forget(player);
+		} else if (animation.loop() != Animation.Loop.LOOP && seconds() >= animation.length()) {
+			LocalRows.report(player, animation.id());
+			if (animation.loop() == Animation.Loop.HOLD) ClientAnimations.stop(now(), player.getId(), animation.id(), last.playing.fadeOut());
+			close();
+			ended = true;
+			endedAt = now();
+		} else if (playing == null) {
+			forget(player);
+		}
+	}
+
+	private static void forget(LocalPlayer player) {
+		stop(player);
+		last = null;
+	}
+
+	private static void replace(LocalPlayer player) {
+		if (running) {
+			LocalRows.report(player, last.playing.animation().id());
+			stop(player);
+		}
+		ended = false;
+	}
+
+	private static void stop(LocalPlayer player) {
+		stopAnimation(player);
+		close();
+	}
+
+	private static void stopAnimation(LocalPlayer player) {
+		if (last.playing.stoppedAt() == Double.POSITIVE_INFINITY) ClientAnimations.stop(now(), player.getId(), last.playing.animation().id(), PlayerMoves.FADE);
+	}
+
+	private static void close() {
+		running = false;
+		early = null;
+		coolDown();
+	}
+
+	private static void coolDown() {
+		if (last.attack.cooldown() > 0) READY.put(last.attack.id(), now() + last.attack.cooldown());
+	}
+
+	public static void play(ResourceLocation id, int number) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		played = -number;
+		replace(player);
+		Attack attack = ClientAttacks.attacks().attack(id);
+		if (attack != null) run(player, attack, number);
+	}
+
+	public static void cancel(int number, int left) {
+		if (last == null || last.sequence != number) return;
+		if (running) stopAnimation(Minecraft.getInstance().player);
+		READY.put(last.attack.id(), now() + left);
+		running = false;
+		early = null;
+		last = null;
+	}
+
+	public static void landed(int number, double seconds) {
+		if (last != null && last.sequence == number) last.landed = Math.min(last.landed, seconds);
+	}
+
+	public static boolean model() {
+		return running && last.playing.model();
+	}
+
+	static void stunned() {
+		if (running) stop(Minecraft.getInstance().player);
+		dropKept();
+	}
+
+	private static void dropKept() {
+		early = null;
+		if (last != null) last.landed = Double.POSITIVE_INFINITY;
+	}
+
+	public static void reset() {
+		READY.clear();
+		last = null;
+		played = 0;
+		running = false;
+		ended = false;
+		early = null;
+		held = 0;
+		holdUsed = false;
+		spent = false;
+		using = false;
+		useTaken = false;
+	}
+
+	private LocalAttacks() {
+	}
+}
