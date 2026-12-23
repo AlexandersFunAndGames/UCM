@@ -3,8 +3,10 @@ package com.alexander.ucm.script.node;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
+import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NumberNode;
@@ -17,10 +19,13 @@ import com.alexander.ucm.script.compile.CompileException;
 import com.alexander.ucm.script.compile.Parser;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.Holder;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
@@ -60,7 +65,9 @@ final class Combat {
 			};
 		}));
 		r.accept("attack", NodeType.action().in("attacker", LIVING).in("target", LIVING).optional("hand", STRING).in("damage", NUMBER, 1).in("knockback", NUMBER, 1)
-			.in("hitstun", NUMBER, 0).optional("crit", BOOLEAN).optional("ignore_iframes", BOOLEAN).side(Side.SERVER).build(Combat::attack));
+			.in("hitstun", NUMBER, 0).optional("crit", BOOLEAN).optional("ignore_iframes", BOOLEAN)
+			.in("cleave", NUMBER, 1).optional("interrupt", BOOLEAN).in("freeze", NUMBER, 0).in("shake", NUMBER, 0).optional("sound", IdKind.SOUND)
+			.optional("particle", IdKind.PARTICLE).optionalActions("landed").side(Side.SERVER).build(Combat::attack));
 		r.accept("hitbox", NodeType.action().in("of", LIVING).in("shape", STRING).optional("range", NUMBER).optional("angle", NUMBER).optional("size", VEC3)
 			.optional("offset", VEC3).in("yaw", NUMBER, 0).optional("allies", BOOLEAN).optionalName("target", "target").actions("actions").side(Side.SERVER).build(Combat::hitbox));
 		r.accept("knockback", NodeType.action().in("of", LIVING).in("strength", NUMBER).in("from", VEC3).side(Side.SERVER).build(Combat::knockback));
@@ -78,6 +85,10 @@ final class Combat {
 		r.accept("is_stunned", NodeType.value(BOOLEAN).in("of", LIVING).side(Side.SERVER).build(a -> {
 			ValueNode<?> of = a.value("of");
 			return (BoolNode) c -> of.eval(c) instanceof LivingEntity e && Hits.stunned(e);
+		}));
+		r.accept("winding_up", NodeType.value(BOOLEAN).in("of", LIVING).side(Side.SERVER).build(a -> {
+			ValueNode<?> of = a.value("of");
+			return (BoolNode) c -> of.eval(c) instanceof LivingEntity e && Hits.open(e);
 		}));
 		r.accept("touching", NodeType.value(BOOLEAN).in("a", ENTITY).in("b", ENTITY).in("margin", NUMBER, 0).build(a -> {
 			ValueNode<?> first = a.value("a"), second = a.value("b");
@@ -108,6 +119,14 @@ final class Combat {
 		NumberNode damage = a.number("damage"), knockback = a.number("knockback"), hitstun = a.number("hitstun");
 		BoolNode crit = a.has("crit") ? a.bool("crit") : null;
 		BoolNode ignoreIframes = a.has("ignore_iframes") ? a.bool("ignore_iframes") : c -> false;
+		NumberNode cleave = a.number("cleave"), freeze = a.number("freeze"), shake = a.number("shake");
+		BoolNode interrupt = a.has("interrupt") ? a.bool("interrupt") : c -> false;
+		Move.Sound sound = a.has("sound") ? new Move.Sound(Holder.direct(SoundEvent.createVariableRangeEvent(id(a, "sound"))), 1, 1) : null;
+		ResourceLocation particle = a.has("particle") ? id(a, "particle") : null;
+		if (particle != null && !(BuiltInRegistries.PARTICLE_TYPE.get(particle) instanceof SimpleParticleType)) {
+			throw a.error("particle", "unknown particle '" + particle + "', or one that needs settings like dust");
+		}
+		ActionNode landed = a.has("landed") ? a.actions("landed") : c -> {};
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) attacker.eval(c);
@@ -119,17 +138,37 @@ final class Combat {
 			if (!Float.isFinite(scale) || scale < 0) throw new ScriptException("damage can't be " + scale, where);
 			if (!Float.isFinite(push) || push < 0) throw new ScriptException("knockback can't be " + push, where);
 			if (!Double.isFinite(ticks) || ticks < 0) throw new ScriptException("hitstun can't be " + ticks, where);
-			Move.Hit hit = Move.Hit.plain(hand, scale, push, (int) ticks, ignoreIframes.eval(c), crit == null ? null : crit.eval(c));
+			float rest = limited("cleave", cleave, MoveParser.MAX_DAMAGE, c, where), kick = limited("shake", shake, MoveParser.MAX_SHAKE, c, where);
+			float held = limited("freeze", freeze, MoveParser.MAX_FREEZE, c, where);
+			if (held != (int) held) throw new ScriptException("freeze can't be " + held + ", it's whole ticks", where);
+			Move.Interrupt cut = interrupt.eval(c) ? new Move.Interrupt(1, 0, null, null, 0, 0) : null;
+			Move.Hit hit = Move.Hit.plain(hand, scale, push, (int) ticks, ignoreIframes.eval(c), crit == null ? null : crit.eval(c)).with(rest, cut, sound, particle);
 			if (e instanceof Player player) {
 				// a spectator's attack puts their camera into the target
-				if (!player.isSpectator()) Hits.attack(player, t, hit, true, null);
+				if (player.isSpectator() || !Hits.attack(player, t, hit, c.firstTarget(), null)) return;
+				if (player instanceof ServerPlayer serverPlayer && (held > 0 || kick > 0)) PlatformHelper.getInstance().hitFeedback(serverPlayer, (int) held, kick);
+				landed.run(c);
 				return;
 			}
 			if (!(e instanceof Mob mob) || !mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)) {
 				throw new ScriptException(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()) + " has no attack damage, use hurt", where);
 			}
-			Hits.attack(mob, t, hit);
+			if (Hits.attack(mob, t, hit, c.firstTarget())) landed.run(c);
 		};
+	}
+
+	private static ResourceLocation id(Args a, String input) {
+		String name = a.literal(input);
+		if (name == null) throw a.error(input, "expected a " + input + " id written right in the script");
+		ResourceLocation id = Parser.id(name);
+		if (id == null) throw a.error(input, "'" + name + "' isn't a valid id");
+		return id;
+	}
+
+	private static float limited(String name, NumberNode value, float max, Ctx c, Where where) {
+		double v = value.eval(c);
+		if (!(v >= 0 && v <= max)) throw new ScriptException(name + " can't be " + v + ", it goes from 0 to " + (int) max, where);
+		return (float) v;
 	}
 
 	private static ActionNode hurt(Args a) {
@@ -226,12 +265,15 @@ final class Combat {
 
 			List<LivingEntity> found = Hits.touching(e, List.of(area));
 			if (!allies.eval(c)) found.removeIf(t -> Hits.allied(e, t));
+			boolean outer = c.firstTarget();
 			for (LivingEntity t : found.subList(0, Math.min(found.size(), Hits.MAX_TARGETS))) {
 				if (!t.isAlive()) continue;
 				c.step(where);
 				c.set(slot, LIVING, t);
+				c.firstTarget(t == found.getFirst());
 				body.run(c);
 			}
+			c.firstTarget(outer);
 		};
 	}
 

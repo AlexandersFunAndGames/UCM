@@ -13,6 +13,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
@@ -22,15 +23,27 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.PlayLevelSoundEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
 public class CombatTests {
+	private static final List<Vec3> LANDED = new ArrayList<>();
+
+	static {
+		NeoForge.EVENT_BUS.addListener(PlayLevelSoundEvent.AtPosition.class, event -> {
+			if (event.getSound() != null && event.getSound().value().getLocation().equals(id("landed"))) LANDED.add(event.getPosition());
+		});
+	}
+
 	private static ResourceLocation id(String path) {
 		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
 	}
@@ -122,6 +135,84 @@ public class CombatTests {
 		// a fist does 1, the iron sword 6
 		helper.assertValueEqual(before - 6, zombie.getHealth(), "zombie health after the off hand sword");
 		helper.assertTrue(player.getOffhandItem().is(Items.IRON_SWORD) && player.getMainHandItem().isEmpty(), "sword didn't go back to the off hand");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void attackBlockCleaves(GameTestHelper helper) {
+		String attack = "{\"type\": \"attack\", \"attacker\": \"$a\", \"target\": \"$%s\", \"damage\": 1, \"knockback\": 0, \"cleave\": 0.5}";
+		Scripts scripts = load(helper, "functions/around", """
+			{"params": {"a": "living"}, "body": [{"type": "hitbox", "of": "$a", "shape": "sphere", "range": 3, "actions": [%s]}]}""".formatted(attack.formatted("target")),
+			"functions/single", """
+			{"params": {"a": "living", "t": "living"}, "body": [%s]}""".formatted(attack.formatted("t")));
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 1, 3);
+		zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.moveTo(zombie.position());
+		player.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
+		zombie.setInvulnerable(true);
+		Pig near = helper.spawnWithNoFreeWill(EntityType.PIG, 4, 1, 3), far = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 1, 5);
+		for (LivingEntity attacker : List.of(zombie, player)) {
+			String who = attacker == player ? "player" : "mob";
+			if (attacker == player) zombie.discard();
+			for (Pig pig : List.of(near, far)) {
+				pig.setHealth(10);
+				pig.invulnerableTime = 0;
+			}
+			call(helper, scripts, "around", attacker);
+			helper.assertValueEqual(6F, near.getHealth(), "nearer pig after the " + who + "'s hitbox");
+			helper.assertValueEqual(8F, far.getHealth(), "other pig after the " + who + "'s hitbox");
+			far.invulnerableTime = 0;
+			call(helper, scripts, "single", attacker, far);
+			helper.assertValueEqual(4F, far.getHealth(), "other pig after the " + who + "'s attack without a hitbox");
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void attackBlockLanded(GameTestHelper helper) {
+		Scripts scripts = load(helper, "data/event_start", """
+			{"type": "number"}""", "functions/hit", """
+			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "sound": "ucmgametest:landed", "particle": "minecraft:crit", "landed": [
+				{"type": "store", "key": "event_start", "of": "$t", "value": {"type": "add", "a": {"type": "data", "key": "event_start", "of": "$t"}, "b": 1}}]}]}""", "functions/count", """
+			{"params": {"e": "living"}, "returns": "number", "value": {"type": "data", "key": "event_start", "of": "$e"}}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		Pig bitten = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1), punched = helper.spawnWithNoFreeWill(EntityType.PIG, 4, 1, 1);
+		// saved because the hits push them
+		List<Vec3> spots = List.of(bitten.position(), punched.position());
+		LANDED.clear();
+		call(helper, scripts, "hit", zombie, bitten);
+		call(helper, scripts, "hit", player, punched);
+		helper.runAfterDelay(1, () -> {
+			call(helper, scripts, "hit", zombie, bitten);
+			call(helper, scripts, "hit", player, punched);
+			helper.assertValueEqual(1.0, call(helper, scripts, "count", bitten), "landed runs for the mob");
+			helper.assertValueEqual(1.0, call(helper, scripts, "count", punched), "landed runs for the player");
+			helper.assertValueEqual(spots, LANDED, "where the sounds were");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void attackBlockLimits(GameTestHelper helper) {
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+		for (String input : List.of("\"cleave\": -1", "\"cleave\": 101", "\"freeze\": 2.5", "\"freeze\": 11", "\"shake\": 5.5")) {
+			Scripts scripts = load(helper, "functions/hit", """
+				{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", %s}]}""".formatted(input));
+			try {
+				call(helper, scripts, "hit", zombie, pig);
+			} catch (ScriptException e) {
+				helper.assertTrue(e.getMessage().contains(input.substring(1, input.indexOf('"', 1))), input + " says " + e.getMessage());
+				continue;
+			}
+			helper.fail(input + " went through");
+		}
+		Scripts dust = load(helper, "functions/hit", """
+			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "particle": "minecraft:dust"}]}""");
+		helper.assertValueEqual("body[0].particle", dust.errors().get(0).path(), "path of the particle error");
+		helper.assertValueEqual(pig.getMaxHealth(), pig.getHealth(), "pig health");
 		helper.succeed();
 	}
 

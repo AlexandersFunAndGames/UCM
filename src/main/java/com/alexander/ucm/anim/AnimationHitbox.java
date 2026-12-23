@@ -66,12 +66,13 @@ public final class AnimationHitbox {
 		}
 	}
 
-	void run(LivingEntity self, LivingEntity target, Map<String, Object> values, int budget) {
+	void run(LivingEntity self, LivingEntity target, boolean first, Map<String, Object> values, int budget) {
 		Frame frame = new Frame(frameSize);
 		frame.obj(this.self, self);
 		frame.obj(level, self.level());
 		frame.obj(this.target, target);
 		Ctx c = new Ctx(frame, budget);
+		c.firstTarget(first);
 		AnimationValues.put(c, this.values, values);
 		try {
 			body.run(c);

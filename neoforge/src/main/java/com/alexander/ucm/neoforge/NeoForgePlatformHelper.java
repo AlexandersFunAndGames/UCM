@@ -216,6 +216,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
+	public void hitFeedback(ServerPlayer player, int freeze, float shake) {
+		UCMNeoForge.sendIfListening(player, new HitFeedbackPayload(freeze, shake));
+	}
+
+	@Override
 	public void playMove(ServerPlayer player, ResourceLocation move, int played) {
 		PacketDistributor.sendToPlayer(player, new MovePlayPayload(move, played));
 	}

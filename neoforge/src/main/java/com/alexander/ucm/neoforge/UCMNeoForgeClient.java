@@ -60,6 +60,8 @@ public class UCMNeoForgeClient {
 		container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
 		modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> {
 			for (KeyMapping key : LocalMoves.KEYS) event.register(key);
+			event.register(EditorClient.EDITOR_KEY);
+			event.register(EditorClient.ANIMATIONS_KEY);
 		});
 		modEventBus.addListener(EntityRenderersEvent.AddLayers.class, event -> RecordedCopies.remeasure());
 		modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerEntityRenderer(UCMEntities.THROWN_WEAPON, ThrownWeaponRenderer::new));
@@ -84,6 +86,7 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalRows.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalMoves.carryAlong());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> GuideToast.tick());
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> EditorClient.keys());
 		NeoForge.EVENT_BUS.addListener(AttackEntityEvent.class, event -> {
 			if (event.getEntity() == Minecraft.getInstance().player) GuideToast.attacked(event.getTarget());
 		});

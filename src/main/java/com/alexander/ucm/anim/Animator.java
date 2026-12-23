@@ -213,7 +213,7 @@ public final class Animator {
 		for (LivingEntity target : Hits.touching(entity, row.path(pass))) {
 			if (!target.isAlive() || struck.contains(target.getId()) || !row.canHit(entity, target)) continue;
 			struck.add(target.getId());
-			hitbox.run(entity, target, track.values, PlatformHelper.getInstance().stepBudget());
+			hitbox.run(entity, target, struck.size() == 1, track.values, PlatformHelper.getInstance().stepBudget());
 			if (--left == 0 || over(entity, track)) return;
 		}
 	}
@@ -242,7 +242,7 @@ public final class Animator {
 		List<Move.Area> path = row.blade() ? Hits.around(player, Scripts.current().moves().weapon(player), row.hit()) : row.path(pass);
 		if (!PlayerMoves.touched(player, row.hit(), path, target, row.throughWalls())) return false;
 		struck.add(id);
-		hitbox.run(player, target, values(track), PlatformHelper.getInstance().stepBudget());
+		hitbox.run(player, target, struck.size() == 1, values(track), PlatformHelper.getInstance().stepBudget());
 		return true;
 	}
 

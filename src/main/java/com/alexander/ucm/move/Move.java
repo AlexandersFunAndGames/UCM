@@ -130,7 +130,7 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 		}
 	}
 
-	public record Interrupt(float damage, int hitstun, Sound sound, ResourceLocation particle, int freeze, float shake) {
+	public record Interrupt(float damage, int hitstun, @Nullable Sound sound, @Nullable ResourceLocation particle, int freeze, float shake) {
 	}
 
 	public record Thrown(float speed, float width, int pierce, boolean returns, boolean recall, float spin, float tilt) {
@@ -141,6 +141,10 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 		public static Hit plain(InteractionHand hand, float damage, float knockback, int hitstun, boolean ignoreIframes, @Nullable Boolean crit) {
 			Area none = new Area(Shape.SPHERE, 0, 0, Vec3.ZERO, Vec3.ZERO, 0);
 			return new Hit(hand, none, List.of(), damage, 1, knockback, hitstun, ignoreIframes, crit, null, 0, 1, 0, 1, null, null, 0, 0, null);
+		}
+
+		public Hit with(float cleave, @Nullable Interrupt interrupt, @Nullable Sound sound, @Nullable ResourceLocation particle) {
+			return new Hit(hand, area, keys, damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, after, before, from, to, sound, particle, freeze, shake, thrown);
 		}
 
 		public static Hit shape(InteractionHand hand, Area area, List<Key> keys, float from, float to) {

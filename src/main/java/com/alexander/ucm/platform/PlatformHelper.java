@@ -88,6 +88,8 @@ public interface PlatformHelper {
 
 	void landed(ServerPlayer player, int sequence, int phase, int hits, int freeze, float shake);
 
+	void hitFeedback(ServerPlayer player, int freeze, float shake);
+
 	void playMove(ServerPlayer player, ResourceLocation move, int played);
 
 	void stun(ServerPlayer player, int ticks);

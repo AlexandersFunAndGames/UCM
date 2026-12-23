@@ -7,7 +7,8 @@
 		"animation.rows.lunge": {"animation_length": 0.6, "bones": {}},
 		"animation.rows.player": {"animation_length": 1, "bones": {}},
 		"animation.rows.late": {"animation_length": 0.3, "bones": {}},
-		"animation.rows.move": {"animation_length": 1, "bones": {}}
+		"animation.rows.move": {"animation_length": 1, "bones": {}},
+		"animation.rows.cleave": {"animation_length": 0.5, "bones": {}}
 	},
 	"ucm": {
 		"animation.rows.once": {
@@ -39,6 +40,9 @@
 				{"from": 0.2, "to": 0.3, "shape": "sphere", "range": 2, "actions": [{"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}]},
 				{"from": 0.4, "to": 0.5, "shape": "sphere", "range": 2, "actions": [{"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}]}
 			]
+		},
+		"animation.rows.cleave": {
+			"hitboxes": {"from": 0.2, "to": 0.3, "shape": "sphere", "range": 2, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "knockback": 0, "cleave": 0.5}]}
 		},
 		"animation.rows.lunge": {
 			"movement": [{"from": 0.2, "to": 0.5, "keyframes": {"0.35": [1.5, 0, 0], "0.5": {"to": [2, 0, 0], "easing": "easeOutQuad"}}}]

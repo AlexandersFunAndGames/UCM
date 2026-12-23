@@ -49,8 +49,10 @@ public final class MoveParser {
 	private static final Set<String> AREA_KEYS = Set.of("range", "angle", "size", "offset", "yaw");
 	private static final Set<String> SCRIPT_KEYS = Set.of("start", "tick", "hit");
 	public static final float MAX_RANGE = 64;
+	public static final int MAX_FREEZE = 10;
+	public static final float MAX_SHAKE = 5;
 	private static final float MAX_IMPULSE = 4;
-	private static final float MAX_DAMAGE = 100;
+	public static final float MAX_DAMAGE = 100;
 
 	@Nullable
 	public static Move parse(ResourceLocation file, JsonElement json) {
@@ -366,7 +368,7 @@ public final class MoveParser {
 			Move.Sound sound = block.has("sound") ? sound(block.get("sound"), path + "sound", parser) : INTERRUPT_SOUND;
 			ResourceLocation particle = block.has("particle") ? particle(block.get("particle"), path + "particle", parser) : INTERRUPT_PARTICLE;
 			interrupt = new Move.Interrupt(number(block, "damage", 1, MAX_DAMAGE, path, parser), whole(block, "hitstun", 0, Moves.MAX_TICKS, path, parser), sound, particle,
-				whole(block, "freeze", 4, 10, path, parser), number(block, "shake", 2, 5, path, parser));
+				whole(block, "freeze", 4, MAX_FREEZE, path, parser), number(block, "shake", 2, MAX_SHAKE, path, parser));
 		} else if (object.has("interrupt")) {
 			parser.fail(at + "interrupt", "expected an object like {\"damage\": 1.5, \"hitstun\": 10}");
 		}
@@ -381,8 +383,8 @@ public final class MoveParser {
 		if (from >= to) parser.fail(at + "to", "has to be above \"from\"");
 		Move.Sound sound = object.has("sound") ? sound(object.get("sound"), at + "sound", parser) : null;
 		ResourceLocation particle = object.has("particle") ? particle(object.get("particle"), at + "particle", parser) : null;
-		int freeze = whole(object, "freeze", 2, 10, at, parser);
-		float shake = number(object, "shake", 1, 5, at, parser);
+		int freeze = whole(object, "freeze", 2, MAX_FREEZE, at, parser);
+		float shake = number(object, "shake", 1, MAX_SHAKE, at, parser);
 		return new Move.Hit(hand, area, keys, damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, after, before, from, to, sound, particle, freeze, shake, thrown(object, shape, at, parser));
 	}
 

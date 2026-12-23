@@ -341,9 +341,8 @@ public final class Hits {
 		if (with.ignoreIframes()) entity.invulnerableTime = 0;
 		AttributeInstance damage = player.getAttribute(Attributes.ATTACK_DAMAGE);
 		AttributeModifier outerDamage = damage.getModifier(DAMAGE);
-		Move.Interrupt interrupt = with.interrupt();
-		boolean open = interrupt != null && open(entity);
-		float scale = with.damage() * (open ? interrupt.damage() : 1) * (first ? 1 : with.cleave());
+		boolean open = with.interrupt() != null && open(entity);
+		float scale = scale(with, open, first);
 		Move.Hit outerHit = hit;
 		LivingEntity outerTarget = target;
 		Vec3 outerFlight = flight;
@@ -383,20 +382,15 @@ public final class Hits {
 			waiting.clear();
 			now.forEach(Runnable::run);
 		}
-		if (!hurt) return false;
-		int hitstun = open ? Math.max(with.hitstun(), interrupt.hitstun()) : with.hitstun();
-		if (open && entity instanceof Player) hitstun = Math.max(hitstun, 1);
-		if (open && entity instanceof Mob mob && mob.isAlive()) ScriptGoal.interrupt(mob);
-		if (open) feedback(player, entity, interrupt.sound(), interrupt.particle());
-		feedback(player, entity, with.sound(), with.particle());
-		if (hitstun > 0) stun(entity, hitstun);
-		return true;
+		if (hurt) land(player, entity, with, open);
+		return hurt;
 	}
 
-	public static void attack(Mob mob, LivingEntity entity, Move.Hit with) {
+	public static boolean attack(Mob mob, LivingEntity entity, Move.Hit with, boolean first) {
 		if (with.ignoreIframes()) entity.invulnerableTime = 0;
 		AttributeInstance damage = mob.getAttribute(Attributes.ATTACK_DAMAGE);
 		AttributeModifier outerDamage = damage.getModifier(DAMAGE);
+		boolean open = with.interrupt() != null && open(entity);
 		Move.Hit outerHit = hit;
 		LivingEntity outerTarget = target;
 		Vec3 outerFlight = flight;
@@ -405,7 +399,7 @@ public final class Hits {
 		flight = null;
 		boolean hurt;
 		try {
-			damage.addOrUpdateTransientModifier(new AttributeModifier(DAMAGE, Math.max(with.damage(), 1.0E-6) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+			damage.addOrUpdateTransientModifier(new AttributeModifier(DAMAGE, Math.max(scale(with, open, first), 1.0E-6) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 			hurt = mob.doHurtTarget(entity);
 		} finally {
 			hit = outerHit;
@@ -414,18 +408,36 @@ public final class Hits {
 			damage.removeModifier(DAMAGE);
 			if (outerDamage != null) damage.addTransientModifier(outerDamage);
 		}
-		if (hurt && with.hitstun() > 0) stun(entity, with.hitstun());
+		if (hurt) land(mob, entity, with, open);
+		return hurt;
 	}
 
-	private static void feedback(Player player, LivingEntity entity, @Nullable Move.Sound sound, @Nullable ResourceLocation id) {
+	private static float scale(Move.Hit hit, boolean open, boolean first) {
+		return hit.damage() * (open ? hit.interrupt().damage() : 1) * (first ? 1 : hit.cleave());
+	}
+
+	private static void land(LivingEntity attacker, LivingEntity entity, Move.Hit hit, boolean open) {
+		int hitstun = hit.hitstun();
+		if (open) {
+			Move.Interrupt interrupt = hit.interrupt();
+			hitstun = Math.max(hitstun, interrupt.hitstun());
+			if (entity instanceof Player) hitstun = Math.max(hitstun, 1);
+			if (entity instanceof Mob mob && mob.isAlive()) ScriptGoal.interrupt(mob);
+			feedback(attacker, entity, interrupt.sound(), interrupt.particle());
+		}
+		feedback(attacker, entity, hit.sound(), hit.particle());
+		if (hitstun > 0) stun(entity, hitstun);
+	}
+
+	private static void feedback(LivingEntity attacker, LivingEntity entity, @Nullable Move.Sound sound, @Nullable ResourceLocation id) {
 		ServerLevel level = (ServerLevel) entity.level();
-		if (sound != null) level.playSound(null, entity.getX(), entity.getY(), entity.getZ(), sound.event(), player.getSoundSource(), sound.volume(), sound.pitch());
+		if (sound != null) level.playSound(null, entity.getX(), entity.getY(), entity.getZ(), sound.event(), attacker.getSoundSource(), sound.volume(), sound.pitch());
 		if (id != null && BuiltInRegistries.PARTICLE_TYPE.get(id) instanceof SimpleParticleType particle) {
 			level.sendParticles(particle, entity.getX(), entity.getY(0.5), entity.getZ(), 20, entity.getBbWidth() / 2, entity.getBbHeight() / 4, entity.getBbWidth() / 2, 0.3);
 		}
 	}
 
-	static boolean open(LivingEntity entity) {
+	public static boolean open(LivingEntity entity) {
 		if (entity instanceof Player player) return PlayerMoves.winding(player);
 		if (!(entity instanceof Mob mob)) return false;
 		if (ScriptGoal.winding(mob)) return true;

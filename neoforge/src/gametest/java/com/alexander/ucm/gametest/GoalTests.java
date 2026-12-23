@@ -9,6 +9,7 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
@@ -19,6 +20,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
@@ -167,6 +169,40 @@ public class GoalTests {
 			helper.assertTrue(count(plain, "goal_ticks") > 0, "plain goal never reached its strike");
 			helper.succeed();
 		});
+	}
+
+	@GameTest(template = "empty")
+	public static void attackBlockInterrupts(GameTestHelper helper) {
+		String hit = """
+			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "damage": 0.1, "ignore_iframes": true%s}]}""";
+		Scripts scripts = load(helper, "functions/winding", """
+			{"params": {"e": "living"}, "returns": "boolean", "value": {"type": "winding_up", "of": "$e"}}""",
+			"functions/plain", hit.formatted(""), "functions/interrupt", hit.formatted(", \"interrupt\": true"));
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Pig calm = helper.spawn(EntityType.PIG, 6, 1, 2);
+		replace(calm, bite(helper, ""));
+		Pig first = helper.spawn(EntityType.PIG, 2, 1, 2), second = helper.spawn(EntityType.PIG, 4, 1, 2);
+		Map<Pig, LivingEntity> attackers = Map.of(first, helper.makeMockPlayer(GameType.SURVIVAL), second, helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 4));
+		attackers.keySet().forEach(pig -> replace(pig, bite(helper, ", \"windup\": true")));
+		helper.runAfterDelay(5, () -> {
+			attackers.forEach((pig, attacker) -> {
+				String who = attacker instanceof Player ? "player" : "mob";
+				run(scripts, "plain", attacker, pig);
+				helper.assertTrue(running(pig), "a plain hit from a " + who + " ended the windup");
+				helper.assertValueEqual(true, run(scripts, "winding", pig), "winding_up in the windup");
+				run(scripts, "interrupt", attacker, pig);
+				helper.assertFalse(running(pig), "the windup went on after an interrupt from a " + who);
+				helper.assertValueEqual(false, run(scripts, "winding", pig), "winding_up after the interrupt");
+				run(scripts, "interrupt", attacker, calm);
+			});
+			helper.assertTrue(running(calm), "an interrupt ended a goal without a windup");
+			helper.assertValueEqual(false, run(scripts, "winding", calm), "winding_up without a windup");
+			helper.succeed();
+		});
+	}
+
+	private static Object run(Scripts scripts, String function, Object... args) {
+		return scripts.function(id(function)).invoke(new Ctx(0, 100_000), args);
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 60)

@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge;
 
+import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.anim.Draft;
@@ -9,7 +10,10 @@ import com.alexander.ucm.neoforge.client.editor.Guide;
 import com.alexander.ucm.neoforge.client.editor.PackTransfer;
 import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import com.alexander.ucm.script.compile.LoadError;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.neoforged.fml.ModList;
 
@@ -19,6 +23,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class EditorClient {
+	public static final KeyMapping EDITOR_KEY = new KeyMapping("key.ucm.editor", InputConstants.UNKNOWN.getValue(), "key.categories.ucm");
+	public static final KeyMapping ANIMATIONS_KEY = new KeyMapping("key.ucm.animation_editor", InputConstants.UNKNOWN.getValue(), "key.categories.ucm");
+	private static boolean editorHeld, animationsHeld;
 	public static List<EditorFiles.File> files = List.of();
 	public static List<EditorPacks.Pack> packs = List.of();
 	public static String pack = EditorFiles.PACK;
@@ -59,6 +66,25 @@ public final class EditorClient {
 		}
 
 		void result(int batch, EditorFiles.Result result);
+	}
+
+	static void keys() {
+		editorHeld = pressed(EDITOR_KEY, editorHeld, "ucm editor");
+		animationsHeld = pressed(ANIMATIONS_KEY, animationsHeld, "ucm editor animations");
+	}
+
+	private static boolean pressed(KeyMapping key, boolean held, String command) {
+		boolean clicked = false;
+		while (key.consumeClick()) clicked = true;
+		if (clicked && !held) command(command);
+		return key.isDown();
+	}
+
+	private static void command(String command) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		// the server only sends us the command when we may use it
+		if (player.connection.getCommands().getRoot().getChild(Constants.MOD_ID) != null) player.connection.sendCommand(command);
+		else player.displayClientMessage(Component.translatable("ucm.editor.no_permission_open"), true);
 	}
 
 	static void open(List<EditorFiles.File> files) {

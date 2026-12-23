@@ -314,6 +314,28 @@ public class AnimationTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void hitboxRowsCleave(GameTestHelper helper) {
+		Zombie husk = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 0, 1);
+		husk.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
+		Pig near = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 0, 1), far = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 0, 3);
+		call(load(helper), "play", husk, "ucmgametest:rows.cleave", 1.0);
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.moveTo(helper.absoluteVec(new Vec3(6.5, 0, 0.5)), 0, 0);
+		player.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
+		Pig first = helper.spawnWithNoFreeWill(EntityType.PIG, 6, 0, 1), second = helper.spawnWithNoFreeWill(EntityType.PIG, 7, 0, 1);
+		play(helper, player, "rows.cleave", "");
+		int number = Animator.active(player).getFirst().number();
+		helper.runAfterDelay(6, () -> {
+			Animator.hit(player, id("rows.cleave"), number, 0, List.of(first.getId()));
+			Animator.hit(player, id("rows.cleave"), number, 0, List.of(second.getId()));
+			helper.assertValueEqual("6.0 8.0", near.getHealth() + " " + far.getHealth(), "health after the husk's row");
+			helper.assertValueEqual("6.0 8.0", first.getHealth() + " " + second.getHealth(), "health after the player's row");
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
 	public static void lateReports(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		Player mover = helper.makeMockPlayer(GameType.SURVIVAL);

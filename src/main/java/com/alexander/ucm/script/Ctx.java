@@ -8,6 +8,7 @@ public final class Ctx {
 	private int steps;
 	private int depth;
 	private boolean cancelled;
+	private boolean firstTarget = true;
 
 	public Ctx(int frameSize, int budget) {
 		this(new Frame(frameSize), budget);
@@ -28,6 +29,14 @@ public final class Ctx {
 
 	public boolean cancelled() {
 		return cancelled;
+	}
+
+	public boolean firstTarget() {
+		return firstTarget;
+	}
+
+	public void firstTarget(boolean first) {
+		firstTarget = first;
 	}
 
 	Frame enter(Frame callee, Where where) {

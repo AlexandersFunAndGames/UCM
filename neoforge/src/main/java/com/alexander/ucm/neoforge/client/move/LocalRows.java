@@ -43,6 +43,7 @@ public final class LocalRows {
 	private static final class Run {
 		private Playing playing;
 		private double reached = -1;
+		private double checked = -1;
 		@Nullable
 		private Where row;
 		private float heading;
@@ -111,22 +112,27 @@ public final class LocalRows {
 		for (Run run : RUNS.values()) {
 			Playing playing = run.playing;
 			if (!playing.move() || !playing.animation().id().equals(animation)) continue;
-			LocalRowHits.check(player, playing, Pass.between(playing.animation(), run.reached, reached(run, now)), run.struck);
+			hits(player, run, now);
 		}
 	}
 
-	private static double reached(Run run, long now) {
+	private static void hits(LocalPlayer player, Run run, long now) {
 		Playing playing = run.playing;
-		return Math.max(run.reached, (playing.shown(now) - playing.start()) * playing.speed() / 20 + 1e-4);
+		double from = run.checked;
+		run.checked = Math.max(from, seconds(playing, now));
+		LocalRowHits.check(player, playing, Pass.between(playing.animation(), from, run.checked), run.struck);
+	}
+
+	private static double seconds(Playing playing, double time) {
+		return (time - playing.start()) * playing.speed() / 20 + 1e-4;
 	}
 
 	private static void advance(LocalPlayer player, Run run, long now, boolean stunned) {
 		Playing playing = run.playing;
+		hits(player, run, now);
 		double from = run.reached;
-		run.reached = reached(run, now);
-		List<Pass> passes = Pass.between(playing.animation(), from, run.reached);
-		LocalRowHits.check(player, playing, passes, run.struck);
-		for (Pass pass : passes) {
+		run.reached = Math.max(from, seconds(playing, playing.shown(now)));
+		for (Pass pass : Pass.between(playing.animation(), from, run.reached)) {
 			for (AnimationMovement row : ClientAnimations.movements(playing.animation().id())) {
 				if (pass.to() < row.from() || pass.from() >= row.to()) continue;
 				Move.Movement movement = row.movement();
