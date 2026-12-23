@@ -461,10 +461,13 @@ public record Schema(ResourceLocation file, IdSource ids) {
 			NodeType.Input into = type == null ? null : type.input((String) cursor.path().get(i));
 			if (into == null || into.kind() != NodeType.InputKind.ACTIONS) continue;
 			for (NodeType.Input input : type.inputs()) {
-				String name = input.kind() == NodeType.InputKind.NAME ? tree.string(input.name()) : null;
+				if (input.kind() != NodeType.InputKind.NAME) continue;
+				String name = tree.string(input.name());
+				if (name == null && input.fallback() != null) name = input.fallback().getAsString();
 				if (name == null) continue;
 				ValueType var = switch (input.name()) {
 					case "index" -> ValueType.NUMBER;
+					case "target" -> ValueType.LIVING;
 					case "element" -> output(tree.get("list"), vars).element();
 					default -> ValueType.ANY;
 				};

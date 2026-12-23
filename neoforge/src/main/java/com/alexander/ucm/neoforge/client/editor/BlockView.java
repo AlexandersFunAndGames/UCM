@@ -441,6 +441,7 @@ class BlockView extends ScrollerView {
 		explain(name, path, () -> Language.getInstance().has(key + ".desc") ? List.of(name(type), Component.translatable(key + ".desc").withStyle(ChatFormatting.GRAY)) : List.of(name(type)));
 		List<UIElement> rows = new ArrayList<>(List.of(row()));
 		UIElement row = rows.getFirst();
+		List<UIElement> pairs = new ArrayList<>();
 		boolean collapsed = collapsed(block);
 		if (!sign || collapsed) row.addChild(name);
 		if (block.id() != null) row.addChild(white(Component.translatable("ucm.editor.block.id", block.id())));
@@ -464,7 +465,10 @@ class BlockView extends ScrollerView {
 			}
 			full = deep;
 			if (sign && input == block.nodeType().inputs().getLast()) row.addChild(name);
-			row.addChildren(inputName(type, input, slot == null), value(path + "." + input.name(), slot, input, VALUES));
+			UIElement pair = row().addChildren(inputName(type, input, slot == null), value(path + "." + input.name(), slot, input, VALUES));
+			pair.layout(l -> l.maxWidthPercent(100));
+			pairs.add(pair);
+			row.addChild(pair);
 		}
 		if (collapsed) row.addChild(white(Component.translatable("ucm.editor.block.collapsed")));
 		rows.forEach(body::addChild);
@@ -483,7 +487,8 @@ class BlockView extends ScrollerView {
 		body.setId("block_" + type.getPath());
 		elements.put(path, body);
 		body.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-			if (e.target != body && !rows.contains(e.target) && !(e.target instanceof Label && (rows.contains(e.target.getParent()) || e.target.getParent() == body))) return;
+			UIElement at = e.target instanceof Label ? e.target.getParent() : e.target;
+			if (at != body && !rows.contains(at) && !pairs.contains(at)) return;
 			e.stopPropagation();
 			flush();
 			pick(path);

@@ -48,7 +48,7 @@ public final class MoveParser {
 	private static final ResourceLocation INTERRUPT_PARTICLE = ResourceLocation.withDefaultNamespace("enchanted_hit");
 	private static final Set<String> AREA_KEYS = Set.of("range", "angle", "size", "offset", "yaw");
 	private static final Set<String> SCRIPT_KEYS = Set.of("start", "tick", "hit");
-	static final float MAX_RANGE = 64;
+	public static final float MAX_RANGE = 64;
 	private static final float MAX_IMPULSE = 4;
 	private static final float MAX_DAMAGE = 100;
 

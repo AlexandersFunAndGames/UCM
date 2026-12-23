@@ -1,0 +1,5 @@
+{
+	"phases": [
+		{"name": "only", "duration": 10, "animation": "ucmgametest:again.once"}
+	]
+}

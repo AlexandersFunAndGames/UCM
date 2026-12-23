@@ -5,6 +5,7 @@ import com.alexander.ucm.ai.Activities;
 import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationEvent;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.event.EntityFilter;
 import com.alexander.ucm.event.EventIndex;
@@ -20,6 +21,7 @@ import com.alexander.ucm.script.NodeSpec;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.Compiler;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Overrides;
@@ -93,19 +95,21 @@ public final class Scripts {
 	private final List<AiEdit> ai;
 	private final Map<EntityType<?>, List<AiEdit>> aiByType = new IdentityHashMap<>();
 	private final Map<ResourceLocation, Animation> animations;
+	private final Map<ResourceLocation, List<AnimationEvent>> animationEvents;
 	private final Map<ResourceLocation, JsonElement> animationFiles;
 	private final Moves moves;
 	private final List<LoadError> errors;
 	private final List<LoadError> warnings;
 
 	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai,
-		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, List<LoadError> errors, List<LoadError> warnings) {
+		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
 		this.events = events;
 		this.keys = keys;
 		this.goals = goals;
 		this.ai = ai;
 		this.animations = animations;
+		this.animationEvents = animationEvents;
 		this.animationFiles = animationFiles;
 		this.moves = moves;
 		this.errors = errors;
@@ -152,6 +156,10 @@ public final class Scripts {
 	@Nullable
 	public Animation animation(ResourceLocation id) {
 		return animations.get(id);
+	}
+
+	public Map<ResourceLocation, List<AnimationEvent>> animationEvents() {
+		return animationEvents;
 	}
 
 	public Map<ResourceLocation, JsonElement> animationFiles() {
@@ -352,13 +360,28 @@ public final class Scripts {
 				compiler.frameSize(), self, level, target, time, phaseName, interrupted, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop, warnings));
 		});
 
-		Map<ResourceLocation, Animation> animations = Animations.load(animationFiles, errors);
+		Map<Where, Animation> spots = new HashMap<>();
+		Map<ResourceLocation, Animation> animations = Animations.load(animationFiles, errors, new HashMap<>(), spots);
+		Map<ResourceLocation, List<AnimationEvent>> animationEvents = new HashMap<>();
+		for (AnimationEvent.Source source : AnimationEvent.parse(animationFiles, spots, errors)) {
+			Compiler compiler = new Compiler(source.where().file(), side, registries, functions, keys, errors);
+			int self = compiler.declareContext("this", ValueType.LIVING);
+			int level = compiler.declareContext("level", ValueType.LEVEL);
+			ActionNode body = compiler.actions(source.actions());
+			if (compiler.failed()) continue;
+			ScriptFunction callee = brokenCallee(compiler.calls(), failed);
+			if (callee != null) {
+				errors.add(new LoadError(source.where(), "calls " + callee.id() + ", which failed to load"));
+				continue;
+			}
+			animationEvents.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationEvent(source, body, compiler.frameSize(), self, level));
+		}
 
 		failed.forEach(function -> functions.remove(function.id()));
 		Moves moves = Moves.load(moveFiles, animations::containsKey, id -> functions.containsKey(id) ? functions.get(id).params() : null,
 			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
 		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
-			Map.copyOf(animations), Map.copyOf(animationFiles), moves, List.copyOf(errors), warnings);
+			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationFiles), moves, List.copyOf(errors), warnings);
 	}
 
 	@Nullable

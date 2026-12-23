@@ -144,6 +144,10 @@ public final class NodeType {
 			return add(name, InputKind.NAME, ValueType.STRING, false, null, null);
 		}
 
+		public Builder optionalName(String name, String fallback) {
+			return add(name, InputKind.NAME, ValueType.STRING, false, new JsonPrimitive(fallback), null);
+		}
+
 		public Builder id(String name, IdKind ids) {
 			return add(name, InputKind.ID, ValueType.STRING, true, null, ids);
 		}

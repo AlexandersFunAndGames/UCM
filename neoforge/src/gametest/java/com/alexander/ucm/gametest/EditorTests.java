@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -351,7 +352,8 @@ public class EditorTests {
 	private static final String SWINGS_JSON = """
 		{"format_version": "1.8.0", "animations": {
 			"animation.editor_a": {"animation_length": 1, "bones": {"head": {"rotation": [10, 0, 0]}}},
-			"animation.editor_b": {"animation_length": 2, "bones": {"body": {"rotation": {"0": [0, 0, 0], "1.50": ["math.sin(1)", 0, 0]}}}}}}""";
+			"animation.editor_b": {"animation_length": 2, "bones": {"body": {"rotation": {"0": [0, 0, 0], "1.50": ["math.sin(1)", 0, 0]}}}}},
+		"ucm": {"animation.editor_a": {"events": {"0.50": [{"type": "heal", "of": "$this", "amount": 1}]}}}}""";
 
 	@GameTest(template = "empty", batch = "ucm_editor", timeoutTicks = 300)
 	public static void saveAnimation(GameTestHelper helper) throws IOException {
@@ -395,6 +397,7 @@ public class EditorTests {
 				JsonElement written = JsonParser.parseString(read(file)).getAsJsonObject().get("animations");
 				helper.assertValueEqual(JsonParser.parseString(edited), written.getAsJsonObject().get("animation.editor_a"), "saved animation");
 				helper.assertValueEqual(other.toString(), written.getAsJsonObject().get("animation.editor_b").toString(), "the other animation");
+				helper.assertValueEqual(JsonParser.parseString(SWINGS_JSON).getAsJsonObject().get("ucm"), JsonParser.parseString(read(file)).getAsJsonObject().get("ucm"), "events in the file");
 				helper.assertFalse(Files.exists(copy), "also wrote a copy to the ucm pack");
 				Vector3f head = new Vector3f();
 				Scripts.current().animation(ResourceLocation.parse("ucmgametest:editor_a")).bones().get("head").rotation().sample(0, new MolangContext(), head);
@@ -456,7 +459,7 @@ public class EditorTests {
 	@GameTest(template = "empty", batch = "ucm_editor_copy", timeoutTicks = 300)
 	public static void saveAnimationCopy(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
-		Path copy = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm/data/ucmgametest/ucm/animations/test.json");
+		Path copy = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm/data/ucmgametest/ucm/animations/events.json");
 		List<String> packs = new ArrayList<>(server.getPackRepository().getSelectedIds());
 		packs.remove("file/ucm");
 		AtomicReference<Boolean> off = new AtomicReference<>(), cleaned = new AtomicReference<>();
@@ -468,15 +471,15 @@ public class EditorTests {
 			.thenExecute(() -> {
 				try {
 					Files.createDirectories(copy.getParent());
-					Files.writeString(copy, "{\"animations\": {\"animation.mine\": " + mine + "}}");
+					Files.writeString(copy, "{\"animations\": {\"animation.mine\": " + mine + ", \"animation.events.once\": " + mine + "}}");
 				} catch (IOException e) {
 					throw new UncheckedIOException(e);
 				}
-				saveAnimation(server, "ucmgametest:animations/test", "animation.test.once", edited, "", saved::set);
+				saveAnimation(server, "ucmgametest:animations/events", "animation.events.slam", edited, "", saved::set);
 			})
 			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save reload"))
 			.thenExecute(() -> {
-				JsonObject written = JsonParser.parseString(read(copy)).getAsJsonObject().getAsJsonObject("animations");
+				JsonObject root = JsonParser.parseString(read(copy)).getAsJsonObject(), written = root.getAsJsonObject("animations");
 				try {
 					Files.delete(copy);
 				} catch (IOException e) {
@@ -485,8 +488,11 @@ public class EditorTests {
 				server.reloadResources(server.getPackRepository().getSelectedIds()).whenComplete((done, error) -> cleaned.set(error == null));
 				helper.assertValueEqual("ucm.editor.copied", saved.get().message(), "message");
 				helper.assertValueEqual(JsonParser.parseString(mine), written.get("animation.mine"), "the animation that was already there");
-				helper.assertValueEqual(JsonParser.parseString(edited), written.get("animation.test.once"), "saved animation");
-				helper.assertTrue(written.has("animation.test.loop"), "the jar's other animation is missing");
+				helper.assertValueEqual(JsonParser.parseString(edited), written.get("animation.events.slam"), "saved animation");
+				helper.assertTrue(written.has("animation.events.loop"), "the jar's other animation is missing");
+				helper.assertValueEqual(JsonParser.parseString(mine), written.get("animation.events.once"), "the one both have");
+				helper.assertTrue(root.has("ucm"), "the events didn't come along");
+				helper.assertValueEqual(Set.of("animation.events.slam", "animation.events.loop"), root.getAsJsonObject("ucm").keySet(), "animations with events in the copy");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(cleaned.get() != null, "waiting for the cleanup reload"))
 			.thenSucceed();

@@ -62,6 +62,10 @@ public final class Animations {
 	}
 
 	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Original, JsonObject> replacing) {
+		return load(files, errors, replacing, new HashMap<>());
+	}
+
+	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Original, JsonObject> replacing, Map<Where, Animation> spots) {
 		Map<ResourceLocation, Animation> animations = new HashMap<>();
 		Map<ResourceLocation, ResourceLocation> fileOf = new HashMap<>();
 		Map<Original, ResourceLocation> copies = new HashMap<>();
@@ -80,6 +84,7 @@ public final class Animations {
 				replacing.put(animation.copyOf(), json.getAsJsonObject().getAsJsonObject("animations").getAsJsonObject(name));
 			}
 			animations.put(animation.id(), animation);
+			spots.put(new Where(file, "animations").child(name), animation);
 		}));
 		return animations;
 	}

@@ -626,6 +626,44 @@ public class MoveTests {
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void lastEventBeforeSameAnimation(GameTestHelper helper) {
+		Move move = Scripts.current().moves().move(id("end_quits"));
+		helper.assertTrue(move != null, "end_quits didn't load: " + Scripts.current().errors());
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		helper.assertTrue(PlayerMoves.play(player, move), "move didn't start");
+		helper.runAfterDelay(10, () -> {
+			for (int i = 0; i < 10; i++) PlayerMoves.tick(player);
+			helper.assertValueEqual(1.0, count(player, "event_end"), "end event runs");
+			helper.assertValueEqual(0.0, count(player, "phase_starts"), "second phase started");
+			helper.assertTrue(PlayerMoves.timeline(player) == null, "move kept running");
+			PlayerMoves.forget(player);
+			Animator.forget(player);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
+	public static void lastEventRestartsMove(GameTestHelper helper) {
+		Move move = Scripts.current().moves().move(id("end_again"));
+		helper.assertTrue(move != null, "end_again didn't load: " + Scripts.current().errors());
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		helper.assertTrue(PlayerMoves.play(player, move), "move didn't start");
+		helper.runAfterDelay(10, () -> {
+			helper.assertValueEqual(1.0, count(player, "event_start"), "event at 0 in the first round");
+			for (int i = 0; i < 10; i++) PlayerMoves.tick(player);
+			helper.assertTrue(PlayerMoves.timeline(player) != null, "end event didn't start the move again");
+		});
+		helper.runAfterDelay(12, () -> {
+			PlayerMoves.tick(player);
+			helper.assertValueEqual(2.0, count(player, "event_start"), "event at 0 in the second round");
+			helper.assertTrue(PlayerMoves.playing(player, move.id(), null), "second round stopped");
+			PlayerMoves.forget(player);
+			Animator.forget(player);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void blockedHitsDontCount(GameTestHelper helper) {
 		List<Player> players = new ArrayList<>();
 		for (String move : List.of("scripted", "charge")) {

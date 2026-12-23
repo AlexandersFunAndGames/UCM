@@ -318,4 +318,52 @@ class CoreTests {
 		assertEquals(new Vec3(0, 0, 1), call(scripts, "norm", new Vec3(0, 0, 9)), "normalize (0,0,9)");
 		assertEquals(new Vec3(8, 10, 2), call(scripts, "combo", new Vec3(1, 1, 1), new Vec3(4, 5, 1)), "scale((a + b) - a, 2) is b * 2");
 	}
+
+	@Test
+	void animationEventErrors() {
+		Scripts scripts = load("functions/broken", """
+			{"body": [{"type": "call", "function": "missing"}]}""", "animations/slam", """
+			{
+				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}},
+				"ucm": {
+					"animation.old_name": {"events": {}},
+					"animation.slam": {
+						"sounds": {},
+						"events": {
+							"0.5": [{"type": "store", "key": "missing", "of": "$this", "value": 1}],
+							"0.75": [{"type": "call", "function": "broken"}],
+							"1": [{"type": "stop_animation", "of": "$this"}],
+							"-0.5": [{"type": "stop_animation", "of": "$this"}],
+							"1.5": [{"type": "stop_animation", "of": "$this"}],
+							"soon": [{"type": "stop_animation", "of": "$this"}]
+						}
+					}
+				}
+			}""", "animations/wave", """
+			{"animations": {"animation.wave": {"animation_length": 1, "bones": {}}}, "ucm": []}""");
+		List<String> spots = scripts.errors().stream().filter(error -> error.file().equals(id("animations/slam"))).map(LoadError::path).sorted().toList();
+		assertEquals(List.of("ucm.animation.old_name", "ucm.animation.slam.events.-0.5", "ucm.animation.slam.events.0.5[0].key", "ucm.animation.slam.events.0.75", "ucm.animation.slam.events.1.5", "ucm.animation.slam.events.soon", "ucm.animation.slam.sounds"),
+			spots, () -> "errors: " + scripts.errors());
+		assertNotNull(scripts.animation(id("slam")), "the animation didn't load");
+		assertEquals(List.of("ucm"), scripts.errors().stream().filter(error -> error.file().equals(id("animations/wave"))).map(LoadError::path).toList(), "\"ucm\" as a list");
+		assertNotNull(scripts.animation(id("wave")), "the other animation didn't load");
+		assertEquals(1, scripts.animationEvents().get(id("slam")).size(), "events that are fine");
+	}
+
+	@Test
+	void hitboxErrors() {
+		Scripts scripts = load("functions/broken", """
+			{"params": {"e": "living", "shape": "string"}, "body": [
+				{"type": "hitbox", "of": "$e", "shape": "cone", "range": 2, "actions": []},
+				{"type": "hitbox", "of": "$e", "shape": "$shape", "range": 2, "actions": []},
+				{"type": "hitbox", "of": "$e", "shape": "sphere", "actions": []},
+				{"type": "hitbox", "of": "$e", "shape": "arc", "actions": []},
+				{"type": "hitbox", "of": "$e", "shape": "box", "actions": []},
+				{"type": "hitbox", "of": "$e", "shape": "sphere", "range": 2, "size": {"type": "vec3", "x": 1}, "actions": []},
+				{"type": "hitbox", "of": "$e", "shape": "box", "size": {"type": "vec3", "x": 1}, "angle": 90, "actions": []},
+				{"type": "hitbox", "of": "$e", "shape": "box", "size": {"type": "vec3", "x": 1}, "range": 2, "actions": []}
+			]}""");
+		assertEquals(List.of("body[0].shape", "body[1].shape", "body[2].range", "body[3].range", "body[4].size", "body[5].size", "body[6].angle", "body[7].range"),
+			scripts.errors().stream().map(LoadError::path).toList(), () -> "errors: " + scripts.errors());
+	}
 }

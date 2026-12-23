@@ -139,8 +139,9 @@ public final class Args {
 	}
 
 	public int declare(String input, ValueType varType) {
-		Expr name = spec.args().get(input);
-		return name == null ? -1 : compiler.declare(name(input), varType, false, name.where());
+		if (!has(input)) return -1;
+		Expr.Literal name = (Expr.Literal) expr(input);
+		return compiler.declare(name.value().getAsString(), varType, false, name.where());
 	}
 
 	public Compiler.Var variable(String input) {

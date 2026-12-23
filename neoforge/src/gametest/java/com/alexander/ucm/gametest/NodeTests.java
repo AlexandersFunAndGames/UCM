@@ -66,6 +66,51 @@ public class NodeTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void hitboxShapes(GameTestHelper helper) {
+		String file = """
+			{"params": {"me": "living"}, "body": [{"type": "hitbox", "of": "$me", %s, "actions": [
+				{"type": "hurt", "of": "$%s", "amount": 3},
+				{"type": "store", "key": "event_start", "of": "$me", "value": {"type": "add", "a": {"type": "data", "key": "event_start", "of": "$me"}, "b": 1}}]}]}""";
+		Scripts scripts = load(helper,
+			"data/event_start", """
+				{"type": "number"}""",
+			"functions/sphere", file.formatted("\"shape\": \"sphere\", \"range\": 1.5", "target"),
+			"functions/arc", file.formatted("\"shape\": \"arc\", \"range\": 3, \"angle\": 200, \"target\": \"e\"", "e"),
+			"functions/box", file.formatted("\"shape\": \"box\", \"size\": {\"type\": \"vec3\", \"x\": 1, \"y\": 2, \"z\": 3}", "target"),
+			"functions/count", """
+				{"params": {"me": "living"}, "returns": "number", "value": {"type": "data", "key": "event_start", "of": "$me"}}""");
+		// husks don't burn in daylight
+		Zombie me = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 1, 3);
+		// faces +z
+		me.setYRot(0);
+		me.setYHeadRot(0);
+		Zombie beside = helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 3);
+		Zombie ahead = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 1, 5);
+		Zombie behind = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 1, 0);
+		helper.spawn(EntityType.ARMOR_STAND, 3, 1, 4);
+
+		assertHit(helper, scripts, "sphere", me, List.of(beside), List.of(ahead, behind));
+		helper.assertValueEqual(1.0, call(helper, scripts, "count", me), "runs of the sphere");
+		assertHit(helper, scripts, "arc", me, List.of(ahead, beside), List.of(behind));
+		assertHit(helper, scripts, "box", me, List.of(ahead), List.of(beside, behind));
+		helper.assertValueEqual(4.0, call(helper, scripts, "count", me), "runs of all three");
+		helper.succeed();
+	}
+
+	private static void assertHit(GameTestHelper helper, Scripts scripts, String function, Zombie me, List<Zombie> inside, List<Zombie> outside) {
+		for (List<Zombie> zombies : List.of(inside, outside)) {
+			for (Zombie zombie : zombies) {
+				zombie.setHealth(zombie.getMaxHealth());
+				zombie.invulnerableTime = 0;
+			}
+		}
+		call(helper, scripts, function, me);
+		for (Zombie zombie : inside) helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), function + " missed the one at " + helper.relativePos(zombie.blockPosition()));
+		for (Zombie zombie : outside) helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), function + " health at " + helper.relativePos(zombie.blockPosition()));
+		helper.assertValueEqual(me.getMaxHealth(), me.getHealth(), function + " owner health");
+	}
+
+	@GameTest(template = "empty")
 	public static void stunNode(GameTestHelper helper) {
 		Scripts scripts = load(helper, "functions/stun", """
 			{"params": {"e": "living"}, "body": [{"type": "stun", "of": "$e", "ticks": 3}]}""", "functions/stunned", """

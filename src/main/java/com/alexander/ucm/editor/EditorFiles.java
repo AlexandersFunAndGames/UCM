@@ -209,12 +209,22 @@ public final class EditorFiles {
 			if (!from.has(name) && !to.has(name) && Scripts.current().animation(Animations.parse(file, name, animation).id()) != null) return "ucm.editor.name_taken";
 			JsonElement replaced = to.has(name) ? to.get(name) : from.has(name) ? from.get(name) : JsonNull.INSTANCE;
 			if (changed(base, replaced, animation)) return CHANGED;
+			copyEvents(source, root, from.keySet().stream().filter(other -> !to.has(other)).toList());
 			for (String other : from.keySet()) {
 				if (!to.has(other)) to.add(other, from.get(other));
 			}
 			to.add(name, animation);
 			return null;
 		});
+	}
+
+	private static void copyEvents(JsonObject source, JsonObject root, List<String> names) {
+		if (!(source.get("ucm") instanceof JsonObject from) || root.has("ucm") && !root.get("ucm").isJsonObject()) return;
+		JsonObject to = root.has("ucm") ? root.getAsJsonObject("ucm") : new JsonObject();
+		for (String name : names) {
+			if (from.has(name) && !to.has(name)) to.add(name, from.get(name));
+		}
+		if (!to.isEmpty()) root.add("ucm", to);
 	}
 
 	private static Written saveMove(MinecraftServer server, String pack, Edit edit) {

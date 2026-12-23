@@ -24,6 +24,8 @@ import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -168,7 +170,12 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void sendFiles(Collection<ServerPlayer> players) {
 		Map<ResourceLocation, String> files = new HashMap<>();
-		Scripts.current().animationFiles().forEach((file, json) -> files.put(file, json.toString()));
+		Scripts.current().animationFiles().forEach((file, json) -> {
+			JsonElement sent = json.deepCopy();
+			// events only run here
+			if (sent instanceof JsonObject root) root.remove("ucm");
+			files.put(file, sent.toString());
+		});
 		AnimationFilesPayload payload = new AnimationFilesPayload(files);
 		Map<ResourceLocation, String> moveFiles = new HashMap<>();
 		Scripts.current().moves().files().forEach((file, json) -> moveFiles.put(file, json.toString()));

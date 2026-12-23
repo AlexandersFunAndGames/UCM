@@ -207,7 +207,10 @@ public class UCMNeoForge {
 			event.setRatioX(-flight.x);
 			event.setRatioZ(-flight.z);
 		});
-		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> DataStore.resyncDropped());
+		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> {
+			DataStore.resyncDropped();
+			Animator.tick();
+		});
 		NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
 			DataStore.forgetResync();
 			EditorFiles.reset();
@@ -246,6 +249,7 @@ public class UCMNeoForge {
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, LivingDeathEvent.class, event -> {
 			LivingEntity dying = event.getEntity();
 			if (dying.level().isClientSide) return;
+			Animator.died(dying);
 			Frame frame = Triggers.ENTITY_DEATH.frame(dying);
 			if (frame == null) return;
 			frame.obj(Triggers.DEATH_KILLER.slot(), event.getSource().getEntity());

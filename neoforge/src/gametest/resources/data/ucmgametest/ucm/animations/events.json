@@ -1,0 +1,27 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.events.once": {"animation_length": 0.5, "bones": {}},
+		"animation.events.slam": {"animation_length": 0.5, "bones": {}},
+		"animation.events.loop": {"loop": true, "animation_length": 0.5, "bones": {}}
+	},
+	"ucm": {
+		"animation.events.slam": {
+			"events": {
+				"0.25": {"type": "hitbox", "of": "$this", "shape": "sphere", "range": 2, "actions": [{"type": "hurt", "of": "$target", "amount": 3, "attacker": "$this"}]}
+			}
+		},
+		"animation.events.once": {
+			"events": {
+				"0.5": [{"type": "store", "key": "event_end", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_end", "of": "$this"}, "b": 1}}],
+				"0": [{"type": "store", "key": "event_start", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_start", "of": "$this"}, "b": 1}}],
+				"0.25": {"type": "store", "key": "event_middle", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_middle", "of": "$this"}, "b": 1}}
+			}
+		},
+		"animation.events.loop": {
+			"events": {
+				"0.2": [{"type": "store", "key": "event_middle", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_middle", "of": "$this"}, "b": 1}}]
+			}
+		}
+	}
+}

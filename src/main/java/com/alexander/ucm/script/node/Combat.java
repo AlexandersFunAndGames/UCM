@@ -1,6 +1,8 @@
 package com.alexander.ucm.script.node;
 
 import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.IdKind;
@@ -26,8 +28,11 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
@@ -55,6 +60,8 @@ final class Combat {
 				mob.doHurtTarget(e);
 			};
 		}));
+		r.accept("hitbox", NodeType.action().in("of", LIVING).in("shape", STRING).optional("range", NUMBER).optional("angle", NUMBER).optional("size", VEC3)
+			.optional("offset", VEC3).in("yaw", NUMBER, 0).optionalName("target", "target").actions("actions").side(Side.SERVER).build(Combat::hitbox));
 		r.accept("knockback", NodeType.action().in("of", LIVING).in("strength", NUMBER).in("from", VEC3).side(Side.SERVER).build(Combat::knockback));
 		r.accept("swing", NodeType.action().in("of", LIVING).optional("hand", STRING).side(Side.SERVER).build(Combat::swing));
 		r.accept("look_at", NodeType.action().in("of", MOB).in("at", VEC3).optional("instant", BOOLEAN).side(Side.SERVER).build(Combat::lookAt));
@@ -147,6 +154,61 @@ final class Combat {
 			// players only get their motion synced when this is set
 			e.hurtMarked = true;
 		};
+	}
+
+	private static ActionNode hitbox(Args a) {
+		String name = a.literal("shape");
+		Move.Shape shape = "sphere".equals(name) ? Move.Shape.SPHERE : "arc".equals(name) ? Move.Shape.ARC : "box".equals(name) ? Move.Shape.BOX : null;
+		if (shape == null) throw new CompileException(a.where().child("shape"), "expected \"sphere\", \"arc\" or \"box\" written right in the script");
+		boolean box = shape == Move.Shape.BOX;
+		if (box && a.has("range")) throw a.error("range", "box hitboxes use size, not range");
+		if (box && !a.has("size")) throw a.error("size", "missing \"size\", like {\"type\": \"vec3\", \"x\": 2, \"y\": 2, \"z\": 3}");
+		if (!box && a.has("size")) throw a.error("size", "only box hitboxes use size");
+		if (!box && !a.has("range")) throw a.error("range", "missing \"range\"");
+		if (shape != Move.Shape.ARC && a.has("angle")) throw a.error("angle", "only arc hitboxes use angle");
+
+		ValueNode<?> of = a.value("of");
+		NumberNode range = box ? c -> 0 : a.number("range");
+		NumberNode angle = a.has("angle") ? a.number("angle") : c -> 90;
+		ValueNode<?> size = box ? a.value("size") : null;
+		ValueNode<?> offset = a.has("offset") ? a.value("offset") : null;
+		NumberNode yaw = a.number("yaw");
+		Where where = a.where();
+		a.push();
+		int slot = a.declare("target", LIVING);
+		ActionNode body = a.actions("actions");
+		a.pop();
+		return c -> {
+			LivingEntity e = (LivingEntity) of.eval(c);
+			if (e == null) throw new ScriptException("tried to put a hitbox on nothing", where);
+			double r = range.eval(c), degrees = angle.eval(c);
+			Vec3 dimensions = size == null ? Vec3.ZERO : (Vec3) size.eval(c);
+			if (!box && !(r > 0 && r <= MoveParser.MAX_RANGE)) throw new ScriptException("hitbox range can't be " + r, where);
+			if (!(degrees > 0 && degrees <= 360)) throw new ScriptException("hitbox angle can't be " + degrees, where);
+			if (box && !(fits(dimensions.x) && fits(dimensions.y) && fits(dimensions.z))) throw new ScriptException("hitbox size can't be " + dimensions, where);
+			Vec3 moved = offset == null ? Vec3.ZERO : (Vec3) offset.eval(c);
+			if (!Double.isFinite(moved.x) || !Double.isFinite(moved.y) || !Double.isFinite(moved.z)) throw new ScriptException("hitbox offset can't be " + moved, where);
+			float turn = (float) yaw.eval(c);
+			if (!Float.isFinite(turn)) throw new ScriptException("hitbox yaw can't be " + turn, where);
+			Move.Area area = new Move.Area(shape, (float) r, (float) degrees, dimensions, moved, turn);
+
+			Vec3 eye = e.getEyePosition();
+			float facing = e.getYHeadRot();
+			AABB self = e.getBoundingBox();
+			List<LivingEntity> found = e.level().getEntitiesOfClass(LivingEntity.class, Hits.reach(area, eye, facing, self),
+				t -> t != e && Hits.fighter(t) && t.isAlive() && !t.isSpectator() && Hits.inside(area, eye, facing, self, t.getBoundingBox()));
+			found.sort(Comparator.comparingDouble(t -> t.distanceToSqr(eye)));
+			for (LivingEntity t : found.subList(0, Math.min(found.size(), Hits.MAX_TARGETS))) {
+				if (!t.isAlive()) continue;
+				c.step(where);
+				c.set(slot, LIVING, t);
+				body.run(c);
+			}
+		};
+	}
+
+	private static boolean fits(double side) {
+		return side > 0 && side <= MoveParser.MAX_RANGE;
 	}
 
 	private static ActionNode swing(Args a) {

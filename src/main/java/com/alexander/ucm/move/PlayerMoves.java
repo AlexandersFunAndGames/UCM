@@ -271,7 +271,7 @@ public final class PlayerMoves {
 		}
 		if (state.timeline == timeline && timeline.done()) {
 			end(player, state);
-			state.last = timeline;
+			if (state.timeline == null) state.last = timeline;
 		}
 	}
 
@@ -430,7 +430,11 @@ public final class PlayerMoves {
 		Move.Phase phase = timeline.phase();
 		ResourceLocation id = phase.played();
 		if (id != null) {
-			if (state.animation != null && !state.animation.equals(id)) Animator.stopToOthers(player, state.animation, FADE);
+			if (state.animation != null) {
+				if (state.animation.equals(id)) Animator.finish(player, id);
+				else Animator.stopToOthers(player, state.animation, FADE);
+			}
+			if (state.timeline != timeline) return;
 			Animator.playToOthers(player, Scripts.current().animation(id), FADE, END_FADE, phase.firstPerson(), phase.model());
 			state.animation = id;
 		}
@@ -498,15 +502,17 @@ public final class PlayerMoves {
 		Move move = state.timeline.move();
 		state.ended = player.level().getGameTime();
 		if (move.cooldown() > 0) state.ready.put(move.id(), state.ended + move.cooldown());
-		if (state.animation != null) Animator.stopToOthers(player, state.animation, END_FADE);
+		ResourceLocation animation = state.animation;
 		state.carry.clear();
 		state.timeline = null;
 		state.animation = null;
+		if (animation != null) Animator.stopToOthers(player, animation, END_FADE);
 	}
 
 	private static void cancel(Player player, State state) {
+		int sequence = state.sequence;
 		end(player, state);
-		if (state.sequence >= -state.played && player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().cancelMove(serverPlayer, state.sequence);
+		if (sequence >= -state.played && player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().cancelMove(serverPlayer, sequence);
 	}
 
 	public static void endAll() {

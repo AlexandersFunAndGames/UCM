@@ -185,7 +185,7 @@ public final class Hits {
 		return entity instanceof LivingEntity && !(entity instanceof ArmorStand);
 	}
 
-	private static AABB reach(Move.Area area, Vec3 eye, float yaw, AABB self) {
+	public static AABB reach(Move.Area area, Vec3 eye, float yaw, AABB self) {
 		Vec3 from = eye.add(turned(area.offset(), yaw));
 		double reach = area.reach();
 		return switch (area.shape()) {

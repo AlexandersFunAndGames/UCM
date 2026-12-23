@@ -4,10 +4,13 @@ import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
+import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.store.DataKey;
+import com.alexander.ucm.store.DataStore;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
@@ -18,6 +21,8 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 @GameTestHolder("ucmgametest")
@@ -102,5 +107,104 @@ public class AnimationTests {
 		}
 		helper.assertValueEqual("[]", ids(zombie), "nothing active");
 		helper.succeed();
+	}
+
+	private static int count(Zombie zombie, String key) {
+		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(zombie).get(DataKey.active(id(key)));
+		return entry == null ? 0 : ((Number) entry.value()).intValue();
+	}
+
+	private static String counts(Zombie zombie) {
+		return count(zombie, "event_start") + " " + count(zombie, "event_middle") + " " + count(zombie, "event_end");
+	}
+
+	private static List<Long> watch(GameTestHelper helper, Zombie zombie, String key) {
+		List<Long> ticks = new ArrayList<>();
+		long start = helper.getLevel().getGameTime();
+		helper.onEachTick(() -> {
+			while (ticks.size() < count(zombie, key)) ticks.add(helper.getLevel().getGameTime() - start);
+		});
+		return ticks;
+	}
+
+	private static void assertTicks(GameTestHelper helper, List<Integer> expected, List<Long> ticks, String what) {
+		boolean close = expected.size() == ticks.size();
+		for (int i = 0; close && i < expected.size(); i++) close = Math.abs(expected.get(i) - ticks.get(i)) <= 1;
+		helper.assertTrue(close, what + " ran at ticks " + ticks + ", expected " + expected);
+	}
+
+	@GameTest(template = "empty")
+	public static void eventsRunOnce(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1), stopped = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 2, 1, 1);
+		List<Long> start = watch(helper, zombie, "event_start"), middle = watch(helper, zombie, "event_middle"), end = watch(helper, zombie, "event_end");
+		call(scripts, "play", zombie, "ucmgametest:events.once", 1.0);
+		call(scripts, "play", stopped, "ucmgametest:events.once", 1.0);
+		helper.runAfterDelay(3, () -> call(scripts, "stop", stopped, "ucmgametest:events.once"));
+		helper.runAfterDelay(20, () -> {
+			assertTicks(helper, List.of(0), start, "the event at 0");
+			assertTicks(helper, List.of(5), middle, "the event in the middle");
+			assertTicks(helper, List.of(10), end, "the event at the end");
+			helper.assertValueEqual("1 0 0", counts(stopped), "start, middle and end of the stopped one");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void eventsRunEveryLoop(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		List<Long> ticks = watch(helper, zombie, "event_middle");
+		call(scripts, "play", zombie, "ucmgametest:events.loop", 1.0);
+		helper.runAfterDelay(18, () -> {
+			assertTicks(helper, List.of(4, 14), ticks, "the looping event");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void deathStopsEvents(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+		call(scripts, "play", zombie, "ucmgametest:events.once", 1.0);
+		helper.runAfterDelay(3, zombie::kill);
+		helper.runAfterDelay(15, () -> {
+			helper.assertFalse(zombie.isRemoved(), "the body is already gone");
+			helper.assertValueEqual("1 0 0", counts(zombie), "start, middle and end of the killed one");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void replayOnTheLastTick(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+		long start = helper.getLevel().getGameTime();
+		call(scripts, "play", zombie, "ucmgametest:events.once", 1.0);
+		call(scripts, "play", zombie, "ucmgametest:events.once", 1.0);
+		helper.runAfterDelay(10, () -> {
+			helper.assertValueEqual(10L, helper.getLevel().getGameTime() - start, "ticks of the first play");
+			call(scripts, "play", zombie, "ucmgametest:events.once", 1.0);
+			helper.assertValueEqual("1 1 1", counts(zombie), "start, middle and end of the first play");
+		});
+		helper.runAfterDelay(25, () -> {
+			helper.assertValueEqual("2 2 2", counts(zombie), "start, middle and end after both");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void hitboxInEvent(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		// husks don't burn in daylight
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1), near = helper.spawnWithNoFreeWill(EntityType.HUSK, 2, 1, 1);
+		call(scripts, "play", zombie, "ucmgametest:events.slam", 1.0);
+		// the event is at 0.25 seconds
+		helper.runAfterDelay(3, () -> helper.assertValueEqual(near.getMaxHealth(), near.getHealth(), "health before the event"));
+		helper.runAfterDelay(8, () -> {
+			helper.assertTrue(near.getHealth() < near.getMaxHealth(), "the zombie in range wasn't hurt");
+			helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), "owner health");
+			helper.succeed();
+		});
 	}
 }

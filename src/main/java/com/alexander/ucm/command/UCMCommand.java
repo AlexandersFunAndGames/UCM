@@ -6,6 +6,7 @@ import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.ai.ScriptBehavior;
 import com.alexander.ucm.ai.ScriptGoal;
+import com.alexander.ucm.anim.AnimationEvent;
 import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
@@ -96,15 +97,19 @@ public final class UCMCommand {
 				if (event.failures() > 0) failing.add(event);
 			}
 		}
+		List<AnimationEvent> failingKeyframes = scripts.animationEvents().values().stream().flatMap(List::stream).filter(event -> event.failures() > 0).toList();
 		List<GoalScript> failingGoals = scripts.goals().stream().filter(goal -> goal.failures() > 0).toList();
 		Map<ResourceLocation, Moves.Failure> failingMoves = scripts.moves().failures();
 		List<LoadError> errors = scripts.errorsWithoutTies(), warnings = scripts.warnings();
-		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", errors.size(), failing.size(), failingGoals.size(), failingMoves.size(), warnings.size()), false);
+		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", errors.size(), failing.size() + failingKeyframes.size(), failingGoals.size(), failingMoves.size(), warnings.size()), false);
 		List<Component> lines = new ArrayList<>();
 		for (LoadError error : errors) {
 			lines.add(copyable(Component.literal(error.toString()), error.toString()));
 		}
 		for (ScriptEvent event : failing) {
+			lines.add(copyable(Component.translatable("commands.ucm.errors.event", event.failures(), event.firstFailure()), event.firstFailure()));
+		}
+		for (AnimationEvent event : failingKeyframes) {
 			lines.add(copyable(Component.translatable("commands.ucm.errors.event", event.failures(), event.firstFailure()), event.firstFailure()));
 		}
 		for (GoalScript goal : failingGoals) {
