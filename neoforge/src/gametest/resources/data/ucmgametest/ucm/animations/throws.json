@@ -1,0 +1,50 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.throws.twice": {"animation_length": 1, "bones": {}},
+		"animation.throws.recall": {"animation_length": 0.1, "bones": {}},
+		"animation.throws.loop": {"loop": true, "animation_length": 0.5, "bones": {}},
+		"animation.throws.before_skip": {"animation_length": 1.2, "bones": {}},
+		"animation.throws.skipped": {"animation_length": 1.2, "bones": {}},
+		"animation.throws.hook": {"animation_length": 1, "bones": {}},
+		"animation.throws.hook_loop": {"loop": true, "animation_length": 0.2, "bones": {}},
+		"animation.throws.hook_short": {"animation_length": 0.2, "bones": {}}
+	},
+	"ucm": {
+		"animation.throws.twice": {
+			"hitboxes": [
+				{"from": 0.2, "shape": "thrown", "range": 7, "actions": [
+					{"type": "attack", "attacker": "$this", "target": "$target", "ignore_iframes": true},
+					{"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}
+				]},
+				{"from": 0.6, "shape": "thrown", "range": 7, "actions": []}
+			]
+		},
+		"animation.throws.recall": {
+			"hitboxes": {"from": 0, "shape": "thrown", "range": 7, "recall": true, "actions": {"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}}
+		},
+		"animation.throws.loop": {
+			"hitboxes": {"from": 0.1, "shape": "thrown", "range": 2, "actions": []}
+		},
+		"animation.throws.before_skip": {
+			"hitboxes": {"from": 0.25, "shape": "thrown", "range": 4, "actions": []},
+			"skips": {"from": 0.3, "to": 1, "when": "land"}
+		},
+		"animation.throws.skipped": {
+			"hitboxes": {"from": 0.5, "shape": "thrown", "range": 4, "actions": []},
+			"skips": {"from": 0.3, "to": 1, "when": "land"}
+		},
+		"animation.throws.hook": {
+			"hitboxes": {"from": 0, "shape": "thrown", "range": 7, "actions": {"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}},
+			"carry": {"from": 0, "to": 1}
+		},
+		"animation.throws.hook_loop": {
+			"hitboxes": {"from": 0, "shape": "thrown", "range": 7, "actions": {"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}},
+			"carry": {"from": 0, "to": 0.2}
+		},
+		"animation.throws.hook_short": {
+			"hitboxes": {"from": 0, "shape": "thrown", "range": 7, "actions": {"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}},
+			"carry": {"from": 0, "to": 0.2}
+		}
+	}
+}

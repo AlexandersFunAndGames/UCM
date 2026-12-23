@@ -15,6 +15,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -61,18 +62,21 @@ public final class AnimationHitbox {
 				if (!Parser.isName(target)) parser.fail(where.child("target"), "expected a variable name like \"victim\"");
 				else if (target.equals("this") || target.equals("level")) parser.fail(where.child("target"), "$" + target + " is already something else here");
 			}
-			Expr actions = object.has("actions") ? parser.expr(object.get("actions"), where.child("actions")) : parser.fail(where.child("actions"), "missing \"actions\"");
+			Expr actions = object.has("actions")
+				? parser.expr(object.get("actions"), where.child("actions"))
+				: parser.fail(where.child("actions"), "missing \"actions\"");
 			if (errors.size() == before) sources.add(new Source(animation.id(), row, target, actions));
 		}
 	}
 
-	void run(LivingEntity self, LivingEntity target, boolean first, Map<String, Object> values, int budget) {
+	void run(LivingEntity self, LivingEntity target, boolean first, @Nullable Vec3 way, Map<String, Object> values, int budget) {
 		Frame frame = new Frame(frameSize);
 		frame.obj(this.self, self);
 		frame.obj(level, self.level());
 		frame.obj(this.target, target);
 		Ctx c = new Ctx(frame, budget);
 		c.firstTarget(first);
+		c.flight(way);
 		AnimationValues.put(c, this.values, values);
 		try {
 			body.run(c);

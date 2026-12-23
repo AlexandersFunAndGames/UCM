@@ -98,7 +98,7 @@ public final class LocalRows {
 				Key key = new Key(id, playing.start(), playing.number());
 				Run run = RUNS.computeIfAbsent(key, k -> new Run());
 				run.playing = playing;
-				if (!stunned && (player.onGround() || player.isInLiquid()) && skip(player, run, now)) {
+				if (skip(player, run, now)) {
 					RUNS.remove(key);
 					key = new Key(id, run.playing.start(), playing.number());
 					RUNS.put(key, run);
@@ -144,20 +144,47 @@ public final class LocalRows {
 		Animation animation = playing.animation();
 		double at = seconds(playing, now);
 		Pass pass = Pass.between(animation, at, at).getFirst();
-		for (AnimationSkip row : ClientAnimations.skips(animation.id())) {
-			double target = row.target(animation, pass), reached = target - Animator.JUST_BEFORE;
-			if (!row.holds(pass) || run.checked >= reached) continue;
-			double before = row.before(animation, pass);
-			if (run.checked < before) LocalRowHits.check(player, playing, Pass.between(animation, run.checked, before), run.struck);
-			if (run.reached < before) move(player, run, before, false);
-			ClientAnimations.jump(now, player.getId(), animation.id(), playing.number(), target);
-			run.playing = playing.jump(now, target);
-			run.reached = run.checked = reached;
-			LocalAttacks.jumped(run.playing);
-			PacketDistributor.sendToServer(new AnimationSkipRowPayload(animation.id(), playing.number(), row.index()));
-			return true;
+		AnimationSkip row = due(player, run, pass);
+		if (row == null) return false;
+		double before = row.before(animation, pass), target = row.target(animation, pass);
+		if (run.checked < before) {
+			List<Pass> passes = Pass.between(animation, run.checked, before);
+			LocalRowHits.release(player, playing, passes);
+			LocalRowHits.check(player, playing, passes, run.struck);
 		}
-		return false;
+		if (run.reached < before) move(player, run, before, false);
+		ClientAnimations.jump(now, player.getId(), animation.id(), playing.number(), target);
+		run.playing = playing.jump(now, target);
+		run.reached = run.checked = target - Animator.JUST_BEFORE;
+		LocalAttacks.jumped(run.playing);
+		PacketDistributor.sendToServer(new AnimationSkipRowPayload(animation.id(), playing.number(), row.index()));
+		return true;
+	}
+
+	@Nullable
+	private static AnimationSkip due(LocalPlayer player, Run run, Pass pass) {
+		if (!player.onGround() && !player.isInLiquid() || Hits.stunned(player)) return null;
+		Animation animation = run.playing.animation();
+		for (AnimationSkip row : ClientAnimations.skips(animation.id())) {
+			if (row.holds(pass) && run.checked < row.target(animation, pass) - Animator.JUST_BEFORE) return row;
+		}
+		return null;
+	}
+
+	static void release(LocalPlayer player, Playing playing) {
+		long now = player.level().getGameTime();
+		for (Run run : RUNS.values()) {
+			if (run.playing.move() && run.playing.number() == playing.number() && run.playing.animation().id().equals(playing.animation().id())) release(player, run, now);
+		}
+	}
+
+	private static void release(LocalPlayer player, Run run, long now) {
+		Animation animation = run.playing.animation();
+		double to = seconds(run.playing, now);
+		Pass pass = Pass.between(animation, to, to).getFirst();
+		AnimationSkip row = due(player, run, pass);
+		if (row != null) to = row.before(animation, pass);
+		LocalRowHits.release(player, run.playing, Pass.between(animation, run.checked, to));
 	}
 
 	static void settle(LocalPlayer player) {
@@ -184,6 +211,7 @@ public final class LocalRows {
 	}
 
 	private static void hits(LocalPlayer player, Run run, long now) {
+		release(player, run, now);
 		Playing playing = run.playing;
 		double from = run.checked;
 		run.checked = Math.max(from, seconds(playing, now));

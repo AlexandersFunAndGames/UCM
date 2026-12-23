@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 
 import javax.annotation.Nullable;
 
@@ -15,10 +16,17 @@ public final class EmptyHands {
 	private static final IntSet THROWERS = new IntOpenHashSet();
 	private static long waiting;
 	@Nullable
+	private static Item thrownItem;
+	@Nullable
 	private static ThrownWeapon own;
 
 	static void threw(LocalPlayer player) {
 		waiting = player.level().getGameTime() + WAIT;
+		thrownItem = player.getMainHandItem().getItem();
+	}
+
+	static void tick(LocalPlayer player) {
+		if (!player.getMainHandItem().is(thrownItem)) stopWaiting();
 	}
 
 	static void stopWaiting() {
@@ -42,7 +50,8 @@ public final class EmptyHands {
 	}
 
 	public static boolean has(LivingEntity entity) {
-		return THROWERS.contains(entity.getId()) || entity == Minecraft.getInstance().player && entity.level().getGameTime() < waiting;
+		return THROWERS.contains(entity.getId())
+			|| entity == Minecraft.getInstance().player && entity.level().getGameTime() < waiting && entity.getMainHandItem().is(thrownItem);
 	}
 
 	public static boolean off(LivingEntity entity) {

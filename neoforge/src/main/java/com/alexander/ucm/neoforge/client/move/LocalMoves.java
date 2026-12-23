@@ -105,6 +105,7 @@ public final class LocalMoves {
 		LocalPlayer player = mc.player;
 		if (player == null || mc.isPaused()) return;
 		((MultiPlayerGameModeAccessor) mc.gameMode).ucm$ensureHasSentCarriedItem();
+		EmptyHands.tick(player);
 		boolean down = mc.options.keyAttack.isDown();
 		released = down ? 0 : held;
 		held = down ? held + 1 : 0;
@@ -137,10 +138,7 @@ public final class LocalMoves {
 				}
 			}
 		}
-		if (ClientMoves.moves().weapon(player) != weapon) {
-			busyUntil = 0;
-			EmptyHands.stopWaiting();
-		}
+		if (ClientMoves.moves().weapon(player) != weapon) busyUntil = 0;
 		boolean waiting = waiting(player);
 		if (timeline != null && !waiting) branch(player);
 		if (early >= 0 && open()) {
@@ -192,7 +190,7 @@ public final class LocalMoves {
 		return false;
 	}
 
-	private static List<Move.Area> near(LocalPlayer player, Weapon held, Move.Hit hit) {
+	static List<Move.Area> near(LocalPlayer player, @Nullable Weapon held, Move.Hit hit) {
 		float reach = switch (hit.area().shape()) {
 			case BLADE -> Hits.reach(player, held, hit);
 			case THROWN -> Math.min(hit.area().range(), (float) player.entityInteractionRange());

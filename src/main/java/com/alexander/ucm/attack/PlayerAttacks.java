@@ -188,7 +188,7 @@ public final class PlayerAttacks {
 
 	public static boolean play(Player player, Attack attack, boolean force) {
 		State state = STATES.computeIfAbsent(player, State::new);
-		if (state.starting || !player.isAlive() || player.isSpectator() || Hits.stunned(player)) return false;
+		if (state.starting || !player.isAlive() || player.isSpectator() || Hits.stunned(player) || PlayerMoves.threw(player)) return false;
 		if (!attack.fits(player) || !force && !attack.ready(state) || !attack.canStart(player, 0)) return false;
 		Run replaced = state.running;
 		int sequence = -(state.played + 1);

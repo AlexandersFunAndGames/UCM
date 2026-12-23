@@ -2,6 +2,7 @@ package com.alexander.ucm.move;
 
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.anim.ThrownRow;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
@@ -18,7 +19,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -67,7 +67,25 @@ public final class PlayerMoves {
 		private boolean released;
 	}
 
-	private record Throw(ThrownWeapon entity, Timeline timeline, int sequence, int phase, @Nullable Weapon weapon, long until) {
+	private record MoveThrower(Player player) implements ThrownWeapon.Thrower {
+		@Override
+		public boolean flying(ThrownWeapon weapon) {
+			State state = STATES.get(player);
+			return state != null && state.thrown != null && state.thrown.entity == weapon && out(player, state);
+		}
+
+		@Override
+		public boolean canHit(LivingEntity target, Vec3 from) {
+			return Hits.canTarget(player, target) && Hits.seen(player, from, target.getBoundingBox());
+		}
+
+		@Override
+		public void met(List<LivingEntity> targets, IntSet struck, Vec3 way) {
+			thrownHit(player, targets, struck, way);
+		}
+	}
+
+	private record Throw(ThrownWeapon entity, Timeline timeline, int sequence, int phase, @Nullable Weapon weapon) {
 	}
 
 	private static final class Landing {
@@ -193,7 +211,7 @@ public final class PlayerMoves {
 		int before = state.sequence, next = state.next;
 		Weapon weapon = Scripts.current().moves().weapon(player);
 		int sequence = -(state.played + 1);
-		if (!(force ? !out(player, state) && replace(player, state, move, sequence, weapon, 0) : run(player, state, move, sequence, weapon, 0))) return false;
+		if (!(force ? !threw(player) && replace(player, state, move, sequence, weapon, 0) : run(player, state, move, sequence, weapon, 0))) return false;
 		if (state.timeline == null) {
 			if (replaced == null) {
 				state.weapon = held;
@@ -222,7 +240,7 @@ public final class PlayerMoves {
 	}
 
 	private static boolean run(Player player, State state, Move move, int sequence, @Nullable Weapon weapon, int next) {
-		if (out(player, state) || state.timeline != null && !state.timeline.comboOpen(SLACK, SLACK + behind(player, state))) return false;
+		if (threw(player) || state.timeline != null && !state.timeline.comboOpen(SLACK, SLACK + behind(player, state))) return false;
 		return replace(player, state, move, sequence, weapon, next);
 	}
 
@@ -256,10 +274,9 @@ public final class PlayerMoves {
 	}
 
 	public static void tick(Player player) {
+		out(player);
 		State state = STATES.get(player);
-		if (state == null) return;
-		out(player, state);
-		if (state.timeline == null) return;
+		if (state == null || state.timeline == null) return;
 		if (!player.isAlive()) {
 			end(player, state);
 			return;
@@ -336,7 +353,7 @@ public final class PlayerMoves {
 		sendLanded(player, state, landing);
 	}
 
-	static void thrownHit(Player player, List<LivingEntity> targets, IntSet struck, Vec3 flight) {
+	private static void thrownHit(Player player, List<LivingEntity> targets, IntSet struck, Vec3 flight) {
 		State state = STATES.get(player);
 		Throw thrown = state.thrown;
 		Move.Hit hit = thrown.entity.hit();
@@ -474,11 +491,10 @@ public final class PlayerMoves {
 		for (Move.Hit hit : timeline.move().phases().get(phase).hits()) {
 			if (hit.thrown() == null || hit.after() > timeline.progress(phase, ahead)) continue;
 			state.released = true;
-			if (Hits.held(player, InteractionHand.MAIN_HAND).isEmpty() || out(player, state)) return;
+			if (Hits.held(player, InteractionHand.MAIN_HAND).isEmpty() || threw(player)) return;
 			state.swung.put(phase, timeline.since(phase));
-			ThrownWeapon weapon = new ThrownWeapon(player, hit);
-			long until = player.level().getGameTime() + Mth.ceil(hit.area().range() / hit.thrown().speed() * 3) + 100;
-			if (player.level().addFreshEntity(weapon)) state.thrown = new Throw(weapon, timeline, state.sequence, phase, state.weapon, until);
+			ThrownWeapon weapon = new ThrownWeapon(player, hit, new MoveThrower(player));
+			if (player.level().addFreshEntity(weapon)) state.thrown = new Throw(weapon, timeline, state.sequence, phase, state.weapon);
 			return;
 		}
 	}
@@ -486,27 +502,25 @@ public final class PlayerMoves {
 	private static boolean out(Player player, State state) {
 		Throw thrown = state.thrown;
 		if (thrown == null) return false;
-		ItemStack held = Hits.held(player, InteractionHand.MAIN_HAND);
-		boolean same = ItemStack.isSameItem(held, thrown.entity.item()) && Scripts.current().moves().weapon(player) == thrown.weapon;
-		if (same && player.isAlive() && !player.isSpectator() && !thrown.entity.isRemoved() && thrown.entity.level() == player.level() && player.level().getGameTime() < thrown.until) return true;
+		if (thrown.entity.lasts() && Scripts.current().moves().weapon(player) == thrown.weapon) return true;
 		thrown.entity.discard();
 		state.thrown = null;
 		return false;
 	}
 
-	public static boolean threw(Player player) {
+	@Nullable
+	private static ThrownWeapon out(Player player) {
 		State state = STATES.get(player);
-		return state != null && out(player, state);
+		return state != null && out(player, state) ? state.thrown.entity : ThrownRow.out(player);
+	}
+
+	public static boolean threw(Player player) {
+		return out(player) != null;
 	}
 
 	public static void recall(Player player) {
-		State state = STATES.get(player);
-		if (state != null && out(player, state)) state.thrown.entity.recall();
-	}
-
-	static boolean flying(Player player, ThrownWeapon weapon) {
-		State state = STATES.get(player);
-		return state != null && state.thrown != null && state.thrown.entity == weapon && out(player, state);
+		ThrownWeapon weapon = out(player);
+		if (weapon != null) weapon.recall();
 	}
 
 	private static void script(Move move, @Nullable ResourceLocation id, Player player, @Nullable LivingEntity target) {

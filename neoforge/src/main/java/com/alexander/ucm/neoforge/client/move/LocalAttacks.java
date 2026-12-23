@@ -26,7 +26,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
@@ -100,6 +99,7 @@ public final class LocalAttacks {
 		boolean down = mc.options.keyAttack.isDown();
 		int released = down ? 0 : held;
 		held = down ? held + 1 : 0;
+		if (running) check(player);
 		boolean free = free(player);
 		Item inHand = player.getMainHandItem().getItem();
 		if (held == 1) {
@@ -112,7 +112,6 @@ public final class LocalAttacks {
 		boolean usePressed = mc.options.keyUse.isDown() && !using;
 		using = mc.options.keyUse.isDown();
 		if (!using) useTaken = false;
-		if (running) check(player);
 		if (!player.isAlive() || Hits.stunned(player) || !free) {
 			dropKept();
 			return;
@@ -168,8 +167,7 @@ public final class LocalAttacks {
 		if (next == null) next = running ? last.attack : ClientAttacks.attacks().fitting(player, input).stream().findFirst().orElse(null);
 		if (next == null || next.animation() == null) return false;
 		for (HitboxRow row : ClientAnimations.hitboxes(next.animation().animation())) {
-			List<Move.Area> path = row.blade() ? List.of(new Move.Area(Move.Shape.ARC, Hits.reach(player, null, row.hit()), 90, Vec3.ZERO, Vec3.ZERO, 0)) : row.hit().path(0, 1);
-			if (!Hits.targets(player, path, e -> Hits.targetable(player, e) && row.canHit(player, e)).isEmpty()) return true;
+			if (!Hits.targets(player, LocalMoves.near(player, null, row.hit()), e -> Hits.targetable(player, e) && row.canHit(player, e)).isEmpty()) return true;
 		}
 		return false;
 	}
@@ -309,6 +307,8 @@ public final class LocalAttacks {
 			endedAt = now();
 		} else if (playing == null) {
 			forget(player);
+		} else {
+			LocalRows.release(player, playing);
 		}
 	}
 
@@ -360,6 +360,7 @@ public final class LocalAttacks {
 
 	public static void cancel(int number, int left) {
 		if (last == null || last.sequence != number) return;
+		EmptyHands.stopWaiting();
 		if (running) stopAnimation(Minecraft.getInstance().player);
 		READY.put(last.attack.id(), now() + left);
 		running = false;

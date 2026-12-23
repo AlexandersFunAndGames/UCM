@@ -147,7 +147,7 @@ final class Combat {
 			if (e instanceof Player player) {
 				PlayerAttacks.Run run = PlayerAttacks.current(player);
 				// a spectator's attack puts their camera into the target
-				if (player.isSpectator() || !Hits.attack(player, t, hit, c.firstTarget(), null)) return;
+				if (player.isSpectator() || !Hits.attack(player, t, hit, c.firstTarget(), c.flight())) return;
 				if (run != null) PlayerAttacks.landed(player, run);
 				if (player instanceof ServerPlayer serverPlayer && (held > 0 || kick > 0)) PlatformHelper.getInstance().hitFeedback(serverPlayer, (int) held, kick);
 				landed.run(c);

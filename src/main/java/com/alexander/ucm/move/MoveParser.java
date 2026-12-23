@@ -348,11 +348,7 @@ public final class MoveParser {
 		if (shape == Move.Shape.BLADE) {
 			bladeKeys(object, at, parser);
 		} else if (shape == Move.Shape.THROWN) {
-			for (String key : List.of("offset", "yaw", "keyframes", "before")) {
-				if (object.has(key)) parser.fail(at + key, "thrown hits fly where you look, they don't use " + key);
-			}
-			if (object.has("hand")) parser.fail(at + "hand", "thrown hits are always the main hand");
-			if (area.range() > 0 && area.range() < 1) parser.fail(at + "range", "expected blocks, 1 to " + (int) MAX_RANGE);
+			thrownKeys(object, "before", area, at, parser);
 		}
 		List<Move.Key> keys = keys(object, area, 0, 1, "how far into the phase it is, 0 to 1", at, parser);
 		float damage = number(object, "damage", 1, MAX_DAMAGE, at, parser);
@@ -402,8 +398,16 @@ public final class MoveParser {
 		}
 	}
 
+	public static void thrownKeys(JsonObject object, String end, Move.Area area, String at, Parser parser) {
+		for (String key : List.of("offset", "yaw", "keyframes", end)) {
+			if (object.has(key)) parser.fail(at + key, "thrown hits fly where you look, they don't use " + key);
+		}
+		if (object.has("hand")) parser.fail(at + "hand", "thrown hits are always the main hand");
+		if (area.range() > 0 && area.range() < 1) parser.fail(at + "range", "expected blocks, 1 to " + (int) MAX_RANGE);
+	}
+
 	@Nullable
-	private static Move.Thrown thrown(JsonObject object, @Nullable Move.Shape shape, String at, Parser parser) {
+	public static Move.Thrown thrown(JsonObject object, @Nullable Move.Shape shape, String at, Parser parser) {
 		if (shape != Move.Shape.THROWN) {
 			for (String key : List.of("speed", "width", "pierce", "returns", "recall", "spin", "tilt")) {
 				if (object.has(key)) parser.fail(at + key, "only thrown hits use " + key);

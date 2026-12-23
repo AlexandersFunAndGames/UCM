@@ -1,0 +1,94 @@
+package com.alexander.ucm.anim;
+
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.PlayerMoves;
+import com.alexander.ucm.move.ThrownWeapon;
+import com.alexander.ucm.platform.PlatformHelper;
+import it.unimi.dsi.fastutil.ints.IntSet;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public final class ThrownRow implements ThrownWeapon.Thrower {
+	private static final Map<Player, ThrownRow> OUT = new HashMap<>();
+	private final Player owner;
+	private final ThrownWeapon weapon;
+	private final ResourceLocation animation;
+	private final int index;
+	private final int number;
+	private final long pass;
+	private final Map<String, Object> given;
+
+	private ThrownRow(Player owner, Playing playing, HitboxRow row, long pass, Map<String, Object> given) {
+		this.owner = owner;
+		this.pass = pass;
+		this.given = given;
+		animation = playing.animation().id();
+		number = playing.number();
+		index = row.index();
+		weapon = new ThrownWeapon(owner, row.hit(), this);
+	}
+
+	static void start(Player player, Playing playing, HitboxRow row, long pass, Map<String, Object> given) {
+		if (player.isSpectator() || Hits.held(player, InteractionHand.MAIN_HAND).isEmpty() || PlayerMoves.threw(player)) return;
+		ThrownRow thrown = new ThrownRow(player, playing, row, pass, given);
+		if (player.level().addFreshEntity(thrown.weapon)) OUT.put(player, thrown);
+	}
+
+	@Nullable
+	public static ThrownWeapon out(Player player) {
+		ThrownRow thrown = OUT.get(player);
+		if (thrown == null) return null;
+		if (thrown.weapon.lasts() && thrown.hitbox() != null) return thrown.weapon;
+		thrown.weapon.discard();
+		OUT.remove(player);
+		return null;
+	}
+
+	@Nullable
+	private AnimationHitbox hitbox() {
+		AnimationHitbox hitbox = Animator.hitbox(animation, index);
+		return hitbox == null || hitbox.row().hit().thrown() == null ? null : hitbox;
+	}
+
+	@Override
+	public boolean flying(ThrownWeapon weapon) {
+		return out(owner) == weapon;
+	}
+
+	@Override
+	public boolean canHit(LivingEntity target, Vec3 from) {
+		HitboxRow row = hitbox().row();
+		return row.canTarget(owner, target) && (row.throughWalls() || Hits.seen(owner, from, target.getBoundingBox()));
+	}
+
+	@Override
+	public void met(List<LivingEntity> targets, IntSet struck, Vec3 way) {
+		if (targets.isEmpty()) return;
+		AnimationHitbox hitbox = hitbox();
+		Map<String, Object> values = Scripts.current().animationValues().getOrDefault(animation, AnimationValues.NONE).with(given);
+		for (LivingEntity target : targets) {
+			if (!flying(weapon)) return;
+			if (!hitbox.row().canTarget(owner, target) || !struck.add(target.getId())) continue;
+			Animator.take(owner, animation, number, pass, target);
+			hitbox.run(owner, target, struck.size() == 1, way, values, PlatformHelper.getInstance().stepBudget());
+		}
+	}
+
+	static void forget(Entity entity) {
+		OUT.remove(entity);
+	}
+
+	static void clear() {
+		OUT.clear();
+	}
+}

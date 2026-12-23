@@ -1,6 +1,7 @@
 package com.alexander.ucm.script;
 
 import com.alexander.ucm.attack.PlayerAttacks;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 
@@ -13,6 +14,8 @@ public final class Ctx {
 	private int depth;
 	private boolean cancelled;
 	private boolean firstTarget = true;
+	@Nullable
+	private Vec3 flight;
 	@Nullable
 	private PlayerAttacks.Run attack;
 
@@ -45,10 +48,20 @@ public final class Ctx {
 		firstTarget = first;
 	}
 
+	@Nullable
+	public Vec3 flight() {
+		return flight;
+	}
+
+	public void flight(@Nullable Vec3 way) {
+		flight = way;
+	}
+
 	public void attack(@Nullable PlayerAttacks.Run attack) {
 		this.attack = attack;
 	}
 
+	// only the first play block gets it, that one plays the attack's own animation
 	@Nullable
 	public PlayerAttacks.Run takeAttack() {
 		PlayerAttacks.Run taken = attack;

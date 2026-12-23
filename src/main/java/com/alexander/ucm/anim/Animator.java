@@ -219,6 +219,14 @@ public final class Animator {
 		}
 		long oldest = (entity instanceof Player player ? reportable(player, track) : passes).getFirst().index();
 		track.struck.keySet().removeIf(swing -> swing.pass < oldest);
+		for (Pass pass : passes) {
+			for (AnimationHitbox hitbox : hitboxes) {
+				if (!hitbox.row().leaves(pass)) continue;
+				if (over(entity, track)) return;
+				if (entity instanceof Player player) ThrownRow.start(player, track.playing, hitbox.row(), pass.index(), track.given);
+				else hitbox.fail("only players throw their weapon, use another shape for " + EntityType.getKey(entity.getType()));
+			}
+		}
 		if (!(entity instanceof Player)) {
 			for (Pass pass : passes) {
 				for (AnimationHitbox hitbox : hitboxes) mobHits(entity, track, hitbox, pass);
@@ -285,7 +293,7 @@ public final class Animator {
 			if (!target.isAlive() || struck.contains(target.getId()) || !row.canHit(entity, target)) continue;
 			struck.add(target.getId());
 			take(entity, track, target, pass);
-			hitbox.run(entity, target, struck.size() == 1, track.values, PlatformHelper.getInstance().stepBudget());
+			hitbox.run(entity, target, struck.size() == 1, null, track.values, PlatformHelper.getInstance().stepBudget());
 			if (--left == 0 || over(entity, track)) return;
 		}
 	}
@@ -296,12 +304,27 @@ public final class Animator {
 		if (track.carry.add(entity, target, rows, pass) && entity instanceof ServerPlayer player) PlatformHelper.getInstance().carry(player, track.playing.number(), target.getId());
 	}
 
+	static void take(Player player, ResourceLocation id, int number, long index, LivingEntity target) {
+		for (Track track : tracks(player)) {
+			if (track.playing.number() != number || !track.playing.animation().id().equals(id)) continue;
+			double at = seconds(track.playing, player.level().getGameTime());
+			Pass pass = Pass.between(track.playing.animation(), at, at).getFirst();
+			if (pass.index() == index) take(player, track, target, pass);
+			return;
+		}
+	}
+
+	@Nullable
+	static AnimationHitbox hitbox(ResourceLocation id, int index) {
+		return Scripts.current().animationHitboxes().getOrDefault(id, List.of()).stream().filter(hitbox -> hitbox.row().index() == index).findFirst().orElse(null);
+	}
+
 	public static void hit(Player player, ResourceLocation id, int number, int index, List<Integer> targets) {
 		if (!player.isAlive() || player.isSpectator()) return;
 		if (ENDED.containsKey(player)) dropOld(player, ENDED.get(player));
 		List<Track> ended = ENDED.getOrDefault(player, List.of());
 		Track track = Stream.concat(tracks(player).stream(), ended.stream()).filter(t -> t.playing.number() == number && t.playing.animation().id().equals(id)).findFirst().orElse(null);
-		AnimationHitbox hitbox = Scripts.current().animationHitboxes().getOrDefault(id, List.of()).stream().filter(h -> h.row().index() == index).findFirst().orElse(null);
+		AnimationHitbox hitbox = hitbox(id, index);
 		if (track == null || hitbox == null) return;
 		List<Pass> passes = reportable(player, track).stream().filter(hitbox.row()::out).toList();
 		for (int target : targets.stream().distinct().toList()) {
@@ -330,12 +353,12 @@ public final class Animator {
 		HitboxRow row = hitbox.row();
 		IntSet struck = track.struck(hitbox, pass);
 		if (struck.contains(id) || !(player.level().getEntity(id) instanceof LivingEntity target)) return false;
-		if (!(row.allies() ? Hits.targetable(player, target) : Hits.canTarget(player, target))) return false;
+		if (!row.canTarget(player, target)) return false;
 		List<Move.Area> path = row.blade() ? Hits.around(player, Scripts.current().moves().weapon(player), row.hit()) : row.path(pass);
 		if (!PlayerMoves.touched(player, row.hit(), path, target, row.throughWalls())) return false;
 		struck.add(id);
 		take(player, track, target, pass);
-		hitbox.run(player, target, struck.size() == 1, values(track), PlatformHelper.getInstance().stepBudget());
+		hitbox.run(player, target, struck.size() == 1, null, values(track), PlatformHelper.getInstance().stepBudget());
 		return true;
 	}
 
@@ -357,11 +380,13 @@ public final class Animator {
 	public static void forget(Entity entity) {
 		PLAYING.remove(entity);
 		ENDED.remove(entity);
+		ThrownRow.forget(entity);
 	}
 
 	public static void clear() {
 		PLAYING.clear();
 		ENDED.clear();
+		ThrownRow.clear();
 	}
 
 	private Animator() {

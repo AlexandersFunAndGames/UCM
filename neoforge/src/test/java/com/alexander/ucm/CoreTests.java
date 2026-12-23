@@ -380,7 +380,7 @@ class CoreTests {
 				]}}
 			}""");
 		String at = "ucm.animation.slam.hitboxes";
-		assertEquals(List.of(at + "[1].to", at + "[2].to", at + "[3].shape", at + "[4].damage", at + "[5].actions", at + "[6].keyframes.0.25", at + "[7].hand", at + "[7].part", at + "[7].yaw", at + "[8].hand", at + "[8].part", at + "[9].shape"),
+		assertEquals(List.of(at + "[1].to", at + "[2].to", at + "[3].shape", at + "[4].damage", at + "[5].actions", at + "[6].keyframes.0.25", at + "[7].hand", at + "[7].part", at + "[7].yaw", at + "[8].hand", at + "[8].part", at + "[9].range", at + "[9].to"),
 			scripts.errors().stream().map(LoadError::path).toList(), () -> "errors: " + scripts.errors());
 		assertNotNull(scripts.animation(id("slam")), "the animation didn't load");
 		assertEquals(2, scripts.animationHitboxes().get(id("slam")).size(), "rows that are fine");
@@ -392,6 +392,35 @@ class CoreTests {
 		assertEquals(List.of(0, 5, 10), rows.stream().map(HitboxRow::index).toList(), "rows on the client");
 		Move.Hit blade = rows.getLast().hit();
 		assertEquals("OFF_HAND 0.5 1.0", blade.hand() + " " + blade.from() + " " + blade.to(), "hand and part on the client");
+	}
+
+	@Test
+	void thrownRows() {
+		Scripts scripts = load("animations/slam", """
+			{
+				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}},
+				"ucm": {"animation.slam": {"hitboxes": [
+					{"from": 0.5, "shape": "thrown", "range": 9, "actions": []},
+					{"from": 0.5, "to": 1, "shape": "thrown", "range": 9, "offset": [0, 0, 0], "yaw": 10, "keyframes": {"0.5": {"range": 3}}, "hand": "main", "part": [0, 1], "actions": []},
+					{"from": 0.5, "shape": "thrown", "actions": []},
+					{"from": 0.5, "shape": "thrown", "range": 0.5, "actions": []},
+					{"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "speed": 1, "actions": []},
+					{"from": 0.5, "shape": "thrown", "range": 9, "speed": 0.8, "pierce": 2, "recall": true, "actions": []}
+				]}}
+			}""");
+		String at = "ucm.animation.slam.hitboxes";
+		assertEquals(List.of(at + "[1].hand", at + "[1].keyframes", at + "[1].offset", at + "[1].part", at + "[1].to", at + "[1].yaw", at + "[2].range", at + "[3].range", at + "[4].speed"),
+			scripts.errors().stream().map(LoadError::path).sorted().toList(), () -> "errors: " + scripts.errors());
+		assertEquals(2, scripts.animationHitboxes().get(id("slam")).size(), "rows that are fine");
+
+		Map<Where, Animation> spots = new HashMap<>();
+		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"), AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
+		Animations.load(sent, new ArrayList<>(), new HashMap<>(), spots);
+		List<HitboxRow> rows = HitboxRow.load(sent, spots).get(id("slam"));
+		assertEquals(List.of(0, 5), rows.stream().map(HitboxRow::index).toList(), "rows on the client");
+		assertEquals(new Move.Thrown(1.2F, 0.8F, 0, true, false, 40, 0), rows.getFirst().hit().thrown(), "defaults of move files");
+		assertEquals(new Move.Thrown(0.8F, 0.8F, 2, true, true, 40, 0), rows.getLast().hit().thrown());
+		assertEquals(9, rows.getFirst().hit().area().range());
 	}
 
 	@Test

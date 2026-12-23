@@ -315,7 +315,7 @@ public final class Hits {
 		return seen(attacker, attacker.getEyePosition(), box);
 	}
 
-	static boolean seen(LivingEntity attacker, Vec3 from, AABB box) {
+	public static boolean seen(LivingEntity attacker, Vec3 from, AABB box) {
 		return clear(attacker, from, box.getCenter()) || clear(attacker, from, closest(box, from));
 	}
 

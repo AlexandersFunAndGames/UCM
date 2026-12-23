@@ -45,6 +45,15 @@ final class LocalRowHits {
 		}
 	}
 
+	static void release(LocalPlayer player, Playing playing, List<Pass> passes) {
+		if (player.isSpectator() || player.getMainHandItem().isEmpty() || EmptyHands.has(player)) return;
+		for (Pass pass : passes) {
+			for (HitboxRow row : ClientAnimations.hitboxes(playing.animation().id())) {
+				if (row.leaves(pass)) EmptyHands.threw(player);
+			}
+		}
+	}
+
 	private static List<LivingEntity> blade(LocalPlayer player, Animation animation, HitboxRow row, Pass pass, Predicate<LivingEntity> wanted) {
 		Move.Hit hit = row.hit();
 		float from = (float) Math.max(pass.from(), row.from()), to = (float) Math.min(pass.to(), row.to());

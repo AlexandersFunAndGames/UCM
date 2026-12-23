@@ -40,6 +40,8 @@ public final class ThrownWeapon extends Entity {
 	private int ownerId;
 	private Player owner;
 	private Move.Hit hit;
+	private Thrower thrower;
+	private long until;
 	private Vec3 way = Vec3.ZERO;
 	private double left;
 	private boolean returning;
@@ -49,15 +51,25 @@ public final class ThrownWeapon extends Entity {
 	private double flown;
 	private double flownBefore;
 
+	public interface Thrower {
+		boolean flying(ThrownWeapon weapon);
+
+		boolean canHit(LivingEntity target, Vec3 from);
+
+		void met(List<LivingEntity> targets, IntSet struck, Vec3 way);
+	}
+
 	public ThrownWeapon(EntityType<ThrownWeapon> type, Level level) {
 		super(type, level);
 		noPhysics = true;
 	}
 
-	ThrownWeapon(Player owner, Move.Hit hit) {
+	public ThrownWeapon(Player owner, Move.Hit hit, Thrower thrower) {
 		this(PlatformHelper.getInstance().thrownWeapon(), owner.level());
 		this.owner = owner;
 		this.hit = hit;
+		this.thrower = thrower;
+		until = level().getGameTime() + Mth.ceil(hit.area().range() / hit.thrown().speed() * 3) + 100;
 		ownerId = owner.getId();
 		entityData.set(ITEM, Hits.held(owner, InteractionHand.MAIN_HAND).copy());
 		entityData.set(WIDTH, hit.thrown().width());
@@ -96,11 +108,15 @@ public final class ThrownWeapon extends Entity {
 			Vec3 to = position().lerp(next, 1.0 / steps--);
 			flown += to.distanceTo(position());
 			setPos(to);
-		} else if (PlayerMoves.flying(owner, this)) {
+		} else if (thrower.flying(this)) {
 			fly();
 		} else {
 			discard();
 		}
+	}
+
+	public boolean lasts() {
+		return ItemStack.isSameItem(Hits.held(owner, InteractionHand.MAIN_HAND), item()) && owner.isAlive() && !owner.isSpectator() && !isRemoved() && level() == owner.level() && level().getGameTime() < until;
 	}
 
 	private void fly() {
@@ -126,7 +142,7 @@ public final class ThrownWeapon extends Entity {
 			to = touch(met.getLast(), from, to);
 			ends = true;
 		}
-		PlayerMoves.thrownHit(owner, met, struck, to.subtract(from));
+		thrower.met(met, struck, to.subtract(from));
 		if (isRemoved()) return;
 		setPos(to.subtract(0, half, 0));
 		if (!ends) return;
@@ -134,7 +150,7 @@ public final class ThrownWeapon extends Entity {
 		turn();
 	}
 
-	void recall() {
+	public void recall() {
 		if (canRecall()) turn();
 	}
 
@@ -146,9 +162,9 @@ public final class ThrownWeapon extends Entity {
 
 	private List<LivingEntity> met(Vec3 from, Vec3 to) {
 		return level().getEntitiesOfClass(LivingEntity.class, new AABB(from, to).inflate(getBbWidth() / 2), target -> {
-			if (struck.contains(target.getId()) || !Hits.canTarget(owner, target)) return false;
+			if (struck.contains(target.getId())) return false;
 			Vec3 at = touch(target, from, to);
-			return at != null && Hits.seen(owner, at, target.getBoundingBox());
+			return at != null && thrower.canHit(target, at);
 		}).stream().sorted(Comparator.comparingDouble(target -> touch(target, from, to).distanceToSqr(from))).limit(Hits.MAX_TARGETS).toList();
 	}
 

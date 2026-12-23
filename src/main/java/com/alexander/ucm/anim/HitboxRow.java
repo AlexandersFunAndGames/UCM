@@ -14,6 +14,7 @@ import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -22,7 +23,7 @@ import java.util.Map;
 import java.util.Set;
 
 public record HitboxRow(Where where, int index, float from, float to, Move.Hit hit, boolean allies, boolean throughWalls) {
-	static final Set<String> KEYS = Set.of("from", "to", "shape", "range", "angle", "size", "offset", "yaw", "keyframes", "hand", "part", "allies", "through_walls", "target", "actions");
+	static final Set<String> KEYS = Set.of("from", "to", "shape", "range", "angle", "size", "offset", "yaw", "keyframes", "hand", "part", "speed", "width", "pierce", "returns", "recall", "spin", "tilt", "allies", "through_walls", "target", "actions");
 
 	public static Map<ResourceLocation, List<HitboxRow>> load(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots) {
 		return AnimationRows.load(files, spots, "hitboxes", (animation, json, at, parser, errors) -> {
@@ -46,26 +47,27 @@ public record HitboxRow(Where where, int index, float from, float to, Move.Hit h
 		int before = errors.size();
 		String at = where.path() + ".";
 		Fields.unknownKeys(object, KEYS, at, parser);
-		float from = AnimationRows.time(object, "from", animation, where, parser), to = AnimationRows.time(object, "to", animation, where, parser);
-		if (from >= to) parser.fail(where.child("to"), "has to be above \"from\"");
-
 		Move.Shape shape = object.get("shape") instanceof JsonPrimitive p && p.isString() ? Fields.enumOf(Move.Shape.class, p.getAsString()) : null;
-		if (shape == Move.Shape.THROWN) shape = null;
-		if (shape == null) parser.fail(where.child("shape"), object.has("shape") ? "expected \"sphere\", \"arc\", \"box\" or \"blade\"" : "missing \"shape\"");
+		if (shape == null) parser.fail(where.child("shape"), object.has("shape") ? "expected \"sphere\", \"arc\", \"box\", \"blade\" or \"thrown\"" : "missing \"shape\"");
+		boolean flies = shape == Move.Shape.THROWN;
+		float from = AnimationRows.time(object, "from", animation, where, parser);
+		float to = flies ? from : AnimationRows.time(object, "to", animation, where, parser);
+		if (from >= to && !flies) parser.fail(where.child("to"), "has to be above \"from\"");
 		InteractionHand hand = MoveParser.hand(object, at, parser);
 		float[] part = part(object, where.child("part"), parser);
 		if (shape == Move.Shape.BLADE) {
 			MoveParser.bladeKeys(object, at, parser);
 		} else if (shape != null) {
-			for (String key : List.of("hand", "part")) {
-				if (object.has(key)) parser.fail(where.child(key), "only blade hits use " + key);
-			}
+			if (object.has("hand") && !flies) parser.fail(where.child("hand"), "only blade hits use hand");
+			if (object.has("part")) parser.fail(where.child("part"), "only blade hits use part");
 		}
 		Move.Area area = MoveParser.area(object, shape, at, parser);
+		if (flies) MoveParser.thrownKeys(object, "to", area, at, parser);
+		Move.Thrown thrown = MoveParser.thrown(object, shape, at, parser);
 		float start = from < to ? from : 0, end = from < to ? to : animation.length();
 		List<Move.Key> keys = MoveParser.keys(object, area, start, end, "seconds into the animation, " + start + " to " + end + (from < to ? " like the hitbox" : ""), at, parser);
 		boolean allies = Fields.flag(object, "allies", false, at, parser), throughWalls = Fields.flag(object, "through_walls", false, at, parser);
-		return errors.size() == before ? new HitboxRow(where, index, from, to, Move.Hit.shape(hand, area, keys, part[0], part[1]), allies, throughWalls) : null;
+		return errors.size() == before ? new HitboxRow(where, index, from, to, Move.Hit.shape(hand, area, keys, part[0], part[1], thrown), allies, throughWalls) : null;
 	}
 
 	private static float[] part(JsonObject object, Where where, Parser parser) {
@@ -82,6 +84,10 @@ public record HitboxRow(Where where, int index, float from, float to, Move.Hit h
 		return hit.area().shape() == Move.Shape.BLADE;
 	}
 
+	public boolean leaves(Pass pass) {
+		return hit.thrown() != null && from > pass.from() && from <= pass.to();
+	}
+
 	public boolean out(Pass pass) {
 		return Math.max(pass.from(), from) < Math.min(pass.to(), to) - 1e-5;
 	}
@@ -90,6 +96,10 @@ public record HitboxRow(Where where, int index, float from, float to, Move.Hit h
 		if (!out(pass)) return List.of();
 		double length = to - from;
 		return hit.path((float) ((Math.max(pass.from(), from) - from) / length), (float) ((Math.min(pass.to(), to) - from) / length));
+	}
+
+	boolean canTarget(Player player, LivingEntity entity) {
+		return allies ? Hits.targetable(player, entity) : Hits.canTarget(player, entity);
 	}
 
 	public boolean canHit(LivingEntity self, LivingEntity entity) {
