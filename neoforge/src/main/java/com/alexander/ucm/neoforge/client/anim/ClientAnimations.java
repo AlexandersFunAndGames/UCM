@@ -4,6 +4,7 @@ import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.script.Where;
@@ -28,6 +29,7 @@ public final class ClientAnimations {
 	private static Map<ResourceLocation, JsonElement> files = Map.of();
 	private static Map<ResourceLocation, Animation> animations = Map.of();
 	private static Map<ResourceLocation, List<AnimationMovement>> movements = Map.of();
+	private static Map<ResourceLocation, List<HitboxRow>> hitboxes = Map.of();
 	@Nullable
 	private static Animation edited;
 
@@ -39,6 +41,7 @@ public final class ClientAnimations {
 		Map<Where, Animation> spots = new HashMap<>();
 		animations = Animations.load(json, new ArrayList<>(), replacing, spots);
 		movements = AnimationMovement.load(json, spots);
+		hitboxes = HitboxRow.load(json, spots);
 		replacing.keySet().removeIf(Original::recorded);
 		replace(replacing);
 		RecordedCopies.replace(animations.values());
@@ -63,6 +66,10 @@ public final class ClientAnimations {
 
 	public static List<AnimationMovement> movements(ResourceLocation id) {
 		return movements.getOrDefault(id, List.of());
+	}
+
+	public static List<HitboxRow> hitboxes(ResourceLocation id) {
+		return hitboxes.getOrDefault(id, List.of());
 	}
 
 	static boolean previews() {
@@ -92,7 +99,7 @@ public final class ClientAnimations {
 		long now = level.getGameTime(), start = now - payload.elapsed();
 		list.removeIf(playing -> playing.done(now));
 		list.replaceAll(playing -> payload.move() && playing.move() || playing.animation().id().equals(animation.id()) ? playing.stop(start, payload.fadeIn()) : playing);
-		list.add(new Playing(animation, start, payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null), payload.model(), payload.move()));
+		list.add(new Playing(animation, start, payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null), payload.model(), payload.move(), payload.number()));
 	}
 
 	public static void stop(long now, int entity, @Nullable ResourceLocation id, int fade) {
@@ -136,6 +143,7 @@ public final class ClientAnimations {
 		files = Map.of();
 		animations = Map.of();
 		movements = Map.of();
+		hitboxes = Map.of();
 		replace(Map.of());
 		RecordedCopies.replace(List.of());
 	}

@@ -62,7 +62,7 @@ final class Combat {
 		r.accept("attack", NodeType.action().in("attacker", LIVING).in("target", LIVING).optional("hand", STRING).in("damage", NUMBER, 1).in("knockback", NUMBER, 1)
 			.in("hitstun", NUMBER, 0).optional("crit", BOOLEAN).optional("ignore_iframes", BOOLEAN).side(Side.SERVER).build(Combat::attack));
 		r.accept("hitbox", NodeType.action().in("of", LIVING).in("shape", STRING).optional("range", NUMBER).optional("angle", NUMBER).optional("size", VEC3)
-			.optional("offset", VEC3).in("yaw", NUMBER, 0).optionalName("target", "target").actions("actions").side(Side.SERVER).build(Combat::hitbox));
+			.optional("offset", VEC3).in("yaw", NUMBER, 0).optional("allies", BOOLEAN).optionalName("target", "target").actions("actions").side(Side.SERVER).build(Combat::hitbox));
 		r.accept("knockback", NodeType.action().in("of", LIVING).in("strength", NUMBER).in("from", VEC3).side(Side.SERVER).build(Combat::knockback));
 		r.accept("swing", NodeType.action().in("of", LIVING).optional("hand", STRING).side(Side.SERVER).build(Combat::swing));
 		r.accept("look_at", NodeType.action().in("of", MOB).in("at", VEC3).optional("instant", BOOLEAN).side(Side.SERVER).build(Combat::lookAt));
@@ -204,6 +204,7 @@ final class Combat {
 		ValueNode<?> size = box ? a.value("size") : null;
 		ValueNode<?> offset = a.has("offset") ? a.value("offset") : null;
 		NumberNode yaw = a.number("yaw");
+		BoolNode allies = a.has("allies") ? a.bool("allies") : c -> false;
 		Where where = a.where();
 		a.push();
 		int slot = a.declare("target", LIVING);
@@ -224,6 +225,7 @@ final class Combat {
 			Move.Area area = new Move.Area(shape, (float) r, (float) degrees, dimensions, moved, turn);
 
 			List<LivingEntity> found = Hits.touching(e, List.of(area));
+			if (!allies.eval(c)) found.removeIf(t -> Hits.allied(e, t));
 			for (LivingEntity t : found.subList(0, Math.min(found.size(), Hits.MAX_TARGETS))) {
 				if (!t.isAlive()) continue;
 				c.step(where);

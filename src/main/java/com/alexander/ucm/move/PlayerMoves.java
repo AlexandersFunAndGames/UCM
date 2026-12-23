@@ -1,6 +1,7 @@
 package com.alexander.ucm.move;
 
 import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
@@ -95,7 +96,7 @@ public final class PlayerMoves {
 		return Math.min(Mth.positiveCeilDiv(latency(player), 50), Hits.MAX_REWIND);
 	}
 
-	private static int slack(Player player) {
+	public static int slack(Player player) {
 		return Math.min(SLACK + latency(player) / 100, MAX_SLACK);
 	}
 
@@ -105,6 +106,15 @@ public final class PlayerMoves {
 
 	private static int lateSlack(Player player, State state) {
 		return slack(player) + behind(player, state);
+	}
+
+	public static int lateSlack(Player player, Playing playing) {
+		return playing.move() ? lateSlack(player, STATES.get(player)) : slack(player) + roundTrip(player);
+	}
+
+	public static boolean sameWeapon(Player player) {
+		State state = STATES.get(player);
+		return state != null && state.weapon == Scripts.current().moves().weapon(player);
 	}
 
 	@Nullable
@@ -227,6 +237,7 @@ public final class PlayerMoves {
 			if (state.timeline != null) end(player, state);
 			state.timeline = new Timeline(move, Hits.attackSpeed(player, move));
 			state.last = null;
+			Animator.dropEndedMove(player);
 			state.weapon = weapon;
 			state.next = next;
 			state.started = now;
@@ -270,7 +281,8 @@ public final class PlayerMoves {
 			if (state.timeline == timeline) release(player, state, timeline.index(), 1);
 		}
 		if (state.timeline == timeline && timeline.done()) {
-			end(player, state);
+			ResourceLocation animation = clear(player, state);
+			if (animation != null) Animator.endToOthers(player, animation, END_FADE);
 			if (state.timeline == null) state.last = timeline;
 		}
 	}
@@ -310,15 +322,13 @@ public final class PlayerMoves {
 		for (Move.Hit hit : hits) {
 			if (!hit.active(since, until)) paths.add(List.of());
 			else if (hit.thrown() != null) paths.add(List.of());
-			else if (hit.area().shape() == Move.Shape.BLADE) paths.add(List.of(new Move.Area(Move.Shape.BLADE, Hits.reach(player, state.weapon, hit), 0, Vec3.ZERO, Vec3.ZERO, 0)));
+			else if (hit.area().shape() == Move.Shape.BLADE) paths.add(Hits.around(player, state.weapon, hit));
 			else paths.add(hit.path(Math.max(since, hit.after()), Math.min(until, hit.before())));
 		}
 		IntSet struck = state.hit.computeIfAbsent(timeline.move().round(phase), round -> new IntOpenHashSet());
-		int rewind = player instanceof ServerPlayer ? PlatformHelper.getInstance().hitRewind() : 0;
 		for (int id : targets) {
 			if (!(player.level().getEntity(id) instanceof LivingEntity target) || !Hits.canTarget(player, target)) continue;
-			int behind = roundTrip(player) + INTERPOLATION + target.getType().updateInterval();
-			Move.Hit touched = touched(player, hits, paths, target, Hits.past(target, Math.min(behind, rewind)));
+			Move.Hit touched = touched(player, hits, paths, target, false);
 			if (touched == null || !struck.add(id)) continue;
 			land(player, state, landing, touched, target, struck.size() == 1);
 			if (state.timeline != running || Hits.stunned(player)) break;
@@ -371,17 +381,24 @@ public final class PlayerMoves {
 	}
 
 	@Nullable
-	private static Move.Hit touched(Player player, List<Move.Hit> hits, List<List<Move.Area>> paths, LivingEntity target, List<AABB> past) {
+	private static Move.Hit touched(Player player, List<Move.Hit> hits, List<List<Move.Area>> paths, LivingEntity target, boolean throughWalls) {
 		AABB box = target.getBoundingBox();
 		for (int i = 0; i < hits.size(); i++) {
-			if (touches(player, hits.get(i), paths.get(i), box, 0) && Hits.seen(player, box)) return hits.get(i);
+			if (touches(player, hits.get(i), paths.get(i), box, 0) && (throughWalls || Hits.seen(player, box))) return hits.get(i);
 		}
+		int behind = roundTrip(player) + INTERPOLATION + target.getType().updateInterval();
+		List<AABB> past = Hits.past(target, player instanceof ServerPlayer ? Math.min(behind, PlatformHelper.getInstance().hitRewind()) : 0);
 		for (int i = 0; i < hits.size(); i++) {
 			Move.Hit hit = hits.get(i);
 			List<Move.Area> path = paths.get(i);
-			if (touches(player, hit, path, box, Hits.SLACK) && Hits.seen(player, box) || past.stream().anyMatch(was -> touches(player, hit, path, was, 0) && Hits.seen(player, was))) return hit;
+			if (touches(player, hit, path, box, Hits.SLACK) && (throughWalls || Hits.seen(player, box))
+				|| past.stream().anyMatch(was -> touches(player, hit, path, was, 0) && (throughWalls || Hits.seen(player, was)))) return hit;
 		}
 		return null;
+	}
+
+	public static boolean touched(Player player, Move.Hit hit, List<Move.Area> path, LivingEntity target, boolean throughWalls) {
+		return touched(player, List.of(hit), List.of(path), target, throughWalls) != null;
 	}
 
 	private static boolean touches(Player player, Move.Hit hit, List<Move.Area> path, AABB box, double slack) {
@@ -391,6 +408,7 @@ public final class PlayerMoves {
 	}
 
 	public static void interrupt(Player player) {
+		Animator.dropEnded(player, null);
 		State state = STATES.get(player);
 		if (state == null || state.timeline == null) return;
 		end(player, state);
@@ -398,6 +416,7 @@ public final class PlayerMoves {
 	}
 
 	public static void stop(Player player) {
+		Animator.dropEndedMove(player);
 		State state = STATES.get(player);
 		if (state == null || state.timeline == null) return;
 		cancel(player, state);
@@ -435,7 +454,7 @@ public final class PlayerMoves {
 				else Animator.stopToOthers(player, state.animation, FADE);
 			}
 			if (state.timeline != timeline) return;
-			Animator.playToOthers(player, Scripts.current().animation(id), FADE, END_FADE, phase.firstPerson(), phase.model());
+			Animator.playToOthers(player, Scripts.current().animation(id), FADE, END_FADE, phase.firstPerson(), phase.model(), state.sequence);
 			state.animation = id;
 		}
 		if (phase.sound() != null) phase.sound().play(player);
@@ -499,6 +518,12 @@ public final class PlayerMoves {
 	}
 
 	private static void end(Player player, State state) {
+		ResourceLocation animation = clear(player, state);
+		if (animation != null) Animator.stopToOthers(player, animation, END_FADE);
+	}
+
+	@Nullable
+	private static ResourceLocation clear(Player player, State state) {
 		Move move = state.timeline.move();
 		state.ended = player.level().getGameTime();
 		if (move.cooldown() > 0) state.ready.put(move.id(), state.ended + move.cooldown());
@@ -506,7 +531,7 @@ public final class PlayerMoves {
 		state.carry.clear();
 		state.timeline = null;
 		state.animation = null;
-		if (animation != null) Animator.stopToOthers(player, animation, END_FADE);
+		return animation;
 	}
 
 	private static void cancel(Player player, State state) {

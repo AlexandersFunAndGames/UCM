@@ -8,6 +8,7 @@ import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.script.Where;
+import it.unimi.dsi.fastutil.ints.IntSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
@@ -33,7 +34,7 @@ public final class LocalRows {
 	private static boolean floats;
 	private static Vec3 way = Vec3.ZERO;
 
-	private record Key(ResourceLocation animation, long start) {
+	private record Key(ResourceLocation animation, long start, int number) {
 	}
 
 	private record Started(Move.Movement movement, float heading) {
@@ -48,6 +49,7 @@ public final class LocalRows {
 		private float yaw;
 		private float pitch;
 		private boolean floats;
+		private final Map<LocalRowHits.Struck, IntSet> struck = new HashMap<>();
 	}
 
 	public static void tick() {
@@ -66,8 +68,8 @@ public final class LocalRows {
 		if (list != null) {
 			for (Playing playing : list) {
 				ResourceLocation id = playing.animation().id();
-				if (playing.stoppedAt() != Double.POSITIVE_INFINITY || ClientAnimations.movements(id).isEmpty()) continue;
-				Key key = new Key(id, playing.start());
+				if (playing.stoppedAt() != Double.POSITIVE_INFINITY || ClientAnimations.movements(id).isEmpty() && ClientAnimations.hitboxes(id).isEmpty()) continue;
+				Key key = new Key(id, playing.start(), playing.number());
 				there.add(key);
 				RUNS.computeIfAbsent(key, k -> new Run()).playing = playing;
 			}
@@ -104,11 +106,27 @@ public final class LocalRows {
 		return playing.animation().loop() != Animation.Loop.LOOP && playing.seconds(now) >= playing.animation().length();
 	}
 
+	static void report(LocalPlayer player, @Nullable ResourceLocation animation) {
+		long now = player.level().getGameTime();
+		for (Run run : RUNS.values()) {
+			Playing playing = run.playing;
+			if (!playing.move() || !playing.animation().id().equals(animation)) continue;
+			LocalRowHits.check(player, playing, Pass.between(playing.animation(), run.reached, reached(run, now)), run.struck);
+		}
+	}
+
+	private static double reached(Run run, long now) {
+		Playing playing = run.playing;
+		return Math.max(run.reached, (playing.shown(now) - playing.start()) * playing.speed() / 20 + 1e-4);
+	}
+
 	private static void advance(LocalPlayer player, Run run, long now, boolean stunned) {
 		Playing playing = run.playing;
 		double from = run.reached;
-		run.reached = Math.max(from, (playing.shown(now) - playing.start()) * playing.speed() / 20 + 1e-4);
-		for (Pass pass : Pass.between(playing.animation(), from, run.reached)) {
+		run.reached = reached(run, now);
+		List<Pass> passes = Pass.between(playing.animation(), from, run.reached);
+		LocalRowHits.check(player, playing, passes, run.struck);
+		for (Pass pass : passes) {
 			for (AnimationMovement row : ClientAnimations.movements(playing.animation().id())) {
 				if (pass.to() < row.from() || pass.from() >= row.to()) continue;
 				Move.Movement movement = row.movement();

@@ -4,7 +4,10 @@
 		"animation.rows.once": {"animation_length": 0.5, "bones": {}},
 		"animation.rows.loop": {"loop": true, "animation_length": 0.5, "bones": {}},
 		"animation.rows.everyone": {"animation_length": 0.5, "bones": {}},
-		"animation.rows.lunge": {"animation_length": 0.6, "bones": {}}
+		"animation.rows.lunge": {"animation_length": 0.6, "bones": {}},
+		"animation.rows.player": {"animation_length": 1, "bones": {}},
+		"animation.rows.late": {"animation_length": 0.3, "bones": {}},
+		"animation.rows.move": {"animation_length": 1, "bones": {}}
 	},
 	"ucm": {
 		"animation.rows.once": {
@@ -19,6 +22,22 @@
 		"animation.rows.everyone": {
 			"hitboxes": [
 				{"from": 0.2, "to": 0.3, "shape": "sphere", "range": 2, "allies": true, "through_walls": true, "actions": [{"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}]}
+			]
+		},
+		"animation.rows.player": {
+			"hitboxes": [
+				{"from": 0.8, "to": 0.9, "shape": "sphere", "range": 2, "actions": []},
+				{"from": 0.2, "to": 0.3, "shape": "arc", "range": 2, "angle": 120, "actions": [{"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}]},
+				{"from": 0.2, "to": 0.3, "shape": "blade", "range": 6, "part": [0.8, 1], "actions": [{"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}]}
+			]
+		},
+		"animation.rows.late": {
+			"hitboxes": {"from": 0.2, "to": 0.3, "shape": "sphere", "range": 2, "actions": [{"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}]}
+		},
+		"animation.rows.move": {
+			"hitboxes": [
+				{"from": 0.2, "to": 0.3, "shape": "sphere", "range": 2, "actions": [{"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}]},
+				{"from": 0.4, "to": 0.5, "shape": "sphere", "range": 2, "actions": [{"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}]}
 			]
 		},
 		"animation.rows.lunge": {

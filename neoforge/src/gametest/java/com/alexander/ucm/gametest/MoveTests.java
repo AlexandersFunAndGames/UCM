@@ -176,7 +176,7 @@ public class MoveTests {
 		helper.assertValueEqual(id("fp"), known.firstPerson(), "first_person id");
 		helper.assertTrue(!known.model(), "known id set model");
 		helper.assertValueEqual(id("fp"), known.played(), "first person only phase plays the companion");
-		helper.assertTrue(new Playing(scripts.animation(id("fp")), 0, 1, 0, 0, id("fp"), false, false).firstPersonOnly(), "companion as the animation isn't first person only");
+		helper.assertTrue(new Playing(scripts.animation(id("fp")), 0, 1, 0, 0, id("fp"), false, false, 0).firstPersonOnly(), "companion as the animation isn't first person only");
 		helper.succeed();
 	}
 

@@ -367,6 +367,7 @@
 	"ucm.node.ucm.hitbox.size": "size",
 	"ucm.node.ucm.hitbox.offset": "offset",
 	"ucm.node.ucm.hitbox.yaw": "yaw",
+	"ucm.node.ucm.hitbox.allies": "allies",
 	"ucm.node.ucm.hitbox.target": "target name",
 	"ucm.node.ucm.hitbox.actions": "do",
 	"ucm.node.ucm.knockback": "Knock Back",

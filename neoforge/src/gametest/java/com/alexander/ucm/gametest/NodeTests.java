@@ -16,6 +16,8 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Scoreboard;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -108,6 +110,24 @@ public class NodeTests {
 		for (Zombie zombie : inside) helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), function + " missed the one at " + helper.relativePos(zombie.blockPosition()));
 		for (Zombie zombie : outside) helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), function + " health at " + helper.relativePos(zombie.blockPosition()));
 		helper.assertValueEqual(me.getMaxHealth(), me.getHealth(), function + " owner health");
+	}
+
+	@GameTest(template = "empty")
+	public static void hitboxSkipsAllies(GameTestHelper helper) {
+		String file = """
+			{"params": {"me": "living"}, "body": [{"type": "hitbox", "of": "$me", "shape": "sphere", "range": 1.5, %s"actions": [
+				{"type": "hurt", "of": "$target", "amount": 3}]}]}""";
+		Scripts scripts = load(helper, "functions/others", file.formatted(""), "functions/everyone", file.formatted("\"allies\": true, "));
+		Zombie me = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 1, 3);
+		Zombie ally = helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 3), other = helper.spawnWithNoFreeWill(EntityType.HUSK, 2, 1, 3);
+		Scoreboard scoreboard = helper.getLevel().getScoreboard();
+		PlayerTeam team = scoreboard.addPlayerTeam("ucm_block");
+		scoreboard.addPlayerToTeam(me.getScoreboardName(), team);
+		scoreboard.addPlayerToTeam(ally.getScoreboardName(), team);
+		assertHit(helper, scripts, "others", me, List.of(other), List.of(ally));
+		assertHit(helper, scripts, "everyone", me, List.of(other, ally), List.of());
+		scoreboard.removePlayerTeam(team);
+		helper.succeed();
 	}
 
 	@GameTest(template = "empty")

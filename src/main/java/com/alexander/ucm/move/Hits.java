@@ -40,6 +40,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 public final class Hits {
 	public static final int MAX_TARGETS = 32;
@@ -57,10 +58,14 @@ public final class Hits {
 	private static boolean landed;
 
 	public static List<LivingEntity> targets(Player player, List<Move.Area> path) {
+		return targets(player, path, e -> canTarget(player, e));
+	}
+
+	public static List<LivingEntity> targets(Player player, List<Move.Area> path, Predicate<LivingEntity> wanted) {
 		Vec3 eye = player.getEyePosition();
 		AABB self = player.getBoundingBox();
 		AABB reach = path.stream().map(area -> reach(area, eye, player.getYRot(), self)).reduce(AABB::minmax).orElseThrow();
-		return player.level().getEntitiesOfClass(LivingEntity.class, reach, e -> canTarget(player, e) && touches(player, path, e.getBoundingBox())).stream().limit(MAX_TARGETS).toList();
+		return player.level().getEntitiesOfClass(LivingEntity.class, reach, e -> touches(player, path, e.getBoundingBox()) && wanted.test(e)).stream().limit(MAX_TARGETS).toList();
 	}
 
 	public static List<LivingEntity> touching(LivingEntity owner, List<Move.Area> path) {
@@ -75,10 +80,13 @@ public final class Hits {
 	}
 
 	public static List<LivingEntity> struck(Player player, List<Blade> swing, double reach) {
+		return struck(player, swing, reach, e -> canTarget(player, e));
+	}
+
+	public static List<LivingEntity> struck(Player player, List<Blade> swing, double reach, Predicate<LivingEntity> wanted) {
 		Vec3 eye = player.getEyePosition();
-		List<LivingEntity> near = player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, eye).inflate(reach + 1), e -> canTarget(player, e));
-		if (near.isEmpty()) return near;
-		return struck(eye, player.getXRot(), player.getYRot(), scaled(player, swing), reach, near, Entity::getBoundingBox).stream().limit(MAX_TARGETS).toList();
+		List<LivingEntity> near = player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, eye).inflate(reach + 1));
+		return struck(eye, player.getXRot(), player.getYRot(), scaled(player, swing), reach, near, Entity::getBoundingBox).stream().filter(wanted).limit(MAX_TARGETS).toList();
 	}
 
 	public static List<Blade> scaled(Player player, List<Blade> swing) {
@@ -102,6 +110,10 @@ public final class Hits {
 		AttributeInstance range = attribute(player, Attributes.ENTITY_INTERACTION_RANGE, hit.hand());
 		AttributeModifier creative = range.getModifier(CREATIVE_REACH);
 		return (float) (creative == null ? range.getValue() : range.getValue() - creative.amount());
+	}
+
+	public static List<Move.Area> around(Player player, @Nullable Weapon weapon, Move.Hit blade) {
+		return List.of(new Move.Area(Move.Shape.BLADE, reach(player, weapon, blade), 0, Vec3.ZERO, Vec3.ZERO, 0));
 	}
 
 	public static double attackSpeed(Player player, Move move) {
@@ -192,8 +204,11 @@ public final class Hits {
 	}
 
 	public static boolean canTarget(Player player, LivingEntity entity) {
-		return entity != player && fighter(entity) && entity.isAlive() && (entity.isPickable() || PlatformHelper.getInstance().multipart(entity)) && !entity.isSpectator()
-			&& !allied(player, entity);
+		return targetable(player, entity) && !allied(player, entity);
+	}
+
+	public static boolean targetable(Player player, LivingEntity entity) {
+		return entity != player && fighter(entity) && entity.isAlive() && (entity.isPickable() || PlatformHelper.getInstance().multipart(entity)) && !entity.isSpectator();
 	}
 
 	public static boolean allied(LivingEntity attacker, LivingEntity entity) {

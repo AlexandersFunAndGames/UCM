@@ -1,12 +1,17 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.AnimationRows;
+import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonElement;
@@ -363,14 +368,26 @@ class CoreTests {
 					{"from": 0.5, "to": 1, "shape": "cone", "range": 3, "actions": []},
 					{"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "damage": 2, "actions": []},
 					{"from": 0.5, "to": 1, "shape": "sphere", "range": 3},
-					{"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "keyframes": {"0.25": {"range": 1}, "1": {"range": 3}}, "actions": []}
+					{"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "keyframes": {"0.25": {"range": 1}, "1": {"range": 3}}, "actions": []},
+					{"from": 0.5, "to": 1, "shape": "blade", "hand": "left", "part": [0.5, 0.5], "yaw": 10, "actions": []},
+					{"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "hand": "off", "part": [0, 1], "actions": []},
+					{"from": 0.5, "to": 1, "shape": "thrown", "actions": []},
+					{"from": 0.5, "to": 1, "shape": "blade", "hand": "off", "part": [0.5, 1], "actions": []}
 				]}}
 			}""");
 		String at = "ucm.animation.slam.hitboxes";
-		assertEquals(List.of(at + "[1].to", at + "[2].to", at + "[3].shape", at + "[4].damage", at + "[5].actions", at + "[6].keyframes.0.25"),
+		assertEquals(List.of(at + "[1].to", at + "[2].to", at + "[3].shape", at + "[4].damage", at + "[5].actions", at + "[6].keyframes.0.25", at + "[7].hand", at + "[7].part", at + "[7].yaw", at + "[8].hand", at + "[8].part", at + "[9].shape"),
 			scripts.errors().stream().map(LoadError::path).toList(), () -> "errors: " + scripts.errors());
 		assertNotNull(scripts.animation(id("slam")), "the animation didn't load");
-		assertEquals(1, scripts.animationHitboxes().get(id("slam")).size(), "rows that are fine");
+		assertEquals(2, scripts.animationHitboxes().get(id("slam")).size(), "rows that are fine");
+
+		Map<Where, Animation> spots = new HashMap<>();
+		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"), AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
+		Animations.load(sent, new ArrayList<>(), new HashMap<>(), spots);
+		List<HitboxRow> rows = HitboxRow.load(sent, spots).get(id("slam"));
+		assertEquals(List.of(0, 4, 5, 10), rows.stream().map(HitboxRow::index).toList(), "rows on the client");
+		Move.Hit blade = rows.getLast().hit();
+		assertEquals("OFF_HAND 0.5 1.0", blade.hand() + " " + blade.from() + " " + blade.to(), "hand and part on the client");
 	}
 
 	@Test

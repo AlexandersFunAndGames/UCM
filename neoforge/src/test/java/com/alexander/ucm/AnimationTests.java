@@ -221,7 +221,7 @@ class AnimationTests {
 		Animation animation = load("animations/zombie", ZOMBIE).animation(id("zombie.wave"));
 		for (int late = 0; late <= 6; late++) {
 			long next = 100 + late;
-			Playing slow = new Playing(animation, 0, 1, 0, 0, null, true, true).stop(100, 6), cut = slow.stop(next, 3), started = new Playing(animation, next, 1, 3, 0);
+			Playing slow = new Playing(animation, 0, 1, 0, 0, null, true, true, 0).stop(100, 6), cut = slow.stop(next, 3), started = new Playing(animation, next, 1, 3, 0);
 			assertEquals(slow.weight(next), cut.weight(next), 1e-5f, "jumps " + late + " ticks in");
 			for (double at = next; at <= next + 3; at += 0.125) assertTrue(cut.weight(at) + started.weight(at) < 1.0001f, late + " ticks in, at " + at);
 			assertTrue(cut.done(next + 3), "still there " + late + " ticks in");

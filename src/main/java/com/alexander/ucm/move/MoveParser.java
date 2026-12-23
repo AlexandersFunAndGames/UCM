@@ -341,18 +341,10 @@ public final class MoveParser {
 		Move.Shape shape = object.get("shape") instanceof JsonPrimitive p && p.isString() ? enumOf(Move.Shape.class, p.getAsString()) : null;
 		if (shape == null) parser.fail(at + "shape", object.has("shape") ? "expected \"arc\", \"box\", \"sphere\", \"blade\" or \"thrown\"" : "missing \"shape\"");
 
-		InteractionHand hand = InteractionHand.MAIN_HAND;
-		if (object.has("hand")) {
-			String name = object.get("hand") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
-			if (name.equals("off")) hand = InteractionHand.OFF_HAND;
-			else if (!name.equals("main")) parser.fail(at + "hand", "expected \"main\" or \"off\"");
-		}
-
+		InteractionHand hand = hand(object, at, parser);
 		Move.Area area = area(object, shape, at, parser);
 		if (shape == Move.Shape.BLADE) {
-			for (String key : List.of("offset", "yaw", "keyframes")) {
-				if (object.has(key)) parser.fail(at + key, "blade hits follow the animation, they don't use " + key);
-			}
+			bladeKeys(object, at, parser);
 		} else if (shape == Move.Shape.THROWN) {
 			for (String key : List.of("offset", "yaw", "keyframes", "before")) {
 				if (object.has(key)) parser.fail(at + key, "thrown hits fly where you look, they don't use " + key);
@@ -392,6 +384,20 @@ public final class MoveParser {
 		int freeze = whole(object, "freeze", 2, 10, at, parser);
 		float shake = number(object, "shake", 1, 5, at, parser);
 		return new Move.Hit(hand, area, keys, damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, after, before, from, to, sound, particle, freeze, shake, thrown(object, shape, at, parser));
+	}
+
+	public static InteractionHand hand(JsonObject object, String at, Parser parser) {
+		if (!object.has("hand")) return InteractionHand.MAIN_HAND;
+		String name = object.get("hand") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+		if (name.equals("off")) return InteractionHand.OFF_HAND;
+		if (!name.equals("main")) parser.fail(at + "hand", "expected \"main\" or \"off\"");
+		return InteractionHand.MAIN_HAND;
+	}
+
+	public static void bladeKeys(JsonObject object, String at, Parser parser) {
+		for (String key : List.of("offset", "yaw", "keyframes")) {
+			if (object.has(key)) parser.fail(at + key, "blade hits follow the animation, they don't use " + key);
+		}
 	}
 
 	@Nullable

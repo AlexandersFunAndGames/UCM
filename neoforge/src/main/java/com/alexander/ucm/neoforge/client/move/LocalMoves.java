@@ -50,6 +50,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
 public final class LocalMoves {
@@ -129,7 +130,10 @@ public final class LocalMoves {
 					follow(player);
 					hits(player);
 				}
-				if (timeline.done()) finish(player);
+				if (timeline.done()) {
+					LocalRows.report(player, animation);
+					finish(player);
+				}
 			}
 		}
 		if (ClientMoves.moves().weapon(player) != weapon) {
@@ -231,6 +235,7 @@ public final class LocalMoves {
 	}
 
 	private static void take(LocalPlayer player, int phase, int branch, @Nullable Move move) {
+		LocalRows.report(player, animation);
 		int from = running;
 		running = ++sequence;
 		PacketDistributor.sendToServer(new MoveBranchPayload(from, phase, branch, running, played));
@@ -285,6 +290,7 @@ public final class LocalMoves {
 			if (branch.on() != on || !meets(player, branch, now)) continue;
 			Move move = ClientMoves.moves().move(branch.move());
 			if (blocked(player, move, now)) continue;
+			LocalRows.report(player, animation);
 			replace(player);
 			weapon = held;
 			running = ++sequence;
@@ -325,6 +331,7 @@ public final class LocalMoves {
 		int index = combo % current.size();
 		Move move = current.get(index);
 		if (blocked(player, move, now)) return;
+		LocalRows.report(player, animation);
 		replace(player);
 		combo = index + 1;
 		running = ++sequence;
@@ -342,6 +349,7 @@ public final class LocalMoves {
 		}
 		if (weaponBranch(player, held, Move.Trigger.values()[Move.Trigger.KEY_1.ordinal() + number - 1])) return;
 		if (move == null || blocked(player, move, player.level().getGameTime())) return;
+		LocalRows.report(player, animation);
 		replace(player);
 		weapon = held;
 		running = ++sequence;
@@ -396,7 +404,7 @@ public final class LocalMoves {
 		ResourceLocation played = phase.played();
 		if (played != null) {
 			if (animation != null && !animation.equals(played)) ClientAnimations.stop(player.level().getGameTime(), player.getId(), animation, PlayerMoves.FADE);
-			ClientAnimations.play(player.level(), new AnimationPlayPayload(player.getId(), played, 0, 1, PlayerMoves.FADE, PlayerMoves.END_FADE, Optional.ofNullable(phase.firstPerson()), phase.model(), true));
+			ClientAnimations.play(player.level(), new AnimationPlayPayload(player.getId(), played, 0, 1, PlayerMoves.FADE, PlayerMoves.END_FADE, Optional.ofNullable(phase.firstPerson()), phase.model(), true, running));
 			animation = played;
 		}
 		if (phase.sound() != null) phase.sound().play(player);
@@ -476,10 +484,10 @@ public final class LocalMoves {
 			float reach = blade ? Hits.reach(player, weapon, hit) : 0;
 			List<Blade> swing = blade ? swings.computeIfAbsent(Hits.hand(player, hit.hand()), hand -> swing(player, hand, phase)) : List.of();
 			List<LivingEntity> found = !blade ? Hits.targets(player, hit.path(Math.max(since, hit.after()), Math.min(until, hit.before())))
-				: swing.isEmpty() ? List.of() : Hits.struck(player, swing, reach);
+				: bladed(player, hit, reach, swing, e -> Hits.canTarget(player, e));
 			for (LivingEntity target : found) {
 				if (targets.size() == Hits.MAX_TARGETS) break;
-				if (struck.contains(target.getId()) || blade && !Hits.along(player, hit, reach, target.getBoundingBox(), 0) || !Hits.seen(player, target)) continue;
+				if (struck.contains(target.getId()) || !Hits.seen(player, target)) continue;
 				struck.add(target.getId());
 				targets.add(target.getId());
 				freeze = Math.max(freeze, hit.freeze());
@@ -490,6 +498,11 @@ public final class LocalMoves {
 		sent[phase] = since;
 		HitFeedback.hit(freeze, shake);
 		PacketDistributor.sendToServer(new MoveHitPayload(running, phase, targets));
+	}
+
+	static List<LivingEntity> bladed(LocalPlayer player, Move.Hit hit, float reach, List<Blade> swing, Predicate<LivingEntity> wanted) {
+		if (swing.isEmpty()) return List.of();
+		return Hits.struck(player, swing, reach, e -> Hits.along(player, hit, reach, e.getBoundingBox(), 0) && wanted.test(e));
 	}
 
 	private static void release(LocalPlayer player, int phase, float since) {

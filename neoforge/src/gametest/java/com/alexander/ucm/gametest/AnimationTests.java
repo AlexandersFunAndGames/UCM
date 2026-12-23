@@ -3,6 +3,7 @@ package com.alexander.ucm.gametest;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
@@ -22,6 +23,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
@@ -274,6 +277,109 @@ public class AnimationTests {
 			helper.assertTrue(moved.distanceTo(new Vec3(2, 0, 0)) < 0.3, "moved " + moved + " instead of 2 blocks east");
 			helper.succeed();
 		});
+	}
+
+	@GameTest(template = "empty")
+	public static void playersReportTheirRows(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		// south
+		player.moveTo(helper.absoluteVec(new Vec3(3.5, 0, 0.5)), 0, 0);
+		player.setYHeadRot(0);
+		Pig near = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 0, 1), other = helper.spawnWithNoFreeWill(EntityType.PIG, 4, 0, 1), far = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 0, 6);
+		ResourceLocation rows = id("rows.player");
+		play(helper, player, "rows.player", "");
+		int number = Animator.active(player).getFirst().number();
+		Animator.hit(player, rows, number, 1, List.of(near.getId()));
+		helper.assertValueEqual(0, count(near, "row_hits"), "hits before the row");
+		helper.runAfterDelay(6, () -> {
+			helper.assertValueEqual("0 0 0", pigHits(near, other, far), "hits without a report");
+			Animator.hit(player, rows, number, 1, List.of(-1, player.getId(), far.getId(), near.getId(), near.getId()));
+			helper.assertValueEqual("1 0 0", pigHits(near, other, far), "hits after a report for the near and the far one");
+			Animator.hit(player, rows, number, 1, List.of(near.getId()));
+			Animator.hit(player, rows, number, 0, List.of(other.getId()));
+			Animator.hit(player, rows, number, -1, List.of(other.getId()));
+			Animator.hit(player, rows, number, 3, List.of(other.getId()));
+			Animator.hit(player, id("rows.once"), number, 0, List.of(other.getId()));
+			Animator.hit(player, id("nope"), number, 0, List.of(other.getId()));
+			helper.assertValueEqual("1 0 0", pigHits(near, other, far), "hits after the same again, the wrong rows and animations that aren't playing");
+			Animator.hit(player, rows, number, 2, List.of(near.getId(), far.getId()));
+			helper.assertValueEqual("1 0 1", pigHits(near, other, far), "hits after a report for the blade");
+		});
+		helper.runAfterDelay(12, () -> {
+			Animator.hit(player, rows, number, 1, List.of(other.getId()));
+			helper.assertValueEqual("1 0 1", pigHits(near, other, far), "hits after a late report");
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void lateReports(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Player mover = helper.makeMockPlayer(GameType.SURVIVAL);
+		for (Player each : List.of(player, mover)) each.moveTo(helper.absoluteVec(new Vec3(3.5, 0, 0.5)), 0, 0);
+		Pig near = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 0, 1);
+		ResourceLocation late = id("rows.late"), move = id("rows.move");
+		int first = playLate(helper, player);
+		int[] number = new int[1];
+		helper.runAfterDelay(7, () -> {
+			helper.assertTrue(Animator.active(player).isEmpty(), "still playing after its end");
+			Animator.hit(player, late, first, 0, List.of(near.getId()));
+			helper.assertValueEqual(1, count(near, "row_hits"), "hits after a report for the one that ended");
+			Animator.hit(player, late, first, 0, List.of(near.getId()));
+			helper.assertValueEqual(1, count(near, "row_hits"), "hits after the same report again");
+			number[0] = playLate(helper, player);
+		});
+		helper.runAfterDelay(12, () -> {
+			Animator.hit(player, late, first, 0, List.of(near.getId()));
+			helper.assertValueEqual(1, count(near, "row_hits"), "hits after a report for the play before");
+			Animator.hit(player, late, number[0], 0, List.of(near.getId()));
+			helper.assertValueEqual(2, count(near, "row_hits"), "hits after a report for the new play");
+			number[0] = playLate(helper, player);
+		});
+		helper.runAfterDelay(17, () -> {
+			Animator.stop(player, late, 0);
+			Animator.hit(player, late, number[0], 0, List.of(near.getId()));
+			helper.assertValueEqual(2, count(near, "row_hits"), "hits after a report for a stopped one");
+			number[0] = playLate(helper, player);
+		});
+		helper.runAfterDelay(24, () -> {
+			Animator.stop(player, late, 0);
+			Animator.hit(player, late, number[0], 0, List.of(near.getId()));
+			helper.assertValueEqual(2, count(near, "row_hits"), "hits after a report for one that ended and got stopped");
+			helper.assertTrue(PlayerMoves.play(mover, Scripts.current().moves().move(id("rows"))), "the move didn't start");
+		});
+		helper.runAfterDelay(29, () -> {
+			for (int i = 0; i < 5; i++) PlayerMoves.tick(mover);
+			helper.assertTrue(PlayerMoves.timeline(mover) == null, "the move is still going");
+		});
+		helper.runAfterDelay(31, () -> {
+			Animator.hit(mover, move, -1, 1, List.of(near.getId()));
+			helper.assertValueEqual(2, count(near, "row_hits"), "hits after a report for a row the move never got to");
+			Animator.hit(mover, move, -1, 0, List.of(near.getId()));
+			helper.assertValueEqual(3, count(near, "row_hits"), "hits after a report for the finished move");
+			helper.assertTrue(PlayerMoves.play(mover, Scripts.current().moves().move(id("rows"))), "the move didn't start again");
+		});
+		helper.runAfterDelay(36, () -> {
+			for (int i = 0; i < 5; i++) PlayerMoves.tick(mover);
+			PlayerMoves.stop(mover);
+			Animator.hit(mover, move, -2, 0, List.of(near.getId()));
+			helper.assertValueEqual(3, count(near, "row_hits"), "hits after a report for a finished move and a stop");
+			PlayerMoves.forget(mover);
+			Animator.forget(mover);
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
+	}
+
+	private static int playLate(GameTestHelper helper, ServerPlayer player) {
+		play(helper, player, "rows.late", """
+			, "fade_out": 0""");
+		return Animator.active(player).getFirst().number();
+	}
+
+	private static String pigHits(Pig near, Pig other, Pig far) {
+		return count(near, "row_hits") + " " + count(other, "row_hits") + " " + count(far, "row_hits");
 	}
 
 	private static String rowHits(Zombie other, Zombie ally, Zombie walled) {

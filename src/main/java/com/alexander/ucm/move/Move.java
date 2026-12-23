@@ -143,6 +143,10 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 			return new Hit(hand, none, List.of(), damage, 1, knockback, hitstun, ignoreIframes, crit, null, 0, 1, 0, 1, null, null, 0, 0, null);
 		}
 
+		public static Hit shape(InteractionHand hand, Area area, List<Key> keys, float from, float to) {
+			return new Hit(hand, area, keys, 1, 1, 1, 0, false, null, null, 0, 1, from, to, null, null, 0, 0, null);
+		}
+
 		public boolean active(float since, float until) {
 			return after <= until && before >= since;
 		}

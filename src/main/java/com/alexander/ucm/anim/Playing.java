@@ -6,13 +6,13 @@ import net.minecraft.util.Mth;
 import javax.annotation.Nullable;
 
 public record Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, double stoppedAt, int stopFade,
-	@Nullable ResourceLocation firstPerson, boolean model, boolean move, double held, double until) {
+	@Nullable ResourceLocation firstPerson, boolean model, boolean move, int number, double held, double until) {
 	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut) {
-		this(animation, start, speed, fadeIn, fadeOut, null, false, false);
+		this(animation, start, speed, fadeIn, fadeOut, null, false, false, 0);
 	}
 
-	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model, boolean move) {
-		this(animation, start, speed, fadeIn, fadeOut, Double.POSITIVE_INFINITY, 0, firstPerson, model, move, 0, 0);
+	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model, boolean move, int number) {
+		this(animation, start, speed, fadeIn, fadeOut, Double.POSITIVE_INFINITY, 0, firstPerson, model, move, number, 0, 0);
 	}
 
 	public Playing stop(long now, int fade) {
@@ -21,7 +21,7 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 			if (!move || fade >= stopFade) return this;
 			at -= Math.max(0, now - stoppedAt) * fade / stopFade;
 		}
-		return new Playing(animation, start, speed, fadeIn, fadeOut, at, fade, firstPerson, model, move, held, until);
+		return new Playing(animation, start, speed, fadeIn, fadeOut, at, fade, firstPerson, model, move, number, held, until);
 	}
 
 	// never more than one freeze behind, however often it hits
@@ -35,7 +35,7 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 	}
 
 	private Playing hold(double held, double until) {
-		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, held, until);
+		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, number, held, until);
 	}
 
 	public double shown(double now) {

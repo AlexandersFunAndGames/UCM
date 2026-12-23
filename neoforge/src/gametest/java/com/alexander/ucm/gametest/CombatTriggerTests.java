@@ -41,6 +41,7 @@ public class CombatTriggerTests {
 		return Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
 	}
 
+	// installs the events only while run goes, other tests never see them
 	private static void with(GameTestHelper helper, Scripts scripts, Runnable run) {
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		Map<Trigger, EventIndex> before = new HashMap<>();
@@ -70,6 +71,33 @@ public class CombatTriggerTests {
 		});
 		helper.assertValueEqual(8.0f, hit.getHealth(), "4 damage halved");
 		helper.assertValueEqual(10.0f, fell.getHealth(), "cancelled fall damage");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void killAndVoidIgnoreCancel(GameTestHelper helper) {
+		Scripts cancel = load(helper, "events/mark", """
+			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 10, "actions": [{"type": "set", "property": "no_gravity", "of": "$this", "value": true}]}""",
+			"events/cancel", """
+			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 5, "actions": [{"type": "cancel"}]}""");
+		Scripts nothing = load(helper, "events/nothing", """
+			{"trigger": "entity_hurt", "entities": "minecraft:pig", "actions": [{"type": "set_var", "name": "amount", "value": 0}]}""");
+		Pig killed = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
+		Pig fell = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 2);
+		Pig zeroed = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 1, 3);
+		Pig safe = helper.spawnWithNoFreeWill(EntityType.PIG, 4, 1, 4);
+		DamageSources sources = helper.getLevel().damageSources();
+		with(helper, cancel, () -> {
+			killed.kill();
+			fell.hurt(sources.fellOutOfWorld(), 4);
+			safe.hurt(sources.generic(), 4);
+		});
+		with(helper, nothing, () -> zeroed.kill());
+		helper.assertTrue(killed.isDeadOrDying(), "cancel stopped /kill");
+		helper.assertTrue(killed.isNoGravity(), "event didn't run for /kill");
+		helper.assertValueEqual(6.0f, fell.getHealth(), "void damage through a cancel");
+		helper.assertTrue(zeroed.isDeadOrDying(), "a changed amount stopped /kill");
+		helper.assertValueEqual(10.0f, safe.getHealth(), "cancelled generic damage");
 		helper.succeed();
 	}
 

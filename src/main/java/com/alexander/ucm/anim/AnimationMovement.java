@@ -18,7 +18,6 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,19 +29,7 @@ public record AnimationMovement(Where where, float from, float to, Move.Movement
 	}
 
 	public static Map<ResourceLocation, List<AnimationMovement>> load(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots) {
-		Map<ResourceLocation, List<AnimationMovement>> movements = new HashMap<>();
-		List<LoadError> errors = new ArrayList<>();
-		files.forEach((file, json) -> {
-			if (!(json instanceof JsonObject root) || !(root.get("ucm") instanceof JsonObject entries)) return;
-			Parser parser = new Parser(file, errors);
-			entries.entrySet().forEach(entry -> {
-				Animation animation = spots.get(new Where(file, "animations").child(entry.getKey()));
-				if (animation == null || !(entry.getValue() instanceof JsonObject object) || !object.has("movement")) return;
-				Where where = new Where(file, "ucm").child(entry.getKey()).child("movement");
-				movements.put(animation.id(), parse(animation, object.get("movement"), where, parser, errors));
-			});
-		});
-		return movements;
+		return AnimationRows.load(files, spots, "movement", AnimationMovement::parse);
 	}
 
 	static List<AnimationMovement> parse(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors) {

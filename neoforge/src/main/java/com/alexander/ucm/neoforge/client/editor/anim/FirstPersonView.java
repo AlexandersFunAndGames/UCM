@@ -105,7 +105,7 @@ final class FirstPersonView extends UIElement {
 			player.draw(shown.animation(), shown.seconds(), true, new PoseStack(), buffers);
 		} else {
 			RenderSystem.applyModelViewMatrix();
-			Playing playing = new Playing(shown.animation(), mc.player.level().getGameTime(), 1, 0, 20, phase.firstPerson(), false, false);
+			Playing playing = new Playing(shown.animation(), mc.player.level().getGameTime(), 1, 0, 20, phase.firstPerson(), false, false, 0);
 			FirstPerson.holder = player;
 			try {
 				ClientAnimations.preview(shown.animation(), mc.player.getId(), playing, () -> mc.gameRenderer.itemInHandRenderer.renderHandsWithItems(shown.seconds() * 20, new PoseStack(), buffers, mc.player, LightTexture.FULL_BRIGHT));

@@ -100,7 +100,7 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("17")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("19")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)
@@ -130,6 +130,7 @@ public class UCMNeoForge {
 			.playToServer(MoveReleasePayload.TYPE, MoveReleasePayload.CODEC, MoveReleasePayload::handle)
 			.playToServer(MoveRecallPayload.TYPE, MoveRecallPayload.CODEC, MoveRecallPayload::handle)
 			.playToServer(MoveHitPayload.TYPE, MoveHitPayload.CODEC, MoveHitPayload::handle)
+			.playToServer(AnimationHitPayload.TYPE, AnimationHitPayload.CODEC, AnimationHitPayload::handle)
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
 			.playToServer(EditorCheckPayload.TYPE, EditorCheckPayload.CODEC, EditorCheckPayload::handle)
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
@@ -346,7 +347,9 @@ public class UCMNeoForge {
 		frame.obj(Triggers.HURT_DIRECT.slot(), source.getDirectEntity());
 		frame.obj(Triggers.HURT_SOURCE.slot(), source.typeHolder().getRegisteredName());
 		frame.num(Triggers.HURT_AMOUNT.slot(), event.getAmount());
-		if (Triggers.ENTITY_HURT.fire(victim, frame, budget)) event.setCanceled(true);
+		boolean canceled = Triggers.ENTITY_HURT.fire(victim, frame, budget);
+		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
+		if (canceled) event.setCanceled(true);
 		else setAmount(event, frame.num(Triggers.HURT_AMOUNT.slot()));
 	}
 

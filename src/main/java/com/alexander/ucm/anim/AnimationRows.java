@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationHitbox.Source> hitboxes, Map<ResourceLocation, List<AnimationMovement>> movements, Map<ResourceLocation, AnimationValues> values) {
 	private static final Set<String> KEYS = Set.of("events", "hitboxes", "movement", "values");
 	private static final Set<String> SENT = Set.of("hitboxes", "movement");
-	private static final Set<String> HITBOX_SENT = AnimationHitbox.KEYS.stream().filter(key -> !key.equals("actions") && !key.equals("target")).collect(Collectors.toUnmodifiableSet());
+	private static final Set<String> HITBOX_SENT = HitboxRow.KEYS.stream().filter(key -> !key.equals("actions") && !key.equals("target")).collect(Collectors.toUnmodifiableSet());
 
 	public static AnimationRows parse(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, List<LoadError> errors) {
 		AnimationRows rows = new AnimationRows(new ArrayList<>(), new ArrayList<>(), new HashMap<>(), new HashMap<>());
@@ -59,6 +59,26 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationHi
 		Set<String> taken = new HashSet<>(Set.of("this", "level"));
 		hitboxes.subList(before, hitboxes.size()).forEach(hitbox -> taken.add(hitbox.target()));
 		values.put(animation.id(), AnimationValues.parse(object.get("values"), where.child("values"), taken, parser));
+	}
+
+	interface Rows<T> {
+		List<T> parse(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors);
+	}
+
+	static <T> Map<ResourceLocation, List<T>> load(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, String key, Rows<T> parsed) {
+		Map<ResourceLocation, List<T>> rows = new HashMap<>();
+		List<LoadError> errors = new ArrayList<>();
+		files.forEach((file, json) -> {
+			if (!(json instanceof JsonObject root) || !(root.get("ucm") instanceof JsonObject entries)) return;
+			Parser parser = new Parser(file, errors);
+			entries.entrySet().forEach(entry -> {
+				Animation animation = spots.get(new Where(file, "animations").child(entry.getKey()));
+				if (animation == null || !(entry.getValue() instanceof JsonObject object) || !object.has(key)) return;
+				Where where = new Where(file, "ucm").child(entry.getKey()).child(key);
+				rows.put(animation.id(), parsed.parse(animation, object.get(key), where, parser, errors));
+			});
+		});
+		return rows;
 	}
 
 	static float time(JsonObject object, String key, Animation animation, Where where, Parser parser) {
