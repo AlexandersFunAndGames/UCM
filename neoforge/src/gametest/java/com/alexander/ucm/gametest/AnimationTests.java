@@ -16,8 +16,16 @@ import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Scoreboard;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -109,8 +117,8 @@ public class AnimationTests {
 		helper.succeed();
 	}
 
-	private static int count(Zombie zombie, String key) {
-		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(zombie).get(DataKey.active(id(key)));
+	private static int count(LivingEntity entity, String key) {
+		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(entity).get(DataKey.active(id(key)));
 		return entry == null ? 0 : ((Number) entry.value()).intValue();
 	}
 
@@ -204,6 +212,97 @@ public class AnimationTests {
 		helper.runAfterDelay(8, () -> {
 			helper.assertTrue(near.getHealth() < near.getMaxHealth(), "the zombie in range wasn't hurt");
 			helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), "owner health");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void hitboxRowsHitOncePerPass(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 4), near = helper.spawnWithNoFreeWill(EntityType.HUSK, 5, 1, 4), late = helper.spawnWithNoFreeWill(EntityType.HUSK, 8, 1, 4);
+		List<Long> ticks = watch(helper, near, "row_hits");
+		call(scripts, "play", zombie, "ucmgametest:rows.once", 1.0);
+		helper.runAfterDelay(8, () -> late.moveTo(helper.absoluteVec(new Vec3(3.5, 1, 4.5))));
+		helper.runAfterDelay(12, () -> {
+			helper.assertValueEqual(0, count(late, "row_hits"), "hits on the one who came too late");
+			call(scripts, "play", zombie, "ucmgametest:rows.loop", 1.0);
+		});
+		helper.runAfterDelay(30, () -> {
+			assertTicks(helper, List.of(4, 16, 26), ticks, "the actions on the one in range");
+			helper.assertValueEqual(0, count(zombie, "row_hits"), "hits on the one playing it");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void hitboxRowsSkipAlliesAndWalls(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 4), other = helper.spawnWithNoFreeWill(EntityType.HUSK, 5, 1, 4);
+		Zombie ally = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 1, 4), walled = helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 6);
+		for (int x = 3; x <= 5; x++) {
+			for (int y = 1; y <= 3; y++) helper.setBlock(x, y, 5, Blocks.STONE);
+		}
+		Scoreboard scoreboard = helper.getLevel().getScoreboard();
+		PlayerTeam team = scoreboard.addPlayerTeam("ucm_rows");
+		scoreboard.addPlayerToTeam(zombie.getScoreboardName(), team);
+		scoreboard.addPlayerToTeam(ally.getScoreboardName(), team);
+		call(scripts, "play", zombie, "ucmgametest:rows.once", 1.0);
+		helper.runAfterDelay(12, () -> {
+			helper.assertValueEqual("1 0 0", rowHits(other, ally, walled), "hits on the other one, the ally and the one behind the wall");
+			call(scripts, "play", zombie, "ucmgametest:rows.everyone", 1.0);
+		});
+		helper.runAfterDelay(24, () -> {
+			helper.assertValueEqual("2 1 1", rowHits(other, ally, walled), "hits with allies and through_walls");
+			scoreboard.removePlayerTeam(team);
+			helper.succeed();
+		});
+	}
+
+	private static String rowHits(Zombie other, Zombie ally, Zombie walled) {
+		return count(other, "row_hits") + " " + count(ally, "row_hits") + " " + count(walled, "row_hits");
+	}
+
+	private static void play(GameTestHelper helper, LivingEntity entity, String animation, String inputs) {
+		Scripts scripts = Scripts.load(Map.of(id("functions/play"), JsonParser.parseString("""
+			{"params": {"e": "living"}, "body": [{"type": "play_animation", "of": "$e", "animation": "ucmgametest:%s"%s}]}""".formatted(animation, inputs))),
+			Side.SERVER, helper.getLevel().registryAccess());
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		call(scripts, "play", entity);
+	}
+
+	@GameTest(template = "empty")
+	public static void valuesOfAPlay(GameTestHelper helper) {
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1), other = helper.spawnWithNoFreeWill(EntityType.HUSK, 6, 1, 6);
+		Pig near = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1), nearOther = helper.spawnWithNoFreeWill(EntityType.PIG, 7, 1, 6);
+		play(helper, zombie, "values.hurt", "");
+		play(helper, other, "values.hurt", """
+			, "values": {"damage": 5}""");
+		try {
+			play(helper, zombie, "values.hurt", """
+				, "values": {"reach": 5}""");
+			helper.fail("passed a value the animation doesn't have");
+		} catch (ScriptException e) {
+			helper.assertTrue(e.getMessage().contains("reach") && e.getMessage().contains("ucmgametest:values.hurt"), "error names the value and the animation: " + e.getMessage());
+		}
+		helper.runAfterDelay(10, () -> {
+			helper.assertValueEqual(2F, near.getMaxHealth() - near.getHealth(), "damage with the default");
+			helper.assertValueEqual(5F, nearOther.getMaxHealth() - nearOther.getHealth(), "damage with the block's value");
+			helper.assertValueEqual("2 5", count(near, "row_hits") + " " + count(nearOther, "row_hits"), "the value in the hitboxes");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void swingTime(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(2);
+		play(helper, player, "values.second", """
+			, "swing_time": true""");
+		helper.assertValueEqual(2F, Animator.active(player).getFirst().speed(), "playing speed");
+		helper.runAfterDelay(4, () -> helper.assertValueEqual(0, count(player, "event_middle"), "the event after 4 ticks"));
+		helper.runAfterDelay(6, () -> {
+			helper.assertValueEqual(1, count(player, "event_middle"), "the event after 6 ticks");
+			helper.getLevel().getServer().getPlayerList().remove(player);
 			helper.succeed();
 		});
 	}

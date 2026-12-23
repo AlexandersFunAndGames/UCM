@@ -28,10 +28,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.function.BiConsumer;
 
@@ -60,6 +59,8 @@ final class Combat {
 				mob.doHurtTarget(e);
 			};
 		}));
+		r.accept("attack", NodeType.action().in("attacker", LIVING).in("target", LIVING).optional("hand", STRING).in("damage", NUMBER, 1).in("knockback", NUMBER, 1)
+			.in("hitstun", NUMBER, 0).optional("crit", BOOLEAN).optional("ignore_iframes", BOOLEAN).side(Side.SERVER).build(Combat::attack));
 		r.accept("hitbox", NodeType.action().in("of", LIVING).in("shape", STRING).optional("range", NUMBER).optional("angle", NUMBER).optional("size", VEC3)
 			.optional("offset", VEC3).in("yaw", NUMBER, 0).optionalName("target", "target").actions("actions").side(Side.SERVER).build(Combat::hitbox));
 		r.accept("knockback", NodeType.action().in("of", LIVING).in("strength", NUMBER).in("from", VEC3).side(Side.SERVER).build(Combat::knockback));
@@ -98,6 +99,36 @@ final class Combat {
 			double t = ticks.eval(c);
 			if (!Double.isFinite(t) || t < 0) throw new ScriptException("stun ticks can't be " + t, where);
 			if (t >= 1) Hits.stun(e, (int) t);
+		};
+	}
+
+	private static ActionNode attack(Args a) {
+		InteractionHand hand = hand(a);
+		ValueNode<?> attacker = a.value("attacker"), target = a.value("target");
+		NumberNode damage = a.number("damage"), knockback = a.number("knockback"), hitstun = a.number("hitstun");
+		BoolNode crit = a.has("crit") ? a.bool("crit") : null;
+		BoolNode ignoreIframes = a.has("ignore_iframes") ? a.bool("ignore_iframes") : c -> false;
+		Where where = a.where();
+		return c -> {
+			LivingEntity e = (LivingEntity) attacker.eval(c);
+			LivingEntity t = (LivingEntity) target.eval(c);
+			if (e == null) throw new ScriptException("tried to attack with nothing", where);
+			if (t == null) throw new ScriptException("tried to attack nothing", where);
+			float scale = (float) damage.eval(c), push = (float) knockback.eval(c);
+			double ticks = hitstun.eval(c);
+			if (!Float.isFinite(scale) || scale < 0) throw new ScriptException("damage can't be " + scale, where);
+			if (!Float.isFinite(push) || push < 0) throw new ScriptException("knockback can't be " + push, where);
+			if (!Double.isFinite(ticks) || ticks < 0) throw new ScriptException("hitstun can't be " + ticks, where);
+			Move.Hit hit = Move.Hit.plain(hand, scale, push, (int) ticks, ignoreIframes.eval(c), crit == null ? null : crit.eval(c));
+			if (e instanceof Player player) {
+				// a spectator's attack puts their camera into the target
+				if (!player.isSpectator()) Hits.attack(player, t, hit, true, null);
+				return;
+			}
+			if (!(e instanceof Mob mob) || !mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)) {
+				throw new ScriptException(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()) + " has no attack damage, use hurt", where);
+			}
+			Hits.attack(mob, t, hit);
 		};
 	}
 
@@ -192,12 +223,7 @@ final class Combat {
 			if (!Float.isFinite(turn)) throw new ScriptException("hitbox yaw can't be " + turn, where);
 			Move.Area area = new Move.Area(shape, (float) r, (float) degrees, dimensions, moved, turn);
 
-			Vec3 eye = e.getEyePosition();
-			float facing = e.getYHeadRot();
-			AABB self = e.getBoundingBox();
-			List<LivingEntity> found = e.level().getEntitiesOfClass(LivingEntity.class, Hits.reach(area, eye, facing, self),
-				t -> t != e && Hits.fighter(t) && t.isAlive() && !t.isSpectator() && Hits.inside(area, eye, facing, self, t.getBoundingBox()));
-			found.sort(Comparator.comparingDouble(t -> t.distanceToSqr(eye)));
+			List<LivingEntity> found = Hits.touching(e, List.of(area));
 			for (LivingEntity t : found.subList(0, Math.min(found.size(), Hits.MAX_TARGETS))) {
 				if (!t.isAlive()) continue;
 				c.step(where);
@@ -212,10 +238,7 @@ final class Combat {
 	}
 
 	private static ActionNode swing(Args a) {
-		Where handWhere = a.where().child("hand");
-		String name = a.has("hand") ? a.literal("hand") : "main";
-		InteractionHand hand = "main".equals(name) ? InteractionHand.MAIN_HAND : "off".equals(name) ? InteractionHand.OFF_HAND : null;
-		if (hand == null) throw new CompileException(handWhere, "expected \"main\" or \"off\" written right in the script");
+		InteractionHand hand = hand(a);
 		ValueNode<?> of = a.value("of");
 		Where where = a.where();
 		return c -> {
@@ -223,6 +246,13 @@ final class Combat {
 			if (e == null) throw new ScriptException("tried to swing the arm of nothing", where);
 			e.swing(hand);
 		};
+	}
+
+	static InteractionHand hand(Args a) {
+		String name = a.has("hand") ? a.literal("hand") : "main";
+		if ("main".equals(name)) return InteractionHand.MAIN_HAND;
+		if ("off".equals(name)) return InteractionHand.OFF_HAND;
+		throw new CompileException(a.where().child("hand"), "expected \"main\" or \"off\" written right in the script");
 	}
 
 	private static ActionNode lookAt(Args a) {

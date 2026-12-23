@@ -6,6 +6,9 @@ import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.AnimationEvent;
+import com.alexander.ucm.anim.AnimationHitbox;
+import com.alexander.ucm.anim.AnimationRows;
+import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.event.EntityFilter;
 import com.alexander.ucm.event.EventIndex;
@@ -96,13 +99,16 @@ public final class Scripts {
 	private final Map<EntityType<?>, List<AiEdit>> aiByType = new IdentityHashMap<>();
 	private final Map<ResourceLocation, Animation> animations;
 	private final Map<ResourceLocation, List<AnimationEvent>> animationEvents;
+	private final Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes;
+	private final Map<ResourceLocation, AnimationValues> animationValues;
 	private final Map<ResourceLocation, JsonElement> animationFiles;
 	private final Moves moves;
 	private final List<LoadError> errors;
 	private final List<LoadError> warnings;
 
 	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai,
-		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, List<LoadError> errors, List<LoadError> warnings) {
+		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents, Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes,
+		Map<ResourceLocation, AnimationValues> animationValues, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
 		this.events = events;
 		this.keys = keys;
@@ -110,6 +116,8 @@ public final class Scripts {
 		this.ai = ai;
 		this.animations = animations;
 		this.animationEvents = animationEvents;
+		this.animationHitboxes = animationHitboxes;
+		this.animationValues = animationValues;
 		this.animationFiles = animationFiles;
 		this.moves = moves;
 		this.errors = errors;
@@ -160,6 +168,14 @@ public final class Scripts {
 
 	public Map<ResourceLocation, List<AnimationEvent>> animationEvents() {
 		return animationEvents;
+	}
+
+	public Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes() {
+		return animationHitboxes;
+	}
+
+	public Map<ResourceLocation, AnimationValues> animationValues() {
+		return animationValues;
 	}
 
 	public Map<ResourceLocation, JsonElement> animationFiles() {
@@ -363,25 +379,41 @@ public final class Scripts {
 		Map<Where, Animation> spots = new HashMap<>();
 		Map<ResourceLocation, Animation> animations = Animations.load(animationFiles, errors, new HashMap<>(), spots);
 		Map<ResourceLocation, List<AnimationEvent>> animationEvents = new HashMap<>();
-		for (AnimationEvent.Source source : AnimationEvent.parse(animationFiles, spots, errors)) {
+		AnimationRows rows = AnimationRows.parse(animationFiles, spots, errors);
+		for (AnimationEvent.Source source : rows.events()) {
 			Compiler compiler = new Compiler(source.where().file(), side, registries, functions, keys, errors);
 			int self = compiler.declareContext("this", ValueType.LIVING);
 			int level = compiler.declareContext("level", ValueType.LEVEL);
-			ActionNode body = compiler.actions(source.actions());
-			if (compiler.failed()) continue;
-			ScriptFunction callee = brokenCallee(compiler.calls(), failed);
-			if (callee != null) {
-				errors.add(new LoadError(source.where(), "calls " + callee.id() + ", which failed to load"));
-				continue;
-			}
-			animationEvents.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationEvent(source, body, compiler.frameSize(), self, level));
+			Map<String, Integer> values = rows.values().getOrDefault(source.animation(), AnimationValues.NONE).declare(compiler);
+			ActionNode body = rowActions(compiler, source.actions(), source.where(), failed, errors);
+			if (body != null) animationEvents.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationEvent(source, body, compiler.frameSize(), self, level, values));
+		}
+		Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes = new HashMap<>();
+		for (AnimationHitbox.Source source : rows.hitboxes()) {
+			Compiler compiler = new Compiler(source.where().file(), side, registries, functions, keys, errors);
+			int self = compiler.declareContext("this", ValueType.LIVING);
+			int level = compiler.declareContext("level", ValueType.LEVEL);
+			int target = compiler.declareContext(source.target(), ValueType.LIVING);
+			Map<String, Integer> values = rows.values().getOrDefault(source.animation(), AnimationValues.NONE).declare(compiler);
+			ActionNode body = rowActions(compiler, source.actions(), source.where(), failed, errors);
+			if (body != null) animationHitboxes.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationHitbox(source, body, compiler.frameSize(), self, level, target, values));
 		}
 
 		failed.forEach(function -> functions.remove(function.id()));
 		Moves moves = Moves.load(moveFiles, animations::containsKey, id -> functions.containsKey(id) ? functions.get(id).params() : null,
 			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
 		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
-			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationFiles), moves, List.copyOf(errors), warnings);
+			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationHitboxes), Map.copyOf(rows.values()), Map.copyOf(animationFiles), moves, List.copyOf(errors), warnings);
+	}
+
+	@Nullable
+	private static ActionNode rowActions(Compiler compiler, Expr actions, Where where, Set<ScriptFunction> failed, List<LoadError> errors) {
+		ActionNode body = compiler.actions(actions);
+		if (compiler.failed()) return null;
+		ScriptFunction callee = brokenCallee(compiler.calls(), failed);
+		if (callee == null) return body;
+		errors.add(new LoadError(where, "calls " + callee.id() + ", which failed to load"));
+		return null;
 	}
 
 	@Nullable

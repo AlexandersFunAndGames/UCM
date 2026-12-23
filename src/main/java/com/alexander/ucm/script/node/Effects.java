@@ -1,9 +1,11 @@
 package com.alexander.ucm.script.node;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
@@ -38,15 +40,20 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
@@ -71,7 +78,8 @@ public final class Effects {
 			.in("volume", NUMBER, 1).in("pitch", NUMBER, 1).side(Side.SERVER)
 			.build(Effects::playSound));
 		r.accept("play_animation", NodeType.action().in("of", LIVING).in("animation", IdKind.ANIMATION).in("speed", NUMBER, 1).in("fade_in", NUMBER, 3)
-			.in("fade_out", NUMBER, 3).optional("first_person", STRING).side(Side.SERVER).build(Effects::playAnimation));
+			.in("fade_out", NUMBER, 3).optional("first_person", STRING).optional("swing_time", BOOLEAN).optional("hand", STRING).args("values").side(Side.SERVER)
+			.build(Effects::playAnimation));
 		r.accept("stop_animation", NodeType.action().in("of", LIVING).optional("animation", IdKind.ANIMATION).in("fade", NUMBER, 3).side(Side.SERVER)
 			.build(Effects::stopAnimation));
 		r.accept("play_native", NodeType.action().in("of", LIVING).in("move", STRING).optional("replace", BOOLEAN).side(Side.SERVER)
@@ -175,6 +183,11 @@ public final class Effects {
 	private static ActionNode playAnimation(Args a) {
 		ValueNode<?> of = a.value("of"), name = a.value("animation");
 		NumberNode speed = a.number("speed"), fadeIn = a.number("fade_in"), fadeOut = a.number("fade_out");
+		BoolNode swingTime = a.has("swing_time") ? a.bool("swing_time") : c -> false;
+		InteractionHand hand = Combat.hand(a);
+		if (a.has("hand") && !a.has("swing_time")) throw a.error("hand", "only does something together with \"swing_time\"");
+		Map<String, ValueNode<?>> values = new LinkedHashMap<>();
+		a.map("values").forEach((key, expr) -> values.put(key, a.value(expr)));
 		Where where = a.where();
 		Map<String, Expr> body = a.map("first_person");
 		String word = a.literal("first_person");
@@ -191,6 +204,7 @@ public final class Effects {
 			Animation animation = Scripts.current().animation(id);
 			if (animation == null) throw new ScriptException("unknown animation " + id, where);
 			double s = speed.eval(c);
+			if (swingTime.eval(c)) s *= swingSpeed(e, hand, animation);
 			if (!Double.isFinite(s) || s <= 0) throw new ScriptException("animation speed can't be " + s, where);
 			Moves.View view = fixed;
 			if (companion != null) {
@@ -204,8 +218,28 @@ public final class Effects {
 				if (Scripts.current().animation(firstPerson) == null) throw new ScriptException("unknown animation " + firstPerson, where);
 				if (firstPerson.equals(id)) throw new ScriptException("first_person is the same as animation, first person needs its own file", where);
 			}
-			Animator.play(e, animation, (float) s, ticks("fade_in", fadeIn, c, where), ticks("fade_out", fadeOut, c, where), firstPerson, model);
+			Animator.play(e, animation, (float) s, ticks("fade_in", fadeIn, c, where), ticks("fade_out", fadeOut, c, where), firstPerson, model, given(id, values, c, where));
 		};
+	}
+
+	private static double swingSpeed(LivingEntity e, InteractionHand hand, Animation animation) {
+		AttributeInstance attackSpeed = e.getAttribute(Attributes.ATTACK_SPEED);
+		if (animation.length() <= 0 || attackSpeed == null) return 1;
+		double speed = e instanceof Player player ? Hits.attackSpeed(player, hand) : attackSpeed.getValue();
+		return animation.length() * 20 / Move.swingTicks(speed);
+	}
+
+	private static Map<String, Object> given(ResourceLocation id, Map<String, ValueNode<?>> values, Ctx c, Where where) {
+		Map<String, Object> defaults = Scripts.current().animationValues().getOrDefault(id, AnimationValues.NONE).defaults(), given = new HashMap<>();
+		values.forEach((name, node) -> {
+			Where at = where.child("values").child(name);
+			if (!defaults.containsKey(name)) throw new ScriptException(id + " has no value '" + name + "'", at);
+			Object value = node.eval(c);
+			ValueType type = AnimationValues.type(defaults.get(name));
+			if (AnimationValues.type(value) != type) throw new ScriptException("'" + name + "' of " + id + " needs " + type.words() + ", but got " + value, at);
+			given.put(name, value);
+		});
+		return given;
 	}
 
 	private static ActionNode stopAnimation(Args a) {

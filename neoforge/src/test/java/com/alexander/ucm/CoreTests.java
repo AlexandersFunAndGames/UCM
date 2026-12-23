@@ -351,6 +351,50 @@ class CoreTests {
 	}
 
 	@Test
+	void hitboxRowErrors() {
+		Scripts scripts = load("animations/slam", """
+			{
+				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}},
+				"ucm": {"animation.slam": {"hitboxes": [
+					{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}, "0.4": {"yaw": 60}}, "actions": [{"type": "stop_animation", "of": "$target"}]},
+					{"from": 0.5, "to": 0.5, "shape": "sphere", "range": 3, "actions": []},
+					{"from": 0.5, "to": 1.5, "shape": "sphere", "range": 3, "actions": []},
+					{"from": 0.5, "to": 1, "shape": "cone", "range": 3, "actions": []},
+					{"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "damage": 2, "actions": []},
+					{"from": 0.5, "to": 1, "shape": "sphere", "range": 3},
+					{"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "keyframes": {"0.25": {"range": 1}, "1": {"range": 3}}, "actions": []}
+				]}}
+			}""");
+		String at = "ucm.animation.slam.hitboxes";
+		assertEquals(List.of(at + "[1].to", at + "[2].to", at + "[3].shape", at + "[4].damage", at + "[5].actions", at + "[6].keyframes.0.25"),
+			scripts.errors().stream().map(LoadError::path).toList(), () -> "errors: " + scripts.errors());
+		assertNotNull(scripts.animation(id("slam")), "the animation didn't load");
+		assertEquals(1, scripts.animationHitboxes().get(id("slam")).size(), "rows that are fine");
+	}
+
+	@Test
+	void animationValueErrors() {
+		Scripts scripts = load("animations/slam", """
+			{
+				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}, "animation.wave": {"animation_length": 1, "bones": {}}, "animation.jab": {"animation_length": 1, "bones": {}}},
+				"ucm": {
+					"animation.slam": {
+						"values": {"damage": 1.5, "word": "hey", "loud": true, "Big Hit": 1, "this": 1, "level": 1, "target": 1, "list": [1], "copy": "$damage"},
+						"events": {"0.5": [{"type": "let", "name": "twice", "value": {"type": "multiply", "a": "$damage", "b": 2}}], "0.6": [{"type": "let", "name": "x", "value": "$list"}]},
+						"hitboxes": {"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "actions": [{"type": "if", "condition": "$loud", "then": [{"type": "stop_animation", "of": "$target", "animation": "$word"}]}]}
+					},
+					"animation.wave": {"events": {"0.5": [{"type": "let", "name": "x", "value": "$damage"}]}},
+					"animation.jab": {"values": [1]}
+				}
+			}""");
+		String at = "ucm.animation.slam.values.";
+		assertEquals(List.of("ucm.animation.jab.values", at + "Big Hit", at + "copy", at + "level", at + "list", at + "target", at + "this", "ucm.animation.wave.events.0.5[0].value"),
+			scripts.errors().stream().map(LoadError::path).sorted().toList(), () -> "errors: " + scripts.errors());
+		assertEquals(1, scripts.animationEvents().get(id("slam")).size(), "events that are fine");
+		assertEquals(1, scripts.animationHitboxes().get(id("slam")).size(), "rows that are fine");
+	}
+
+	@Test
 	void hitboxErrors() {
 		Scripts scripts = load("functions/broken", """
 			{"params": {"e": "living", "shape": "string"}, "body": [

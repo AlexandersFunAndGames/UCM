@@ -82,6 +82,10 @@ public final class Compiler {
 		return declare(name, type, false, new Where(file, ""));
 	}
 
+	public void broken(String name) {
+		broken.add(name);
+	}
+
 	public ActionNode actions(Expr expr) {
 		List<Expr> items = expr instanceof Expr.ListOf list ? list.items() : List.of(expr);
 		List<ActionNode> actions = new ArrayList<>(items.size());

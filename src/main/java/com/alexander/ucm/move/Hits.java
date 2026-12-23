@@ -63,6 +63,17 @@ public final class Hits {
 		return player.level().getEntitiesOfClass(LivingEntity.class, reach, e -> canTarget(player, e) && touches(player, path, e.getBoundingBox())).stream().limit(MAX_TARGETS).toList();
 	}
 
+	public static List<LivingEntity> touching(LivingEntity owner, List<Move.Area> path) {
+		Vec3 eye = owner.getEyePosition();
+		float facing = owner.getYHeadRot();
+		AABB self = owner.getBoundingBox();
+		AABB reach = path.stream().map(area -> reach(area, eye, facing, self)).reduce(AABB::minmax).orElseThrow();
+		List<LivingEntity> found = owner.level().getEntitiesOfClass(LivingEntity.class, reach, e -> e != owner && fighter(e) && e.isAlive() && !e.isSpectator()
+			&& path.stream().anyMatch(area -> inside(area, eye, facing, self, e.getBoundingBox())));
+		found.sort(Comparator.comparingDouble(e -> e.distanceToSqr(eye)));
+		return found;
+	}
+
 	public static List<LivingEntity> struck(Player player, List<Blade> swing, double reach) {
 		Vec3 eye = player.getEyePosition();
 		List<LivingEntity> near = player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, eye).inflate(reach + 1), e -> canTarget(player, e));
@@ -94,7 +105,11 @@ public final class Hits {
 	}
 
 	public static double attackSpeed(Player player, Move move) {
-		return attribute(player, Attributes.ATTACK_SPEED, move.hand()).getValue();
+		return attackSpeed(player, move.hand());
+	}
+
+	public static double attackSpeed(Player player, InteractionHand hand) {
+		return attribute(player, Attributes.ATTACK_SPEED, hand).getValue();
 	}
 
 	public static double damage(Player player, Move.Hit hit) {
@@ -178,7 +193,11 @@ public final class Hits {
 
 	public static boolean canTarget(Player player, LivingEntity entity) {
 		return entity != player && fighter(entity) && entity.isAlive() && (entity.isPickable() || PlatformHelper.getInstance().multipart(entity)) && !entity.isSpectator()
-			&& !player.isAlliedTo(entity) && !entity.isAlliedTo(player) && !player.isPassengerOfSameVehicle(entity);
+			&& !allied(player, entity);
+	}
+
+	public static boolean allied(LivingEntity attacker, LivingEntity entity) {
+		return attacker.isAlliedTo(entity) || entity.isAlliedTo(attacker) || attacker.isPassengerOfSameVehicle(entity);
 	}
 
 	public static boolean fighter(Entity entity) {
@@ -272,20 +291,20 @@ public final class Hits {
 		return boxes;
 	}
 
-	public static boolean seen(Player player, LivingEntity entity) {
-		return seen(player, entity.getBoundingBox());
+	public static boolean seen(LivingEntity attacker, LivingEntity entity) {
+		return seen(attacker, entity.getBoundingBox());
 	}
 
-	static boolean seen(Player player, AABB box) {
-		return seen(player, player.getEyePosition(), box);
+	static boolean seen(LivingEntity attacker, AABB box) {
+		return seen(attacker, attacker.getEyePosition(), box);
 	}
 
-	static boolean seen(Player player, Vec3 from, AABB box) {
-		return clear(player, from, box.getCenter()) || clear(player, from, closest(box, from));
+	static boolean seen(LivingEntity attacker, Vec3 from, AABB box) {
+		return clear(attacker, from, box.getCenter()) || clear(attacker, from, closest(box, from));
 	}
 
-	private static boolean clear(Player player, Vec3 from, Vec3 to) {
-		return player.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS;
+	private static boolean clear(LivingEntity attacker, Vec3 from, Vec3 to) {
+		return attacker.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, attacker)).getType() == HitResult.Type.MISS;
 	}
 
 	public static boolean along(Player player, Move.Hit hit, double reach, AABB box, double slack) {
@@ -357,6 +376,30 @@ public final class Hits {
 		feedback(player, entity, with.sound(), with.particle());
 		if (hitstun > 0) stun(entity, hitstun);
 		return true;
+	}
+
+	public static void attack(Mob mob, LivingEntity entity, Move.Hit with) {
+		if (with.ignoreIframes()) entity.invulnerableTime = 0;
+		AttributeInstance damage = mob.getAttribute(Attributes.ATTACK_DAMAGE);
+		AttributeModifier outerDamage = damage.getModifier(DAMAGE);
+		Move.Hit outerHit = hit;
+		LivingEntity outerTarget = target;
+		Vec3 outerFlight = flight;
+		hit = with;
+		target = entity;
+		flight = null;
+		boolean hurt;
+		try {
+			damage.addOrUpdateTransientModifier(new AttributeModifier(DAMAGE, Math.max(with.damage(), 1.0E-6) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+			hurt = mob.doHurtTarget(entity);
+		} finally {
+			hit = outerHit;
+			target = outerTarget;
+			flight = outerFlight;
+			damage.removeModifier(DAMAGE);
+			if (outerDamage != null) damage.addTransientModifier(outerDamage);
+		}
+		if (hurt && with.hitstun() > 0) stun(entity, with.hitstun());
 	}
 
 	private static void feedback(Player player, LivingEntity entity, @Nullable Move.Sound sound, @Nullable ResourceLocation id) {

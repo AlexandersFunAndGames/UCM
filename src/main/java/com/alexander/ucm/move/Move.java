@@ -92,18 +92,7 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 	public record Key(float at, Area area) {
 	}
 
-	public record Interrupt(float damage, int hitstun, Sound sound, ResourceLocation particle, int freeze, float shake) {
-	}
-
-	public record Thrown(float speed, float width, int pierce, boolean returns, boolean recall, float spin, float tilt) {
-	}
-
-	public record Hit(InteractionHand hand, Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, @Nullable Boolean crit, @Nullable Interrupt interrupt,
-		float after, float before, float from, float to, @Nullable Sound sound, @Nullable ResourceLocation particle, int freeze, float shake, @Nullable Thrown thrown) {
-		public boolean active(float since, float until) {
-			return after <= until && before >= since;
-		}
-
+	public record Sweep(Area area, List<Key> keys) {
 		public Area at(float progress) {
 			if (keys.isEmpty()) return area;
 			int next = 0;
@@ -130,6 +119,36 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 				last = stop;
 			}
 			return path;
+		}
+	}
+
+	public record Interrupt(float damage, int hitstun, Sound sound, ResourceLocation particle, int freeze, float shake) {
+	}
+
+	public record Thrown(float speed, float width, int pierce, boolean returns, boolean recall, float spin, float tilt) {
+	}
+
+	public record Hit(InteractionHand hand, Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, @Nullable Boolean crit, @Nullable Interrupt interrupt,
+		float after, float before, float from, float to, @Nullable Sound sound, @Nullable ResourceLocation particle, int freeze, float shake, @Nullable Thrown thrown) {
+		public static Hit plain(InteractionHand hand, float damage, float knockback, int hitstun, boolean ignoreIframes, @Nullable Boolean crit) {
+			Area none = new Area(Shape.SPHERE, 0, 0, Vec3.ZERO, Vec3.ZERO, 0);
+			return new Hit(hand, none, List.of(), damage, 1, knockback, hitstun, ignoreIframes, crit, null, 0, 1, 0, 1, null, null, 0, 0, null);
+		}
+
+		public boolean active(float since, float until) {
+			return after <= until && before >= since;
+		}
+
+		public Sweep sweep() {
+			return new Sweep(area, keys);
+		}
+
+		public Area at(float progress) {
+			return sweep().at(progress);
+		}
+
+		public List<Area> path(float from, float to) {
+			return sweep().path(from, to);
 		}
 	}
 
@@ -173,7 +192,11 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 	}
 
 	public double scaledLength(double attackSpeed) {
-		return length == ATTACK_SPEED ? Math.min(20 / attackSpeed, MAX_LENGTH) : length;
+		return length == ATTACK_SPEED ? swingTicks(attackSpeed) : length;
+	}
+
+	public static double swingTicks(double attackSpeed) {
+		return Math.min(20 / attackSpeed, MAX_LENGTH);
 	}
 
 	public int[] durations(double attackSpeed) {

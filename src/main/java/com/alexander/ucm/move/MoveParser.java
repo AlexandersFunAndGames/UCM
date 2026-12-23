@@ -345,7 +345,7 @@ public final class MoveParser {
 			else if (!name.equals("main")) parser.fail(at + "hand", "expected \"main\" or \"off\"");
 		}
 
-		Move.Area area = area(object, new Move.Area(shape, 0, 90, Vec3.ZERO, Vec3.ZERO, 0), shape != Move.Shape.BLADE, at, parser);
+		Move.Area area = area(object, shape, at, parser);
 		if (shape == Move.Shape.BLADE) {
 			for (String key : List.of("offset", "yaw", "keyframes")) {
 				if (object.has(key)) parser.fail(at + key, "blade hits follow the animation, they don't use " + key);
@@ -357,26 +357,7 @@ public final class MoveParser {
 			if (object.has("hand")) parser.fail(at + "hand", "thrown hits are always the main hand");
 			if (area.range() > 0 && area.range() < 1) parser.fail(at + "range", "expected blocks, 1 to " + (int) MAX_RANGE);
 		}
-		List<Move.Key> keys = new ArrayList<>();
-		if (object.get("keyframes") instanceof JsonObject list && list.size() > 0) {
-			list.entrySet().forEach(entry -> {
-				String path = at + "keyframes." + entry.getKey();
-				float time = Animations.isNumber(entry.getKey()) ? Float.parseFloat(entry.getKey()) : -1;
-				if (time < 0 || time > 1) {
-					parser.fail(path, "expected how far into the phase it is, 0 to 1");
-				} else if (keys.stream().anyMatch(key -> key.at() == time)) {
-					parser.fail(path, "there's already a keyframe at that time");
-				} else if (entry.getValue() instanceof JsonObject key) {
-					unknownKeys(key, AREA_KEYS, path + ".", parser);
-					keys.add(new Move.Key(time, area(key, area, false, path + ".", parser)));
-				} else {
-					parser.fail(path, "expected an object");
-				}
-			});
-			keys.sort(Comparator.comparingDouble(Move.Key::at));
-		} else if (object.has("keyframes")) {
-			parser.fail(at + "keyframes", "expected keyframes by time, like {\"0\": {\"yaw\": -60}, \"1\": {\"yaw\": 60}}");
-		}
+		List<Move.Key> keys = keys(object, area, 0, 1, "how far into the phase it is, 0 to 1", at, parser);
 		float damage = number(object, "damage", 1, MAX_DAMAGE, at, parser);
 		float cleave = number(object, "cleave", shape == Move.Shape.BLADE ? 0.5F : 1, MAX_DAMAGE, at, parser);
 		float knockback = number(object, "knockback", 1, MAX_DAMAGE, at, parser);
@@ -407,7 +388,7 @@ public final class MoveParser {
 		ResourceLocation particle = object.has("particle") ? particle(object.get("particle"), at + "particle", parser) : null;
 		int freeze = whole(object, "freeze", 2, 10, at, parser);
 		float shake = number(object, "shake", 1, 5, at, parser);
-		return new Move.Hit(hand, area, List.copyOf(keys), damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, after, before, from, to, sound, particle, freeze, shake, thrown(object, shape, at, parser));
+		return new Move.Hit(hand, area, keys, damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, after, before, from, to, sound, particle, freeze, shake, thrown(object, shape, at, parser));
 	}
 
 	@Nullable
@@ -423,6 +404,34 @@ public final class MoveParser {
 		else if (object.has("pierce")) parser.fail(at + "pierce", "expected a whole number, 0 goes through everyone");
 		return new Move.Thrown(number(object, "speed", 1.2F, 0.1F, 4, at, parser), number(object, "width", 0.8F, 0.1F, 4, at, parser), pierce, flag(object, "returns", true, at, parser),
 			flag(object, "recall", false, at, parser), number(object, "spin", 40, -180, 180, at, parser), number(object, "tilt", 0, -180, 180, at, parser));
+	}
+
+	public static Move.Area area(JsonObject object, @Nullable Move.Shape shape, String at, Parser parser) {
+		return area(object, new Move.Area(shape, 0, 90, Vec3.ZERO, Vec3.ZERO, 0), shape != Move.Shape.BLADE, at, parser);
+	}
+
+	public static List<Move.Key> keys(JsonObject object, Move.Area area, float start, float end, String times, String at, Parser parser) {
+		List<Move.Key> keys = new ArrayList<>();
+		if (object.get("keyframes") instanceof JsonObject list && list.size() > 0) {
+			list.entrySet().forEach(entry -> {
+				String path = at + "keyframes." + entry.getKey();
+				float time = Animations.isNumber(entry.getKey()) ? (Float.parseFloat(entry.getKey()) - start) / (end - start) : -1;
+				if (time < 0 || time > 1) {
+					parser.fail(path, "expected " + times);
+				} else if (keys.stream().anyMatch(key -> key.at() == time)) {
+					parser.fail(path, "there's already a keyframe at that time");
+				} else if (entry.getValue() instanceof JsonObject key) {
+					unknownKeys(key, AREA_KEYS, path + ".", parser);
+					keys.add(new Move.Key(time, area(key, area, false, path + ".", parser)));
+				} else {
+					parser.fail(path, "expected an object");
+				}
+			});
+			keys.sort(Comparator.comparingDouble(Move.Key::at));
+		} else if (object.has("keyframes")) {
+			parser.fail(at + "keyframes", "expected keyframes by time, like {\"" + start + "\": {\"yaw\": -60}, \"" + end + "\": {\"yaw\": 60}}");
+		}
+		return List.copyOf(keys);
 	}
 
 	private static Move.Area area(JsonObject object, Move.Area base, boolean required, String at, Parser parser) {

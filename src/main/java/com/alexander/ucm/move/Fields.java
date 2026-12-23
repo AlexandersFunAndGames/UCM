@@ -10,7 +10,7 @@ import javax.annotation.Nullable;
 import java.util.Locale;
 import java.util.Set;
 
-final class Fields {
+public final class Fields {
 	@Nullable
 	static Boolean state(JsonObject object, String key, String at, Parser parser) {
 		return object.has(key) ? flag(object, key, false, at, parser) : null;
@@ -47,7 +47,7 @@ final class Fields {
 		return fallback;
 	}
 
-	static boolean flag(JsonObject object, String key, boolean fallback, String at, Parser parser) {
+	public static boolean flag(JsonObject object, String key, boolean fallback, String at, Parser parser) {
 		if (!object.has(key)) return fallback;
 		if (object.get(key) instanceof JsonPrimitive p && p.isBoolean()) return p.getAsBoolean();
 		parser.fail(at + key, "expected true or false");
@@ -55,14 +55,14 @@ final class Fields {
 	}
 
 	@Nullable
-	static <E extends Enum<E>> E enumOf(Class<E> type, String name) {
+	public static <E extends Enum<E>> E enumOf(Class<E> type, String name) {
 		for (E value : type.getEnumConstants()) {
 			if (value.name().toLowerCase(Locale.ROOT).equals(name)) return value;
 		}
 		return null;
 	}
 
-	static void unknownKeys(JsonObject object, Set<String> known, String at, Parser parser) {
+	public static void unknownKeys(JsonObject object, Set<String> known, String at, Parser parser) {
 		for (String key : object.keySet()) {
 			if (!known.contains(key)) parser.fail(at + key, "unknown key '" + key + "'" + Parser.renamed(key, known));
 		}

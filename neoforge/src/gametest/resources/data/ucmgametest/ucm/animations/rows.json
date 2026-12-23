@@ -1,0 +1,24 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.rows.once": {"animation_length": 0.5, "bones": {}},
+		"animation.rows.loop": {"loop": true, "animation_length": 0.5, "bones": {}},
+		"animation.rows.everyone": {"animation_length": 0.5, "bones": {}}
+	},
+	"ucm": {
+		"animation.rows.once": {
+			"hitboxes": [
+				{"from": 0.2, "to": 0.3, "shape": "sphere", "range": 2, "actions": [{"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}]}
+			]
+		},
+		"animation.rows.loop": {
+			"hitboxes": {"from": 0.2, "to": 0.3, "shape": "arc", "range": 2, "angle": 60, "keyframes": {"0.2": {"yaw": -120}, "0.3": {"yaw": 120}}, "target": "victim",
+				"actions": {"type": "store", "key": "row_hits", "of": "$victim", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$victim"}, "b": 1}}}
+		},
+		"animation.rows.everyone": {
+			"hitboxes": [
+				{"from": 0.2, "to": 0.3, "shape": "sphere", "range": 2, "allies": true, "through_walls": true, "actions": [{"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}]}
+			]
+		}
+	}
+}

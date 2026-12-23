@@ -130,6 +130,10 @@ public final class Args {
 		return Compiler.shaped(compiler.compile(expr, want, expr.where()));
 	}
 
+	public ValueNode<?> value(Expr expr) {
+		return Compiler.asValue(compiler.compile(expr, ValueType.ANY, expr.where()));
+	}
+
 	public void push() {
 		compiler.push();
 	}

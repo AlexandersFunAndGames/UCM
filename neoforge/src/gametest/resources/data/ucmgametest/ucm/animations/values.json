@@ -1,0 +1,21 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.values.hurt": {"animation_length": 0.5, "bones": {}},
+		"animation.values.second": {"animation_length": 1, "bones": {}}
+	},
+	"ucm": {
+		"animation.values.hurt": {
+			"values": {"damage": 2},
+			"events": {
+				"0.2": {"type": "hitbox", "of": "$this", "shape": "sphere", "range": 2, "actions": [{"type": "hurt", "of": "$target", "amount": "$damage", "attacker": "$this"}]}
+			},
+			"hitboxes": {"from": 0.2, "to": 0.3, "shape": "sphere", "range": 2, "actions": [{"type": "store", "key": "row_hits", "of": "$target", "value": "$damage"}]}
+		},
+		"animation.values.second": {
+			"events": {
+				"0.5": {"type": "store", "key": "event_middle", "of": "$this", "value": 1}
+			}
+		}
+	}
+}

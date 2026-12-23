@@ -1,7 +1,9 @@
 package com.alexander.ucm.gametest;
 
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.google.gson.JsonElement;
@@ -9,10 +11,15 @@ import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -77,6 +84,44 @@ public class CombatTests {
 		float before = pig.getHealth();
 		call(helper, scripts, "hit", zombie, pig);
 		helper.assertValueEqual(before - 4, pig.getHealth(), "pig health after the zombie's hit");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void mobAttackBlock(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/hit", """
+			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "damage": 2, "knockback": 0, "hitstun": 20}]}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1);
+		zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
+		float before = pig.getHealth();
+		call(helper, scripts, "hit", zombie, pig);
+		helper.assertValueEqual(before - 8, pig.getHealth(), "pig health after a hit with twice the damage");
+		helper.assertTrue(Hits.stunned(pig), "pig isn't stunned");
+		helper.assertTrue(pig.getDeltaMovement().horizontalDistance() < 0.001, "pig was pushed, motion " + pig.getDeltaMovement());
+		helper.assertValueEqual(4.0, zombie.getAttributeValue(Attributes.ATTACK_DAMAGE), "attack damage afterwards");
+		try {
+			call(helper, scripts, "hit", pig, zombie);
+			helper.fail("a pig attacked");
+		} catch (ScriptException e) {
+			helper.assertTrue(e.getMessage().contains("hurt"), "error should name hurt: " + e.getMessage());
+			helper.succeed();
+		}
+	}
+
+	@GameTest(template = "empty")
+	public static void offHandAttackBlock(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/hit", """
+			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "hand": "off", "damage": 1}]}""");
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.IRON_SWORD));
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 2, 1, 1);
+		zombie.getAttribute(Attributes.ARMOR).setBaseValue(0);
+		float before = zombie.getHealth();
+		call(helper, scripts, "hit", player, zombie);
+		// a fist does 1, the iron sword 6
+		helper.assertValueEqual(before - 6, zombie.getHealth(), "zombie health after the off hand sword");
+		helper.assertTrue(player.getOffhandItem().is(Items.IRON_SWORD) && player.getMainHandItem().isEmpty(), "sword didn't go back to the off hand");
 		helper.succeed();
 	}
 
