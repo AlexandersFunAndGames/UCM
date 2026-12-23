@@ -5,6 +5,7 @@ import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.anim.molang.MolangContext;
+import com.alexander.ucm.editor.EditorFiles;
 import com.google.common.base.CaseFormat;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -42,6 +43,8 @@ public final class Clip extends Draft {
 	private final String name;
 	private Animation animation;
 	private boolean version;
+	@Nullable
+	private EditorFiles.Edit goal;
 
 	public Clip(ResourceLocation file, String name, JsonObject json) {
 		super(file, json);
@@ -51,6 +54,20 @@ public final class Clip extends Draft {
 
 	public String name() {
 		return name;
+	}
+
+	public void playedBy(@Nullable EditorFiles.Edit goal) {
+		this.goal = goal;
+	}
+
+	@Nullable
+	public EditorFiles.Edit goal() {
+		return goal;
+	}
+
+	@Override
+	public boolean dirty() {
+		return goal != null || super.dirty();
 	}
 
 	public Clip copy(String as) {

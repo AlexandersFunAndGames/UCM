@@ -17,6 +17,7 @@ public record EditorOpenPayload(List<EditorFiles.File> files) implements CustomP
 		ByteBufCodecs.STRING_UTF8, EditorFiles.File::pack,
 		ByteBufCodecs.BOOL, EditorFiles.File::editable,
 		ByteBufCodecs.VAR_INT, EditorFiles.File::errors,
+		ByteBufCodecs.VAR_LONG, EditorFiles.File::changed,
 		EditorFiles.File::new);
 	public static final StreamCodec<ByteBuf, EditorOpenPayload> CODEC = FILE.apply(ByteBufCodecs.list()).map(EditorOpenPayload::new, EditorOpenPayload::files);
 

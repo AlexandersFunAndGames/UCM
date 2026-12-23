@@ -208,6 +208,12 @@ final class Drafts {
 		return sources.containsKey(id) || clips.containsKey(id);
 	}
 
+	@Nullable
+	ResourceLocation file(ResourceLocation id) {
+		Source source = sources.get(id);
+		return source == null ? null : source.file;
+	}
+
 	boolean isNew(@Nullable ResourceLocation id) {
 		return clips.containsKey(id) && clips.get(id).isNew();
 	}

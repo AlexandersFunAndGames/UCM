@@ -102,7 +102,7 @@ class Header {
 		if (!brain || header.containsKey("pause_brain")) form.addChild(row("goals", "pause_brain", option(header, "pause_brain", moves)));
 	}
 
-	private UIElement trigger(String trigger) {
+	static Selector<String> triggers(String trigger) {
 		List<String> triggers = new ArrayList<>();
 		for (Trigger t : Triggers.REGISTRY) triggers.add(Parser.shortId(Triggers.REGISTRY.getKey(t)));
 		if (!triggers.contains(trigger)) triggers.add(trigger);
@@ -112,6 +112,12 @@ class Header {
 			String lang = key == null ? "" : "ucm.trigger." + key.getNamespace() + "." + key.getPath();
 			return described(new Label(), lang, id);
 		});
+		selector.selectorStyle(s -> s.maxItemCount(11));
+		return selector;
+	}
+
+	private UIElement trigger(String trigger) {
+		Selector<String> selector = triggers(trigger);
 		selector.setOnValueChanged(picked -> {
 			view.flush();
 			file.setTrigger(picked);

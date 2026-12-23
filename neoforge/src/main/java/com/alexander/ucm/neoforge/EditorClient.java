@@ -48,6 +48,9 @@ public final class EditorClient {
 		default void made(EditorPacks.Made made) {
 		}
 
+		default void deleted(EditorPacks.Deleted deleted) {
+		}
+
 		default void exported(boolean ok, String message, @Nullable Path file) {
 		}
 
@@ -76,12 +79,18 @@ public final class EditorClient {
 		EditorClient.packs = packs;
 	}
 
-	private static boolean isListed(List<EditorPacks.Pack> packs) {
+	public static boolean isListed(List<EditorPacks.Pack> packs) {
 		return packs.stream().anyMatch(listed -> listed.id().equals(pack));
 	}
 
 	static void made(EditorPacks.Made made) {
 		if (listener != null) listener.made(made);
+	}
+
+	static void deleted(EditorPacks.Deleted deleted) {
+		files = deleted.files();
+		if (deleted.ok()) packGone = false;
+		if (listener != null) listener.deleted(deleted);
 	}
 
 	public static void exported(boolean ok, String message, @Nullable Path file) {

@@ -9,6 +9,7 @@ import com.alexander.ucm.editor.model.Cursor;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.neoforge.EditorCheckPayload;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.EditorDeletePackPayload;
 import com.alexander.ucm.neoforge.EditorDeletePayload;
 import com.alexander.ucm.neoforge.EditorLoadPayload;
 import com.alexander.ucm.neoforge.EditorRenamePayload;
@@ -24,6 +25,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
@@ -57,7 +59,7 @@ public class EditorScreen extends FittedScreen {
 	private final UIElement root;
 	private final Label title = new Label();
 	private final Label status = new Label();
-	private final PackPicker packs = new PackPicker(pack -> switchPack(pack, Component.empty()), () -> later(this::newPack), zips);
+	private final PackPicker packs = new PackPicker(pack -> switchPack(pack, Component.empty()));
 	private final UIElement head = new UIElement();
 	private final Button save = new Button();
 	private final Button rename = new Button();
@@ -75,12 +77,15 @@ public class EditorScreen extends FittedScreen {
 			return editable && super.isEditable();
 		}
 	};
+	private StartPage startPage = new StartPage(this);
 	private final Label info = new Label();
 	private final UIElement jsonPane = new UIElement();
 	private final ScrollerView errorList = new ScrollerView();
 
 	@Nullable
 	private NewPack newPack;
+	private Runnable afterPack;
+	private boolean firstPack;
 	@Nullable
 	private String id;
 	@Nullable
@@ -123,7 +128,9 @@ public class EditorScreen extends FittedScreen {
 		title.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flexGrow(1).flexShrink(1));
 		Label pack = new Label();
 		pack.textStyle(s -> s.adaptiveWidth(true)).setText("ucm.editor.pack");
-		head.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(6).flexGrow(1).flexShrink(1)).addChildren(pack, packs, title);
+		Button manage = new Button();
+		manage.setText("ucm.editor.pack.manage").setOnClick(e -> PackMenu.open(this, manage));
+		head.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(6).flexGrow(1).flexShrink(1)).addChildren(pack, packs, manage, title);
 		bar.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(
 			head,
 			new Button().setText("ucm.editor.new").setOnClick(e -> newFile()),
@@ -261,7 +268,41 @@ public class EditorScreen extends FittedScreen {
 			return;
 		}
 		newPack.close();
-		switchPack(made.id(), Component.translatable(made.message()));
+		if (firstPack && dirty) {
+			EditorClient.pack = made.id();
+			EditorClient.packGone = false;
+			refreshTree();
+			status.setText(Component.translatable(made.message()));
+		} else switchPack(made.id(), Component.translatable(made.message()));
+		if (EditorClient.pack.equals(made.id())) afterPack.run();
+	}
+
+	void deletePack(String pack) {
+		EditorPacks.Pack listed = EditorClient.packs.stream().filter(each -> each.id().equals(pack)).findFirst().orElse(null);
+		if (listed == null || zips.unsaved(pack)) {
+			status.setText(Component.translatable(listed == null ? "ucm.editor.zip.pack_gone" : "ucm.editor.pack.delete.save_first"));
+			return;
+		}
+		int files = listed.files();
+		String asked = "ucm.editor.pack.delete.confirm" + (files == 0 ? ".empty" : files == 1 ? ".one" : "");
+		confirm(Component.translatable(asked, PackPicker.name(pack, true), files), "ucm.editor.delete", () -> {
+			status.setText(Component.translatable("ucm.editor.pack.deleting", PackPicker.name(pack, false)));
+			PacketDistributor.sendToServer(new EditorDeletePackPayload(pack));
+		});
+	}
+
+	@Override
+	public void deleted(EditorPacks.Deleted deleted) {
+		blockView.flush();
+		refreshTree();
+		if (deleted.ok() && id != null) {
+			if (nodes.containsKey(id)) {
+				if (!dirty) load(id);
+			} else if (dirty) base = "null";
+			else closeFile();
+		}
+		refreshButtons();
+		super.deleted(deleted);
 	}
 
 	private void switchPack(String pack, Component message) {
@@ -303,9 +344,20 @@ public class EditorScreen extends FittedScreen {
 		return Stream.concat(dirty ? Stream.of(ResourceLocation.parse(id)) : Stream.empty(), EditorClient.DRAFTS.stream().map(Draft::file));
 	}
 
-	private void newPack() {
+	void newPack(Runnable then) {
+		if (!EditorClient.DRAFTS.isEmpty()) {
+			status.setText(Component.translatable("ucm.editor.pack.drafts"));
+			return;
+		}
+		afterPack = then;
+		firstPack = !EditorClient.isListed(EditorClient.packs);
 		newPack = new NewPack();
 		show(newPack);
+	}
+
+	void inPack(Runnable then) {
+		if (!EditorClient.isListed(EditorClient.packs)) newPack(then);
+		else then.run();
 	}
 
 	@Override
@@ -378,6 +430,10 @@ public class EditorScreen extends FittedScreen {
 			return true;
 		}
 		if (showingBlocks && !(modularUI.getFocusedElement() instanceof TextField) && blockView.shortcut(key, modifiers)) return true;
+		if (key == GLFW.GLFW_KEY_ESCAPE && modularUI.getFocusedElement() instanceof Menu<?, ?> menu) {
+			menu.close();
+			return true;
+		}
 		if (key == GLFW.GLFW_KEY_ESCAPE && json.popupOpen()) {
 			json.hidePopup();
 			return true;
@@ -412,7 +468,7 @@ public class EditorScreen extends FittedScreen {
 		refreshTree();
 	}
 
-	private void load(String fileId) {
+	public void load(String fileId) {
 		loading = fileId;
 		dirty = false;
 		status.setText(Component.empty());
@@ -474,6 +530,13 @@ public class EditorScreen extends FittedScreen {
 		showingBlocks = blockMode && file != null && file.hasBlocks();
 		blocks.setText(showingBlocks ? "ucm.editor.json" : "ucm.editor.blocks");
 		workspace.clearAllChildren();
+		errorList.setDisplay(id != null);
+		if (id == null) {
+			startPage = new StartPage(this);
+			startPage.refresh();
+			workspace.addChild(startPage);
+			return;
+		}
 		if (!showingBlocks) {
 			workspace.addChild(jsonPane);
 			return;
@@ -524,6 +587,11 @@ public class EditorScreen extends FittedScreen {
 		String text = String.join("\n", json.getValue());
 		if (text.length() > EditorFiles.MAX_JSON) {
 			status.setText(Component.translatable("ucm.editor.too_large"));
+			return;
+		}
+		boolean inPlace = nodes.containsKey(id) && nodes.get(id).getContent().editable();
+		if (!inPlace && !EditorClient.isListed(EditorClient.packs)) {
+			newPack(this::save);
 			return;
 		}
 		sent = text;
@@ -645,6 +713,7 @@ public class EditorScreen extends FittedScreen {
 		tree.expandAllNodesIf(top, node -> open.contains(path(node)) || seen.add(path(node)));
 		selectCurrent();
 		packs.refresh();
+		if (id == null) startPage.refresh();
 	}
 
 	private static String path(TreeNode<String, EditorFiles.File> node) {
@@ -683,7 +752,7 @@ public class EditorScreen extends FittedScreen {
 		markErrors();
 		blockView.mark(errors);
 		errorList.clearAllScrollViewChildren();
-		if (errors.isEmpty()) errorList.addScrollViewChild(new Label().setText(id == null ? "ucm.editor.errors.none_open" : "ucm.editor.errors.none"));
+		if (errors.isEmpty()) errorList.addScrollViewChild(new Label().setText("ucm.editor.errors.none"));
 		for (LoadError error : errors) {
 			Label row = new Label();
 			Component place = showingBlocks ? blockView.where(error.path()) : Component.literal(error.path());

@@ -44,7 +44,7 @@ public class PackZips {
 	}
 
 	void exported(boolean ok, String message, @Nullable Path file) {
-		screen.say(Component.translatable(message, String.valueOf(file)));
+		screen.say(Component.translatable(message, file == null ? "" : "ucm_packs/" + file.getFileName()));
 		if (ok) Util.getPlatform().openPath(file.getParent());
 	}
 
@@ -156,7 +156,7 @@ public class PackZips {
 		screen.show(ask);
 	}
 
-	private boolean unsaved(String pack) {
+	boolean unsaved(String pack) {
 		return screen.unsaved().anyMatch(id -> EditorClient.files.stream().filter(listed -> listed.id().equals(id.toString()))
 			.map(EditorFiles.File::pack).findFirst().map(pack::equals).orElse(true));
 	}

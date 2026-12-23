@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -29,9 +30,16 @@ class NewFile extends Dialog {
 		folder.setCandidateUIProvider(name -> new Label().setText("ucm.editor.new.folder." + name));
 		TextField namespace = new TextField().setTextRegexValidator("[a-z0-9_.-]{0,64}");
 		namespace.setText(PackPicker.namespace(), false);
-		TextField name = new TextField().setTextRegexValidator("[a-z0-9_./-]{0,180}");
+		TextField name = new TextField().setTextRegexValidator(".{0,180}");
 		name.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.new.name_hint")));
-		Runnable check = () -> create.setActive(!name.getValue().isEmpty() && !namespace.getValue().isEmpty());
+		Label file = new Label();
+		file.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100));
+		Runnable check = () -> {
+			String made = EditorFiles.name(name.getValue());
+			file.setText(!made.isEmpty() ? Component.translatable("ucm.editor.new.saved_as", made) : name.getValue().isBlank() ? Component.empty() : Component.translatable("ucm.editor.pack.bad_name"));
+			create.setActive(!made.isEmpty() && !namespace.getValue().isEmpty());
+		};
+		check.run();
 		name.setTextResponder(text -> check.run());
 		namespace.setTextResponder(text -> check.run());
 
@@ -48,12 +56,12 @@ class NewFile extends Dialog {
 
 		create.setText("ucm.editor.new.create").setOnClick(e -> {
 			close();
-			onCreate.accept(namespace.getValue() + ":" + folder.getValue() + "/" + name.getValue());
+			onCreate.accept(namespace.getValue() + ":" + folder.getValue() + "/" + EditorFiles.name(name.getValue()));
 		});
-		create.setActive(false);
 		addContent(pack);
 		addContent(EditorScreen.field("ucm.editor.new.folder", folder));
 		addContent(EditorScreen.field("ucm.editor.new.name", name));
+		addContent(file);
 		addContent(fold);
 		addContent(hidden);
 		addButton(create);

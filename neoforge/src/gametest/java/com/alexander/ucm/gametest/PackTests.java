@@ -11,6 +11,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.apache.commons.io.FileUtils;
@@ -23,7 +25,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 // one batch each, a full reload makes every other save wait
@@ -84,7 +88,7 @@ public class PackTests {
 		Path copied = packs(server).resolve("my_zombies/data/addon/ucm/events/copied.json");
 		Files.createDirectories(copied.getParent());
 		Files.writeString(copied, EVENT);
-		helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(pack, "My \"Zombies\"", "my_zombies")), "not listed: " + EditorPacks.list(server));
+		helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(pack, "My \"Zombies\"", "my_zombies", 1)), "not listed: " + EditorPacks.list(server));
 		delete(packs(server).resolve("my_zombies/data/addon"));
 		helper.assertTrue(server.getResourceManager() == resources, "making a pack reloaded");
 		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>();
@@ -160,6 +164,92 @@ public class PackTests {
 			.thenSucceed();
 	}
 
+	private static List<Path> trashed(MinecraftServer server) {
+		Path deleted = packs(server).resolveSibling("ucm_deleted");
+		if (!Files.exists(deleted)) return List.of();
+		try (Stream<Path> all = Files.list(deleted)) {
+			return all.filter(path -> path.getFileName().toString().startsWith("pack_trash-")).toList();
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_packs_trash", timeoutTicks = 1000)
+	public static void deletePack(GameTestHelper helper) throws IOException {
+		MinecraftServer server = helper.getLevel().getServer();
+		List<String> before = List.copyOf(server.getPackRepository().getSelectedIds());
+		String trash = "file/pack_trash", id = "pack_trash:events/first";
+		Path folder = packs(server).resolve("pack_trash"), dropped = packs(server).resolve("pack_dropped");
+		make(helper, "Pack trash", trash);
+		trashed(server).forEach(PackTests::delete);
+		Files.createDirectories(folder.resolve("data/pack_trash/function"));
+		Files.writeString(folder.resolve("data/pack_trash/function/hello.mcfunction"), "say hello");
+		List<EditorFiles.Result> saved = new ArrayList<>();
+		List<EditorPacks.Deleted> deleted = new ArrayList<>();
+		AtomicReference<Map<String, String>> all = new AtomicReference<>(), inTrash = new AtomicReference<>();
+		AtomicReference<List<String>> on = new AtomicReference<>(), off = new AtomicReference<>();
+		AtomicReference<AtomicReference<Boolean>> cleaned = new AtomicReference<>();
+		Consumer<AddReloadListenerEvent> fail = event -> event.addListener((barrier, manager, prepare, apply, background, game) -> CompletableFuture.failedFuture(new IllegalStateException("made to fail")));
+		EditorFiles.save(server, trash, id, EVENT, "null", saved::add);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertValueEqual(1, saved.size(), "waiting for the save"))
+			.thenExecute(() -> {
+				helper.assertTrue(loaded(id), "event isn't loaded");
+				make(helper, "Pack dropped", "file/pack_dropped");
+				all.set(content(packs(server)));
+				inTrash.set(content(folder));
+				on.set(List.copyOf(server.getPackRepository().getSelectedIds()));
+				off.set(server.getWorldData().getDataConfiguration().dataPacks().getDisabled());
+				helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(trash, "Pack trash", "pack_trash", 2)), "files in the pack: " + EditorPacks.list(server));
+				ServerPlayer player = helper.makeMockServerPlayerInLevel();
+				EditorPacks.delete(player, trash, deleted::add);
+				player.discard();
+				for (String gone : List.of("file/pack_gone", "file/../datapacks/pack_trash", "file/", "vanilla", "")) EditorPacks.delete(server, gone, deleted::add);
+				helper.assertValueEqual(List.of("ucm.editor.pack.delete.no_permission", "ucm.editor.zip.pack_gone", "ucm.editor.zip.pack_gone", "ucm.editor.zip.pack_gone", "ucm.editor.zip.pack_gone", "ucm.editor.zip.pack_gone"),
+					deleted.stream().map(EditorPacks.Deleted::message).toList(), "refused");
+				helper.assertValueEqual(all.get(), content(packs(server)), "files after the refusals");
+				deleted.clear();
+				folder.toFile().setWritable(false);
+				EditorPacks.delete(server, trash, deleted::add);
+				folder.toFile().setWritable(true);
+				helper.assertValueEqual("ucm.editor.pack.delete.failed", deleted.getFirst().message(), "message of the one that's stuck");
+				helper.assertValueEqual(all.get(), content(packs(server)), "files after the one that's stuck");
+				helper.assertTrue(trashed(server).isEmpty(), "the stuck one left a copy");
+				deleted.clear();
+				NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, fail);
+				EditorPacks.delete(server, trash, answer -> {
+					NeoForge.EVENT_BUS.unregister(fail);
+					deleted.add(answer);
+				});
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(1, deleted.size(), "waiting for the reload that fails"))
+			.thenExecute(() -> {
+				helper.assertValueEqual("ucm.editor.pack.delete.reload_failed", deleted.getFirst().message(), "message of the failed one");
+				helper.assertValueEqual(all.get(), content(packs(server)), "files after the failed one");
+				helper.assertValueEqual(on.get(), List.copyOf(server.getPackRepository().getSelectedIds()), "packs that are on after the failed one");
+				helper.assertTrue(loaded(id) && trashed(server).isEmpty(), "the failed one deleted something");
+				EditorPacks.delete(server, trash, deleted::add);
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(2, deleted.size(), "waiting for the delete"))
+			.thenExecute(() -> {
+				EditorPacks.Deleted answer = deleted.get(1);
+				helper.assertTrue(answer.ok() && answer.name().equals("Pack trash") && answer.files().stream().noneMatch(file -> file.id().equals(id)), "answer: " + answer.message());
+				helper.assertValueEqual(1, trashed(server).size(), "folders in ucm_deleted");
+				helper.assertValueEqual(inTrash.get(), content(trashed(server).getFirst()), "files in ucm_deleted");
+				all.get().keySet().removeIf(file -> file.startsWith("pack_trash/"));
+				helper.assertValueEqual(all.get(), content(packs(server)), "the other packs");
+				helper.assertFalse(loaded(id), "its event still runs");
+				helper.assertValueEqual(on.get().stream().filter(pack -> !pack.equals(trash)).toList(), server.getWorldData().getDataConfiguration().dataPacks().getEnabled(), "packs that are on");
+				helper.assertValueEqual(off.get(), server.getWorldData().getDataConfiguration().dataPacks().getDisabled(), "packs that are off");
+				trashed(server).forEach(PackTests::delete);
+				packs(server).resolveSibling("ucm_deleted").toFile().delete();
+				delete(dropped);
+				cleaned.set(select(server, before));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(cleaned.get().get() != null, "waiting for the cleanup"))
+			.thenSucceed();
+	}
+
 	@GameTest(template = "empty", batch = "ucm_editor_packs_old", timeoutTicks = 300)
 	public static void oldWorld(GameTestHelper helper) throws IOException {
 		MinecraftServer server = helper.getLevel().getServer();
@@ -178,7 +268,7 @@ public class PackTests {
 				helper.assertValueEqual("ucm.editor.saved", saved.get().message(), "message");
 				helper.assertValueEqual(EVENT, content(folder).get("data/old_world/ucm/events/float.json"), "saved file");
 				helper.assertTrue(loaded(id), "event isn't loaded");
-				helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(EditorFiles.PACK, "ucm", "old_world")), "not listed: " + EditorPacks.list(server));
+				helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(EditorFiles.PACK, "ucm", "old_world", 1)), "not listed: " + EditorPacks.list(server));
 				delete(folder);
 				try {
 					if (Files.exists(aside)) Files.move(aside, folder);

@@ -42,6 +42,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -66,7 +67,7 @@ public final class EditorFiles {
 	private static final Set<String> WEAPONS = Set.of("weapons");
 	static boolean saving;
 
-	public record File(String id, String pack, boolean editable, int errors) {
+	public record File(String id, String pack, boolean editable, int errors, long changed) {
 	}
 
 	public record Source(String id, String json, boolean editable, List<LoadError> errors) {
@@ -97,7 +98,8 @@ public final class EditorFiles {
 			if (id.toString().length() > MAX_ID) continue;
 			String pack = entry.getValue().sourcePackId();
 			int count = (int) errors.stream().filter(error -> error.file().equals(id)).count();
-			files.add(new File(id.toString(), pack, editable.computeIfAbsent(pack, key -> editable(server, key)), count));
+			boolean ours = editable.computeIfAbsent(pack, key -> editable(server, key));
+			files.add(new File(id.toString(), pack, ours, count, ours ? target(packDir(server, pack), id).toFile().lastModified() : 0));
 		}
 		files.sort((a, b) -> a.id().compareTo(b.id()));
 		return files;
@@ -497,6 +499,10 @@ public final class EditorFiles {
 		return Scripts.load(files, Side.SERVER, server.registryAccess()).errors().stream().filter(error -> error.file().equals(file)).toList();
 	}
 
+	public static String name(String typed) {
+		return typed.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_./-]+", "_").replaceAll("[_.]*/[_./]*", "/").replaceAll("^[_./]+|[_./]+$", "");
+	}
+
 	private static boolean isSafe(String id, Set<String> folders) {
 		int colon = id.indexOf(':');
 		if (colon < 0 || id.length() > MAX_ID) return false;
@@ -521,11 +527,15 @@ public final class EditorFiles {
 			done.run();
 			return;
 		}
+		reloadAll(server, unloaded, done, failed);
+	}
+
+	static void reloadAll(MinecraftServer server, List<String> more, Runnable done, Runnable failed) {
 		PackRepository packs = server.getPackRepository();
 		List<String> off = server.getWorldData().getDataConfiguration().dataPacks().getDisabled();
 		packs.reload();
 		List<String> selected = new ArrayList<>(packs.getSelectedIds());
-		for (String pack : unloaded) {
+		for (String pack : more) {
 			if (!selected.contains(pack)) selected.add(pack);
 		}
 		saving = true;

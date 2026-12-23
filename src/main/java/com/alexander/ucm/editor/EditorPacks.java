@@ -18,10 +18,12 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
@@ -41,10 +43,13 @@ public final class EditorPacks {
 	static final String UNNAMED = "UCM scripts made in the editor";
 	static boolean importing;
 
-	public record Pack(String id, String name, String namespace) {
+	public record Pack(String id, String name, String namespace, int files) {
 	}
 
 	public record Made(String id, boolean ok, String message) {
+	}
+
+	public record Deleted(String id, String name, boolean ok, String message, List<EditorFiles.File> files) {
 	}
 
 	public record Exported(String folder, byte[] zip, String message) {
@@ -93,6 +98,7 @@ public final class EditorPacks {
 		if (!isPack(folder)) return;
 		Path meta = folder.resolve("pack.mcmeta");
 		Map<String, Integer> files = new TreeMap<>();
+		int count = 0;
 		AtomicLong newest = new AtomicLong(meta.toFile().lastModified());
 		try (DirectoryStream<Path> namespaces = Files.newDirectoryStream(folder.resolve("data"), EditorPacks::isFolder)) {
 			for (Path namespace : namespaces) {
@@ -106,15 +112,18 @@ public final class EditorPacks {
 					files.put(namespace.getFileName().toString(), (int) all.count());
 				}
 			}
+			if (files.isEmpty()) return;
+			try (Stream<Path> all = Files.find(folder, Integer.MAX_VALUE, (path, attributes) -> attributes.isRegularFile())) {
+				count = (int) all.count() - 1;
+			}
 		} catch (IOException | UncheckedIOException e) {
 			Constants.LOGGER.warn("Couldn't read the data pack {}", folder, e);
 			return;
 		}
-		if (files.isEmpty()) return;
 		String name = folder.getFileName().toString();
 		String own = files.containsKey(name) ? name : files.keySet().stream().reduce((a, b) -> files.get(b) > files.get(a) ? b : a).get();
 		if (files.get(own) == 0 && ResourceLocation.isValidNamespace(name)) own = name;
-		changed.put(new Pack(EditorFiles.FOLDER_PACK + name, name(meta, name), own), newest.get());
+		changed.put(new Pack(EditorFiles.FOLDER_PACK + name, name(meta, name), own, count), newest.get());
 	}
 
 	private static boolean isFolder(Path path) {
@@ -164,6 +173,48 @@ public final class EditorPacks {
 			return;
 		}
 		reply.accept(new Made(id, true, "ucm.editor.pack.made"));
+	}
+
+	public static void delete(ServerPlayer player, String id, Consumer<Deleted> reply) {
+		if (EditorFiles.allowed(player)) delete(player.server, id, reply);
+		else reply.accept(new Deleted(id, "", false, "ucm.editor.pack.delete.no_permission", List.of()));
+	}
+
+	public static void delete(MinecraftServer server, String id, Consumer<Deleted> reply) {
+		if (importing || EditorFiles.saving) {
+			reply.accept(kept(server, id, importing ? "ucm.editor.zip.busy" : "ucm.editor.busy"));
+			return;
+		}
+		Pack pack = list(server).stream().filter(listed -> listed.id().equals(id)).findFirst().orElse(null);
+		if (pack == null) {
+			reply.accept(kept(server, id, "ucm.editor.zip.pack_gone"));
+			return;
+		}
+		Path folder = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(id.substring(EditorFiles.FOLDER_PACK.length())), aside;
+		List<String> on = List.copyOf(server.getPackRepository().getSelectedIds());
+		try {
+			aside = moveAside(folder, "ucm_deleted");
+		} catch (IOException e) {
+			Constants.LOGGER.warn("Couldn't move the data pack {} to ucm_deleted", folder, e);
+			reply.accept(kept(server, id, "ucm.editor.pack.delete.failed"));
+			return;
+		}
+		EditorFiles.reloadAll(server, List.of(), () -> reply.accept(new Deleted(id, pack.name(), true, "ucm.editor.pack.deleted", EditorFiles.list(server))), () -> {
+			try {
+				FileUtils.moveDirectory(aside.toFile(), folder.toFile());
+			} catch (IOException e) {
+				Constants.LOGGER.warn("Couldn't put {} back", folder, e);
+				reply.accept(kept(server, id, "ucm.editor.pack.delete.undo_failed"));
+				return;
+			}
+			server.getPackRepository().reload();
+			server.getPackRepository().setSelected(on);
+			reply.accept(kept(server, id, "ucm.editor.pack.delete.reload_failed"));
+		});
+	}
+
+	private static Deleted kept(MinecraftServer server, String id, String message) {
+		return new Deleted(id, "", false, message, EditorFiles.list(server));
 	}
 
 	@Nullable
@@ -276,7 +327,7 @@ public final class EditorPacks {
 				reply.accept(Imported.refused(EditorFiles.FOLDER_PACK + in.folder(), "ucm.editor.zip.taken"));
 				return;
 			}
-			aside = old == null ? null : moveAside(old);
+			aside = old == null ? null : moveAside(old, "ucm_replaced");
 			moveIn(unpacked, folder, old, aside);
 		} catch (IOException e) {
 			Constants.LOGGER.warn("Couldn't import {}", in.folder(), e);
@@ -305,14 +356,37 @@ public final class EditorPacks {
 		return free;
 	}
 
-	private static Path moveAside(Path old) throws IOException {
+	private static Path moveAside(Path old, String to) throws IOException {
 		// moveDirectory throws something else for a file
 		if (!Files.isDirectory(old)) throw new NotDirectoryException(old.toString());
 		String time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
-		Path aside = old.getParent().resolveSibling("ucm_replaced").resolve(old.getFileName() + "-" + time);
+		Path aside = old.getParent().resolveSibling(to).resolve(old.getFileName() + "-" + time);
 		Files.createDirectories(aside.getParent());
-		FileUtils.moveDirectory(old.toFile(), aside.toFile());
+		if (Files.exists(aside)) throw new FileAlreadyExistsException(aside.toString());
+		if (old.toFile().renameTo(aside.toFile())) return aside;
+		try {
+			FileUtils.copyDirectory(old.toFile(), aside.toFile());
+		} catch (IOException e) {
+			FileUtils.deleteQuietly(aside.toFile());
+			throw e;
+		}
+		try {
+			FileUtils.deleteDirectory(old.toFile());
+		} catch (IOException e) {
+			restore(aside, old);
+			FileUtils.deleteQuietly(aside.toFile());
+			throw e;
+		}
 		return aside;
+	}
+
+	private static void restore(Path copy, Path old) throws IOException {
+		try (Stream<Path> all = Files.walk(copy)) {
+			for (Path path : all.toList()) {
+				Path back = old.resolve(copy.relativize(path));
+				if (Files.notExists(back)) Files.copy(path, back, StandardCopyOption.COPY_ATTRIBUTES);
+			}
+		}
 	}
 
 	private static void moveIn(Path unpacked, Path folder, @Nullable Path old, @Nullable Path aside) throws IOException {

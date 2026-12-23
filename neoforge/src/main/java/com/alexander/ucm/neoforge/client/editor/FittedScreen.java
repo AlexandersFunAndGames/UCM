@@ -57,6 +57,13 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	protected abstract void opened(String pack, Component message);
 
 	@Override
+	public void deleted(EditorPacks.Deleted deleted) {
+		boolean left = deleted.ok() && EditorClient.isListed(EditorClient.packs)
+			&& unsaved().anyMatch(id -> EditorClient.files.stream().noneMatch(file -> file.id().equals(id.toString())));
+		say(Component.translatable(deleted.message() + (left ? ".unsaved" : ""), PackPicker.plain(deleted.name()), PackPicker.name(EditorClient.pack, false)));
+	}
+
+	@Override
 	public void exported(boolean ok, String message, @Nullable Path file) {
 		zips.exported(ok, message, file);
 	}

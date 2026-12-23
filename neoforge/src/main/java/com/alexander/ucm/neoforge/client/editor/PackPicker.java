@@ -15,29 +15,16 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public class PackPicker extends Selector<String> {
-	private static final String NEW = "new", IMPORT = "import", EXPORT = "export";
-
-	PackPicker(Consumer<String> picked, Runnable make, PackZips zips) {
+	PackPicker(Consumer<String> picked) {
 		setCandidateUIProvider(pack -> {
 			Label label = new Label();
 			label.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100));
-			label.setText(switch (pack == null ? NEW : pack) {
-				case NEW -> Component.translatable("ucm.editor.pack.add");
-				case IMPORT -> Component.translatable("ucm.editor.zip.import");
-				case EXPORT -> Component.translatable("ucm.editor.zip.export", name(EditorClient.pack, false));
-				default -> name(pack, true);
-			});
-			if (NEW.equals(pack)) label.layout(l -> l.marginTop(5));
+			label.setText(pack == null ? Component.empty() : name(pack, true));
 			return label;
 		});
 		setOnValueChanged(pack -> {
 			setSelected(EditorClient.pack, false);
-			switch (pack) {
-				case NEW -> make.run();
-				case IMPORT -> Minecraft.getInstance().execute(zips::choose);
-				case EXPORT -> zips.export(EditorClient.pack);
-				default -> picked.accept(pack);
-			}
+			picked.accept(pack);
 		});
 		selectorStyle(s -> s.maxItemCount(10));
 		layout(l -> l.width(160).flexShrink(0));
@@ -45,22 +32,24 @@ public class PackPicker extends Selector<String> {
 
 	void refresh() {
 		List<String> packs = new ArrayList<>(EditorClient.packs.stream().map(EditorPacks.Pack::id).toList());
-		boolean listed = packs.contains(EditorClient.pack);
-		if (!listed) packs.addFirst(EditorClient.pack);
-		packs.add(NEW);
-		packs.add(IMPORT);
-		if (listed) packs.add(EXPORT);
+		if (!packs.contains(EditorClient.pack)) packs.addFirst(EditorClient.pack);
 		setCandidates(packs);
 		setSelected(EditorClient.pack, false);
+		int widest = packs.stream().mapToInt(pack -> Minecraft.getInstance().font.width(name(pack, true))).max().getAsInt();
+		dialog.layout(l -> l.minWidth(Math.min(widest + 12, 280)));
 	}
 
 	public static Component name(String pack, boolean withFolder) {
 		String folder = pack.substring(pack.indexOf('/') + 1);
 		String name = EditorClient.packs.stream().filter(listed -> listed.id().equals(pack))
-			.map(listed -> ChatFormatting.stripFormatting(listed.name()).replaceAll("\\s+", " ").trim())
+			.map(listed -> plain(listed.name()))
 			.filter(listed -> !listed.isEmpty()).findFirst().orElse(folder);
 		if (!withFolder || folder.equals(name) || folder.equals(EditorPacks.folder(name))) return Component.literal(name);
 		return Component.translatable("ucm.editor.pack.folder", name, folder);
+	}
+
+	static String plain(String name) {
+		return ChatFormatting.stripFormatting(name).replaceAll("\\s+", " ").trim();
 	}
 
 	public static Component message(String key) {

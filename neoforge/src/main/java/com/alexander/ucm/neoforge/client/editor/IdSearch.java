@@ -78,7 +78,7 @@ class IdSearch extends SearchComponent<String> {
 		textField.addEventListener(UIEvents.BLUR, e -> {
 			if (e.relatedTarget != null && dialog.isAncestorOf(e.relatedTarget)) return;
 			if (isOpen() && dialog.isMouseOver(getModularUI().getLastMouseDownX(), getModularUI().getLastMouseDownY())) return;
-			String picked = typed();
+			String picked = left();
 			if (picked != null) pick(picked);
 		}, true);
 	}
@@ -89,6 +89,11 @@ class IdSearch extends SearchComponent<String> {
 	}
 
 	@Nullable
+	String left() {
+		return typed();
+	}
+
+	@Nullable
 	private String typed() {
 		String text = textField.getValue().trim();
 		if (text.isEmpty() || text.equals(getValue()) || known.containsKey(text) || text.contains(":") || text.startsWith("$")) return text;
@@ -96,10 +101,15 @@ class IdSearch extends SearchComponent<String> {
 	}
 
 	@Nullable
-	private String onlyMatch() {
+	String onlyMatch() {
 		String typed = textField.getValue().trim().toLowerCase(Locale.ROOT);
+		if (known.containsKey("minecraft:" + typed)) return "minecraft:" + typed;
 		List<String> hits = known.entrySet().stream().filter(e -> matches(e.getKey(), e.getValue(), typed)).limit(2).map(Map.Entry::getKey).toList();
 		return hits.size() == 1 ? hits.getFirst() : null;
+	}
+
+	boolean isKnown() {
+		return known.containsKey(getValue());
 	}
 
 	private void pick(String id) {

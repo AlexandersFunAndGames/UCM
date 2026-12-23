@@ -43,6 +43,11 @@ final class Who extends SearchList {
 		return type != EntityType.PLAYER && DefaultAttributes.hasSupplier(type);
 	}
 
+	@Nullable
+	static EntityType<?> of(ResourceLocation file) {
+		return BuiltInRegistries.ENTITY_TYPE.stream().filter(type -> isMob(type) && file.getPath().equals("animations/" + EntityType.getKey(type).getPath())).findFirst().orElse(null);
+	}
+
 	void become(@Nullable EntityType<?> picked) {
 		mob = picked;
 		preview = picked == null ? player : new PreviewMob(picked, player.level());

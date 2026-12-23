@@ -106,6 +106,12 @@ selector:host:hovered {
   text-shadow: true;
 }
 
+// same for a search, its field is black
+.ucm_editor search-component label, .ucm_editor search-component text {
+  text-color: #ffffff;
+  text-shadow: true;
+}
+
 .__selector_button-icon__ {
   background: vanilla-sprite(ucm:editor/arrow_down);
   width: 7;

@@ -20,6 +20,7 @@ public record EditorPacksPayload(List<EditorPacks.Pack> packs) implements Custom
 		ByteBufCodecs.STRING_UTF8, EditorPacks.Pack::id,
 		ByteBufCodecs.stringUtf8(EditorPacks.MAX_NAME), EditorPacks.Pack::name,
 		ByteBufCodecs.STRING_UTF8, EditorPacks.Pack::namespace,
+		ByteBufCodecs.VAR_INT, EditorPacks.Pack::files,
 		EditorPacks.Pack::new);
 	public static final StreamCodec<ByteBuf, EditorPacksPayload> CODEC = PACK.apply(ByteBufCodecs.list()).map(EditorPacksPayload::new, EditorPacksPayload::packs);
 

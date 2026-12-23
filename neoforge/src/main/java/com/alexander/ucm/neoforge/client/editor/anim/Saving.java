@@ -5,6 +5,7 @@ import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.neoforge.EditorBatchPayload;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.EditorSavePayload;
 import com.alexander.ucm.neoforge.client.editor.PackPicker;
 import com.google.gson.JsonObject;
 import net.minecraft.network.chat.Component;
@@ -29,6 +30,7 @@ final class Saving {
 	private int batch;
 	private final Deque<Copy> sent = new ArrayDeque<>();
 	private final Set<Draft> overwrite = new HashSet<>();
+	private final Set<Draft> gone = new HashSet<>();
 	@Nullable
 	private String failed;
 	@Nullable
@@ -36,9 +38,10 @@ final class Saving {
 	@Nullable
 	private Runnable then;
 	private int waited;
+	private final Deque<Clip> goals = new ArrayDeque<>();
 
 	boolean busy() {
-		return !sent.isEmpty() && waited < PATIENCE;
+		return !(sent.isEmpty() && goals.isEmpty()) && waited < PATIENCE;
 	}
 
 	void then(Runnable then) {
@@ -63,7 +66,7 @@ final class Saving {
 		for (Draft draft : drafts) {
 			Copy copy = new Copy(draft, draft.json().deepCopy());
 			String text = EditorFiles.pretty(copy.json);
-			String base = overwrite.contains(draft) ? "" : draft.saved().toString();
+			String base = overwrite.contains(draft) ? "" : gone.contains(draft) ? "null" : draft.saved().toString();
 			size += text.length() + base.length();
 			if (Math.max(text.length(), base.length()) > EditorFiles.MAX_JSON) return Component.translatable("ucm.editor.too_large");
 			copies.add(copy);
@@ -74,6 +77,7 @@ final class Saving {
 		if (size > EditorFiles.MAX_JSON * 8) return Component.translatable("ucm.editor.too_large");
 		sent.clear();
 		sent.addAll(copies);
+		goals.clear();
 		overwrite.clear();
 		failed = null;
 		warning = null;
@@ -85,16 +89,50 @@ final class Saving {
 
 	@Nullable
 	Component result(int of, EditorFiles.Result result) {
+		if (of == 0 && !goals.isEmpty() && result.id().equals(goals.peek().goal().id())) return goalResult(result);
 		Copy copy = sent.peek();
 		if (of != batch || copy == null || !result.id().equals(copy.draft.file().toString())) return null;
+		if (!result.message().equals("ucm.editor.skipped")) gone.remove(copy.draft);
+		if (result.message().equals("ucm.editor.not_found")) sent.stream().map(Copy::draft).filter(draft -> draft.file().equals(copy.draft.file())).forEach(gone::add);
 		sent.poll();
 		if (busy()) waited = 0;
-		if (result.ok()) copy.draft.saved(copy.json);
+		if (result.ok()) {
+			copy.draft.saved(copy.json);
+			if (copy.draft instanceof Clip clip && clip.goal() != null) goals.add(clip);
+		}
 		else if (failed == null) failed = result.message();
 		if (result.message().equals(EditorFiles.CHANGED)) overwrite.add(copy.draft);
 		if (result.message().equals("ucm.editor.shadowed")) warning = result.message();
 		if (!sent.isEmpty()) return null;
+		if (failed != null) goals.clear();
+		if (!goals.isEmpty()) {
+			sendGoal();
+			return null;
+		}
 		if (failed == null && warning == null && then != null) then.run();
 		return PackPicker.message(failed != null ? failed : warning != null ? warning : result.message());
+	}
+
+	private void sendGoal() {
+		EditorFiles.Edit edit = goals.element().goal();
+		waited = 0;
+		PacketDistributor.sendToServer(new EditorSavePayload(EditorClient.pack, edit.id(), edit.json(), edit.base()));
+	}
+
+	@Nullable
+	private Component goalResult(EditorFiles.Result result) {
+		String name = result.id().substring(result.id().indexOf('/') + 1);
+		if (!result.ok()) {
+			goals.clear();
+			return Component.translatable("ucm.animator.goal.failed", name, Component.translatable(result.message()));
+		}
+		goals.remove().playedBy(null);
+		if (!goals.isEmpty()) {
+			sendGoal();
+			return null;
+		}
+		if (warning != null) return PackPicker.message(warning);
+		if (then != null) then.run();
+		return Component.translatable("ucm.animator.goal.saved", name);
 	}
 }
