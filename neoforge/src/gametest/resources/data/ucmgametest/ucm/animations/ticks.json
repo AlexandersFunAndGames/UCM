@@ -1,0 +1,20 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.ticks.once": {"animation_length": 1, "bones": {}},
+		"animation.ticks.loop": {"loop": true, "animation_length": 0.5, "bones": {}}
+	},
+	"ucm": {
+		"animation.ticks.once": {
+			"values": {"step": 3},
+			"ticks": [
+				{"from": 0.1, "to": 0.4, "actions": [{"type": "store", "key": "event_middle", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_middle", "of": "$this"}, "b": 1}}]},
+				{"from": 0, "to": 0.05, "actions": [{"type": "store", "key": "event_start", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_start", "of": "$this"}, "b": 1}}]},
+				{"from": 0.51, "to": 0.54, "actions": [{"type": "store", "key": "event_end", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_end", "of": "$this"}, "b": "$step"}}]}
+			]
+		},
+		"animation.ticks.loop": {
+			"ticks": {"from": 0, "to": 0.5, "actions": {"type": "store", "key": "event_middle", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_middle", "of": "$this"}, "b": 1}}}
+		}
+	}
+}

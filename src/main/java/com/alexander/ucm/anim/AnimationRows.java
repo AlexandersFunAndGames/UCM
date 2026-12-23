@@ -20,13 +20,14 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
-public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationHitbox.Source> hitboxes, Map<ResourceLocation, List<AnimationMovement>> movements, Map<ResourceLocation, AnimationValues> values) {
-	private static final Set<String> KEYS = Set.of("events", "hitboxes", "movement", "values");
-	private static final Set<String> SENT = Set.of("hitboxes", "movement");
+public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTicks.Source> ticks, List<AnimationHitbox.Source> hitboxes, Map<ResourceLocation, List<AnimationMovement>> movements,
+	Map<ResourceLocation, List<AnimationWindow>> windows, Map<ResourceLocation, AnimationValues> values) {
+	private static final Set<String> KEYS = Set.of("events", "ticks", "hitboxes", "movement", "windows", "values");
+	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows");
 	private static final Set<String> HITBOX_SENT = HitboxRow.KEYS.stream().filter(key -> !key.equals("actions") && !key.equals("target")).collect(Collectors.toUnmodifiableSet());
 
 	public static AnimationRows parse(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, List<LoadError> errors) {
-		AnimationRows rows = new AnimationRows(new ArrayList<>(), new ArrayList<>(), new HashMap<>(), new HashMap<>());
+		AnimationRows rows = new AnimationRows(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
 		new TreeMap<>(files).forEach((file, json) -> {
 			if (!(json instanceof JsonObject root) || !(root.get("animations") instanceof JsonObject animations) || !root.has("ucm")) return;
 			Parser parser = new Parser(file, errors);
@@ -52,9 +53,11 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationHi
 		}
 		Fields.unknownKeys(object, KEYS, where.path() + ".", parser);
 		if (object.has("events")) AnimationEvent.parse(animation, object.get("events"), where.child("events"), parser, errors, events);
+		if (object.has("ticks")) AnimationTicks.parse(animation, object.get("ticks"), where.child("ticks"), parser, errors, ticks);
 		int before = hitboxes.size();
 		if (object.has("hitboxes")) AnimationHitbox.parse(animation, object.get("hitboxes"), where.child("hitboxes"), parser, errors, hitboxes);
 		if (object.has("movement")) movements.put(animation.id(), AnimationMovement.parse(animation, object.get("movement"), where.child("movement"), parser, errors));
+		if (object.has("windows")) windows.put(animation.id(), AnimationWindow.parse(animation, object.get("windows"), where.child("windows"), parser, errors));
 		if (!object.has("values")) return;
 		Set<String> taken = new HashSet<>(Set.of("this", "level"));
 		hitboxes.subList(before, hitboxes.size()).forEach(hitbox -> taken.add(hitbox.target()));
@@ -102,6 +105,11 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationHi
 		entry.keySet().retainAll(SENT);
 		known(entry, "hitboxes", HITBOX_SENT);
 		known(entry, "movement", AnimationMovement.KEYS);
+		if (entry.get("windows") instanceof JsonObject windows) {
+			windows.entrySet().removeIf(window -> !(window.getValue() instanceof JsonObject object) || !AnimationWindow.KEYS.containsAll(object.keySet()));
+		} else {
+			entry.remove("windows");
+		}
 		return !entry.isEmpty();
 	}
 

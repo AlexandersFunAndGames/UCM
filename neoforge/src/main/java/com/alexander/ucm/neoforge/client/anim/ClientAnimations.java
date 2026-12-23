@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.anim;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.AnimationMovement;
+import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.anim.Playing;
@@ -30,6 +31,7 @@ public final class ClientAnimations {
 	private static Map<ResourceLocation, Animation> animations = Map.of();
 	private static Map<ResourceLocation, List<AnimationMovement>> movements = Map.of();
 	private static Map<ResourceLocation, List<HitboxRow>> hitboxes = Map.of();
+	private static Map<ResourceLocation, List<AnimationWindow>> windows = Map.of();
 	@Nullable
 	private static Animation edited;
 
@@ -42,6 +44,7 @@ public final class ClientAnimations {
 		animations = Animations.load(json, new ArrayList<>(), replacing, spots);
 		movements = AnimationMovement.load(json, spots);
 		hitboxes = HitboxRow.load(json, spots);
+		windows = AnimationWindow.load(json, spots);
 		replacing.keySet().removeIf(Original::recorded);
 		replace(replacing);
 		RecordedCopies.replace(animations.values());
@@ -70,6 +73,10 @@ public final class ClientAnimations {
 
 	public static List<HitboxRow> hitboxes(ResourceLocation id) {
 		return hitboxes.getOrDefault(id, List.of());
+	}
+
+	public static List<AnimationWindow> windows(ResourceLocation id) {
+		return windows.getOrDefault(id, List.of());
 	}
 
 	static boolean previews() {
@@ -144,6 +151,7 @@ public final class ClientAnimations {
 		animations = Map.of();
 		movements = Map.of();
 		hitboxes = Map.of();
+		windows = Map.of();
 		replace(Map.of());
 		RecordedCopies.replace(List.of());
 	}

@@ -169,14 +169,20 @@ public final class Animator {
 		track.reached = seconds(playing, now);
 		ResourceLocation id = playing.animation().id();
 		List<AnimationEvent> events = Scripts.current().animationEvents().getOrDefault(id, List.of());
+		List<AnimationTicks> ticks = Scripts.current().animationTicks().getOrDefault(id, List.of());
 		List<AnimationHitbox> hitboxes = Scripts.current().animationHitboxes().getOrDefault(id, List.of());
 		List<AnimationMovement> movements = Scripts.current().animationMovements().getOrDefault(id, List.of());
-		if (events.isEmpty() && hitboxes.isEmpty() && movements.isEmpty()) return;
+		if (events.isEmpty() && ticks.isEmpty() && hitboxes.isEmpty() && movements.isEmpty()) return;
 		Map<String, Object> values = values(track);
 		List<Pass> passes = Pass.between(playing.animation(), from, track.reached);
 		for (AnimationEvent event : AnimationEvent.due(events, passes)) {
 			if (over(entity, track)) return;
 			event.run(entity, values, PlatformHelper.getInstance().stepBudget());
+		}
+		for (AnimationTicks row : ticks) {
+			if (!row.due(passes)) continue;
+			if (over(entity, track)) return;
+			row.run(entity, values, PlatformHelper.getInstance().stepBudget());
 		}
 		long oldest = (entity instanceof Player player ? reportable(player, track) : passes).getFirst().index();
 		track.struck.keySet().removeIf(swing -> swing.pass < oldest);

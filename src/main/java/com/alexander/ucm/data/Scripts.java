@@ -9,7 +9,9 @@ import com.alexander.ucm.anim.AnimationEvent;
 import com.alexander.ucm.anim.AnimationHitbox;
 import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationRows;
+import com.alexander.ucm.anim.AnimationTicks;
 import com.alexander.ucm.anim.AnimationValues;
+import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.event.EntityFilter;
 import com.alexander.ucm.event.EventIndex;
@@ -100,8 +102,10 @@ public final class Scripts {
 	private final Map<EntityType<?>, List<AiEdit>> aiByType = new IdentityHashMap<>();
 	private final Map<ResourceLocation, Animation> animations;
 	private final Map<ResourceLocation, List<AnimationEvent>> animationEvents;
+	private final Map<ResourceLocation, List<AnimationTicks>> animationTicks;
 	private final Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes;
 	private final Map<ResourceLocation, List<AnimationMovement>> animationMovements;
+	private final Map<ResourceLocation, List<AnimationWindow>> animationWindows;
 	private final Map<ResourceLocation, AnimationValues> animationValues;
 	private final Map<ResourceLocation, JsonElement> animationFiles;
 	private final Moves moves;
@@ -109,8 +113,9 @@ public final class Scripts {
 	private final List<LoadError> warnings;
 
 	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai,
-		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents, Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes,
-		Map<ResourceLocation, List<AnimationMovement>> animationMovements, Map<ResourceLocation, AnimationValues> animationValues, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, List<LoadError> errors, List<LoadError> warnings) {
+		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents, Map<ResourceLocation, List<AnimationTicks>> animationTicks,
+		Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes, Map<ResourceLocation, List<AnimationMovement>> animationMovements, Map<ResourceLocation, List<AnimationWindow>> animationWindows,
+		Map<ResourceLocation, AnimationValues> animationValues, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
 		this.events = events;
 		this.keys = keys;
@@ -118,8 +123,10 @@ public final class Scripts {
 		this.ai = ai;
 		this.animations = animations;
 		this.animationEvents = animationEvents;
+		this.animationTicks = animationTicks;
 		this.animationHitboxes = animationHitboxes;
 		this.animationMovements = animationMovements;
+		this.animationWindows = animationWindows;
 		this.animationValues = animationValues;
 		this.animationFiles = animationFiles;
 		this.moves = moves;
@@ -173,12 +180,20 @@ public final class Scripts {
 		return animationEvents;
 	}
 
+	public Map<ResourceLocation, List<AnimationTicks>> animationTicks() {
+		return animationTicks;
+	}
+
 	public Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes() {
 		return animationHitboxes;
 	}
 
 	public Map<ResourceLocation, List<AnimationMovement>> animationMovements() {
 		return animationMovements;
+	}
+
+	public Map<ResourceLocation, List<AnimationWindow>> animationWindows() {
+		return animationWindows;
 	}
 
 	public Map<ResourceLocation, AnimationValues> animationValues() {
@@ -395,6 +410,15 @@ public final class Scripts {
 			ActionNode body = rowActions(compiler, source.actions(), source.where(), failed, errors);
 			if (body != null) animationEvents.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationEvent(source, body, compiler.frameSize(), self, level, values));
 		}
+		Map<ResourceLocation, List<AnimationTicks>> animationTicks = new HashMap<>();
+		for (AnimationTicks.Source source : rows.ticks()) {
+			Compiler compiler = new Compiler(source.where().file(), side, registries, functions, keys, errors);
+			int self = compiler.declareContext("this", ValueType.LIVING);
+			int level = compiler.declareContext("level", ValueType.LEVEL);
+			Map<String, Integer> values = rows.values().getOrDefault(source.animation(), AnimationValues.NONE).declare(compiler);
+			ActionNode body = rowActions(compiler, source.actions(), source.where(), failed, errors);
+			if (body != null) animationTicks.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationTicks(source, body, compiler.frameSize(), self, level, values));
+		}
 		Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes = new HashMap<>();
 		for (AnimationHitbox.Source source : rows.hitboxes()) {
 			Compiler compiler = new Compiler(source.where().file(), side, registries, functions, keys, errors);
@@ -410,7 +434,8 @@ public final class Scripts {
 		Moves moves = Moves.load(moveFiles, animations::containsKey, id -> functions.containsKey(id) ? functions.get(id).params() : null,
 			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
 		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
-			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.values()), Map.copyOf(animationFiles), moves, List.copyOf(errors), warnings);
+			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationTicks), Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()),
+			Map.copyOf(rows.values()), Map.copyOf(animationFiles), moves, List.copyOf(errors), warnings);
 	}
 
 	@Nullable

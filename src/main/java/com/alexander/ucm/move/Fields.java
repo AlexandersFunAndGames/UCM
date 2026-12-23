@@ -40,7 +40,7 @@ public final class Fields {
 		return fallback;
 	}
 
-	static int whole(JsonObject object, String key, int fallback, int max, String at, Parser parser) {
+	public static int whole(JsonObject object, String key, int fallback, int max, String at, Parser parser) {
 		if (!object.has(key)) return fallback;
 		if (object.get(key) instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() >= 0 && p.getAsInt() <= max) return p.getAsInt();
 		parser.fail(at + key, "expected whole ticks, 0 to " + max);

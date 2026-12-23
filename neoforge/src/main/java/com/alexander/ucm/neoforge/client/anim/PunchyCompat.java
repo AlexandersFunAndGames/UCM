@@ -5,7 +5,6 @@ import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ArmedModel;
 import net.minecraft.client.player.LocalPlayer;
@@ -24,8 +23,9 @@ import javax.annotation.Nullable;
 
 public final class PunchyCompat {
 	private static final Side RIGHT = new Side(HumanoidArm.RIGHT), LEFT = new Side(HumanoidArm.LEFT);
-	private static long lastPass;
-	private static boolean ours, vanilla;
+	private static boolean vanilla;
+	@Nullable
+	private static MultiBufferSource layer;
 
 	private static final class Side {
 		private final HumanoidArm arm;
@@ -80,11 +80,8 @@ public final class PunchyCompat {
 
 	private static void start(float partialTick) {
 		LocalPlayer player = Minecraft.getInstance().player;
-		String owner = PunchyApi.handOwner(true);
-		boolean preview = FirstPerson.holder != null;
-		vanilla = !preview && owner.equals("minecraft");
-		ours = !preview && PunchyApi.isActive() && (owner.equals("punchy") || owner.equals("hidden"));
-		lastPass = Util.getMillis();
+		vanilla = FirstPerson.holder == null && PunchyApi.handOwner(true).equals("minecraft");
+		boolean ours = draws();
 		FirstPerson.sample(player, partialTick, new PoseStack());
 		for (HumanoidArm arm : HumanoidArm.values()) {
 			Side side = side(arm == HumanoidArm.LEFT);
@@ -94,7 +91,28 @@ public final class PunchyCompat {
 	}
 
 	static boolean draws() {
-		return ours && !Minecraft.getInstance().options.hideGui && Util.getMillis() - lastPass < 500;
+		if (FirstPerson.holder != null || Minecraft.getInstance().options.hideGui || !PunchyApi.isActive()) return false;
+		String owner = PunchyApi.handOwner(true);
+		return owner.equals("punchy") || owner.equals("hidden");
+	}
+
+	public static void seeThrough(Runnable hands, MultiBufferSource buffers) {
+		if (!SeeThrough.on() || !FirstPerson.on()) {
+			hands.run();
+			return;
+		}
+		layer = SeeThrough.begin(buffers);
+		hands.run();
+		SeeThrough.arms(new PoseStack(), PunchyCompat::shoulder);
+		SeeThrough.endHands();
+		layer = null;
+	}
+
+	private static void shoulder(HumanoidArm arm, PoseStack pose) {
+		Matrix4f drawn = new Matrix4f();
+		if (!PunchyApi.armMatrix(arm == HumanoidArm.LEFT, drawn)) drawn.translation(0, 0, 100);
+		pose.mulPose(RenderSystem.getModelViewMatrix().invert(new Matrix4f()));
+		pose.mulPose(drawn.rotateZ((float) Math.PI));
 	}
 
 	static void body(ArmedModel model, PoseStack pose, FirstPerson.Hand rightItem, FirstPerson.Hand leftItem) {
@@ -143,8 +161,9 @@ public final class PunchyCompat {
 		pose.mulPose(RenderSystem.getModelViewMatrix().invert(new Matrix4f()));
 		pose.mulPose(side.held);
 		MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-		mc.gameRenderer.itemInHandRenderer.renderItem(player, side.stack(player), side.left() ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, side.left(),
-			pose, buffers, mc.getEntityRenderDispatcher().getPackedLightCoords(player, partialTick));
+		ItemDisplayContext context = side.left() ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+		SeeThrough.item(player, side.stack(player), context, side.left(), pose);
+		mc.gameRenderer.itemInHandRenderer.renderItem(player, side.stack(player), context, side.left(), pose, layer == null ? buffers : layer, mc.getEntityRenderDispatcher().getPackedLightCoords(player, partialTick));
 		buffers.endBatch();
 	}
 

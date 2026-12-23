@@ -2,6 +2,7 @@ package com.alexander.ucm;
 
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.AnimationRows;
+import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.data.Scripts;
@@ -391,6 +392,63 @@ class CoreTests {
 	}
 
 	@Test
+	void windowAndTicksRowErrors() {
+		Scripts scripts = load("animations/slam", """
+			{
+				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}, "animation.wave": {"animation_length": 1, "bones": {}}},
+				"ucm": {
+					"animation.slam": {
+						"windows": {
+							"combo": {"from": 0.4},
+							"cancel": {"from": 0.5, "early": true},
+							"parry": {"from": 0, "to": 0.2},
+							"block": {"from": 0.5, "to": 1, "linger": 72000},
+							"list": [],
+							"Big Hit": {"from": 0.4},
+							"outside": {"from": 1.5},
+							"no_from": {"to": 0.5},
+							"backwards": {"from": 0.5, "to": 0.5},
+							"at_the_end": {"from": 1},
+							"cut_off": {"from": 0.2, "to": 0.5, "linger": 5},
+							"half": {"from": 0.2, "linger": 2.5},
+							"forever": {"from": 0.2, "linger": 72001},
+							"soon": {"from": 0.2, "early": 1},
+							"typo": {"from": 0.2, "lingers": 5}
+						},
+						"ticks": [
+							{"from": 0.1, "to": 0.4, "actions": [{"type": "stop_animation", "of": "$this"}]},
+							{"from": 0.5, "to": 0.5, "actions": []},
+							{"from": 0.5, "to": 1.5, "actions": []},
+							{"from": 0.5, "to": 1},
+							{"from": 0.5, "to": 1, "every": 2, "actions": []},
+							{"from": 0.5, "to": 1, "actions": [{"type": "stop_animation", "of": "$target"}]},
+							[]
+						],
+						"hitboxes": {"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "actions": []}
+					},
+					"animation.wave": {"windows": [], "ticks": {"from": 0.5, "to": 1, "actions": []}}
+				}
+			}""");
+		String windows = "ucm.animation.slam.windows.", ticks = "ucm.animation.slam.ticks";
+		assertEquals(List.of(ticks + "[1].to", ticks + "[2].to", ticks + "[3].actions", ticks + "[4].every", ticks + "[5].actions[0].of", ticks + "[6]",
+			windows + "Big Hit", windows + "at_the_end.from", windows + "backwards.to", windows + "cut_off.linger", windows + "forever.linger", windows + "half.linger", windows + "list",
+			windows + "no_from.from", windows + "outside.from", windows + "soon.early", windows + "typo.lingers", "ucm.animation.wave.windows"),
+			scripts.errors().stream().map(LoadError::path).sorted().toList(), () -> "errors: " + scripts.errors());
+		assertNotNull(scripts.animation(id("slam")), "the animation didn't load");
+		assertEquals(1, scripts.animationHitboxes().get(id("slam")).size(), "the hitbox next to them");
+		assertEquals(1, scripts.animationTicks().get(id("slam")).size(), "ticks rows that are fine");
+		assertEquals(1, scripts.animationTicks().get(id("wave")).size(), "one row without a list");
+		List<AnimationWindow> fine = List.of(new AnimationWindow("combo", 0.4F, 1, 10, false), new AnimationWindow("cancel", 0.5F, 1, 0, true),
+			new AnimationWindow("parry", 0, 0.2F, 0, false), new AnimationWindow("block", 0.5F, 1, 72000, false));
+		assertEquals(fine, scripts.animationWindows().get(id("slam")), "windows that are fine");
+
+		Map<Where, Animation> spots = new HashMap<>();
+		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"), AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
+		Animations.load(sent, new ArrayList<>(), new HashMap<>(), spots);
+		assertEquals(fine, AnimationWindow.load(sent, spots).get(id("slam")), "windows on the client");
+	}
+
+	@Test
 	void animationValueErrors() {
 		Scripts scripts = load("animations/slam", """
 			{
@@ -424,16 +482,19 @@ class CoreTests {
 					"hitboxes": [{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}}, "target": "victim", "actions": [{"type": "stop_animation", "of": "$victim"}]},
 						{"from": 0.5, "to": 0.6, "shape": "sphere", "range": 2, "action": [{"type": "stop_animation", "of": "$target"}]},
 						[{"actions": [{"type": "stop_animation", "of": "$target"}]}]],
-					"movement": {"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}}
+					"movement": {"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}},
+					"windows": {"combo": {"from": 0.4, "linger": 5, "early": true}, "parry": {"from": 0, "to": 0.2}, "typo": {"from": 0.2, "actions": [{"type": "stop_animation", "of": "$this"}]}, "list": []},
+					"ticks": [{"from": 0.1, "to": 0.4, "actions": [{"type": "stop_animation", "of": "$this"}]}]
 				},
-				"animation.wave": {"events": {"0.5": [{"type": "stop_animation", "of": "$this"}]}}
+				"animation.wave": {"ticks": {"from": 0.1, "to": 0.4, "actions": []}, "events": {"0.5": [{"type": "stop_animation", "of": "$this"}]}}
 			}}""".formatted(animations));
 		JsonElement expected = JsonParser.parseString("""
 			{%s, "ucm": {
 				"animation.slam": {
 					"hitboxes": [{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}}},
 						{"from": 0.5, "to": 0.6, "shape": "sphere", "range": 2}, {}],
-					"movement": {"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}}
+					"movement": {"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}},
+					"windows": {"combo": {"from": 0.4, "linger": 5, "early": true}, "parry": {"from": 0, "to": 0.2}}
 				}
 			}}""".formatted(animations));
 		JsonElement before = file.deepCopy();

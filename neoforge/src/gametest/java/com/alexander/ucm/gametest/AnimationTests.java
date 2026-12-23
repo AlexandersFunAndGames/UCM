@@ -125,8 +125,8 @@ public class AnimationTests {
 		return entry == null ? 0 : ((Number) entry.value()).intValue();
 	}
 
-	private static String counts(Zombie zombie) {
-		return count(zombie, "event_start") + " " + count(zombie, "event_middle") + " " + count(zombie, "event_end");
+	private static String counts(LivingEntity entity) {
+		return count(entity, "event_start") + " " + count(entity, "event_middle") + " " + count(entity, "event_end");
 	}
 
 	private static List<Long> watch(GameTestHelper helper, Zombie zombie, String key) {
@@ -414,6 +414,31 @@ public class AnimationTests {
 			Side.SERVER, helper.getLevel().registryAccess());
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		call(scripts, "play", entity);
+	}
+
+	@GameTest(template = "empty")
+	public static void ticksRows(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1), stopped = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 1, 1), looping = helper.spawnWithNoFreeWill(EntityType.HUSK, 5, 1, 1);
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		call(scripts, "play", zombie, "ucmgametest:ticks.once", 1.0);
+		call(scripts, "play", stopped, "ucmgametest:ticks.once", 1.0);
+		call(scripts, "play", player, "ucmgametest:ticks.once", 1.0);
+		call(scripts, "play", looping, "ucmgametest:ticks.loop", 7.0);
+		helper.runAfterDelay(1, () -> helper.assertValueEqual("1 0 0", counts(zombie), "the rows after the first tick"));
+		helper.runAfterDelay(4, () -> {
+			helper.assertValueEqual("1 2 0", counts(stopped), "the rows before the stop");
+			call(scripts, "stop", stopped, "ucmgametest:ticks.once");
+		});
+		helper.runAfterDelay(10, () -> helper.assertValueEqual(10, count(looping, "event_middle"), "a looping row after 10 ticks"));
+		helper.runAfterDelay(25, () -> {
+			// the last row fits between two ticks and adds 3
+			helper.assertValueEqual("1 6 3", counts(zombie), "the rows after the animation");
+			helper.assertValueEqual("1 2 0", counts(stopped), "the rows after the stop");
+			helper.assertValueEqual("1 6 3", counts(player), "a player's rows");
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
 	}
 
 	@GameTest(template = "empty")

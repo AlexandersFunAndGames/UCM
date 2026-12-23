@@ -47,8 +47,10 @@ import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
 
 public final class SeeThrough {
+	// 1 = half the screen height
 	private static final float NEAR = 0.1F, FAR = 0.45F;
-	private static final float[][] RIGHT_ARM = box(-3 / 16F, -2 / 16F, -2 / 16F, 1 / 16F, 10 / 16F, 2 / 16F), LEFT_ARM = box(-1 / 16F, -2 / 16F, -2 / 16F, 3 / 16F, 10 / 16F, 2 / 16F);
+	private static final float[][] RIGHT_ARM = box(-3 / 16F, -2 / 16F, -2 / 16F, 1 / 16F, 10 / 16F, 2 / 16F);
+	private static final float[][] LEFT_ARM = box(-1 / 16F, -2 / 16F, -2 / 16F, 3 / 16F, 10 / 16F, 2 / 16F);
 	private static final float[][] CUBE = box(0, 0, 0, 1, 1, 1);
 	private static final Map<BakedModel, float[][]> SHAPES = new WeakHashMap<>();
 	private static final BooleanSupplier SHADER_PACK = shaderPack();
@@ -59,8 +61,11 @@ public final class SeeThrough {
 
 	public static void register(RegisterShadersEvent event) {
 		try {
-			event.registerShader(new ShaderInstance(event.getResourceProvider(), ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "see_through"), DefaultVertexFormat.POSITION), loaded -> shader = loaded);
-			event.registerShader(new ShaderInstance(event.getResourceProvider(), ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "see_through_front"), DefaultVertexFormat.POSITION), loaded -> front = loaded);
+			var provider = event.getResourceProvider();
+			var body = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "see_through");
+			var cover = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "see_through_front");
+			event.registerShader(new ShaderInstance(provider, body, DefaultVertexFormat.POSITION), loaded -> shader = loaded);
+			event.registerShader(new ShaderInstance(provider, cover, DefaultVertexFormat.POSITION), loaded -> front = loaded);
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
@@ -92,6 +97,7 @@ public final class SeeThrough {
 	public static MultiBufferSource begin(MultiBufferSource buffers) {
 		Minecraft mc = Minecraft.getInstance();
 		RenderTarget main = mc.getMainRenderTarget();
+		// flush what earlier entities buffered, that belongs on the screen
 		mc.renderBuffers().bufferSource().endBatch();
 		target = sized(target, main);
 		target.clear(Minecraft.ON_OSX);
@@ -102,21 +108,22 @@ public final class SeeThrough {
 		return Minecraft.useShaderTransparency() ? type -> buffers.getBuffer(ownTarget(type)) : buffers;
 	}
 
+	// fabulous sends these to the item entity target, swap in the ones it uses otherwise
 	private static RenderType ownTarget(RenderType type) {
 		if (type == Sheets.translucentItemSheet()) return Sheets.translucentCullBlockSheet();
 		return type == RenderType.glintTranslucent() ? RenderType.glint() : type;
 	}
 
-	private static TextureTarget sized(@Nullable TextureTarget made, RenderTarget main) {
-		if (made == null) {
-			made = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
-			made.setClearColor(0, 0, 0, 0);
+	private static TextureTarget sized(@Nullable TextureTarget existing, RenderTarget main) {
+		if (existing == null) {
+			existing = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
+			existing.setClearColor(0, 0, 0, 0);
 			// depth blits need the same format on both ends
-			if (main.isStencilEnabled()) made.enableStencil();
-		} else if (made.width != main.width || made.height != main.height) {
-			made.resize(main.width, main.height, Minecraft.ON_OSX);
+			if (main.isStencilEnabled()) existing.enableStencil();
+		} else if (existing.width != main.width || existing.height != main.height) {
+			existing.resize(main.width, main.height, Minecraft.ON_OSX);
 		}
-		return made;
+		return existing;
 	}
 
 	public static void end() {
@@ -127,6 +134,13 @@ public final class SeeThrough {
 		drawn = true;
 	}
 
+	static void endHands() {
+		end();
+		composite();
+		drawn = false;
+	}
+
+	// call after all entities and before translucents, those draw over the body
 	public static void composite() {
 		if (!drawn) return;
 		RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
@@ -146,7 +160,8 @@ public final class SeeThrough {
 		Minecraft mc = Minecraft.getInstance();
 		RenderTarget main = mc.getMainRenderTarget();
 		LevelRenderer level = mc.levelRenderer;
-		RenderTarget[] layers = {level.getTranslucentTarget(), level.getItemEntityTarget(), level.getParticlesTarget(), level.getWeatherTarget(), level.getCloudsTarget()};
+		RenderTarget[] layers = {level.getTranslucentTarget(), level.getItemEntityTarget(), level.getParticlesTarget(),
+			level.getWeatherTarget(), level.getCloudsTarget()};
 		if (Minecraft.useShaderTransparency()) {
 			if (translucent != null) translucent.destroyBuffers();
 			translucent = null;
@@ -155,6 +170,7 @@ public final class SeeThrough {
 			translucent.copyDepthFrom(main);
 			Arrays.fill(layers, translucent);
 		}
+		// destroyBuffers() also unbinds main
 		main.bindWrite(false);
 		front.setSampler("Opaque", opaque.getDepthTextureId());
 		for (int i = 0; i < layers.length; i++) front.setSampler("Layer" + i, layers[i].getDepthTextureId());
@@ -165,14 +181,16 @@ public final class SeeThrough {
 		RenderSystem.depthFunc(GL11.GL_LEQUAL);
 	}
 
-	private static void draw(ShaderInstance with) {
+	private static void draw(ShaderInstance program) {
 		float near = 1 - Mth.clamp((closest - NEAR) / (FAR - NEAR), 0, 1);
-		float strength = near * near * (3 - 2 * near) * FirstPerson.bodyWeight();
-		with.setSampler("Color", target.getColorTextureId());
-		with.setSampler("Depth", target.getDepthTextureId());
-		with.safeGetUniform("Alpha").set(Mth.lerp(strength, 1, UCMClientConfig.SEE_THROUGH_OPACITY.get().floatValue()));
-		RenderSystem.setShader(() -> with);
+		float body = FirstPerson.punchy() ? FirstPerson.moveWeight(Minecraft.getInstance().player) : FirstPerson.bodyWeight();
+		float strength = near * near * (3 - 2 * near) * body;
+		program.setSampler("Color", target.getColorTextureId());
+		program.setSampler("Depth", target.getDepthTextureId());
+		program.safeGetUniform("Alpha").set(Mth.lerp(strength, 1, UCMClientConfig.SEE_THROUGH_OPACITY.get().floatValue()));
+		RenderSystem.setShader(() -> program);
 		RenderSystem.enableBlend();
+		// the target colors are premultiplied
 		RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
 		BufferBuilder quad = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
 		quad.addVertex(-1, -1, 0);
@@ -185,7 +203,7 @@ public final class SeeThrough {
 	}
 
 	public static void arms(PoseStack pose, ArmedModel model) {
-		if (!drawing || !UCMClientConfig.FIRST_PERSON_ARMS.get()) return;
+		if (!drawing || !UCMClientConfig.FIRST_PERSON_ARMS.get() && !FirstPerson.punchy()) return;
 		for (HumanoidArm side : HumanoidArm.values()) {
 			pose.pushPose();
 			model.translateToHand(side, pose);

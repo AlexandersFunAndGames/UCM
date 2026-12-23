@@ -52,6 +52,7 @@
     "EntityModelSetAccessor",
     "EntityModelSetMixin",
     "EntityRenderDispatcherMixin",
+    "GameRendererMixin",
     "HeldItemPoseMixin",
     "HumanoidArmorLayerMixin",
     "HumanoidModelMixin",
