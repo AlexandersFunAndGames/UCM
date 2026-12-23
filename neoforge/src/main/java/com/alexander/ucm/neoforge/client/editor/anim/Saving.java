@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
+import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.EditorBatchPayload;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorSavePayload;
@@ -27,6 +28,7 @@ final class Saving {
 	private static final int PATIENCE = 200;
 	private static int batches;
 
+	private final Drafts drafts;
 	private int batch;
 	private final Deque<Copy> sent = new ArrayDeque<>();
 	private final Set<Draft> overwrite = new HashSet<>();
@@ -39,6 +41,10 @@ final class Saving {
 	private Runnable then;
 	private int waited;
 	private final Deque<Clip> goals = new ArrayDeque<>();
+
+	Saving(Drafts drafts) {
+		this.drafts = drafts;
+	}
 
 	boolean busy() {
 		return !(sent.isEmpty() && goals.isEmpty()) && waited < PATIENCE;
@@ -66,11 +72,12 @@ final class Saving {
 		for (Draft draft : drafts) {
 			Copy copy = new Copy(draft, draft.json().deepCopy());
 			String text = EditorFiles.pretty(copy.json);
-			String base = overwrite.contains(draft) ? "" : gone.contains(draft) ? "null" : draft.saved().toString();
+			String base = overwrite.contains(draft) ? "" : gone.contains(draft) ? draft instanceof Rows ? "{}" : "null" : draft.saved().toString();
 			size += text.length() + base.length();
 			if (Math.max(text.length(), base.length()) > EditorFiles.MAX_JSON) return Component.translatable("ucm.editor.too_large");
 			copies.add(copy);
-			edits.add(new EditorFiles.Edit(draft.file().toString(), draft instanceof Clip open ? open.name() : "", text, base));
+			String name = draft instanceof Clip open ? open.name() : draft instanceof Rows open ? open.name() : "";
+			edits.add(new EditorFiles.Edit(draft.file().toString(), name, text, base, draft instanceof Rows));
 		}
 		// neoforge splits big packets but stops at 8 MiB
 		if (edits.size() > EditorBatchPayload.MAX_EDITS) return Component.translatable("ucm.editor.too_many", EditorBatchPayload.MAX_EDITS);
@@ -93,7 +100,10 @@ final class Saving {
 		Copy copy = sent.peek();
 		if (of != batch || copy == null || !result.id().equals(copy.draft.file().toString())) return null;
 		if (!result.message().equals("ucm.editor.skipped")) gone.remove(copy.draft);
-		if (result.message().equals("ucm.editor.not_found")) sent.stream().map(Copy::draft).filter(draft -> draft.file().equals(copy.draft.file())).forEach(gone::add);
+		if (result.message().equals("ucm.editor.not_found")) {
+			sent.stream().map(Copy::draft).filter(draft -> draft.file().equals(copy.draft.file())).forEach(gone::add);
+			drafts.fileGone(copy.draft.file());
+		}
 		sent.poll();
 		if (busy()) waited = 0;
 		if (result.ok()) {

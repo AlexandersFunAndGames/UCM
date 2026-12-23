@@ -49,7 +49,8 @@ import java.util.stream.Stream;
 final class Timeline extends UIElement {
 	private static final ResourceLocation LOCKED = Constants.id("editor/keyframe_locked");
 	static final VanillaSpriteTexture OPEN = VanillaSpriteTexture.of(Constants.id("editor/arrow_down")), CLOSED = VanillaSpriteTexture.of(Constants.id("editor/arrow_right"));
-	private static final int NAMES = 64, WIDEST = 110, ROW = 11;
+	private static final int NAMES = 64, WIDEST = 110;
+	static final int ROW = 11;
 	private static final int MANY = 20;
 	private static final float SNAP = 0.025F;
 	private static final int INSET = 5;
@@ -63,7 +64,7 @@ final class Timeline extends UIElement {
 	@Nullable
 	private UIElement first;
 	private float left, width = 1;
-	private int names = NAMES;
+	int names = NAMES;
 	private List<String> bones = List.of();
 	private Map<String, String> parents = Map.of();
 	private Set<String> folders = Set.of();
@@ -77,6 +78,7 @@ final class Timeline extends UIElement {
 	@Nullable
 	private UIElement target;
 	private final List<Lane> lanes = new ArrayList<>();
+	private final RowLanes rowLanes;
 	@Nullable
 	private Box box;
 	@Nullable
@@ -84,6 +86,7 @@ final class Timeline extends UIElement {
 
 	Timeline(AnimationScreen screen) {
 		this.screen = screen;
+		rowLanes = new RowLanes(screen, this);
 		rows.layout(l -> l.flex(1).widthPercent(100));
 		rows.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
 		rows.viewPort.layout(l -> l.paddingAll(0));
@@ -103,6 +106,7 @@ final class Timeline extends UIElement {
 		target = null;
 		boxNames.clear();
 		lanes.clear();
+		rowLanes.clear();
 		boxes = boxes();
 		if (screen.clip() == null) return;
 		sort();
@@ -110,6 +114,7 @@ final class Timeline extends UIElement {
 		if (screen.shownHit() != null) {
 			for (int i = 0; i < boxes.get(1); i++) boxRow(i);
 		} else if (!screen.onHits()) {
+			rowLanes.build(rows);
 			row(null, null);
 			boolean moved = reveal();
 			for (String bone : bones) {
@@ -139,12 +144,12 @@ final class Timeline extends UIElement {
 	}
 
 	private void widen() {
-		names = NAMES;
+		int widest = rowLanes.widest();
 		if (screen.mob() != null && !folders.isEmpty()) {
 			Minecraft mc = Minecraft.getInstance();
-			int widest = bones.stream().mapToInt(bone -> indent(bone) + mc.font.width(text(Preview.name(bone).copy())) + 3).max().orElse(0);
-			names = Mth.clamp(widest, NAMES, Math.max(NAMES, Math.min(WIDEST, screen.width / 4)));
+			widest = Math.max(widest, bones.stream().mapToInt(bone -> indent(bone) + mc.font.width(text(Preview.name(bone).copy())) + 3).max().orElse(0));
 		}
+		names = Mth.clamp(widest, NAMES, Math.max(NAMES, Math.min(WIDEST, screen.width / 4)));
 		Stream.of(phaseNames, attackName, movementName).forEach(label -> label.layout(l -> l.width(names)));
 	}
 
@@ -174,6 +179,7 @@ final class Timeline extends UIElement {
 	@Override
 	public void screenTick() {
 		super.screenTick();
+		rowLanes.refresh();
 		if (target == null || target.getSizeHeight() <= 0) return;
 		rows.scrollToChild(target);
 		target = null;
@@ -185,7 +191,8 @@ final class Timeline extends UIElement {
 		phaseNames.style(s -> s.tooltips(Component.translatable("ucm.animator.phases.words"), Component.translatable(screen.mob() == null ? "ucm.animator.phases.tooltip" : "ucm.animator.phases.mob")));
 		moves.setDisplay(screen.whole());
 		hits.setDisplay(screen.bands().stream().anyMatch(Band::hit));
-		if (!boxes().equals(boxes)) rebuild();
+		if (!boxes().equals(boxes) || rowLanes.outdated()) rebuild();
+		rowLanes.refresh();
 		for (int i = 0; i < boxNames.size(); i++) boxNames.get(i).setText(boxName(i));
 	}
 
@@ -255,12 +262,12 @@ final class Timeline extends UIElement {
 		return arrow;
 	}
 
-	private static UIElement line(UIElement label, UIElement lane) {
+	static UIElement line(UIElement label, UIElement lane) {
 		lane.layout(l -> l.flex(1).height(ROW));
 		return new UIElement().layout(l -> l.widthPercent(100).height(ROW).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER)).addChildren(label, lane);
 	}
 
-	private float x(float time) {
+	float x(float time) {
 		measure();
 		return left + time / screen.length() * width;
 	}
@@ -276,10 +283,13 @@ final class Timeline extends UIElement {
 		width = first.getContentWidth() - INSET * 2;
 	}
 
-	private float time(float x, boolean fine) {
+	float at(float x) {
 		measure();
-		float time = Mth.clamp((x - left) / width, 0, 1) * screen.length();
-		return snap(time, fine ? 0.001F : SNAP);
+		return (x - left) / width * screen.length();
+	}
+
+	private float time(float x, boolean fine) {
+		return snap(Mth.clamp(at(x), 0, screen.length()), fine ? 0.001F : SNAP);
 	}
 
 	static Component text(MutableComponent text) {
@@ -290,15 +300,15 @@ final class Timeline extends UIElement {
 		return Math.round(time / step) * step;
 	}
 
-	private void playhead(GUIContext context, UIElement in) {
+	void playhead(GUIContext context, UIElement in) {
 		DrawerHelper.drawSolidRect(context.graphics, Math.round(x(screen.time())), in.getPositionY(), 1, in.getSizeHeight(), EditorTheme.current().playhead);
 	}
 
-	private void scrub(UIElement element, UIEvent event) {
+	void scrub(UIElement element, UIEvent event) {
 		screen.scrub(time(element.getLocalMouse(event.x, event.y).x, event.isShiftDown()));
 	}
 
-	private void open(KeyMenu items, UIEvent event) {
+	void open(KeyMenu items, UIEvent event) {
 		if (items.isEmpty()) return;
 		UIElement root = getModularUI().ui.rootElement;
 		Vector2f at = root.worldToLocalLayoutOffset(new Vector2f(event.x, event.y));
@@ -312,7 +322,7 @@ final class Timeline extends UIElement {
 		return key == GLFW.GLFW_KEY_ESCAPE;
 	}
 
-	private boolean isDragging() {
+	boolean isDragging() {
 		return getModularUI().getDragHandler().isDragging();
 	}
 

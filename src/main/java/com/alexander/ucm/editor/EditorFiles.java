@@ -166,7 +166,10 @@ public final class EditorFiles {
 		return written(id, packId, resource);
 	}
 
-	public record Edit(String id, String name, String json, String base) {
+	public record Edit(String id, String name, String json, String base, boolean rows) {
+		public Edit(String id, String name, String json, String base) {
+			this(id, name, json, base, false);
+		}
 	}
 
 	public static void save(ServerPlayer player, String pack, List<Edit> edits, Consumer<List<Result>> reply) {
@@ -185,7 +188,7 @@ public final class EditorFiles {
 				continue;
 			}
 			String path = edit.id().substring(edit.id().indexOf(':') + 1);
-			Written file = path.startsWith(Moves.MOVES) ? saveMove(server, pack, edit) : path.startsWith(Moves.WEAPONS) ? saveWeapon(server, pack, edit, edits, moves, files) : saveAnimation(server, pack, edit);
+			Written file = edit.rows() ? saveRows(server, pack, edit) : path.startsWith(Moves.MOVES) ? saveMove(server, pack, edit) : path.startsWith(Moves.WEAPONS) ? saveWeapon(server, pack, edit, edits, moves, files) : saveAnimation(server, pack, edit);
 			written.add(file);
 			if (file.pack() != null && path.startsWith(Moves.MOVES)) {
 				Move move = MoveParser.parse(ResourceLocation.parse(edit.id()), JsonParser.parseString(edit.json()));
@@ -209,13 +212,33 @@ public final class EditorFiles {
 			if (!from.has(name) && !to.has(name) && Scripts.current().animation(Animations.parse(file, name, animation).id()) != null) return "ucm.editor.name_taken";
 			JsonElement replaced = to.has(name) ? to.get(name) : from.has(name) ? from.get(name) : JsonNull.INSTANCE;
 			if (changed(base, replaced, animation)) return CHANGED;
-			copyEvents(source, root, from.keySet().stream().filter(other -> !to.has(other)).toList());
-			for (String other : from.keySet()) {
-				if (!to.has(other)) to.add(other, from.get(other));
-			}
+			copyMissing(source, root, from, to);
 			to.add(name, animation);
 			return null;
 		});
+	}
+
+	private static Written saveRows(MinecraftServer server, String pack, Edit edit) {
+		String name = edit.name();
+		return change(server, pack, edit.id(), ANIMATIONS, null, (file, source, root) -> {
+			JsonObject rows = JsonParser.parseString(edit.json()).getAsJsonObject();
+			if (!(source.get("animations") instanceof JsonObject from) || !(root.get("animations") instanceof JsonObject to) || !from.has(name) && !to.has(name)) return "ucm.editor.bad_rows";
+			copyMissing(source, root, from, to);
+			JsonObject entries = root.has("ucm") ? root.get("ucm").getAsJsonObject() : new JsonObject();
+			if (changed(edit.base(), entries.has(name) ? entries.get(name) : new JsonObject(), rows)) return CHANGED;
+			if (rows.isEmpty()) entries.remove(name);
+			else entries.add(name, rows);
+			if (entries.isEmpty()) root.remove("ucm");
+			else root.add("ucm", entries);
+			return null;
+		});
+	}
+
+	private static void copyMissing(JsonObject source, JsonObject root, JsonObject from, JsonObject to) {
+		copyEvents(source, root, from.keySet().stream().filter(other -> !to.has(other)).toList());
+		for (String other : from.keySet()) {
+			if (!to.has(other)) to.add(other, from.get(other));
+		}
 	}
 
 	private static void copyEvents(JsonObject source, JsonObject root, List<String> names) {

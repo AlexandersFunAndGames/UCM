@@ -84,7 +84,7 @@ final class Inspector extends UIElement {
 		help.style(s -> s.tooltips(Component.translatable("ucm.tutorial.link.easings")));
 		help.layout(l -> l.width(14));
 		key.setOnClick(e -> {
-			if (hasKey || screen.boneKeys().several()) screen.deleteKey();
+			if (hasKey || screen.boneKeys().several()) screen.boneKeys().delete();
 			else screen.setValue(screen.kind(), shown[0], shown[1], shown[2]);
 		});
 		key.layout(l -> l.flex(1)).setId("add_key");

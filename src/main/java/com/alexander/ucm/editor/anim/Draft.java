@@ -13,11 +13,13 @@ public abstract class Draft {
 	private static int edits, fresh;
 
 	private final ResourceLocation file;
-	private final Deque<JsonObject> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
+	private final Deque<Step> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
 	protected JsonObject json;
 	private JsonElement saved;
 	private boolean dragging;
 	private int changed;
+
+	private record Step(JsonObject json, int at) {}
 
 	protected Draft(ResourceLocation file, JsonObject json) {
 		this.file = file;
@@ -56,6 +58,14 @@ public abstract class Draft {
 		return changed;
 	}
 
+	public int undoAt() {
+		return undo.isEmpty() ? 0 : undo.peek().at();
+	}
+
+	public int redoAt() {
+		return redo.isEmpty() ? 0 : redo.peek().at();
+	}
+
 	public JsonElement saved() {
 		return saved;
 	}
@@ -92,11 +102,15 @@ public abstract class Draft {
 	public void endDrag() {
 		if (!dragging) return;
 		dragging = false;
-		if (json.equals(undo.peek())) {
+		if (json.equals(undo.peek().json())) {
 			undo.pop();
 			return;
 		}
 		forget();
+	}
+
+	protected JsonObject beforeDrag() {
+		return dragging ? undo.peek().json() : json;
 	}
 
 	public boolean canUndo() {
@@ -110,27 +124,27 @@ public abstract class Draft {
 	public void undo() {
 		endDrag();
 		if (undo.isEmpty()) return;
-		redo.push(json);
-		json = undo.pop();
+		redo.push(new Step(json, ++edits));
+		json = undo.pop().json();
 		stamp();
 	}
 
 	public void redo() {
 		endDrag();
 		if (redo.isEmpty()) return;
-		undo.push(json);
-		json = redo.pop();
+		undo.push(new Step(json, ++edits));
+		json = redo.pop().json();
 		stamp();
 	}
 
 	@Nullable
 	protected JsonObject before() {
-		return undo.peek();
+		return undo.isEmpty() ? null : undo.peek().json();
 	}
 
 	@Nullable
 	protected JsonObject after() {
-		return redo.peek();
+		return redo.isEmpty() ? null : redo.peek().json();
 	}
 
 	public void stamp() {
@@ -139,7 +153,7 @@ public abstract class Draft {
 	}
 
 	private void push() {
-		undo.push(json.deepCopy());
+		undo.push(new Step(json.deepCopy(), ++edits));
 	}
 
 	private void forget() {

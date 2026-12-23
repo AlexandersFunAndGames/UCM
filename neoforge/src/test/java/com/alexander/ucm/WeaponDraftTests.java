@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WeaponDraftTests {
 	private static final ResourceLocation SLASH = ResourceLocation.parse("test:slash"), JAB = ResourceLocation.parse("test:jab");
@@ -56,6 +57,18 @@ class WeaponDraftTests {
 		assertNull(weapon.remove(Weapon.State.ATTACK, 0));
 		assertNotNull(weapon.remove(Weapon.State.ATTACK, 0));
 		assertEquals(List.of(moves.get(SLASH)), weapon.weapon().attacks());
+	}
+
+	@Test
+	void editsDontMoveWhenItWasMade() {
+		Map<ResourceLocation, Move> moves = Map.of(SLASH, move(SLASH), JAB, move(JAB));
+		WeaponDraft weapon = new WeaponDraft(ResourceLocation.parse("test:weapons/sword"), JsonParser.parseString(JSON).getAsJsonObject(), () -> moves, Map::of, JsonOps.INSTANCE);
+		int made = weapon.made();
+		assertNull(weapon.add(Weapon.State.ATTACK, JAB));
+		weapon.undo();
+		assertEquals(made, weapon.made(), "undo takes a new weapon away after the edits that came after it, not before");
+		weapon.remade();
+		assertTrue(weapon.made() > made);
 	}
 
 	@Test

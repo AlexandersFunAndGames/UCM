@@ -10,6 +10,7 @@ import com.alexander.ucm.editor.anim.Flight;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.EditorSectionPayload;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.alexander.ucm.neoforge.client.editor.Motion;
@@ -91,6 +92,7 @@ public class AnimationScreen extends FittedScreen {
 	private final MoveKeys moveKeys = new MoveKeys(this);
 	private final HitKeys hitKeys = new HitKeys(this);
 	final BoneKeys boneKeys = new BoneKeys(this);
+	final OpenRows rows = new OpenRows(this);
 	private final Shortcuts shortcuts = new Shortcuts(this, picker);
 	@Nullable
 	private Flight flight;
@@ -191,10 +193,6 @@ public class AnimationScreen extends FittedScreen {
 		return who.preview();
 	}
 
-	boolean hasOwn(EntityType<?> type) {
-		return drafts.hasOwn(type);
-	}
-
 	@Override
 	protected void show(Dialog asking) {
 		toFront();
@@ -227,10 +225,10 @@ public class AnimationScreen extends FittedScreen {
 
 	List<Entry> list() {
 		drafts.fit(preview().bones(), who.file(), preview().originals());
-		return rows();
+		return entries();
 	}
 
-	private List<Entry> rows() {
+	private List<Entry> entries() {
 		List<Entry> entries = mob() == null ? Entry.all(drafts) : Entry.all(mob(), EditorClient.mobAttacks, drafts);
 		picker.entries(entries);
 		return entries;
@@ -265,6 +263,7 @@ public class AnimationScreen extends FittedScreen {
 	void openVersion() {
 		ResourceLocation own = stage.throughEyes() ? ownVersion(phase(phase())) : null;
 		Clip opened = entry == null ? null : drafts.clip(own != null ? own : entry.id());
+		if (opened != null) drafts.openRows(opened);
 		if (opened == clip) {
 			refreshValues();
 			return;
@@ -336,14 +335,6 @@ public class AnimationScreen extends FittedScreen {
 		return tab == Tab.HIT;
 	}
 
-	List<ResourceLocation> animations() {
-		return drafts.animations();
-	}
-
-	boolean canOpen(ResourceLocation id) {
-		return drafts.canOpen(id);
-	}
-
 	UIElement bottom() {
 		return bottom;
 	}
@@ -409,7 +400,7 @@ public class AnimationScreen extends FittedScreen {
 	}
 
 	void follow() {
-		List<Entry> rows = rows();
+		List<Entry> entries = entries();
 		if (attack != null && phase() < 0) {
 			int last = attack.move().phases().size() - 1;
 			Entry plays = plays(Math.min(movePhase, last));
@@ -419,7 +410,7 @@ public class AnimationScreen extends FittedScreen {
 				return;
 			}
 		} else if (entry != null) {
-			entry = drafts.find(rows, entry);
+			entry = drafts.find(entries, entry);
 		}
 		openVersion();
 	}
@@ -667,6 +658,7 @@ public class AnimationScreen extends FittedScreen {
 	void deleteKey() {
 		if (whole()) moveKeys.delete();
 		else if (onAttack()) hitKeys.delete();
+		else if (rows.picked() != null) rows.delete();
 		else if (clip != null) boneKeys.delete();
 	}
 
@@ -705,6 +697,11 @@ public class AnimationScreen extends FittedScreen {
 	void save() {
 		List<Draft> unsaved = drafts.unsaved();
 		if (!saving.busy() && !unsaved.isEmpty()) say(saving.start(unsaved));
+	}
+
+	@Override
+	public void section(EditorSectionPayload answer) {
+		rows.arrived(answer);
 	}
 
 	@Override
@@ -757,7 +754,7 @@ public class AnimationScreen extends FittedScreen {
 		refresh();
 	}
 
-	private void refresh() {
+	void refresh() {
 		findBands();
 		arrange();
 		timeline.rebuild();
@@ -777,6 +774,7 @@ public class AnimationScreen extends FittedScreen {
 	void refreshValues() {
 		stage.refreshItem();
 		findBands();
+		rows.trim();
 		if (attack != null && !attack.hits().contains(hitPhase) && !attack.hits().isEmpty()) hitPhase = attack.hits().getFirst();
 		if (attack != null) movePhase = Math.min(movePhase, attack.move().phases().size() - 1);
 		boneKeys.prune();
@@ -842,7 +840,7 @@ public class AnimationScreen extends FittedScreen {
 			other.clearFocus();
 		}
 		if (pressed != null) return;
-		pressed = Stream.of(clip, attack, phasePanel.weapon()).filter(Objects::nonNull).toList();
+		pressed = Stream.of(clip, rows.get(), attack, phasePanel.weapon()).filter(Objects::nonNull).toList();
 		pressedButton = button;
 		endDrags();
 		pressed.forEach(Draft::startDrag);
@@ -876,6 +874,7 @@ public class AnimationScreen extends FittedScreen {
 
 	void endDrags() {
 		if (clip != null) clip.endDrag();
+		if (rows.get() != null) rows.get().endDrag();
 		if (attack != null) attack.endDrag();
 		if (phasePanel.weapon() != null) phasePanel.weapon().endDrag();
 	}

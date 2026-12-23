@@ -69,7 +69,7 @@ final class Who extends SearchList {
 	}
 
 	private boolean hasSomething(EntityType<?> type) {
-		return EditorClient.mobAttacks.stream().anyMatch(attack -> attack.types().contains(type)) || screen.hasOwn(type);
+		return EditorClient.mobAttacks.stream().anyMatch(attack -> attack.types().contains(type)) || screen.drafts.hasOwn(type);
 	}
 
 	@Override

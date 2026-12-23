@@ -102,7 +102,7 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("22")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("23")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)
@@ -112,6 +112,7 @@ public class UCMNeoForge {
 			.playToClient(EditorOpenPayload.TYPE, EditorOpenPayload.CODEC, EditorOpenPayload::handle)
 			.playToClient(AnimationEditorPayload.TYPE, AnimationEditorPayload.CODEC, AnimationEditorPayload::handle)
 			.playToClient(EditorSourcePayload.TYPE, EditorSourcePayload.CODEC, EditorSourcePayload::handle)
+			.playToClient(EditorSectionPayload.TYPE, EditorSectionPayload.CODEC, EditorSectionPayload::handle)
 			.playToClient(EditorErrorsPayload.TYPE, EditorErrorsPayload.CODEC, EditorErrorsPayload::handle)
 			.playToClient(EditorResultPayload.TYPE, EditorResultPayload.CODEC, EditorResultPayload::handle)
 			.playToClient(AnimationFilesPayload.TYPE, AnimationFilesPayload.CODEC, AnimationFilesPayload::handle)
@@ -143,6 +144,7 @@ public class UCMNeoForge {
 			.playToServer(AnimationStopRowPayload.TYPE, AnimationStopRowPayload.CODEC, AnimationStopRowPayload::handle)
 			.playToServer(AnimationSkipRowPayload.TYPE, AnimationSkipRowPayload.CODEC, AnimationSkipRowPayload::handle)
 			.playToServer(EditorLoadPayload.TYPE, EditorLoadPayload.CODEC, EditorLoadPayload::handle)
+			.playToServer(EditorRowsPayload.TYPE, EditorRowsPayload.CODEC, EditorRowsPayload::handle)
 			.playToServer(EditorCheckPayload.TYPE, EditorCheckPayload.CODEC, EditorCheckPayload::handle)
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
 			.playToServer(EditorBatchPayload.TYPE, EditorBatchPayload.CODEC, EditorBatchPayload::handle)

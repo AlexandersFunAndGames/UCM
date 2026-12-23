@@ -50,6 +50,9 @@ public final class EditorClient {
 		default void source(EditorFiles.Source source) {
 		}
 
+		default void section(EditorSectionPayload answer) {
+		}
+
 		default void checked(int edit, String id, List<LoadError> errors) {
 		}
 

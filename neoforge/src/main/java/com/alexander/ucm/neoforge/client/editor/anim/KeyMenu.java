@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
@@ -74,6 +75,16 @@ final class KeyMenu {
 		} else if (keys.current() == null) {
 			items.leaf(keys.list().isEmpty() ? "ucm.animator.move.use_keys" : "ucm.animator.key.add_here", keys::add);
 		}
+		return this;
+	}
+
+	KeyMenu entry() {
+		items.leaf("ucm.animator.rows.duplicate", screen.rows::duplicate).crossLine().leaf("ucm.animator.rows.delete", screen.rows::delete);
+		return this;
+	}
+
+	KeyMenu kinds() {
+		for (Rows.Kind kind : Rows.Kind.values()) items.leaf("ucm.animator.rows.add." + kind.name().toLowerCase(Locale.ROOT), () -> screen.rows.add(kind));
 		return this;
 	}
 

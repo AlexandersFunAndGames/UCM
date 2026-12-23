@@ -33,6 +33,7 @@ public final class WeaponDraft extends Draft {
 	@Nullable
 	private Weapon weapon;
 	private int compiled;
+	private int made = changed();
 
 	public WeaponDraft(ResourceLocation file, JsonObject json, Supplier<Map<ResourceLocation, Move>> moves, Supplier<Map<ResourceLocation, JsonElement>> files, DynamicOps<JsonElement> ops) {
 		super(file, json);
@@ -40,6 +41,15 @@ public final class WeaponDraft extends Draft {
 		this.files = files;
 		this.ops = ops;
 		compile();
+	}
+
+	public int made() {
+		return made;
+	}
+
+	public void remade() {
+		stamp();
+		made = changed();
 	}
 
 	public static WeaponDraft empty(ResourceLocation file, JsonElement item, ResourceLocation attack, Supplier<Map<ResourceLocation, Move>> moves,

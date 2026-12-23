@@ -55,7 +55,7 @@ final class FirstPersonView extends UIElement {
 
 	void refresh() {
 		Move.Phase phase = screen.phase(screen.pose(true).phase());
-		own.setDisplay(phase != null && phase.firstPerson() == null && screen.canOpen(phase.animation()));
+		own.setDisplay(phase != null && phase.firstPerson() == null && screen.drafts.canOpen(phase.animation()));
 		if (phase == null) note.setText(screen.clip() == null || screen.whole() ? Component.empty() : Component.translatable("ucm.animator.first_person.shared"));
 		else if (screen.ownVersion(phase) != null) note.setText(Component.translatable("ucm.animator.first_person.own", phase.firstPerson().getPath()));
 		else note.setText(phase.model() ? "ucm.animator.first_person.shared" : "ucm.animator.vanilla");

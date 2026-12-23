@@ -39,7 +39,8 @@ final class BoneKeys {
 		if (several()) return several.contains(key);
 		if (Math.abs(key.time() - screen.time()) >= Clip.SAME_TIME) return false;
 		String bone = key.track().bone();
-		return bone.equals(screen.bone()) && (bone.equals(wholeBone) || key.track().kind() == screen.kind()) || screen.kind() != Kind.SCALE && screen.hinges.moves(screen.bone(), key.track());
+		boolean here = bone.equals(screen.bone()) && (bone.equals(wholeBone) || key.track().kind() == screen.kind()) || screen.kind() != Kind.SCALE && screen.hinges.moves(screen.bone(), key.track());
+		return here && screen.rows.picked() == null;
 	}
 
 	List<Clip.Key> picked() {
@@ -55,12 +56,13 @@ final class BoneKeys {
 	}
 
 	void set(Collection<Clip.Key> keys) {
-		several.clear();
+		clear();
 		several.addAll(keys);
 	}
 
 	void clear() {
 		several.clear();
+		screen.rows.unpick();
 	}
 
 	void row(@Nullable String whole) {
@@ -90,6 +92,7 @@ final class BoneKeys {
 	}
 
 	void delete() {
+		screen.rows.unpick();
 		screen.changed(() -> screen.clip().delete(picked()));
 	}
 
@@ -113,6 +116,7 @@ final class BoneKeys {
 
 	void reset() {
 		screen.play(false);
+		screen.rows.unpick();
 		boolean whole = screen.bone().equals(wholeBone);
 		List<Clip.Key> scales = picked().stream().filter(key -> key.track().kind() == Kind.SCALE).toList();
 		if (several() || !screen.hinges.reset(whole)) screen.changed(() -> screen.clip().reset(picked()));

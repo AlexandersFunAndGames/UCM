@@ -479,7 +479,7 @@ public final class Clip extends Draft {
 		return number(value, 3).getAsString();
 	}
 
-	private static float rounded(float time) {
+	static float rounded(float time) {
 		return Float.parseFloat(number(time, 4).getAsString());
 	}
 

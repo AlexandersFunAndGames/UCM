@@ -6,23 +6,28 @@ import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.editor.anim.Attack;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
+import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.editor.anim.WeaponDraft;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.WeaponParser;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.EditorRowsPayload;
+import com.alexander.ucm.neoforge.EditorSectionPayload;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.editor.PackPicker;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
@@ -32,6 +37,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,16 +46,20 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 import java.util.stream.Stream;
 
 final class Drafts {
 	private record Source(ResourceLocation file, String name, Animation animation) {
 	}
 
-	final Saving saving = new Saving();
+	final Saving saving = new Saving(this);
 	private final Map<ResourceLocation, Clip> clips = new HashMap<>();
+	private final Map<ResourceLocation, Rows> rows = new HashMap<>();
+	private final Map<ResourceLocation, JsonObject> sections = new HashMap<>();
+	private final Set<ResourceLocation> asked = new HashSet<>();
+	private final Map<Clip, Clip> waiting = new HashMap<>();
 	private final Map<ResourceLocation, Attack> attacks = new HashMap<>();
 	private final Map<ResourceLocation, WeaponDraft> weapons = new HashMap<>();
 	private Map<ResourceLocation, JsonElement> files = Map.of();
@@ -65,12 +75,15 @@ final class Drafts {
 	private List<Object> laidFrom;
 	@Nullable
 	private Clip removed;
+	@Nullable
+	private Rows removedRows;
 	private final Deque<WeaponDraft> dropped = new ArrayDeque<>();
 	private int droppedAt;
 
 	Drafts() {
 		for (Draft draft : EditorClient.DRAFTS) {
 			if (draft instanceof Clip open) clips.put(open.animation().id(), open);
+			else if (draft instanceof Rows open) rows.put(open.animation(), open);
 			else if (draft instanceof Attack open) attacks.put(open.file(), open);
 			else if (draft instanceof WeaponDraft open) {
 				open.moves(this::allMoves, this::weaponFiles, moves.ops());
@@ -88,6 +101,10 @@ final class Drafts {
 		files = ClientAnimations.files();
 		moves = ClientMoves.moves();
 		clips.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(json(open.file(), open.name())));
+		rows.values().removeIf(open -> canDrop(open) && !isNew(open.animation()) && json(open.file(), open.name()) == null);
+		sections.clear();
+		asked.clear();
+		waiting.values().forEach(from -> ask(from.file()));
 		attacks.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(moves.files().get(open.file())));
 		weapons.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(moves.files().get(open.file())));
 		weapons.values().forEach(open -> open.moves(this::allMoves, this::weaponFiles, moves.ops()));
@@ -227,11 +244,69 @@ final class Drafts {
 		});
 	}
 
+	@Nullable
+	Rows rows(Clip open) {
+		ResourceLocation id = open.animation().id();
+		return clips.get(id) == open ? rows.get(id) : null;
+	}
+
+	void openRows(Clip open) {
+		ResourceLocation id = open.animation().id();
+		if (clips.get(id) != open || waiting.containsKey(open)) return;
+		if (open.isNew() || sections.containsKey(open.file())) rows.computeIfAbsent(id, i -> readRows(open));
+		else ask(open.file());
+	}
+
+	private Rows readRows(Clip of) {
+		return new Rows(of.file(), of.name(), section(of.file(), of.name()), of.animation().length());
+	}
+
+	private JsonObject section(ResourceLocation file, String name) {
+		return sections.containsKey(file) && sections.get(file).get(name) instanceof JsonObject entry ? entry : new JsonObject();
+	}
+
+	void fileGone(ResourceLocation file) {
+		rows.values().stream().filter(open -> open.file().equals(file) && clips.containsKey(open.animation()) && clips.get(open.animation()).dirty()).forEach(open -> open.saved(new JsonObject()));
+	}
+
+	private boolean canDrop(Rows open) {
+		return !saving.has(open) && !open.dirty();
+	}
+
+	private void ask(ResourceLocation file) {
+		if (asked.add(file)) PacketDistributor.sendToServer(new EditorRowsPayload(file.toString()));
+	}
+
+	boolean arrived(EditorSectionPayload answer) {
+		ResourceLocation file = ResourceLocation.parse(answer.id());
+		if (!asked.contains(file)) return false;
+		if (!answer.refused().isEmpty()) return true;
+		asked.remove(file);
+		sections.put(file, JsonParser.parseString(answer.json()).getAsJsonObject());
+		rows.values().removeIf(open -> open.file().equals(file) && canDrop(open) && !open.json().equals(section(file, open.name())));
+		waiting.entrySet().removeIf(copy -> {
+			Clip made = copy.getKey(), from = copy.getValue();
+			if (!from.file().equals(file)) return false;
+			rows.put(made.animation().id(), readRows(from).copy(made.file(), made.name()));
+			return true;
+		});
+		clips.values().stream().filter(open -> open.file().equals(file)).forEach(this::openRows);
+		return true;
+	}
+
+	private void copyRows(Clip from, Clip made) {
+		openRows(from);
+		Rows open = rows(from);
+		if (open != null) rows.put(made.animation().id(), open.copy(made.file(), made.name()));
+		else if (clips.containsValue(from)) waiting.put(made, waiting.getOrDefault(from, from));
+	}
+
 	Clip copy(Clip from) {
 		String name = from.name() + ".first_person";
 		Clip made = from.copy(name);
 		for (int i = 2; shown(made.animation().id()) != null; i++) made = from.copy(name + i);
 		clips.put(made.animation().id(), made);
+		copyRows(from, made);
 		return made;
 	}
 
@@ -242,7 +317,9 @@ final class Drafts {
 
 	@Nullable
 	Clip copy(Clip original, ResourceLocation file, String name) {
-		return add(original.copy(file, "animation." + name));
+		Clip made = add(original.copy(file, "animation." + name));
+		if (made != null) copyRows(original, made);
+		return made;
 	}
 
 	@Nullable
@@ -263,11 +340,13 @@ final class Drafts {
 
 	boolean canRemove(@Nullable Clip open, @Nullable ResourceLocation file) {
 		return open != null && open.isNew() && !open.isVersion() && !open.canUndo() && !saving.has(open) && isFor(open.file(), file)
+			&& !waiting.containsKey(open) && (rows(open) == null || !rows(open).canUndo())
 			&& attacks.values().stream().noneMatch(attack -> attack.plays(open.animation().id()));
 	}
 
 	void remove(Clip open) {
 		clips.remove(open.animation().id());
+		removedRows = rows.remove(open.animation().id());
 		removed = open;
 	}
 
@@ -278,6 +357,7 @@ final class Drafts {
 	Clip putBack() {
 		Clip open = removed;
 		clips.put(open.animation().id(), open);
+		if (removedRows != null) rows.put(open.animation().id(), removedRows);
 		removed = null;
 		return open;
 	}
@@ -310,6 +390,7 @@ final class Drafts {
 	void drop(Attack made) {
 		attacks.remove(made.file());
 		clips.remove(made.move().phases().getFirst().animation());
+		rows.remove(made.move().phases().getFirst().animation());
 	}
 
 	private boolean canRemove(WeaponDraft open) {
@@ -318,27 +399,27 @@ final class Drafts {
 
 	@Nullable
 	WeaponDraft removable(Draft last) {
-		return weapons.values().stream().filter(this::canRemove).max(Comparator.comparingInt(Draft::changed))
-			.filter(made -> !last.canUndo() || last.changed() < made.changed()).orElse(null);
+		return weapons.values().stream().filter(this::canRemove).max(Comparator.comparingInt(WeaponDraft::made))
+			.filter(made -> last.undoAt() < made.made()).orElse(null);
 	}
 
 	void remove(WeaponDraft made) {
 		if (droppedAt != Draft.fresh()) dropped.clear();
 		droppedAt = Draft.fresh();
 		weapons.remove(made.file());
-		made.stamp();
+		made.remade();
 		dropped.push(made);
 	}
 
 	boolean canPutBack(@Nullable Draft last) {
 		WeaponDraft made = dropped.peek();
-		return made != null && droppedAt == Draft.fresh() && !has(made.file()) && (last == null || !last.canRedo() || last.changed() < made.changed());
+		return made != null && droppedAt == Draft.fresh() && !has(made.file()) && (last == null || last.redoAt() < made.made());
 	}
 
 	WeaponDraft putBackWeapon() {
 		WeaponDraft made = dropped.pop();
 		weapons.put(made.file(), made);
-		made.stamp();
+		made.remade();
 		return made;
 	}
 
@@ -363,8 +444,9 @@ final class Drafts {
 			if (other != null) return Component.translatable("ucm.animator.copy.clash", other.toString(), copy.getKey().toString(), copy.getValue().toString());
 		}
 		copies.forEach((old, id) -> {
-			Clip original = clip(old);
-			clips.put(id, original.copy(inPack(original.file().getPath()), "animation." + id.getPath()));
+			Clip original = clip(old), copy = original.copy(inPack(original.file().getPath()), "animation." + id.getPath());
+			clips.put(id, copy);
+			copyRows(original, copy);
 		});
 		attacks.put(made.file(), made);
 		dropped.clear();
@@ -372,10 +454,10 @@ final class Drafts {
 	}
 
 	@Nullable
-	Draft newest(@Nullable Attack attack, @Nullable Draft open, Predicate<Draft> can) {
+	Draft newest(@Nullable Attack attack, @Nullable Draft open, ToIntFunction<Draft> step) {
 		if (attack == null) return open;
-		Draft weapon = weapons.values().stream().filter(can).max(Comparator.comparingInt(Draft::changed)).orElse(null);
-		return weapon != null && (open == null || !can.test(open) || weapon.changed() > open.changed()) ? weapon : open;
+		Draft weapon = weapons.values().stream().max(Comparator.comparingInt(step)).orElse(null);
+		return weapon != null && step.applyAsInt(weapon) > (open == null ? 0 : step.applyAsInt(open)) ? weapon : open;
 	}
 
 	int weaponCount() {
@@ -480,24 +562,35 @@ final class Drafts {
 	}
 
 	private boolean dirty(@Nullable ResourceLocation id) {
-		return clips.containsKey(id) && clips.get(id).dirty();
+		return clips.containsKey(id) && clips.get(id).dirty() || rows.containsKey(id) && rows.get(id).dirty();
+	}
+
+	private Stream<ResourceLocation> edited() {
+		return Stream.concat(clips.keySet().stream(), rows.keySet().stream()).distinct();
+	}
+
+	private Stream<Draft> changes(ResourceLocation id) {
+		Clip open = clips.get(id);
+		if (open != null && isUnused(open)) return Stream.empty();
+		return Stream.of(open, rows.get(id)).filter(draft -> draft != null && draft.dirty());
 	}
 
 	List<Draft> unsaved() {
 		List<WeaponDraft> parentsFirst = weapons.values().stream().sorted(Comparator.comparingInt(open -> chain(open.file()).size())).toList();
-		return Stream.of(clips.values(), attacks.values(), parentsFirst).<Draft>flatMap(Collection::stream).filter(draft -> draft.dirty() && !isUnused(draft)).toList();
+		Stream<Draft> others = Stream.of(attacks.values(), parentsFirst).<Draft>flatMap(Collection::stream).filter(Draft::dirty);
+		return Stream.concat(edited().flatMap(this::changes), others).toList();
 	}
 
 	List<String> unsavedNames() {
-		return unsaved().stream().map(draft -> draft instanceof Clip open ? open.animation().id().getPath() : draft.file().getPath()).toList();
+		return unsaved().stream().map(draft -> draft instanceof Clip open ? open.animation().id().getPath() : draft instanceof Rows open ? open.animation().getPath() : draft.file().getPath()).distinct().toList();
 	}
 
-	private boolean isUnused(Draft draft) {
-		return draft instanceof Clip open && open.isNew() && open.isVersion() && attacks.values().stream().noneMatch(other -> other.plays(open.animation().id()));
+	private boolean isUnused(Clip open) {
+		return open.isNew() && open.isVersion() && attacks.values().stream().noneMatch(other -> other.plays(open.animation().id()));
 	}
 
 	List<Draft> toSave(@Nullable Clip clip, @Nullable Attack attack) {
-		Stream<Clip> played = clips.values().stream().filter(open -> attack != null && attack.plays(open.animation().id()));
-		return Stream.concat(played, Stream.of(clip, attack).filter(Objects::nonNull)).distinct().filter(draft -> draft.dirty() && !isUnused(draft)).toList();
+		Stream<ResourceLocation> played = edited().filter(id -> attack != null && attack.plays(id) || clip != null && clip.animation().id().equals(id));
+		return Stream.concat(played.flatMap(this::changes), Stream.ofNullable(attack).filter(Draft::dirty)).toList();
 	}
 }

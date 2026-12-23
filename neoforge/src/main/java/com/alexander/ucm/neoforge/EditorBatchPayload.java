@@ -20,6 +20,7 @@ public record EditorBatchPayload(int batch, String pack, List<EditorFiles.Edit> 
 		ByteBufCodecs.stringUtf8(EditorFiles.MAX_ID), EditorFiles.Edit::name,
 		ByteBufCodecs.stringUtf8(EditorFiles.MAX_JSON), EditorFiles.Edit::json,
 		ByteBufCodecs.stringUtf8(EditorFiles.MAX_JSON), EditorFiles.Edit::base,
+		ByteBufCodecs.BOOL, EditorFiles.Edit::rows,
 		EditorFiles.Edit::new);
 	public static final StreamCodec<ByteBuf, EditorBatchPayload> CODEC = StreamCodec.composite(
 		ByteBufCodecs.VAR_INT, EditorBatchPayload::batch,

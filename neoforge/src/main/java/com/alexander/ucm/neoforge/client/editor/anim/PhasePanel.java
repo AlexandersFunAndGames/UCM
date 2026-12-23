@@ -340,12 +340,12 @@ final class PhasePanel extends UIElement {
 		if (phase.animation() == null) return;
 		JsonElement view = attack.firstPerson(screen.movePhase());
 		List<JsonElement> all = new ArrayList<>(List.of(Attack.BODY, Attack.HANDS));
-		screen.animations().stream().filter(id -> !id.equals(phase.animation())).map(Attack::ownBody).forEach(all::add);
+		screen.drafts.animations().stream().filter(id -> !id.equals(phase.animation())).map(Attack::ownBody).forEach(all::add);
 		if (!all.contains(view)) all.add(view);
 		if (!firstPerson.getCandidates().equals(all)) firstPerson.setCandidates(all);
 		firstPerson.setSelected(view, false);
 		own.setText(view instanceof JsonObject ? "ucm.animator.move.first_person.open" : "ucm.animator.move.first_person.make");
-		own.setActive(screen.canOpen(view instanceof JsonObject ? phase.firstPerson() : phase.animation()));
+		own.setActive(screen.drafts.canOpen(view instanceof JsonObject ? phase.firstPerson() : phase.animation()));
 	}
 
 	private Component phaseName(Integer phase) {
@@ -397,7 +397,7 @@ final class PhasePanel extends UIElement {
 		boolean weights = move.length() != 0;
 		ticks.name(Component.translatable(weights ? "ucm.animator.move.weight" : phase.land() ? "ucm.animator.move.ticks.land" : "ucm.animator.move.ticks"));
 		ticks.show(phase.duration(), weights ? 0.1F : 1, weights ? 20 : 60, weights ? 0.1F : 1, true);
-		List<ResourceLocation> animations = new ArrayList<>(screen.animations());
+		List<ResourceLocation> animations = new ArrayList<>(screen.drafts.animations());
 		animations.addFirst(KEEP);
 		if (phase.animation() != null && !animations.contains(phase.animation())) animations.add(phase.animation());
 		if (!animation.getCandidates().equals(animations)) animation.setCandidates(animations);

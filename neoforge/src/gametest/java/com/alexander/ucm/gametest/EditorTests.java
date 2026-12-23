@@ -414,6 +414,90 @@ public class EditorTests {
 			.thenSucceed();
 	}
 
+	private static final String ROWS_JSON = """
+		{"format_version": "1.8.0", "mine": [1, 2], "animations": {
+			"animation.%1$s_a": {"animation_length": 1, "bones": {"head": {"rotation": {"0.50": ["math.sin(1)", 0, 0]}}}},
+			"animation.%1$s_b": {"animation_length": 2, "bones": {}}},
+		"ucm": {"animation.%1$s_b": {"evnts": 1, "carry": {"from": 0.5, "to": 1}}}}""";
+
+	private static void saveRows(MinecraftServer server, String id, String name, String json, String base, Consumer<EditorFiles.Result> reply) {
+		EditorFiles.save(server, EditorFiles.PACK, List.of(new EditorFiles.Edit(id, name, json, base, true)), results -> reply.accept(results.getFirst()));
+	}
+
+	private static Path rowsFile(MinecraftServer server, String name, AtomicReference<Boolean> ready) throws IOException {
+		Path pack = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_" + name);
+		Path file = pack.resolve("data/ucmgametest/ucm/animations/" + name + ".json");
+		Files.createDirectories(file.getParent());
+		Files.writeString(pack.resolve("pack.mcmeta"), "{\"pack\": {\"pack_format\": 48, \"description\": \"\"}}");
+		Files.writeString(file, ROWS_JSON.formatted(name));
+		server.getPackRepository().reload();
+		List<String> packs = new ArrayList<>(server.getPackRepository().getSelectedIds());
+		packs.add("file/ucm_" + name);
+		server.reloadResources(packs).whenComplete((done, error) -> ready.set(error == null));
+		return file;
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_rows", timeoutTicks = 300)
+	public static void saveRows(GameTestHelper helper) throws IOException {
+		MinecraftServer server = helper.getLevel().getServer();
+		AtomicReference<Boolean> ready = new AtomicReference<>();
+		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>();
+		Path file = rowsFile(server, "editor_rows", ready);
+		JsonObject before = JsonParser.parseString(read(file)).getAsJsonObject();
+		String id = "ucmgametest:animations/editor_rows", name = "animation.editor_rows_a", rows = "{\"carry\": [{\"from\": 0.25, \"to\": 0.5}]}";
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> {
+				List<EditorFiles.Result> refused = new ArrayList<>();
+				saveRows(server, id, "animation.nope", rows, "", refused::add);
+				saveRows(server, id, name, "[]", "", refused::add);
+				helper.assertValueEqual(List.of("ucm.editor.bad_rows", "ucm.editor.bad_json"), refused.stream().map(EditorFiles.Result::message).toList(), "reject messages");
+				saveRows(server, id, name, rows, "{}", saved::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save reload"))
+			.thenExecute(() -> {
+				helper.assertValueEqual("ucm.editor.saved", saved.get().message(), "message");
+				JsonObject expected = before.deepCopy();
+				expected.getAsJsonObject("ucm").add(name, JsonParser.parseString(rows));
+				helper.assertValueEqual(expected, JsonParser.parseString(read(file)), "file with the rows");
+				helper.assertValueEqual(1, Scripts.current().animationCarries().get(ResourceLocation.parse("ucmgametest:editor_rows_a")).size(), "rows in the game");
+				saved.set(null);
+				saveRows(server, id, name, "{}", rows, saved::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the second reload"))
+			.thenExecute(() -> helper.assertValueEqual(before, JsonParser.parseString(read(file)), "file without them again"))
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_rows_stale", timeoutTicks = 300)
+	public static void saveRowsChanged(GameTestHelper helper) throws IOException {
+		MinecraftServer server = helper.getLevel().getServer();
+		AtomicReference<Boolean> ready = new AtomicReference<>();
+		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>();
+		Path file = rowsFile(server, "editor_stale_rows", ready);
+		String id = "ucmgametest:animations/editor_stale_rows", name = "animation.editor_stale_rows_b", rows = "{\"carry\": [{\"from\": 0.25, \"to\": 0.5}]}";
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> {
+				JsonObject opened = JsonParser.parseString(read(file)).getAsJsonObject();
+				String base = opened.getAsJsonObject("ucm").get(name).toString();
+				opened.getAsJsonObject("ucm").getAsJsonObject(name).addProperty("evnts", 2);
+				try {
+					Files.writeString(file, opened.toString());
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+				List<EditorFiles.Result> refused = new ArrayList<>();
+				saveRows(server, id, name, rows, base, refused::add);
+				helper.assertValueEqual(EditorFiles.CHANGED, refused.getFirst().message(), "message");
+				helper.assertValueEqual(opened.toString(), read(file), "file after the refused save");
+				saveRows(server, id, name, rows, "", saved::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save reload"))
+			.thenExecute(() -> helper.assertValueEqual(JsonParser.parseString(rows), JsonParser.parseString(read(file)).getAsJsonObject().getAsJsonObject("ucm").get(name), "rows after the second save"))
+			.thenSucceed();
+	}
+
 	private static final String POKE = "ucmgametest:moves/editor_poke";
 
 	@GameTest(template = "empty", batch = "ucm_editor_move", timeoutTicks = 300)

@@ -120,8 +120,12 @@ public final class Animations {
 		return animations;
 	}
 
+	public static String path(String name) {
+		return name.startsWith("animation.") ? name.substring("animation.".length()) : name;
+	}
+
 	private static Animation animation(ResourceLocation file, String name, JsonElement json, Where where) {
-		String path = name.startsWith("animation.") ? name.substring("animation.".length()) : name;
+		String path = path(name);
 		ResourceLocation id = ResourceLocation.tryBuild(file.getNamespace(), path);
 		if (id == null) throw new CompileException(where, "'" + path + "' isn't a valid animation id, use lowercase letters, numbers, dots and _");
 		if (!(json instanceof JsonObject object)) throw new CompileException(where, "expected an animation object");
