@@ -123,6 +123,7 @@ class AiForm {
 			add.accept(typed.trim());
 			view.screen.later(view::rebuild);
 		});
+		field.setId(path);
 		view.fields.put(path, field);
 		return field;
 	}

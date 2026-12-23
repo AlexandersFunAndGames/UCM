@@ -46,6 +46,7 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
@@ -78,6 +79,9 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalMoves.carryAlong());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> GuideToast.tick());
+		NeoForge.EVENT_BUS.addListener(AttackEntityEvent.class, event -> {
+			if (event.getEntity() == Minecraft.getInstance().player) GuideToast.attacked(event.getTarget());
+		});
 		NeoForge.EVENT_BUS.addListener(LivingEvent.LivingJumpEvent.class, event -> {
 			if (event.getEntity() == Minecraft.getInstance().player) LocalMoves.jumped();
 		});

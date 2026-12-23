@@ -332,6 +332,7 @@ class Header {
 			if (types.isEmpty()) file.clear(key);
 			else file.setHeader(key, types);
 		});
+		field.setId(key);
 		view.fields.put(key, field);
 		return field;
 	}

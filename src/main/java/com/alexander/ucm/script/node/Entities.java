@@ -68,7 +68,7 @@ final class Entities {
 		r.accept("nearby", NodeType.value(ValueType.list(LIVING)).in("at", ANY).in("radius", NUMBER).optional("level", LEVEL)
 			.optional("filter", STRING).optional("exclude", ENTITY)
 			.in("max", NUMBER, 64).build(Entities::nearby));
-		r.accept("spawn", NodeType.value(ENTITY).id("entity", IdKind.ENTITY).in("level", LEVEL).in("at", VEC3).side(Side.SERVER).build(Entities::spawn));
+		r.accept("spawn", NodeType.value(ENTITY).id("entity", IdKind.ENTITY).in("level", LEVEL).in("at", VEC3).side(Side.SERVER).acts().build(Entities::spawn));
 		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", IdKind.ITEM).optional("hand", STRING).build(Entities::holding));
 		r.accept("reset", NodeType.action().id("property", IdKind.PROPERTY).in("of", ENTITY).build(Entities::reset));
 		r.accept("as_living", NodeType.value(LIVING).in("entity", ENTITY).build(a -> {

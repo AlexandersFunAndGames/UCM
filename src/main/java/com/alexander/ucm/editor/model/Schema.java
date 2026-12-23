@@ -353,7 +353,7 @@ public record Schema(ResourceLocation file, IdSource ids) {
 			String name = Parser.shortId(id);
 			String key = "ucm.node." + id.getNamespace() + "." + id.getPath();
 			String insert = wholeObject ? "{\"type\": " + quote(name) + "}" : quote(name);
-			nodes.add(new Completion(name, insert, Component.translatableWithFallback(key, name), type.isAction() ? "action" : type.declaredOutput().toString(),
+			nodes.add(new Completion(name, insert, Component.translatableWithFallback(key, name), type.isAction() || shape == Simple.ACTIONS ? "action" : type.declaredOutput().toString(),
 				false, null, Component.translatable(key + ".desc")));
 		}
 		return nodes;
@@ -361,7 +361,7 @@ public record Schema(ResourceLocation file, IdSource ids) {
 
 	private static boolean fits(Shape shape, NodeType type) {
 		if (shape == Simple.EXPR) return true;
-		if (shape == Simple.ACTIONS) return type.isAction();
+		if (shape == Simple.ACTIONS) return type.acts();
 		if (type.isAction()) return false;
 		ValueType expected = ((Value) shape).type();
 		ValueType output = type.declaredOutput();

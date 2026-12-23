@@ -69,14 +69,14 @@ public final class Guide {
 
 	@Nullable
 	static GuideStep tick(Showing now) {
-		if ((now.goal() || now.event()) && now.saved()) mobs = now.entities();
+		if ((now.goal() || now.event() || now.ai()) && now.saved()) mobs = now.entities();
 		while (running) {
 			GuideStep step = kept();
 			if (step == null) {
 				running = false;
 				return null;
 			}
-			boolean other = start != null && step.needs() == GuideStep.Need.BLOCKS && !start.open().equals(now.open());
+			boolean other = start != null && step.needs().compares() && (!start.open().equals(now.open()) || start.file().get() == null);
 			if (start == null || other) start = now;
 			if (!step.done().test(start, now)) return step;
 			skip();

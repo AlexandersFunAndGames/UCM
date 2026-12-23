@@ -1,11 +1,13 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.ChatFormatting;
@@ -34,6 +36,13 @@ public final class GuideDialogs {
 
 	static void chapters(FittedScreen screen) {
 		Dialog list = dialog("ucm.editor.start.tutorial", 270);
+		ScrollerView rows = new ScrollerView();
+		rows.scrollerStyle(s -> s.adaptiveHeight(true)).layout(l -> l.widthPercent(100).flexShrink(1).minHeight(30));
+		rows.viewPort.layout(l -> l.paddingAll(0)).style(s -> s.background(IGuiTexture.EMPTY));
+		rows.viewContainer.layout(l -> l.gapAll(2));
+		list.overlay.layout(l -> l.maxHeightPercent(96));
+		list.contentContainer.layout(l -> l.flexShrink(1).minHeight(0));
+		list.addContent(rows);
 		for (String chapter : GuideStep.CHAPTERS) {
 			boolean kept = Guide.isKept(chapter);
 			Label name = wrapped(Component.translatable("ucm.tutorial." + chapter).withStyle(ChatFormatting.BOLD));
@@ -51,7 +60,7 @@ public final class GuideDialogs {
 				list.close();
 				Guide.startOver(chapter);
 			}));
-			list.addContent(row);
+			rows.addScrollViewChild(row);
 		}
 		list.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> list.close()));
 		screen.show(list);

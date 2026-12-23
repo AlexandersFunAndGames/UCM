@@ -78,7 +78,7 @@ public final class Effects {
 			.build(Effects::playNative));
 		r.accept("native_playing", NodeType.value(BOOLEAN).in("of", LIVING).optional("move", STRING).side(Side.SERVER)
 			.build(Effects::nativePlaying));
-		r.accept("start_move", NodeType.value(BOOLEAN).in("of", PLAYER).in("move", IdKind.MOVE).optional("force", BOOLEAN).side(Side.SERVER)
+		r.accept("start_move", NodeType.value(BOOLEAN).in("of", PLAYER).in("move", IdKind.MOVE).optional("force", BOOLEAN).side(Side.SERVER).acts()
 			.build(Effects::startMove));
 		r.accept("stop_move", NodeType.action().in("of", PLAYER).side(Side.SERVER).build(Effects::stopMove));
 		r.accept("move_playing", NodeType.value(BOOLEAN).in("of", PLAYER).optional("move", IdKind.MOVE).optional("phase", STRING).side(Side.SERVER)

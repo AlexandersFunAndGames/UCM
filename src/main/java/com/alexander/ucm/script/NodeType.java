@@ -10,6 +10,7 @@ import java.util.List;
 public final class NodeType {
 	private final Side side;
 	private final boolean action;
+	private final boolean acts;
 	private final List<Input> inputs;
 	private final OutputRule rule;
 	private final ValueType declared;
@@ -18,6 +19,7 @@ public final class NodeType {
 	private NodeType(Builder builder, Factory factory) {
 		side = builder.side;
 		action = builder.action;
+		acts = action || builder.acts;
 		inputs = List.copyOf(builder.inputs);
 		rule = builder.rule;
 		declared = builder.declared;
@@ -38,6 +40,10 @@ public final class NodeType {
 
 	public boolean isAction() {
 		return action;
+	}
+
+	public boolean acts() {
+		return acts;
 	}
 
 	public List<Input> inputs() {
@@ -92,6 +98,7 @@ public final class NodeType {
 		private final List<Input> inputs = new ArrayList<>();
 		private final boolean action;
 		private final ValueType declared;
+		private boolean acts;
 		private Side side = Side.COMMON;
 		private OutputRule rule;
 
@@ -151,6 +158,11 @@ public final class NodeType {
 
 		public Builder side(Side side) {
 			this.side = side;
+			return this;
+		}
+
+		public Builder acts() {
+			acts = true;
 			return this;
 		}
 

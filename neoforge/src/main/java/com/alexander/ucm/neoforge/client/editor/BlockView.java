@@ -75,7 +75,7 @@ class BlockView extends ScrollerView {
 	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body");
 	static final String FOLD = "advanced";
 	private static final Set<String> FOLDED = Set.of("selector", "activity", "flags", "replaceable", "pause_brain");
-	private static final Predicate<Drag> VALUES = drag -> !drag.action();
+	private static final Predicate<Drag> VALUES = drag -> !(drag.slot() instanceof Block block && block.nodeType().isAction());
 	private static final Map<String, Integer> COLORS = Map.ofEntries(
 		Map.entry("logic", 0x5B80A5),
 		Map.entry("math", 0x59A05B),
@@ -93,8 +93,8 @@ class BlockView extends ScrollerView {
 		Map.entry("variables", 0x7A7A9A));
 
 	record Drag(Slot slot, @Nullable String from) {
-		boolean action() {
-			return slot instanceof Block block && block.nodeType().isAction();
+		boolean acts() {
+			return slot instanceof Block block && block.nodeType().acts();
 		}
 	}
 
@@ -418,7 +418,7 @@ class BlockView extends ScrollerView {
 			gap.addChild(hint);
 		}
 		if (index == size) gap.setId(listPath + "_end");
-		dropTarget(gap, Drag::action, drag -> {
+		dropTarget(gap, Drag::acts, drag -> {
 			if (list == null) transfer(drag, new ListOf(new ArrayList<>(List.of(drag.slot()))), listPath, false);
 			else transfer(drag, drag.slot(), listPath + "[" + index + "]", true);
 		});
@@ -604,6 +604,7 @@ class BlockView extends ScrollerView {
 			edited(false);
 		});
 		toggle.setActive(editable);
+		toggle.setId(path);
 		fields.put(path, toggle);
 		return toggle;
 	}
@@ -622,7 +623,7 @@ class BlockView extends ScrollerView {
 			edited(parsed == null || input.ids() == IdKind.PROPERTY);
 		});
 		search.setActive(editable);
-		search.layout(l -> l.width(120));
+		search.layout(l -> l.width(120)).setId(path);
 		fields.put(path, search);
 		return search;
 	}
@@ -664,7 +665,7 @@ class BlockView extends ScrollerView {
 	}
 
 	private UIElement args(String path, @Nullable MapOf map) {
-		UIElement column = new UIElement().layout(l -> l.gapAll(2));
+		UIElement column = new UIElement().layout(l -> l.gapAll(2)).setId(path);
 		if (map != null) map.entries().forEach((key, slot) -> {
 			UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
 			TextField name = new TextField().setTextRegexValidator("[a-z0-9_]*");

@@ -38,8 +38,12 @@ class NewFile extends Dialog {
 			String made = EditorFiles.name(name.getValue());
 			file.setText(!made.isEmpty() ? Component.translatable("ucm.editor.new.saved_as", made) : name.getValue().isBlank() ? Component.empty() : Component.translatable("ucm.editor.pack.bad_name"));
 			create.setActive(!made.isEmpty() && !namespace.getValue().isEmpty());
+			name.setId(folder.getValue() + "_name");
+			create.setId(folder.getValue() + "_create");
 		};
 		check.run();
+		folder.setOnValueChanged(kind -> check.run());
+		folder.setId("new_kind");
 		name.setTextResponder(text -> check.run());
 		namespace.setTextResponder(text -> check.run());
 

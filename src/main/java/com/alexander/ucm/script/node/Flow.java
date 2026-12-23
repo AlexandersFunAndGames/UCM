@@ -112,10 +112,10 @@ final class Flow {
 		r.accept("value", NodeType.value(ANY).in("value", ANY)
 			.output(a -> a.type("value"))
 			.build(a -> a.node("value", a.expected())));
-		r.accept("call", NodeType.value(ANY).id("function", IdKind.FUNCTION).args("args")
+		r.accept("call", NodeType.value(ANY).id("function", IdKind.FUNCTION).args("args").acts()
 			.output(a -> a.function("function").returns())
 			.build(Flow::call));
-		r.accept("command", NodeType.value(NUMBER).in("command", STRING).optional("as", ENTITY).optional("level", LEVEL).optional("at", VEC3).side(Side.SERVER)
+		r.accept("command", NodeType.value(NUMBER).in("command", STRING).optional("as", ENTITY).optional("level", LEVEL).optional("at", VEC3).side(Side.SERVER).acts()
 			.build(Flow::command));
 	}
 

@@ -116,9 +116,8 @@ class GuideBox extends UIElement {
 		GuideStep.Back back = reading ? null : step.needs().back(now);
 		boolean beside = step.needs().isOutside() && EditorWindow.hosts(screen);
 		if (!reading || !body.isDisplayed()) say(step, back, beside ? ".window" : "");
-		List<String> outline = reading || beside && back == null ? List.of() : back == null ? step.outline() : back.outline();
-		if (outline.size() > 1 && getModularUI().getDragHandler().isDragging()) outline = List.of(outline.getLast());
-		UIElement about = target(root, outline);
+		List<String> outline = reading || beside && back == null ? List.of() : back == null ? step.outline(now) : back.outline();
+		UIElement about = target(root, outline, getModularUI().getDragHandler().isDragging());
 		if (back == null && !scrolled && about != null && about.getSizeHeight() > 0) {
 			scrolled = true;
 			for (String id : outline) root.selectId(id).findFirst().ifPresent(GuideBox::reveal);
@@ -175,8 +174,9 @@ class GuideBox extends UIElement {
 	}
 
 	@Nullable
-	private static UIElement target(UIElement root, List<String> ids) {
+	private static UIElement target(UIElement root, List<String> ids, boolean dragging) {
 		for (String id : ids) {
+			if (dragging && id.startsWith("block_")) continue;
 			UIElement found = root.selectId(id).filter(UIElement::isActive).findFirst().orElse(null);
 			if (found != null) return found;
 		}

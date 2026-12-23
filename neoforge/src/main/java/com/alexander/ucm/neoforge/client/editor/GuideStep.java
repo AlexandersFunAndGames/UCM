@@ -1,17 +1,24 @@
 package com.alexander.ucm.neoforge.client.editor;
 
-import com.alexander.ucm.editor.model.Block;
-import com.alexander.ucm.editor.model.Slot;
 import com.alexander.ucm.neoforge.EditorClient;
 
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BiPredicate;
+import java.util.stream.Stream;
 
 public record GuideStep(String chapter, String name, Need needs, BiPredicate<Showing, Showing> done, List<String> outline, @Nullable Link link) {
 	private static final List<String> NEW_PACK = List.of("pack_create", "pack_name"), NEW_THING = List.of("new_create", "new_name");
 	private static final List<String> NEW_ANIMATION = List.of("new_play", "new_create", "new_name");
+	private static final List<String> IF_START = List.of("block_search", "start_end"), IF_ACTIONS = List.of("block_search", "actions_end");
+	private static final List<String> CHANCE = List.of("@if.condition", "@if.condition.a", "@if.condition.b"), THEN = List.of("@if.then_end");
+	private static final List<String> STORE = List.of("@store.key", "block_search", "actions_end");
+	private static final List<String> COUNT = List.of("@store.value", "@store.value.a", "@store.value.a.key", "@store.value.b");
+	private static final List<String> THIRD = List.of("@third.condition", "@third.condition.a", "@third.condition.a.key", "@third.condition.b", "block_search", "actions_end");
+	private static final List<String> THIRD_THEN = List.of("@third.then_end");
+	private static final List<String> CALL = List.of("prompt", "@call.function", "@call.args.who", "@call.args", "block_search", "actions_end");
+	private static final List<String> OPEN_EVENT = List.of("recent_events", "close");
 	private static final List<String> PLAY_BLOCK = List.of("block_play_animation", "block_search", "start_end");
 
 	public static final List<GuideStep> ALL = List.of(
@@ -22,10 +29,18 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		new GuideStep("behavior", "change", Need.BLOCKS, (start, now) -> now.goal() && !now.text().get().equals(start.text().get()), List.of("start[0].value")),
 		new GuideStep("behavior", "save", Need.GOAL, (start, now) -> now.goal() && now.saved(), List.of("save")),
 		new GuideStep("behavior", "watch", Need.WORLD, (start, now) -> false, List.of("close")),
-		new GuideStep("behavior", "block", Need.BLOCKS, (start, now) -> now.goal() && now.onStart().size() > start.onStart().size() && now.onStart().stream().allMatch(GuideStep::isFilled),
+		new GuideStep("behavior", "block", Need.BLOCKS, (start, now) -> now.goal() && now.count("add_effect") > 0 && now.filled(),
 			List.of("block_add_effect", "block_search", "start_end"), Link.EFFECTS),
 		new GuideStep("behavior", "save2", Need.GOAL, (start, now) -> now.goal() && now.saved(), List.of("save")),
 		end("behavior", Link.SOUNDS),
+		new GuideStep("smarter", "open", Need.MADE_GOAL, (start, now) -> now.goal(), List.of("recent_goals")),
+		new GuideStep("smarter", "radius", Need.NEARBY, (start, now) -> now.goal() && now.radius() < 16, List.of(Showing.RADIUS)),
+		new GuideStep("smarter", "if", Need.BLOCKS, (start, now) -> now.goal() && now.count("if") > start.count("if"), IF_START),
+		new GuideStep("smarter", "chance", Need.START_IF, (start, now) -> now.goal() && now.chance(), CHANCE),
+		new GuideStep("smarter", "then", Need.START_IF, (start, now) -> now.goal() && now.then("add_effect"), THEN),
+		new GuideStep("smarter", "save", Need.FLOATS, (start, now) -> now.goal() && now.saved() && now.floats(), List.of("save")),
+		new GuideStep("smarter", "watch", Need.CLOSE, (start, now) -> false, List.of("close")),
+		end("smarter", null),
 		new GuideStep("animation", "card", Need.START_PAGE, (start, now) -> now.asking().equals("new_animation") || isNew(now), List.of("start_animation")),
 		new GuideStep("animation", "name", Need.NEW_ANIMATION, (start, now) -> isNew(now), NEW_ANIMATION),
 		new GuideStep("animation", "key", Need.ANIMATION, (start, now) -> now.animation() && now.motion().keys() > 0, List.of("add_key")),
@@ -36,15 +51,46 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		new GuideStep("animation", "save", Need.ANIMATION, (start, now) -> now.animation() && now.saved(), List.of("save")),
 		new GuideStep("animation", "back", Need.ANIMATOR, (start, now) -> now.script(), List.of("close")),
 		new GuideStep("animation", "open", Need.MADE_GOAL, (start, now) -> now.goal(), List.of("recent_goals")),
-		new GuideStep("animation", "block", Need.BLOCKS, (start, now) -> now.goal() && now.plays().getAsBoolean(), PLAY_BLOCK),
-		new GuideStep("animation", "save2", Need.PLAYS, (start, now) -> now.goal() && now.saved() && now.plays().getAsBoolean(), List.of("save")),
-		new GuideStep("animation", "watch", Need.WORLD, (start, now) -> false, List.of("close")),
+		new GuideStep("animation", "block", Need.BLOCKS, (start, now) -> now.goal() && now.plays(), PLAY_BLOCK),
+		new GuideStep("animation", "save2", Need.PLAYS, (start, now) -> now.goal() && now.saved() && now.plays(), List.of("save")),
+		new GuideStep("animation", "watch", Need.CLOSE, (start, now) -> false, List.of("close")),
 		end("animation", null),
 		new GuideStep("event", "card", Need.START_PAGE, (start, now) -> now.asking().equals("new_event") || now.event(), List.of("start_event")),
 		new GuideStep("event", "name", Need.NEW_EVENT, (start, now) -> now.event(), NEW_THING),
+		new GuideStep("event", "effect", Need.ACTIONS, (start, now) -> now.event() && now.count("add_effect") > 0 && now.filled(),
+			List.of("block_add_effect", "block_search", "actions_end"), Link.EFFECTS),
 		new GuideStep("event", "save", Need.EVENT, (start, now) -> now.event() && now.saved(), List.of("save")),
 		new GuideStep("event", "watch", Need.HIT, (start, now) -> false, List.of("close")),
+		new GuideStep("event", "if", Need.ACTIONS, (start, now) -> now.event() && now.chance(), Stream.concat(CHANCE.stream(), IF_ACTIONS.stream()).toList()),
+		new GuideStep("event", "cancel", Need.ACTIONS_IF, (start, now) -> now.event() && now.then("cancel"), THEN),
+		new GuideStep("event", "save2", Need.DODGES, (start, now) -> now.event() && now.saved() && now.dodges(), List.of("save")),
+		new GuideStep("event", "watch2", Need.DODGED, (start, now) -> false, List.of("close")),
 		end("event", null),
+		new GuideStep("data", "new", Need.PACK, (start, now) -> now.data(), newFile("data")),
+		new GuideStep("data", "save", Need.DATA, (start, now) -> now.data() && now.saved(), List.of("save")),
+		new GuideStep("data", "open", Need.MADE_EVENT, (start, now) -> now.hurts(), OPEN_EVENT),
+		new GuideStep("data", "store", Need.ACTIONS, (start, now) -> now.event() && now.stores(), STORE),
+		new GuideStep("data", "add", Need.STORES, (start, now) -> now.event() && now.counts(), COUNT),
+		new GuideStep("data", "third", Need.COUNTS, (start, now) -> now.event() && now.counts() && now.third(), THIRD),
+		new GuideStep("data", "vanish", Need.THIRD, (start, now) -> now.event() && now.hides(), THIRD_THEN),
+		new GuideStep("data", "forget", Need.THIRD, (start, now) -> now.event() && now.vanishes(), THIRD_THEN),
+		new GuideStep("data", "save2", Need.VANISHES, (start, now) -> now.event() && now.saved() && now.vanishes(), List.of("save")),
+		new GuideStep("data", "watch", Need.HITS, (start, now) -> false, List.of("close")),
+		end("data", null),
+		new GuideStep("function", "new", Need.PACK, (start, now) -> now.function(), newFile("functions")),
+		new GuideStep("function", "input", Need.BODY, (start, now) -> now.who(), List.of("params")),
+		new GuideStep("function", "body", Need.BODY, (start, now) -> now.function() && now.rings(), List.of("block_play_sound", "block_search", "body_end"), Link.SOUNDS),
+		new GuideStep("function", "save", Need.RINGS, (start, now) -> now.saved() && now.who() && now.rings(), List.of("save")),
+		new GuideStep("function", "open", Need.MADE_EVENT, (start, now) -> now.hurts(), OPEN_EVENT),
+		new GuideStep("function", "call", Need.ACTIONS, (start, now) -> now.event() && now.calls(), CALL),
+		new GuideStep("function", "save2", Need.CALLS, (start, now) -> now.event() && now.saved() && now.calls(), List.of("save")),
+		new GuideStep("function", "watch", Need.HIT, (start, now) -> false, List.of("close")),
+		end("function", null),
+		new GuideStep("ai", "new", Need.PACK, (start, now) -> now.ai(), newFile("ai")),
+		new GuideStep("ai", "remove", Need.AI, (start, now) -> now.calms(), List.of("remove")),
+		new GuideStep("ai", "save", Need.CALMS, (start, now) -> now.saved() && now.calms(), List.of("save")),
+		new GuideStep("ai", "watch", Need.CALM, (start, now) -> false, List.of("close")),
+		end("ai", null),
 		new GuideStep("share", "export", Need.PACK, (start, now) -> false, List.of("manage"), Link.INSTALL),
 		end("share", null));
 
@@ -56,6 +102,10 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 
 	private static GuideStep end(String chapter, @Nullable Link link) {
 		return new GuideStep(chapter, "end", Need.EDITOR, (start, now) -> false, List.of(), link);
+	}
+
+	private static List<String> newFile(String folder) {
+		return List.of(folder + "_create", folder + "_name", "new_kind", "new_file");
 	}
 
 	public boolean isEnd() {
@@ -76,10 +126,15 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		return now.animation() && now.motion().fresh();
 	}
 
-	private static boolean isFilled(Slot slot) {
-		if (!(slot instanceof Block block)) return true;
-		if (block.type().equals("add_effect") && !block.inputs().containsKey("duration")) return false;
-		return block.nodeType().inputs().stream().allMatch(input -> !input.required() || block.inputs().containsKey(input.name()));
+	List<String> outline(Showing now) {
+		if (outline.stream().noneMatch(id -> id.startsWith("@"))) return outline;
+		boolean finished = now.chance();
+		return outline.stream().filter(id -> !finished || !id.startsWith("@if.condition")).map(id -> {
+			int dot = id.indexOf('.');
+			if (dot < 0) return id;
+			String of = id.substring(1, dot);
+			return (of.equals("third") ? now.counter() : now.last(of)) + id.substring(dot);
+		}).filter(id -> !id.endsWith(".key") && !id.endsWith(".function") || now.isOpen(id)).toList();
 	}
 
 	public String id() {
@@ -121,10 +176,18 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 	}
 
 	public enum Need {
-		EDITOR, START_PAGE, NEW_BEHAVIOR, GOAL, MADE_GOAL, BLOCKS, PLAYS, WORLD, NEW_ANIMATION, ANIMATION, ANIMATOR, NEW_EVENT, EVENT, HIT, PACK;
+		EDITOR, START_PAGE, NEW_BEHAVIOR, GOAL, MADE_GOAL, BLOCKS, NEARBY, START_IF, FLOATS, PLAYS, WORLD, CLOSE, NEW_ANIMATION, ANIMATION, ANIMATOR, NEW_EVENT, EVENT, ACTIONS, ACTIONS_IF, DODGES, DATA, MADE_EVENT, STORES, COUNTS, THIRD, VANISHES, BODY, RINGS, CALLS, AI, CALMS, HIT, HITS, DODGED, CALM, PACK;
 
 		public boolean isOutside() {
-			return this == WORLD || this == HIT;
+			return this == WORLD || this == CLOSE || hits() || this == CALM;
+		}
+
+		boolean hits() {
+			return this == HIT || this == HITS || this == DODGED;
+		}
+
+		boolean compares() {
+			return this == BLOCKS;
 		}
 
 		@Nullable
@@ -145,20 +208,76 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 				}
 				case PLAYS -> {
 					if (!now.goal()) yield goal(now);
-					yield now.plays().getAsBoolean() ? null : new Back("play_animation", PLAY_BLOCK);
+					yield now.plays() ? null : new Back("play_animation", PLAY_BLOCK);
 				}
-				case WORLD -> now.goal() || Guide.knowsMob() ? null : goal(now);
+				case WORLD, CLOSE -> now.goal() || Guide.knowsMob() ? null : goal(now);
 				case EVENT -> now.event() ? null : event(now);
-				case HIT -> now.event() || Guide.knowsMob() ? null : event(now);
+				case HIT, HITS, DODGED -> now.event() || Guide.knowsMob() ? null : event(now);
 				case PACK -> {
 					if (EditorClient.isListed(now.packs())) yield null;
 					yield now.asking().equals("new_pack") ? Back.PACK : new Back("no_pack", List.of("manage"));
 				}
-				case BLOCKS -> {
-					if (!now.goal()) yield goal(now);
-					yield now.blocks() ? null : new Back("blocks", List.of("blocks"));
+				case BLOCKS -> blocks(now, now.goal() ? null : goal(now));
+				case ACTIONS -> blocks(now, now.event() ? null : event(now));
+				case NEARBY -> {
+					Back back = BLOCKS.back(now);
+					yield back != null || now.looksAround() ? back : new Back("nearby", List.of("close"));
 				}
+				case START_IF -> {
+					Back back = BLOCKS.back(now);
+					yield back != null || !now.last("if").isEmpty() ? back : new Back("if", IF_START);
+				}
+				case ACTIONS_IF -> {
+					Back back = ACTIONS.back(now);
+					yield back != null || !now.last("if").isEmpty() ? back : new Back("event_if", IF_ACTIONS);
+				}
+				case FLOATS -> {
+					if (!now.goal()) yield goal(now);
+					yield now.floats() ? null : new Back("floats", IF_START);
+				}
+				case DODGES -> {
+					if (!now.event()) yield event(now);
+					yield now.dodges() ? null : new Back("dodges", IF_ACTIONS);
+				}
+				case DATA -> now.data() ? null : made(now, "data");
+				case MADE_EVENT -> isMade("events") ? null : event(now);
+				case STORES -> {
+					Back back = ACTIONS.back(now);
+					yield back != null || now.stores() ? back : new Back("stores", IF_ACTIONS);
+				}
+				case COUNTS -> {
+					Back back = STORES.back(now);
+					yield back != null || now.counts() ? back : new Back("counts", IF_ACTIONS);
+				}
+				case THIRD -> {
+					Back back = COUNTS.back(now);
+					yield back != null || now.third() ? back : new Back("third", IF_ACTIONS);
+				}
+				case VANISHES -> {
+					Back back = THIRD.back(now);
+					yield back != null || now.vanishes() ? back : new Back("vanishes", IF_ACTIONS);
+				}
+				case BODY -> blocks(now, now.function() ? null : made(now, "functions"));
+				case RINGS -> {
+					if (!now.function()) yield made(now, "functions");
+					yield now.who() && now.rings() ? null : new Back("rings", List.of("params"));
+				}
+				case CALLS -> {
+					if (!now.event()) yield event(now);
+					yield now.calls() ? null : new Back("calls", IF_ACTIONS);
+				}
+				case AI -> now.ai() ? null : made(now, "ai");
+				case CALMS -> {
+					if (!now.ai()) yield made(now, "ai");
+					yield now.calms() ? null : new Back("calms", List.of("remove"));
+				}
+				case CALM -> now.ai() || Guide.knowsMob() ? null : made(now, "ai");
 			};
+		}
+
+		@Nullable
+		private static Back blocks(Showing now, @Nullable Back file) {
+			return file != null || now.blocks() ? file : new Back("blocks", List.of("blocks"));
 		}
 
 		@Nullable
@@ -182,12 +301,21 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 			return file(now, "events", "new_event", "open_event", Back.EVENT);
 		}
 
+		private static Back made(Showing now, String folder) {
+			if (!isMade(folder)) return new Back("new_" + folder, newFile(folder));
+			Back page = page(now);
+			return page != null ? page : new Back("open_" + folder, List.of("recent_" + folder));
+		}
+
+		private static boolean isMade(String folder) {
+			return EditorClient.files.stream().anyMatch(file -> file.pack().equals(EditorClient.pack) && file.id().contains(":" + folder + "/"));
+		}
+
 		private static Back file(Showing now, String folder, String dialog, String open, Back card) {
 			Back page = page(now);
 			if (page != null) return page;
 			if (now.asking().equals(dialog)) return new Back("name", NEW_THING);
-			boolean made = EditorClient.files.stream().anyMatch(file -> file.pack().equals(EditorClient.pack) && file.id().contains(":" + folder + "/"));
-			return made ? new Back(open, List.of("recent_" + folder)) : card;
+			return isMade(folder) ? new Back(open, List.of("recent_" + folder)) : card;
 		}
 	}
 }

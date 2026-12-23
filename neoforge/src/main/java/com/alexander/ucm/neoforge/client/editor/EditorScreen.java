@@ -135,7 +135,7 @@ public class EditorScreen extends FittedScreen {
 		head.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(6).flexGrow(1).flexShrink(1)).addChildren(pack, packs, manage, title);
 		bar.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(
 			head,
-			new Button().setText("ucm.editor.new").setOnClick(e -> newFile()),
+			new Button().setText("ucm.editor.new").setOnClick(e -> newFile()).setId("new_file"),
 			save,
 			rename,
 			delete,
@@ -365,7 +365,7 @@ public class EditorScreen extends FittedScreen {
 	@Override
 	protected Showing showing() {
 		return new Showing(true, id == null ? "" : id, () -> String.join("\n", json.getValue()), dirty || loading != null, showingBlocks,
-			Showing.entities(file), Showing.onStart(file), () -> file != null && Showing.plays(file.encode()), asked(), EditorClient.packs, null);
+			Showing.entities(file), () -> Showing.copy(id, file), asked(), EditorClient.packs, null);
 	}
 
 	@Override
@@ -667,7 +667,7 @@ public class EditorScreen extends FittedScreen {
 		Dialog ask = new Dialog();
 		ask.setTitle(title);
 		ask.overlay.layout(l -> l.width(200));
-		ask.addContent(field.layout(l -> l.widthPercent(100)));
+		ask.addContent(field.setId("prompt").layout(l -> l.widthPercent(100)));
 		ask.addButton(new Button().setText("ucm.editor.done").setOnClick(e -> {
 			ask.close();
 			later(() -> onDone.accept(field.getValue()));
