@@ -159,8 +159,12 @@ public final class MoveParser {
 		}
 
 		Move.Movement movement = null;
-		if (object.get("movement") instanceof JsonObject movementJson) movement = movement(movementJson, at + "movement.", parser);
-		else if (object.has("movement")) parser.fail(at + "movement", "expected an object");
+		if (object.get("movement") instanceof JsonObject movementJson) {
+			unknownKeys(movementJson, MOVEMENT_KEYS, at + "movement.", parser);
+			movement = movement(movementJson, 0, 1, "how far into the phase it is, above 0 up to 1", at + "movement.", parser);
+		} else if (object.has("movement")) {
+			parser.fail(at + "movement", "expected an object");
+		}
 
 		List<Move.Hit> hits = new ArrayList<>();
 		if (object.get("hit") instanceof JsonObject hitJson) {
@@ -290,8 +294,7 @@ public final class MoveParser {
 		return id;
 	}
 
-	private static Move.Movement movement(JsonObject object, String at, Parser parser) {
-		unknownKeys(object, MOVEMENT_KEYS, at, parser);
+	public static Move.Movement movement(JsonObject object, float start, float end, String times, String at, Parser parser) {
 		Vec3 impulse = object.has("impulse") ? vector(object.get("impulse"), at + "impulse", MAX_IMPULSE, false, parser) : Vec3.ZERO;
 		boolean body = false;
 		if (object.has("relative")) {
@@ -304,18 +307,18 @@ public final class MoveParser {
 		List<Move.Spot> keys = new ArrayList<>();
 		if (object.get("keyframes") instanceof JsonObject list && list.size() > 0) {
 			if (object.has("impulse")) parser.fail(at + "keyframes", "use impulse or keyframes, not both");
-			list.entrySet().forEach(entry -> spot(entry.getKey(), entry.getValue(), keys, at + "keyframes." + entry.getKey(), parser));
+			list.entrySet().forEach(entry -> spot(entry.getKey(), entry.getValue(), start, end, times, keys, at + "keyframes." + entry.getKey(), parser));
 			keys.sort(Comparator.comparingDouble(Move.Spot::at));
 		} else if (object.has("keyframes")) {
-			parser.fail(at + "keyframes", "expected keyframes by time, like {\"0.5\": [0, 3, 0], \"1\": [2, 3, 0]}");
+			parser.fail(at + "keyframes", "expected keyframes by time, like {\"" + end + "\": [2, 3, 0]}");
 		}
 		return new Move.Movement(impulse, List.copyOf(keys), flag(object, "reset", false, at, parser), body, input, turn);
 	}
 
-	private static void spot(String name, JsonElement json, List<Move.Spot> keys, String path, Parser parser) {
-		float time = Animations.isNumber(name) ? Float.parseFloat(name) : 0;
+	private static void spot(String name, JsonElement json, float start, float end, String times, List<Move.Spot> keys, String path, Parser parser) {
+		float time = Animations.isNumber(name) ? (Float.parseFloat(name) - start) / (end - start) : 0;
 		if (time <= 0 || time > 1) {
-			parser.fail(path, "expected how far into the phase it is, above 0 up to 1");
+			parser.fail(path, "expected " + times);
 			return;
 		}
 		if (keys.stream().anyMatch(key -> key.at() == time)) {

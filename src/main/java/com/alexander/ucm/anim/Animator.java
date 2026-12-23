@@ -10,6 +10,7 @@ import it.unimi.dsi.fastutil.ints.IntSet;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -30,6 +31,8 @@ public final class Animator {
 		private Map<String, Object> values = Map.of();
 		@Nullable
 		private AnimationValues declared;
+		@Nullable
+		private AnimationMovement.Start started;
 
 		private Track(Playing playing, Map<String, Object> given) {
 			this.playing = playing;
@@ -125,7 +128,8 @@ public final class Animator {
 		}
 		List<AnimationEvent> events = Scripts.current().animationEvents().getOrDefault(id, List.of());
 		List<AnimationHitbox> hitboxes = Scripts.current().animationHitboxes().getOrDefault(id, List.of());
-		if (events.isEmpty() && hitboxes.isEmpty()) return;
+		List<AnimationMovement> movements = entity instanceof Player ? List.of() : Scripts.current().animationMovements().getOrDefault(id, List.of());
+		if (events.isEmpty() && hitboxes.isEmpty() && movements.isEmpty()) return;
 		List<Pass> passes = Pass.between(playing.animation(), from, track.reached);
 		for (AnimationEvent event : AnimationEvent.due(events, passes)) {
 			if (over(entity, track)) return;
@@ -135,6 +139,12 @@ public final class Animator {
 			if (pass.index() != track.pass) track.struck.clear();
 			track.pass = pass.index();
 			for (AnimationHitbox hitbox : hitboxes) hit(entity, track, hitbox, hitbox.path(pass));
+		}
+		for (Pass pass : passes) {
+			for (AnimationMovement movement : movements) {
+				if (over(entity, track)) return;
+				track.started = movement.move(entity, pass, track.started);
+			}
 		}
 	}
 

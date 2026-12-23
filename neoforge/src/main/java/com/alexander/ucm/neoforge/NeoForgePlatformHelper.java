@@ -11,6 +11,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.registries.RegistryBuilder;
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.AnimationRows;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
@@ -24,8 +25,6 @@ import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -170,12 +169,7 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void sendFiles(Collection<ServerPlayer> players) {
 		Map<ResourceLocation, String> files = new HashMap<>();
-		Scripts.current().animationFiles().forEach((file, json) -> {
-			JsonElement sent = json.deepCopy();
-			// events only run here
-			if (sent instanceof JsonObject root) root.remove("ucm");
-			files.put(file, sent.toString());
-		});
+		Scripts.current().animationFiles().forEach((file, json) -> files.put(file, AnimationRows.forClients(json).toString()));
 		AnimationFilesPayload payload = new AnimationFilesPayload(files);
 		Map<ResourceLocation, String> moveFiles = new HashMap<>();
 		Scripts.current().moves().files().forEach((file, json) -> moveFiles.put(file, json.toString()));

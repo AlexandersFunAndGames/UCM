@@ -26,7 +26,7 @@ import java.util.Map;
 import java.util.Set;
 
 public final class AnimationHitbox {
-	private static final Set<String> KEYS = Set.of("from", "to", "shape", "range", "angle", "size", "offset", "yaw", "keyframes", "allies", "through_walls", "target", "actions");
+	static final Set<String> KEYS = Set.of("from", "to", "shape", "range", "angle", "size", "offset", "yaw", "keyframes", "allies", "through_walls", "target", "actions");
 
 	private final Source source;
 	private final ActionNode body;
@@ -68,7 +68,7 @@ public final class AnimationHitbox {
 		int before = errors.size();
 		String at = where.path() + ".";
 		Fields.unknownKeys(object, KEYS, at, parser);
-		float from = time(object, "from", animation, where, parser), to = time(object, "to", animation, where, parser);
+		float from = AnimationRows.time(object, "from", animation, where, parser), to = AnimationRows.time(object, "to", animation, where, parser);
 		if (from >= to) parser.fail(where.child("to"), "has to be above \"from\"");
 
 		Move.Shape shape = object.get("shape") instanceof JsonPrimitive p && p.isString() ? Fields.enumOf(Move.Shape.class, p.getAsString()) : null;
@@ -87,12 +87,6 @@ public final class AnimationHitbox {
 		}
 		Expr actions = object.has("actions") ? parser.expr(object.get("actions"), where.child("actions")) : parser.fail(where.child("actions"), "missing \"actions\"");
 		if (errors.size() == before) sources.add(new Source(animation.id(), from, to, new Move.Sweep(area, keys), allies, throughWalls, target, where, actions));
-	}
-
-	private static float time(JsonObject object, String key, Animation animation, Where where, Parser parser) {
-		if (object.get(key) instanceof JsonPrimitive p && p.isNumber() && p.getAsFloat() >= 0 && p.getAsFloat() <= animation.length()) return p.getAsFloat();
-		parser.fail(where.child(key), object.has(key) ? "expected seconds inside the animation, 0 to " + animation.length() : "missing \"" + key + "\"");
-		return Float.NaN;
 	}
 
 	List<Move.Area> path(Pass pass) {

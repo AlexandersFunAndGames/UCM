@@ -1,5 +1,6 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.anim.AnimationRows;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.Ctx;
@@ -392,6 +393,35 @@ class CoreTests {
 			scripts.errors().stream().map(LoadError::path).sorted().toList(), () -> "errors: " + scripts.errors());
 		assertEquals(1, scripts.animationEvents().get(id("slam")).size(), "events that are fine");
 		assertEquals(1, scripts.animationHitboxes().get(id("slam")).size(), "rows that are fine");
+	}
+
+	@Test
+	void clientsGetRowsWithoutActions() {
+		String animations = """
+			"animations": {"animation.slam": {"animation_length": 1, "bones": {}}, "animation.wave": {"animation_length": 1, "bones": {}}}""";
+		JsonElement file = JsonParser.parseString("""
+			{%s, "ucm": {
+				"animation.slam": {
+					"values": {"damage": 2},
+					"events": {"0.5": [{"type": "stop_animation", "of": "$this"}]},
+					"hitboxes": [{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}}, "target": "victim", "actions": [{"type": "stop_animation", "of": "$victim"}]},
+						{"from": 0.5, "to": 0.6, "shape": "sphere", "range": 2, "action": [{"type": "stop_animation", "of": "$target"}]},
+						[{"actions": [{"type": "stop_animation", "of": "$target"}]}]],
+					"movement": {"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}}
+				},
+				"animation.wave": {"events": {"0.5": [{"type": "stop_animation", "of": "$this"}]}}
+			}}""".formatted(animations));
+		JsonElement expected = JsonParser.parseString("""
+			{%s, "ucm": {
+				"animation.slam": {
+					"hitboxes": [{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}}},
+						{"from": 0.5, "to": 0.6, "shape": "sphere", "range": 2}, {}],
+					"movement": {"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}}
+				}
+			}}""".formatted(animations));
+		JsonElement before = file.deepCopy();
+		assertEquals(expected, AnimationRows.forClients(file));
+		assertEquals(before, file, "the server's own copy");
 	}
 
 	@Test

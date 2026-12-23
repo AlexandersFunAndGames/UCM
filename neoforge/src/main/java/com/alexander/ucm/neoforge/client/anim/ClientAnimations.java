@@ -2,9 +2,11 @@ package com.alexander.ucm.neoforge.client.anim;
 
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animation.Original;
+import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
+import com.alexander.ucm.script.Where;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -25,6 +27,7 @@ public final class ClientAnimations {
 	private static final Int2ObjectMap<List<Playing>> PLAYING = new Int2ObjectOpenHashMap<>();
 	private static Map<ResourceLocation, JsonElement> files = Map.of();
 	private static Map<ResourceLocation, Animation> animations = Map.of();
+	private static Map<ResourceLocation, List<AnimationMovement>> movements = Map.of();
 	@Nullable
 	private static Animation edited;
 
@@ -33,7 +36,9 @@ public final class ClientAnimations {
 		sent.forEach((file, text) -> json.put(file, JsonParser.parseString(text)));
 		files = json;
 		Map<Original, JsonObject> replacing = new HashMap<>();
-		animations = Animations.load(json, new ArrayList<>(), replacing);
+		Map<Where, Animation> spots = new HashMap<>();
+		animations = Animations.load(json, new ArrayList<>(), replacing, spots);
+		movements = AnimationMovement.load(json, spots);
 		replacing.keySet().removeIf(Original::recorded);
 		replace(replacing);
 		RecordedCopies.replace(animations.values());
@@ -54,6 +59,10 @@ public final class ClientAnimations {
 	@Nullable
 	public static Animation animation(ResourceLocation id) {
 		return edited != null && edited.id().equals(id) ? edited : animations.get(id);
+	}
+
+	public static List<AnimationMovement> movements(ResourceLocation id) {
+		return movements.getOrDefault(id, List.of());
 	}
 
 	static boolean previews() {
@@ -126,6 +135,7 @@ public final class ClientAnimations {
 		clear();
 		files = Map.of();
 		animations = Map.of();
+		movements = Map.of();
 		replace(Map.of());
 		RecordedCopies.replace(List.of());
 	}

@@ -4,8 +4,10 @@ import com.alexander.ucm.move.Fields;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
@@ -16,12 +18,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
-public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationHitbox.Source> hitboxes, Map<ResourceLocation, AnimationValues> values) {
-	private static final Set<String> KEYS = Set.of("events", "hitboxes", "values");
+public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationHitbox.Source> hitboxes, Map<ResourceLocation, List<AnimationMovement>> movements, Map<ResourceLocation, AnimationValues> values) {
+	private static final Set<String> KEYS = Set.of("events", "hitboxes", "movement", "values");
+	private static final Set<String> SENT = Set.of("hitboxes", "movement");
+	private static final Set<String> HITBOX_SENT = AnimationHitbox.KEYS.stream().filter(key -> !key.equals("actions") && !key.equals("target")).collect(Collectors.toUnmodifiableSet());
 
 	public static AnimationRows parse(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, List<LoadError> errors) {
-		AnimationRows rows = new AnimationRows(new ArrayList<>(), new ArrayList<>(), new HashMap<>());
+		AnimationRows rows = new AnimationRows(new ArrayList<>(), new ArrayList<>(), new HashMap<>(), new HashMap<>());
 		new TreeMap<>(files).forEach((file, json) -> {
 			if (!(json instanceof JsonObject root) || !(root.get("animations") instanceof JsonObject animations) || !root.has("ucm")) return;
 			Parser parser = new Parser(file, errors);
@@ -49,9 +54,48 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationHi
 		if (object.has("events")) AnimationEvent.parse(animation, object.get("events"), where.child("events"), parser, errors, events);
 		int before = hitboxes.size();
 		if (object.has("hitboxes")) AnimationHitbox.parse(animation, object.get("hitboxes"), where.child("hitboxes"), parser, errors, hitboxes);
+		if (object.has("movement")) movements.put(animation.id(), AnimationMovement.parse(animation, object.get("movement"), where.child("movement"), parser, errors));
 		if (!object.has("values")) return;
 		Set<String> taken = new HashSet<>(Set.of("this", "level"));
 		hitboxes.subList(before, hitboxes.size()).forEach(hitbox -> taken.add(hitbox.target()));
 		values.put(animation.id(), AnimationValues.parse(object.get("values"), where.child("values"), taken, parser));
+	}
+
+	static float time(JsonObject object, String key, Animation animation, Where where, Parser parser) {
+		if (object.get(key) instanceof JsonPrimitive p && p.isNumber() && p.getAsFloat() >= 0 && p.getAsFloat() <= animation.length()) return p.getAsFloat();
+		parser.fail(where.child(key), object.has(key) ? "expected seconds inside the animation, 0 to " + animation.length() : "missing \"" + key + "\"");
+		return Float.NaN;
+	}
+
+	public static JsonElement forClients(JsonElement file) {
+		JsonElement sent = file.deepCopy();
+		if (!(sent instanceof JsonObject root) || !root.has("ucm")) return sent;
+		if (root.get("ucm") instanceof JsonObject entries) {
+			entries.entrySet().removeIf(entry -> !(entry.getValue() instanceof JsonObject object) || !strip(object));
+			if (!entries.isEmpty()) return root;
+		}
+		root.remove("ucm");
+		return root;
+	}
+
+	private static boolean strip(JsonObject entry) {
+		entry.keySet().retainAll(SENT);
+		known(entry, "hitboxes", HITBOX_SENT);
+		known(entry, "movement", AnimationMovement.KEYS);
+		return !entry.isEmpty();
+	}
+
+	private static void known(JsonObject entry, String key, Set<String> keys) {
+		if (entry.get(key) instanceof JsonArray rows) {
+			for (int i = 0; i < rows.size(); i++) rows.set(i, known(rows.get(i), keys));
+		} else if (entry.has(key)) {
+			entry.add(key, known(entry.get(key), keys));
+		}
+	}
+
+	private static JsonObject known(JsonElement row, Set<String> keys) {
+		if (!(row instanceof JsonObject object)) return new JsonObject();
+		object.keySet().retainAll(keys);
+		return object;
 	}
 }

@@ -63,6 +63,14 @@ public record Move(ResourceLocation id, List<Phase> phases, int cooldown, int le
 			return from;
 		}
 
+		public static Vec3 turned(Vec3 step, float heading) {
+			return new Vec3(-step.z, step.y, step.x).yRot(-heading * Mth.DEG_TO_RAD);
+		}
+
+		public Vec3 push(float heading, float pitch) {
+			return Vec3.directionFromRotation(body ? 0 : pitch, heading).scale(impulse.x).add(turned(new Vec3(0, impulse.y, impulse.z), heading));
+		}
+
 		public boolean moves(float progress) {
 			return !keys.isEmpty() && progress < keys.getLast().at - 0.000002F;
 		}

@@ -657,11 +657,11 @@ public class EditorTests {
 				helper.assertTrue(saved.get().ok(), "first save failed: " + saved.get().message());
 				ResourceManager before = server.getResourceManager();
 				saved.set(null);
-				EditorFiles.save(server, EditorFiles.PACK, FAST, FLOAT_JSON.replace("sheep", "cow"), "null", saved::set);
+				EditorFiles.save(server, EditorFiles.PACK, FAST, FLOAT_JSON.replace("sheep", "mooshroom"), "null", saved::set);
 				helper.assertTrue(saved.get() != null && saved.get().ok(), "the save waited for a reload: " + saved.get());
 				helper.assertTrue(server.getResourceManager() == before, "the save ran a full reload");
 				helper.assertTrue(loaded(FAST), "saved event isn't loaded");
-				Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, 1, 1, 1);
+				Cow cow = helper.spawnWithNoFreeWill(EntityType.MOOSHROOM, 1, 1, 1);
 				helper.assertTrue(cow.isNoGravity(), "saved event didn't run");
 				List<EditorFiles.Result> deleted = new ArrayList<>();
 				EditorFiles.delete(server, EditorFiles.PACK, FAST, deleted::add);

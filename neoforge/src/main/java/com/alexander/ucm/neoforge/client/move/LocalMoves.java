@@ -34,7 +34,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.BlockHitResult;
@@ -406,15 +405,24 @@ public final class LocalMoves {
 			player.onUpdateAbilities();
 		}
 		if (following) settle(player);
+		LocalRows.settle(player);
 		reached = aimed = Vec3.ZERO;
 		if (phase.movement() != null) {
-			heading = phase.movement().body() ? player.yBodyRot : yaw;
+			heading = heading(player, phase.movement());
 			floats = phase.movement().floats(player.onGround());
-			if (phase.movement().reset()) player.setDeltaMovement(Vec3.ZERO);
-			player.addDeltaMovement(impulse(player, phase.movement()));
+			start(player, phase.movement(), heading);
 		}
 		follow(player);
 		hits(player);
+	}
+
+	static float heading(LocalPlayer player, Move.Movement movement) {
+		return movement.body() ? player.yBodyRot : player.getYRot();
+	}
+
+	static void start(LocalPlayer player, Move.Movement movement, float heading) {
+		if (movement.reset()) player.setDeltaMovement(Vec3.ZERO);
+		player.addDeltaMovement(movement.push(heading, player.getXRot()));
 	}
 
 	private static void follow(LocalPlayer player) {
@@ -427,15 +435,25 @@ public final class LocalMoves {
 		if (player.tickCount != aimedTick) reached = aimed;
 		aimedTick = player.tickCount;
 		aimed = movement.at(timeline.progress(timeline.index(), 1));
-		Vec3 step = aimed.subtract(reached);
-		Vec3 turned = new Vec3(-step.z, step.y, step.x).yRot(-heading * Mth.DEG_TO_RAD);
-		player.setDeltaMovement(turned.x, floats ? turned.y : player.getDeltaMovement().y, turned.z);
+		go(player, Move.Movement.turned(aimed.subtract(reached), heading), floats);
 		following = true;
 	}
 
+	static void go(LocalPlayer player, Vec3 way, boolean floats) {
+		player.setDeltaMovement(way.x, floats ? way.y : player.getDeltaMovement().y, way.z);
+	}
+
 	private static void settle(LocalPlayer player) {
-		player.setDeltaMovement(0, floats ? 0 : player.getDeltaMovement().y, 0);
+		settle(player, floats);
 		following = false;
+	}
+
+	static void settle(LocalPlayer player, boolean floats) {
+		player.setDeltaMovement(0, floats ? 0 : player.getDeltaMovement().y, 0);
+	}
+
+	static boolean following() {
+		return following;
 	}
 
 	private static void hits(LocalPlayer player) {
@@ -500,15 +518,6 @@ public final class LocalMoves {
 	private static List<Blade> swing(LocalPlayer player, InteractionHand hand, int phase) {
 		int swing = timeline.move().swing(phase);
 		return BladeSampler.tick(player, hand, ClientAnimations.animation(timeline.move().phases().get(swing).animation()), timeline.since(swing));
-	}
-
-	private static Vec3 impulse(LocalPlayer player, Move.Movement movement) {
-		float angle = (movement.body() ? player.yBodyRot : player.getYRot()) * Mth.DEG_TO_RAD;
-		Vec3 flat = new Vec3(-Mth.sin(angle), 0, Mth.cos(angle));
-		Vec3 forward = movement.body() ? flat : player.getLookAngle();
-		Vec3 right = new Vec3(-flat.z, 0, flat.x);
-		Vec3 push = movement.impulse();
-		return forward.scale(push.x).add(0, push.y, 0).add(right.scale(push.z));
 	}
 
 	private static void finish(LocalPlayer player) {
@@ -576,8 +585,11 @@ public final class LocalMoves {
 			input.jumping = false;
 			return;
 		}
-		if (timeline == null || timeline.phase().movement() == null) return;
-		float scale = timeline.phase().movement().input();
+		if (LocalRows.out) slow(input, LocalRows.input, LocalRows.following);
+		else if (timeline != null && timeline.phase().movement() != null) slow(input, timeline.phase().movement().input(), following);
+	}
+
+	private static void slow(Input input, float scale, boolean following) {
 		input.forwardImpulse *= scale;
 		input.leftImpulse *= scale;
 		if (scale == 0 || following) input.jumping = false;
@@ -585,9 +597,15 @@ public final class LocalMoves {
 
 	public static void holdTurn() {
 		LocalPlayer player = Minecraft.getInstance().player;
-		if (player == null || timeline == null || timeline.phase().movement() == null || timeline.phase().movement().turn()) return;
-		player.setYRot(yaw);
-		player.setXRot(pitch);
+		if (player == null) return;
+		if (LocalRows.out) {
+			if (!LocalRows.locked) return;
+			player.setYRot(LocalRows.yaw);
+			player.setXRot(LocalRows.pitch);
+		} else if (timeline != null && timeline.phase().movement() != null && !timeline.phase().movement().turn()) {
+			player.setYRot(yaw);
+			player.setXRot(pitch);
+		}
 	}
 
 	public static boolean blocksUse() {

@@ -258,6 +258,24 @@ public class AnimationTests {
 		});
 	}
 
+	@GameTest(template = "empty")
+	public static void movementRowMovesAMob(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 2, 0, 4);
+		// east
+		zombie.setYRot(-90);
+		zombie.setYHeadRot(-90);
+		zombie.setYBodyRot(-90);
+		Vec3 start = zombie.position();
+		call(scripts, "play", zombie, "ucmgametest:rows.lunge", 1.0);
+		helper.runAfterDelay(3, () -> helper.assertTrue(zombie.position().distanceTo(start) < 0.01, "moved before the row, to " + zombie.position().subtract(start)));
+		helper.runAfterDelay(16, () -> {
+			Vec3 moved = zombie.position().subtract(start);
+			helper.assertTrue(moved.distanceTo(new Vec3(2, 0, 0)) < 0.3, "moved " + moved + " instead of 2 blocks east");
+			helper.succeed();
+		});
+	}
+
 	private static String rowHits(Zombie other, Zombie ally, Zombie walled) {
 		return count(other, "row_hits") + " " + count(ally, "row_hits") + " " + count(walled, "row_hits");
 	}

@@ -14,6 +14,7 @@ import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.alexander.ucm.neoforge.client.move.HitFeedback;
 import com.alexander.ucm.neoforge.client.move.LocalMoves;
+import com.alexander.ucm.neoforge.client.move.LocalRows;
 import com.alexander.ucm.neoforge.client.move.MoveTooltip;
 import com.alexander.ucm.neoforge.client.move.ThrownWeaponRenderer;
 import net.minecraft.client.KeyMapping;
@@ -80,6 +81,7 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> EditorClient.clear());
 		if (ModList.get().isLoaded("ldlib2")) EditorWindow.register();
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalRows.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalMoves.carryAlong());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> GuideToast.tick());
 		NeoForge.EVENT_BUS.addListener(AttackEntityEvent.class, event -> {

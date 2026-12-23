@@ -7,6 +7,7 @@ import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.AnimationEvent;
 import com.alexander.ucm.anim.AnimationHitbox;
+import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationRows;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.Animations;
@@ -100,6 +101,7 @@ public final class Scripts {
 	private final Map<ResourceLocation, Animation> animations;
 	private final Map<ResourceLocation, List<AnimationEvent>> animationEvents;
 	private final Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes;
+	private final Map<ResourceLocation, List<AnimationMovement>> animationMovements;
 	private final Map<ResourceLocation, AnimationValues> animationValues;
 	private final Map<ResourceLocation, JsonElement> animationFiles;
 	private final Moves moves;
@@ -108,7 +110,7 @@ public final class Scripts {
 
 	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai,
 		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents, Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes,
-		Map<ResourceLocation, AnimationValues> animationValues, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, List<LoadError> errors, List<LoadError> warnings) {
+		Map<ResourceLocation, List<AnimationMovement>> animationMovements, Map<ResourceLocation, AnimationValues> animationValues, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
 		this.events = events;
 		this.keys = keys;
@@ -117,6 +119,7 @@ public final class Scripts {
 		this.animations = animations;
 		this.animationEvents = animationEvents;
 		this.animationHitboxes = animationHitboxes;
+		this.animationMovements = animationMovements;
 		this.animationValues = animationValues;
 		this.animationFiles = animationFiles;
 		this.moves = moves;
@@ -172,6 +175,10 @@ public final class Scripts {
 
 	public Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes() {
 		return animationHitboxes;
+	}
+
+	public Map<ResourceLocation, List<AnimationMovement>> animationMovements() {
+		return animationMovements;
 	}
 
 	public Map<ResourceLocation, AnimationValues> animationValues() {
@@ -403,7 +410,7 @@ public final class Scripts {
 		Moves moves = Moves.load(moveFiles, animations::containsKey, id -> functions.containsKey(id) ? functions.get(id).params() : null,
 			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
 		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
-			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationHitboxes), Map.copyOf(rows.values()), Map.copyOf(animationFiles), moves, List.copyOf(errors), warnings);
+			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.values()), Map.copyOf(animationFiles), moves, List.copyOf(errors), warnings);
 	}
 
 	@Nullable
