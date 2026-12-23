@@ -1,0 +1,11 @@
+// goes on top of ldlib2:lss/dusk.lss
+
+// has no other edge on the same dark panel
+.ucm_editor .ucm_guide {
+  background: sdf(#fa1d222d, 7, 1, #50ffffff);
+}
+
+// dusk lets the panel's text shine through its lists
+.ucm_editor .__selector_dialog__, .ucm_editor .__search-component_dialog__ {
+  background: sdf(#ff171a21, 7, 1, #2effffff);
+}

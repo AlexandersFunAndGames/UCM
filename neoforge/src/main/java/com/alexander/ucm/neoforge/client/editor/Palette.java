@@ -50,6 +50,7 @@ class Palette extends UIElement {
 			search = text.toLowerCase(Locale.ROOT);
 			fill();
 		});
+		find.setId("block_search");
 		entries.layout(l -> l.flex(1));
 		layout(l -> l.width(120).gapAll(2)).addChildren(categories, find, entries);
 

@@ -39,6 +39,8 @@ class NewThing extends Dialog {
 			if (e.keyCode == GLFW.GLFW_KEY_ENTER && create.isActive()) done.run();
 		});
 		create.setText("ucm.editor.new.create").setOnClick(e -> done.run());
+		typed.setId("new_name");
+		create.setId("new_create");
 		addContent(pack);
 		for (UIElement field : fields) addContent(field);
 		addContent(EditorScreen.field("ucm.editor.new.name", typed));
@@ -46,6 +48,10 @@ class NewThing extends Dialog {
 		addButton(create);
 		addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> close()));
 		check();
+	}
+
+	boolean isReady() {
+		return create.isActive();
 	}
 
 	void check() {

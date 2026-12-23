@@ -27,7 +27,7 @@ final class Playback {
 	Playback(AnimationScreen screen) {
 		this.screen = screen;
 		play.setText("ucm.animator.play").setOnClick(e -> play(!playing));
-		play.layout(l -> l.width(36));
+		play.layout(l -> l.width(36)).setId("play");
 		play.style(s -> s.tooltips(Component.translatable("ucm.animator.play.tooltip")));
 		Selector<Float> speeds = new Selector<Float>().setCandidates(SPEEDS).setSelected(1F, false);
 		speeds.setCandidateUIProvider(s -> new Label().setText(Component.translatable("ucm.animator.speed", Clip.text(s == null ? 1 : s))));

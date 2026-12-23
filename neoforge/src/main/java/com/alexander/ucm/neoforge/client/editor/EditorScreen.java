@@ -125,11 +125,13 @@ public class EditorScreen extends FittedScreen {
 			showWorkspace();
 			showErrors();
 		});
+		save.setId("save");
+		blocks.setId("blocks");
 		title.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flexGrow(1).flexShrink(1));
 		Label pack = new Label();
 		pack.textStyle(s -> s.adaptiveWidth(true)).setText("ucm.editor.pack");
 		Button manage = new Button();
-		manage.setText("ucm.editor.pack.manage").setOnClick(e -> PackMenu.open(this, manage));
+		manage.setText("ucm.editor.pack.manage").setOnClick(e -> PackMenu.open(this, manage)).setId("manage");
 		head.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(6).flexGrow(1).flexShrink(1)).addChildren(pack, packs, manage, title);
 		bar.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(
 			head,
@@ -138,7 +140,7 @@ public class EditorScreen extends FittedScreen {
 			rename,
 			delete,
 			blocks,
-			new Button().setText("ucm.editor.animations").setOnClick(e -> leave(AnimationScreen::open)),
+			new Button().setText("ucm.editor.animations").setOnClick(e -> leave(AnimationScreen::open)).setId("animations"),
 			theme,
 			window,
 			new Button().setText("ucm.editor.close").setOnClick(e -> {
@@ -148,7 +150,7 @@ public class EditorScreen extends FittedScreen {
 					status.setText(Component.empty());
 					closeFile();
 				});
-			}));
+			}).setId("close"));
 
 		tree.getTreeListStyle().hoverTexture(DynamicTexture.of(Themes::picked));
 		tree.setFlattenRoot(true);
@@ -358,6 +360,12 @@ public class EditorScreen extends FittedScreen {
 	void inPack(Runnable then) {
 		if (!EditorClient.isListed(EditorClient.packs)) newPack(then);
 		else then.run();
+	}
+
+	@Override
+	protected Showing showing() {
+		return new Showing(true, id == null ? "" : id, () -> String.join("\n", json.getValue()), dirty || loading != null, showingBlocks,
+			Showing.entities(file), Showing.onStart(file), () -> file != null && Showing.plays(file.encode()), asked(), EditorClient.packs, null);
 	}
 
 	@Override

@@ -78,6 +78,16 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.auto_scale_warning")
 		.define("auto_scale_warning", true);
 
+	public static final ModConfigSpec.BooleanValue TUTORIAL_OFFERED = BUILDER
+		.comment("The script editor asked if you want the tutorial. Off asks again")
+		.translation("ucm.configuration.tutorial_offered")
+		.define("tutorial_offered", false);
+
+	public static final ModConfigSpec.ConfigValue<String> TUTORIAL_STEP = BUILDER
+		.comment("The step of the editor's tutorial you're on. Empty starts it over")
+		.translation("ucm.configuration.tutorial_step")
+		.define("tutorial_step", "");
+
 	public enum AttackTooltip {
 		HOLD_SHIFT, ALWAYS, OFF
 	}

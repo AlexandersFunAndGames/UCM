@@ -5,6 +5,7 @@ import com.alexander.ucm.editor.model.Completion;
 import com.alexander.ucm.editor.model.Cursor;
 import com.alexander.ucm.editor.model.IdSource;
 import com.alexander.ucm.editor.model.Schema;
+import com.alexander.ucm.neoforge.client.editor.GuideStep;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.Side;
@@ -209,12 +210,39 @@ class CompletionTests {
 		assertEquals(4, Cursor.line(text, "actions[1].gone"));
 	}
 
+	private static JsonObject lang() throws IOException {
+		try (Reader reader = new InputStreamReader(CompletionTests.class.getResourceAsStream("/assets/ucm/lang/en_us.json"), StandardCharsets.UTF_8)) {
+			return JsonParser.parseReader(reader).getAsJsonObject();
+		}
+	}
+
+	@Test
+	void everyTutorialStepHasItsTexts() throws IOException {
+		JsonObject lang = lang();
+		List<String> missing = new ArrayList<>();
+		for (GuideStep step : GuideStep.ALL) {
+			List<String> keys = new ArrayList<>(List.of("ucm.tutorial." + step.chapter(), "ucm.tutorial." + step.chapter() + ".about", step.lang("title"), step.lang("text")));
+			if (!step.isEnd()) keys.add(step.lang("do"));
+			if (step.needs().isOutside()) keys.addAll(List.of(step.lang("toast"), step.lang("toast.other"), step.lang("toast.text"), step.lang("text.window"), step.lang("do.window")));
+			if (step.link() != null) keys.add(step.link().lang());
+			for (String key : keys) {
+				if (!lang.has(key)) missing.add(key);
+			}
+		}
+		assertEquals(List.of(), missing);
+		assertEquals(GuideStep.CHAPTERS, GuideStep.ALL.stream().filter(GuideStep::isEnd).map(GuideStep::chapter).toList());
+	}
+
+	@Test
+	void everyTutorialLinkIsKnown() {
+		Set<String> checked = Set.of("https://easings.net/", "https://minecraft.wiki/w/Data_pack", "https://minecraft.wiki/w/Tutorial:Installing_a_data_pack",
+			"https://minecraft.wiki/w/Sounds.json/Java_Edition_values", "https://minecraft.wiki/w/Effect", "https://www.blockbench.net/");
+		for (GuideStep.Link link : GuideStep.Link.values()) assertTrue(checked.contains(link.address), link.address);
+	}
+
 	@Test
 	void everyFieldHasANameAndAText() throws IOException {
-		JsonObject lang;
-		try (Reader reader = new InputStreamReader(CompletionTests.class.getResourceAsStream("/assets/ucm/lang/en_us.json"), StandardCharsets.UTF_8)) {
-			lang = JsonParser.parseReader(reader).getAsJsonObject();
-		}
+		JsonObject lang = lang();
 		List<String> missing = new ArrayList<>();
 		for (String folder : List.of("events", "functions", "overrides", "goals", "data", "ai", "phases")) {
 			List<String> keys = folder.equals("phases") ? names("goals/a", "{\"phases\": [{|}]}") : names(folder + "/a", "{|}");

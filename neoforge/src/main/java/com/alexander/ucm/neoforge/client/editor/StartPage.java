@@ -18,6 +18,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -45,7 +46,7 @@ class StartPage extends ScrollerView {
 	private static final Set<String> ANIMATED = Set.of("animations", "moves", "weapons");
 
 	private final EditorScreen screen;
-	private final Label pack = new Label(), count = new Label();
+	private final Label pack = new Label(), count = new Label(), tutorial = new Label();
 	private final Button export = new Button(), delete = new Button();
 	private final UIElement recent = new UIElement();
 
@@ -62,12 +63,15 @@ class StartPage extends ScrollerView {
 			new Button().setText("ucm.editor.zip.confirm").setOnClick(e -> screen.later(screen.zips::choose)),
 			export,
 			delete);
+		tutorial.setText(Guide.about());
+		tutorial.addEventListener(UIEvents.TICK, e -> tutorial.setText(Guide.about()));
 		recent.layout(l -> l.widthPercent(100).gapAll(2));
 		addScrollViewChild(new UIElement().layout(l -> l.widthPercent(100).paddingAll(3).gapAll(4)).addChildren(
 			row().addChildren(name, buttons),
 			new Label().setText("ucm.editor.start.question").layout(l -> l.marginTop(8)),
-			row().addChildren(card(Items.RABBIT_FOOT, "behavior", this::askBehavior), card(Items.BELL, "event", this::askEvent)),
-			row().addChildren(card(Items.ARMOR_STAND, "animation", this::askAnimation), card(Items.IRON_SWORD, "attack", () -> screen.leave(StartAnimator::attack))),
+			row().addChildren(maker(Items.RABBIT_FOOT, "behavior", this::askBehavior), maker(Items.BELL, "event", this::askEvent)),
+			row().addChildren(maker(Items.ARMOR_STAND, "animation", this::askAnimation), maker(Items.IRON_SWORD, "attack", () -> screen.leave(StartAnimator::attack))),
+			row().addChild(card(Items.BOOK, "tutorial", tutorial, () -> GuideDialogs.chapters(screen))),
 			recent.layout(l -> l.marginTop(8))));
 	}
 
@@ -80,17 +84,22 @@ class StartPage extends ScrollerView {
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.STRETCH).gapAll(4));
 	}
 
-	private Button card(Item icon, String what, Runnable click) {
+	private Button maker(Item icon, String what, Runnable ask) {
+		Label about = new Label();
+		about.setText("ucm.editor.start." + what + ".about");
+		return card(icon, what, about, () -> screen.inPack(ask));
+	}
+
+	private static Button card(Item icon, String what, Label about, Runnable click) {
 		Button card = new Button().noText();
 		card.layout(l -> l.heightAuto().minHeight(32).flexGrow(1).flexShrink(1).flexBasis(180).paddingAll(5).gapAll(6).alignItems(AlignItems.CENTER).justifyContent(AlignContent.FLEX_START));
-		Label name = new Label(), about = new Label();
+		Label name = new Label();
 		name.setText(Component.translatable("ucm.editor.start." + what).withStyle(ChatFormatting.BOLD));
-		about.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
-		about.setText("ucm.editor.start." + what + ".about").layout(l -> l.widthPercent(100));
+		about.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.widthPercent(100));
 		card.addChildren(new UIElement().layout(l -> l.width(16).height(16).flexShrink(0)).style(s -> s.backgroundTexture(new ItemStackTexture(icon))),
 			new UIElement().layout(l -> l.flex(1).gapAll(2)).addChildren(name, about));
-		card.setOnClick(e -> screen.inPack(click));
-		return card;
+		card.setId("start_" + what);
+		return card.setOnClick(e -> click.run());
 	}
 
 	void refresh() {
@@ -117,6 +126,7 @@ class StartPage extends ScrollerView {
 		kind.textStyle(s -> s.adaptiveWidth(true));
 		kind.setText(Component.translatableWithFallback("ucm.editor.start.kind." + folder, folder));
 		Button row = new Button().noText();
+		row.setId("recent_" + folder);
 		row.layout(l -> l.widthPercent(100).paddingHorizontal(5).gapAll(4).alignItems(AlignItems.CENTER));
 		row.addChildren(name, kind).style(s -> s.tooltips(Component.literal(file.id())));
 		return row.setOnClick(e -> {
@@ -135,6 +145,7 @@ class StartPage extends ScrollerView {
 			screen.open(inPack("goals/" + name), Starters.goal(mob.getValue()));
 			screen.say(Component.translatable("ucm.editor.start.behavior.next", BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(mob.getValue())).getDescription()));
 		}, EditorScreen.field("ucm.editor.start.mob", mob));
+		ask.setId("new_behavior");
 		show(ask, mob);
 	}
 
@@ -148,6 +159,7 @@ class StartPage extends ScrollerView {
 			screen.open(inPack("events/" + name), Starters.event(trigger.getValue(), onWorld(trigger.getValue()) ? "" : who.getValue(), name));
 			screen.say(Component.translatable("ucm.editor.start.event.next"));
 		}, EditorScreen.field("ucm.editor.start.when", trigger), whoRow);
+		ask.setId("new_event");
 		show(ask, who);
 	}
 
@@ -175,6 +187,8 @@ class StartPage extends ScrollerView {
 			screen.leave(() -> StartAnimator.animation(type, name, goal));
 		}, EditorScreen.field("ucm.editor.start.mob", mob), playRow);
 		play.setOnSwitchChanged(on -> ask.check());
+		playRow.addEventListener(UIEvents.TICK, e -> playRow.setId(play.isOn() && ask.isReady() ? "new_play" : ""));
+		ask.setId("new_animation");
 		show(ask, mob);
 	}
 

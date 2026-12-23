@@ -5,6 +5,7 @@ import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
+import com.alexander.ucm.neoforge.client.editor.GuideDialogs;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -34,7 +35,7 @@ final class Inspector extends UIElement {
 	private final Label title = new Label(), noHandles = new Label(), formula = new Label(), several = new Label();
 	private final Map<Kind, Button> kinds = new EnumMap<>(Kind.class);
 	private final NumberRow[] axes = new NumberRow[3];
-	private final Selector<Easing> easing = new Selector<>();
+	private final EasingPicker easing = new EasingPicker();
 	private final Button key = new Button(), reset = new Button();
 	private final Button arc;
 	private final UIElement blade;
@@ -68,6 +69,7 @@ final class Inspector extends UIElement {
 			});
 			addChild(axes[i]);
 		}
+		axes[0].setId("axis_x");
 		formula.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		formula.setText("ucm.animator.formula").layout(l -> l.widthPercent(100));
 		easing.setCandidates(List.of(Easing.values()));
@@ -76,12 +78,16 @@ final class Inspector extends UIElement {
 			if (easing.isActive()) screen.boneKeys().ease(e);
 		});
 		easing.style(s -> s.tooltips(Component.translatable("ucm.animator.easing.tooltip")));
-		easing.layout(l -> l.flex(1));
+		easing.layout(l -> l.flex(1)).setId("easing");
+		Button help = new Button();
+		help.setText("?").setOnClick(e -> GuideDialogs.easings(screen));
+		help.style(s -> s.tooltips(Component.translatable("ucm.tutorial.link.easings")));
+		help.layout(l -> l.width(14));
 		key.setOnClick(e -> {
 			if (hasKey || screen.boneKeys().several()) screen.deleteKey();
 			else screen.setValue(screen.kind(), shown[0], shown[1], shown[2]);
 		});
-		key.layout(l -> l.flex(1));
+		key.layout(l -> l.flex(1)).setId("add_key");
 		reset.setOnClick(e -> screen.boneKeys().reset());
 		reset.style(s -> s.tooltips(Component.translatable("ucm.animator.key.reset.tooltip")));
 		reset.layout(l -> l.flex(1));
@@ -111,7 +117,7 @@ final class Inspector extends UIElement {
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
 		several.style(s -> s.tooltips(Timeline.pickingHelp()));
 		several.layout(l -> l.widthPercent(100));
-		addChildren(formula, several, row().addChildren(name("easing"), easing), row().addChildren(key, reset),
+		addChildren(formula, several, row().addChildren(name("easing"), easing, help), row().addChildren(key, reset),
 			row().addChildren(name("pose"), pose("copy", screen.boneKeys()::copyPose), pose("paste", () -> screen.boneKeys().paste(null)), pose("key", screen::keyPose)),
 			blade, hinge,
 			animation, row().addChildren(name("length"), length, loop), override);

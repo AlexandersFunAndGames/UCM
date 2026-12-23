@@ -12,7 +12,9 @@ import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
+import com.alexander.ucm.neoforge.client.editor.Motion;
 import com.alexander.ucm.neoforge.client.editor.PackPicker;
+import com.alexander.ucm.neoforge.client.editor.Showing;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.google.gson.JsonObject;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -112,15 +114,15 @@ public class AnimationScreen extends FittedScreen {
 		picker.layout(l -> l.flexGrow(1).flexShrink(1).flexBasis(108));
 		undo.setText("ucm.animator.undo").setOnClick(e -> undo()).style(s -> s.tooltips(Component.literal("Ctrl+Z")));
 		redo.setText("ucm.animator.redo").setOnClick(e -> redo()).style(s -> s.tooltips(Component.literal("Ctrl+Y")));
-		save.setText("ucm.editor.save").setOnClick(e -> save());
-		top.addChildren(who, picker, undo, redo, save, theme, stage.away, window, new Button().setText("ucm.editor.close").setOnClick(e -> leave(AnimationScreen::openFiles)));
+		save.setText("ucm.editor.save").setOnClick(e -> save()).setId("save");
+		top.addChildren(who.setId("who"), picker.setId("picker"), undo, redo, save, theme, stage.away, window, new Button().setText("ucm.editor.close").setOnClick(e -> leave(AnimationScreen::openFiles)).setId("close"));
 
 		timeline.layout(l -> l.widthPercent(100));
 		above = new Divider(false, by -> {
 			if (!whole()) timelineHeight(Math.max(timeline.getSizeHeight() - by, 42));
 		});
 		bottom.layout(l -> l.widthPercent(100)).addChildren(above, playback.row, timeline);
-		left.layout(l -> l.flex(1).heightPercent(100)).addChildren(stage, bottom);
+		left.layout(l -> l.flex(1).heightPercent(100)).addChildren(stage.setId("stage"), bottom);
 
 		bones.setText("ucm.animator.tab.bones").setOnClick(e -> tab(Tab.BONES)).layout(l -> l.flexGrow(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.tab.bones.tooltip")));
 		hits.setText("ucm.animator.tab.attack").setOnClick(e -> tab(Tab.HIT)).layout(l -> l.flexGrow(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.tab.attack.tooltip")));
@@ -721,6 +723,13 @@ public class AnimationScreen extends FittedScreen {
 	protected Stream<ResourceLocation> unsaved() {
 		Stream<ResourceLocation> script = EditorClient.script == null ? Stream.empty() : Stream.of(ResourceLocation.parse(EditorClient.script.id()));
 		return Stream.concat(drafts.unsaved().stream().map(Draft::file), script);
+	}
+
+	@Override
+	protected Showing showing() {
+		Motion motion = clip == null ? null : Motion.of(clip, bone, time(), isPlaying(), mouseDown());
+		return new Showing(false, clip == null ? "" : clip.file().toString(), () -> "", clip != null && clip.dirty(), false,
+			mob() == null ? List.of() : List.of(EntityType.getKey(mob()).toString()), List.of(), () -> false, asked(), EditorClient.packs, motion);
 	}
 
 	@Override

@@ -45,7 +45,9 @@ public class PackZips {
 
 	void exported(boolean ok, String message, @Nullable Path file) {
 		screen.say(Component.translatable(message, file == null ? "" : "ucm_packs/" + file.getFileName()));
-		if (ok) Util.getPlatform().openPath(file.getParent());
+		if (!ok) return;
+		Guide.exported();
+		Util.getPlatform().openPath(file.getParent());
 	}
 
 	void choose() {

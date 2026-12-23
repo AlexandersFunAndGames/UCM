@@ -116,6 +116,7 @@ final class Timeline extends UIElement {
 				if (isHidden(bone)) continue;
 				UIElement row = row(bone, null);
 				if (!bone.equals(screen.bone())) continue;
+				row.setId("bone_row");
 				if (moved) target = row;
 				for (Kind kind : Kind.values()) row(bone, kind);
 			}
@@ -317,7 +318,7 @@ final class Timeline extends UIElement {
 
 	private final class Ruler extends UIElement {
 		Ruler() {
-			layout(l -> l.widthPercent(100).height(10));
+			setId("ruler").layout(l -> l.widthPercent(100).height(10));
 			addEventListener(UIEvents.MOUSE_DOWN, e -> {
 				if (e.button != 0 || first == null) return;
 				scrub(this, e);

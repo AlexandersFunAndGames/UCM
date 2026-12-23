@@ -8,6 +8,7 @@ import com.alexander.ucm.neoforge.client.anim.ModelExport;
 import com.alexander.ucm.neoforge.client.anim.RecordedCopies;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.alexander.ucm.neoforge.client.editor.EditorWindow;
+import com.alexander.ucm.neoforge.client.editor.GuideToast;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.alexander.ucm.neoforge.client.move.HitFeedback;
@@ -76,6 +77,7 @@ public class UCMNeoForgeClient {
 		if (ModList.get().isLoaded("ldlib2")) EditorWindow.register();
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalMoves.carryAlong());
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> GuideToast.tick());
 		NeoForge.EVENT_BUS.addListener(LivingEvent.LivingJumpEvent.class, event -> {
 			if (event.getEntity() == Minecraft.getInstance().player) LocalMoves.jumped();
 		});

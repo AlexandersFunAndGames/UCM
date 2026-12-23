@@ -33,6 +33,9 @@ class NewPack extends Dialog {
 			PacketDistributor.sendToServer(new EditorMakePackPayload(name.getValue()));
 		});
 		create.setActive(false);
+		setId("new_pack");
+		name.setId("pack_name");
+		create.setId("pack_create");
 		addContent(EditorScreen.field("ucm.editor.new.name", name));
 		addContent(folder);
 		addContent(refused);
@@ -41,8 +44,8 @@ class NewPack extends Dialog {
 	}
 
 	private void showFolder(String name) {
-		String made = EditorPacks.folder(name);
-		folder.setText(made.isEmpty() ? Component.empty() : Component.translatable("ucm.editor.pack.folder_preview", made));
+		String folderName = EditorPacks.folder(name);
+		folder.setText(folderName.isEmpty() ? Component.empty() : Component.translatable("ucm.editor.pack.folder_preview", folderName));
 	}
 
 	void refuse(String message) {

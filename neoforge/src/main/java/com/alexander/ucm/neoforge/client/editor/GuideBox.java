@@ -1,0 +1,253 @@
+package com.alexander.ucm.neoforge.client.editor;
+
+import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import dev.vfyjxf.taffy.style.AlignContent;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.FlexWrap;
+import dev.vfyjxf.taffy.style.TaffyPosition;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.entity.EntityType;
+
+import javax.annotation.Nullable;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
+
+class GuideBox extends UIElement {
+	private static final int GAP = 6;
+	private static boolean folded;
+
+	private final FittedScreen screen;
+	private final Label where = new Label(), title = new Label(), text = new Label(), todo = new Label();
+	private final UIElement body = new UIElement(), frame = new UIElement(), well = new UIElement();
+	private final Button link = new Button(), spawn = new Button(), skip = new Button(), stop = new Button(), next = new Button(), finish = new Button();
+	private final Button fold = Themes.windowButton(DynamicTexture.of(() -> folded ? Themes.DOWN : Themes.UP), () -> folded = !folded);
+	private final Button goOn = new Button(), close = Themes.windowButton(Themes.REMOVE, this::dismiss);
+	private boolean stopped;
+	@Nullable
+	private EditorTheme theme;
+	@Nullable
+	private Dialog asked;
+	@Nullable
+	private ScreenRectangle framed;
+	private int corner = -1;
+	@Nullable
+	private GuideStep last;
+	private boolean scrolled;
+	private boolean cramped;
+	private float roomX, roomY;
+
+	GuideBox(FittedScreen screen) {
+		this.screen = screen;
+		addClasses("panel_bg", "ucm_guide").style(s -> s.zIndex(50)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).width(210));
+		where.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flex(1));
+		fold.style(s -> s.tooltips(Component.translatable("ucm.tutorial.fold")));
+		close.style(s -> s.tooltips(Component.translatable("ucm.tutorial.close")));
+		goOn.setText("ucm.tutorial.go_on").setOnClick(e -> Guide.go(last.chapter()));
+		for (Label label : List.of(title, text, todo)) label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.widthPercent(100));
+		well.addClass("__scroller_view_view-port__").layout(l -> l.widthPercent(100)).addChild(todo);
+		link.setOnClick(e -> GuideDialogs.link(screen, last.link())).layout(l -> l.alignSelf(AlignItems.FLEX_START));
+		spawn.setText("ucm.tutorial.spawn").setOnClick(e -> spawn());
+		skip.setText("ucm.tutorial.skip").setOnClick(e -> Guide.skip());
+		stop.setText("ucm.tutorial.stop").setOnClick(e -> {
+			stopped = true;
+			Guide.stop();
+		});
+		next.setOnClick(e -> Guide.skip());
+		finish.setOnClick(e -> {
+			Guide.skip();
+			Guide.stop();
+		});
+		UIElement buttons = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).justifyContent(AlignContent.FLEX_END).gapAll(4))
+			.addChildren(spawn, skip, stop, next, finish);
+		body.layout(l -> l.widthPercent(100).gapAll(5)).addChildren(title, text, link, well, buttons);
+		addChildren(new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(where, fold, close, goOn), body);
+
+		UIElement inner = new UIElement().setAllowHitTest(false).layout(l -> l.widthPercent(100).heightPercent(100));
+		frame.setAllowHitTest(false).style(s -> s.zIndex(40)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).paddingAll(1)).addChild(inner);
+	}
+
+	void tick() {
+		if (!UCMClientConfig.TUTORIAL_OFFERED.get() && !screen.asking() && screen.showing().script()) GuideDialogs.offer(screen);
+		Showing now = Guide.isRunning() ? screen.showing() : null;
+		GuideStep step = now == null ? null : Guide.tick(now);
+		if (step != null) stopped = false;
+		else if (!stopped) {
+			removeSelf();
+			frame.removeSelf();
+			last = null;
+			return;
+		}
+		UIElement root = screen.getModularUI().ui.rootElement;
+		if (getParent() == null) root.addChild(this);
+		if (screen.asking() && screen.dialog != asked) {
+			asked = screen.dialog;
+			asked.addExternalElement(this);
+		}
+		fold.setDisplay(!stopped);
+		goOn.setDisplay(stopped);
+		close.setDisplay(stopped);
+		if (stopped) {
+			frame.removeSelf();
+			where.setText("ucm.tutorial.line");
+			body.setDisplay(false);
+			return;
+		}
+		if (frame.getParent() == null) root.addChild(frame);
+		if (step != last) scrolled = false;
+		boolean fresh = step != last || root.getSizeWidth() > roomX || root.getSizeHeight() > roomY;
+		if (fresh) cramped = false;
+		last = step;
+		roomX = root.getSizeWidth();
+		roomY = root.getSizeHeight();
+		boolean reading = now.asking().equals("link");
+		GuideStep.Back back = reading ? null : step.needs().back(now);
+		boolean beside = step.needs().isOutside() && EditorWindow.hosts(screen);
+		if (!reading || !body.isDisplayed()) say(step, back, beside ? ".window" : "");
+		List<String> outline = reading || beside && back == null ? List.of() : back == null ? step.outline() : back.outline();
+		if (outline.size() > 1 && getModularUI().getDragHandler().isDragging()) outline = List.of(outline.getLast());
+		UIElement about = target(root, outline);
+		if (back == null && !scrolled && about != null && about.getSizeHeight() > 0) {
+			scrolled = true;
+			for (String id : outline) root.selectId(id).findFirst().ifPresent(GuideBox::reveal);
+		}
+		ScreenRectangle target = about == null ? null : seen(about);
+		frame(target);
+		boolean covers = place(root, target, outline);
+		if (!fresh && covers) cramped = true;
+	}
+
+	private void dismiss() {
+		stopped = false;
+		screen.say(Component.translatable("ucm.tutorial.offer.later"));
+	}
+
+	private void say(GuideStep step, @Nullable GuideStep.Back back, String suffix) {
+		if (theme != EditorTheme.current()) {
+			theme = EditorTheme.current();
+			frame.style(s -> s.background(BlockView.sprite(32, 1, theme.selected)));
+			frame.getChildren().getFirst().style(s -> s.background(BlockView.sprite(32, 1, theme.selected)));
+		}
+		boolean end = step.isEnd(), taken = back == null && step.needs().isOutside() && Guide.isTaken();
+		Component name = Component.translatable("ucm.tutorial." + step.chapter());
+		List<GuideStep> steps = GuideStep.chapter(step.chapter());
+		where.setText((end ? name.copy() : Component.translatable("ucm.tutorial.step", name, steps.indexOf(step) + 1, steps.size() - 1)).withColor(theme.faded));
+		title.setText(Component.translatable(step.lang("title")).withStyle(ChatFormatting.BOLD));
+		text.setText(step.lang("text" + suffix));
+		if (!end) todo.setText((taken ? taken() : Component.translatable(back == null ? step.lang("do" + suffix) : back.lang())).withColor(theme.selected & 0xFFFFFF));
+		text.setDisplay(back == null && !cramped);
+		well.setDisplay(!end);
+		if (step.link() != null) link.setText(step.link().lang());
+		link.setDisplay(step.link() != null && back == null && !cramped);
+		spawn.setDisplay(step.needs().isOutside() && Guide.mob() != null && Minecraft.getInstance().player.hasPermissions(2));
+		spawn.setActive(!taken);
+		skip.setDisplay(!end);
+		stop.setDisplay(!end);
+		GuideStep after = end ? step.next() : null;
+		if (after != null) next.setText(Component.translatable("ucm.tutorial.next", Component.translatable("ucm.tutorial." + after.chapter())));
+		next.setDisplay(after != null);
+		finish.setText(after == null ? "ucm.tutorial.done" : "ucm.tutorial.finish");
+		finish.setDisplay(end);
+		body.setDisplay(!folded);
+	}
+
+	private static MutableComponent taken() {
+		EntityType<?> mob = Guide.mob();
+		return mob == null || mob == EntityType.ZOMBIE ? Component.translatable("ucm.tutorial.peaceful") : Component.translatable("ucm.tutorial.peaceful.other", mob.getDescription());
+	}
+
+	private static void spawn() {
+		EntityType<?> mob = Guide.mob();
+		String cap = mob == EntityType.ZOMBIE ? " {ArmorItems:[{},{},{},{id:\"minecraft:leather_helmet\",count:1,components:{\"minecraft:unbreakable\":{}}}]}" : "";
+		Minecraft.getInstance().player.connection.sendCommand("execute rotated ~ 0 run summon " + EntityType.getKey(mob) + " ^ ^ ^3" + cap);
+	}
+
+	@Nullable
+	private static UIElement target(UIElement root, List<String> ids) {
+		for (String id : ids) {
+			UIElement found = root.selectId(id).filter(UIElement::isActive).findFirst().orElse(null);
+			if (found != null) return found;
+		}
+		return null;
+	}
+
+	private static void reveal(UIElement element) {
+		ScreenRectangle seen = seen(element);
+		ScrollerView list = element.getFirstAncestorOfType(ScrollerView.class);
+		if (list == null || seen != null && seen.height() >= (int) element.getSizeHeight()) return;
+		float range = list.viewContainer.getSizeHeight() - list.viewPort.getContentHeight();
+		if (range > 0) list.verticalScroller.setValue(Math.clamp((element.getPositionY() - list.viewContainer.getPositionY() - 20) / range, 0, 1), true);
+	}
+
+	@Nullable
+	private static ScreenRectangle seen(UIElement element) {
+		ScreenRectangle seen = area(element);
+		for (UIElement in = element; in != null && seen != null; in = in.getParent()) {
+			if (!in.isDisplayed()) return null;
+			if (in != element && !in.getStyle().overflowVisible()) seen = seen.intersection(area(in));
+		}
+		return seen;
+	}
+
+	private static ScreenRectangle area(UIElement element) {
+		return new ScreenRectangle((int) element.getPositionX(), (int) element.getPositionY(), (int) element.getSizeWidth(), (int) element.getSizeHeight());
+	}
+
+	private void frame(@Nullable ScreenRectangle target) {
+		if (target != null && target.equals(framed)) return;
+		framed = target;
+		frame.setDisplay(target != null);
+		if (target != null) frame.layout(l -> l.left(target.left() - 2).top(target.top() - 2).width(target.width() + 4).height(target.height() + 4));
+	}
+
+	private boolean place(UIElement root, @Nullable ScreenRectangle target, List<String> outline) {
+		int width = (int) getSizeWidth(), height = (int) getSizeHeight();
+		int right = (int) root.getSizeWidth() - width - GAP, bottom = (int) root.getSizeHeight() - height - GAP;
+		ScreenRectangle dialog = screen.asking() ? area(screen.dialog.overlay) : null;
+		List<ScreenRectangle> kept = kept(root, outline);
+		int best = 0, least = Integer.MAX_VALUE;
+		boolean covers = false;
+		for (int i = 0; i < 4; i++) {
+			ScreenRectangle spot = new ScreenRectangle(i % 2 == 0 ? right : GAP, i < 2 ? bottom : GAP, width, height);
+			int inTheWay = covered(spot, target);
+			int covered = inTheWay * 100 + covered(spot, dialog) + kept.stream().mapToInt(area -> covered(spot, area)).sum();
+			if (covered >= least) continue;
+			least = covered;
+			best = i;
+			covers = inTheWay > 0;
+		}
+		if (best == corner) return covers;
+		corner = best;
+		boolean atRight = corner % 2 == 0, atBottom = corner < 2;
+		layout(l -> {
+			if (atRight) l.leftAuto().right(GAP);
+			else l.rightAuto().left(GAP);
+			if (atBottom) l.topAuto().bottom(GAP);
+			else l.bottomAuto().top(GAP);
+		});
+		return covers;
+	}
+
+	private static List<ScreenRectangle> kept(UIElement root, List<String> outline) {
+		Stream<ScreenRectangle> mob = root.selectId("stage").map(GuideBox::area).map(area -> new ScreenRectangle(area.left() + area.width() * 3 / 8, area.top(), area.width() / 4, area.height()));
+		Stream<ScreenRectangle> rest = Stream.concat(Stream.of("bone_row"), outline.stream()).flatMap(root::selectId).map(GuideBox::seen).filter(Objects::nonNull);
+		return Stream.concat(mob, rest).toList();
+	}
+
+	private static int covered(ScreenRectangle spot, @Nullable ScreenRectangle by) {
+		ScreenRectangle both = by == null ? null : spot.intersection(by);
+		return both == null ? 0 : both.width() * both.height();
+	}
+}

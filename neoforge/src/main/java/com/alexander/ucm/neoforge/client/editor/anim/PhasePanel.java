@@ -62,7 +62,7 @@ final class PhasePanel extends UIElement {
 	private final Map<Toggle, Function<Move.Phase, Boolean>> flags = new LinkedHashMap<>();
 	private final Toggle hitAgain;
 	private final Toggle early = new Toggle();
-	private final Selector<Easing> easing = new Selector<>();
+	private final EasingPicker easing = new EasingPicker();
 	private final UIElement eased;
 	private final Button delete = new Button(), key = new Button(), hit = new Button();
 	private final Selector<Integer> branches = new Selector<>();

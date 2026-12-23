@@ -32,6 +32,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	});
 	protected final Button theme = Themes.button(this::roomForStyle, this::restyled);
 	protected final PackZips zips = new PackZips(this);
+	private final GuideBox guide = new GuideBox(this);
 	@Nullable
 	protected Dialog dialog;
 	private boolean moving;
@@ -76,6 +77,18 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	@Override
 	public void onFilesDrop(List<Path> paths) {
 		if (!asking()) zips.drop(paths);
+	}
+
+	protected abstract Showing showing();
+
+	protected String asked() {
+		return asking() ? dialog.getId() : "";
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		guide.tick();
 	}
 
 	protected void frame() {

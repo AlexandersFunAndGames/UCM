@@ -5,6 +5,7 @@ import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.editor.anim.MobAttack;
 import com.alexander.ucm.neoforge.client.editor.EditorScreen;
+import com.alexander.ucm.neoforge.client.editor.Guide;
 import com.alexander.ucm.neoforge.client.editor.PackTransfer;
 import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import com.alexander.ucm.script.compile.LoadError;
@@ -122,6 +123,7 @@ public final class EditorClient {
 		packGone = false;
 		gotPacks = false;
 		PackTransfer.clear();
+		Guide.leftWorld();
 		source = null;
 		result = null;
 	}

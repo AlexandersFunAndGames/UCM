@@ -30,6 +30,11 @@ public class PackPicker extends Selector<String> {
 		layout(l -> l.width(160).flexShrink(0));
 	}
 
+	@Override
+	public String name() {
+		return "selector";
+	}
+
 	void refresh() {
 		List<String> packs = new ArrayList<>(EditorClient.packs.stream().map(EditorPacks.Pack::id).toList());
 		if (!packs.contains(EditorClient.pack)) packs.addFirst(EditorClient.pack);

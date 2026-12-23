@@ -417,6 +417,7 @@ class BlockView extends ScrollerView {
 			gap.layout(l -> l.paddingLeft(4).paddingTop(3));
 			gap.addChild(hint);
 		}
+		if (index == size) gap.setId(listPath + "_end");
 		dropTarget(gap, Drag::action, drag -> {
 			if (list == null) transfer(drag, new ListOf(new ArrayList<>(List.of(drag.slot()))), listPath, false);
 			else transfer(drag, drag.slot(), listPath + "[" + index + "]", true);
@@ -479,6 +480,7 @@ class BlockView extends ScrollerView {
 			body.addChild(note);
 		}
 
+		body.setId("block_" + type.getPath());
 		elements.put(path, body);
 		body.addEventListener(UIEvents.MOUSE_DOWN, e -> {
 			if (e.target != body && !rows.contains(e.target) && !(e.target instanceof Label && (rows.contains(e.target.getParent()) || e.target.getParent() == body))) return;
@@ -547,6 +549,7 @@ class BlockView extends ScrollerView {
 			file.set(path, parsed);
 			if (parsed == null) screen.later(this::rebuild);
 		});
+		field.setId(path);
 		fields.put(path, field);
 		return field;
 	}
