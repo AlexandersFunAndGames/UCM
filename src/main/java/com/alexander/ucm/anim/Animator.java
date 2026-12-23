@@ -1,7 +1,9 @@
 package com.alexander.ucm.anim;
 
 import com.alexander.ucm.attack.Attack;
+import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Carry;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.PlayerMoves;
@@ -10,6 +12,7 @@ import com.alexander.ucm.script.Where;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -26,14 +29,17 @@ public final class Animator {
 	private static final Map<LivingEntity, List<Track>> PLAYING = new HashMap<>();
 	private static final Map<Player, List<Track>> ENDED = new HashMap<>();
 	private static int plays = Integer.MIN_VALUE;
+	public static final double JUST_BEFORE = 1e-6;
 
 	private static final class Track {
-		private final Playing playing;
+		private Playing playing;
 		@Nullable
 		private final Attack attack;
 		private double reached = -1;
+		private long jumped = -1;
 		private boolean dead;
 		private final Map<Swing, IntSet> struck = new HashMap<>();
+		private final RowCarry carry = new RowCarry();
 		private final Map<String, Object> given;
 		private Map<String, Object> values = Map.of();
 		@Nullable
@@ -186,38 +192,75 @@ public final class Animator {
 	}
 
 	private static void advance(LivingEntity entity, Track track, long now) {
-		Playing playing = track.playing;
+		if (!(entity instanceof Player)) skip(entity, track, now);
+		run(entity, track, seconds(track.playing, now), List.of());
+	}
+
+	private static void run(LivingEntity entity, Track track, double to, List<Pass> next) {
 		double from = track.reached;
-		track.reached = seconds(playing, now);
-		ResourceLocation id = playing.animation().id();
+		track.reached = to;
+		Animation animation = track.playing.animation();
+		ResourceLocation id = animation.id();
 		List<AnimationEvent> events = Scripts.current().animationEvents().getOrDefault(id, List.of());
 		List<AnimationTicks> ticks = Scripts.current().animationTicks().getOrDefault(id, List.of());
 		List<AnimationHitbox> hitboxes = Scripts.current().animationHitboxes().getOrDefault(id, List.of());
 		List<AnimationMovement> movements = Scripts.current().animationMovements().getOrDefault(id, List.of());
 		if (events.isEmpty() && ticks.isEmpty() && hitboxes.isEmpty() && movements.isEmpty()) return;
 		Map<String, Object> values = values(track);
-		List<Pass> passes = Pass.between(playing.animation(), from, track.reached);
+		List<Pass> passes = Pass.between(animation, from, to);
 		for (AnimationEvent event : AnimationEvent.due(events, passes)) {
 			if (over(entity, track)) return;
 			event.run(entity, values, PlatformHelper.getInstance().stepBudget());
 		}
 		for (AnimationTicks row : ticks) {
-			if (!row.due(passes)) continue;
+			if (!row.due(passes) || row.due(next)) continue;
 			if (over(entity, track)) return;
 			row.run(entity, values, PlatformHelper.getInstance().stepBudget());
 		}
 		long oldest = (entity instanceof Player player ? reportable(player, track) : passes).getFirst().index();
 		track.struck.keySet().removeIf(swing -> swing.pass < oldest);
-		if (entity instanceof Player) return;
-		for (Pass pass : passes) {
-			for (AnimationHitbox hitbox : hitboxes) mobHits(entity, track, hitbox, pass);
-		}
-		for (Pass pass : passes) {
-			for (AnimationMovement movement : movements) {
-				if (over(entity, track)) return;
-				track.started = movement.move(entity, pass, track.started);
+		if (!(entity instanceof Player)) {
+			for (Pass pass : passes) {
+				for (AnimationHitbox hitbox : hitboxes) mobHits(entity, track, hitbox, pass);
+			}
+			for (Pass pass : passes) {
+				for (AnimationMovement movement : movements) {
+					if (over(entity, track)) return;
+					track.started = movement.move(entity, pass, track.started);
+				}
 			}
 		}
+		if (over(entity, track)) return;
+		List<AnimationCarry> carries = Scripts.current().animationCarries().getOrDefault(id, List.of());
+		for (Pass pass : passes) track.carry.tick(entity, carries, pass);
+	}
+
+	private static void skip(LivingEntity mob, Track track, long now) {
+		Animation animation = track.playing.animation();
+		List<AnimationSkip> rows = Scripts.current().animationSkips().getOrDefault(animation.id(), List.of());
+		if (rows.isEmpty() || track.dead || !mob.onGround() && !mob.isInLiquid()) return;
+		double at = seconds(track.playing, now);
+		Pass pass = Pass.between(animation, at, at).getFirst();
+		for (AnimationSkip row : rows) {
+			if (!row.holds(pass)) continue;
+			jump(mob, track, now, row, pass);
+			return;
+		}
+	}
+
+	private static void jump(LivingEntity entity, Track track, long now, AnimationSkip row, Pass pass) {
+		Playing before = track.playing;
+		double start = row.before(before.animation(), pass), seconds = row.target(before.animation(), pass), reached = seconds - JUST_BEFORE;
+		Playing jumped = before.jump(now, seconds);
+		if (track.reached < start) {
+			run(entity, track, start, Pass.between(before.animation(), reached, seconds(jumped, now)));
+			if (over(entity, track)) return;
+		}
+		track.jumped = now;
+		track.playing = jumped;
+		track.reached = reached;
+		if (entity instanceof Player player) PlayerAttacks.jumped(player, before, jumped);
+		PlatformHelper.getInstance().jumpAnimationToOthers(entity, jumped, seconds);
 	}
 
 	private static Map<String, Object> values(Track track) {
@@ -241,9 +284,16 @@ public final class Animator {
 		for (LivingEntity target : Hits.touching(entity, row.path(pass))) {
 			if (!target.isAlive() || struck.contains(target.getId()) || !row.canHit(entity, target)) continue;
 			struck.add(target.getId());
+			take(entity, track, target, pass);
 			hitbox.run(entity, target, struck.size() == 1, track.values, PlatformHelper.getInstance().stepBudget());
 			if (--left == 0 || over(entity, track)) return;
 		}
+	}
+
+	private static void take(LivingEntity entity, Track track, LivingEntity target, Pass pass) {
+		if (track.ended != Long.MAX_VALUE || !Carry.canCarry(target)) return;
+		List<AnimationCarry> rows = Scripts.current().animationCarries().getOrDefault(track.playing.animation().id(), List.of());
+		if (track.carry.add(entity, target, rows, pass) && entity instanceof ServerPlayer player) PlatformHelper.getInstance().carry(player, track.playing.number(), target.getId());
 	}
 
 	public static void hit(Player player, ResourceLocation id, int number, int index, List<Integer> targets) {
@@ -262,6 +312,20 @@ public final class Animator {
 		}
 	}
 
+	public static void skipRow(Player player, ResourceLocation id, int number, int index) {
+		if (!player.isAlive()) return;
+		Track track = tracks(player).stream().filter(t -> t.playing.number() == number && t.playing.animation().id().equals(id)).findFirst().orElse(null);
+		AnimationSkip row = Scripts.current().animationSkips().getOrDefault(id, List.of()).stream().filter(r -> r.index() == index).findFirst().orElse(null);
+		if (track == null || row == null || !PlayerMoves.grounded(player)) return;
+		long now = player.level().getGameTime();
+		if (track.jumped == now) return;
+		for (Pass pass : reportable(player, track)) {
+			if (!row.holds(pass) || row.target(track.playing.animation(), pass) <= seconds(track.playing, now)) continue;
+			jump(player, track, now, row, pass);
+			return;
+		}
+	}
+
 	private static boolean hitReported(Player player, Track track, AnimationHitbox hitbox, Pass pass, int id) {
 		HitboxRow row = hitbox.row();
 		IntSet struck = track.struck(hitbox, pass);
@@ -270,6 +334,7 @@ public final class Animator {
 		List<Move.Area> path = row.blade() ? Hits.around(player, Scripts.current().moves().weapon(player), row.hit()) : row.path(pass);
 		if (!PlayerMoves.touched(player, row.hit(), path, target, row.throughWalls())) return false;
 		struck.add(id);
+		take(player, track, target, pass);
 		hitbox.run(player, target, struck.size() == 1, values(track), PlatformHelper.getInstance().stepBudget());
 		return true;
 	}

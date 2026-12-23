@@ -337,6 +337,73 @@ public class AttackFileTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void aStopsRowEndsTheAttack(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREEZE_ROD));
+		request(player, "guard", 1);
+		steps(helper, player, Map.of(3, () -> {
+			PlayerAttacks.stopRow(player, id("attack.guard"), 1, 2);
+			PlayerAttacks.stopRow(player, id("attack.guard"), 2, 1);
+			PlayerAttacks.stopRow(player, id("attack.heavy"), 1, 0);
+		}, 4, () -> {
+			helper.assertTrue(PlayerAttacks.playing(player, id("guard")), "a wrong row, play or animation stopped it");
+			PlayerAttacks.stopRow(player, id("attack.guard"), 1, 1);
+			helper.assertValueEqual("[]", playing(player), "playing after the request");
+			helper.assertFalse(PlayerAttacks.playing(player, null), "guard still runs");
+		}, 12, () -> {
+			helper.assertValueEqual(List.of(), refused(player), "client told to stop");
+			request(player, "guard", 2);
+			helper.assertValueEqual(List.of(2), refused(player), "refused in its cooldown");
+			request(player, "heavy", 3);
+		}, 14, () -> {
+			PlayerAttacks.stopRow(player, id("attack.heavy"), 3, 0);
+			request(player, "heavy", 4);
+			helper.assertValueEqual("[attack.heavy 4]", playing(player), "playing heavy again");
+			helper.assertValueEqual(List.of(2), refused(player), "refused right after a stop");
+		}));
+	}
+
+	// brace only starts while sprinting
+	@GameTest(template = "empty")
+	public static void aStopDropsAWaitingStart(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREEZE_ROD));
+		request(player, "brace", 1);
+		PlayerAttacks.stopRow(player, id("attack.guard"), 1, 0);
+		player.setSprinting(true);
+		steps(helper, player, Map.of(1, () -> {
+			helper.assertValueEqual("[]", playing(player), "playing after the stop");
+		}, 6, () -> {
+			helper.assertValueEqual("[]", playing(player), "playing once the wait was over");
+			helper.assertValueEqual(List.of(), refused(player), "client told to stop");
+			player.setSprinting(false);
+			request(player, "brace", 2);
+			PlayerAttacks.stopRow(player, id("attack.guard"), 2, 2);
+			PlayerAttacks.stopRow(player, id("attack.guard"), 1, 0);
+			player.setSprinting(true);
+		}, 7, () -> {
+			helper.assertValueEqual("[attack.guard 2]", playing(player), "playing after a stop for a wrong row and play");
+		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void anAttackGoesOnAfterASkip(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREEZE_ROD));
+		request(player, "heavy", 1);
+		steps(helper, player, Map.of(2, () -> {
+			helper.assertFalse(PlayerAttacks.winding(player), "winding up before the window");
+			Animator.skipRow(player, id("attack.heavy"), 1, 0);
+			helper.assertTrue(PlayerAttacks.winding(player), "the windup window goes by the time before the skip");
+		}, 4, () -> {
+			helper.assertTrue(PlayerAttacks.playing(player, id("heavy")), "the skip ended the attack");
+		}, 18, () -> {
+			helper.assertFalse(PlayerAttacks.playing(player, null), "heavy didn't end earlier");
+			helper.assertValueEqual(List.of(), refused(player), "client told to stop");
+		}));
+	}
+
+	@GameTest(template = "empty")
 	public static void aLandAttackWaitsForTheGround(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREEZE_ROD));

@@ -1,0 +1,13 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.carry.dash": {"animation_length": 1.2, "bones": {}}
+	},
+	"ucm": {
+		"animation.carry.dash": {
+			"hitboxes": {"from": 0.1, "to": 0.2, "shape": "sphere", "range": 1.5, "actions": {"type": "store", "key": "row_hits", "of": "$target", "value": 1}},
+			"movement": {"from": 0.3, "to": 0.8, "keyframes": {"0.8": [5, 0, 0]}},
+			"carry": {"from": 0.3, "to": 0.8}
+		}
+	}
+}

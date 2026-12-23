@@ -5,7 +5,8 @@
 		"animation.attack.poke": {"animation_length": 0.2, "bones": {}},
 		"animation.attack.swing": {"animation_length": 1, "bones": {}},
 		"animation.attack.stab": {"animation_length": 1, "bones": {}},
-		"animation.attack.heavy": {"animation_length": 1, "bones": {}}
+		"animation.attack.heavy": {"animation_length": 1, "bones": {}},
+		"animation.attack.guard": {"animation_length": 1, "bones": {}}
 	},
 	"ucm": {
 		"animation.attack.slash": {
@@ -20,7 +21,12 @@
 			"hitboxes": {"from": 0, "to": 1, "shape": "sphere", "range": 3, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "knockback": 0}]}
 		},
 		"animation.attack.heavy": {
-			"windows": {"windup": {"from": 0.2, "to": 0.4}}
+			"windows": {"windup": {"from": 0.2, "to": 0.4}},
+			"stops": {"from": 0, "input": "key_1"},
+			"skips": {"from": 0.1, "to": 0.3, "when": "land"}
+		},
+		"animation.attack.guard": {
+			"stops": [{"from": 0.9, "input": "click"}, {"from": 0.4, "to": 0.6, "input": "use"}]
 		}
 	}
 }

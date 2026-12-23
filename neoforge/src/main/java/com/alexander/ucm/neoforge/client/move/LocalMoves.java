@@ -554,7 +554,9 @@ public final class LocalMoves {
 
 	public static void carry(int sequence, int target) {
 		LocalPlayer player = Minecraft.getInstance().player;
-		if (timeline != null && sequence == running && player.level().getEntity(target) instanceof LivingEntity taken) CARRY.add(player, taken);
+		if (!(player.level().getEntity(target) instanceof LivingEntity taken)) return;
+		if (timeline != null && sequence == running) CARRY.add(player, taken);
+		LocalRows.carry(player, sequence, taken);
 	}
 
 	public static void carryAlong() {

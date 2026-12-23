@@ -5,6 +5,7 @@ import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
+import com.alexander.ucm.neoforge.MoveCarryPayload;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.ScriptException;
@@ -16,6 +17,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
@@ -31,6 +33,7 @@ import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.registration.ChannelAttributes;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -280,6 +283,59 @@ public class AnimationTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void carryRowsTakeAlong(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie carrier = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 0, 1), stopped = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 0, 7);
+		Pig touched = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 0, 1), dropped = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 0, 7), far = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 0, 4);
+		Vec3 start = touched.position(), droppedStart = dropped.position(), farStart = far.position();
+		for (Zombie husk : List.of(carrier, stopped)) {
+			husk.setYRot(-90);
+			husk.setYHeadRot(-90);
+			husk.setYBodyRot(-90);
+			call(scripts, "play", husk, "ucmgametest:carry.dash", 1.0);
+		}
+		Vec3[] let = new Vec3[1];
+		helper.runAfterDelay(12, () -> {
+			helper.assertTrue(dropped.position().distanceTo(droppedStart) > 1, "not carried before the stop, at " + dropped.position().subtract(droppedStart));
+			Animator.stop(stopped, id("carry.dash"), 0);
+			let[0] = dropped.position();
+			stopped.moveTo(stopped.position().subtract(3, 0, 0));
+		});
+		helper.runAfterDelay(20, () -> {
+			helper.assertTrue(Math.abs(touched.distanceTo(carrier) - 1.35) < 0.2, touched.distanceTo(carrier) + " blocks away after the row");
+			helper.assertTrue(touched.position().distanceTo(start) > 4, "only carried by " + touched.position().subtract(start));
+			helper.assertTrue(far.position().distanceTo(farStart) < 0.01, "took one along it never touched");
+			helper.assertTrue(dropped.position().distanceTo(let[0]) < 0.01, "moved after the stop by " + dropped.position().subtract(let[0]));
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void aPlayerTakesAlong(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(), ConnectionProtocol.PLAY).add(MoveCarryPayload.TYPE.id());
+		// east
+		player.moveTo(helper.absoluteVec(new Vec3(1.5, 0, 1.5)), -90, 0);
+		player.setYHeadRot(-90);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 0, 1), other = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 0, 2);
+		Vec3 start = pig.position(), otherStart = other.position();
+		play(helper, player, "carry.dash", "");
+		int number = Animator.active(player).getFirst().number();
+		helper.runAfterDelay(4, () -> {
+			Animator.hit(player, id("carry.dash"), number, 0, List.of(pig.getId()));
+			helper.assertValueEqual(1, count(pig, "row_hits"), "hits after the report");
+		});
+		for (int i = 8; i < 12; i++) helper.runAfterDelay(i, () -> player.moveTo(player.position().add(1, 0, 0)));
+		helper.runAfterDelay(20, () -> {
+			helper.assertTrue(pig.position().distanceTo(start) > 3, "only carried by " + pig.position().subtract(start));
+			helper.assertTrue(Math.abs(pig.distanceTo(player) - 1.35) < 0.2, pig.distanceTo(player) + " blocks away after the row");
+			helper.assertTrue(other.position().distanceTo(otherStart) < 0.01, "took one along nobody reported");
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
 	public static void playersReportTheirRows(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		// south
@@ -436,6 +492,133 @@ public class AnimationTests {
 			helper.assertValueEqual("1 6 3", counts(zombie), "the rows after the animation");
 			helper.assertValueEqual("1 2 0", counts(stopped), "the rows after the stop");
 			helper.assertValueEqual("1 6 3", counts(player), "a player's rows");
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void skipsOnTheGround(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie grounded = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 0, 1), flying = helper.spawnWithNoFreeWill(EntityType.HUSK, 6, 4, 6);
+		flying.setNoGravity(true);
+		Pig near = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 0, 1);
+		List<Long> jumped = watch(helper, grounded, "event_middle"), late = watch(helper, grounded, "event_end");
+		// one tick to find the ground
+		helper.runAfterDelay(1, () -> {
+			call(scripts, "play", grounded, "ucmgametest:skips.once", 1.0);
+			call(scripts, "play", flying, "ucmgametest:skips.once", 1.0);
+		});
+		helper.runAfterDelay(13, () -> helper.assertValueEqual("[skips.once]", ids(grounded), "playing before the end"));
+		helper.runAfterDelay(18, () -> helper.assertValueEqual("[]", ids(grounded), "playing 26 ticks before its length"));
+		helper.runAfterDelay(44, () -> {
+			helper.assertValueEqual("0 1 1", counts(grounded), "events on the ground");
+			assertTicks(helper, List.of(5), jumped, "the event the row goes to");
+			assertTicks(helper, List.of(11), late, "the event after it");
+			helper.assertValueEqual(0, count(near, "row_hits"), "hits of a skipped hitbox row");
+			helper.assertValueEqual("1 1 1", counts(flying), "events in the air");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void playersAskForASkip(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Vec3 ground = helper.absoluteVec(new Vec3(3.5, 0, 3.5));
+		player.moveTo(ground);
+		ResourceLocation skip = id("skips.once");
+		play(helper, player, "skips.once", "");
+		Playing playing = Animator.active(player).getFirst();
+		Animator.skipRow(player, skip, playing.number(), 0);
+		helper.runAfterDelay(8, () -> {
+			Animator.skipRow(player, skip, playing.number(), 1);
+			Animator.skipRow(player, skip, playing.number() + 1, 0);
+			player.moveTo(ground.add(0, 4, 0));
+			Animator.skipRow(player, skip, playing.number(), 0);
+			player.moveTo(ground);
+			helper.assertValueEqual(playing.start(), Animator.active(player).getFirst().start(), "start after a request before the row, a wrong row, a wrong play and one in the air");
+			Animator.skipRow(player, skip, playing.number(), 0);
+			helper.assertTrue(Animator.active(player).getFirst().start() < playing.start(), "the right request did nothing");
+		});
+		helper.runAfterDelay(10, () -> {
+			helper.assertValueEqual("0 1 0", counts(player), "events after the skip");
+			Animator.skipRow(player, skip, playing.number(), 0);
+		});
+		helper.runAfterDelay(25, () -> {
+			helper.assertValueEqual("0 1 1", counts(player), "events at the end");
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void aSkipKeepsWhatIsBeforeIt(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 0, 1);
+		helper.runAfterDelay(1, () -> call(scripts, "play", zombie, "ucmgametest:skips.before", 1.2));
+		helper.runAfterDelay(12, () -> {
+			helper.assertValueEqual("1 0 1", counts(zombie), "events before, in and at the end of the row");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void aSkipRunsATicksRowOnce(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 0, 1);
+		helper.runAfterDelay(1, () -> call(scripts, "play", zombie, "ucmgametest:skips.ticks", 1.0));
+		int[] runs = new int[1];
+		List<Integer> perTick = new ArrayList<>();
+		helper.onEachTick(() -> {
+			int now = count(zombie, "event_middle");
+			if (now > runs[0]) perTick.add(now - runs[0]);
+			runs[0] = now;
+		});
+		helper.runAfterDelay(15, () -> {
+			helper.assertValueEqual("[]", ids(zombie), "playing after the skip");
+			helper.assertTrue(perTick.size() > 8 && perTick.stream().allMatch(n -> n == 1), "runs per tick: " + perTick);
+			helper.assertValueEqual(1, count(zombie, "event_end"), "runs of the row right before the skip");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void anEarlySkipKeepsWhatIsBeforeIt(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.moveTo(helper.absoluteVec(new Vec3(3.5, 0, 3.5)));
+		play(helper, player, "skips.before", "");
+		Playing playing = Animator.active(player).getFirst();
+		helper.runAfterDelay(4, () -> {
+			helper.assertValueEqual("0 0 0", counts(player), "events before the request");
+			Animator.skipRow(player, id("skips.before"), playing.number(), 0);
+			helper.assertTrue(Animator.active(player).getFirst().start() < playing.start(), "the request did nothing");
+			helper.assertValueEqual("1 0 0", counts(player), "events right after the request");
+		});
+		helper.runAfterDelay(12, () -> {
+			helper.assertValueEqual("1 0 1", counts(player), "events at the end");
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void oneSkipPerTick(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.moveTo(helper.absoluteVec(new Vec3(3.5, 0, 3.5)));
+		ResourceLocation loop = id("skips.loop");
+		play(helper, player, "skips.loop", "");
+		Playing playing = Animator.active(player).getFirst();
+		long[] start = new long[1];
+		helper.runAfterDelay(4, () -> {
+			Animator.skipRow(player, loop, playing.number(), 0);
+			start[0] = Animator.active(player).getFirst().start();
+			helper.assertTrue(start[0] < playing.start(), "the first request did nothing");
+			Animator.skipRow(player, loop, playing.number(), 0);
+			helper.assertValueEqual(start[0], Animator.active(player).getFirst().start(), "start after a second request in the same tick");
+		});
+		helper.runAfterDelay(6, () -> {
+			Animator.skipRow(player, loop, playing.number(), 0);
+			helper.assertTrue(Animator.active(player).getFirst().start() < start[0], "the next pass can't skip");
 			helper.getLevel().getServer().getPlayerList().remove(player);
 			helper.succeed();
 		});

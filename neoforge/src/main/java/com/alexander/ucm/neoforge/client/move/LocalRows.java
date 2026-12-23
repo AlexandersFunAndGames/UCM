@@ -1,18 +1,25 @@
 package com.alexander.ucm.neoforge.client.move;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationCarry;
 import com.alexander.ucm.anim.AnimationMovement;
+import com.alexander.ucm.anim.AnimationSkip;
+import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.anim.RowCarry;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.neoforge.AnimationSkipRowPayload;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.script.Where;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -51,12 +58,24 @@ public final class LocalRows {
 		private float pitch;
 		private boolean floats;
 		private final Map<LocalRowHits.Struck, IntSet> struck = new HashMap<>();
+		private final RowCarry carry = new RowCarry();
+		private final List<Pass> moved = new ArrayList<>();
+		private boolean over;
+
+		private List<AnimationCarry> carries() {
+			return ClientAnimations.carries(playing.animation().id());
+		}
+
+		private Pass pass() {
+			return Pass.between(playing.animation(), reached, reached).getFirst();
+		}
 	}
 
 	public static void tick() {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
 		if (player == null || !player.isAlive()) {
+			RUNS.values().forEach(run -> run.carry.clear());
 			RUNS.clear();
 			STARTED.clear();
 			out = following = false;
@@ -64,33 +83,81 @@ public final class LocalRows {
 		}
 		if (mc.isPaused()) return;
 		long now = player.level().getGameTime();
-		Set<Key> there = new HashSet<>();
-		List<Playing> list = ClientAnimations.playing(player.getId(), now);
-		if (list != null) {
-			for (Playing playing : list) {
-				ResourceLocation id = playing.animation().id();
-				if (playing.stoppedAt() != Double.POSITIVE_INFINITY || ClientAnimations.movements(id).isEmpty() && ClientAnimations.hitboxes(id).isEmpty()) continue;
-				Key key = new Key(id, playing.start(), playing.number());
-				there.add(key);
-				RUNS.computeIfAbsent(key, k -> new Run()).playing = playing;
-			}
-		}
-		settle(player);
 		boolean stunned = Hits.stunned(player);
+		settle(player);
 		if (stunned) STARTED.clear();
 		else start(player);
 		out = locked = floats = false;
 		way = Vec3.ZERO;
+		Set<Key> there = new HashSet<>();
+		List<Playing> list = ClientAnimations.playing(player.getId(), now);
+		if (list != null) {
+			for (Playing playing : List.copyOf(list)) {
+				ResourceLocation id = playing.animation().id();
+				if (playing.stoppedAt() != Double.POSITIVE_INFINITY || ClientAnimations.movements(id).isEmpty() && ClientAnimations.hitboxes(id).isEmpty() && ClientAnimations.skips(id).isEmpty()) continue;
+				Key key = new Key(id, playing.start(), playing.number());
+				Run run = RUNS.computeIfAbsent(key, k -> new Run());
+				run.playing = playing;
+				if (!stunned && (player.onGround() || player.isInLiquid()) && skip(player, run, now)) {
+					RUNS.remove(key);
+					key = new Key(id, run.playing.start(), playing.number());
+					RUNS.put(key, run);
+				}
+				there.add(key);
+			}
+		}
 		var runs = RUNS.entrySet().iterator();
 		while (runs.hasNext()) {
 			var entry = runs.next();
 			Run run = entry.getValue();
 			boolean gone = !there.contains(entry.getKey());
-			if (!gone || ranOut(run.playing, now)) advance(player, run, now, stunned);
-			if (gone) runs.remove();
+			boolean over = gone && ranOut(run.playing, now);
+			if (!gone || over) advance(player, run, now, stunned);
+			run.over = over;
+			if (!gone || over) continue;
+			run.carry.clear();
+			runs.remove();
 		}
 		if (following) LocalMoves.go(player, way, floats);
 		else if (!LocalMoves.following()) start(player);
+	}
+
+	static void carry(LocalPlayer player, int number, LivingEntity target) {
+		for (Run run : RUNS.values()) {
+			if (run.playing.number() == number) run.carry.add(player, target, run.carries(), run.pass());
+		}
+	}
+
+	public static void carryAlong() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null || mc.isPaused()) return;
+		RUNS.values().removeIf(run -> {
+			for (Pass pass : run.moved) run.carry.tick(mc.player, run.carries(), pass);
+			run.moved.clear();
+			if (run.over) run.carry.clear();
+			return run.over;
+		});
+	}
+
+	private static boolean skip(LocalPlayer player, Run run, long now) {
+		Playing playing = run.playing;
+		Animation animation = playing.animation();
+		double at = seconds(playing, now);
+		Pass pass = Pass.between(animation, at, at).getFirst();
+		for (AnimationSkip row : ClientAnimations.skips(animation.id())) {
+			double target = row.target(animation, pass), reached = target - Animator.JUST_BEFORE;
+			if (!row.holds(pass) || run.checked >= reached) continue;
+			double before = row.before(animation, pass);
+			if (run.checked < before) LocalRowHits.check(player, playing, Pass.between(animation, run.checked, before), run.struck);
+			if (run.reached < before) move(player, run, before, false);
+			ClientAnimations.jump(now, player.getId(), animation.id(), playing.number(), target);
+			run.playing = playing.jump(now, target);
+			run.reached = run.checked = reached;
+			LocalAttacks.jumped(run.playing);
+			PacketDistributor.sendToServer(new AnimationSkipRowPayload(animation.id(), playing.number(), row.index()));
+			return true;
+		}
+		return false;
 	}
 
 	static void settle(LocalPlayer player) {
@@ -128,12 +195,18 @@ public final class LocalRows {
 	}
 
 	private static void advance(LocalPlayer player, Run run, long now, boolean stunned) {
-		Playing playing = run.playing;
 		hits(player, run, now);
+		move(player, run, Math.max(run.reached, seconds(run.playing, run.playing.shown(now))), stunned);
+	}
+
+	private static void move(LocalPlayer player, Run run, double to, boolean stunned) {
+		Animation animation = run.playing.animation();
 		double from = run.reached;
-		run.reached = Math.max(from, seconds(playing, playing.shown(now)));
-		for (Pass pass : Pass.between(playing.animation(), from, run.reached)) {
-			for (AnimationMovement row : ClientAnimations.movements(playing.animation().id())) {
+		run.reached = to;
+		List<Pass> passes = Pass.between(animation, from, to);
+		run.moved.addAll(passes);
+		for (Pass pass : passes) {
+			for (AnimationMovement row : ClientAnimations.movements(animation.id())) {
 				if (pass.to() < row.from() || pass.from() >= row.to()) continue;
 				Move.Movement movement = row.movement();
 				boolean starts = pass.from() < row.from();

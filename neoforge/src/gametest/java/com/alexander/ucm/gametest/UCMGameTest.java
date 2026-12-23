@@ -1,5 +1,6 @@
 package com.alexander.ucm.gametest;
 
+import com.alexander.ucm.neoforge.AnimationJumpPayload;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.AnimationStopPayload;
 import com.alexander.ucm.neoforge.NativeStatePayload;
@@ -28,8 +29,9 @@ public class UCMGameTest {
 		modEventBus.addListener(RegisterEvent.class, event -> event.register(ScriptRegistries.NODE_TYPE_KEY, registry ->
 			registry.register(ResourceLocation.fromNamespaceAndPath("ucmgametest", "client_only"),
 				NodeType.action().side(Side.CLIENT).build(a -> (ActionNode) c -> {}))));
+		// mock players skip the handshake and get payloads sent to nearby players. HIGHEST runs before our login sync
 		NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerEvent.PlayerLoggedInEvent.class, event ->
 			ChannelAttributes.getOrCreateCommonChannels(((ServerPlayer) event.getEntity()).connection.getConnection(), ConnectionProtocol.PLAY).addAll(List.of(
-				AnimationPlayPayload.TYPE.id(), AnimationStopPayload.TYPE.id(), NativeStatePayload.TYPE.id(), TargetPayload.TYPE.id(), WorldDataPayload.TYPE.id())));
+				AnimationPlayPayload.TYPE.id(), AnimationJumpPayload.TYPE.id(), AnimationStopPayload.TYPE.id(), NativeStatePayload.TYPE.id(), TargetPayload.TYPE.id(), WorldDataPayload.TYPE.id())));
 	}
 }

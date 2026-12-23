@@ -5,10 +5,13 @@ import com.alexander.ucm.ai.Activities;
 import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationCarry;
 import com.alexander.ucm.anim.AnimationEvent;
 import com.alexander.ucm.anim.AnimationHitbox;
 import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationRows;
+import com.alexander.ucm.anim.AnimationSkip;
+import com.alexander.ucm.anim.AnimationStop;
 import com.alexander.ucm.anim.AnimationTicks;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.AnimationWindow;
@@ -108,6 +111,9 @@ public final class Scripts {
 	private final Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes;
 	private final Map<ResourceLocation, List<AnimationMovement>> animationMovements;
 	private final Map<ResourceLocation, List<AnimationWindow>> animationWindows;
+	private final Map<ResourceLocation, List<AnimationStop>> animationStops;
+	private final Map<ResourceLocation, List<AnimationSkip>> animationSkips;
+	private final Map<ResourceLocation, List<AnimationCarry>> animationCarries;
 	private final Map<ResourceLocation, AnimationValues> animationValues;
 	private final Map<ResourceLocation, JsonElement> animationFiles;
 	private final Moves moves;
@@ -118,6 +124,7 @@ public final class Scripts {
 	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai,
 		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents, Map<ResourceLocation, List<AnimationTicks>> animationTicks,
 		Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes, Map<ResourceLocation, List<AnimationMovement>> animationMovements, Map<ResourceLocation, List<AnimationWindow>> animationWindows,
+		Map<ResourceLocation, List<AnimationStop>> animationStops, Map<ResourceLocation, List<AnimationSkip>> animationSkips, Map<ResourceLocation, List<AnimationCarry>> animationCarries,
 		Map<ResourceLocation, AnimationValues> animationValues, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, Attacks attacks, List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
 		this.events = events;
@@ -130,6 +137,9 @@ public final class Scripts {
 		this.animationHitboxes = animationHitboxes;
 		this.animationMovements = animationMovements;
 		this.animationWindows = animationWindows;
+		this.animationStops = animationStops;
+		this.animationSkips = animationSkips;
+		this.animationCarries = animationCarries;
 		this.animationValues = animationValues;
 		this.animationFiles = animationFiles;
 		this.moves = moves;
@@ -199,6 +209,18 @@ public final class Scripts {
 
 	public Map<ResourceLocation, List<AnimationWindow>> animationWindows() {
 		return animationWindows;
+	}
+
+	public Map<ResourceLocation, List<AnimationStop>> animationStops() {
+		return animationStops;
+	}
+
+	public Map<ResourceLocation, List<AnimationSkip>> animationSkips() {
+		return animationSkips;
+	}
+
+	public Map<ResourceLocation, List<AnimationCarry>> animationCarries() {
+		return animationCarries;
 	}
 
 	public Map<ResourceLocation, AnimationValues> animationValues() {
@@ -454,7 +476,7 @@ public final class Scripts {
 			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
 		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
 			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationTicks), Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()),
-			Map.copyOf(rows.values()), Map.copyOf(animationFiles), moves, attacks, List.copyOf(errors), warnings);
+			Map.copyOf(rows.stops()), Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(animationFiles), moves, attacks, List.copyOf(errors), warnings);
 	}
 
 	@Nullable

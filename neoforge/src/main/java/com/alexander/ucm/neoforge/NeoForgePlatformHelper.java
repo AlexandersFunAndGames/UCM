@@ -206,8 +206,13 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
+	public void jumpAnimationToOthers(LivingEntity entity, Playing playing, double seconds) {
+		PacketDistributor.sendToPlayersTrackingEntity(entity, new AnimationJumpPayload(entity.getId(), playing.animation().id(), playing.number(), seconds));
+	}
+
+	@Override
 	public void cancelMove(ServerPlayer player, int sequence) {
-		PacketDistributor.sendToPlayer(player, new MoveCancelPayload(sequence, PlayerMoves.left(player)));
+		UCMNeoForge.sendIfListening(player, new MoveCancelPayload(sequence, PlayerMoves.left(player)));
 	}
 
 	@Override
@@ -222,12 +227,12 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 
 	@Override
 	public void carry(ServerPlayer player, int sequence, int target) {
-		PacketDistributor.sendToPlayer(player, new MoveCarryPayload(sequence, target));
+		UCMNeoForge.sendIfListening(player, new MoveCarryPayload(sequence, target));
 	}
 
 	@Override
 	public void landed(ServerPlayer player, int sequence, int phase, int hits, int freeze, float shake) {
-		PacketDistributor.sendToPlayer(player, new MoveLandedPayload(sequence, phase, hits, freeze, shake));
+		UCMNeoForge.sendIfListening(player, new MoveLandedPayload(sequence, phase, hits, freeze, shake));
 	}
 
 	@Override
@@ -237,7 +242,7 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 
 	@Override
 	public void playMove(ServerPlayer player, ResourceLocation move, int played) {
-		PacketDistributor.sendToPlayer(player, new MovePlayPayload(move, played));
+		UCMNeoForge.sendIfListening(player, new MovePlayPayload(move, played));
 	}
 
 	@Override
@@ -247,7 +252,7 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 
 	@Override
 	public void stun(ServerPlayer player, int ticks) {
-		PacketDistributor.sendToPlayer(player, new StunPayload(ticks));
+		UCMNeoForge.sendIfListening(player, new StunPayload(ticks));
 	}
 
 	@Override

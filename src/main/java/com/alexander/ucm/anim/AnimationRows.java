@@ -18,16 +18,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTicks.Source> ticks, List<AnimationHitbox.Source> hitboxes, Map<ResourceLocation, List<AnimationMovement>> movements,
-	Map<ResourceLocation, List<AnimationWindow>> windows, Map<ResourceLocation, AnimationValues> values) {
-	private static final Set<String> KEYS = Set.of("events", "ticks", "hitboxes", "movement", "windows", "values");
-	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows");
+	Map<ResourceLocation, List<AnimationWindow>> windows, Map<ResourceLocation, List<AnimationStop>> stops, Map<ResourceLocation, List<AnimationSkip>> skips,
+	Map<ResourceLocation, List<AnimationCarry>> carries, Map<ResourceLocation, AnimationValues> values) {
+	private static final Set<String> KEYS = Set.of("events", "ticks", "hitboxes", "movement", "windows", "stops", "skips", "carry", "values");
+	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows", "stops", "skips", "carry");
 	private static final Set<String> HITBOX_SENT = HitboxRow.KEYS.stream().filter(key -> !key.equals("actions") && !key.equals("target")).collect(Collectors.toUnmodifiableSet());
 
 	public static AnimationRows parse(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, List<LoadError> errors) {
-		AnimationRows rows = new AnimationRows(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+		AnimationRows rows = new AnimationRows(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
 		new TreeMap<>(files).forEach((file, json) -> {
 			if (!(json instanceof JsonObject root) || !(root.get("animations") instanceof JsonObject animations) || !root.has("ucm")) return;
 			Parser parser = new Parser(file, errors);
@@ -58,6 +60,9 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		if (object.has("hitboxes")) AnimationHitbox.parse(animation, object.get("hitboxes"), where.child("hitboxes"), parser, errors, hitboxes);
 		if (object.has("movement")) movements.put(animation.id(), AnimationMovement.parse(animation, object.get("movement"), where.child("movement"), parser, errors));
 		if (object.has("windows")) windows.put(animation.id(), AnimationWindow.parse(animation, object.get("windows"), where.child("windows"), parser, errors));
+		if (object.has("stops")) stops.put(animation.id(), AnimationStop.parse(animation, object.get("stops"), where.child("stops"), parser, errors));
+		if (object.has("skips")) skips.put(animation.id(), AnimationSkip.parse(animation, object.get("skips"), where.child("skips"), parser, errors));
+		if (object.has("carry")) carries.put(animation.id(), AnimationCarry.parse(animation, object.get("carry"), where.child("carry"), parser, errors));
 		if (!object.has("values")) return;
 		Set<String> taken = new HashSet<>(Set.of("this", "level"));
 		hitboxes.subList(before, hitboxes.size()).forEach(hitbox -> taken.add(hitbox.target()));
@@ -84,6 +89,27 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		return rows;
 	}
 
+	interface Row<T> {
+		T parse(JsonObject object, int index, Where where);
+	}
+
+	static <T> List<T> rows(JsonElement json, Where at, Set<String> keys, String example, Parser parser, List<LoadError> errors, Row<T> row) {
+		List<T> rows = new ArrayList<>();
+		List<JsonElement> list = HitboxRow.list(json);
+		for (int i = 0; i < list.size(); i++) {
+			Where where = json instanceof JsonArray ? at.index(i) : at;
+			if (!(list.get(i) instanceof JsonObject object)) {
+				parser.fail(where, "expected a row like " + example);
+				continue;
+			}
+			int before = errors.size();
+			Fields.unknownKeys(object, keys, where.path() + ".", parser);
+			T parsed = row.parse(object, i, where);
+			if (errors.size() == before) rows.add(parsed);
+		}
+		return List.copyOf(rows);
+	}
+
 	static float time(JsonObject object, String key, Animation animation, Where where, Parser parser) {
 		if (object.get(key) instanceof JsonPrimitive p && p.isNumber() && p.getAsFloat() >= 0 && p.getAsFloat() <= animation.length()) return p.getAsFloat();
 		parser.fail(where.child(key), object.has(key) ? "expected seconds inside the animation, 0 to " + animation.length() : "missing \"" + key + "\"");
@@ -103,8 +129,15 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 
 	private static boolean strip(JsonObject entry) {
 		entry.keySet().retainAll(SENT);
-		known(entry, "hitboxes", HITBOX_SENT);
-		known(entry, "movement", AnimationMovement.KEYS);
+		sent(entry, "hitboxes", row -> {
+			JsonObject hitbox = whole(row, HitboxRow.KEYS);
+			hitbox.keySet().retainAll(HITBOX_SENT);
+			return hitbox;
+		});
+		sent(entry, "movement", row -> whole(row, AnimationMovement.KEYS));
+		sent(entry, "stops", row -> whole(row, AnimationStop.KEYS));
+		sent(entry, "skips", row -> whole(row, AnimationSkip.KEYS));
+		sent(entry, "carry", row -> whole(row, AnimationCarry.KEYS));
 		if (entry.get("windows") instanceof JsonObject windows) {
 			windows.entrySet().removeIf(window -> !(window.getValue() instanceof JsonObject object) || !AnimationWindow.KEYS.containsAll(object.keySet()));
 		} else {
@@ -113,17 +146,15 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		return !entry.isEmpty();
 	}
 
-	private static void known(JsonObject entry, String key, Set<String> keys) {
+	private static void sent(JsonObject entry, String key, UnaryOperator<JsonElement> row) {
 		if (entry.get(key) instanceof JsonArray rows) {
-			for (int i = 0; i < rows.size(); i++) rows.set(i, known(rows.get(i), keys));
+			rows.asList().replaceAll(row);
 		} else if (entry.has(key)) {
-			entry.add(key, known(entry.get(key), keys));
+			entry.add(key, row.apply(entry.get(key)));
 		}
 	}
 
-	private static JsonObject known(JsonElement row, Set<String> keys) {
-		if (!(row instanceof JsonObject object)) return new JsonObject();
-		object.keySet().retainAll(keys);
-		return object;
+	private static JsonObject whole(JsonElement row, Set<String> keys) {
+		return row instanceof JsonObject object && keys.containsAll(object.keySet()) ? object : new JsonObject();
 	}
 }

@@ -1,7 +1,10 @@
 package com.alexander.ucm;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationCarry;
 import com.alexander.ucm.anim.AnimationRows;
+import com.alexander.ucm.anim.AnimationSkip;
+import com.alexander.ucm.anim.AnimationStop;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.HitboxRow;
@@ -386,7 +389,7 @@ class CoreTests {
 		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"), AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
 		Animations.load(sent, new ArrayList<>(), new HashMap<>(), spots);
 		List<HitboxRow> rows = HitboxRow.load(sent, spots).get(id("slam"));
-		assertEquals(List.of(0, 4, 5, 10), rows.stream().map(HitboxRow::index).toList(), "rows on the client");
+		assertEquals(List.of(0, 5, 10), rows.stream().map(HitboxRow::index).toList(), "rows on the client");
 		Move.Hit blade = rows.getLast().hit();
 		assertEquals("OFF_HAND 0.5 1.0", blade.hand() + " " + blade.from() + " " + blade.to(), "hand and part on the client");
 	}
@@ -449,6 +452,71 @@ class CoreTests {
 	}
 
 	@Test
+	void stopSkipAndCarryRowErrors() {
+		Scripts scripts = load("animations/slam", """
+			{
+				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}, "animation.wave": {"animation_length": 1, "bones": {}}, "animation.jab": {"animation_length": 1, "bones": {}}},
+				"ucm": {
+					"animation.slam": {
+						"stops": [
+							{"from": 0.5, "input": "use"},
+							{"from": 0.5, "input": "hold"},
+							{"from": 0.5},
+							{"input": "use"},
+							{"from": 1, "input": "use"},
+							{"from": 0.5, "to": 0.5, "input": "use"},
+							{"from": 0.5, "to": 1.5, "input": "use"},
+							{"from": 0.5, "input": "use", "when": "land"},
+							[],
+							{"from": 0, "to": 0.4, "input": "key_4"}
+						],
+						"skips": [
+							{"from": 0.2, "to": 0.8, "when": "air"},
+							{"from": 0.2, "to": 0.8},
+							{"from": 0.2, "when": "land"},
+							{"from": 0.8, "to": 0.2, "when": "land"},
+							{"from": 1.2, "to": 0.8, "when": "land"},
+							{"from": 0.2, "to": 0.8, "when": "land", "input": "use"},
+							"land",
+							{"from": 0.2, "to": 0.8, "when": "land"}
+						],
+						"carry": [
+							{"from": 0.3},
+							{"from": 0.6, "to": 0.3},
+							{"from": 0.3, "to": 2},
+							{"from": 0.3, "to": 0.6, "when": "land"},
+							3,
+							{"from": 0.3, "to": 0.6}
+						],
+						"windows": {"combo": {"from": 0.4}},
+						"hitboxes": {"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "actions": []}
+					},
+					"animation.wave": {"stops": {"from": 0.2, "input": "click"}, "skips": {"from": 0, "to": 1, "when": "land"}, "carry": {"from": 0, "to": 1}},
+					"animation.jab": {"stops": 1, "skips": {"from": 0, "to": 1, "when": 1}, "carry": "all"}
+				}
+			}""");
+		String jab = "ucm.animation.jab.", stops = "ucm.animation.slam.stops", skips = "ucm.animation.slam.skips", carry = "ucm.animation.slam.carry";
+		assertEquals(List.of(jab + "carry", jab + "skips.when", jab + "stops", carry + "[0].to", carry + "[1].to", carry + "[2].to", carry + "[3].when", carry + "[4]",
+			skips + "[0].when", skips + "[1].when", skips + "[2].to", skips + "[3].to", skips + "[4].from", skips + "[5].input", skips + "[6]",
+			stops + "[1].input", stops + "[2].input", stops + "[3].from", stops + "[4].from", stops + "[5].to", stops + "[6].to", stops + "[7].when", stops + "[8]"),
+			scripts.errors().stream().map(LoadError::path).sorted().toList(), () -> "errors: " + scripts.errors());
+		assertNotNull(scripts.animation(id("jab")), "the animation didn't load");
+		assertEquals(List.of(new AnimationStop(0, 0.5F, 1, Move.Trigger.USE), new AnimationStop(9, 0, 0.4F, Move.Trigger.KEY_4)), scripts.animationStops().get(id("slam")), "stops rows that are fine");
+		assertEquals(List.of(new AnimationSkip(7, 0.2F, 0.8F)), scripts.animationSkips().get(id("slam")), "skips rows that are fine");
+		assertEquals(List.of(new AnimationCarry(0.3F, 0.6F)), scripts.animationCarries().get(id("slam")), "carry rows that are fine");
+		assertEquals(List.of(new AnimationStop(0, 0.2F, 1, Move.Trigger.CLICK)), scripts.animationStops().get(id("wave")), "one row without a list");
+		assertEquals(1, scripts.animationWindows().get(id("slam")).size(), "the window next to them");
+		assertEquals(1, scripts.animationHitboxes().get(id("slam")).size(), "the hitbox next to them");
+
+		Map<Where, Animation> spots = new HashMap<>();
+		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"), AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
+		Animations.load(sent, new ArrayList<>(), new HashMap<>(), spots);
+		assertEquals(scripts.animationStops(), AnimationStop.load(sent, spots), "stops rows on the client");
+		assertEquals(scripts.animationSkips(), AnimationSkip.load(sent, spots), "skips rows on the client");
+		assertEquals(scripts.animationCarries(), AnimationCarry.load(sent, spots), "carry rows on the client");
+	}
+
+	@Test
 	void animationValueErrors() {
 		Scripts scripts = load("animations/slam", """
 			{
@@ -482,8 +550,11 @@ class CoreTests {
 					"hitboxes": [{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}}, "target": "victim", "actions": [{"type": "stop_animation", "of": "$victim"}]},
 						{"from": 0.5, "to": 0.6, "shape": "sphere", "range": 2, "action": [{"type": "stop_animation", "of": "$target"}]},
 						[{"actions": [{"type": "stop_animation", "of": "$target"}]}]],
-					"movement": {"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}},
+					"movement": [{"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}}, {"from": 0.6, "to": 0.8, "impulses": [0, 0, 1]}],
 					"windows": {"combo": {"from": 0.4, "linger": 5, "early": true}, "parry": {"from": 0, "to": 0.2}, "typo": {"from": 0.2, "actions": [{"type": "stop_animation", "of": "$this"}]}, "list": []},
+					"stops": [{"from": 0.5, "input": "use"}, {"from": 0.2, "input": "click", "actions": [{"type": "stop_animation", "of": "$this"}]}, 5],
+					"skips": {"from": 0.3, "to": 0.8, "when": "land"},
+					"carry": [{"from": 0.3, "to": 0.6}, {"from": 0.7, "to": 0.9, "target": "victim"}],
 					"ticks": [{"from": 0.1, "to": 0.4, "actions": [{"type": "stop_animation", "of": "$this"}]}]
 				},
 				"animation.wave": {"ticks": {"from": 0.1, "to": 0.4, "actions": []}, "events": {"0.5": [{"type": "stop_animation", "of": "$this"}]}}
@@ -492,9 +563,12 @@ class CoreTests {
 			{%s, "ucm": {
 				"animation.slam": {
 					"hitboxes": [{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}}},
-						{"from": 0.5, "to": 0.6, "shape": "sphere", "range": 2}, {}],
-					"movement": {"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}},
-					"windows": {"combo": {"from": 0.4, "linger": 5, "early": true}, "parry": {"from": 0, "to": 0.2}}
+						{}, {}],
+					"movement": [{"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}}, {}],
+					"windows": {"combo": {"from": 0.4, "linger": 5, "early": true}, "parry": {"from": 0, "to": 0.2}},
+					"stops": [{"from": 0.5, "input": "use"}, {}, {}],
+					"skips": {"from": 0.3, "to": 0.8, "when": "land"},
+					"carry": [{"from": 0.3, "to": 0.6}, {}]
 				}
 			}}""".formatted(animations));
 		JsonElement before = file.deepCopy();

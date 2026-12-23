@@ -1,0 +1,38 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.skips.once": {"animation_length": 2, "bones": {}},
+		"animation.skips.before": {"animation_length": 1.2, "bones": {}},
+		"animation.skips.ticks": {"animation_length": 1.2, "bones": {}},
+		"animation.skips.loop": {"loop": true, "animation_length": 2, "bones": {}}
+	},
+	"ucm": {
+		"animation.skips.once": {
+			"events": {
+				"1.0": {"type": "store", "key": "event_start", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_start", "of": "$this"}, "b": 1}},
+				"1.5": {"type": "store", "key": "event_middle", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_middle", "of": "$this"}, "b": 1}},
+				"1.8": {"type": "store", "key": "event_end", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_end", "of": "$this"}, "b": 1}}
+			},
+			"hitboxes": {"from": 0.5, "to": 1.5, "shape": "sphere", "range": 2, "actions": {"type": "store", "key": "row_hits", "of": "$target", "value": {"type": "add", "a": {"type": "data", "key": "row_hits", "of": "$target"}, "b": 1}}},
+			"skips": {"from": 0.2, "to": 1.5, "when": "land"}
+		},
+		"animation.skips.before": {
+			"events": {
+				"0.25": {"type": "store", "key": "event_start", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_start", "of": "$this"}, "b": 1}},
+				"0.6": {"type": "store", "key": "event_middle", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_middle", "of": "$this"}, "b": 1}},
+				"1.0": {"type": "store", "key": "event_end", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_end", "of": "$this"}, "b": 1}}
+			},
+			"skips": {"from": 0.3, "to": 1, "when": "land"}
+		},
+		"animation.skips.ticks": {
+			"ticks": [
+				{"from": 0, "to": 1.2, "actions": {"type": "store", "key": "event_middle", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_middle", "of": "$this"}, "b": 1}}},
+				{"from": 0.26, "to": 0.29, "actions": {"type": "store", "key": "event_end", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "event_end", "of": "$this"}, "b": 1}}}
+			],
+			"skips": {"from": 0.3, "to": 1, "when": "land"}
+		},
+		"animation.skips.loop": {
+			"skips": {"from": 0.05, "to": 1.95, "when": "land"}
+		}
+	}
+}

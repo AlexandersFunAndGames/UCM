@@ -1,0 +1,6 @@
+{
+	"input": "key_3",
+	"holding": ["minecraft:breeze_rod"],
+	"can_start": {"type": "get", "property": "is_sprinting", "of": "$this"},
+	"start": {"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.guard"}
+}

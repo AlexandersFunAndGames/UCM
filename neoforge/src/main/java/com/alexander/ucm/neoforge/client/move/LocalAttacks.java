@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.move;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationStop;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.HitboxRow;
@@ -14,6 +15,7 @@ import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
+import com.alexander.ucm.neoforge.AnimationStopRowPayload;
 import com.alexander.ucm.neoforge.AttackStartPayload;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
@@ -60,6 +62,7 @@ public final class LocalAttacks {
 		@Nullable
 		private Playing playing;
 		private double landed = Double.POSITIVE_INFINITY;
+		private double jumped;
 
 		private Run(Attack attack, int sequence) {
 			this.attack = attack;
@@ -120,24 +123,28 @@ public final class LocalAttacks {
 			if (!player.isUsingItem() && press(player, kept.input, kept.held) && kept.input == Move.Trigger.USE) useTaken = using;
 		}
 		if (last != null && last.landed != Double.POSITIVE_INFINITY) {
-			Chain since = new Since(last.landed);
+			Chain since = new Since(Math.max(last.landed, last.jumped));
 			last.landed = Double.POSITIVE_INFINITY;
 			if (!player.isUsingItem()) press(player, Move.Trigger.HIT, 0, since);
 		}
 		if (CHAIN.current() != null && !player.isUsingItem() && (player.onGround() || player.isInLiquid()) && ClientAttacks.attacks().fits(player, Move.Trigger.LAND)) press(player, Move.Trigger.LAND, 0);
 		for (int i = 0; i < LocalMoves.KEYS.length; i++) {
 			Move.Trigger input = Move.Trigger.values()[Move.Trigger.KEY_1.ordinal() + i];
-			if (!ClientAttacks.attacks().fits(player, input)) continue;
+			if (!ClientAttacks.attacks().fits(player, input) && stops(input) == null) continue;
 			while (LocalMoves.KEYS[i].consumeClick()) {
-				if (!player.isUsingItem()) press(player, input, 0);
+				if (!player.isUsingItem()) pressed(player, input);
 			}
 		}
-		if (!player.isUsingItem() && ((KeyMappingAccessor) mc.options.keyAttack).ucm$getClickCount() > 0 && handles(mc)) {
-			while (mc.options.keyAttack.consumeClick()) press(player, Move.Trigger.CLICK, 0);
+		if (!player.isUsingItem() && ((KeyMappingAccessor) mc.options.keyAttack).ucm$getClickCount() > 0) {
+			if (handles(mc)) {
+				while (mc.options.keyAttack.consumeClick()) pressed(player, Move.Trigger.CLICK);
+			} else {
+				stopped(player, Move.Trigger.CLICK);
+			}
 		}
 		if (held > 0 && !holdUsed && !spent && swings(mc, Move.Trigger.HOLD, held)) holdUsed = press(player, Move.Trigger.HOLD, held);
 		if (released > 0 && !spent) press(player, Move.Trigger.RELEASE, released);
-		if (usePressed && press(player, Move.Trigger.USE, 0)) useTaken = true;
+		if (usePressed && pressed(player, Move.Trigger.USE)) useTaken = true;
 	}
 
 	private static boolean free(LocalPlayer player) {
@@ -172,11 +179,43 @@ public final class LocalAttacks {
 	}
 
 	private static boolean press(LocalPlayer player, Move.Trigger input, int held, Chain chain) {
-		Attack attack = ClientAttacks.attacks().pick(player, input, held, chain);
-		if (attack == null || !PlatformHelper.getInstance().canStart(player, attack)) {
-			if (input != Move.Trigger.HOLD && input != Move.Trigger.LAND) keep(player, input, held);
-			return false;
+		if (start(player, input, held, chain)) return true;
+		if (input != Move.Trigger.HOLD && input != Move.Trigger.LAND) keep(player, input, held);
+		return false;
+	}
+
+	private static boolean pressed(LocalPlayer player, Move.Trigger input) {
+		if (start(player, input, 0, CHAIN)) return true;
+		if (stopped(player, input)) return start(player, input, 0, CHAIN);
+		keep(player, input, 0);
+		return false;
+	}
+
+	private static boolean stopped(LocalPlayer player, Move.Trigger input) {
+		AnimationStop row = stops(input);
+		if (row == null) return false;
+		ResourceLocation animation = last.playing.animation().id();
+		LocalRows.report(player, animation);
+		stop(player);
+		PacketDistributor.sendToServer(new AnimationStopRowPayload(animation, last.sequence, row.index()));
+		return true;
+	}
+
+	@Nullable
+	private static AnimationStop stops(Move.Trigger input) {
+		if (!running) return null;
+		Animation animation = last.playing.animation();
+		double at = seconds();
+		if (animation.loop() == Animation.Loop.LOOP) at %= animation.length();
+		for (AnimationStop row : ClientAnimations.stops(animation.id())) {
+			if (row.input() == input && row.holds(at)) return row;
 		}
+		return null;
+	}
+
+	private static boolean start(LocalPlayer player, Move.Trigger input, int held, Chain chain) {
+		Attack attack = ClientAttacks.attacks().pick(player, input, held, chain);
+		if (attack == null || !PlatformHelper.getInstance().canStart(player, attack)) return false;
 		replace(player);
 		run(player, attack, ++sequence);
 		PacketDistributor.sendToServer(new AttackStartPayload(attack.id(), sequence, held, played));
@@ -271,6 +310,12 @@ public final class LocalAttacks {
 		} else if (playing == null) {
 			forget(player);
 		}
+	}
+
+	static void jumped(Playing playing) {
+		if (!running || !playing.move() || playing.number() != last.sequence || !playing.animation().id().equals(last.playing.animation().id())) return;
+		last.playing = playing;
+		last.jumped = seconds();
 	}
 
 	private static void forget(LocalPlayer player) {

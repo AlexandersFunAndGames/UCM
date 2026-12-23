@@ -83,7 +83,7 @@ public record HitboxRow(Where where, int index, float from, float to, Move.Hit h
 	}
 
 	public boolean out(Pass pass) {
-		return Math.max(pass.from(), from) < Math.min(pass.to(), to);
+		return Math.max(pass.from(), from) < Math.min(pass.to(), to) - 1e-5;
 	}
 
 	public List<Move.Area> path(Pass pass) {

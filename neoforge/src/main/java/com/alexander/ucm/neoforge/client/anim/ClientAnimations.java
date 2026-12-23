@@ -2,7 +2,10 @@ package com.alexander.ucm.neoforge.client.anim;
 
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animation.Original;
+import com.alexander.ucm.anim.AnimationCarry;
 import com.alexander.ucm.anim.AnimationMovement;
+import com.alexander.ucm.anim.AnimationSkip;
+import com.alexander.ucm.anim.AnimationStop;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.HitboxRow;
@@ -32,6 +35,9 @@ public final class ClientAnimations {
 	private static Map<ResourceLocation, List<AnimationMovement>> movements = Map.of();
 	private static Map<ResourceLocation, List<HitboxRow>> hitboxes = Map.of();
 	private static Map<ResourceLocation, List<AnimationWindow>> windows = Map.of();
+	private static Map<ResourceLocation, List<AnimationStop>> stops = Map.of();
+	private static Map<ResourceLocation, List<AnimationSkip>> skips = Map.of();
+	private static Map<ResourceLocation, List<AnimationCarry>> carries = Map.of();
 	@Nullable
 	private static Animation edited;
 
@@ -45,6 +51,9 @@ public final class ClientAnimations {
 		movements = AnimationMovement.load(json, spots);
 		hitboxes = HitboxRow.load(json, spots);
 		windows = AnimationWindow.load(json, spots);
+		stops = AnimationStop.load(json, spots);
+		skips = AnimationSkip.load(json, spots);
+		carries = AnimationCarry.load(json, spots);
 		replacing.keySet().removeIf(Original::recorded);
 		replace(replacing);
 		RecordedCopies.replace(animations.values());
@@ -77,6 +86,18 @@ public final class ClientAnimations {
 
 	public static List<AnimationWindow> windows(ResourceLocation id) {
 		return windows.getOrDefault(id, List.of());
+	}
+
+	public static List<AnimationStop> stops(ResourceLocation id) {
+		return stops.getOrDefault(id, List.of());
+	}
+
+	public static List<AnimationSkip> skips(ResourceLocation id) {
+		return skips.getOrDefault(id, List.of());
+	}
+
+	public static List<AnimationCarry> carries(ResourceLocation id) {
+		return carries.getOrDefault(id, List.of());
 	}
 
 	static boolean previews() {
@@ -113,6 +134,12 @@ public final class ClientAnimations {
 		List<Playing> list = PLAYING.get(entity);
 		if (list == null) return;
 		list.replaceAll(playing -> id == null || playing.animation().id().equals(id) ? playing.stop(now, fade) : playing);
+	}
+
+	public static void jump(long now, int entity, ResourceLocation id, int number, double seconds) {
+		List<Playing> list = PLAYING.get(entity);
+		if (list == null) return;
+		list.replaceAll(playing -> playing.number() == number && playing.animation().id().equals(id) && playing.stoppedAt() == Double.POSITIVE_INFINITY ? playing.jump(now, seconds) : playing);
 	}
 
 	public static void freeze(int entity, double at, int ticks) {
@@ -152,6 +179,9 @@ public final class ClientAnimations {
 		movements = Map.of();
 		hitboxes = Map.of();
 		windows = Map.of();
+		stops = Map.of();
+		skips = Map.of();
+		carries = Map.of();
 		replace(Map.of());
 		RecordedCopies.replace(List.of());
 	}

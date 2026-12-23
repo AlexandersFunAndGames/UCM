@@ -34,6 +34,11 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 		return hold(0, 0);
 	}
 
+	public Playing jump(long now, double seconds) {
+		long ticks = (long) Math.ceil((seconds - 5e-5) * 20 / speed);
+		return new Playing(animation, now - ticks, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, number, 0, 0);
+	}
+
 	private Playing hold(double held, double until) {
 		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, number, held, until);
 	}

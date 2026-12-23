@@ -238,6 +238,20 @@ public final class PlayerAttacks {
 		if (state != null && state.running != null) cancel(player, state);
 	}
 
+	public static void stopRow(Player player, ResourceLocation id, int number, int index) {
+		State state = STATES.get(player);
+		if (state == null || !player.isAlive() || Scripts.current().animationStops().getOrDefault(id, List.of()).stream().noneMatch(row -> row.index() == index)) return;
+		Request waiting = state.waiting;
+		if (waiting != null && waiting.sequence == number) {
+			Attack.Play play = waiting.attack.animation();
+			if (play == null || !play.animation().equals(id)) return;
+			state.waiting = null;
+			if (state.running != null) end(player, state);
+		} else if (state.running != null && state.running.sequence == number && state.running.playing.animation().id().equals(id)) {
+			end(player, state);
+		}
+	}
+
 	public static boolean playing(Player player, @Nullable ResourceLocation id) {
 		State state = STATES.get(player);
 		return state != null && state.running != null && (id == null || state.running.attack.id().equals(id));
@@ -275,6 +289,11 @@ public final class PlayerAttacks {
 		if (STATES.get(player).running != run) return;
 		run.playing = playing;
 		Animator.playToOthers(player, playing, values, run.attack);
+	}
+
+	public static void jumped(Player player, Playing from, Playing to) {
+		State state = STATES.get(player);
+		if (state != null && state.running != null && state.running.playing == from) state.running.playing = to;
 	}
 
 	public static void tick(Player player) {
