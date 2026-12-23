@@ -5,6 +5,7 @@ import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelExport;
+import com.alexander.ucm.neoforge.client.anim.PunchyCompat;
 import com.alexander.ucm.neoforge.client.anim.RecordedCopies;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.alexander.ucm.neoforge.client.editor.EditorWindow;
@@ -26,6 +27,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -61,6 +63,7 @@ public class UCMNeoForgeClient {
 		modEventBus.addListener(EntityRenderersEvent.AddLayers.class, event -> RecordedCopies.remeasure());
 		modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerEntityRenderer(UCMEntities.THROWN_WEAPON, ThrownWeaponRenderer::new));
 		modEventBus.addListener(SeeThrough::register);
+		if (ModList.get().isLoaded("punchy")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(PunchyCompat::register));
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
 			EditorClient.clear();
 			ClientAnimations.reset();

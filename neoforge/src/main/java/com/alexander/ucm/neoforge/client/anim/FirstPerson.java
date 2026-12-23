@@ -6,6 +6,7 @@ import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.ArmedModel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -28,6 +29,7 @@ import java.util.Map;
 
 public final class FirstPerson {
 	private static final boolean FIRST_PERSON_MOD = ModList.get().isLoaded("firstperson");
+	private static final boolean PUNCHY = ModList.get().isLoaded("punchy");
 	private static final Hand RIGHT_ARM = new Hand(), LEFT_ARM = new Hand(), RIGHT_ITEM = new Hand(), LEFT_ITEM = new Hand();
 	private static final Map<String, Hand> HANDS = Map.of("right_arm", RIGHT_ARM, "left_arm", LEFT_ARM, "right_item", RIGHT_ITEM, "left_item", LEFT_ITEM);
 	private static final Quaternionf SCRATCH = new Quaternionf();
@@ -52,13 +54,25 @@ public final class FirstPerson {
 		return false;
 	}
 
+	public static boolean punchy() {
+		return PUNCHY && PunchyCompat.draws();
+	}
+
+	public static boolean showsArms() {
+		return UCMClientConfig.FIRST_PERSON_ARMS.get() && !punchy();
+	}
+
+	public static void posed(ArmedModel model, PoseStack pose, Hand rightItem, Hand leftItem) {
+		if (punchy()) PunchyCompat.body(model, pose, rightItem, leftItem);
+	}
+
 	public static float bodyWeight() {
-		if (!on()) return 0;
+		if (!on() || punchy()) return 0;
 		Minecraft mc = Minecraft.getInstance();
 		return mc.options.hideGui ? 1 : moveWeight(mc.player);
 	}
 
-	private static float moveWeight(LocalPlayer player) {
+	static float moveWeight(LocalPlayer player) {
 		double now = now(player);
 		float sum = 0;
 		for (Playing p : ClientAnimations.playing(player.getId(), now)) {
@@ -130,6 +144,7 @@ public final class FirstPerson {
 	}
 
 	public static boolean holds(ItemStack stack, boolean left, PoseStack pose) {
+		if (punchy()) return false;
 		HeldItem held = held(left);
 		if (stack.getItem() instanceof MapItem || !held.reached || held.taken) return true;
 		LEVEL_PROJECTION.set(RenderSystem.getProjectionMatrix());

@@ -14,12 +14,12 @@ public final class UCMClientConfig {
 		.define("first_person_model", true);
 
 	public static final ModConfigSpec.BooleanValue FIRST_PERSON_ARMS = BUILDER
-		.comment("Show your arms and armor sleeves with the first person model, not just the held items")
+		.comment("Show your arms and armor sleeves with the first person model, not just the held items. With Punchy its arms always show")
 		.translation("ucm.configuration.first_person_arms")
 		.define("first_person_arms", false);
 
 	public static final ModConfigSpec.BooleanValue SEE_THROUGH = BUILDER
-		.comment("Your arms and weapon turn see-through while a first person model attack swings them across the middle of the screen")
+		.comment("Your arms and weapon turn see-through while a first person model attack swings them across the middle of the screen. Not with Punchy")
 		.translation("ucm.configuration.see_through")
 		.define("see_through", true);
 

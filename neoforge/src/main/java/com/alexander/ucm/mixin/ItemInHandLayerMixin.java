@@ -39,7 +39,10 @@ public abstract class ItemInHandLayerMixin {
 	private void ucm$sampleItems(PoseStack pose, MultiBufferSource buffers, int light, LivingEntity entity, float limbSwing, float limbSwingAmount, float partialTick, float age,
 		float headYaw, float headPitch, CallbackInfo ci) {
 		ModelAnimator.hands(entity, partialTick, ucm$items, p -> FirstPerson.body(p, entity));
-		if (entity == FirstPerson.drawing) SeeThrough.arms(pose, (ArmedModel) ((ItemInHandLayer<?, ?>) (Object) this).getParentModel());
+		if (entity != FirstPerson.drawing) return;
+		ArmedModel model = (ArmedModel) ((ItemInHandLayer<?, ?>) (Object) this).getParentModel();
+		SeeThrough.arms(pose, model);
+		FirstPerson.posed(model, pose, ucm$right, ucm$left);
 	}
 
 	@ModifyExpressionValue(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V", at = @At(value = "INVOKE",
@@ -56,7 +59,8 @@ public abstract class ItemInHandLayerMixin {
 
 	@WrapOperation(method = "renderArmWithItem", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/model/ArmedModel;translateToHand(Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;)V"))
-	private void ucm$animateItem(ArmedModel model, HumanoidArm side, PoseStack pose, Operation<Void> original, @Local(argsOnly = true) LivingEntity entity, @Local(argsOnly = true) ItemStack stack) {
+	private void ucm$animateItem(ArmedModel model, HumanoidArm side, PoseStack pose, Operation<Void> original,
+		@Local(argsOnly = true) LivingEntity entity, @Local(argsOnly = true) ItemStack stack) {
 		original.call(model, side, pose);
 		FirstPerson.Hand item = side == HumanoidArm.RIGHT ? ucm$right : ucm$left;
 		MobPose.held(entity, stack, side, pose, item);
@@ -65,7 +69,8 @@ public abstract class ItemInHandLayerMixin {
 
 	@WrapWithCondition(method = "renderArmWithItem", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
-	private boolean ucm$bodyHolds(ItemInHandRenderer renderer, LivingEntity entity, ItemStack stack, ItemDisplayContext context, boolean left, PoseStack pose, MultiBufferSource buffers, int light) {
+	private boolean ucm$bodyHolds(ItemInHandRenderer renderer, LivingEntity entity, ItemStack stack, ItemDisplayContext context, boolean left,
+		PoseStack pose, MultiBufferSource buffers, int light) {
 		if (entity != FirstPerson.drawing || entity != Minecraft.getInstance().player) return true;
 		if (!FirstPerson.holds(stack, left, pose)) return false;
 		SeeThrough.item(entity, stack, context, left, pose);
