@@ -96,7 +96,7 @@ public class AnimationScreen extends FittedScreen {
 		undo.setText("ucm.animator.undo").setOnClick(e -> undo()).style(s -> s.tooltips(Component.literal("Ctrl+Z")));
 		redo.setText("ucm.animator.redo").setOnClick(e -> redo()).style(s -> s.tooltips(Component.literal("Ctrl+Y")));
 		save.setText("ucm.editor.save").setOnClick(e -> save()).setId("save");
-		top.addChildren(who.setId("who"), picker.setId("picker"), undo, redo, save, theme, stage.away, window, new Button().setText("ucm.editor.close").setOnClick(e -> leave(AnimationScreen::openFiles)).setId("close"));
+		top.addChildren(who.setId("who"), picker.setId("picker"), undo, redo, save, tutorial, theme, stage.away, window, new Button().setText("ucm.editor.close").setOnClick(e -> leave(AnimationScreen::openFiles)).setId("close"));
 
 		timeline.layout(l -> l.widthPercent(100));
 		above = new Divider(false, by -> timelineHeight(Math.max(timeline.getSizeHeight() - by, 42)));
@@ -119,7 +119,7 @@ public class AnimationScreen extends FittedScreen {
 	@Override
 	public void init() {
 		super.init();
-		top.layout(l -> l.flexWrap(width < 425 ? FlexWrap.WRAP : FlexWrap.NO_WRAP));
+		top.layout(l -> l.flexWrap(width < 475 ? FlexWrap.WRAP : FlexWrap.NO_WRAP));
 		arrange();
 		timeline.rebuild();
 	}

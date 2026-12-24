@@ -103,6 +103,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private String sent;
 	@Nullable
 	private EditorRenamePayload renaming;
+	@Nullable
+	private Runnable afterLoad;
 	private boolean blockMode = true;
 	private boolean showingBlocks;
 	private int edits;
@@ -121,8 +123,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		EditorClient.listener = this;
 
 		save.setText("ucm.editor.save").setOnClick(e -> save()).style(s -> s.tooltips(Component.translatable("ucm.editor.save.tooltip")));
-		rename.setText("ucm.editor.rename").setOnClick(e -> rename());
-		delete.setText("ucm.editor.delete").setOnClick(e -> delete());
+		rename.setText("ucm.editor.rename").setOnClick(e -> rename(id));
+		delete.setText("ucm.editor.delete").setOnClick(e -> delete(id));
 		blocks.setOnClick(e -> {
 			blockView.flush();
 			blockMode = !showingBlocks;
@@ -131,6 +133,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		});
 		save.setId("save");
 		blocks.setId("blocks");
+		palette.setId("palette");
 		title.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flexGrow(1).flexShrink(1));
 		Label pack = new Label();
 		pack.textStyle(s -> s.adaptiveWidth(true)).setText("ucm.editor.pack");
@@ -145,6 +148,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			delete,
 			blocks,
 			new Button().setText("ucm.editor.animations").setOnClick(e -> leave(AnimationScreen::open)).setId("animations"),
+			tutorial,
 			theme,
 			window,
 			new Button().setText("ucm.editor.close").setOnClick(e -> {
@@ -160,7 +164,12 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		tree.setFlattenRoot(true);
 		tree.setClickToExpand(true);
 		tree.setSelectableNodeFilter(node -> node.getContent() != null);
-		tree.setNodeUISupplier(node -> TreeList.textTemplate(EditorScreen::label).apply(node).style(s -> s.tooltips(label(node))));
+		tree.setNodeUISupplier(node -> TreeList.textTemplate(EditorScreen::colored).apply(node).style(s -> s.tooltips(label(node))));
+		tree.setOnNodeUICreated((node, row) -> row.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+			if (e.button != 1) return;
+			if (node.getContent() != null) FileMenu.file(this, e, node.getContent());
+			else if (node.getKey().startsWith(PackPicker.namespace() + ":")) FileMenu.folder(this, e, node.getKey().substring(node.getKey().indexOf(':') + 1));
+		}));
 		tree.setOnSelectedChanged(selected -> {
 			if (selected.isEmpty()) return;
 			EditorFiles.File picked = selected.iterator().next().getContent();
@@ -215,6 +224,11 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		base = source.json();
 		dirty = false;
 		refresh();
+		if (afterLoad != null) {
+			Runnable then = afterLoad;
+			afterLoad = null;
+			then.run();
+		}
 	}
 
 	@Override
@@ -426,6 +440,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	protected void restyled() {
 		json.recolor();
 		if (showingBlocks) blockView.rebuild();
+		refreshTree();
 	}
 
 	@Override
@@ -482,6 +497,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	public void load(String fileId) {
 		loading = fileId;
+		afterLoad = null;
 		dirty = false;
 		status.setText(Component.empty());
 		PacketDistributor.sendToServer(new EditorLoadPayload(fileId));
@@ -590,7 +606,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	@Override
 	public void readOnlyMenu(TreeBuilder.Menu menu, Block block) {
 		if (block.id() != null && file.kind() != ScriptFile.Kind.ATTACK) menu.leaf("ucm.editor.block.override", () -> override(block));
-		menu.leaf(Component.translatable("ucm.editor.copy_to_pack", PackPicker.name(EditorClient.pack, false)), () -> open(id, String.join("\n", json.getValue()), base));
+		menu.leaf(Component.translatable("ucm.editor.copy_to_pack", PackPicker.name(EditorClient.pack, false)), this::copyToPack);
 	}
 
 	private void override(Block block) {
@@ -619,13 +635,20 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		PacketDistributor.sendToServer(new EditorSavePayload(EditorClient.pack, id, text, base));
 	}
 
-	private void rename() {
+	private boolean waiting() {
+		boolean waiting = sent != null || renaming != null;
+		if (waiting) status.setText(Component.translatable("ucm.editor.file.wait"));
+		return waiting;
+	}
+
+	void rename(String from) {
 		blockView.flush();
-		if (dirty) {
+		if (waiting() || !nodes.containsKey(from)) return;
+		if (dirty && from.equals(id)) {
 			status.setText(Component.translatable("ucm.editor.rename.save_first"));
 			return;
 		}
-		String from = id, path = ResourceLocation.parse(from).getPath();
+		String path = ResourceLocation.parse(from).getPath();
 		String folder = path.substring(0, path.indexOf('/') + 1), old = path.substring(folder.length());
 		String start = ResourceLocation.parse(from).getNamespace() + ":" + folder;
 		prompt("ucm.editor.rename", old, "[a-z0-9_./-]{0," + (EditorFiles.MAX_ID - start.length()) + "}", name -> {
@@ -638,15 +661,56 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	private void newFile() {
 		blockView.flush();
-		show(new NewFile(fileId -> {
-			if (dirty) confirm(Component.translatable("ucm.editor.discard", id), "ucm.editor.discard.confirm", () -> create(fileId));
-			else create(fileId);
-		}));
+		inPack(() -> show(newKinds()));
 	}
 
-	private void delete() {
-		EditorDeletePayload delete = new EditorDeletePayload(nodes.get(id).getContent().pack(), id);
-		confirm(Component.translatable("ucm.editor.delete.confirm", id, PackPicker.name(delete.pack(), false)), "ucm.editor.delete", () -> PacketDistributor.sendToServer(delete));
+	void newFile(String folder) {
+		blockView.flush();
+		inPack(() -> newKinds().pick(folder));
+	}
+
+	private NewKinds newKinds() {
+		return new NewKinds(this, fileId -> leave(() -> create(fileId)));
+	}
+
+	private void withOpen(String fileId, Runnable then) {
+		if (fileId.equals(id)) then.run();
+		else leave(() -> {
+			load(fileId);
+			afterLoad = then;
+		});
+	}
+
+	void delete(String fileId) {
+		if (waiting() || !nodes.containsKey(fileId)) return;
+		EditorDeletePayload delete = new EditorDeletePayload(nodes.get(fileId).getContent().pack(), fileId);
+		confirm(Component.translatable("ucm.editor.delete.confirm", fileId, PackPicker.name(delete.pack(), false)), "ucm.editor.delete", () -> PacketDistributor.sendToServer(delete));
+	}
+
+	void duplicate(String fileId) {
+		String copy = fileId + "_copy";
+		for (int i = 2; nodes.containsKey(copy); i++) copy = fileId + "_copy_" + i;
+		if (copy.length() > EditorFiles.MAX_ID) {
+			status.setText(Component.translatable("ucm.editor.file.duplicate.long"));
+			return;
+		}
+		String free = copy;
+		withOpen(fileId, () -> {
+			blockView.flush();
+			String text = String.join("\n", json.getValue());
+			leave(() -> {
+				open(free, text);
+				save();
+			});
+		});
+	}
+
+	void copyToPack(String fileId) {
+		withOpen(fileId, this::copyToPack);
+	}
+
+	private void copyToPack() {
+		open(id, String.join("\n", json.getValue()), base);
 	}
 
 	private void create(String fileId) {
@@ -752,6 +816,12 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	private void selectCurrent() {
 		tree.setSelected(id != null && nodes.containsKey(id) ? Set.of(nodes.get(id)) : Set.of(), false);
+	}
+
+	private static Component colored(TreeNode<String, EditorFiles.File> node) {
+		int colon = node.getKey().indexOf(':');
+		if (node.getContent() != null || colon < 0) return label(node);
+		return label(node).copy().withColor(EditorTheme.current().kinds.of(node.getKey().substring(colon + 1)));
 	}
 
 	private static Component label(TreeNode<String, EditorFiles.File> node) {

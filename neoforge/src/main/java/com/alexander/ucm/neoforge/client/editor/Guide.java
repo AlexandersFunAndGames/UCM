@@ -2,7 +2,6 @@ package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 
@@ -25,7 +24,14 @@ public final class Guide {
 		return GuideStep.ALL.stream().filter(step -> step.id().equals(id)).findFirst().orElse(null);
 	}
 
+	static void seen() {
+		if (UCMClientConfig.TUTORIAL_OPENED.get()) return;
+		UCMClientConfig.TUTORIAL_OPENED.set(true);
+		UCMClientConfig.TUTORIAL_OPENED.save();
+	}
+
 	static void go(String chapter) {
+		seen();
 		running = true;
 		start = null;
 		if (!isKept(chapter)) keep(GuideStep.chapter(chapter).getFirst().id());
@@ -110,12 +116,6 @@ public final class Guide {
 		if (mobs.isEmpty()) return type == EntityType.ZOMBIE;
 		return mobs.stream().anyMatch(name -> name.startsWith("#") ? type.builtInRegistryHolder().tags().anyMatch(tag -> name.equals("#" + tag.location()))
 			: EntityType.byString(name).filter(type::equals).isPresent());
-	}
-
-	static Component about() {
-		GuideStep step = kept();
-		return step == null || running ? Component.translatable("ucm.editor.start.tutorial.about")
-			: Component.translatable("ucm.editor.start.tutorial.go_on", Component.translatable("ucm.tutorial." + step.chapter()));
 	}
 
 	private Guide() {

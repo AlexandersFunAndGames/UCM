@@ -93,6 +93,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.tutorial_offered")
 		.define("tutorial_offered", false);
 
+	public static final ModConfigSpec.BooleanValue TUTORIAL_OPENED = BUILDER
+		.comment("You opened the tutorial once. Off marks its button again")
+		.translation("ucm.configuration.tutorial_opened")
+		.define("tutorial_opened", false);
+
 	public static final ModConfigSpec.ConfigValue<String> TUTORIAL_STEP = BUILDER
 		.comment("The step of the editor's tutorial you're on. Empty starts it over")
 		.translation("ucm.configuration.tutorial_step")

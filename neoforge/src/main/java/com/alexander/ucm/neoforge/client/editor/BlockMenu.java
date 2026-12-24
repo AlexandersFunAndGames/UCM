@@ -6,11 +6,8 @@ import com.alexander.ucm.script.NodeType.InputKind;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import org.joml.Vector2f;
 
 import javax.annotation.Nullable;
 
@@ -30,17 +27,7 @@ record BlockMenu(BlockView view) {
 				view.edited(true);
 			}));
 		} else view.host.readOnlyMenu(menu, block);
-		UIElement root = view.getModularUI().ui.rootElement;
-		Vector2f at = root.worldToLocalLayoutOffset(new Vector2f(e.x, e.y));
-		root.addChild(new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
-			.setHoverTextureProvider(Themes::menuHover)
-			.setOnNodeClicked(node -> {
-				if (node.isLeaf() && node.getContent() != null) BlockView.later(node.getContent());
-			})
-			.layout(l -> {
-				l.left(at.x);
-				l.top(at.y);
-			}));
+		FileMenu.open(view.getModularUI(), e, menu);
 	}
 
 	private void duplicate(String path, Block block) {

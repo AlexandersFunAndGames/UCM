@@ -24,8 +24,8 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 	public static final List<GuideStep> ALL = List.of(
 		new GuideStep("pack", "new", Need.EDITOR, (start, now) -> !EditorClient.isListed(start.packs()) && EditorClient.isListed(now.packs()), List.of("pack_create", "pack_name", "manage"), Link.DATA_PACK),
 		end("pack", null),
-		new GuideStep("behavior", "card", Need.START_PAGE, (start, now) -> now.asking().equals("new_behavior") || now.goal(), List.of("start_behavior")),
-		new GuideStep("behavior", "name", Need.NEW_BEHAVIOR, (start, now) -> now.goal(), NEW_THING),
+		new GuideStep("behavior", "card", Need.START_PAGE, (start, now) -> now.asking().equals("new_behavior") || now.goal() && opened(start, now), List.of("kind_goals", "new_file")),
+		new GuideStep("behavior", "name", Need.NEW_BEHAVIOR, (start, now) -> now.goal() && opened(start, now), NEW_THING),
 		new GuideStep("behavior", "change", Need.BLOCKS, (start, now) -> now.goal() && !now.text().get().equals(start.text().get()), List.of("start[0].value")),
 		new GuideStep("behavior", "save", Need.GOAL, (start, now) -> now.goal() && now.saved(), List.of("save")),
 		new GuideStep("behavior", "watch", Need.WORLD, (start, now) -> false, List.of("close")),
@@ -41,7 +41,7 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		new GuideStep("smarter", "save", Need.FLOATS, (start, now) -> now.goal() && now.saved() && now.floats(), List.of("save")),
 		new GuideStep("smarter", "watch", Need.CLOSE, (start, now) -> false, List.of("close")),
 		end("smarter", null),
-		new GuideStep("animation", "card", Need.START_PAGE, (start, now) -> now.asking().equals("new_animation") || isNew(now), List.of("start_animation")),
+		new GuideStep("animation", "card", Need.START_PAGE, (start, now) -> now.asking().equals("new_animation") || isNew(now), List.of("kind_animations", "new_file")),
 		new GuideStep("animation", "name", Need.NEW_ANIMATION, (start, now) -> isNew(now), NEW_ANIMATION),
 		new GuideStep("animation", "key", Need.ANIMATION, (start, now) -> now.animation() && now.motion().keys() > 0, List.of("add_key")),
 		new GuideStep("animation", "time", Need.ANIMATION, (start, now) -> now.animation() && now.motion().time() > 0 && !now.motion().held(), List.of("ruler")),
@@ -55,8 +55,8 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		new GuideStep("animation", "save2", Need.PLAYS, (start, now) -> now.goal() && now.saved() && now.plays(), List.of("save")),
 		new GuideStep("animation", "watch", Need.CLOSE, (start, now) -> false, List.of("close")),
 		end("animation", null),
-		new GuideStep("event", "card", Need.START_PAGE, (start, now) -> now.asking().equals("new_event") || now.event(), List.of("start_event")),
-		new GuideStep("event", "name", Need.NEW_EVENT, (start, now) -> now.event(), NEW_THING),
+		new GuideStep("event", "card", Need.START_PAGE, (start, now) -> now.asking().equals("new_event") || now.event() && opened(start, now), List.of("kind_events", "new_file")),
+		new GuideStep("event", "name", Need.NEW_EVENT, (start, now) -> now.event() && opened(start, now), NEW_THING),
 		new GuideStep("event", "effect", Need.ACTIONS, (start, now) -> now.event() && now.count("add_effect") > 0 && now.filled(),
 			List.of("block_add_effect", "block_search", "actions_end"), Link.EFFECTS),
 		new GuideStep("event", "save", Need.EVENT, (start, now) -> now.event() && now.saved(), List.of("save")),
@@ -66,7 +66,7 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		new GuideStep("event", "save2", Need.DODGES, (start, now) -> now.event() && now.saved() && now.dodges(), List.of("save")),
 		new GuideStep("event", "watch2", Need.DODGED, (start, now) -> false, List.of("close")),
 		end("event", null),
-		new GuideStep("data", "new", Need.PACK, (start, now) -> now.data(), newFile("data")),
+		new GuideStep("data", "new", Need.PACK, (start, now) -> now.data() && opened(start, now), newFile("data")),
 		new GuideStep("data", "save", Need.DATA, (start, now) -> now.data() && now.saved(), List.of("save")),
 		new GuideStep("data", "open", Need.MADE_EVENT, (start, now) -> now.hurts(), OPEN_EVENT),
 		new GuideStep("data", "store", Need.ACTIONS, (start, now) -> now.event() && now.stores(), STORE),
@@ -77,7 +77,7 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		new GuideStep("data", "save2", Need.VANISHES, (start, now) -> now.event() && now.saved() && now.vanishes(), List.of("save")),
 		new GuideStep("data", "watch", Need.HITS, (start, now) -> false, List.of("close")),
 		end("data", null),
-		new GuideStep("function", "new", Need.PACK, (start, now) -> now.function(), newFile("functions")),
+		new GuideStep("function", "new", Need.PACK, (start, now) -> now.function() && opened(start, now), newFile("functions")),
 		new GuideStep("function", "input", Need.BODY, (start, now) -> now.who(), List.of("params")),
 		new GuideStep("function", "body", Need.BODY, (start, now) -> now.function() && now.rings(), List.of("block_play_sound", "block_search", "body_end"), Link.SOUNDS),
 		new GuideStep("function", "save", Need.RINGS, (start, now) -> now.saved() && now.who() && now.rings(), List.of("save")),
@@ -86,12 +86,12 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		new GuideStep("function", "save2", Need.CALLS, (start, now) -> now.event() && now.saved() && now.calls(), List.of("save")),
 		new GuideStep("function", "watch", Need.HIT, (start, now) -> false, List.of("close")),
 		end("function", null),
-		new GuideStep("ai", "new", Need.PACK, (start, now) -> now.ai(), newFile("ai")),
+		new GuideStep("ai", "new", Need.PACK, (start, now) -> now.ai() && opened(start, now), newFile("ai")),
 		new GuideStep("ai", "remove", Need.AI, (start, now) -> now.calms(), List.of("remove")),
 		new GuideStep("ai", "save", Need.CALMS, (start, now) -> now.saved() && now.calms(), List.of("save")),
 		new GuideStep("ai", "watch", Need.CALM, (start, now) -> false, List.of("close")),
 		end("ai", null),
-		new GuideStep("attack", "card", Need.START_PAGE, (start, now) -> now.asking().equals("new_attack") || isNew(now) && now.hasAttack(), List.of("start_attack")),
+		new GuideStep("attack", "card", Need.START_PAGE, (start, now) -> now.asking().equals("new_attack") || isNew(now) && now.hasAttack(), List.of("kind_attacks", "new_file")),
 		new GuideStep("attack", "name", Need.NEW_ATTACK, (start, now) -> isNew(now) && now.hasAttack(), NEW_THING),
 		new GuideStep("attack", "key", Need.ATTACK, (start, now) -> now.hasAttack() && now.motion().atZero() && !now.motion().held(), List.of("add_key", "close")),
 		new GuideStep("attack", "swing", Need.ATTACK, (start, now) -> now.hasAttack() && now.motion().later() && !now.motion().held(), List.of("ruler", "axis_x")),
@@ -116,7 +116,7 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 	}
 
 	private static List<String> newFile(String folder) {
-		return List.of(folder + "_create", folder + "_name", "new_kind", "new_file");
+		return List.of(folder + "_create", folder + "_name", "kind_" + folder, "new_file");
 	}
 
 	public boolean isEnd() {
@@ -131,6 +131,10 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 	GuideStep next() {
 		int next = ALL.indexOf(this) + 1;
 		return next == ALL.size() ? null : ALL.get(next);
+	}
+
+	private static boolean opened(Showing start, Showing now) {
+		return !now.open().equals(start.open());
 	}
 
 	private static boolean isNew(Showing now) {
@@ -179,10 +183,10 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		private static final Back CLOSE = new Back("close", List.of("close"));
 		private static final Back ANIMATOR = new Back("animator", List.of("close"));
 		private static final Back PACK = new Back("pack", NEW_PACK);
-		private static final Back ANIMATION = new Back("new_animation", List.of("start_animation"));
-		private static final Back BEHAVIOR = new Back("behavior", List.of("start_behavior"));
-		private static final Back EVENT = new Back("event", List.of("start_event"));
-		private static final Back ATTACK = new Back("new_attack", List.of("start_attack"));
+		private static final Back ANIMATION = new Back("new_animation", List.of("kind_animations", "new_file"));
+		private static final Back BEHAVIOR = new Back("behavior", List.of("kind_goals", "new_file"));
+		private static final Back EVENT = new Back("event", List.of("kind_events", "new_file"));
+		private static final Back ATTACK = new Back("new_attack", List.of("kind_attacks", "new_file"));
 
 		public String lang() {
 			return "ucm.tutorial.back." + text;

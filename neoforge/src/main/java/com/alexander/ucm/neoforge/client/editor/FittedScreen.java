@@ -32,6 +32,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		else popOut();
 	});
 	protected final Button theme = Themes.button(this::roomForStyle, this::restyled);
+	protected final Button tutorial = new Button();
 	protected final PackZips zips = new PackZips(this);
 	private final GuideBox guide = new GuideBox(this);
 	@Nullable
@@ -40,6 +41,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 
 	protected FittedScreen(UIElement root, Component title) {
 		super(Themes.ui(root), title);
+		tutorial.setText("ucm.editor.start.tutorial").setOnClick(e -> GuideDialogs.chapters(this)).setId("tutorial");
 	}
 
 	protected abstract void show(Dialog dialog);
@@ -99,6 +101,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	@Override
 	public void tick() {
 		super.tick();
+		Themes.mark(tutorial, !UCMClientConfig.TUTORIAL_OPENED.get());
 		guide.tick();
 	}
 
@@ -122,7 +125,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	}
 
 	private boolean roomForStyle() {
-		return width >= 480;
+		return width >= 510;
 	}
 
 	private void popOut() {

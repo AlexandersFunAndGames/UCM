@@ -35,6 +35,7 @@ public final class GuideDialogs {
 	}
 
 	static void chapters(FittedScreen screen) {
+		Guide.seen();
 		Dialog list = dialog("ucm.editor.start.tutorial", 270);
 		ScrollerView rows = new ScrollerView();
 		rows.scrollerStyle(s -> s.adaptiveHeight(true)).layout(l -> l.widthPercent(100).flexShrink(1).minHeight(30));

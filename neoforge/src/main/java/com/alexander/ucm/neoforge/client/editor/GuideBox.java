@@ -21,8 +21,11 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.EntityType;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.ToIntFunction;
 import java.util.stream.Stream;
 
 class GuideBox extends UIElement {
@@ -42,7 +45,8 @@ class GuideBox extends UIElement {
 	private Dialog asked;
 	@Nullable
 	private ScreenRectangle framed;
-	private int corner = -1;
+	@Nullable
+	private ScreenRectangle placed;
 	@Nullable
 	private GuideStep last;
 	private boolean scrolled;
@@ -117,7 +121,7 @@ class GuideBox extends UIElement {
 		boolean beside = step.needs().isOutside() && EditorWindow.hosts(screen);
 		if (!reading || fresh || !body.isDisplayed()) say(step, back, beside ? ".window" : "");
 		List<String> outline = reading || beside && back == null ? List.of() : back == null ? step.outline(now) : back.outline();
-		UIElement about = target(root, outline, getModularUI().getDragHandler().isDragging());
+		UIElement about = target(screen.asking() ? screen.dialog : root, outline, getModularUI().getDragHandler().isDragging());
 		if (back == null && !scrolled && about != null && about.getSizeHeight() > 0) {
 			scrolled = true;
 			for (String id : outline) root.selectId(id).filter(GuideBox::isShown).findFirst().ifPresent(GuideBox::reveal);
@@ -227,27 +231,31 @@ class GuideBox extends UIElement {
 	private boolean place(UIElement root, @Nullable ScreenRectangle target, List<String> outline) {
 		int width = (int) getSizeWidth(), height = (int) getSizeHeight();
 		int right = (int) root.getSizeWidth() - width - GAP, bottom = (int) root.getSizeHeight() - height - GAP;
+		int low = Math.max(GAP, bottom);
+		ScreenRectangle blocks = outline.contains("block_search") ? root.selectId("palette").findFirst().map(GuideBox::seen).orElse(null) : null;
+		if (blocks != null) right = Math.max(GAP, blocks.left() - width - GAP);
+		int edge = right;
 		ScreenRectangle dialog = screen.asking() ? area(screen.dialog.overlay) : null;
 		List<ScreenRectangle> kept = kept(root, outline);
-		int best = 0, least = Integer.MAX_VALUE;
-		boolean covers = false;
-		for (int i = 0; i < 4; i++) {
-			ScreenRectangle spot = new ScreenRectangle(i % 2 == 0 ? right : GAP, i < 2 ? bottom : GAP, width, height);
-			int inTheWay = covered(spot, target);
-			int covered = inTheWay * 100 + covered(spot, dialog) + kept.stream().mapToInt(area -> covered(spot, area)).sum();
-			if (covered >= least) continue;
-			least = covered;
-			best = i;
-			covers = inTheWay > 0;
-		}
-		if (best == corner) return covers;
-		corner = best;
-		boolean atRight = corner % 2 == 0, atBottom = corner < 2;
+		ToIntFunction<ScreenRectangle> cost = spot -> covered(spot, target) * 100 + covered(spot, dialog) + kept.stream().mapToInt(area -> covered(spot, area)).sum();
+		List<Integer> tops = new ArrayList<>(List.of(low, GAP));
+		Stream.concat(Stream.of(target, dialog), kept.stream()).filter(Objects::nonNull).forEach(area -> {
+			tops.add(Math.clamp(area.top() - height - GAP, GAP, low));
+			tops.add(Math.clamp(area.bottom() + GAP, GAP, low));
+		});
+		Comparator<ScreenRectangle> better = Comparator.<ScreenRectangle>comparingInt(spot -> covered(spot, target) > 0 ? 1 : 0).thenComparingInt(cost);
+		ScreenRectangle best = tops.stream().map(top -> new ScreenRectangle(edge, top, width, height)).min(better).orElseThrow();
+		if (covered(best, target) > 0) best = tops.stream().map(top -> new ScreenRectangle(GAP, top, width, height))
+			.filter(spot -> covered(spot, target) == 0).min(better).orElse(best);
+		boolean covers = covered(best, target) > 0;
+		if (best.equals(placed)) return covers;
+		placed = best;
+		boolean atBottom = best.top() == bottom;
+		int left = best.left(), top = best.top();
 		layout(l -> {
-			if (atRight) l.leftAuto().right(GAP);
-			else l.rightAuto().left(GAP);
+			l.rightAuto().left(left);
 			if (atBottom) l.topAuto().bottom(GAP);
-			else l.bottomAuto().top(GAP);
+			else l.bottomAuto().top(top);
 		});
 		return covers;
 	}

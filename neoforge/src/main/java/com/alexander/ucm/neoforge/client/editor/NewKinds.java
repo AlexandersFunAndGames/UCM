@@ -1,0 +1,195 @@
+package com.alexander.ucm.neoforge.client.editor;
+
+import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.Starters;
+import com.alexander.ucm.event.Trigger;
+import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.neoforge.client.editor.anim.StartAnimator;
+import com.alexander.ucm.script.IdKind;
+import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.script.compile.Parser;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+import javax.annotation.Nullable;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+class NewKinds extends Dialog {
+	static final List<String> FOLDERS = List.of("events", "functions", "data", "goals", "ai", "attacks", "animations");
+
+	private final EditorScreen screen;
+	private final Consumer<String> plain;
+
+	NewKinds(EditorScreen screen, Consumer<String> plain) {
+		this.screen = screen;
+		this.plain = plain;
+		setTitle("ucm.editor.new");
+		setId("new_kinds");
+		overlay.layout(l -> l.width(220));
+		FOLDERS.forEach(this::kind);
+		addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> close()));
+	}
+
+	private void kind(String folder) {
+		Button pick = new Button().setText("ucm.editor.new.folder." + folder);
+		pick.setId("kind_" + folder);
+		pick.layout(l -> l.widthPercent(100));
+		addContent(pick.setOnClick(e -> {
+			close();
+			pick(folder);
+		}));
+	}
+
+	void pick(String folder) {
+		switch (folder) {
+			case "events" -> askEvent();
+			case "goals" -> askBehavior();
+			case "attacks" -> askAttack();
+			case "animations" -> askAnimation();
+			default -> screen.show(new NewFile(folder, plain));
+		}
+	}
+
+	private static String inPack(String path) {
+		return PackPicker.namespace() + ":" + path;
+	}
+
+	private void askBehavior() {
+		IdSearch mob = mobs();
+		NewThing ask = new NewThing("ucm.editor.start.behavior", "ucm.editor.start.behavior.hint", name -> mob.isKnown() ? taken("goals/" + name) : noMob(), name -> {
+			screen.leave(() -> {
+				screen.open(inPack("goals/" + name), Starters.goal(mob.getValue()));
+				screen.say(Component.translatable("ucm.editor.start.behavior.next", BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(mob.getValue())).getDescription()));
+			});
+		}, EditorScreen.field("ucm.editor.start.mob", mob));
+		ask.setId("new_behavior");
+		show(ask, mob, "goals");
+	}
+
+	private void askEvent() {
+		IdSearch who = new IdSearch(IdSearch.known(IdKind.ENTITIES), Component.translatable("ucm.editor.header.entities.hint"));
+		who.setSelected("minecraft:zombie", false);
+		UIElement whoRow = EditorScreen.field("ucm.editor.start.who", who);
+		Selector<String> trigger = Header.triggers("entity_hurt");
+		trigger.setOnValueChanged(picked -> whoRow.setDisplay(!onWorld(picked)));
+		NewThing ask = new NewThing("ucm.editor.start.event", "ucm.editor.new.name_hint", name -> who.getValue().isEmpty() || who.isKnown() ? taken("events/" + name) : noMob(), name -> {
+			screen.leave(() -> {
+				screen.open(inPack("events/" + name), Starters.event(trigger.getValue(), onWorld(trigger.getValue()) ? "" : who.getValue(), name));
+				screen.say(Component.translatable("ucm.editor.start.event.next"));
+			});
+		}, EditorScreen.field("ucm.editor.start.when", trigger), whoRow);
+		ask.setId("new_event");
+		show(ask, who, "events");
+	}
+
+	private static boolean onWorld(String trigger) {
+		Trigger picked = Triggers.REGISTRY.get(Parser.id(trigger));
+		return picked.self() == ValueType.LEVEL;
+	}
+
+	private void askAnimation() {
+		IdSearch mob = mobs();
+		Switch play = new Switch().setOn(true, false);
+		Label about = new Label();
+		about.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		about.setText("ucm.editor.start.animation.play").layout(l -> l.flex(1));
+		UIElement playRow = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(play, about);
+		NewThing ask = new NewThing("ucm.editor.start.animation", "ucm.editor.start.animation.hint", name -> {
+			if (!mob.isKnown()) return noMob();
+			ResourceLocation id = ResourceLocation.parse(inPack(name));
+			if (ClientAnimations.ids().contains(id)) return Component.translatable("ucm.animator.new.taken", name);
+			return play.isOn() ? taken("goals/" + name) : null;
+		}, name -> {
+			ResourceLocation id = ResourceLocation.parse(inPack(name));
+			EditorFiles.Edit goal = play.isOn() ? new EditorFiles.Edit(inPack("goals/" + name), "", Starters.playing(mob.getValue(), id), "null") : null;
+			EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(mob.getValue()));
+			screen.leave(() -> StartAnimator.animation(type, name, goal));
+		}, EditorScreen.field("ucm.editor.start.mob", mob), playRow);
+		play.setOnSwitchChanged(on -> ask.check());
+		playRow.addEventListener(UIEvents.TICK, e -> playRow.setId(play.isOn() && ask.isReady() ? "new_play" : ""));
+		ask.setId("new_animation");
+		show(ask, mob, "");
+	}
+
+	private void askAttack() {
+		Map<String, Component> items = new LinkedHashMap<>(IdSearch.known(IdKind.ITEM));
+		items.keySet().removeIf(id -> id.startsWith("#"));
+		IdSearch item = new IdSearch(items, Component.translatable("ucm.editor.start.attack.pick"));
+		ItemStack held = Minecraft.getInstance().player.getMainHandItem();
+		item.setSelected(BuiltInRegistries.ITEM.getKey(held.isEmpty() ? Items.IRON_SWORD : held.getItem()).toString(), false);
+		NewThing ask = new NewThing("ucm.editor.start.attack", "ucm.editor.start.attack.hint", name -> {
+			if (!item.isKnown()) return Component.translatable("ucm.editor.start.attack.no_item");
+			if (ClientAnimations.ids().contains(ResourceLocation.parse(inPack(name)))) return Component.translatable("ucm.animator.new.taken", name);
+			Component mobs = StartAnimator.mobName(name);
+			return mobs != null ? mobs : taken("attacks/" + name);
+		}, name -> {
+			EditorFiles.Edit attack = new EditorFiles.Edit(inPack("attacks/" + name), "", Starters.attack(item.getValue(), ResourceLocation.parse(inPack(name))), "null");
+			screen.leave(() -> StartAnimator.attack(name, attack));
+		}, EditorScreen.field("ucm.editor.start.attack.item", item));
+		ask.setId("new_attack");
+		show(ask, item, "attacks");
+	}
+
+	private void show(NewThing ask, IdSearch search, String folder) {
+		search.setOnValueChanged(picked -> ask.check());
+		ask.addExternalElement(search.dialog);
+		if (!folder.isEmpty()) ask.addButton(new Button().setText("ucm.editor.new.empty").setOnClick(e -> {
+			ask.close();
+			screen.show(new NewFile(folder, plain));
+		}));
+		screen.show(ask);
+	}
+
+	private static Component noMob() {
+		return Component.translatable("ucm.editor.start.no_mob");
+	}
+
+	@Nullable
+	private static Component taken(String path) {
+		boolean taken = EditorClient.files.stream().anyMatch(file -> file.id().equals(inPack(path)));
+		return taken ? Component.translatable("ucm.animator.new.taken", path.substring(path.indexOf('/') + 1)) : null;
+	}
+
+	private static IdSearch mobs() {
+		Map<String, Component> mobs = new LinkedHashMap<>(IdSearch.known(IdKind.ENTITY));
+		mobs.keySet().removeIf(id -> !isMob(BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(id))));
+		IdSearch search = new IdSearch(mobs, Component.translatable("ucm.editor.start.mob.pick")) {
+			@Override
+			String left() {
+				String typed = textField.getValue().trim();
+				String only = mobs.containsKey(typed) ? typed : onlyMatch();
+				return only == null ? "" : only;
+			}
+		};
+		search.setSelected("minecraft:zombie", false);
+		return search;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static boolean isMob(EntityType<?> type) {
+		return DefaultAttributes.hasSupplier(type) && DefaultAttributes.getSupplier((EntityType<? extends LivingEntity>) type).hasAttribute(Attributes.FOLLOW_RANGE);
+	}
+}

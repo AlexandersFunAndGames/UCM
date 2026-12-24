@@ -9,6 +9,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.FileNode;
@@ -18,8 +19,8 @@ import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -55,25 +56,30 @@ public class PackZips {
 		Predicate<FileNode> zips = Dialog.suffixFilter(".zip");
 		Predicate<FileNode> shown = node -> zips.test(node) && (!node.getKey().getName().startsWith(".") || own.startsWith(node.getKey().toPath()));
 		File home = new File(System.getProperty("user.home"));
+		if (!home.isDirectory()) home = Minecraft.getInstance().gameDirectory;
 		Dialog dialog = Dialog.showFileDialog("ucm.editor.zip.import", home, true, new File(home, "Downloads"), shown,
-			Dialog.FileFeature.OPEN_FOLDER, file -> read(file.toPath()));
-		TextField path = (TextField) dialog.contentContainer.getChildren().get(0).getChildren().get(0);
-		Button confirm = (Button) dialog.buttonContainer.getChildren().get(0);
-		confirm.setText("ucm.editor.zip.confirm").setActive(false);
-		dialog.addEventListener(UIEvents.TICK, e -> confirm.setActive(isZip(Path.of(path.getText()))));
+			Dialog.FileFeature.OPEN_FOLDER, this::read);
+		TextField path = dialog.select("text-field", TextField.class).findFirst().orElseThrow();
+		Button confirm = dialog.select(".__confirm-button__", Button.class).findFirst().orElseThrow();
+		ScrollerView tree = dialog.select("scroller-view", ScrollerView.class).findFirst().orElseThrow();
+		confirm.setOnClick(e -> {
+			dialog.close();
+			read(new File(path.getText()));
+		}).setText("ucm.editor.zip.confirm").setActive(false);
+		dialog.addEventListener(UIEvents.TICK, e -> confirm.setActive(isZip(new File(path.getText()))));
 		dialog.overlay.layout(l -> l.maxHeightPercent(100));
 		dialog.contentContainer.layout(l -> l.flexShrink(1).minHeight(0));
-		dialog.contentContainer.getChildren().get(1).layout(l -> l.flexShrink(1).minHeight(30));
+		tree.layout(l -> l.flexShrink(1).minHeight(30));
 		dialog.addContent(text(Component.translatable("ucm.editor.zip.drop_too")));
 		screen.show(dialog);
 	}
 
 	void drop(List<Path> files) {
-		if (files.size() == 1) read(files.getFirst());
+		if (files.size() == 1) read(files.getFirst().toFile());
 		else screen.say(Component.translatable("ucm.editor.zip.pick"));
 	}
 
-	private void read(Path file) {
+	private void read(File file) {
 		if (!isZip(file)) {
 			screen.say(Component.translatable("ucm.editor.zip.pick"));
 			return;
@@ -82,13 +88,13 @@ public class PackZips {
 			screen.say(Component.translatable("ucm.editor.zip.busy"));
 			return;
 		}
-		String name = String.valueOf(file.getFileName());
+		String name = file.getName();
 		importing = name;
 		Util.ioPool().execute(() -> {
 			byte[] bytes = null;
 			String refused = "ucm.editor.zip.too_big";
-			try {
-				if (Files.size(file) <= PackZip.MAX_ZIP) bytes = Files.readAllBytes(file);
+			try (FileInputStream in = new FileInputStream(file)) {
+				if (file.length() <= PackZip.MAX_ZIP) bytes = in.readAllBytes();
 			} catch (IOException e) {
 				Constants.LOGGER.warn("Couldn't read {}", file, e);
 				refused = "ucm.editor.zip.unreadable";
@@ -106,8 +112,8 @@ public class PackZips {
 		});
 	}
 
-	private static boolean isZip(Path file) {
-		return String.valueOf(file.getFileName()).toLowerCase(Locale.ROOT).endsWith(".zip") && Files.isRegularFile(file);
+	private static boolean isZip(File file) {
+		return file.getName().toLowerCase(Locale.ROOT).endsWith(".zip") && file.isFile();
 	}
 
 	private void send(String name, byte[] bytes, EditorPacks.Choice choice) {
