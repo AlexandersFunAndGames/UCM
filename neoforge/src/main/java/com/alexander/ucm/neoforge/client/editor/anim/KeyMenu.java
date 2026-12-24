@@ -60,24 +60,6 @@ final class KeyMenu {
 		});
 	}
 
-	KeyMenu hit() {
-		HitKeys keys = screen.hitKeys();
-		if (keys.onKey()) items.leaf("ucm.animator.key.delete", keys::delete);
-		else if (keys.canKey()) items.leaf("ucm.animator.key.add_here", keys::add);
-		return this;
-	}
-
-	KeyMenu movement() {
-		MoveKeys keys = screen.moveKeys();
-		if (keys.onKey()) {
-			easing(keys.current().easing(), MoveKeys.EASINGS, keys::ease);
-			items.crossLine().leaf("ucm.animator.key.delete", keys::delete);
-		} else if (keys.current() == null) {
-			items.leaf(keys.list().isEmpty() ? "ucm.animator.move.use_keys" : "ucm.animator.key.add_here", keys::add);
-		}
-		return this;
-	}
-
 	KeyMenu entry() {
 		if (screen.rows.onKey()) items.leaf("ucm.animator.rows.delete_key", screen.rows::deleteKey).crossLine();
 		items.leaf("ucm.animator.rows.duplicate", screen.rows::duplicate).crossLine().leaf("ucm.animator.rows.delete", screen.rows::delete);

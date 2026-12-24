@@ -24,6 +24,7 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -32,6 +33,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import javax.annotation.Nullable;
@@ -43,7 +45,7 @@ import java.util.Set;
 
 class StartPage extends ScrollerView {
 	private static final int RECENT = 8;
-	private static final Set<String> ANIMATED = Set.of("animations", "moves", "weapons");
+	private static final Set<String> ANIMATED = Set.of("animations");
 
 	private final EditorScreen screen;
 	private final Label pack = new Label(), count = new Label(), tutorial = new Label();
@@ -70,7 +72,7 @@ class StartPage extends ScrollerView {
 			row().addChildren(name, buttons),
 			new Label().setText("ucm.editor.start.question").layout(l -> l.marginTop(8)),
 			row().addChildren(maker(Items.RABBIT_FOOT, "behavior", this::askBehavior), maker(Items.BELL, "event", this::askEvent)),
-			row().addChildren(maker(Items.ARMOR_STAND, "animation", this::askAnimation), maker(Items.IRON_SWORD, "attack", () -> screen.leave(StartAnimator::attack))),
+			row().addChildren(maker(Items.ARMOR_STAND, "animation", this::askAnimation), maker(Items.IRON_SWORD, "attack", this::askAttack)),
 			row().addChild(card(Items.BOOK, "tutorial", tutorial, () -> GuideDialogs.chapters(screen))),
 			recent.layout(l -> l.marginTop(8))));
 	}
@@ -190,6 +192,25 @@ class StartPage extends ScrollerView {
 		playRow.addEventListener(UIEvents.TICK, e -> playRow.setId(play.isOn() && ask.isReady() ? "new_play" : ""));
 		ask.setId("new_animation");
 		show(ask, mob);
+	}
+
+	private void askAttack() {
+		Map<String, Component> items = new LinkedHashMap<>(IdSearch.known(IdKind.ITEM));
+		items.keySet().removeIf(id -> id.startsWith("#"));
+		IdSearch item = new IdSearch(items, Component.translatable("ucm.editor.start.attack.pick"));
+		ItemStack held = Minecraft.getInstance().player.getMainHandItem();
+		item.setSelected(BuiltInRegistries.ITEM.getKey(held.isEmpty() ? Items.IRON_SWORD : held.getItem()).toString(), false);
+		NewThing ask = new NewThing("ucm.editor.start.attack", "ucm.editor.start.attack.hint", name -> {
+			if (!item.isKnown()) return Component.translatable("ucm.editor.start.attack.no_item");
+			if (ClientAnimations.ids().contains(ResourceLocation.parse(inPack(name)))) return Component.translatable("ucm.animator.new.taken", name);
+			Component mobs = StartAnimator.mobName(name);
+			return mobs != null ? mobs : taken("attacks/" + name);
+		}, name -> {
+			EditorFiles.Edit attack = new EditorFiles.Edit(inPack("attacks/" + name), "", Starters.attack(item.getValue(), ResourceLocation.parse(inPack(name))), "null");
+			screen.leave(() -> StartAnimator.attack(name, attack));
+		}, EditorScreen.field("ucm.editor.start.attack.item", item));
+		ask.setId("new_attack");
+		show(ask, item);
 	}
 
 	private void show(NewThing ask, IdSearch search) {

@@ -135,6 +135,10 @@ public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, 
 		};
 	}
 
+	public boolean hasMoves() {
+		return !attacks.isEmpty();
+	}
+
 	public List<Move> combo(State state) {
 		List<Move> list = list(state == State.JUMP && jump.isEmpty() ? State.AIR : state);
 		return list.isEmpty() ? attacks : list;

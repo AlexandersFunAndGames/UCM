@@ -14,6 +14,7 @@ import com.alexander.ucm.mixin.MultiPlayerGameModeAccessor;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.PlayerMoves;
+import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.AnimationStopRowPayload;
 import com.alexander.ucm.neoforge.AttackStartPayload;
@@ -147,7 +148,7 @@ public final class LocalAttacks {
 	}
 
 	private static boolean free(LocalPlayer player) {
-		return !player.isSpectator() && ClientMoves.moves().weapon(player) == null && !EmptyHands.has(player);
+		return !player.isSpectator() && !ClientMoves.moves().hasMoves(player) && !EmptyHands.has(player);
 	}
 
 	public static boolean handles(Minecraft mc) {
@@ -166,8 +167,9 @@ public final class LocalAttacks {
 		Attack next = ClientAttacks.attacks().pick(player, input, held, CHAIN);
 		if (next == null) next = running ? last.attack : ClientAttacks.attacks().fitting(player, input).stream().findFirst().orElse(null);
 		if (next == null || next.animation() == null) return false;
+		Weapon weapon = ClientMoves.moves().weapon(player);
 		for (HitboxRow row : ClientAnimations.hitboxes(next.animation().animation())) {
-			if (!Hits.targets(player, LocalMoves.near(player, null, row.hit()), e -> Hits.targetable(player, e) && row.canHit(player, e)).isEmpty()) return true;
+			if (!Hits.targets(player, LocalMoves.near(player, weapon, row.hit()), e -> Hits.targetable(player, e) && row.canHit(player, e)).isEmpty()) return true;
 		}
 		return false;
 	}

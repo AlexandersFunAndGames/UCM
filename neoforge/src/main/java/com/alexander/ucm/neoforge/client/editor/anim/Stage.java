@@ -152,7 +152,7 @@ final class Stage extends UIElement {
 		Popup.close();
 		mode = picked;
 		throughEyes = eyes;
-		screen.openVersion();
+		screen.openClip();
 		refresh();
 	}
 
@@ -160,7 +160,6 @@ final class Stage extends UIElement {
 		boolean eyes = screen.inFirstPerson(), player = screen.mob() == null;
 		boolean both = player && mode == Mode.BOTH, inset = player && mode == Mode.MINI;
 		views.setDisplay(player);
-		third.setActive(!screen.onlyHands());
 		Themes.mark(third, !both && !inset && !eyes);
 		Themes.mark(first, !both && !inset && eyes);
 		Themes.mark(split, both);
@@ -172,7 +171,7 @@ final class Stage extends UIElement {
 		refreshItem();
 		space.setDisplay(both || !eyes);
 		refreshTarget();
-		trail.setDisplay((both || inset || !eyes) && !screen.whole() && player);
+		trail.setDisplay((both || inset || !eyes) && player);
 		tools.layout(l -> {
 			if (both) l.widthPercent(50);
 			else l.widthAuto();
@@ -183,13 +182,11 @@ final class Stage extends UIElement {
 	}
 
 	Component status(boolean unsaved) {
-		Component target = mode == Mode.ONE && screen.inFirstPerson() ? null : thirdPerson.dummy.missed();
-		if (target == null) return unsaved ? Component.translatable("ucm.animator.unsaved") : Component.empty();
-		return unsaved ? Component.translatable("ucm.animator.target.unsaved", target) : target;
+		return unsaved ? Component.translatable("ucm.animator.unsaved") : Component.empty();
 	}
 
 	void refreshTarget() {
-		boolean shown = (mode != Mode.ONE || !screen.inFirstPerson()) && (screen.onAttack() || screen.rowPreview.isOnHitbox() && screen.rowPreview.rows() != null);
+		boolean shown = (mode != Mode.ONE || !screen.inFirstPerson()) && screen.rowPreview.isOnHitbox() && screen.rowPreview.rows() != null;
 		target.setDisplay(shown);
 		if (!shown && target.isOpen()) target.hide();
 	}
@@ -202,7 +199,6 @@ final class Stage extends UIElement {
 	@Override
 	protected void drawChildren(GUIContext context) {
 		Lighting.setupLevel();
-		thirdPerson.barEnd = tools.getPositionY() + tools.getSizeHeight();
 		super.drawChildren(context);
 		Lighting.setupFor3DItems();
 	}

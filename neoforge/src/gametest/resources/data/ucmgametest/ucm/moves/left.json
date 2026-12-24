@@ -1,6 +1,0 @@
-{
-	"length": "attack_speed",
-	"phases": [
-		{"name": "stab", "duration": 1, "hit": {"shape": "sphere", "hand": "off", "range": 3, "knockback": 0, "crit": false}}
-	]
-}

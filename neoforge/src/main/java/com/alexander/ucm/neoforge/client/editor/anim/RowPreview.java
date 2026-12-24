@@ -18,7 +18,7 @@ final class RowPreview {
 	@Nullable
 	Rows rows(ResourceLocation shown) {
 		Clip clip = screen.clip();
-		return screen.onAttack() || clip == null || !clip.animation().id().equals(shown) ? null : screen.rows.get();
+		return clip == null || !clip.animation().id().equals(shown) ? null : screen.rows.get();
 	}
 
 	@Nullable

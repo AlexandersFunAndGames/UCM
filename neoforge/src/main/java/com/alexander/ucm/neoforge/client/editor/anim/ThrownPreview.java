@@ -28,19 +28,8 @@ final class ThrownPreview {
 
 	@Nullable
 	Throw thrown() {
-		if (!screen.onAttack()) {
-			HitboxRow row = screen.rowPreview.hitbox();
-			return row == null || row.hit().thrown() == null ? null : thrown(row);
-		}
-		if (screen.attack() == null) return null;
-		for (Band band : screen.bands()) {
-			if (band.phase() < 0) continue;
-			for (Move.Hit hit : screen.attack().move().phases().get(band.phase()).hits()) {
-				float leaves = band.time(hit.after());
-				if (hit.thrown() != null && leaves <= band.to() + 0.0005F) return new Throw(hit, leaves, spot(leaves));
-			}
-		}
-		return null;
+		HitboxRow row = screen.rowPreview.hitbox();
+		return row == null || row.hit().thrown() == null ? null : thrown(row);
 	}
 
 	private Throw thrown(HitboxRow row) {
@@ -48,10 +37,9 @@ final class ThrownPreview {
 	}
 
 	private Vec3 spot(float time) {
-		return screen.whole() ? screen.flight().spot(time * 20) : screen.rowPreview.spot(screen.pose(false).animation().id(), time);
+		return screen.rowPreview.spot(screen.pose(false).animation().id(), time);
 	}
 
-	// null while it's in the hand
 	@Nullable
 	Throw flying() {
 		return at() == null ? null : thrown();
@@ -71,7 +59,8 @@ final class ThrownPreview {
 
 	private Target.Thrown path(Throw thrown) {
 		Vec3 eyes = eyes().add(new Vec3(ThirdPersonView.ahead(thrown.spot)));
-		return new Target.Thrown(thrown.hit, thrown.leaves * 20, eyes, tick -> new Vec3(ThirdPersonView.ahead(spot(tick / 20))).add(0, player.getBbHeight() * 0.6, 0));
+		return new Target.Thrown(thrown.hit, thrown.leaves * 20, eyes,
+			tick -> new Vec3(ThirdPersonView.ahead(spot(tick / 20))).add(0, player.getBbHeight() * 0.6, 0));
 	}
 
 	boolean isOut(HitboxRow row) {
@@ -94,12 +83,13 @@ final class ThrownPreview {
 	void draw(MultiBufferSource buffers) {
 		Throw thrown = flying();
 		if (thrown == null) return;
-		Move.Thrown how = thrown.hit.thrown();
+		Move.Thrown weapon = thrown.hit.thrown();
 		float since = (screen.time() - thrown.leaves) * 20;
-		Vec3 at = at().add(ThrownWeaponRenderer.fromHand(new Vec3(0, 0, 1), new Vec3(0, 1, 0), player.getMainArm(), since * how.speed()).scale(player.getScale()));
+		Vec3 at = at().add(ThrownWeaponRenderer.fromHand(new Vec3(0, 0, 1), new Vec3(0, 1, 0), player.getMainArm(),
+			since * weapon.speed()).scale(player.getScale()));
 		PoseStack pose = new PoseStack();
 		pose.translate(at.x, at.y, at.z);
-		ThrownWeaponRenderer.draw(player.getMainHandItem(), player.level(), how.tilt(), how.spin() * since, pose, buffers, LightTexture.FULL_BRIGHT);
+		ThrownWeaponRenderer.draw(player.getMainHandItem(), player.level(), weapon.tilt(), weapon.spin() * since, pose, buffers, LightTexture.FULL_BRIGHT);
 	}
 
 	void hands(Runnable draw) {

@@ -1,9 +1,13 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.attack.Attack;
+import com.alexander.ucm.attack.Attacks;
+import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.Timeline;
+import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
@@ -47,7 +51,8 @@ class MoveTests {
 
 	@Test
 	void axeSpeedIsTwentyTicks() {
-		assertEquals(20, Arrays.stream(move(Move.ATTACK_SPEED, 1, 3, 1).durations(1.0)).sum());
+		assertEquals(20, Move.swingTicks(1.0));
+		assertEquals(12.5, Move.swingTicks(1.6), 1e-9);
 	}
 
 	@Test
@@ -62,7 +67,7 @@ class MoveTests {
 
 	@Test
 	void zeroSpeedIsCapped() {
-		assertEquals(1200, Arrays.stream(move(Move.ATTACK_SPEED, 1, 1).durations(0)).sum());
+		assertEquals(1200, Move.swingTicks(0));
 	}
 
 	private static Move parsed(String phases) {
@@ -125,13 +130,14 @@ class MoveTests {
 
 	@Test
 	void hitsPickAHand() {
-		Move both = parsed("{\"name\": \"a\", \"duration\": 2, \"hit\": [{\"shape\": \"sphere\", \"range\": 2, \"hand\": \"off\"}, {\"shape\": \"sphere\", \"range\": 2}]}");
-		assertEquals(List.of(InteractionHand.OFF_HAND, InteractionHand.MAIN_HAND), both.phases().getFirst().hits().stream().map(Move.Hit::hand).toList());
-		assertEquals(InteractionHand.MAIN_HAND, both.hand());
-		assertEquals(InteractionHand.OFF_HAND, parsed("{\"name\": \"a\", \"duration\": 2, \"hit\": {\"shape\": \"sphere\", \"range\": 2, \"hand\": \"off\"}}").hand());
+		String blade = "{\"from\": 0, \"to\": 1, \"shape\": \"blade\"";
 		List<LoadError> errors = new ArrayList<>();
-		MoveParser.parse(ResourceLocation.fromNamespaceAndPath("test", "moves/move"), JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 2, \"hit\": {\"shape\": \"thrown\", \"range\": 5, \"hand\": \"off\"}}]}").getAsJsonObject(), errors);
-		assertEquals(List.of("phases[0].hit.hand"), errors.stream().map(LoadError::path).toList());
+		assertEquals(InteractionHand.OFF_HAND, HitboxTests.row(blade + ", \"hand\": \"off\"}", errors).hit().hand());
+		assertEquals(InteractionHand.MAIN_HAND, HitboxTests.row(blade + "}", errors).hit().hand());
+		assertEquals(List.of(), errors);
+		HitboxTests.row("{\"from\": 0, \"shape\": \"thrown\", \"range\": 5, \"hand\": \"off\"}", errors);
+		HitboxTests.row("{\"from\": 0, \"to\": 1, \"shape\": \"sphere\", \"range\": 2, \"hand\": \"off\"}", errors);
+		assertEquals(List.of("hit.hand", "hit.hand"), errors.stream().map(LoadError::path).toList());
 	}
 
 	private static List<Boolean> windows(String phases) {
@@ -172,16 +178,16 @@ class MoveTests {
 
 	@Test
 	void namesAreKeysTextOrComponents() {
-		assertEquals(Component.translatable("move.test.slam"), named("\"move.test.slam\"").title());
-		assertEquals("Big Slam", named("\"Big Slam\"").title().getString());
-		assertEquals(Component.literal("Slam").withStyle(ChatFormatting.RED), named("{\"text\": \"Slam\", \"color\": \"red\"}").title());
-		assertEquals("Air slam", named(null).title().getString());
+		assertEquals(Component.translatable("move.test.slam"), named("\"move.test.slam\"").name());
+		assertEquals("Big Slam", named("\"Big Slam\"").name().getString());
+		assertEquals(Component.literal("Slam").withStyle(ChatFormatting.RED), named("{\"text\": \"Slam\", \"color\": \"red\"}").name());
 		assertNull(named("5"));
 		assertNull(named("\" \""));
 	}
 
-	private static Move named(String name) {
-		String json = "{" + (name == null ? "" : "\"name\": " + name + ", ") + "\"phases\": [{\"name\": \"a\", \"duration\": 1}]}";
-		return MoveParser.parse(ResourceLocation.parse("ucm_air_slam:moves/air_slam"), JsonParser.parseString(json));
+	private static Attack named(String name) {
+		JsonElement json = JsonParser.parseString("{\"input\": \"click\", \"name\": " + name + ", \"start\": []}");
+		ResourceLocation id = ResourceLocation.parse("test:slam");
+		return Scripts.load(Map.of(id.withPrefix(Attacks.ATTACKS), json), Side.SERVER, null).attacks().attack(id);
 	}
 }

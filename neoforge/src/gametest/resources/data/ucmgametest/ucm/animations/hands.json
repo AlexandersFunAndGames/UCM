@@ -1,0 +1,11 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.hands.left": {"animation_length": 1, "bones": {}}
+	},
+	"ucm": {
+		"animation.hands.left": {
+			"hitboxes": {"from": 0, "to": 1, "shape": "sphere", "range": 3, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "hand": "off", "knockback": 0, "crit": false}]}
+		}
+	}
+}

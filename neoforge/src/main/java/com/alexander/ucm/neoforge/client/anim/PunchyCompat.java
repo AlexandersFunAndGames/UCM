@@ -63,7 +63,7 @@ public final class PunchyCompat {
 	}
 
 	public static void register() {
-		PunchyApi.leaveHandsToMinecraft(Constants.MOD_ID, (player, mainHand) -> FirstPerson.holder != null || vanilla && FirstPerson.on());
+		PunchyApi.leaveHandsToMinecraft(Constants.MOD_ID, (player, mainHand) -> vanilla && FirstPerson.on());
 		PunchyApi.externalArmPose(Constants.MOD_ID, (player, left, partialTick, arm) -> pose((LocalPlayer) player, side(left), arm));
 		PunchyApi.hideLayers(Constants.MOD_ID, (player, left) -> side(left).drawsItem((LocalPlayer) player) || side(left).isEmpty((LocalPlayer) player) ? PunchyApi.LAYER_ITEM : 0);
 		PunchyApi.offArmVisibility(Constants.MOD_ID, player -> EmptyHands.off((LocalPlayer) player) ? Boolean.FALSE : null);
@@ -80,7 +80,7 @@ public final class PunchyCompat {
 
 	private static void start(float partialTick) {
 		LocalPlayer player = Minecraft.getInstance().player;
-		vanilla = FirstPerson.holder == null && PunchyApi.handOwner(true).equals("minecraft");
+		vanilla = PunchyApi.handOwner(true).equals("minecraft");
 		boolean ours = draws();
 		FirstPerson.sample(player, partialTick, new PoseStack());
 		for (HumanoidArm arm : HumanoidArm.values()) {
@@ -91,7 +91,7 @@ public final class PunchyCompat {
 	}
 
 	static boolean draws() {
-		if (FirstPerson.holder != null || Minecraft.getInstance().options.hideGui || !PunchyApi.isActive()) return false;
+		if (Minecraft.getInstance().options.hideGui || !PunchyApi.isActive()) return false;
 		String owner = PunchyApi.handOwner(true);
 		return owner.equals("punchy") || owner.equals("hidden");
 	}

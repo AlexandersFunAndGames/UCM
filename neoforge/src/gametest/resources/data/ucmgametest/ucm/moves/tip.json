@@ -1,5 +1,0 @@
-{
-	"phases": [
-		{"name": "tip", "duration": 4, "animation": "ucmgametest:test.once", "hit": {"shape": "blade", "from": 0.75, "damage": 2, "knockback": 0, "cleave": 1}}
-	]
-}

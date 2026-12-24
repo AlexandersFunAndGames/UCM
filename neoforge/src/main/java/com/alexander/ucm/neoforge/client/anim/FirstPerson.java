@@ -39,8 +39,6 @@ public final class FirstPerson {
 	private static float bodyShare;
 	@Nullable
 	public static Entity drawing;
-	@Nullable
-	public static LivingEntity holder;
 
 	public static boolean on() {
 		Minecraft mc = Minecraft.getInstance();

@@ -79,7 +79,7 @@ final class BoneKeys {
 	}
 
 	void all() {
-		if (screen.clip() == null || screen.onAttack()) return;
+		if (screen.clip() == null) return;
 		set(screen.clip().keys());
 		screen.refreshValues();
 	}
@@ -141,7 +141,6 @@ final class BoneKeys {
 	}
 
 	void copy() {
-		if (screen.onAttack()) return;
 		List<Clip.Key> keys = picked();
 		if (keys.isEmpty()) {
 			screen.say(Component.translatable("ucm.animator.keys.none"));
@@ -154,7 +153,6 @@ final class BoneKeys {
 
 	void copyPose() {
 		if (screen.clip() == null) return;
-		screen.tab(Tab.BONES);
 		pose = screen.clip().pose(screen.time());
 		copied = Map.of();
 		screen.say(Component.translatable("ucm.animator.pose.copied"));

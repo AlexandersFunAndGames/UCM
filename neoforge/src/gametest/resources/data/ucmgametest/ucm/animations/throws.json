@@ -2,6 +2,10 @@
 	"format_version": "1.8.0",
 	"animations": {
 		"animation.throws.twice": {"animation_length": 1, "bones": {}},
+		"animation.throws.plain": {"animation_length": 1, "bones": {}},
+		"animation.throws.thin": {"animation_length": 1, "bones": {}},
+		"animation.throws.close": {"animation_length": 1, "bones": {}},
+		"animation.throws.one": {"animation_length": 1, "bones": {}},
 		"animation.throws.recall": {"animation_length": 0.1, "bones": {}},
 		"animation.throws.loop": {"loop": true, "animation_length": 0.5, "bones": {}},
 		"animation.throws.before_skip": {"animation_length": 1.2, "bones": {}},
@@ -11,6 +15,18 @@
 		"animation.throws.hook_short": {"animation_length": 0.2, "bones": {}}
 	},
 	"ucm": {
+		"animation.throws.plain": {
+			"hitboxes": {"from": 0, "shape": "thrown", "range": 7, "actions": {"type": "attack", "attacker": "$this", "target": "$target", "knockback": 0}}
+		},
+		"animation.throws.thin": {
+			"hitboxes": {"from": 0.1, "shape": "thrown", "range": 7, "width": 0.1, "actions": {"type": "attack", "attacker": "$this", "target": "$target", "knockback": 0}}
+		},
+		"animation.throws.close": {
+			"hitboxes": {"from": 0, "shape": "thrown", "range": 7, "pierce": 1, "actions": {"type": "attack", "attacker": "$this", "target": "$target"}}
+		},
+		"animation.throws.one": {
+			"hitboxes": {"from": 0, "shape": "thrown", "range": 7, "pierce": 1, "actions": {"type": "attack", "attacker": "$this", "target": "$target", "knockback": 0}}
+		},
 		"animation.throws.twice": {
 			"hitboxes": [
 				{"from": 0.2, "shape": "thrown", "range": 7, "actions": [

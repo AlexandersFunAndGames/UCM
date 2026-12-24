@@ -130,15 +130,16 @@ public class PackTests {
 				helper.assertFalse(server.getWorldData().getDataConfiguration().dataPacks().getDisabled().contains(open), "/reload would skip the new pack");
 				untouched.set(content(otherFolder));
 				EditorFiles.save(server, open, List.of(new EditorFiles.Edit("pack_open:animations/wave", "animation.pack_wave", "{\"animation_length\": 1, \"bones\": {}}", "null"),
-					new EditorFiles.Edit("pack_open:moves/poke", "", "{\"phases\": [{\"name\": \"poke\", \"duration\": 3}]}", "null")), results::addAll);
+					new EditorFiles.Edit("pack_open:animations/wave", "animation.pack_wave", "{\"carry\": [{\"from\": 0.25, \"to\": 0.5}]}", "{}", true)), results::addAll);
 			})
 			.thenWaitUntil(() -> helper.assertValueEqual(3, results.size(), "waiting for the open pack"))
 			.thenExecute(() -> EditorFiles.save(server, open, copied, jar, jar, results::add))
 			.thenWaitUntil(() -> helper.assertValueEqual(4, results.size(), "waiting for the copy"))
 			.thenExecute(() -> {
 				helper.assertValueEqual(List.of("ucm.editor.saved", "ucm.editor.saved", "ucm.editor.saved", "ucm.editor.copied"), results.stream().map(EditorFiles.Result::message).toList(), "messages");
-				helper.assertTrue(content(openData).keySet().containsAll(List.of("pack_open/ucm/animations/wave.json", "pack_open/ucm/moves/poke.json", "ucmgametest/ucm/events/join_float.json")), "open pack: " + content(openData).keySet());
-				helper.assertTrue(Scripts.current().animation(ResourceLocation.parse("pack_open:pack_wave")) != null && Scripts.current().moves().move(ResourceLocation.parse("pack_open:poke")) != null, "new files didn't load");
+				helper.assertTrue(content(openData).keySet().containsAll(List.of("pack_open/ucm/animations/wave.json", "ucmgametest/ucm/events/join_float.json")), "open pack: " + content(openData).keySet());
+				helper.assertTrue(Scripts.current().animation(ResourceLocation.parse("pack_open:pack_wave")) != null, "new files didn't load");
+				helper.assertTrue(content(openData).get("pack_open/ucm/animations/wave.json").contains("carry"), "rows aren't in the file");
 				helper.assertValueEqual(untouched.get(), content(otherFolder), "the other pack");
 				EditorFiles.save(server, open, id, edited, EVENT, results::add);
 			})

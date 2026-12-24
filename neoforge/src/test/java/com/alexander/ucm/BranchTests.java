@@ -1,12 +1,10 @@
 package com.alexander.ucm;
 
-import com.alexander.ucm.editor.anim.Attack;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.ResourceLocation;
@@ -109,92 +107,5 @@ class BranchTests {
 			assertEquals(1, errors.size(), branch + " " + errors);
 			assertTrue(errors.getFirst().path().startsWith("branches[0]."), errors.toString());
 		}
-	}
-
-	@Test
-	void editorKeepsBranches() {
-		JsonObject json = JsonParser.parseString("""
-			{"phases": [{"name": "windup", "duration": 5, "animation": "ucmtest:sweep", "branches": [{"on": "hold", "if": {"held": 8}, "move": "test:heavy"}]},
-				{"name": "swing", "duration": 2}]}""").getAsJsonObject();
-		Attack attack = new Attack(ResourceLocation.parse("ucmtest:moves/sweep"), json);
-		assertNull(attack.rename(0, "charge"));
-		assertNull(attack.duration(0, 7));
-		assertNull(attack.addPhase(0));
-		assertEquals(json.getAsJsonArray("phases").get(0).getAsJsonObject().get("branches"), attack.json().getAsJsonArray("phases").get(0).getAsJsonObject().get("branches"));
-		assertEquals(1, attack.move().phases().getFirst().branches().size());
-	}
-
-	private static final String SWEEP = """
-		{"length": "attack_speed", "phases": [
-			{"name": "windup", "duration": 5, "animation": "ucmtest:sweep"},
-			{"name": "swing", "duration": 2, "hit": {"shape": "arc", "range": 3, "angle": 150, "damage": 0.8, "crit": true}}]}""";
-
-	private static Attack sweep() {
-		return new Attack(ResourceLocation.parse("ucmtest:moves/sweep"), JsonParser.parseString(SWEEP).getAsJsonObject());
-	}
-
-	private static JsonElement branchList(Attack attack) {
-		return attack.json().getAsJsonArray("phases").get(1).getAsJsonObject().get("branches");
-	}
-
-	@Test
-	void editingBranchesRoundTrips() {
-		Attack attack = sweep();
-		ResourceLocation heavy = ResourceLocation.parse("test:heavy");
-		assertNull(attack.addBranch(1, -1));
-		assertEquals(JsonParser.parseString("[{\"on\": \"click\", \"stop\": true}]"), branchList(attack));
-		assertNull(attack.branchOn(1, 0, Move.Trigger.KEY_2));
-		assertNull(attack.branchTarget(1, 0, heavy));
-		assertNull(attack.branchAfter(1, 0, 0.25F));
-		assertNull(attack.branchBefore(1, 0, 0.75F));
-		assertNull(attack.branchState(1, 0, "ground", false));
-		assertNull(attack.branchHeld(1, 0, 8));
-		assertNull(attack.branchRecentHits(1, 0, 2));
-		assertNull(attack.branchWithin(1, 0, 40));
-		assertEquals(JsonParser.parseString("""
-			[{"on": "key_2", "move": "test:heavy", "after": 0.25, "before": 0.75, "if": {"ground": false, "held": 8, "recent_hits": 2, "within": 40}}]"""), branchList(attack));
-		assertEquals(new Move.Branch(Move.Trigger.KEY_2, heavy, 0.25F, 0.75F, new Move.Conditions(false, null, null, null, 8, 2, 40)), attack.move().phases().get(1).branches().getFirst());
-
-		assertNull(attack.addBranch(1, 0));
-		assertNull(attack.moveBranch(1, 1, 0));
-		assertEquals(Move.Trigger.CLICK, attack.move().phases().get(1).branches().getFirst().on());
-		assertNull(attack.branchTarget(1, 1, null));
-		assertNull(attack.branchRecentHits(1, 1, 0));
-		assertNull(attack.branchState(1, 1, "ground", null));
-		assertNull(attack.branchHeld(1, 1, 0));
-		assertNull(attack.branchAfter(1, 1, 0));
-		assertNull(attack.branchBefore(1, 1, 1));
-		assertNull(attack.branchOn(1, 1, Move.Trigger.CLICK));
-		assertEquals(JsonParser.parseString("[{\"on\": \"click\", \"stop\": true}, {\"on\": \"click\", \"stop\": true}]"), branchList(attack));
-
-		assertNull(attack.deleteBranch(1, 1));
-		assertNull(attack.deleteBranch(1, 0));
-		assertEquals(JsonParser.parseString(SWEEP), attack.json());
-	}
-
-	@Test
-	void backwardsWindowIsRefused() {
-		Attack attack = sweep();
-		assertNull(attack.addBranch(1, -1));
-		assertNull(attack.branchTarget(1, 0, ResourceLocation.parse("test:heavy")));
-		assertNull(attack.branchBefore(1, 0, 0.5F));
-		JsonElement before = branchList(attack).deepCopy();
-		assertEquals("has to come after \"after\"", attack.branchAfter(1, 0, 0.5F));
-		assertEquals(before, branchList(attack));
-	}
-
-	@Test
-	void interruptTurnsOnTunesAndOff() {
-		Attack attack = sweep();
-		assertNull(attack.interrupt(1, 0, true));
-		assertNull(attack.interrupt(1, 0, "damage", 2));
-		assertNull(attack.interrupt(1, 0, "hitstun", 12));
-		assertEquals(JsonParser.parseString("{\"damage\": 2, \"hitstun\": 12}"), attack.json().getAsJsonArray("phases").get(1).getAsJsonObject().getAsJsonObject("hit").get("interrupt"));
-		assertEquals(new Move.Interrupt(2, 12, attack.hit(1, 0).interrupt().sound(), attack.hit(1, 0).interrupt().particle(), 4, 2), attack.hit(1, 0).interrupt());
-		assertNull(attack.interrupt(1, 0, "damage", 1));
-		assertNull(attack.interrupt(1, 0, "hitstun", 0));
-		assertEquals(JsonParser.parseString("{}"), attack.json().getAsJsonArray("phases").get(1).getAsJsonObject().getAsJsonObject("hit").get("interrupt"));
-		assertNull(attack.interrupt(1, 0, false));
-		assertEquals(JsonParser.parseString(SWEEP), attack.json());
 	}
 }

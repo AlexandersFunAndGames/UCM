@@ -1,5 +1,0 @@
-{
-	"phases": [
-		{"name": "throw", "duration": 2, "hit": {"shape": "thrown", "range": 7, "pierce": 1}}
-	]
-}

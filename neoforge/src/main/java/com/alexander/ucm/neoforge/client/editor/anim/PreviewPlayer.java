@@ -14,6 +14,7 @@ import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.anim.ModelPartBones;
+import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.google.common.primitives.Floats;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
@@ -245,15 +246,11 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	}
 
 	public Moves moves() {
-		return drafts.open();
+		return ClientMoves.moves();
 	}
 
 	float reach(Move.Hit hit) {
 		return Hits.reach(armed(), moves().weapon(this), hit);
-	}
-
-	double damage(Move.Hit hit) {
-		return Hits.damage(armed(), hit);
 	}
 
 	PreviewPlayer armed() {

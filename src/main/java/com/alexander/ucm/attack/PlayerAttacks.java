@@ -168,7 +168,7 @@ public final class PlayerAttacks {
 		if (state.startedAt == player.level().getGameTime()) return;
 		Request request = state.waiting;
 		Attack attack = request.attack;
-		boolean free = Scripts.current().moves().weapon(player) == null && !PlayerMoves.threw(player);
+		boolean free = !Scripts.current().moves().hasMoves(player) && !PlayerMoves.threw(player);
 		boolean onHit = attack.input() == Move.Trigger.HIT;
 		boolean may = free && player.isAlive() && !player.isSpectator() && !Hits.stunned(player) && attack.fits(player) && attack.ready(onHit ? new SinceHit(state) : state);
 		if (may && onHit) may = state.run().landedAt >= 0;

@@ -1,6 +1,0 @@
-{
-	"phases": [
-		{"name": "windup", "duration": 2},
-		{"name": "swing", "duration": 4, "hit": {"shape": "arc", "range": 3, "angle": 120, "knockback": 0, "hitstun": 5, "interrupt": {"damage": 3, "hitstun": 15}}}
-	]
-}

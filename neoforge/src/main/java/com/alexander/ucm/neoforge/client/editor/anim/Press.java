@@ -47,7 +47,6 @@ final class Press {
 		pressed.forEach(Draft::endDrag);
 		pressed = null;
 		stage.thirdPerson.release();
-		screen.moveKeys().release();
 		screen.refreshValues();
 	}
 
@@ -56,6 +55,6 @@ final class Press {
 	}
 
 	private Stream<Draft> drafts() {
-		return Stream.<Draft>of(screen.clip(), screen.rows.get(), screen.attack(), screen.phasePanel.weapon()).filter(Objects::nonNull);
+		return Stream.<Draft>of(screen.clip(), screen.rows.get()).filter(Objects::nonNull);
 	}
 }

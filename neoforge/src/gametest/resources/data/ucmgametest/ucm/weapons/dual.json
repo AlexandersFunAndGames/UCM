@@ -1,5 +1,4 @@
 {
 	"items": ["minecraft:iron_sword"],
-	"offhand": ["minecraft:diamond_sword"],
-	"attacks": ["ucmgametest:left"]
+	"offhand": ["minecraft:diamond_sword"]
 }

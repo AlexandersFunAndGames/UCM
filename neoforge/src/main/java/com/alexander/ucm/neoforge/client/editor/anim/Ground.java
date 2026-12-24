@@ -68,7 +68,7 @@ final class Ground {
 	}
 
 	void refresh(List<AABB> free, AABB walked, double far) {
-		Kind kind = !screen.onAttack() || picked == Kind.HERE && copy.isEmpty() ? Kind.PLAIN : picked;
+		Kind kind = picked == Kind.HERE && copy.isEmpty() ? Kind.PLAIN : picked;
 		if (kind == Kind.HERE && up == kind && screen.press.isDown()) return;
 		Map<BlockPos, BlockInfo> blocks = switch (kind) {
 			case PLAIN -> floor(Mth.floor(walked.minX), Mth.floor(walked.minZ), Mth.floor(walked.maxX), Math.max(Mth.floor(far) + 1, Mth.floor(walked.maxZ)), Blocks.SMOOTH_STONE);

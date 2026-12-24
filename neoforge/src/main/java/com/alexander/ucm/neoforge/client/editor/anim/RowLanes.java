@@ -103,7 +103,7 @@ final class RowLanes {
 	}
 
 	boolean outdated() {
-		return !screen.onHits() && (values != count() || !others.equals(screen.rows.others()) || !lines().equals(List.copyOf(built.keySet())));
+		return values != count() || !others.equals(screen.rows.others()) || !lines().equals(List.copyOf(built.keySet()));
 	}
 
 	void build(ScrollerView rows) {
@@ -127,7 +127,6 @@ final class RowLanes {
 			label.textStyle(s -> s.textWrap(TextWrap.HIDE));
 			label.style(s -> s.tooltips(Component.translatable(key(line.kind) + ".tooltip", line.spot == null ? "" : line.spot.at())));
 			label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-				screen.tab(Tab.BONES);
 				screen.rows.all().stream().filter(line::has).min(Comparator.comparingDouble(row -> Math.abs(row.from() - screen.time()))).ifPresent(row -> screen.rows.pick(row.spot()));
 			});
 			built.put(line, label);
@@ -184,7 +183,6 @@ final class RowLanes {
 			Rows.Row row = key != null ? picked : under(mouse);
 			if (row == null) {
 				if (event.button == 0) startDrag(this, null);
-				screen.tab(Tab.BONES);
 				screen.rows.pick(null);
 				timeline.scrub(this, event);
 				return;
@@ -193,7 +191,6 @@ final class RowLanes {
 			if (key != null && part == Part.MIDDLE) part = Part.KEY;
 			float edge = part == Part.KEY ? key : part == Part.END ? row.to() : row.from();
 			if (event.button == 0) startDrag(new Grab(part, timeline.at(mouse) - edge, new boolean[1]), null);
-			screen.tab(Tab.BONES);
 			screen.rows.pick(row.spot());
 			if (part == Part.MIDDLE && !row.point()) timeline.scrub(this, event);
 			else screen.scrub(key != null ? key : edge);

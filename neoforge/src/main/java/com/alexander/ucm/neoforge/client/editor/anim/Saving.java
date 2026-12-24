@@ -26,6 +26,7 @@ final class Saving {
 	}
 
 	private static final int PATIENCE = 200;
+	// static so a reply to an old screen's save never matches
 	private static int batches;
 
 	private final Drafts drafts;
@@ -65,6 +66,7 @@ final class Saving {
 		return sent.stream().anyMatch(copy -> copy.draft == draft);
 	}
 
+	// the server saves in order and stops at the first refusal
 	Component start(Collection<Draft> drafts) {
 		List<Copy> copies = new ArrayList<>();
 		List<EditorFiles.Edit> edits = new ArrayList<>();
@@ -72,11 +74,18 @@ final class Saving {
 		for (Draft draft : drafts) {
 			Copy copy = new Copy(draft, draft.json().deepCopy());
 			String text = EditorFiles.pretty(copy.json);
-			String base = overwrite.contains(draft) ? "" : gone.contains(draft) ? draft instanceof Rows ? "{}" : "null" : draft.saved().toString();
+			String base;
+			if (overwrite.contains(draft)) base = "";
+			else if (gone.contains(draft)) base = draft instanceof Rows ? "{}" : "null";
+			else base = draft.saved().toString();
 			size += text.length() + base.length();
 			if (Math.max(text.length(), base.length()) > EditorFiles.MAX_JSON) return Component.translatable("ucm.editor.too_large");
 			copies.add(copy);
-			String name = draft instanceof Clip open ? open.name() : draft instanceof Rows open ? open.name() : "";
+			String name = switch (draft) {
+				case Clip open -> open.name();
+				case Rows open -> open.name();
+				default -> "";
+			};
 			edits.add(new EditorFiles.Edit(draft.file().toString(), name, text, base, draft instanceof Rows));
 		}
 		// neoforge splits big packets but stops at 8 MiB
@@ -123,6 +132,7 @@ final class Saving {
 		return PackPicker.message(failed != null ? failed : warning != null ? warning : result.message());
 	}
 
+	// goals go after their animation, or they'd play nothing
 	private void sendGoal() {
 		EditorFiles.Edit edit = goals.element().goal();
 		waited = 0;
@@ -132,17 +142,19 @@ final class Saving {
 	@Nullable
 	private Component goalResult(EditorFiles.Result result) {
 		String name = result.id().substring(result.id().indexOf('/') + 1);
+		String key = result.id().contains(":attacks/") ? "ucm.animator.attack." : "ucm.animator.goal.";
 		if (!result.ok()) {
 			goals.clear();
-			return Component.translatable("ucm.animator.goal.failed", name, Component.translatable(result.message()));
+			return Component.translatable(key + "failed", name, Component.translatable(result.message()));
 		}
 		goals.remove().playedBy(null);
+		// one at a time, the server refuses overlapping saves as busy
 		if (!goals.isEmpty()) {
 			sendGoal();
 			return null;
 		}
 		if (warning != null) return PackPicker.message(warning);
 		if (then != null) then.run();
-		return Component.translatable("ucm.animator.goal.saved", name);
+		return Component.translatable(key + "saved", name);
 	}
 }

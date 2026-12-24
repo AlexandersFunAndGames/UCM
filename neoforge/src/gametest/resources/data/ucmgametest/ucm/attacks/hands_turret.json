@@ -1,0 +1,5 @@
+{
+	"holding": ["minecraft:iron_sword"],
+	"offhand": ["minecraft:diamond_sword"],
+	"start": {"type": "play_animation", "of": "$this", "animation": "ucmgametest:hits.turret"}
+}

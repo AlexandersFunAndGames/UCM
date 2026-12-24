@@ -1,14 +1,24 @@
 package com.alexander.ucm.gametest;
 
+import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.Where;
 import com.alexander.ucm.neoforge.AttackCancelPayload;
 import com.alexander.ucm.neoforge.AttackLandedPayload;
 import com.alexander.ucm.neoforge.AttackPlayPayload;
 import com.alexander.ucm.neoforge.StunPayload;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -21,6 +31,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Husk;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -30,6 +41,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -40,18 +52,24 @@ public class AttackFileTests {
 		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
 	}
 
-	private static ServerPlayer player(GameTestHelper helper) {
+	private static Scripts load(GameTestHelper helper, String... pathsAndJson) {
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		for (int i = 0; i < pathsAndJson.length; i += 2) files.put(id(pathsAndJson[i]), JsonParser.parseString(pathsAndJson[i + 1]));
+		return Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
+	}
+
+	static ServerPlayer player(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(), ConnectionProtocol.PLAY).addAll(List.of(AttackCancelPayload.TYPE.id(), AttackPlayPayload.TYPE.id(), AttackLandedPayload.TYPE.id(), StunPayload.TYPE.id()));
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD));
 		return player;
 	}
 
-	private static void request(ServerPlayer player, String attack, int sequence) {
+	static void request(ServerPlayer player, String attack, int sequence) {
 		PlayerAttacks.request(player, id(attack), sequence, 0, 0);
 	}
 
-	private static void steps(GameTestHelper helper, ServerPlayer player, Map<Integer, Runnable> steps) {
+	static void steps(GameTestHelper helper, ServerPlayer player, Map<Integer, Runnable> steps) {
 		int last = steps.keySet().stream().mapToInt(Integer::intValue).max().orElseThrow();
 		for (int i = 1; i <= last; i++) {
 			int tick = i;
@@ -67,7 +85,7 @@ public class AttackFileTests {
 		}
 	}
 
-	private static List<Integer> refused(ServerPlayer player) {
+	static List<Integer> refused(ServerPlayer player) {
 		Connection connection = player.connection.getConnection();
 		// the server holds packets back while it ticks
 		((EmbeddedChannel) connection.channel()).flushOutbound();
@@ -78,7 +96,7 @@ public class AttackFileTests {
 		return refused;
 	}
 
-	private static List<AttackPlayPayload> started(ServerPlayer player) {
+	static List<AttackPlayPayload> started(ServerPlayer player) {
 		Connection connection = player.connection.getConnection();
 		((EmbeddedChannel) connection.channel()).flushOutbound();
 		List<AttackPlayPayload> started = new ArrayList<>();
@@ -88,7 +106,7 @@ public class AttackFileTests {
 		return started;
 	}
 
-	private static List<Integer> landed(ServerPlayer player) {
+	static List<Integer> landed(ServerPlayer player) {
 		Connection connection = player.connection.getConnection();
 		((EmbeddedChannel) connection.channel()).flushOutbound();
 		List<Integer> landed = new ArrayList<>();
@@ -98,7 +116,7 @@ public class AttackFileTests {
 		return landed;
 	}
 
-	private static String playing(ServerPlayer player) {
+	static String playing(ServerPlayer player) {
 		return Animator.active(player).stream().map(playing -> playing.animation().id().getPath() + " " + playing.number()).toList().toString();
 	}
 
@@ -134,8 +152,48 @@ public class AttackFileTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void aWeaponWithoutListsTakesAttackFiles(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BAMBOO));
+		request(player, "bamboo", 1);
+		helper.assertValueEqual("[attack.slash 1]", playing(player), "playing with a weapon that has no lists");
+		Moves moves = Scripts.current().moves();
+		Weapon weapon = moves.weapon(player);
+		helper.assertTrue(weapon != null && weapon.id().equals(id("listless")), "weapon while it runs: " + weapon);
+		helper.assertTrue(moves.twoHanded(player), "not two handed while it runs");
+		Map<Where, Animation> spots = new HashMap<>();
+		Animations.load(Scripts.current().animationFiles(), new ArrayList<>(), new HashMap<>(), spots);
+		Move.Hit hit = HitboxRow.load(Scripts.current().animationFiles(), spots).get(id("hits.cut")).getFirst().hit();
+		helper.assertValueEqual(5F, Hits.reach(player, weapon, hit), "blade reach");
+		steps(helper, player, Map.of(1, () -> helper.assertValueEqual(List.of(), refused(player), "refused")));
+	}
+
+	@GameTest(template = "empty")
+	public static void aWeaponWithListsRefusesAttackFiles(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TRIDENT));
+		request(player, "listed", 1);
+		helper.assertValueEqual(List.of(1), refused(player), "refused with a weapon that lists attacks");
+		steps(helper, player, Map.of(1, () -> helper.assertValueEqual("[]", playing(player), "playing")));
+	}
+
+	@GameTest(template = "empty")
+	public static void aWeaponWithoutListsLeavesVanillaAttacks(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 3, 0, 1);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+		player.attack(zombie);
+		helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), "health after a weapon with lists");
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BONE));
+		player.attack(zombie);
+		helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "the vanilla attack didn't hurt");
+		zombie.discard();
+		steps(helper, player, Map.of(1, () -> {}));
+	}
+
+	@GameTest(template = "empty")
 	public static void scriptsStartAndStopAttacks(GameTestHelper helper) {
-		Scripts scripts = MoveTests.load(helper, "functions/start", """
+		Scripts scripts = load(helper, "functions/start", """
 			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "start_attack", "of": "$p", "attack": "$a"}}""", "functions/force", """
 			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "start_attack", "of": "$p", "attack": "$a", "force": true}}""", "functions/stop", """
 			{"params": {"p": "player"}, "body": [{"type": "stop_attack", "of": "$p"}]}""", "functions/playing", """
@@ -315,7 +373,7 @@ public class AttackFileTests {
 	// burst has no input and hits right in its start
 	@GameTest(template = "empty")
 	public static void aScriptStartIsToldBeforeItsHit(GameTestHelper helper) {
-		Scripts scripts = MoveTests.load(helper, "functions/start", """
+		Scripts scripts = load(helper, "functions/start", """
 			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "start_attack", "of": "$p", "attack": "$a"}}""");
 		helper.assertTrue(scripts.errors().isEmpty(), "start_attack didn't compile: " + scripts.errors());
 		ServerPlayer player = player(helper);
@@ -431,7 +489,7 @@ public class AttackFileTests {
 
 	@GameTest(template = "empty", timeoutTicks = 120)
 	public static void aWindupWindowCanBeInterrupted(GameTestHelper helper) {
-		Scripts scripts = MoveTests.load(helper, "functions/winding", """
+		Scripts scripts = load(helper, "functions/winding", """
 			{"params": {"e": "living"}, "returns": "boolean", "value": {"type": "winding_up", "of": "$e"}}""", "functions/interrupt", """
 			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "damage": 0.1, "ignore_iframes": true, "interrupt": true}]}""");
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());

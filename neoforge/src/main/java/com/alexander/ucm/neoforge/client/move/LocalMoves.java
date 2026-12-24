@@ -144,7 +144,7 @@ public final class LocalMoves {
 		if (early >= 0 && open()) {
 			int kept = early;
 			early = -1;
-			Weapon held = ClientMoves.moves().weapon(player);
+			Weapon held = heldWithMoves(player);
 			if (kept > 0) key(player, kept);
 			else if (held != null && !player.isUsingItem()) click(player, held);
 		}
@@ -154,7 +154,7 @@ public final class LocalMoves {
 			}
 		}
 		if (!waiting && (player.isUsingItem() || ((KeyMappingAccessor) mc.options.keyAttack).ucm$getClickCount() == 0 || !handles(mc))) return;
-		Weapon held = ClientMoves.moves().weapon(player);
+		Weapon held = heldWithMoves(player);
 		while (mc.options.keyAttack.consumeClick()) {
 			if (!waiting && held != null) click(player, held);
 		}
@@ -164,9 +164,15 @@ public final class LocalMoves {
 		return Hits.stunned(player) || player.level().getGameTime() < busyUntil;
 	}
 
+	@Nullable
+	private static Weapon heldWithMoves(LocalPlayer player) {
+		Weapon held = ClientMoves.moves().weapon(player);
+		return held != null && held.hasMoves() ? held : null;
+	}
+
 	public static boolean handles(Minecraft mc) {
 		LocalPlayer player = mc.player;
-		Weapon held = ClientMoves.moves().weapon(player);
+		Weapon held = heldWithMoves(player);
 		if (player.isSpectator()) return false;
 		if (EmptyHands.has(player)) return true;
 		return held != null && swings(mc, () -> enemyNear(player, held));
@@ -342,7 +348,7 @@ public final class LocalMoves {
 	}
 
 	private static void key(LocalPlayer player, int number) {
-		Weapon held = ClientMoves.moves().weapon(player);
+		Weapon held = heldWithMoves(player);
 		if (held == null || player.isSpectator() || player.isUsingItem()) return;
 		Move move = held.keys().get(number);
 		if (!open()) {

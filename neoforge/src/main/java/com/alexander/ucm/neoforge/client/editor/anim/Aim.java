@@ -1,7 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Animations.Kind;
-import com.alexander.ucm.editor.anim.Attack;
 import com.alexander.ucm.editor.anim.BladeAim;
 import com.alexander.ucm.editor.anim.BladeAim.Turn;
 import com.alexander.ucm.editor.anim.BladeKeys;
@@ -41,7 +40,7 @@ final class Aim extends MoveHandle {
 
 	private boolean canShow() {
 		ItemStack item = player.getItemInHand(hand());
-		return screen.mob() == null && !screen.inFirstPerson() && !screen.onAttack() && !item.isEmpty() && !(item.getItem() instanceof BlockItem);
+		return screen.mob() == null && !screen.inFirstPerson() && !item.isEmpty() && !(item.getItem() instanceof BlockItem);
 	}
 
 	void on(boolean picked) {
@@ -141,9 +140,7 @@ final class Aim extends MoveHandle {
 	}
 
 	InteractionHand hand() {
-		Attack attack = screen.attack();
-		boolean hits = attack != null && attack.hits().contains(screen.hitPhase()) && screen.hitBand() != null;
-		return Hits.hand(player, hits ? attack.hit(screen.hitPhase(), screen.hitKeys().box()).hand() : InteractionHand.MAIN_HAND);
+		return Hits.hand(player, InteractionHand.MAIN_HAND);
 	}
 
 	private boolean right() {

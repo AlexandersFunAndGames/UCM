@@ -59,7 +59,7 @@ final class Hinges extends MoveHandle {
 	}
 
 	boolean canShow() {
-		return screen.clip() != null && !screen.onAttack() && !screen.inFirstPerson() && bone() != null;
+		return screen.clip() != null && !screen.inFirstPerson() && bone() != null;
 	}
 
 	@Nullable

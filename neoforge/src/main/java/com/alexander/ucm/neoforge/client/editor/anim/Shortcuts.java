@@ -44,9 +44,7 @@ record Shortcuts(AnimationScreen screen, Picker picker) {
 		Clip clip = screen.clip();
 		if (clip == null) return;
 		TreeSet<Float> keys = new TreeSet<>();
-		if (screen.whole()) keys.addAll(screen.moveKeys().times());
-		else if (screen.shownHit() != null && screen.hitBand() != null) screen.attack().times(screen.hitPhase(), screen.hitKeys().box()).forEach(at -> keys.add(screen.hitBand().time(at)));
-		else clip.tracks().forEach(track -> keys.addAll(clip.times(track.bone(), track.kind())));
+		clip.tracks().forEach(track -> keys.addAll(clip.times(track.bone(), track.kind())));
 		Float key = forward ? keys.higher(screen.time() + 0.0005F) : keys.lower(screen.time() - 0.0005F);
 		if (key != null) screen.scrub(key);
 	}

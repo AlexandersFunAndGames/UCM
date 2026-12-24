@@ -1,14 +1,22 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.HitboxRow;
+import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
+import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.script.compile.Parser;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -75,30 +83,54 @@ class HitboxTests {
 		assertFalse(hit.active(0.8F, 1));
 	}
 
+	private static final ResourceLocation ANIMATIONS = ResourceLocation.parse("test:animations/layered");
+
+	static HitboxRow row(String json, List<LoadError> errors) {
+		JsonElement file = JsonParser.parseString("{\"animations\": {\"animation.cut\": {\"animation_length\": 1, \"bones\": {}}}}");
+		Animation animation = Scripts.load(Map.of(ANIMATIONS, file), Side.SERVER, null).animation(ResourceLocation.parse("test:cut"));
+		return HitboxRow.parse(animation, JsonParser.parseString(json), 0, new Where(ANIMATIONS, "hit"), new Parser(ANIMATIONS, errors), errors);
+	}
+
+	private static HitboxRow parsedRow(String json) {
+		List<LoadError> errors = new ArrayList<>();
+		HitboxRow row = row(json, errors);
+		assertEquals(List.of(), errors);
+		return row;
+	}
+
+	private static String rowError(String json) {
+		List<LoadError> errors = new ArrayList<>();
+		assertNull(row(json, errors));
+		assertEquals(1, errors.size(), errors.toString());
+		return errors.getFirst().path();
+	}
+
 	@Test
 	void bladesTakeAPartOfTheReach() {
-		List<Move.Hit> hits = hits("[" + BLADE + ", \"from\": 0.75}, " + BLADE + ", \"to\": 0.75}]");
-		assertEquals(0.75F, hits.getFirst().from());
-		assertEquals(1, hits.getFirst().to());
-		assertEquals(0, hits.get(1).from());
-		assertEquals(0.75F, hits.get(1).to());
-		assertEquals("phases[0].hit.from", error(SPHERE + ", \"from\": 0.5}"));
-		assertEquals("phases[0].hit[1].to", error("[" + BLADE + "}, " + SPHERE + ", \"to\": 0.5}]"));
+		String blade = "{\"from\": 0, \"to\": 1, \"shape\": \"blade\"";
+		Move.Hit tip = parsedRow(blade + ", \"part\": [0.75, 1]}").hit(), rest = parsedRow(blade + ", \"part\": [0, 0.75]}").hit();
+		assertEquals(0.75F, tip.from());
+		assertEquals(1, tip.to());
+		assertEquals(0, rest.from());
+		assertEquals(0.75F, rest.to());
+		String sphere = "{\"from\": 0, \"to\": 1, \"shape\": \"sphere\", \"range\": 3";
+		assertEquals("hit.part", rowError(sphere + ", \"part\": [0.5, 1]}"));
+		assertEquals("hit.part", rowError(sphere + ", \"part\": [0, 0.5]}"));
 	}
 
 	@Test
 	void thrownHitsParse() {
-		String thrown = "{\"shape\": \"thrown\", \"range\": 12";
-		assertEquals(new Move.Thrown(1.2F, 0.8F, 0, true, false, 40, 0), hits(thrown + "}").getFirst().thrown());
-		Move.Hit hit = hits(thrown + ", \"after\": 0.5, \"speed\": 2, \"width\": 1.5, \"pierce\": 3, \"returns\": false, \"spin\": -20, \"tilt\": 90}").getFirst();
-		assertEquals(12, hit.area().range());
-		assertEquals(0.5F, hit.after());
-		assertEquals(new Move.Thrown(2, 1.5F, 3, false, false, -20, 90), hit.thrown());
-		assertNull(hits(SPHERE + "}").getFirst().thrown());
-		assertEquals("phases[0].hit[1].shape", error("[" + thrown + "}, " + thrown + "}]"));
-		assertEquals("phases[0].hit.before", error(thrown + ", \"before\": 0.5}"));
-		assertEquals("phases[0].hit.speed", error(thrown + ", \"speed\": 9}"));
-		assertEquals("phases[0].hit.spin", error(SPHERE + ", \"spin\": 20}"));
+		String thrown = "{\"from\": 0.5, \"shape\": \"thrown\", \"range\": 12";
+		assertEquals(new Move.Thrown(1.2F, 0.8F, 0, true, false, 40, 0), parsedRow(thrown + "}").hit().thrown());
+		HitboxRow row = parsedRow(thrown + ", \"speed\": 2, \"width\": 1.5, \"pierce\": 3, \"returns\": false, \"spin\": -20, \"tilt\": 90}");
+		assertEquals(12, row.hit().area().range());
+		assertEquals(0.5F, row.from());
+		assertEquals(new Move.Thrown(2, 1.5F, 3, false, false, -20, 90), row.hit().thrown());
+		String sphere = "{\"from\": 0, \"to\": 1, \"shape\": \"sphere\", \"range\": 3";
+		assertNull(parsedRow(sphere + "}").hit().thrown());
+		assertEquals("hit.to", rowError(thrown + ", \"to\": 1}"));
+		assertEquals("hit.speed", rowError(thrown + ", \"speed\": 9}"));
+		assertEquals("hit.spin", rowError(sphere + ", \"spin\": 20}"));
 	}
 
 	@Test

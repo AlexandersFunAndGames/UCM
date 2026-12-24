@@ -4,10 +4,6 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
-import com.alexander.ucm.move.Move;
-import com.alexander.ucm.move.MoveParser;
-import com.alexander.ucm.move.Moves;
-import com.alexander.ucm.move.WeaponParser;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
@@ -21,8 +17,6 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.stream.JsonWriter;
-import com.mojang.serialization.DynamicOps;
-import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -46,7 +40,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -64,8 +57,6 @@ public final class EditorFiles {
 	private static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "goals", "ai", "attacks");
 	private static final Set<String> NAMING = Set.of("events", "functions", "overrides", "data", "goals", "ai", "attacks", "moves", "weapons");
 	private static final Set<String> ANIMATIONS = Set.of("animations");
-	private static final Set<String> MOVES = Set.of("moves");
-	private static final Set<String> WEAPONS = Set.of("weapons");
 	static boolean saving;
 
 	public record File(String id, String pack, boolean editable, int errors, long changed) {
@@ -181,21 +172,13 @@ public final class EditorFiles {
 	public static void save(MinecraftServer server, String pack, List<Edit> edits, Consumer<List<Result>> reply) {
 		List<Written> written = new ArrayList<>();
 		String stop = saving ? "ucm.editor.busy" : null;
-		Map<ResourceLocation, Move> moves = new HashMap<>(Scripts.current().moves().moves());
-		Map<ResourceLocation, JsonElement> files = new HashMap<>(Scripts.current().moves().files());
 		for (Edit edit : edits) {
 			if (stop != null) {
 				written.add(new Written(edit.id(), null, stop));
 				continue;
 			}
-			String path = edit.id().substring(edit.id().indexOf(':') + 1);
-			Written file = edit.rows() ? saveRows(server, pack, edit) : path.startsWith(Moves.MOVES) ? saveMove(server, pack, edit) : path.startsWith(Moves.WEAPONS) ? saveWeapon(server, pack, edit, edits, moves, files) : saveAnimation(server, pack, edit);
+			Written file = edit.rows() ? saveRows(server, pack, edit) : saveAnimation(server, pack, edit);
 			written.add(file);
-			if (file.pack() != null && path.startsWith(Moves.MOVES)) {
-				Move move = MoveParser.parse(ResourceLocation.parse(edit.id()), JsonParser.parseString(edit.json()));
-				moves.put(move.id(), move);
-			}
-			if (file.pack() != null && path.startsWith(Moves.WEAPONS)) files.put(ResourceLocation.parse(edit.id()), JsonParser.parseString(edit.json()));
 			if (file.pack() == null) stop = "ucm.editor.skipped";
 		}
 		finish(server, written, reply);
@@ -249,37 +232,6 @@ public final class EditorFiles {
 			if (from.has(name) && !to.has(name)) to.add(name, from.get(name));
 		}
 		if (!to.isEmpty()) root.add("ucm", to);
-	}
-
-	private static Written saveMove(MinecraftServer server, String pack, Edit edit) {
-		return replace(server, pack, edit, MOVES, (file, json) -> MoveParser.parse(file, json) == null ? "ucm.editor.bad_move" : null);
-	}
-
-	private static Written saveWeapon(MinecraftServer server, String pack, Edit edit, List<Edit> edits, Map<ResourceLocation, Move> moves, Map<ResourceLocation, JsonElement> files) {
-		DynamicOps<JsonElement> ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
-		return replace(server, pack, edit, WEAPONS, (file, json) -> {
-			if (WeaponParser.parse(file, json, moves, files, ops, new ArrayList<>()) == null) return "ucm.editor.bad_weapon";
-			Map<ResourceLocation, JsonElement> after = new HashMap<>(files);
-			for (Edit each : edits) {
-				ResourceLocation id = ResourceLocation.tryParse(each.id());
-				if (id != null && id.getPath().startsWith(Moves.WEAPONS)) after.put(id, JsonParser.parseString(each.json()));
-			}
-			return WeaponParser.breaks(file, moves, files, after, ops);
-		});
-	}
-
-	private static Written replace(MinecraftServer server, String pack, Edit edit, Set<String> folders, BiFunction<ResourceLocation, JsonObject, String> refused) {
-		boolean fresh = edit.base().equals("null");
-		return change(server, pack, edit.id(), folders, fresh ? new JsonObject() : null, (file, source, root) -> {
-			JsonObject json = JsonParser.parseString(edit.json()).getAsJsonObject();
-			String reason = refused.apply(file, json);
-			if (reason != null) return reason;
-			if (fresh && !root.isEmpty()) return "ucm.editor.exists";
-			if (!fresh && changed(edit.base(), root, json)) return CHANGED;
-			List.copyOf(root.keySet()).forEach(root::remove);
-			json.entrySet().forEach(entry -> root.add(entry.getKey(), entry.getValue()));
-			return null;
-		});
 	}
 
 	private static boolean changed(String base, JsonElement disk, JsonElement saving) {

@@ -202,7 +202,7 @@ public class UCMNeoForge {
 			Player player = event.getEntity();
 			if (player.level().isClientSide || player instanceof FakePlayer || Hits.attacking()) return;
 			Entity target = event.getTarget() instanceof PartEntity<?> part ? part.getParent() : event.getTarget();
-			boolean ours = Scripts.current().moves().weapon(player) != null || Scripts.current().attacks().fits(player, Move.Trigger.CLICK);
+			boolean ours = Scripts.current().moves().hasMoves(player) || Scripts.current().attacks().fits(player, Move.Trigger.CLICK);
 			if (Hits.stunned(player) || Hits.fighter(target) && ours) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(SweepAttackEvent.class, event -> {

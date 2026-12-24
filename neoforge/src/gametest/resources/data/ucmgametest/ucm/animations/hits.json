@@ -1,0 +1,56 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.hits.cut": {"animation_length": 0.2, "bones": {}},
+		"animation.hits.slash": {"animation_length": 1, "bones": {}},
+		"animation.hits.crit": {"animation_length": 0.15, "bones": {}},
+		"animation.hits.crit_never": {"animation_length": 0.15, "bones": {}},
+		"animation.hits.crit_vanilla": {"animation_length": 0.15, "bones": {}},
+		"animation.hits.edge": {"animation_length": 0.2, "bones": {}},
+		"animation.hits.tip": {"animation_length": 0.2, "bones": {}},
+		"animation.hits.turret": {"animation_length": 2, "bones": {}},
+		"animation.hits.launch": {"animation_length": 2.5, "bones": {}},
+		"animation.hits.grab": {"animation_length": 0.2, "bones": {}}
+	},
+	"ucm": {
+		"animation.hits.cut": {
+			"hitboxes": {"from": 0, "to": 0.2, "shape": "blade", "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "knockback": 0, "cleave": 0.5}]}
+		},
+		"animation.hits.slash": {
+			"hitboxes": {"from": 0, "to": 0.5, "shape": "arc", "range": 3, "angle": 120, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "damage": 1.2, "knockback": 0, "hitstun": 20}]}
+		},
+		"animation.hits.crit": {
+			"hitboxes": {"from": 0, "to": 0.15, "shape": "sphere", "range": 3, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "knockback": 0, "crit": true}]}
+		},
+		"animation.hits.crit_never": {
+			"hitboxes": {"from": 0, "to": 0.15, "shape": "sphere", "range": 3, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "knockback": 0, "crit": false}]}
+		},
+		"animation.hits.crit_vanilla": {
+			"hitboxes": {"from": 0, "to": 0.15, "shape": "sphere", "range": 3, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "knockback": 0}]}
+		},
+		"animation.hits.edge": {
+			"hitboxes": [
+				{"from": 0, "to": 0.2, "shape": "blade", "part": [0.75, 1], "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "damage": 2, "knockback": 0}]},
+				{"from": 0, "to": 0.2, "shape": "blade", "part": [0, 0.75], "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "damage": 0.5, "knockback": 0}]}
+			]
+		},
+		"animation.hits.tip": {
+			"hitboxes": {"from": 0, "to": 0.2, "shape": "blade", "part": [0.75, 1], "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "damage": 2, "knockback": 0}]}
+		},
+		"animation.hits.turret": {
+			"hitboxes": {"from": 0, "to": 2, "shape": "box", "size": [0.2, 2, 4], "keyframes": {"0": {"yaw": -90}, "2": {"yaw": 90}}, "actions": [{"type": "attack", "attacker": "$this", "target": "$target"}]}
+		},
+		"animation.hits.launch": {
+			"hitboxes": [
+				{"from": 0, "to": 0.2, "shape": "sphere", "range": 3, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "damage": 0.3, "knockback": 0}]},
+				{"from": 2.2, "to": 2.3, "shape": "sphere", "range": 3, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "damage": 0.3, "ignore_iframes": true}]}
+			],
+			"carry": {"from": 0, "to": 2.2},
+			"skips": {"from": 0.2, "to": 2.2, "when": "land"}
+		},
+		"animation.hits.grab": {
+			"hitboxes": {"from": 0, "to": 0.2, "shape": "sphere", "range": 3, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "damage": 0, "knockback": 0, "hitstun": 20}]},
+			"carry": {"from": 0, "to": 0.2}
+		}
+	}
+}

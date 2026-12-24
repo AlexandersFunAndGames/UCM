@@ -1,0 +1,3 @@
+{
+	"start": {"type": "play_animation", "of": "$this", "animation": "ucmgametest:hits.crit_never"}
+}

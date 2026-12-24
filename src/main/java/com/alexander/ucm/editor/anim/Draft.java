@@ -10,7 +10,7 @@ import java.util.Deque;
 
 public abstract class Draft {
 	private static final int UNDO_LIMIT = 200;
-	private static int edits, fresh;
+	private static int edits;
 
 	private final ResourceLocation file;
 	private final Deque<Step> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
@@ -48,10 +48,6 @@ public abstract class Draft {
 
 	public static int edits() {
 		return edits;
-	}
-
-	public static int fresh() {
-		return fresh;
 	}
 
 	public int changed() {
@@ -158,7 +154,6 @@ public abstract class Draft {
 
 	private void forget() {
 		redo.clear();
-		fresh++;
 		if (undo.size() > UNDO_LIMIT) undo.removeLast();
 	}
 }

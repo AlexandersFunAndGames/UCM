@@ -72,7 +72,7 @@ final class CopyPanel extends UIElement {
 		Native original = original();
 		Clip clip = screen.clip();
 		Animation.Original of = screen.animation().copyOf();
-		boolean shown = !screen.onAttack() && (original != null || of != null);
+		boolean shown = original != null || of != null;
 		setDisplay(shown);
 		if (!shown) return;
 		copy.setDisplay(original != null && clip != null);

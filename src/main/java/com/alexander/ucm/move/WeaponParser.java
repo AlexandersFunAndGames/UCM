@@ -32,6 +32,7 @@ public final class WeaponParser {
 	private static final Set<String> WEAPON_KEYS = Set.of("items", "offhand", "two_handed", "parent", "priority", "attacks", "sprint", "jump", "air", "sneak", "combo_reset", "keys", "reach", "branches");
 	private static final Set<String> ITEM_KEYS = Set.of("item", "components");
 	private static final Set<String> OPTIONAL_LISTS = Set.of("sprint", "jump", "air", "sneak", "branches");
+	private static final Set<String> MOVE_KEYS = Set.of("sprint", "jump", "air", "sneak", "keys", "combo_reset", "branches");
 	private static final Set<String> KEY_NAMES = Set.of("1", "2", "3", "4");
 
 	@Nullable
@@ -114,7 +115,7 @@ public final class WeaponParser {
 		if (object.get("priority") instanceof JsonPrimitive p && Parser.whole(p)) priority = p.getAsInt();
 		else if (object.has("priority")) parser.fail("priority", "expected a whole number");
 
-		if (!object.has("attacks")) parser.fail("attacks", "missing \"attacks\"");
+		if (!object.has("attacks") && MOVE_KEYS.stream().anyMatch(object::has)) parser.fail("attacks", "missing \"attacks\"");
 		List<Move> attacks = combo(object, "attacks", moves, files, parser);
 		List<Move> sprint = combo(object, "sprint", moves, files, parser);
 		List<Move> jump = combo(object, "jump", moves, files, parser);

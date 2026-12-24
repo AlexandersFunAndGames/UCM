@@ -21,10 +21,11 @@ public final class MoveTooltip {
 		if (event.getEntity() == null || mode == UCMClientConfig.AttackTooltip.OFF) return;
 		ItemStack stack = event.getItemStack(), off = event.getEntity().getOffhandItem();
 		Weapon weapon = ClientMoves.moves().weapon(stack, stack == off ? event.getEntity().getMainHandItem() : off);
-		if (weapon == null) return;
+		if (weapon == null || !weapon.hasMoves() && !weapon.twoHanded()) return;
 		List<Component> lines = event.getToolTip();
 		lines.add(Component.empty());
 		if (weapon.twoHanded()) lines.add(Component.translatable("ucm.tooltip.two_handed").withStyle(ChatFormatting.GRAY));
+		if (!weapon.hasMoves()) return;
 		if (mode == UCMClientConfig.AttackTooltip.HOLD_SHIFT && !Screen.hasShiftDown()) {
 			lines.add(Component.translatable("ucm.tooltip.hold_shift").withStyle(ChatFormatting.DARK_GRAY));
 			return;

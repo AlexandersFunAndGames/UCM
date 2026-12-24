@@ -39,7 +39,7 @@ final class OpenRows {
 	}
 
 	void changed(Runnable edit) {
-		if (get() != null) screen.changedAttack(edit);
+		if (get() != null) screen.changedRows(edit);
 	}
 
 	List<Rows.Row> all() {
@@ -190,7 +190,7 @@ final class OpenRows {
 			return;
 		}
 		screen.refresh();
-		if (before == null && !screen.onAttack()) screen.fit();
+		if (before == null) screen.fit();
 	}
 
 	void refresh() {

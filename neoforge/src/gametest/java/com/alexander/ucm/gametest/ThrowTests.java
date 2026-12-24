@@ -74,7 +74,7 @@ public class ThrowTests {
 	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void thrownWeaponHitsAndComesBack(GameTestHelper helper) {
 		Zombie zombie = zombie(helper, 6.5);
-		Player player = thrower(helper, "throw");
+		Player player = swordThrower(helper, "throws.plain");
 		ItemStack stack = player.getMainHandItem();
 		helper.runAfterDelay(3, () -> helper.assertTrue(zombie.getHealth() == zombie.getMaxHealth(), "hit before it got there"));
 		helper.runAfterDelay(8, () -> {
@@ -92,7 +92,7 @@ public class ThrowTests {
 	public static void thinThrowClearsTheWallYouAimOver(GameTestHelper helper) {
 		helper.setBlock(2, 0, 1, Blocks.STONE);
 		Zombie zombie = zombie(helper, 5.5);
-		Player player = thrower(helper, "throw_thin");
+		Player player = swordThrower(helper, "throws.thin");
 		player.setPose(Pose.CROUCHING);
 		helper.runAfterDelay(10, () -> {
 			helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "zombie wasn't hit");
@@ -103,7 +103,7 @@ public class ThrowTests {
 	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void pointBlankThrowPushesAway(GameTestHelper helper) {
 		Zombie zombie = zombie(helper, 1.1);
-		Player player = thrower(helper, "throw_close");
+		Player player = swordThrower(helper, "throws.close");
 		helper.succeedWhen(() -> {
 			helper.assertTrue(zombie.hurtTime > 0, "zombie wasn't hit");
 			Vec3 push = zombie.getDeltaMovement();
@@ -114,21 +114,9 @@ public class ThrowTests {
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 40)
-	public static void rightClickBringsItBackEarly(GameTestHelper helper) {
-		Zombie far = zombie(helper, 6.5);
-		Player player = thrower(helper, "throw_recall");
-		helper.runAfterDelay(3, () -> PlayerMoves.recall(player));
-		helper.runAfterDelay(9, () -> {
-			helper.assertValueEqual(0, flying(helper).size(), "weapons in the air");
-			helper.assertTrue(far.getHealth() == far.getMaxHealth(), "it still flew all the way");
-			done(helper, player);
-		});
-	}
-
-	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void rightClickDoesNothingWithoutRecall(GameTestHelper helper) {
 		Zombie zombie = zombie(helper, 6.5);
-		Player player = thrower(helper, "throw");
+		Player player = swordThrower(helper, "throws.plain");
 		helper.runAfterDelay(3, () -> PlayerMoves.recall(player));
 		helper.runAfterDelay(8, () -> {
 			helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "it came back early");
@@ -138,7 +126,7 @@ public class ThrowTests {
 
 	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void swappingEndsTheFlight(GameTestHelper helper) {
-		Player player = thrower(helper, "throw");
+		Player player = swordThrower(helper, "throws.plain");
 		player.getInventory().setItem(1, new ItemStack(Items.STICK));
 		helper.runAfterDelay(3, () -> {
 			helper.assertValueEqual(1, flying(helper).size(), "weapons in the air");
@@ -154,7 +142,7 @@ public class ThrowTests {
 
 	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void anotherSwordEndsTheFlight(GameTestHelper helper) {
-		Player player = thrower(helper, "throw");
+		Player player = swordThrower(helper, "throws.plain");
 		helper.runAfterDelay(3, () -> {
 			ItemStack worn = new ItemStack(Items.IRON_SWORD);
 			worn.setDamageValue(5);
@@ -194,26 +182,11 @@ public class ThrowTests {
 	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void pierceTurnsItAround(GameTestHelper helper) {
 		Zombie first = zombie(helper, 3.5), second = zombie(helper, 5.5);
-		Player player = thrower(helper, "throw_one");
+		Player player = swordThrower(helper, "throws.one");
 		helper.runAfterDelay(15, () -> {
 			helper.assertTrue(first.getHealth() < first.getMaxHealth(), "first wasn't hit");
 			helper.assertValueEqual(second.getMaxHealth(), second.getHealth(), "health of the second");
 			helper.assertValueEqual(0, flying(helper).size(), "weapons in the air");
-			done(helper, player);
-		});
-	}
-
-	@GameTest(template = "empty", timeoutTicks = 40)
-	public static void noAttacksWhileItsOut(GameTestHelper helper) {
-		Player player = thrower(helper, "throw");
-		helper.runAfterDelay(5, () -> {
-			helper.assertTrue(PlayerMoves.timeline(player) == null && flying(helper).size() == 1, "the move has to be over with the weapon still out");
-			helper.assertFalse(PlayerMoves.start(player, move("slash"), 0, 1, 1), "attack started");
-			helper.assertFalse(PlayerMoves.key(player, move("slash"), 2, 1, 1), "key move started");
-			helper.assertFalse(PlayerMoves.play(player, move("slash"), true), "script move started");
-		});
-		helper.runAfterDelay(20, () -> {
-			helper.assertTrue(PlayerMoves.start(player, move("slash"), 0, 2, 1), "attack didn't start with the weapon back");
 			done(helper, player);
 		});
 	}
@@ -227,6 +200,12 @@ public class ThrowTests {
 		player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 0.5)), 0, 0);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD));
 		play(player, animation);
+		return player;
+	}
+
+	private static Player swordThrower(GameTestHelper helper, String animation) {
+		Player player = rowThrower(helper, animation);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
 		return player;
 	}
 

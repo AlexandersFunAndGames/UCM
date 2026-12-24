@@ -42,7 +42,6 @@ public final class Clip extends Draft {
 
 	private final String name;
 	private Animation animation;
-	private boolean version;
 	@Nullable
 	private EditorFiles.Edit goal;
 
@@ -70,12 +69,6 @@ public final class Clip extends Draft {
 		return goal != null || super.dirty();
 	}
 
-	public Clip copy(String as) {
-		Clip copy = copy(file(), as);
-		copy.version = true;
-		return copy;
-	}
-
 	public Clip copy(ResourceLocation file, String as) {
 		Clip copy = new Clip(file, as, json);
 		copy.saved(JsonNull.INSTANCE);
@@ -98,10 +91,6 @@ public final class Clip extends Draft {
 		Clip made = new Clip(file, name, json);
 		made.saved(JsonNull.INSTANCE);
 		return made;
-	}
-
-	public boolean isVersion() {
-		return version;
 	}
 
 	public Animation animation() {

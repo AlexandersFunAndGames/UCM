@@ -2,8 +2,9 @@ package com.alexander.ucm.gametest;
 
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.attack.Attack;
+import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
-import com.alexander.ucm.editor.anim.WeaponDraft;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
@@ -39,6 +40,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -141,42 +143,39 @@ public class MoveTests {
 
 	@GameTest(template = "empty")
 	public static void firstPersonCompanion(GameTestHelper helper) {
-		Scripts scripts = load(helper, "animations/fp", """
-			{"animations": {"animation.fp": {"animation_length": 1, "bones": {"right_arm": {"rotation": {"0": [0, 0, 0], "1": [-45, 0, 0]}}}}}}""", "moves/none", """
-			{"phases": [{"name": "a", "duration": 2}]}""", "moves/default", """
-			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp"}]}""", "moves/vanilla", """
-			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": "vanilla"}]}""", "moves/word", """
-			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": "hands"}]}""", "moves/model", """
-			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": "model"}]}""", "moves/known", """
-			{"phases": [{"name": "a", "duration": 2, "first_person": "ucmgametest:fp"}]}""", "moves/unknown", """
-			{"phases": [{"name": "a", "duration": 2, "first_person": "ucmgametest:nope"}]}""", "moves/bad", """
-			{"phases": [{"name": "a", "duration": 2, "first_person": 4}]}""", "moves/model_alone", """
-			{"phases": [{"name": "a", "duration": 2, "first_person": "model"}]}""", "moves/same", """
-			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": "ucmgametest:fp"}]}""", "animations/own", """
-			{"animations": {"animation.own": {"animation_length": 1, "bones": {"right_arm": {"rotation": [5, 0, 0]}}}}}""", "moves/own", """
-			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": {"model": "ucmgametest:own"}}]}""", "moves/own_alone", """
-			{"phases": [{"name": "a", "duration": 2, "first_person": {"model": "ucmgametest:own"}}]}""", "moves/own_empty", """
-			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": {}}]}""", "moves/own_key", """
-			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": {"model": "ucmgametest:own", "hands": 1}}]}""", "moves/own_unknown", """
-			{"phases": [{"name": "a", "duration": 2, "animation": "ucmgametest:fp", "first_person": {"model": "ucmgametest:nope"}}]}""");
-		helper.assertValueEqual(List.of("moves/bad phases[0].first_person", "moves/model_alone phases[0].first_person", "moves/own_alone phases[0].first_person", "moves/own_empty phases[0].first_person",
-			"moves/own_key phases[0].first_person.hands", "moves/own_unknown phases[0].first_person", "moves/same phases[0].first_person",
-			"moves/unknown phases[0].first_person", "moves/word phases[0].first_person"), errors(scripts), "errors " + scripts.errors());
-		Move.Phase none = scripts.moves().move(id("none")).phases().get(0);
-		helper.assertTrue(none.firstPerson() == null && !none.model(), "none has a companion");
-		Move.Phase fallback = scripts.moves().move(id("default")).phases().get(0);
-		helper.assertTrue(fallback.firstPerson() == null && fallback.model(), "animation without first_person isn't model " + fallback);
-		Move.Phase vanilla = scripts.moves().move(id("vanilla")).phases().get(0);
-		helper.assertTrue(vanilla.firstPerson() == null && !vanilla.model(), "vanilla phase " + vanilla);
-		Move.Phase model = scripts.moves().move(id("model")).phases().get(0);
-		helper.assertTrue(model.firstPerson() == null && model.model(), "model phase " + model);
-		Move.Phase own = scripts.moves().move(id("own")).phases().get(0);
-		helper.assertTrue(own.model() && id("own").equals(own.firstPerson()) && id("fp").equals(own.played()), "own version phase " + own);
-		Move.Phase known = scripts.moves().move(id("known")).phases().get(0);
-		helper.assertValueEqual(id("fp"), known.firstPerson(), "first_person id");
+		String play = """
+			{"params": {"e": "living"}, "body": [{"type": "play_animation", "of": "$e", "animation": "ucmgametest:test.loop", "first_person": %s}]}""";
+		Scripts scripts = load(helper, "functions/vanilla", play.formatted("\"vanilla\""), "functions/model", play.formatted("\"model\""),
+			"functions/known", play.formatted("\"ucmgametest:test.once\""), "functions/own", play.formatted("{\"model\": \"ucmgametest:test.once\"}"),
+			"functions/word", play.formatted("\"hands\""), "functions/unknown", play.formatted("\"ucmgametest:nope\""),
+			"functions/own_unknown", play.formatted("{\"model\": \"ucmgametest:nope\"}"), "functions/same", play.formatted("\"ucmgametest:test.loop\""),
+			"functions/bad", play.formatted("4"), "functions/own_empty", play.formatted("{}"),
+			"functions/own_key", play.formatted("{\"model\": \"ucmgametest:test.once\", \"hands\": 1}"));
+		helper.assertValueEqual(List.of("functions/bad body[0].first_person", "functions/own_empty body[0].first_person", "functions/own_key body[0].first_person"),
+			errors(scripts), "errors " + scripts.errors());
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		scripts.function(id("vanilla")).invoke(new Ctx(0, 100_000), zombie);
+		Playing vanilla = Animator.active(zombie).get(0);
+		helper.assertTrue(vanilla.firstPerson() == null && !vanilla.model(), "vanilla playing " + vanilla);
+		scripts.function(id("model")).invoke(new Ctx(0, 100_000), zombie);
+		Playing model = Animator.active(zombie).get(0);
+		helper.assertTrue(model.firstPerson() == null && model.model(), "model playing " + model);
+		scripts.function(id("own")).invoke(new Ctx(0, 100_000), zombie);
+		Playing own = Animator.active(zombie).get(0);
+		helper.assertTrue(own.model() && id("test.once").equals(own.firstPerson()) && id("test.loop").equals(own.animation().id()), "own version playing " + own);
+		scripts.function(id("known")).invoke(new Ctx(0, 100_000), zombie);
+		Playing known = Animator.active(zombie).get(0);
+		helper.assertValueEqual(id("test.once"), known.firstPerson(), "first_person id");
 		helper.assertTrue(!known.model(), "known id set model");
-		helper.assertValueEqual(id("fp"), known.played(), "first person only phase plays the companion");
-		helper.assertTrue(new Playing(scripts.animation(id("fp")), 0, 1, 0, 0, id("fp"), false, false, 0).firstPersonOnly(), "companion as the animation isn't first person only");
+		for (String name : List.of("word", "unknown", "own_unknown", "same")) {
+			try {
+				scripts.function(id(name)).invoke(new Ctx(0, 100_000), zombie);
+				helper.fail(name + " played");
+			} catch (ScriptException e) {
+				helper.assertTrue(e.getMessage().contains(name.equals("same") ? "same as animation" : "unknown animation"), name + " says why: " + e.getMessage());
+			}
+		}
+		helper.assertTrue(new Playing(Scripts.current().animation(id("test.once")), 0, 1, 0, 0, id("test.once"), false, false, 0).firstPersonOnly(), "companion as the animation isn't first person only");
 		helper.succeed();
 	}
 
@@ -210,10 +209,10 @@ public class MoveTests {
 
 	@GameTest(template = "empty")
 	public static void tagsAndPriority(GameTestHelper helper) {
-		Scripts scripts = load(helper, "moves/slash", SLASH, "weapons/swords", """
-			{"items": ["#minecraft:swords"], "attacks": ["ucmgametest:slash"]}""", "weapons/diamond", """
-			{"items": ["minecraft:diamond_sword"], "priority": 5, "attacks": ["ucmgametest:slash"]}""", "weapons/low", """
-			{"items": ["minecraft:diamond_sword", "minecraft:stick"], "priority": -1, "attacks": ["ucmgametest:slash"]}""");
+		Scripts scripts = load(helper, "weapons/swords", """
+			{"items": ["#minecraft:swords"]}""", "weapons/diamond", """
+			{"items": ["minecraft:diamond_sword"], "priority": 5}""", "weapons/low", """
+			{"items": ["minecraft:diamond_sword", "minecraft:stick"], "priority": -1}""");
 		scripts.moves().checkTies();
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		helper.assertValueEqual("diamond", weapon(scripts.moves(), new ItemStack(Items.DIAMOND_SWORD)), "diamond sword");
@@ -260,9 +259,9 @@ public class MoveTests {
 
 	@GameTest(template = "empty")
 	public static void twoHandedNeverCountsAsOffHand(GameTestHelper helper) {
-		Moves moves = load(helper, "moves/slash", SLASH, "weapons/heavy", """
-			{"items": ["minecraft:netherite_axe"], "two_handed": true, "attacks": ["ucmgametest:slash"]}""", "weapons/axe", """
-			{"items": ["#minecraft:axes"], "priority": -1, "attacks": ["ucmgametest:slash"]}""", "weapons/dual", """
+		Moves moves = load(helper, "weapons/heavy", """
+			{"items": ["minecraft:netherite_axe"], "two_handed": true}""", "weapons/axe", """
+			{"items": ["#minecraft:axes"], "priority": -1}""", "weapons/dual", """
 			{"parent": "ucmgametest:axe", "offhand": ["#minecraft:axes"]}""").moves();
 		ItemStack axe = new ItemStack(Items.IRON_AXE);
 		helper.assertValueEqual("dual", moves.weapon(axe, new ItemStack(Items.STONE_AXE)).id().getPath(), "two small axes");
@@ -272,9 +271,9 @@ public class MoveTests {
 
 	@GameTest(template = "empty")
 	public static void tieIsAnError(GameTestHelper helper) {
-		Scripts scripts = load(helper, "moves/slash", SLASH, "weapons/swords", """
-			{"items": ["#minecraft:swords"], "attacks": ["ucmgametest:slash"]}""", "weapons/iron", """
-			{"items": ["minecraft:iron_sword"], "attacks": ["ucmgametest:slash"]}""");
+		Scripts scripts = load(helper, "weapons/swords", """
+			{"items": ["#minecraft:swords"]}""", "weapons/iron", """
+			{"items": ["minecraft:iron_sword"]}""");
 		scripts.moves().checkTies();
 		helper.assertValueEqual(List.of("weapons/swords priority"), errors(scripts), "errors " + scripts.errors());
 		String message = scripts.errors().get(0).message();
@@ -285,8 +284,8 @@ public class MoveTests {
 
 	@GameTest(template = "empty")
 	public static void unknownTagIsAnError(GameTestHelper helper) {
-		Scripts scripts = load(helper, "moves/slash", SLASH, "weapons/tagged", """
-			{"items": ["#ucmgametest:nope"], "attacks": ["ucmgametest:slash"]}""");
+		Scripts scripts = load(helper, "weapons/tagged", """
+			{"items": ["#ucmgametest:nope"]}""");
 		scripts.moves().checkTies();
 		helper.assertValueEqual(List.of("weapons/tagged items"), errors(scripts), "errors " + scripts.errors());
 		helper.succeed();
@@ -301,18 +300,17 @@ public class MoveTests {
 		sharper.enchant(all.getOrThrow(Enchantments.UNBREAKING), 1);
 		burning.enchant(all.getOrThrow(Enchantments.FIRE_ASPECT), 2);
 		book.enchant(all.getOrThrow(Enchantments.MENDING), 1);
-		String attacks = "\"attacks\": [\"ucmgametest:slash\"]}";
-		Moves moves = load(helper, "moves/slash", SLASH, "weapons/hoe", "{\"items\": [\"minecraft:golden_hoe\"], " + attacks,
-			"weapons/sharp", "{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpness\": 1}}}], " + attacks,
-			"weapons/sharper", "{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpness\": 5}}}], " + attacks,
-			"weapons/book", "{\"items\": [" + WeaponDraft.enchanted(book, Scripts.current().moves().ops()) + "], " + attacks).moves();
+		Moves moves = load(helper, "weapons/hoe", "{\"items\": [\"minecraft:golden_hoe\"]}",
+			"weapons/sharp", "{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpness\": 1}}}]}",
+			"weapons/sharper", "{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpness\": 5}}}]}",
+			"weapons/book", "{\"items\": [{\"item\": \"minecraft:enchanted_book\", \"components\": {\"minecraft:stored_enchantments\": {\"levels\": {\"minecraft:mending\": 1}}}}]}").moves();
 		helper.assertValueEqual("hoe", weapon(moves, plain), "without one");
 		helper.assertValueEqual("sharp", weapon(moves, sharp), "sharpness 3");
 		helper.assertValueEqual("sharper", weapon(moves, sharper), "sharpness 5 and unbreaking");
 		helper.assertValueEqual("hoe", weapon(moves, burning), "another enchantment");
 		helper.assertValueEqual("book", weapon(moves, book), "what the editor writes for a book");
 
-		Scripts unknown = load(helper, "moves/slash", SLASH, "weapons/typo", "{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpnes\": 1}}}], " + attacks);
+		Scripts unknown = load(helper, "weapons/typo", "{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpnes\": 1}}}]}");
 		helper.assertValueEqual(List.of("weapons/typo items[0].components"), errors(unknown), "errors " + unknown.errors());
 		helper.succeed();
 	}
@@ -644,55 +642,35 @@ public class MoveTests {
 
 	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void lastEventRestartsMove(GameTestHelper helper) {
-		Move move = Scripts.current().moves().move(id("end_again"));
-		helper.assertTrue(move != null, "end_again didn't load: " + Scripts.current().errors());
-		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
-		helper.assertTrue(PlayerMoves.play(player, move), "move didn't start");
-		helper.runAfterDelay(10, () -> {
-			helper.assertValueEqual(1.0, count(player, "event_start"), "event at 0 in the first round");
-			for (int i = 0; i < 10; i++) PlayerMoves.tick(player);
-			helper.assertTrue(PlayerMoves.timeline(player) != null, "end event didn't start the move again");
-		});
-		helper.runAfterDelay(12, () -> {
-			PlayerMoves.tick(player);
+		Attack attack = Scripts.current().attacks().attack(id("again"));
+		helper.assertTrue(attack != null, "again didn't load: " + Scripts.current().errors());
+		ServerPlayer player = AttackFileTests.player(helper);
+		helper.assertTrue(PlayerAttacks.play(player, attack, false), "attack didn't start");
+		AttackFileTests.steps(helper, player, Map.of(5, () -> helper.assertValueEqual(1.0, count(player, "event_start"), "event at 0 in the first round"), 12, () -> {
 			helper.assertValueEqual(2.0, count(player, "event_start"), "event at 0 in the second round");
-			helper.assertTrue(PlayerMoves.playing(player, move.id(), null), "second round stopped");
-			PlayerMoves.forget(player);
-			Animator.forget(player);
-			helper.succeed();
-		});
+			helper.assertTrue(PlayerAttacks.playing(player, id("again")), "second round stopped");
+		}));
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void blockedHitsDontCount(GameTestHelper helper) {
-		List<Player> players = new ArrayList<>();
-		for (String move : List.of("scripted", "charge")) {
-			Player player = helper.makeMockPlayer(GameType.SURVIVAL);
-			player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
-			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
-			helper.assertTrue(PlayerMoves.play(player, Scripts.current().moves().move(id(move))), move + " didn't start");
-			players.add(player);
-		}
-		Player scripter = players.get(0), charger = players.get(1);
-		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(2.5, 0, 3));
-		zombie.setInvulnerable(true);
-		helper.runAfterDelay(1, () -> {
-			for (int i = 0; i < 3; i++) PlayerMoves.tick(scripter);
-			for (int i = 0; i < 10; i++) PlayerMoves.tick(charger);
-			PlayerMoves.hit(scripter, -1, 1, List.of(zombie.getId()));
-			PlayerMoves.hit(charger, -1, 1, List.of(zombie.getId()));
-			helper.assertValueEqual(0.0, count(zombie, "phase_hits"), "hit script on an invulnerable target");
-			helper.assertFalse(PlayerMoves.branch(charger, -1, 1, 0, 2, 1), "hit branch on an invulnerable target");
-			helper.assertTrue(PlayerMoves.timeline(charger) != null, "refused hit branch ended the run");
-			zombie.setInvulnerable(false);
-			PlayerMoves.hit(scripter, -1, 1, List.of(zombie.getId()));
-			helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), "blocked target got a second try");
-			for (Player player : players) {
-				PlayerMoves.forget(player);
-				Animator.forget(player);
-			}
-			helper.succeed();
-		});
+		ServerPlayer player = AttackFileTests.player(helper);
+		// a creative player's hits get through
+		player.setGameMode(GameType.SURVIVAL);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREEZE_ROD));
+		player.moveTo(helper.absoluteVec(new Vec3(3.5, 0, 0.5)), 0, 0);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 0, 1);
+		pig.setInvulnerable(true);
+		AttackFileTests.request(player, "swing", 1);
+		AttackFileTests.steps(helper, player, Map.of(3, () -> {
+			Animator.hit(player, id("attack.swing"), 1, 0, List.of(pig.getId()));
+			helper.assertValueEqual(List.of(), AttackFileTests.landed(player), "told about a hit on an invulnerable target");
+			pig.setInvulnerable(false);
+			Animator.hit(player, id("attack.swing"), 1, 0, List.of(pig.getId()));
+			helper.assertValueEqual(pig.getMaxHealth(), pig.getHealth(), "blocked target got a second try");
+			AttackFileTests.request(player, "swing_hit", 2);
+			helper.assertValueEqual(List.of(2, 1), AttackFileTests.refused(player), "swing_hit after a blocked hit");
+		}));
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 20)

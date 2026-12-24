@@ -2,7 +2,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.Clip;
-import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.editor.EditorScreen;
 import net.minecraft.network.chat.Component;
@@ -22,23 +22,34 @@ public final class StartAnimator {
 
 	public static void animation(EntityType<?> mob, String name, @Nullable EditorFiles.Edit goal) {
 		AnimationScreen screen = on(mob);
-		Clip made = screen.drafts.make(screen.who.file(), name);
-		if (made == null) {
-			screen.say(Component.translatable("ucm.animator.new.taken", name));
-			return;
-		}
-		made.playedBy(goal);
+		Clip made = make(screen, name, goal);
+		if (made != null) screen.openNew(made);
+	}
+
+	public static void attack(String name, EditorFiles.Edit attack) {
+		AnimationScreen screen = on(null);
+		Clip made = make(screen, name, attack);
+		if (made == null) return;
+		screen.drafts.startRow(made, Rows.Kind.HITBOXES);
 		screen.openNew(made);
 	}
 
-	public static void attack() {
-		NewAttack.open(on(null));
+	@Nullable
+	public static Component mobName(String name) {
+		return Who.of(Drafts.inPack("animations/" + name)) == null ? null : Component.translatable("ucm.animator.new.mob", name);
+	}
+
+	@Nullable
+	private static Clip make(AnimationScreen screen, String name, @Nullable EditorFiles.Edit playedBy) {
+		Clip made = screen.drafts.make(screen.who.file(), name);
+		if (made == null) screen.say(Component.translatable("ucm.animator.new.taken", name));
+		else made.playedBy(playedBy);
+		return made;
 	}
 
 	public static void file(ResourceLocation file) {
 		AnimationScreen screen = on(Who.of(file));
-		Optional<Entry> found = screen.list().stream().filter(row -> file.equals(screen.drafts.file(row.id())) || row.move() != null && file.equals(row.move().withPrefix(Moves.MOVES))
-			|| row.weapon() != null && file.equals(row.weapon().withPrefix(Moves.WEAPONS))).findFirst();
+		Optional<Entry> found = screen.list().stream().filter(row -> file.equals(screen.drafts.file(row.id()))).findFirst();
 		if (found.isPresent()) {
 			screen.open(found.get());
 			return;

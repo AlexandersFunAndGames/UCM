@@ -4,7 +4,6 @@ import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.editor.anim.HitOutline;
-import com.alexander.ucm.editor.anim.Flight;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.editor.anim.Walk;
 import com.alexander.ucm.move.Blade;
@@ -20,12 +19,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.math.ITransform;
 import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -55,8 +52,7 @@ final class ThirdPersonView extends SceneEditor {
 	private static final int HITTING = 0x58F0642A, WAITING = 0x28F0642A, EDGE = 0xFFFF8A50, OTHER_FILL = 0x14C8C8C8, OTHER_LINE = 0x90C8C8C8;
 	private final AnimationScreen screen;
 	private final PreviewPlayer player;
-	private final ITransform bone, hit;
-	private final PathHandle path;
+	private final ITransform bone;
 	private final RowHitHandle rowHit;
 	private final RowPathHandle rowPath;
 	private final ThrownPreview thrown;
@@ -66,7 +62,6 @@ final class ThirdPersonView extends SceneEditor {
 	private boolean trail = true;
 	private float zoom = 3.6F, middle = 1;
 	private boolean wide;
-	float barEnd;
 	@Nullable
 	private Vector2i grabbed;
 	private final Map<String, Shape> shapes = new HashMap<>();
@@ -80,8 +75,6 @@ final class ThirdPersonView extends SceneEditor {
 		this.screen = screen;
 		this.player = player;
 		bone = new BoneHandle(screen);
-		hit = new HitHandle(screen, player);
-		path = new PathHandle(screen);
 		rowHit = new RowHitHandle(screen);
 		rowPath = new RowPathHandle(screen);
 		thrown = new ThrownPreview(screen, player);
@@ -99,15 +92,15 @@ final class ThirdPersonView extends SceneEditor {
 		});
 	}
 
-	void target(Kind kind, Tab tab) {
-		ITransform target = tab == Tab.HIT ? hit : screen.whole() ? path : aim.isOn() ? aim : screen.hinges.isMoving() ? screen.hinges : row();
+	void target(Kind kind) {
+		ITransform target = aim.isOn() ? aim : screen.hinges.isMoving() ? screen.hinges : row();
 		if (transformGizmo.getTargetTransform() != target) setTransformGizmoTarget(target);
 		transformGizmo.setMode(target != bone ? TransformGizmo.Mode.TRANSLATE : switch (kind) {
 			case ROTATION -> TransformGizmo.Mode.ROTATE;
 			case POSITION -> TransformGizmo.Mode.TRANSLATE;
 			case SCALE -> TransformGizmo.Mode.SCALE;
 		});
-		if (!screen.onAttack() && !canGrab()) transformGizmo.setEnabled(false);
+		if (!canGrab()) transformGizmo.setEnabled(false);
 		dummy.refresh();
 		List<AABB> way = dummy.way();
 		ground.refresh(room(way), walked(), way.isEmpty() ? -1 : way.getFirst().maxZ);
@@ -137,8 +130,7 @@ final class ThirdPersonView extends SceneEditor {
 
 	private List<AABB> room(List<AABB> way) {
 		EntityDimensions size = size();
-		List<Vec3> spots = screen.whole() ? screen.flight().spots() : List.of(Vec3.ZERO);
-		List<AABB> room = new ArrayList<>(spots.stream().map(spot -> size.makeBoundingBox(new Vec3(ahead(spot)))).toList());
+		List<AABB> room = new ArrayList<>(List.of(size.makeBoundingBox(Vec3.ZERO)));
 		if (!way.isEmpty()) room.add(room.getFirst().minmax(way.getFirst()));
 		room.addAll(way);
 		return room;
@@ -150,7 +142,6 @@ final class ThirdPersonView extends SceneEditor {
 
 	private boolean canGrab() {
 		if (screen.inFirstPerson()) return false;
-		if (screen.onAttack()) return screen.hitKeys().canShape() && !screen.onBlade();
 		if (aim.isOn() || screen.hinges.isMoving()) return true;
 		if (screen.rows.picked() != null) return rowHit.isOn() || rowPath.isOn();
 		return transformGizmo.getTargetTransform() == bone && screen.canEdit() && screen.preview().posed(screen.bone()) != null;
@@ -162,18 +153,12 @@ final class ThirdPersonView extends SceneEditor {
 		stands = ahead(shown.spot());
 		HitboxRow row = screen.rowPreview.hitbox();
 		player.cut = row != null && row.blade() ? row : null;
-		if (screen.whole()) {
-			drawMove(shown, buffers);
-			transformGizmo.setEnabled(!screen.inFirstPerson());
-			super.renderAfterWorld(buffers, partialTicks);
-			return;
-		}
 		thrown.hands(() -> screen.preview().draw(shown.animation(), shown.seconds(), shown.stack(), buffers));
 		thrown.draw(buffers);
 		dummy.draw(buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
-		Preview.Posed selected = screen.onAttack() || screen.rows.picked() != null ? null : screen.preview().seen(screen.bone());
-		if (!screen.onAttack()) drawMoved(buffers);
+		Preview.Posed selected = screen.rows.picked() != null ? null : screen.preview().seen(screen.bone());
+		drawMoved(buffers);
 		if (selected != null) {
 			if (!ModelAnimator.ITEMS.contains(screen.bone())) Highlight.tint(Highlight.corners(selected), buffers);
 			Highlight.outline(edges(screen.bone(), selected), buffers);
@@ -181,30 +166,9 @@ final class ThirdPersonView extends SceneEditor {
 		if (trail && screen.mob() == null) drawTrail(player.cut, buffers.getBuffer(RenderType.debugQuads()));
 		if (aim.isOn()) aim.drawKeys(buffers.getBuffer(RenderType.lines()));
 		if (screen.hinges.isOn()) drawPoint(buffers.getBuffer(RenderType.lines()));
-		if (screen.onBlade()) drawBlade(buffers);
-		else if (screen.shownHit() != null) drawHits(buffers);
-		else drawRows(shown, buffers);
+		drawRows(shown, buffers);
 		transformGizmo.setEnabled(canGrab());
 		super.renderAfterWorld(buffers, partialTicks);
-	}
-
-	@Override
-	protected void drawChildren(GUIContext context) {
-		super.drawChildren(context);
-		if (dummy.note() == null) return;
-		Component note = Timeline.text(dummy.note());
-		Font font = context.mc.font;
-		Vector2f at = onScreen(dummy.head());
-		int wide = font.width(note), left = (int) getPositionX() + 3, top = (int) Math.max(getPositionY(), barEnd) + 3;
-		int right = (int) (getPositionX() + getSizeWidth()) - wide - 3, bottom = (int) (getPositionY() + getSizeHeight()) - 22;
-		int x = Math.max(left, Math.min(right, Math.round(at.x) - wide / 2)), y = Math.max(top, Math.min(bottom, Math.round(at.y) - 12));
-		context.graphics.fill(x - 1, y - 1, x + wide, y + 8, 0x80000000);
-		context.graphics.drawString(font, note, x, y, 0xFFFFFFFF, false);
-	}
-
-	private Vector2f onScreen(Vec3 spot) {
-		Vector3f at = camera().transformProject(spot.toVector3f());
-		return new Vector2f(scene.getContentX() + (at.x + 1) / 2 * scene.getContentWidth(), scene.getContentY() + (1 - at.y) / 2 * scene.getContentHeight());
 	}
 
 	private Matrix4f camera() {
@@ -248,51 +212,12 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	void release() {
-		path.release();
 		aim.release();
 		screen.hinges.release();
 	}
 
 	static Vector3f ahead(Vec3 spot) {
 		return new Vector3f((float) -spot.z, (float) spot.y, (float) spot.x);
-	}
-
-	private void drawMove(Pose shown, MultiBufferSource buffers) {
-		thrown.hands(() -> player.draw(shown.animation(), shown.seconds(), shown.stack(), buffers));
-		thrown.draw(buffers);
-		dummy.draw(buffers);
-		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
-		for (Band band : screen.bands()) {
-			if (!band.hit() || !band.at(screen.time())) continue;
-			float progress = band.progress(screen.time());
-			for (Move.Hit hit : screen.attack().move().phases().get(band.phase()).hits()) {
-				if (hit.thrown() != null || !hit.active(progress, progress)) continue;
-				if (hit.area().shape() != Move.Shape.BLADE) {
-					drawHit(hit, progress, shown.spot(), HITTING, EDGE, buffers);
-					continue;
-				}
-				Blade now = blade(hit, shown.seconds());
-				float reach = player.reach(hit);
-				line(buffers.getBuffer(RenderType.lines()), scene(now.reaching(reach * hit.from()).tip()), scene(now.reaching(reach * hit.to()).tip()), EDGE);
-			}
-		}
-		ThrownPreview.Throw flying = thrown.flying();
-		if (flying != null) drawHit(flying.hit(), 0, flying.spot(), HITTING, EDGE, buffers);
-		VertexConsumer lines = buffers.getBuffer(RenderType.lines());
-		Flight flight = screen.flight();
-		for (Band band : screen.bands()) {
-			if (band.phase() < 0) continue;
-			Vec3 start = flight.spots().get(flight.starts()[band.phase()]);
-			for (Move.Spot key : screen.attack().spots(band.phase())) {
-				if (band.time(key.at()) > band.to() + 0.0005F) continue;
-				boolean current = band.phase() == screen.movePhase() && key.equals(screen.moveKeys().current());
-				drawKey(start.add(key.to()), current, lines);
-			}
-		}
-		for (int i = 1; i < flight.spots().size(); i++) {
-			boolean picked = flight.phase(i - 1) == screen.movePhase();
-			line(lines, ahead(flight.spots().get(i - 1)), ahead(flight.spots().get(i)), picked ? EditorTheme.current().selected : 0xFF000000 | EditorTheme.current().trail);
-		}
 	}
 
 	private static void drawKey(Vec3 spot, boolean current, VertexConsumer lines) {
@@ -348,29 +273,17 @@ final class ThirdPersonView extends SceneEditor {
 		for (int i = 1; i < swing.size(); i++) {
 			PreviewPlayer.Moment from = swing.get(i - 1), to = swing.get(i);
 			float middle = (from.time() + to.time()) / 2;
-			if (screen.bladeHits(screen.shownHit(), middle) || sameHand && RowPreview.isOut(cut, middle)) continue;
-			boolean hit = screen.bands().stream().anyMatch(band -> band.hit() && band.at(middle));
-			int color = hit ? 0xF0642A : EditorTheme.current().trail, alpha = hit ? 0xC0000000 : 0x80000000;
+			if (sameHand && RowPreview.isOut(cut, middle)) continue;
+			int color = EditorTheme.current().trail;
 			quads.addVertex(scene(from.blade().hand())).setColor(color | 0x10000000);
-			quads.addVertex(scene(from.blade().tip())).setColor(color | alpha);
-			quads.addVertex(scene(to.blade().tip())).setColor(color | alpha);
+			quads.addVertex(scene(from.blade().tip())).setColor(color | 0x80000000);
+			quads.addVertex(scene(to.blade().tip())).setColor(color | 0x80000000);
 			quads.addVertex(scene(to.blade().hand())).setColor(color | 0x10000000);
 		}
 	}
 
 	private Vector3f scene(Vec3 fromEyes) {
 		return fromEyes.add(0, player.getEyeHeight(), 0).toVector3f().add(stands);
-	}
-
-	private void drawBlade(MultiBufferSource buffers) {
-		if (!player.isPosed()) return;
-		List<Move.Hit> all = screen.attack().move().phases().get(screen.hitPhase()).hits();
-		for (int i = 0; i < all.size(); i++) {
-			Move.Hit other = all.get(i);
-			if (i != screen.hitKeys().box() && other.area().shape() == Move.Shape.BLADE) drawOther(other, time -> screen.bladeHits(other, time), buffers);
-		}
-		Move.Hit hit = screen.shownHit();
-		drawBlade(hit, time -> screen.bladeHits(hit, time), buffers);
 	}
 
 	private void drawOther(Move.Hit hit, Predicate<Float> out, MultiBufferSource buffers) {
@@ -412,20 +325,6 @@ final class ThirdPersonView extends SceneEditor {
 			Blade from = swept.get(i - 1), to = swept.get(i);
 			for (Blade corner : List.of(from.reaching(near), from.reaching(far), to.reaching(far), to.reaching(near))) quads.addVertex(scene(corner.tip())).setColor(color);
 		}
-	}
-
-	private void drawHits(MultiBufferSource buffers) {
-		float progress = screen.hitKeys().time();
-		List<Move.Hit> all = screen.attack().move().phases().get(screen.hitPhase()).hits();
-		for (int i = 0; i < all.size(); i++) {
-			Move.Hit other = all.get(i);
-			if (i != screen.hitKeys().box() && other.area().shape() != Move.Shape.BLADE && other.active(progress, progress)) drawHit(other, progress, Vec3.ZERO, OTHER_FILL, OTHER_LINE, buffers);
-		}
-		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch(RenderType.lines());
-		Band band = screen.hitBand();
-		float now = band == null ? -1 : band.progress(screen.time());
-		boolean hitting = screen.shownHit().thrown() != null ? thrown.flying() != null : band != null && band.at(screen.time()) && screen.shownHit().active(now, now);
-		drawHit(screen.shownHit(), progress, Vec3.ZERO, hitting ? HITTING : WAITING, EDGE, buffers);
 	}
 
 	private void drawHit(Move.Hit hit, float progress, Vec3 from, int fill, int edge, MultiBufferSource buffers) {
@@ -484,15 +383,6 @@ final class ThirdPersonView extends SceneEditor {
 		zoomBack(true);
 	}
 
-	void fit(Flight flight) {
-		Vector3f far = ahead(flight.spots().getLast());
-		ThrownPreview.Throw toss = thrown.thrown();
-		if (toss != null) far.z = Math.max(far.z, (float) toss.spot().x + toss.hit().area().range());
-		far.z = Math.max(far.z, (float) dummy.far() - 2);
-		float high = (float) flight.peak();
-		scene.setCenter(new Vector3f(far.x / 2, 1 + high / 2, far.z / 2)).setZoom(4 + 1.1F * Math.max(high, far.length()));
-	}
-
 	void fitRows() {
 		if (wide) zoomBack(true);
 		List<AABB> far = new ArrayList<>(dummy.way());
@@ -504,12 +394,6 @@ final class ThirdPersonView extends SceneEditor {
 		zoomBack(false);
 		scene.setCenter(all.getCenter().toVector3f()).setZoom(Math.max(zoom, 1 + 2.6F * across / 1.8F));
 		wide = true;
-	}
-
-	void fit(@Nullable Move.Hit hit) {
-		if (hit == null) return;
-		double reach = screen.onBlade() ? player.reach(hit) : hit.path(0, 1).stream().mapToDouble(area -> area.reach() + area.offset().length()).max().orElseThrow();
-		scene.setZoom(Math.max(scene.camZoom(), 2 + 1.2F * (float) Math.max(reach, dummy.far())));
 	}
 
 	UIElement spaceButton() {
@@ -537,8 +421,8 @@ final class ThirdPersonView extends SceneEditor {
 		if (event.button == 0 && transformGizmo.getHoverHandle() != null) screen.play(false);
 		super.onMouseDown(event);
 		boolean onRow = event.target == scene && screen.rows.picked() != null;
-		if (event.button == 0) grabbed = (event.propagationStopped || onRow) && !screen.onAttack() ? new Vector2i((int) event.x, (int) event.y) : null;
-		if (event.propagationStopped || onRow || event.button != 0 || event.target != scene || screen.whole() || !screen.preview().isPosed()) return;
+		if (event.button == 0) grabbed = event.propagationStopped || onRow ? new Vector2i((int) event.x, (int) event.y) : null;
+		if (event.propagationStopped || onRow || event.button != 0 || event.target != scene || !screen.preview().isPosed()) return;
 		getMouseRay().ifPresent(this::pick);
 	}
 

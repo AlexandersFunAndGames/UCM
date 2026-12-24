@@ -117,6 +117,11 @@ public final class Moves {
 		return weapon != null && weapon.twoHanded();
 	}
 
+	public boolean hasMoves(LivingEntity holder) {
+		Weapon weapon = weapon(holder);
+		return weapon != null && weapon.hasMoves();
+	}
+
 	public boolean fits(Weapon weapon, ItemStack off) {
 		return weapon.offhand() == null || weapon.offhand().matches(off) && !twoHanded(off);
 	}

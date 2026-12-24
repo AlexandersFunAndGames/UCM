@@ -68,6 +68,17 @@ public final class Starters {
 			}""".formatted(mob, animation);
 	}
 
+	public static String attack(String item, ResourceLocation animation) {
+		return """
+			{
+				"input": "click",
+				"holding": ["%s"],
+				"start": [
+					{"type": "play_animation", "of": "$this", "animation": "%s"}
+				]
+			}""".formatted(item, animation);
+	}
+
 	private Starters() {
 	}
 }

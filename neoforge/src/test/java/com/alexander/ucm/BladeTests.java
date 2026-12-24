@@ -1,27 +1,17 @@
 package com.alexander.ucm;
 
-import com.alexander.ucm.editor.anim.Attack;
 import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Hits;
-import com.alexander.ucm.move.Move;
-import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.compile.LoadError;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParser;
-import com.mojang.serialization.JsonOps;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BladeTests {
 	private static final Vec3 EYE = new Vec3(0, 1.6, 0);
@@ -68,38 +58,16 @@ class BladeTests {
 		assertEquals(List.of(low), struck(SLASH, 35, 0, low));
 	}
 
-	private static List<String> errors(String phases) {
-		Map<ResourceLocation, JsonElement> files = Map.of(ResourceLocation.parse("test:moves/cut"), JsonParser.parseString("{\"phases\": [" + phases + "]}"));
+	private static List<String> errors(String keys) {
 		List<LoadError> errors = new ArrayList<>();
-		Moves.load(files, id -> true, id -> Map.of(), JsonOps.INSTANCE, errors);
+		HitboxTests.row("{\"from\": 0, \"to\": 1, \"shape\": \"blade\"" + keys + "}", errors);
 		return errors.stream().map(LoadError::path).sorted().toList();
 	}
 
 	@Test
-	void bladeNeedsAnAnimationAndNothingElse() {
-		String windup = "{\"name\": \"windup\", \"duration\": 2, \"animation\": \"test:cut\"}, ";
-		assertEquals(List.of(), errors(windup + "{\"name\": \"swing\", \"duration\": 2, \"hit\": {\"shape\": \"blade\"}}"));
-		assertEquals(List.of("phases[0].hit.shape"), errors("{\"name\": \"swing\", \"duration\": 2, \"hit\": {\"shape\": \"blade\"}}"));
-		assertEquals(List.of("phases[1].hit.shape"), errors(windup + "{\"name\": \"swing\", \"duration\": 2, \"first_person\": \"test:hand\", \"hit\": {\"shape\": \"blade\"}}"));
-		assertEquals(List.of("phases[1].hit.angle", "phases[1].hit.keyframes", "phases[1].hit.offset", "phases[1].hit.size", "phases[1].hit.yaw"), errors(windup
-			+ "{\"name\": \"swing\", \"duration\": 2, \"hit\": {\"shape\": \"blade\", \"angle\": 90, \"size\": [1, 1, 1], \"offset\": [0, 0, 0], \"yaw\": 5, \"keyframes\": {\"0\": {\"yaw\": 5}}}}"));
-	}
-
-	@Test
-	void editorSwitchesToBladeAndBack() {
-		Attack attack = new Attack(ResourceLocation.parse("test:moves/cut"), JsonParser.parseString("""
-			{"phases": [{"name": "swing", "duration": 4, "animation": "test:cut", "hit": {"shape": "arc", "range": 4, "angle": 90, "yaw": 10, "keyframes": {"0": {"yaw": -40}, "1": {"yaw": 40}}}}]}""").getAsJsonObject());
-		attack.shape(0, 0, Move.Shape.BLADE);
-		assertEquals(JsonParser.parseString("{\"shape\": \"blade\"}"), attack.json().getAsJsonArray("phases").get(0).getAsJsonObject().get("hit"));
-		assertEquals(0.5F, attack.hit(0, 0).cleave());
-		attack.undo();
-		assertFalse(attack.dirty());
-		attack.redo();
-		attack.shape(0, 0, Move.Shape.BOX);
-		assertEquals(3, attack.hit(0, 0).area().size().z);
-		attack.shape(0, 0, Move.Shape.BLADE);
-		attack.shape(0, 0, Move.Shape.ARC);
-		assertEquals(3, attack.hit(0, 0).area().range());
-		assertTrue(attack.dirty());
+	void bladeRowsTakeNothingOfAnArea() {
+		assertEquals(List.of(), errors(""));
+		assertEquals(List.of("hit.angle", "hit.keyframes", "hit.offset", "hit.size", "hit.yaw"),
+			errors(", \"angle\": 90, \"size\": [1, 1, 1], \"offset\": [0, 0, 0], \"yaw\": 5, \"keyframes\": {\"0\": {\"yaw\": 5}}"));
 	}
 }

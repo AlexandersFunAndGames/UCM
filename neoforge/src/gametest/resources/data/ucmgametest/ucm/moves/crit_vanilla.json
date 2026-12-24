@@ -1,5 +1,0 @@
-{
-	"phases": [
-		{"name": "jab", "duration": 3, "hit": {"shape": "sphere", "range": 3, "knockback": 0}}
-	]
-}

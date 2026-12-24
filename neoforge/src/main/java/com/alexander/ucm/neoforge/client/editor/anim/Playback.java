@@ -57,7 +57,6 @@ final class Playback {
 	void play(boolean on) {
 		if (playing && !on) time = Math.min(Timeline.snap(time, 0.025F), screen.length());
 		if (on && time >= screen.length()) time = 0;
-		if (playing) screen.followTime();
 		playing = on;
 		play.setText(on ? "ucm.animator.pause" : "ucm.animator.play");
 	}
@@ -67,14 +66,13 @@ final class Playback {
 		if (playing) {
 			time += (now - lastFrame) / 1000F * speed;
 			if (time >= screen.length()) {
-				if (repeat || !screen.whole() && screen.animation().loop() == Animation.Loop.LOOP) {
+				if (repeat || screen.animation().loop() == Animation.Loop.LOOP) {
 					time %= screen.length();
 				} else {
 					play(false);
 					time = screen.length();
 				}
 			}
-			screen.followTime();
 			screen.refreshNumbers();
 		}
 		lastFrame = now;
