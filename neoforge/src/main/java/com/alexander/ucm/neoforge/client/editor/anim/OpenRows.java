@@ -1,12 +1,23 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.editor.anim.RowKeys.Place;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.EditorSectionPayload;
+import com.alexander.ucm.neoforge.client.editor.ActionsWindow;
+import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.script.compile.Parser;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonPrimitive;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 final class OpenRows {
@@ -14,6 +25,8 @@ final class OpenRows {
 	@Nullable
 	private Rows.Spot picked;
 	private int among;
+	private final Map<Rows.Spot, List<LoadError>> errors = new HashMap<>();
+	private List<LoadError> others = List.of();
 
 	OpenRows(AnimationScreen screen) {
 		this.screen = screen;
@@ -31,6 +44,22 @@ final class OpenRows {
 
 	List<Rows.Row> all() {
 		return get() == null ? List.of() : get().rows();
+	}
+
+	List<LoadError> errors(Rows.Row row) {
+		return errors.getOrDefault(row.spot(), List.of());
+	}
+
+	List<LoadError> others() {
+		return others;
+	}
+
+	static Component line(LoadError error) {
+		String path = error.path();
+		if (path.isEmpty() || path.equals("actions")) return Component.literal(error.message());
+		if (path.startsWith("values.")) path = "$" + path.substring("values.".length());
+		String field = path.matches("[a-z_]+") ? Language.getInstance().getOrDefault("ucm.animator.rows." + path, path) : path;
+		return Component.translatable("ucm.editor.error", field.contains("%") ? path : field, error.message());
 	}
 
 	@Nullable
@@ -81,6 +110,20 @@ final class OpenRows {
 		});
 	}
 
+	void deletePicked() {
+		if (onKey()) deleteKey();
+		else delete();
+	}
+
+	boolean onKey() {
+		return picked() != null && !Float.isNaN(get().keys().at(picked, screen.time()));
+	}
+
+	void deleteKey() {
+		if (get().keys().place(picked, screen.time()) == Place.BROKEN) screen.say(Component.translatable("ucm.animator.rows.keyframe.broken.tooltip"));
+		else changed(() -> get().keys().remove(picked, screen.time()));
+	}
+
 	void move(float from, boolean fine) {
 		changed(() -> picked = get().move(picked, from, fine));
 	}
@@ -93,6 +136,51 @@ final class OpenRows {
 		changed(() -> get().moveEnd(picked, to, fine));
 	}
 
+	void moveKey(float to, boolean fine) {
+		changed(() -> {
+			float at = get().keys().move(picked, screen.time(), to, fine);
+			if (!Float.isNaN(at)) screen.playback.time(at);
+		});
+	}
+
+	void rename(String name) {
+		if (name.equals(picked.at())) return;
+		Rows.Spot before = picked;
+		changed(() -> {
+			Rows.Spot renamed = get().rename(picked, name);
+			if (renamed != null) picked = renamed;
+		});
+		if (picked.equals(before)) screen.say(Component.translatable("ucm.animator.rows.name." + (Parser.isName(name) ? "taken" : "refused"), name));
+	}
+
+	void target(String name) {
+		changed(() -> get().target(picked, name));
+		if (!get().target(picked).equals(name)) screen.say(Component.translatable("ucm.animator.rows." + (Parser.isName(name) ? "target.taken" : "name.refused"), name));
+	}
+
+	void editActions() {
+		Rows.Row row = picked();
+		if (row == null) return;
+		screen.play(false);
+		Rows rows = get();
+		Rows.Spot spot = row.spot();
+		JsonElement before = rows.actions(spot);
+		Component title = row.spot().kind() == Rows.Kind.EVENTS ? Component.translatable("ucm.animator.rows.actions.event", Clip.text(row.from())) : RowLanes.name(screen, row);
+		screen.show(new ActionsWindow(title, rows.file(), before == null ? new JsonArray() : before, rows.variables(spot), errors(row).stream().filter(error -> error.path().startsWith("actions")).toList(), actions -> {
+			if (get() != rows) return false;
+			changed(() -> rows.actions(spot, actions));
+			return true;
+		}));
+	}
+
+	Component value(String name, JsonPrimitive value) {
+		if (get() == null) return Component.empty();
+		String refused = get().value(name, value);
+		screen.touched();
+		screen.refreshValues();
+		return refused == null ? Component.empty() : Component.literal(refused);
+	}
+
 	void arrived(EditorSectionPayload answer) {
 		Rows before = get();
 		if (!screen.drafts.arrived(answer)) return;
@@ -101,7 +189,20 @@ final class OpenRows {
 		else screen.say(Component.translatable(answer.refused()));
 	}
 
-	void trim() {
-		if (get() != null) get().length(screen.animation().length());
+	void refresh() {
+		errors.clear();
+		others = new ArrayList<>();
+		Rows rows = get();
+		if (rows == null) return;
+		rows.length(screen.animation().length());
+		for (LoadError error : screen.drafts.errors(rows)) {
+			Rows.At at = Rows.at(rows.name(), error.path());
+			String inside = error.path().substring(Math.min(error.path().length(), ("ucm." + rows.name() + ".").length()));
+			if (at == null) at = new Rows.At(null, inside);
+			if (!rows.same(at, screen.drafts.section(rows.file(), rows.name()))) continue;
+			Rows.Row row = at.spot() == null ? null : rows.row(at.spot());
+			if (row != null && row.from() <= screen.animation().length()) errors.computeIfAbsent(at.spot(), spot -> new ArrayList<>()).add(new LoadError(error.file(), at.path(), error.message()));
+			else others.add(new LoadError(error.file(), inside, error.message()));
+		}
 	}
 }

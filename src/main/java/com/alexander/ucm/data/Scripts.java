@@ -99,6 +99,7 @@ public final class Scripts {
 	private static Scripts current;
 
 	private final Map<ResourceLocation, ScriptFunction> functions;
+	private final Map<ResourceLocation, ScriptFunction> declared;
 	private final Map<Trigger, EventIndex> events;
 	private final Map<ResourceLocation, DataKey> keys;
 	private final List<GoalScript> goals;
@@ -121,12 +122,13 @@ public final class Scripts {
 	private final List<LoadError> errors;
 	private final List<LoadError> warnings;
 
-	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai,
+	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ScriptFunction> declared, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai,
 		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents, Map<ResourceLocation, List<AnimationTicks>> animationTicks,
 		Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes, Map<ResourceLocation, List<AnimationMovement>> animationMovements, Map<ResourceLocation, List<AnimationWindow>> animationWindows,
 		Map<ResourceLocation, List<AnimationStop>> animationStops, Map<ResourceLocation, List<AnimationSkip>> animationSkips, Map<ResourceLocation, List<AnimationCarry>> animationCarries,
 		Map<ResourceLocation, AnimationValues> animationValues, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, Attacks attacks, List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
+		this.declared = declared;
 		this.events = events;
 		this.keys = keys;
 		this.goals = goals;
@@ -252,6 +254,10 @@ public final class Scripts {
 	}
 
 	public static Scripts load(Map<ResourceLocation, JsonElement> files, Side side, @Nullable HolderLookup.Provider registries) {
+		return load(files, Map.of(), side, registries);
+	}
+
+	public static Scripts load(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, List<AnimationWindow>> windows, Side side, @Nullable HolderLookup.Provider registries) {
 		List<LoadError> errors = new ArrayList<>();
 		List<LoadError> warnings = new ArrayList<>();
 		Map<ResourceLocation, Source> sources = new TreeMap<>();
@@ -463,20 +469,39 @@ public final class Scripts {
 			if (body != null) animationHitboxes.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationHitbox(source, body, compiler.frameSize(), self, level, target, values));
 		}
 
+		Map<ResourceLocation, List<AnimationWindow>> attackWindows = new HashMap<>(windows);
+		attackWindows.putAll(rows.windows());
 		Attacks attacks = Attacks.load(attackFiles, registries, actions -> {
 			Compiler compiler = new Compiler(actions.where().file(), side, registries, functions, keys, errors);
 			int self = compiler.declareContext("this", ValueType.PLAYER);
 			int level = compiler.declareContext("level", ValueType.LEVEL);
 			ActionNode body = rowActions(compiler, actions, actions.where(), failed, errors);
 			return body == null ? null : new Attack.Start(actions.where(), body, compiler.frameSize(), self, level);
-		}, rows.windows(), errors);
+		}, attackWindows, errors);
 
+		Map<ResourceLocation, ScriptFunction> declared = Map.copyOf(functions);
 		failed.forEach(function -> functions.remove(function.id()));
 		Moves moves = Moves.load(moveFiles, animations::containsKey, id -> functions.containsKey(id) ? functions.get(id).params() : null,
 			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
-		return new Scripts(Map.copyOf(functions), Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
+		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
 			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationTicks), Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()),
 			Map.copyOf(rows.stops()), Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(animationFiles), moves, attacks, List.copyOf(errors), warnings);
+	}
+
+	public List<LoadError> checkRow(ResourceLocation file, JsonElement actions, Map<String, ValueType> variables, HolderLookup.Provider registries) {
+		List<LoadError> errors = new ArrayList<>();
+		Where where = new Where(file, "actions");
+		Expr parsed = new Parser(file, errors).expr(actions, where);
+		if (!errors.isEmpty()) return errors;
+		Compiler compiler = new Compiler(file, Side.SERVER, registries, declared, keys, errors);
+		variables.forEach((name, type) -> {
+			if (type == ValueType.ANY) compiler.broken(name);
+			else compiler.declareContext(name, type);
+		});
+		Set<ScriptFunction> failed = new HashSet<>(declared.values());
+		failed.removeAll(functions.values());
+		rowActions(compiler, parsed, where, failed, errors);
+		return errors;
 	}
 
 	@Nullable

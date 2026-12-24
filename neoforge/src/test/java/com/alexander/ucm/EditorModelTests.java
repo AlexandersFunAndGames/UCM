@@ -2,9 +2,16 @@ package com.alexander.ucm;
 
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.editor.model.Block;
+import com.alexander.ucm.editor.model.Completion;
+import com.alexander.ucm.editor.model.Cursor;
+import com.alexander.ucm.editor.model.IdSource;
+import com.alexander.ucm.editor.model.Schema;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
+import com.alexander.ucm.script.NodeType;
+import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
 import com.google.gson.JsonElement;
@@ -18,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -340,6 +348,21 @@ class EditorModelTests {
 		file.undo();
 		assertEquals(JsonParser.parseString(json), file.encode());
 		assertRoundTrip("goals/notlist", "{\"can_start\": true, \"phases\": 5}");
+
+		String one = """
+			{"phases": [{"name": "a", "duration": 1, "start": {"type": "swing", "of": "$this"}, "tick": {"type": "swong"}}, {"name": "b"}]}""";
+		assertRoundTrip("goals/one", one);
+		ScriptFile single = decode("goals/one", one);
+		assertInstanceOf(Block.class, single.find("phases[0].start[0]"));
+		assertInstanceOf(Slot.Raw.class, single.find("phases[0].tick[0]"));
+		assertEquals("phases[0].tick[0].type", single.path("phases[0].tick.type"));
+		single.move("phases", 0, 1);
+		assertEquals(JsonParser.parseString(one).getAsJsonObject().getAsJsonArray("phases").get(0), single.find("phases[1]").encode());
+		single.insert("phases[1].tick", 0, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));
+		assertEquals(2, single.find("phases[1].tick").encode().getAsJsonArray().size());
+		single.undo();
+		single.undo();
+		assertEquals(JsonParser.parseString(one), single.encode());
 	}
 
 	@Test
@@ -383,5 +406,104 @@ class EditorModelTests {
 		assertTrue(marked.goals().getFirst().phases().getFirst().windup());
 		file.set("phases[0].windup", null);
 		assertEquals(JsonParser.parseString(goal), file.encode());
+	}
+
+	@Test
+	void attackFiles() {
+		String json = """
+			{"input": "click", "note": {"by": "me"}, "holding": ["minecraft:stick", {"item": "minecraft:paper", "components": {"minecraft:custom_model_data": 7}}],
+				"after": {"attack": "ucmtest:slash", "window": "parry"}, "can_start": {"type": "greater", "a": "$held", "b": 5},
+				"start": [{"type": "play_animation", "of": "$this", "animation": "ucmtest:slash"}]}""";
+		assertRoundTrip("attacks/slash", json);
+		ScriptFile file = decode("attacks/slash", json);
+		assertTrue(file.hasBlocks());
+		assertEquals(List.of("input", "note", "holding", "after"), List.copyOf(file.header().keySet()));
+		assertEquals(List.of("can_start", "start"), List.copyOf(file.roots().keySet()));
+
+		file.setHeader("input", new JsonPrimitive("hold"));
+		file.set("can_start.b", new Slot.Literal(new JsonPrimitive(9)));
+		file.insert("start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));
+		assertEquals(JsonParser.parseString(json.replace("click", "hold").replace("\"b\": 5", "\"b\": 9").replace("slash\"}]}", "slash\"}, {\"type\": \"swing\", \"of\": \"$this\"}]}")), file.encode());
+
+		for (String id : List.of("attacks/slash", "goals/slash")) {
+			String one = "{\"start\": {\"type\": \"swing\", \"of\": \"$this\"}, \"priority\": 1}";
+			ScriptFile single = decode(id, one);
+			single.setHeader("priority", new JsonPrimitive(2));
+			assertEquals(JsonParser.parseString(one.replace("1", "2")), single.encode());
+			single.insert("start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));
+			assertEquals(2, single.encode().getAsJsonObject().getAsJsonArray("start").size());
+			single.undo();
+			single.set("start[0].of", new Slot.Var("target"));
+			assertEquals(JsonParser.parseString("{\"start\": [{\"type\": \"swing\", \"of\": \"$target\"}], \"priority\": 2}"), single.encode());
+		}
+
+		String typo = "{\"start\": {\"type\": \"play_animation\", \"of\": \"$this\", \"animaton\": \"ucmtest:slash\"}}";
+		assertRoundTrip("attacks/slash", typo);
+		ScriptFile unread = decode("attacks/slash", typo);
+		assertInstanceOf(Slot.Raw.class, unread.find("start[0]"));
+		assertEquals("start[0].animaton", unread.path("start.animaton"));
+		unread.insert("start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));
+		assertEquals(2, unread.encode().getAsJsonObject().getAsJsonArray("start").size());
+		unread.undo();
+		assertEquals(JsonParser.parseString(typo), unread.encode());
+	}
+
+	private static List<String> offered(String text) {
+		int caret = text.indexOf('|');
+		return new Schema(id("attacks/slash"), IdSource.COMMON).complete(Cursor.at(text.replace("|", ""), caret)).stream().map(Completion::name).toList();
+	}
+
+	@Test
+	void attackSchema() {
+		assertEquals(Set.of("name", "input", "holding", "offhand", "after", "can_start", "priority", "cooldown", "start"), Set.copyOf(offered("{|}")));
+		assertEquals(List.of("click", "hold", "release", "use", "key_1", "key_2", "key_3", "key_4", "hit", "land"), offered("{\"input\": \"|\"}"));
+
+		List<String> check = offered("{\"can_start\": |}"), inside = offered("{\"can_start\": {\"type\": \"and\", \"a\": |}}");
+		for (List<String> names : List.of(check, inside)) {
+			assertTrue(names.contains("greater"), names.toString());
+			assertFalse(names.contains("has_data") || names.contains("call"), names.toString());
+		}
+		Schema schema = new Schema(id("attacks/slash"), IdSource.COMMON);
+		String placed = "{\"can_start\": {\"type\": \"and\", \"a\": {\"type\": \"has_data\"}}}";
+		assertEquals("has_data", schema.describe(Cursor.at(placed, placed.indexOf("has_data") + 2)).name());
+		NodeType stored = ScriptRegistries.NODE_TYPES.get(Constants.id("has_data")), call = ScriptRegistries.NODE_TYPES.get(Constants.id("call"));
+		for (String path : List.of("can_start", "can_start.a.value")) assertFalse(schema.allows(path, stored) || schema.allows(path, call), path);
+		assertTrue(schema.allows("can_start.b", ScriptRegistries.NODE_TYPES.get(Constants.id("greater"))));
+		assertTrue(schema.allows("start[0].condition", stored) && schema.allows("start[0]", call));
+		Slot any = Slot.decode(JsonParser.parseString("{\"type\": \"not\", \"value\": {\"type\": \"equals\", \"a\": [1, {\"type\": \"has_data\"}], \"b\": 1}}"), NodeType.InputKind.VALUE);
+		assertEquals(stored, schema.refused("can_start.a", any).nodeType());
+		assertNull(schema.refused("start[0].condition", any));
+		assertTrue(new Schema(id("goals/a"), IdSource.COMMON).allows("can_start", stored), "a goal's check only runs on the server");
+		assertTrue(offered("{\"can_start\": {\"type\": \"greater\", \"a\": |}}").contains("$held"));
+
+		assertTrue(offered("{\"start\": [{\"type\": \"|\"}]}").contains("call"));
+		assertTrue(offered("{\"start\": [{\"type\": \"if\", \"condition\": |}]}").contains("has_data"));
+		List<String> amount = offered("{\"start\": [{\"type\": \"let\", \"name\": \"n\", \"value\": |}]}");
+		assertTrue(amount.containsAll(List.of("$this", "$level")) && !amount.contains("$held"), amount.toString());
+		assertEquals(List.of("$this", "$level", "$held"), schema.variables("{}").stream().map(Completion::name).toList());
+	}
+
+	private static List<String> variables(Rows rows, Rows.Kind kind) {
+		return new Schema(id("rows/animations/slam"), IdSource.COMMON, rows.variables(new Rows.Spot(kind, "0"))).variables("{}").stream().map(var -> var.name() + " " + var.type()).toList();
+	}
+
+	@Test
+	void rowActions() {
+		String json = "{\"actions\": [{\"type\": \"attack\", \"attacker\": \"$this\", \"target\": \"$boss\"}]}";
+		assertRoundTrip("rows/animations/slam", json);
+		ScriptFile file = decode("rows/animations/slam", json);
+		assertTrue(file.hasBlocks() && file.header().isEmpty());
+		assertInstanceOf(Block.class, file.find("actions[0]"));
+		assertFalse(EditorFiles.isScript(id("rows/animations/slam")));
+
+		Rows rows = new Rows(id("animations/slam"), "animation.slam", JsonParser.parseString("""
+			{"hitboxes": [{"target": "boss"}, {}], "ticks": {}, "values": {"power": 2, "angry": true, "word": "hi", "Not One": 1, "boss": 3}}""").getAsJsonObject(), 1);
+		assertEquals(List.of("$this living", "$level level", "$boss living", "$power number", "$angry boolean", "$word string"), variables(rows, Rows.Kind.HITBOXES));
+		assertEquals(List.of("$this living", "$level level", "$power number", "$angry boolean", "$word string", "$boss any"), variables(rows, Rows.Kind.TICKS));
+		assertTrue(rows.variables(new Rows.Spot(Rows.Kind.HITBOXES, "1")).containsKey("target"));
+
+		Schema schema = new Schema(id("rows/animations/slam"), IdSource.COMMON, rows.variables(new Rows.Spot(Rows.Kind.HITBOXES, "0")));
+		String typed = "{\"actions\": [{\"type\": \"attack\", \"attacker\": ";
+		assertEquals(List.of("$this", "$boss"), schema.complete(Cursor.at(typed + "}]}", typed.length())).stream().map(Completion::name).filter(name -> name.startsWith("$")).toList());
 	}
 }

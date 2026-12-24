@@ -33,7 +33,7 @@ final class PackMenu {
 		root.addChild(new Menu<>(items.build(), TreeBuilder.Menu::uiProvider)
 			.setHoverTextureProvider(item -> item.getContent() == null ? IGuiTexture.EMPTY : Themes.menuHover(item))
 			.setOnNodeClicked(item -> {
-				if (item.getContent() != null) screen.later(item.getContent());
+				if (item.getContent() != null) BlockView.later(item.getContent());
 			})
 			.layout(l -> l.left(at.x).top(at.y).width(Math.clamp(widest + 20, 120, 280))));
 	}

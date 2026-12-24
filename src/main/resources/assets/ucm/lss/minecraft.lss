@@ -21,7 +21,7 @@ text, label {
 }
 
 // this side panel has no well
-.__scroller_view_view-port__ CopyPanel label, .__scroller_view_view-port__ Inspector label, .__scroller_view_view-port__ AttackPanel label, .__scroller_view_view-port__ PhasePanel label {
+.__scroller_view_view-port__ CopyPanel label, .__scroller_view_view-port__ Inspector label, .__scroller_view_view-port__ RowPanel label, .__scroller_view_view-port__ AttackPanel label, .__scroller_view_view-port__ PhasePanel label, .ucm_values .__scroller_view_view-port__ label {
   text-color: #404040;
   text-shadow: false;
 }
@@ -101,9 +101,17 @@ selector:host:hovered {
   background: vanilla-sprite(minecraft:widget/button_highlighted);
 }
 
+selector:disabled:host {
+  background: vanilla-sprite(minecraft:widget/button_disabled);
+}
+
 .ucm_editor .__selector_preview__ label, .ucm_editor .__selector_preview__ text {
   text-color: #ffffff;
   text-shadow: true;
+}
+
+.ucm_editor selector:disabled .__selector_preview__ label, .ucm_editor selector:disabled .__selector_preview__ text {
+  text-color: #a0a0a0;
 }
 
 // same for a search, its field is black

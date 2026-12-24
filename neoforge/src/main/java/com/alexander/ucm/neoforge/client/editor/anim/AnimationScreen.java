@@ -93,6 +93,7 @@ public class AnimationScreen extends FittedScreen {
 	private final HitKeys hitKeys = new HitKeys(this);
 	final BoneKeys boneKeys = new BoneKeys(this);
 	final OpenRows rows = new OpenRows(this);
+	private final RowPanel rowPanel = new RowPanel(this);
 	private final Shortcuts shortcuts = new Shortcuts(this, picker);
 	@Nullable
 	private Flight flight;
@@ -130,7 +131,7 @@ public class AnimationScreen extends FittedScreen {
 		hits.setText("ucm.animator.tab.attack").setOnClick(e -> tab(Tab.HIT)).layout(l -> l.flexGrow(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.tab.attack.tooltip")));
 		moving.setText("ucm.animator.tab.move").setOnClick(e -> tab(Tab.MOVE)).layout(l -> l.flexGrow(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.tab.move.tooltip")));
 		scroller.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
-		scroller.addScrollViewChild(copyPanel).addScrollViewChild(inspector).addScrollViewChild(attackPanel).addScrollViewChild(phasePanel).layout(l -> l.widthPercent(100).flex(1));
+		scroller.addScrollViewChild(copyPanel).addScrollViewChild(inspector).addScrollViewChild(rowPanel).addScrollViewChild(attackPanel).addScrollViewChild(phasePanel).layout(l -> l.widthPercent(100).flex(1));
 		float least = Math.max(120, Stream.of("bones", "attack", "move").mapToInt(tab -> Minecraft.getInstance().font.width(Component.translatable("ucm.animator.tab." + tab)) + 12).sum() + 6);
 		UIElement side = new UIElement().layout(l -> l.width(sideWidth).minWidth(least).maxWidthPercent(60).heightPercent(100).gapAll(3)).addChildren(row().addChildren(bones, hits, moving), scroller);
 		Divider divider = new Divider(true, by -> {
@@ -610,7 +611,10 @@ public class AnimationScreen extends FittedScreen {
 		tab(Tab.BONES);
 		boneKeys.clear();
 		hinges.moving(false);
-		if (picked.equals(bone)) return;
+		if (picked.equals(bone)) {
+			refreshValues();
+			return;
+		}
 		bone = picked;
 		refresh();
 	}
@@ -619,7 +623,10 @@ public class AnimationScreen extends FittedScreen {
 		tab(Tab.BONES);
 		boneKeys.clear();
 		hinges.moving(false);
-		if (picked == kind) return;
+		if (picked == kind) {
+			refreshValues();
+			return;
+		}
 		kind = picked;
 		refresh();
 	}
@@ -658,7 +665,7 @@ public class AnimationScreen extends FittedScreen {
 	void deleteKey() {
 		if (whole()) moveKeys.delete();
 		else if (onAttack()) hitKeys.delete();
-		else if (rows.picked() != null) rows.delete();
+		else if (rows.picked() != null) rows.deletePicked();
 		else if (clip != null) boneKeys.delete();
 	}
 
@@ -774,7 +781,7 @@ public class AnimationScreen extends FittedScreen {
 	void refreshValues() {
 		stage.refreshItem();
 		findBands();
-		rows.trim();
+		rows.refresh();
 		if (attack != null && !attack.hits().contains(hitPhase) && !attack.hits().isEmpty()) hitPhase = attack.hits().getFirst();
 		if (attack != null) movePhase = Math.min(movePhase, attack.move().phases().size() - 1);
 		boneKeys.prune();
@@ -798,7 +805,8 @@ public class AnimationScreen extends FittedScreen {
 		Themes.mark(moving, tab == Tab.MOVE);
 		hits.setDisplay(mob() == null);
 		moving.setDisplay(mob() == null);
-		inspector.setDisplay(tab == Tab.BONES);
+		inspector.setDisplay(tab == Tab.BONES && rows.picked() == null);
+		rowPanel.setDisplay(tab == Tab.BONES && rows.picked() != null);
 		attackPanel.setDisplay(tab == Tab.HIT);
 		phasePanel.setDisplay(tab == Tab.MOVE);
 		refreshNumbers();
@@ -808,7 +816,10 @@ public class AnimationScreen extends FittedScreen {
 		stage.refreshNote();
 		copyPanel.refresh();
 		switch (tab) {
-			case BONES -> inspector.refresh();
+			case BONES -> {
+				if (rows.picked() == null) inspector.refresh();
+				else rowPanel.refresh();
+			}
 			case HIT -> attackPanel.refresh();
 			case MOVE -> phasePanel.refresh();
 		}
@@ -923,7 +934,7 @@ public class AnimationScreen extends FittedScreen {
 
 	private void leaveSaved(Runnable then) {
 		if (asking()) dialog.close();
-		leave(then);
+		if (!asking()) leave(then);
 	}
 
 	@Override

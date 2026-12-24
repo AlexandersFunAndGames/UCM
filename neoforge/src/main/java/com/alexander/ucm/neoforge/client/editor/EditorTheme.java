@@ -15,6 +15,8 @@ public enum EditorTheme {
 	LIGHT(List.of("ldlib2:lss/paper.lss"), "ldlib2:jetbrains_mono_bold", 0xFF1B1E24, 0xFF8A4B00, 0xFFD3D8E1, 0xFFB4C3E6, 0xFF4F6079, 0xFFA63A22, 0xFFD01F1F, 0x2F55B8, 0x8A3FD0, 0x5A6270,
 		new Syntax(0x1F4FB8, 0x1E6E1E, 0x776300, 0x8A2BB0, 0xC04A00, 0x5A6270), 0xFFE9ECF1, 0xB02020, 0x1E6E1E, 0x2F55B8);
 
+	public static final int ERROR = 0xFF3030;
+
 	public final List<ResourceLocation> sheets;
 	public final ResourceLocation font;
 	public final int text, selected, lane, pickedLane, phase, hitPhase, playhead, trail, moved, back;
@@ -45,6 +47,10 @@ public enum EditorTheme {
 
 	public int axis(int axis) {
 		return axes[axis];
+	}
+
+	public int errorText() {
+		return axes[0];
 	}
 
 	EditorTheme next() {

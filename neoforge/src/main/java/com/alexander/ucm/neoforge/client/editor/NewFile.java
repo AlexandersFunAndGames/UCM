@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 class NewFile extends Dialog {
-	private static final List<String> FOLDERS = List.of("events", "functions", "data", "goals", "ai");
+	private static final List<String> FOLDERS = List.of("events", "functions", "data", "goals", "ai", "attacks");
 
 	private final Button create = new Button();
 	private boolean advanced;
@@ -27,6 +27,7 @@ class NewFile extends Dialog {
 		pack.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100));
 		pack.setText(Component.translatable("ucm.editor.new.pack", PackPicker.name(EditorClient.pack, false)));
 		Selector<String> folder = new Selector<String>().setCandidates(FOLDERS).setSelected("events", false);
+		folder.selectorStyle(s -> s.maxItemCount(FOLDERS.size()));
 		folder.setCandidateUIProvider(name -> new Label().setText("ucm.editor.new.folder." + name));
 		TextField namespace = new TextField().setTextRegexValidator("[a-z0-9_.-]{0,64}");
 		namespace.setText(PackPicker.namespace(), false);

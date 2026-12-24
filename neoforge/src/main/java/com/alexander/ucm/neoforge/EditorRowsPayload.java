@@ -13,6 +13,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
+import java.util.List;
+
 public record EditorRowsPayload(String id) implements CustomPacketPayload {
 	public static final Type<EditorRowsPayload> TYPE = new Type<>(Constants.id("editor_rows"));
 	public static final StreamCodec<ByteBuf, EditorRowsPayload> CODEC = ByteBufCodecs.stringUtf8(EditorFiles.MAX_ID).map(EditorRowsPayload::new, EditorRowsPayload::id);
@@ -24,12 +26,13 @@ public record EditorRowsPayload(String id) implements CustomPacketPayload {
 
 	private EditorSectionPayload answer(MinecraftServer server) {
 		EditorFiles.Source source = EditorFiles.load(server, id);
-		if (source == null) return new EditorSectionPayload(id, "{}", "");
+		if (source == null) return new EditorSectionPayload(id, "{}", "", List.of());
 		try {
 			String json = JsonParser.parseString(source.json()) instanceof JsonObject file && file.get("ucm") instanceof JsonObject section ? section.toString() : "{}";
-			return json.length() > EditorFiles.MAX_JSON ? new EditorSectionPayload(id, "{}", "ucm.editor.rows_too_large") : new EditorSectionPayload(id, json, "");
+			if (json.length() > EditorFiles.MAX_JSON) return new EditorSectionPayload(id, "{}", "ucm.editor.rows_too_large", List.of());
+			return new EditorSectionPayload(id, json, "", source.errors().stream().filter(error -> error.path().equals("ucm") || error.path().startsWith("ucm.")).toList());
 		} catch (JsonParseException e) {
-			return new EditorSectionPayload(id, "{}", "ucm.editor.bad_json");
+			return new EditorSectionPayload(id, "{}", "ucm.editor.bad_json", List.of());
 		}
 	}
 

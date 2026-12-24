@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,9 +56,14 @@ public sealed interface Slot permits Block, Slot.Literal, Slot.Var, Slot.ListOf,
 		}
 	}
 
-	record ListOf(List<Slot> items) implements Slot {
+	record ListOf(List<Slot> items, @Nullable JsonElement one) implements Slot {
+		public ListOf(List<Slot> items) {
+			this(items, null);
+		}
+
 		@Override
 		public JsonElement encode() {
+			if (one != null && items.size() == 1 && items.getFirst().encode().equals(one)) return one;
 			JsonArray array = new JsonArray();
 			items.forEach(item -> array.add(item.encode()));
 			return array;

@@ -1,6 +1,7 @@
 package com.alexander.ucm.gametest;
 
 import com.alexander.ucm.anim.molang.MolangContext;
+import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.Starters;
@@ -10,17 +11,25 @@ import com.alexander.ucm.editor.anim.WeaponDraft;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.neoforge.EditorErrorsPayload;
+import com.alexander.ucm.neoforge.EditorRowCheckPayload;
+import com.alexander.ucm.neoforge.EditorRowsPayload;
+import com.alexander.ucm.neoforge.EditorSectionPayload;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.players.ServerOpList;
+import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Sheep;
@@ -29,10 +38,12 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.joml.Vector3f;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -333,6 +344,78 @@ public class EditorTests {
 		helper.assertValueEqual(List.of(), EditorFiles.check(server, id, json.formatted("{\"type\": \"vec3\"}")), "errors of a good script");
 		helper.assertTrue(Scripts.current() == before, "checking swapped the scripts");
 		helper.assertFalse(Files.exists(path(server, id)), "checking wrote the file");
+		helper.succeed();
+	}
+
+	private static final String ATTACK = "ucmgametest:attacks/editor_attack";
+
+	@GameTest(template = "empty", batch = "ucm_editor", timeoutTicks = 200)
+	public static void saveAttack(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		ResourceLocation attack = ResourceLocation.parse("ucmgametest:editor_attack");
+		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>(), deleted = new AtomicReference<>();
+		EditorFiles.save(server, EditorFiles.PACK, ATTACK, """
+			{"input": "key_4", "holding": ["minecraft:feather"], "start": [{"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.poke"}]}""", "null", saved::set);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save reload"))
+			.thenExecute(() -> {
+				helper.assertTrue(saved.get().ok(), "save failed: " + saved.get().message());
+				helper.assertValueEqual(List.of(), saved.get().errors(), "errors of the saved attack");
+				helper.assertTrue(Files.exists(path(server, ATTACK)), "file wasn't written");
+				helper.assertTrue(Scripts.current().attacks().attack(attack) != null, "saved attack isn't loaded");
+				helper.assertValueEqual(Move.Trigger.KEY_4, Scripts.current().attacks().attack(attack).input(), "input of the saved attack");
+				EditorFiles.delete(server, EditorFiles.PACK, ATTACK, deleted::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(deleted.get() != null, "waiting for the delete reload"))
+			.thenExecute(() -> {
+				helper.assertTrue(deleted.get().ok(), "delete failed: " + deleted.get().message());
+				helper.assertFalse(Files.exists(path(server, ATTACK)), "file is still on disk");
+				helper.assertTrue(Scripts.current().attacks().attack(attack) == null, "deleted attack is still loaded");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor", timeoutTicks = 200)
+	public static void renameAttack(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		String from = "ucm:attacks/editor_first", to = "ucm:attacks/editor_opener", start = "\"start\": [{\"type\": \"play_animation\", \"of\": \"$this\", \"animation\": \"ucmgametest:attack.poke\"}]}";
+		String follows = "ucmgametest:attacks/editor_follows", listed = "ucmgametest:attacks/editor_listed", starts = "ucmgametest:events/editor_starts";
+		String named = "ucmgametest:attacks/editor_named", activity = "ucmgametest:ai/editor_activity";
+		AtomicReference<EditorFiles.Result> ready = new AtomicReference<>(), renamed = new AtomicReference<>();
+		EditorFiles.save(server, EditorFiles.PACK, from, "{\"input\": \"key_4\", " + start, "null",
+			a -> EditorFiles.save(server, EditorFiles.PACK, follows, "{\"after\": \"editor_first\", " + start, "null",
+				b -> EditorFiles.save(server, EditorFiles.PACK, listed, "{\"after\": [\"ucmgametest:poke\", \"editor_first\"], " + start, "null",
+					c -> EditorFiles.save(server, EditorFiles.PACK, starts, "{\"actions\": [{\"type\": \"start_attack\", \"of\": \"$this\", \"attack\": \"editor_first\"}]}", "null",
+						d -> EditorFiles.save(server, EditorFiles.PACK, named, "{\"name\": \"editor_first\", \"input\": \"key_4\", " + start, "null",
+							e -> EditorFiles.save(server, EditorFiles.PACK, activity, "{\"brain\": {\"activities\": {\"idle\": {\"after\": \"editor_first\"}}}}", "null", ready::set))))));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the files"))
+			.thenExecute(() -> EditorFiles.rename(server, from, to, renamed::set))
+			.thenWaitUntil(() -> helper.assertTrue(renamed.get() != null, "waiting for the rename"))
+			.thenExecute(() -> {
+				EditorFiles.Result result = renamed.get();
+				try {
+					for (String id : List.of(to, follows, listed, starts, named, activity)) Files.delete(path(server, id));
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+				ScriptReloadListener.reload(server);
+				helper.assertTrue(result.ok(), "rename failed: " + result.message());
+				helper.assertValueEqual(List.of(follows, listed, starts), result.used(), "files using the old attack");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor")
+	public static void checkAttack(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		// heavy's animation only has a windup window
+		String json = """
+			{"input": "click", "after": {"attack": "ucmgametest:heavy", "window": "%s"}, "can_start": {"type": "and", "a": true, "b": %s}, "start": []}""";
+		String sprinting = "{\"type\": \"get\", \"property\": \"is_sprinting\", \"of\": \"$this\"}", stored = "{\"type\": \"has_data\", \"key\": \"mana\", \"of\": \"$this\"}";
+		helper.assertValueEqual(List.of(), EditorFiles.check(server, ATTACK, json.formatted("windup", sprinting)), "errors of a good attack");
+		helper.assertValueEqual(List.of("after"), EditorFiles.check(server, ATTACK, json.formatted("combo", sprinting)).stream().map(LoadError::path).toList(), "error paths of a window that isn't there");
+		helper.assertValueEqual(List.of("can_start.b"), EditorFiles.check(server, ATTACK, json.formatted("windup", stored)).stream().map(LoadError::path).toList(), "error paths of a server only block");
 		helper.succeed();
 	}
 
@@ -894,6 +977,71 @@ public class EditorTests {
 			.thenExecute(() -> {
 				helper.assertTrue(saved.get().ok(), "couldn't fix a broken file: " + saved.get().message());
 				helper.assertValueEqual(edited, read(file), "fixed script");
+			})
+			.thenSucceed();
+	}
+
+	private static List<CustomPacketPayload> answers(ServerPlayer player, Consumer<IPayloadContext> handler) {
+		List<CustomPacketPayload> answers = new ArrayList<>();
+		handler.accept((IPayloadContext) Proxy.newProxyInstance(EditorTests.class.getClassLoader(), new Class<?>[]{IPayloadContext.class}, (proxy, method, args) -> {
+			if (method.getName().equals("reply")) answers.add((CustomPacketPayload) args[0]);
+			return method.getName().equals("player") ? player : null;
+		}));
+		return answers;
+	}
+
+	private static List<LoadError> rowErrors(ServerPlayer player, String actions) {
+		Map<String, ValueType> variables = Map.of("this", ValueType.LIVING, "level", ValueType.LEVEL, "victim", ValueType.LIVING, "power", ValueType.NUMBER);
+		return ((EditorErrorsPayload) answers(player, new EditorRowCheckPayload(3, SWINGS, actions, variables)::handle).getFirst()).errors();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor")
+	public static void checkRow(GameTestHelper helper) {
+		ServerOpList ops = helper.getLevel().getServer().getPlayerList().getOps();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		String good = """
+			[{"type": "attack", "attacker": "$this", "target": "$victim", "damage": "$power"}, {"type": "call", "function": "ucmgametest:quit", "args": {"this": {"type": "as_player", "entity": "$this"}}}]""";
+		helper.assertTrue(answers(player, new EditorRowCheckPayload(1, SWINGS, good, Map.of())::handle).isEmpty(), "answered someone without rights");
+		ops.add(new ServerOpListEntry(player.getGameProfile(), 2, false));
+		try {
+			helper.assertValueEqual(List.of(), rowErrors(player, good), "errors of a fine row");
+			Map<String, String> mistakes = Map.of("actions[0].target", good.replace("$victim", "$target"), "actions[0].damage", good.replace("$power", "$victim"),
+				"actions[0].hurt", good.replace("\"damage\"", "\"hurt\""), "actions[1].function", good.replace("quit", "qiut"));
+			mistakes.forEach((path, actions) -> helper.assertValueEqual(List.of(path), rowErrors(player, actions).stream().map(LoadError::path).toList(), "errors of " + actions));
+			helper.assertValueEqual(List.of(), rowErrors(player, "[{"), "errors of half a list");
+		} finally {
+			ops.remove(player.getGameProfile());
+			player.discard();
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_faults", timeoutTicks = 300)
+	public static void rowsAnswerHasErrors(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		String id = "ucmgametest:animations/editor_faults", name = "animation.editor_faults";
+		String rows = "{\"hitboxes\": [{\"from\": 0.1, \"to\": 0.3, \"shape\": \"sphere\", \"range\": 2, \"actions\": [{\"type\": \"set\", \"property\": \"helth\", \"of\": \"$target\", \"value\": 1}]}]}";
+		AtomicReference<Boolean> ready = addPack(server, "ucm_faults", Map.of("data/ucmgametest/ucm/animations/editor_faults.json",
+			"{\"animations\": {\"" + name + "\": {\"animation_length\": 1, \"bones\": {}}}, \"ucm\": {\"" + name + "\": " + rows + "}}"));
+		List<EditorFiles.Result> fixed = new ArrayList<>();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> {
+				helper.assertTrue(answers(player, new EditorRowsPayload(id)::handle).isEmpty(), "answered someone without rights");
+				// op() gives level 0 on this server
+				server.getPlayerList().getOps().add(new ServerOpListEntry(player.getGameProfile(), 2, false));
+				EditorSectionPayload answer = (EditorSectionPayload) answers(player, new EditorRowsPayload(id)::handle).getFirst();
+				helper.assertValueEqual(List.of("ucm." + name + ".hitboxes[0].actions[0].property"), answer.errors().stream().map(LoadError::path).toList(), "errors of the broken row");
+				EditorFiles.save(server, EditorFiles.PACK, List.of(new EditorFiles.Edit(id, name, rows.replace("helth", "health"), rows, true)), fixed::addAll);
+			})
+			.thenWaitUntil(() -> helper.assertFalse(fixed.isEmpty(), "waiting for the fix"))
+			.thenExecute(() -> {
+				helper.assertTrue(fixed.getFirst().ok(), "couldn't fix the row: " + fixed.getFirst().message());
+				EditorSectionPayload answer = (EditorSectionPayload) answers(player, new EditorRowsPayload(id)::handle).getFirst();
+				helper.assertValueEqual(List.of(), answer.errors(), "errors of the fixed row");
+				server.getPlayerList().getOps().remove(player.getGameProfile());
+				player.discard();
 			})
 			.thenSucceed();
 	}

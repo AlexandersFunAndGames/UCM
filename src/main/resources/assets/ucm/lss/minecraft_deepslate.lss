@@ -6,7 +6,7 @@
 }
 
 text, label,
-.__scroller_view_view-port__ CopyPanel label, .__scroller_view_view-port__ Inspector label, .__scroller_view_view-port__ AttackPanel label, .__scroller_view_view-port__ PhasePanel label {
+.__scroller_view_view-port__ CopyPanel label, .__scroller_view_view-port__ Inspector label, .__scroller_view_view-port__ RowPanel label, .__scroller_view_view-port__ AttackPanel label, .__scroller_view_view-port__ PhasePanel label, .ucm_values .__scroller_view_view-port__ label {
   text-color: #e4e4ea;
 }
 
@@ -45,6 +45,10 @@ selector:host {
 
 selector:host:hovered {
   background: vanilla-sprite(minecraft:widget/button_highlighted) color(#b4b4c0);
+}
+
+selector:disabled:host {
+  background: vanilla-sprite(minecraft:widget/button_disabled) color(#8c8c96);
 }
 
 .__selector_dialog__, .__search-component_dialog__ {

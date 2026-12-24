@@ -1,11 +1,14 @@
 package com.alexander.ucm.editor.model;
 
+import com.alexander.ucm.Constants;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.move.Move;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.Property;
 import com.alexander.ucm.script.ScriptRegistries;
+import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.store.DataKey;
@@ -17,14 +20,16 @@ import net.minecraft.world.level.pathfinder.PathType;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 
-public record Schema(ResourceLocation file, IdSource ids) {
+public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType> given) {
 	private static final Shape CONDITION = new Value(ValueType.BOOLEAN, null);
 	private static final Shape ANY = new Value(ValueType.ANY, null);
 	private static final Shape ENTITIES = new Ids(IdKind.ENTITIES);
@@ -69,6 +74,18 @@ public record Schema(ResourceLocation file, IdSource ids) {
 		field("tick", Simple.ACTIONS),
 		field("stop", Simple.ACTIONS),
 		field("phases", new ListOf(PHASE)));
+	private static final Obj ATTACK = object(
+		field("name", Simple.STRING),
+		field("input", words(Arrays.stream(Move.Trigger.values()).map(t -> t.name().toLowerCase(Locale.ROOT)).toArray(String[]::new))),
+		field("holding", new ListOf(new Ids(IdKind.ITEM))),
+		field("offhand", new ListOf(new Ids(IdKind.ITEM))),
+		field("after", new ListOf(new Ids(IdKind.ATTACK))),
+		field("can_start", CONDITION),
+		required("start", Simple.ACTIONS),
+		field("priority", Simple.NUMBER, "0"),
+		field("cooldown", Simple.NUMBER, "0"));
+	private static final Obj ROW = object(
+		required("actions", Simple.ACTIONS));
 	private static final Obj DATA = object(
 		required("type", new Words(DataKey.TYPES)),
 		field("default", Simple.STRING),
@@ -89,6 +106,10 @@ public record Schema(ResourceLocation file, IdSource ids) {
 		field("can_open_doors", Simple.BOOLEAN),
 		field("can_pass_doors", Simple.BOOLEAN),
 		field("can_float", Simple.BOOLEAN));
+
+	public Schema(ResourceLocation file, IdSource ids) {
+		this(file, ids, Map.of());
+	}
 
 	public List<Completion> complete(Cursor cursor) {
 		String typed = cursor.prefix().toLowerCase(Locale.ROOT);
@@ -122,6 +143,10 @@ public record Schema(ResourceLocation file, IdSource ids) {
 		if (cursor.inKey()) return find(keys(cursor, shape(cursor, cursor.path().size()), cursor.stack().getLast()), cursor.word());
 		Completion value = find(values(cursor, shape(cursor, cursor.path().size())), cursor.word());
 		if (value != null) return value;
+		if (!cursor.path().isEmpty() && cursor.path().getLast().equals("type")) {
+			NodeType type = nodeType(cursor.stack().getLast());
+			if (type != null && !allows(cursor.path().getFirst().toString(), type)) return node(type, CONDITION, false);
+		}
 		for (int i = cursor.path().size() - 1; i >= 0; i--) {
 			if (cursor.path().get(i) instanceof String key) return find(keys(cursor, shape(cursor, i), cursor.stack().get(i)), key);
 		}
@@ -144,8 +169,10 @@ public record Schema(ResourceLocation file, IdSource ids) {
 			case "functions" -> FUNCTION;
 			case "overrides" -> OVERRIDE;
 			case "goals" -> GOAL;
+			case "attacks" -> ATTACK;
 			case "data" -> DATA;
 			case "ai" -> AI;
+			case "rows" -> ROW;
 			default -> null;
 		};
 	}
@@ -298,7 +325,7 @@ public record Schema(ResourceLocation file, IdSource ids) {
 		if (cursor.path().isEmpty() || shape == null) return List.of();
 		if ("type".equals(cursor.path().getLast())) {
 			Shape node = shape(cursor, cursor.path().size() - 1);
-			if (node instanceof Value || node == Simple.ACTIONS || node == Simple.EXPR) return nodes(node, false);
+			if (node instanceof Value || node == Simple.ACTIONS || node == Simple.EXPR) return nodes(cursor, node, false);
 		}
 		return switch (shape) {
 			case Words words -> words.words().stream().map(word -> word(quote(word), word, "string")).toList();
@@ -307,14 +334,14 @@ public record Schema(ResourceLocation file, IdSource ids) {
 				List<Completion> list = new ArrayList<>(variables(cursor, value.type()));
 				if (value.type() == ValueType.BOOLEAN || value.type() == ValueType.ANY) list.addAll(booleans());
 				if (value.hints() != null) list.addAll(values(cursor, value.hints()));
-				list.addAll(nodes(value, true));
+				list.addAll(nodes(cursor, value, true));
 				yield list;
 			}
 			case Simple simple -> switch (simple) {
 				case BOOLEAN -> booleans();
 				case TRIGGER -> Triggers.REGISTRY.keySet().stream().map(Schema::triggerValue).sorted(Comparator.comparing(Completion::name)).toList();
-				case ACTIONS -> nodes(simple, true);
-				case EXPR -> Stream.concat(variables(cursor, ValueType.ANY).stream(), nodes(simple, true).stream()).toList();
+				case ACTIONS -> nodes(cursor, simple, true);
+				case EXPR -> Stream.concat(variables(cursor, ValueType.ANY).stream(), nodes(cursor, simple, true).stream()).toList();
 				case NUMBER, STRING -> List.of();
 			};
 			default -> List.of();
@@ -345,18 +372,42 @@ public record Schema(ResourceLocation file, IdSource ids) {
 		return new Completion(name, quote(name), Component.translatableWithFallback(key, name), "trigger", false, null, Component.translatable(key + ".desc"));
 	}
 
-	private static List<Completion> nodes(Shape shape, boolean wholeObject) {
+	private List<Completion> nodes(Cursor cursor, Shape shape, boolean wholeObject) {
 		List<Completion> nodes = new ArrayList<>();
 		for (NodeType type : ScriptRegistries.NODE_TYPES) {
-			if (!fits(shape, type)) continue;
-			ResourceLocation id = ScriptRegistries.NODE_TYPES.getKey(type);
-			String name = Parser.shortId(id);
-			String key = "ucm.node." + id.getNamespace() + "." + id.getPath();
-			String insert = wholeObject ? "{\"type\": " + quote(name) + "}" : quote(name);
-			nodes.add(new Completion(name, insert, Component.translatableWithFallback(key, name), type.isAction() || shape == Simple.ACTIONS ? "action" : type.declaredOutput().toString(),
-				false, null, Component.translatable(key + ".desc")));
+			if (!fits(shape, type) || !allows(cursor.path().getFirst().toString(), type)) continue;
+			nodes.add(node(type, shape, wholeObject));
 		}
 		return nodes;
+	}
+
+	private static Completion node(NodeType type, Shape shape, boolean wholeObject) {
+		ResourceLocation id = ScriptRegistries.NODE_TYPES.getKey(type);
+		String name = Parser.shortId(id);
+		String key = "ucm.node." + id.getNamespace() + "." + id.getPath();
+		String insert = wholeObject ? "{\"type\": " + quote(name) + "}" : quote(name);
+		return new Completion(name, insert, Component.translatableWithFallback(key, name), type.isAction() || shape == Simple.ACTIONS ? "action" : type.declaredOutput().toString(),
+			false, null, Component.translatable(key + ".desc"));
+	}
+
+	public boolean allows(String path, NodeType type) {
+		return !inCanStart(path) || type.side() == Side.COMMON && type != ScriptRegistries.NODE_TYPES.get(Constants.id("call"));
+	}
+
+	@Nullable
+	public Block refused(String path, Slot slot) {
+		if (slot instanceof Block block && !allows(path, block.nodeType())) return block;
+		Collection<Slot> inside = switch (slot) {
+			case Block block -> block.inputs().values();
+			case Slot.ListOf list -> list.items();
+			case Slot.MapOf map -> map.entries().values();
+			default -> List.of();
+		};
+		return inside.stream().map(inner -> refused(path, inner)).filter(Objects::nonNull).findFirst().orElse(null);
+	}
+
+	private boolean inCanStart(String path) {
+		return ScriptFile.Kind.of(file) == ScriptFile.Kind.ATTACK && path.split("[.\\[]", 2)[0].equals("can_start");
 	}
 
 	private static boolean fits(Shape shape, NodeType type) {
@@ -374,6 +425,7 @@ public record Schema(ResourceLocation file, IdSource ids) {
 		Map<String, String> own = declared(root);
 		locals(cursor, own);
 		Map<String, String> vars = scope(root);
+		if (ScriptFile.Kind.of(file) == ScriptFile.Kind.ATTACK && !inCanStart(cursor.path().getFirst().toString())) vars.remove("held");
 		vars.putAll(own);
 		return vars.entrySet().stream()
 			.filter(e -> {
@@ -415,11 +467,17 @@ public record Schema(ResourceLocation file, IdSource ids) {
 				vars.put("phase", "string");
 				vars.put("interrupted", "boolean");
 			}
+			case ATTACK -> {
+				vars.put("this", "player");
+				vars.put("level", "level");
+				vars.put("held", "number");
+			}
 			case OVERRIDE -> {
 				vars.put("original", "any");
 				vars.put("this", "any");
 				vars.put("level", "level");
 			}
+			case ROW -> given.forEach((name, type) -> vars.put(name, type.toString()));
 			case FUNCTION, DATA, AI, OTHER -> {
 			}
 		}

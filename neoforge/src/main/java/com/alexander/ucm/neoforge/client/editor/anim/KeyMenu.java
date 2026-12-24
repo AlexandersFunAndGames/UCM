@@ -79,6 +79,7 @@ final class KeyMenu {
 	}
 
 	KeyMenu entry() {
+		if (screen.rows.onKey()) items.leaf("ucm.animator.rows.delete_key", screen.rows::deleteKey).crossLine();
 		items.leaf("ucm.animator.rows.duplicate", screen.rows::duplicate).crossLine().leaf("ucm.animator.rows.delete", screen.rows::delete);
 		return this;
 	}

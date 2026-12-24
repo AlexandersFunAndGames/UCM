@@ -127,7 +127,7 @@ final class Inspector extends UIElement {
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
 	}
 
-	private static UIElement easing(@Nullable Easing easing) {
+	static UIElement easing(@Nullable Easing easing) {
 		if (easing == null) return new Label().setText("ucm.animator.easing.mixed");
 		UIElement icon = new UIElement().layout(l -> l.width(7).height(7)).style(s -> s.backgroundTexture(VanillaSpriteTexture.of(KeyIcon.of(easing).sprite)));
 		return row().addChildren(icon, new Label().setText(KeyIcon.label(easing)).layout(l -> l.flex(1)));

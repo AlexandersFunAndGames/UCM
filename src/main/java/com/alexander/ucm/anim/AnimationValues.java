@@ -20,7 +20,7 @@ import java.util.Set;
 public record AnimationValues(Map<String, Object> defaults, Set<String> broken) {
 	public static final AnimationValues NONE = new AnimationValues(Map.of(), Set.of());
 
-	static AnimationValues parse(JsonElement json, Where at, Set<String> taken, Parser parser) {
+	public static AnimationValues parse(JsonElement json, Where at, Set<String> taken, Parser parser) {
 		if (!(json instanceof JsonObject object)) {
 			parser.fail(at, "expected an object like {\"damage\": 1.2}");
 			return NONE;

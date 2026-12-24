@@ -483,7 +483,7 @@ public final class Clip extends Draft {
 		return Float.parseFloat(number(time, 4).getAsString());
 	}
 
-	static JsonPrimitive number(float value, int digits) {
+	public static JsonPrimitive number(float value, int digits) {
 		BigDecimal rounded = new BigDecimal(Float.toString(value)).setScale(digits, RoundingMode.HALF_UP).stripTrailingZeros();
 		return new JsonPrimitive(rounded.signum() == 0 ? BigDecimal.ZERO : new BigDecimal(rounded.toPlainString()));
 	}

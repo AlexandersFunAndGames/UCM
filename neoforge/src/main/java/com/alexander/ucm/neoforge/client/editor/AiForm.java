@@ -121,7 +121,7 @@ class AiForm {
 		view.commitOn(field, "", typed -> {
 			if (typed.isBlank()) return;
 			add.accept(typed.trim());
-			view.screen.later(view::rebuild);
+			BlockView.later(view::rebuild);
 		});
 		field.setId(path);
 		view.fields.put(path, field);
@@ -163,7 +163,7 @@ class AiForm {
 			TextField field = new TextField().setTextRegexValidator(regex);
 			field.layout(l -> l.width(40));
 			Consumer<String> commit = typed -> {
-				if (typed.isEmpty()) view.screen.later(view::rebuild);
+				if (typed.isEmpty()) BlockView.later(view::rebuild);
 				else change(key, map -> map.add(name, BlockView.number(typed)));
 			};
 			view.commitOn(field, p.getAsString(), commit);
@@ -184,7 +184,7 @@ class AiForm {
 		search.setOnValueChanged(picked -> {
 			view.flush();
 			if (!accepts.test(picked)) {
-				view.screen.later(view::rebuild);
+				BlockView.later(view::rebuild);
 				return;
 			}
 			add.accept(picked);

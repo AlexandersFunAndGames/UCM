@@ -80,13 +80,13 @@ class Header {
 		return form;
 	}
 
-	private UIElement fold() {
+	UIElement fold() {
 		Button fold = new Button().setText("ucm.editor.advanced").addPreIcon(view.advanced ? Themes.UP : Themes.DOWN);
 		fold.layout(l -> l.width(84));
 		fold.setOnClick(e -> {
 			view.flush();
 			view.advanced = !view.advanced;
-			view.screen.later(view::rebuild);
+			BlockView.later(view::rebuild);
 		});
 		view.fields.put(BlockView.FOLD, fold);
 		return fold;
@@ -135,13 +135,13 @@ class Header {
 		return label;
 	}
 
-	private UIElement field(String key, @Nullable JsonElement value, String regex) {
+	UIElement field(String key, @Nullable JsonElement value, String regex) {
 		if (value != null && !(value instanceof JsonPrimitive)) return view.raw(key, value);
 		boolean numeric = NUMBERS.contains(key);
 		TextField field = new TextField().setTextRegexValidator(regex);
 		if (numeric && !(file.kind() == ScriptFile.Kind.GOAL && key.equals("priority"))) field.textFieldStyle(s -> s.placeholder(Component.literal("0")));
 		view.commitOn(field, value == null ? "" : value.getAsString(), text -> {
-			if (text.isEmpty()) file.clear(key);
+			if (text.isBlank()) file.clear(key);
 			else file.setHeader(key, numeric ? BlockView.number(text) : new JsonPrimitive(text));
 		});
 		view.fields.put(key, field);
@@ -158,7 +158,7 @@ class Header {
 			}
 			if (picked.equals("goal")) file.clear("selector");
 			else file.setHeader("selector", new JsonPrimitive(picked));
-			view.screen.later(view::rebuild);
+			BlockView.later(view::rebuild);
 		});
 	}
 
@@ -239,7 +239,7 @@ class Header {
 		search.setOnValueChanged(picked -> {
 			ResourceLocation id = ResourceLocation.tryParse(picked.startsWith("#") ? picked.substring(1) : picked);
 			if (picked.indexOf(':') < 0 || id == null || id.getPath().isEmpty() || ids.contains(picked)) {
-				view.screen.later(view::rebuild);
+				BlockView.later(view::rebuild);
 				return;
 			}
 			List<String> added = new ArrayList<>(ids);

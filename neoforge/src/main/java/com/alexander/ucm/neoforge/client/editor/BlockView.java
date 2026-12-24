@@ -1,7 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
-import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.model.Block;
+import com.alexander.ucm.editor.model.Schema;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
 import com.alexander.ucm.editor.model.Slot.ListOf;
@@ -9,7 +9,6 @@ import com.alexander.ucm.editor.model.Slot.Literal;
 import com.alexander.ucm.editor.model.Slot.MapOf;
 import com.alexander.ucm.editor.model.Slot.Raw;
 import com.alexander.ucm.editor.model.Slot.Var;
-import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NodeType.InputKind;
@@ -19,7 +18,6 @@ import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.script.node.Nodes;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
@@ -31,15 +29,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
@@ -49,7 +44,6 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
-import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
@@ -68,7 +62,7 @@ import java.util.function.Supplier;
 
 class BlockView extends ScrollerView {
 	private static final IGuiTexture OUTLINE = sprite(32, 1, 0xFFFFFF);
-	private static final IGuiTexture ERROR = new GuiTextureGroup(new ColorRectTexture(0x60FF2020), sprite(32, 1, 0xFF3030));
+	private static final IGuiTexture ERROR = new GuiTextureGroup(new ColorRectTexture(0x60FF2020), sprite(32, 1, EditorTheme.ERROR));
 	private static final IGuiTexture ERROR_PICKED = new GuiTextureGroup(ERROR, OUTLINE);
 	private static final IGuiTexture DROP = sprite(48, 0, 0xFFFFA0);
 	private static final IGuiTexture EMPTY_LIST = sprite(64, 2, 0xE0E0E0);
@@ -98,7 +92,7 @@ class BlockView extends ScrollerView {
 		}
 	}
 
-	final EditorScreen screen;
+	final BlockHost host;
 	final Map<String, UIElement> elements = new HashMap<>();
 	final Map<String, UIElement> fields = new HashMap<>();
 	final Map<String, Runnable> removers = new HashMap<>();
@@ -108,26 +102,28 @@ class BlockView extends ScrollerView {
 	private final Set<UIElement> targets = new HashSet<>();
 	private final Map<UIElement, IGuiTexture> overlays = new HashMap<>();
 	ScriptFile file;
-	private ResourceLocation fileId;
+	private Schema schema;
 	private boolean editable;
 	boolean advanced;
 	@Nullable
 	private String selected;
 	@Nullable
+	private Component refusal;
+	@Nullable
 	private Runnable pending;
 
-	BlockView(EditorScreen screen) {
-		this.screen = screen;
+	BlockView(BlockHost host) {
+		this.host = host;
 		layout(l -> l.flex(1));
 	}
 
-	void show(ScriptFile file, ResourceLocation fileId, boolean editable, @Nullable String select) {
+	void show(ScriptFile file, Schema schema, boolean editable, @Nullable String select) {
 		this.file = file;
-		this.fileId = fileId;
+		this.schema = schema;
 		this.editable = editable;
 		pending = null;
 		rebuild();
-		for (String at = select; at != null; at = parent(at)) {
+		for (String at = select == null ? null : file.path(select); at != null; at = parent(at)) {
 			if (!elements.containsKey(at)) continue;
 			pick(at);
 			scrollTo(elements.get(at));
@@ -148,15 +144,17 @@ class BlockView extends ScrollerView {
 		targets.clear();
 		overlays.clear();
 		if (file.kind() != ScriptFile.Kind.OTHER) addScrollViewChild(plain(Component.translatable("ucm.editor.hover")));
-		addScrollViewChild(switch (file.kind()) {
+		if (file.kind() != ScriptFile.Kind.ROW) addScrollViewChild(switch (file.kind()) {
 			case DATA -> new DataForm(this).form();
 			case AI -> new AiForm(this).form();
+			case ATTACK -> new AttackForm(this).form();
 			default -> new Header(this).form();
 		});
 		Map<String, Slot> roots = file.roots();
 		if (file.kind() == ScriptFile.Kind.GOAL) goal(roots);
+		else if (file.kind() == ScriptFile.Kind.ATTACK) attack(roots);
 		else roots.forEach((name, slot) -> {
-			addScrollViewChild(section(name));
+			if (file.kind() != ScriptFile.Kind.ROW) addScrollViewChild(section(name));
 			if (ACTION_ROOTS.contains(name)) addScrollViewChild(actions(name, slot instanceof ListOf list ? list : null));
 			else addScrollViewChild(value(name, slot, input(name), name.equals("replace") ? drag -> true : VALUES));
 		});
@@ -174,7 +172,7 @@ class BlockView extends ScrollerView {
 		this.errors = errors;
 		shown.clear();
 		for (LoadError error : errors) {
-			for (String at = error.path(); at != null; at = parent(at)) {
+			for (String at = file.path(error.path()); at != null; at = parent(at)) {
 				if (folded(at)) at = FOLD;
 				if (!elements.containsKey(at) && !fields.containsKey(at)) continue;
 				shown.computeIfAbsent(at, key -> new ArrayList<>()).add(Component.literal(error.message()).withStyle(ChatFormatting.RED));
@@ -200,7 +198,7 @@ class BlockView extends ScrollerView {
 
 	Component where(String path) {
 		String input = null;
-		for (String at = path; at != null; at = parent(at)) {
+		for (String at = file.path(path); at != null; at = parent(at)) {
 			if (file.find(at) instanceof Block block) {
 				Component name = name(block.typeId());
 				NodeType.Input into = input == null ? null : block.nodeType().input(input);
@@ -213,7 +211,11 @@ class BlockView extends ScrollerView {
 	}
 
 	private boolean folded(String path) {
-		return !advanced && file.kind() == ScriptFile.Kind.GOAL && FOLDED.contains(path);
+		return !advanced && switch (file.kind()) {
+			case GOAL -> FOLDED.contains(path);
+			case ATTACK -> AttackForm.FOLDED.contains(path);
+			default -> false;
+		};
 	}
 
 	private Label section(String key) {
@@ -229,7 +231,8 @@ class BlockView extends ScrollerView {
 	}
 
 	private String folder() {
-		return fileId.getPath().substring(0, fileId.getPath().indexOf('/'));
+		String path = schema.file().getPath();
+		return path.substring(0, path.indexOf('/'));
 	}
 
 	private void goal(Map<String, Slot> roots) {
@@ -251,11 +254,20 @@ class BlockView extends ScrollerView {
 			addScrollViewChild(raw("phases", phases.encode()));
 			return;
 		}
-		if (editable) addScrollViewChild(button(Themes.ADD, "ucm.editor.phase.add", () -> screen.prompt("ucm.editor.phase.name", "", ".*", name -> {
+		if (editable) addScrollViewChild(button(Themes.ADD, "ucm.editor.phase.add", () -> host.prompt("ucm.editor.phase.name", "", ".*", name -> {
 			if (name.isBlank()) return;
 			file.addPhase(name.trim());
 			edited(true);
 		})));
+	}
+
+	private void attack(Map<String, Slot> roots) {
+		addScrollViewChild(section("can_start"));
+		addScrollViewChild(value("can_start", roots.get("can_start"), condition("can_start"), VALUES));
+		addScrollViewChild(section("start"));
+		UIElement start = actions("start", roots.get("start") instanceof ListOf list ? list : null);
+		fields.put("start", start);
+		addScrollViewChild(start);
 	}
 
 	private UIElement phase(int index, int count, Slot slot) {
@@ -317,7 +329,8 @@ class BlockView extends ScrollerView {
 		if (commit != null) commit.run();
 	}
 
-	void reveal(String path) {
+	void reveal(String loaded) {
+		String path = file.path(loaded);
 		for (String at = path; at != null; at = parent(at)) {
 			if (!folded(at)) continue;
 			advanced = true;
@@ -386,8 +399,13 @@ class BlockView extends ScrollerView {
 	}
 
 	void edited(boolean rebuild) {
-		screen.blocksEdited(rebuild);
-		if (rebuild) screen.later(this::rebuild);
+		if (host.status().getText().equals(refusal)) host.status().setText(Component.empty());
+		host.blocksEdited(rebuild);
+		if (rebuild) later(this::rebuild);
+	}
+
+	static void later(Runnable task) {
+		Minecraft.getInstance().execute(task);
 	}
 
 	private void pick(@Nullable String path) {
@@ -418,7 +436,7 @@ class BlockView extends ScrollerView {
 			gap.addChild(hint);
 		}
 		if (index == size) gap.setId(listPath + "_end");
-		dropTarget(gap, Drag::acts, drag -> {
+		dropTarget(gap, listPath, Drag::acts, drag -> {
 			if (list == null) transfer(drag, new ListOf(new ArrayList<>(List.of(drag.slot()))), listPath, false);
 			else transfer(drag, drag.slot(), listPath + "[" + index + "]", true);
 		});
@@ -492,7 +510,7 @@ class BlockView extends ScrollerView {
 			e.stopPropagation();
 			flush();
 			pick(path);
-			if (e.button == 1) menu(e, path, block);
+			if (e.button == 1) new BlockMenu(this).open(e, path, block);
 			else if (e.button == 0 && editable && !isRoot(path)) {
 				body.startDrag(new Drag(block, path), dragTexture(block)).setDragTexture(4, 4, 90, 14);
 			}
@@ -500,7 +518,7 @@ class BlockView extends ScrollerView {
 		return body;
 	}
 
-	private static UIElement row() {
+	static UIElement row() {
 		return new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
 	}
 
@@ -529,10 +547,10 @@ class BlockView extends ScrollerView {
 		else if (slot instanceof Literal literal && literal.value().isBoolean()) holder = toggle(path, literal.value().getAsBoolean());
 		else if (input.ids() != null) holder = ids(path, slot, input);
 		else holder = literal(path, slot, input);
-		if (input.kind() == InputKind.VALUE) dropTarget(holder, accepts, drag -> {
+		if (input.kind() == InputKind.VALUE) dropTarget(holder, path, accepts, drag -> {
 			Slot now = file.find(path);
 			boolean keeps = drag.from() == null && drag.slot() instanceof Block && (now instanceof Block || now instanceof Var);
-			Block around = keeps ? Block.around((Block) drag.slot(), now, screen::variableType) : null;
+			Block around = keeps ? Block.around((Block) drag.slot(), now, host.palette()::type) : null;
 			transfer(drag, around == null ? drag.slot() : around, path, false);
 		});
 		return holder;
@@ -546,13 +564,13 @@ class BlockView extends ScrollerView {
 		field.textFieldStyle(s -> s.placeholder(placeholder(input)));
 		field.layout(l -> l.width(56));
 		infos.put(path, () -> {
-			Component variable = field.getValue().startsWith("$") ? screen.variable(field.getValue()) : null;
+			Component variable = field.getValue().startsWith("$") ? host.palette().describe(field.getValue()) : null;
 			return variable == null ? List.of() : List.of(variable);
 		});
-		commitOn(field, text(slot), typed -> {
-			Slot parsed = slot(input, typed);
+		commitOn(field, TypedSlot.text(slot), typed -> {
+			Slot parsed = TypedSlot.of(input, typed);
 			file.set(path, parsed);
-			if (parsed == null) screen.later(this::rebuild);
+			if (parsed == null) later(this::rebuild);
 		});
 		field.setId(path);
 		fields.put(path, field);
@@ -566,31 +584,6 @@ class BlockView extends ScrollerView {
 
 	static Component typeName(ValueType type) {
 		return Component.translatable("ucm.type." + (type.isList() ? "list" : type));
-	}
-
-	private static String text(@Nullable Slot slot) {
-		return switch (slot) {
-			case Var var -> "$" + var.name();
-			case Literal literal when literal.value().isString() -> literal.value().getAsString().startsWith("$") ? "$" + literal.value().getAsString() : literal.value().getAsString();
-			case Literal literal -> literal.value().toString();
-			case null, default -> "";
-		};
-	}
-
-	@Nullable
-	private static Slot slot(NodeType.Input input, String typed) {
-		if (input.kind() == InputKind.NAME || input.kind() == InputKind.ID) return typed.isEmpty() ? null : new Literal(new JsonPrimitive(typed));
-		return parse(typed, input.type());
-	}
-
-	@Nullable
-	private static Slot parse(String text, ValueType type) {
-		if (text.isEmpty()) return null;
-		if (text.startsWith("$$")) return new Literal(new JsonPrimitive(text.substring(1)));
-		if (text.startsWith("$") && Parser.isName(text.substring(1))) return new Var(text.substring(1));
-		if (type == ValueType.STRING || type == ValueType.TEXT) return new Literal(new JsonPrimitive(text));
-		if (text.equals("true") || text.equals("false")) return new Literal(new JsonPrimitive(Boolean.parseBoolean(text)));
-		return new Literal(number(text));
 	}
 
 	static JsonPrimitive number(String text) {
@@ -619,11 +612,11 @@ class BlockView extends ScrollerView {
 			input.ids() == IdKind.PROPERTY ? IdSearch::property : id -> List.of());
 		infos.put(path, () -> input.ids() == IdKind.PROPERTY && search.getValue() != null ? IdSearch.property(search.getValue()) : List.of());
 		if (input.kind() != InputKind.VALUE) search.textField.setTextRegexValidator("(?!\\$).*");
-		String current = text(slot);
+		String current = TypedSlot.text(slot);
 		if (!current.isEmpty()) search.setSelected(current, false);
 		search.setOnValueChanged(picked -> {
 			flush();
-			Slot parsed = slot(input, picked);
+			Slot parsed = TypedSlot.of(input, picked);
 			file.set(path, parsed);
 			edited(parsed == null || input.ids() == IdKind.PROPERTY);
 		});
@@ -641,7 +634,7 @@ class BlockView extends ScrollerView {
 		for (int i = 0; i <= size; i++) {
 			int index = i;
 			UIElement gap = new UIElement().layout(l -> l.width(3).height(14));
-			dropTarget(gap, VALUES, drag -> transfer(drag, drag.slot(), path + "[" + index + "]", true));
+			dropTarget(gap, path, VALUES, drag -> transfer(drag, drag.slot(), path + "[" + index + "]", true));
 			row.addChild(gap);
 			if (i == size) break;
 			String at = path + "[" + i + "]";
@@ -679,13 +672,13 @@ class BlockView extends ScrollerView {
 				if (Parser.isName(typed) && file.get(path) instanceof MapOf current && !current.entries().containsKey(typed)) {
 					file.edit(() -> rename(current.entries(), key, typed));
 				}
-				screen.later(this::rebuild);
+				later(this::rebuild);
 			});
 			row.addChildren(name, value(path + "." + key, slot, input(key), VALUES));
 			if (editable) row.addChild(button(Themes.REMOVE, "ucm.editor.arg.remove", () -> remove(map.entries().size() == 1 ? path : path + "." + key)));
 			column.addChild(row);
 		});
-		if (editable) column.addChild(button(Themes.ADD, "ucm.editor.arg.add", () -> screen.prompt("ucm.editor.arg.name", "", "[a-z0-9_]*", name -> {
+		if (editable) column.addChild(button(Themes.ADD, "ucm.editor.arg.add", () -> host.prompt("ucm.editor.arg.name", "", "[a-z0-9_]*", name -> {
 			if (!Parser.isName(name)) return;
 			Slot empty = new Literal(new JsonPrimitive(""));
 			if (file.get(path) instanceof MapOf current) {
@@ -709,7 +702,7 @@ class BlockView extends ScrollerView {
 		button.style(s -> s.tooltips(Component.translatable(tooltip)));
 		button.setOnClick(e -> {
 			flush();
-			screen.later(click);
+			later(click);
 		});
 		return button;
 	}
@@ -760,21 +753,29 @@ class BlockView extends ScrollerView {
 		};
 	}
 
-	private void dropTarget(UIElement target, Predicate<Drag> accepts, Consumer<Drag> drop) {
+	private void dropTarget(UIElement target, String path, Predicate<Drag> accepts, Consumer<Drag> drop) {
 		if (!editable) return;
 		targets.add(target);
 		target.addEventListener(UIEvents.DRAG_ENTER, e -> {
-			if (e.dragHandler.draggingObject instanceof Drag drag && accepts.test(drag) && nearest(e.target) == target) target.style(s -> s.overlay(DROP));
+			if (e.dragHandler.draggingObject instanceof Drag drag && schema.refused(path, drag.slot()) == null && accepts.test(drag) && nearest(e.target) == target) target.style(s -> s.overlay(DROP));
 		}, true);
 		target.addEventListener(UIEvents.DRAG_LEAVE, e -> {
 			if (e.relatedTarget == null || nearest(e.relatedTarget) != target) target.style(s -> s.overlay(overlays.getOrDefault(target, IGuiTexture.EMPTY)));
 		}, true);
 		target.addEventListener(UIEvents.DRAG_PERFORM, e -> {
-			if (!(e.dragHandler.draggingObject instanceof Drag drag) || !accepts.test(drag)) return;
+			if (!(e.dragHandler.draggingObject instanceof Drag drag) || refuse(path, drag.slot()) || !accepts.test(drag)) return;
 			e.stopPropagation();
 			target.style(s -> s.overlay(overlays.getOrDefault(target, IGuiTexture.EMPTY)));
 			drop.accept(drag);
 		});
+	}
+
+	boolean refuse(String path, Slot slot) {
+		Block refused = schema.refused(path, slot);
+		if (refused == null) return false;
+		refusal = Component.translatable("ucm.editor.drop.can_start", name(refused.typeId()));
+		host.status().setText(refusal);
+		return true;
 	}
 
 	@Nullable
@@ -827,60 +828,6 @@ class BlockView extends ScrollerView {
 		Slot parent = file.get(path.substring(0, dot));
 		Map<String, Slot> map = parent instanceof Block block ? block.inputs() : ((MapOf) parent).entries();
 		return new Place(null, map, -1, path.substring(dot + 1));
-	}
-
-	private void menu(UIEvent e, String path, Block block) {
-		TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-		if (editable) {
-			if (path.endsWith("]")) menu.leaf("ucm.editor.block.duplicate", () -> duplicate(path, block));
-			menu.leaf("ucm.editor.block.delete", () -> remove(path));
-			boolean collapsed = collapsed(block);
-			menu.leaf(collapsed ? "ucm.editor.block.expand" : "ucm.editor.block.collapse", () -> meta(block, "collapsed", collapsed ? null : new JsonPrimitive(true)));
-			String comment = block.meta() != null && block.meta().get("comment") instanceof JsonPrimitive p ? p.getAsString() : "";
-			menu.leaf("ucm.editor.block.comment", () -> screen.prompt("ucm.editor.block.comment", comment, ".*",
-				text -> meta(block, "comment", text.isEmpty() ? null : new JsonPrimitive(text))));
-			menu.leaf("ucm.editor.block.set_id", () -> screen.prompt("ucm.editor.block.set_id", block.id() == null ? "" : block.id(), "[a-z0-9_.-]*", text -> {
-				file.edit(() -> block.setId(text.isEmpty() ? null : text));
-				edited(true);
-			}));
-		} else {
-			if (block.id() != null) menu.leaf("ucm.editor.block.override", () -> override(block));
-			menu.leaf(Component.translatable("ucm.editor.copy_to_pack", PackPicker.name(EditorClient.pack, false)), screen::copyToPack);
-		}
-		UIElement root = getModularUI().ui.rootElement;
-		Vector2f at = root.worldToLocalLayoutOffset(new Vector2f(e.x, e.y));
-		root.addChild(new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
-			.setHoverTextureProvider(Themes::menuHover)
-			.setOnNodeClicked(node -> {
-				if (node.isLeaf() && node.getContent() != null) screen.later(node.getContent());
-			})
-			.layout(l -> {
-				l.left(at.x);
-				l.top(at.y);
-			}));
-	}
-
-	private void duplicate(String path, Block block) {
-		int open = path.lastIndexOf('[');
-		file.insert(path.substring(0, open), Integer.parseInt(path.substring(open + 1, path.length() - 1)) + 1, Slot.decode(block.encode().deepCopy(), InputKind.VALUE));
-		edited(true);
-	}
-
-	private void meta(Block block, String key, @Nullable JsonElement value) {
-		file.edit(() -> {
-			JsonObject meta = block.meta() == null ? new JsonObject() : block.meta().deepCopy();
-			if (value == null) meta.remove(key);
-			else meta.add(key, value);
-			block.setMeta(meta.isEmpty() ? null : meta);
-		});
-		edited(true);
-	}
-
-	private void override(Block block) {
-		JsonObject json = new JsonObject();
-		json.addProperty("target", fileId + "#" + block.id());
-		json.add("replace", block.encode().deepCopy());
-		screen.open(fileId.getNamespace() + ":overrides/" + fileId.getPath() + "/" + block.id(), EditorFiles.pretty(json));
 	}
 
 	IGuiTexture dragTexture(Slot slot) {
@@ -940,7 +887,7 @@ class BlockView extends ScrollerView {
 		return new NodeType.Input(name, InputKind.VALUE, ValueType.BOOLEAN, false, null, null);
 	}
 
-	private static boolean collapsed(Block block) {
+	static boolean collapsed(Block block) {
 		return block.meta() != null && block.meta().get("collapsed") instanceof JsonPrimitive p && p.isBoolean() && p.getAsBoolean();
 	}
 

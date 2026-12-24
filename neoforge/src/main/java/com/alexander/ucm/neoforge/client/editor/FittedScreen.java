@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.alexander.ucm.script.compile.LoadError;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -77,6 +78,11 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	@Override
 	public void onFilesDrop(List<Path> paths) {
 		if (!asking()) zips.drop(paths);
+	}
+
+	@Override
+	public void checked(int edit, String id, List<LoadError> errors) {
+		if (asking() && dialog instanceof ActionsWindow actions) actions.checked(edit, id, errors);
 	}
 
 	protected abstract Showing showing();
@@ -181,9 +187,14 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		else leave(this::close);
 	}
 
+	@Override
+	public boolean keyPressed(int key, int scanCode, int modifiers) {
+		return asking() && dialog instanceof ActionsWindow actions && actions.pressed(key, modifiers) || super.keyPressed(key, scanCode, modifiers);
+	}
+
 	void closeWindow() {
 		if (asking()) dialog.close();
-		leave(this::close);
+		if (!asking()) leave(this::close);
 	}
 
 	private void close() {

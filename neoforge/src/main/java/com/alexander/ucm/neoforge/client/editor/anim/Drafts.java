@@ -15,6 +15,7 @@ import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorRowsPayload;
 import com.alexander.ucm.neoforge.EditorSectionPayload;
+import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.editor.PackPicker;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
@@ -58,6 +59,7 @@ final class Drafts {
 	private final Map<ResourceLocation, Clip> clips = new HashMap<>();
 	private final Map<ResourceLocation, Rows> rows = new HashMap<>();
 	private final Map<ResourceLocation, JsonObject> sections = new HashMap<>();
+	private final Map<ResourceLocation, List<LoadError>> errors = new HashMap<>();
 	private final Set<ResourceLocation> asked = new HashSet<>();
 	private final Map<Clip, Clip> waiting = new HashMap<>();
 	private final Map<ResourceLocation, Attack> attacks = new HashMap<>();
@@ -103,6 +105,7 @@ final class Drafts {
 		clips.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(json(open.file(), open.name())));
 		rows.values().removeIf(open -> canDrop(open) && !isNew(open.animation()) && json(open.file(), open.name()) == null);
 		sections.clear();
+		errors.clear();
 		asked.clear();
 		waiting.values().forEach(from -> ask(from.file()));
 		attacks.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(moves.files().get(open.file())));
@@ -261,7 +264,13 @@ final class Drafts {
 		return new Rows(of.file(), of.name(), section(of.file(), of.name()), of.animation().length());
 	}
 
-	private JsonObject section(ResourceLocation file, String name) {
+	List<LoadError> errors(Rows open) {
+		return errors.getOrDefault(open.file(), List.of()).stream().filter(error -> sections.get(open.file()).keySet().stream()
+			.filter(name -> (error.path() + ".").startsWith("ucm." + name + "."))
+			.max(Comparator.comparingInt(String::length)).filter(open.name()::equals).isPresent()).toList();
+	}
+
+	JsonObject section(ResourceLocation file, String name) {
 		return sections.containsKey(file) && sections.get(file).get(name) instanceof JsonObject entry ? entry : new JsonObject();
 	}
 
@@ -283,6 +292,7 @@ final class Drafts {
 		if (!answer.refused().isEmpty()) return true;
 		asked.remove(file);
 		sections.put(file, JsonParser.parseString(answer.json()).getAsJsonObject());
+		errors.put(file, answer.errors());
 		rows.values().removeIf(open -> open.file().equals(file) && canDrop(open) && !open.json().equals(section(file, open.name())));
 		waiting.entrySet().removeIf(copy -> {
 			Clip made = copy.getKey(), from = copy.getValue();

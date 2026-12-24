@@ -4,6 +4,7 @@ import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.Completion;
 import com.alexander.ucm.editor.model.Schema;
 import com.alexander.ucm.editor.model.Slot;
+import com.alexander.ucm.script.ValueType;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -16,6 +17,7 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -60,14 +62,23 @@ class Palette extends UIElement {
 		fill();
 	}
 
-	void update(ResourceLocation file, String text) {
-		List<Completion> found = new Schema(file, ClientIds::ids).variables(text);
+	void update(Schema schema, String text) {
+		List<Completion> found = schema.variables(text);
 		if (found.equals(variables)) return;
 		variables = found;
 		fill();
 	}
 
-	Optional<Completion> variable(String name) {
+	@Nullable
+	Component describe(String name) {
+		return variable(name).map(JsonArea::line).orElse(null);
+	}
+
+	ValueType type(String name) {
+		return variable("$" + name).map(variable -> ValueType.parse(variable.type())).orElse(ValueType.ANY);
+	}
+
+	private Optional<Completion> variable(String name) {
 		return variables.stream().filter(variable -> variable.name().equals(name)).findFirst();
 	}
 

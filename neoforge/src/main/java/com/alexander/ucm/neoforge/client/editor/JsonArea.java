@@ -22,7 +22,6 @@ import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
@@ -43,7 +42,7 @@ public class JsonArea extends CodeEditor {
 	private static final int ROW = 12, ROWS = 8, MOST = 50, WIDTH = 190;
 
 	@Nullable
-	ResourceLocation file;
+	Schema schema;
 	@Nullable
 	Runnable moved;
 	private final ScrollerView popup = new ScrollerView();
@@ -199,7 +198,7 @@ public class JsonArea extends CodeEditor {
 		line = getCursorLine();
 		col = getCursorCol();
 		Cursor cursor = cursor();
-		shown = file == null || cursor.start() != tokenStart ? List.of() : new Schema(file, ClientIds::ids).complete(cursor);
+		shown = schema == null || cursor.start() != tokenStart ? List.of() : schema.complete(cursor);
 		if (shown.isEmpty()) {
 			hidePopup();
 			return;
@@ -271,8 +270,8 @@ public class JsonArea extends CodeEditor {
 
 	@Nullable
 	Component info() {
-		if (file == null) return null;
-		Completion completion = popupOpen() ? shown.get(picked) : describe(file);
+		if (schema == null) return null;
+		Completion completion = popupOpen() ? shown.get(picked) : describe();
 		return completion == null ? null : line(completion);
 	}
 
@@ -285,8 +284,7 @@ public class JsonArea extends CodeEditor {
 	}
 
 	@Nullable
-	private Completion describe(ResourceLocation file) {
-		Schema schema = new Schema(file, ClientIds::ids);
+	private Completion describe() {
 		Completion here = schema.describe(cursor());
 		int offset = offset();
 		return here != null || offset == 0 ? here : schema.describe(Cursor.at(text(), offset - 1));

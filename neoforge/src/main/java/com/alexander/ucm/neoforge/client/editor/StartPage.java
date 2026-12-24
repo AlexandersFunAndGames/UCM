@@ -60,7 +60,7 @@ class StartPage extends ScrollerView {
 		delete.setText("ucm.editor.start.delete").setOnClick(e -> screen.deletePack(EditorClient.pack));
 		UIElement buttons = new UIElement().layout(l -> l.maxWidthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(4)).addChildren(
 			new Button().setText("ucm.editor.pack.new").setOnClick(e -> screen.newPack(() -> {})),
-			new Button().setText("ucm.editor.zip.confirm").setOnClick(e -> screen.later(screen.zips::choose)),
+			new Button().setText("ucm.editor.zip.confirm").setOnClick(e -> BlockView.later(screen.zips::choose)),
 			export,
 			delete);
 		tutorial.setText(Guide.about());

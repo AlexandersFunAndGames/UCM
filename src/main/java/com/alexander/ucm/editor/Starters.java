@@ -14,6 +14,7 @@ public final class Starters {
 			case "overrides" -> "{\n\t\"target\": \"\",\n\t\"replace\": {}\n}";
 			case "goals" -> "{\n\t\"entities\": \"minecraft:zombie\",\n\t\"priority\": 5,\n\t\"can_start\": false,\n\t\"tick\": []\n}";
 			case "ai" -> "{\n\t\"entities\": \"minecraft:zombie\",\n\t\"remove\": []\n}";
+			case "attacks" -> "{\n\t\"input\": \"click\",\n\t\"start\": [\n\t\t{\"type\": \"play_animation\", \"of\": \"$this\"}\n\t]\n}";
 			case "data" -> "{\n\t\"type\": \"number\"\n}";
 			default -> "{\n}";
 		};

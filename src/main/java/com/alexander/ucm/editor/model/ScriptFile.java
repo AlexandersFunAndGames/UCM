@@ -27,7 +27,9 @@ import java.util.regex.Pattern;
 
 public final class ScriptFile {
 	private static final int HISTORY = 100;
+	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body", "start", "tick", "stop");
 	private static final Set<String> PHASE_ROOTS = Set.of("start", "tick", "until");
+	private static final Pattern ROOT = Pattern.compile("(phases\\[\\d+]\\.)?[^.\\[]+");
 	private static final Pattern INDEX = Pattern.compile("\\[(\\d+)]");
 
 	public enum Kind {
@@ -35,8 +37,10 @@ public final class ScriptFile {
 		FUNCTION("body", "result", "value"),
 		OVERRIDE("replace"),
 		GOAL("can_start", "can_continue", "start", "tick", "stop", "phases"),
+		ATTACK("can_start", "start"),
 		DATA,
 		AI,
+		ROW("actions"),
 		OTHER;
 
 		private final Set<String> roots;
@@ -51,8 +55,10 @@ public final class ScriptFile {
 				case "functions" -> FUNCTION;
 				case "overrides" -> OVERRIDE;
 				case "goals" -> GOAL;
+				case "attacks" -> ATTACK;
 				case "data" -> DATA;
 				case "ai" -> AI;
+				case "rows" -> ROW;
 				default -> OTHER;
 			};
 		}
@@ -106,6 +112,12 @@ public final class ScriptFile {
 		return object;
 	}
 
+	public String path(String loaded) {
+		Matcher root = ROOT.matcher(loaded);
+		if (!root.lookingAt() || loaded.startsWith("[", root.end())) return loaded;
+		return find(root.group()) instanceof ListOf list && list.one() != null ? root.group() + "[0]" + loaded.substring(root.end()) : loaded;
+	}
+
 	@Nullable
 	public Slot get(String path) {
 		for (String at = path; at != null; at = parent(at)) {
@@ -138,6 +150,10 @@ public final class ScriptFile {
 
 	public void setHeader(String key, JsonElement value) {
 		edit(() -> fields.put(key, new Raw(value)));
+	}
+
+	public void clearHeader(String key) {
+		edit(() -> fields.remove(key));
 	}
 
 	public void setTrigger(String picked) {
@@ -229,7 +245,7 @@ public final class ScriptFile {
 	}
 
 	private Slot root(String key, JsonElement json) {
-		if (kind != Kind.GOAL || !key.equals("phases") || !(json instanceof JsonArray array)) return Slot.decode(json, InputKind.VALUE);
+		if (kind != Kind.GOAL || !key.equals("phases") || !(json instanceof JsonArray array)) return blocks(key, json);
 		List<Slot> phases = new ArrayList<>(array.size());
 		array.forEach(phase -> phases.add(phase instanceof JsonObject object ? phase(object) : new Raw(phase)));
 		return new ListOf(phases);
@@ -237,8 +253,13 @@ public final class ScriptFile {
 
 	private static Slot phase(JsonObject object) {
 		Map<String, Slot> entries = new LinkedHashMap<>();
-		object.entrySet().forEach(entry -> entries.put(entry.getKey(), PHASE_ROOTS.contains(entry.getKey()) ? Slot.decode(entry.getValue(), InputKind.VALUE) : new Raw(entry.getValue())));
+		object.entrySet().forEach(entry -> entries.put(entry.getKey(), PHASE_ROOTS.contains(entry.getKey()) ? blocks(entry.getKey(), entry.getValue()) : new Raw(entry.getValue())));
 		return new MapOf(entries);
+	}
+
+	private static Slot blocks(String key, JsonElement json) {
+		Slot slot = Slot.decode(json, InputKind.VALUE);
+		return slot instanceof ListOf || !ACTION_ROOTS.contains(key) ? slot : new ListOf(new ArrayList<>(List.of(slot)), json);
 	}
 
 	@Nullable

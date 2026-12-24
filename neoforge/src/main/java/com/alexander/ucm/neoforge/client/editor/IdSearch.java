@@ -55,6 +55,7 @@ class IdSearch extends SearchComponent<String> {
 			}
 		});
 		this.known = known;
+		dialog.style(s -> s.zIndex(3));
 		UIElementProvider<String> names = UIElementProvider.text(id -> known.getOrDefault(id, Component.literal(id)));
 		setCandidateUIProvider(id -> {
 			UIElement row = names.apply(id);
@@ -133,6 +134,7 @@ class IdSearch extends SearchComponent<String> {
 		for (String id : ClientIds.ids(kind)) {
 			names.put(id, switch (kind) {
 				case ENTITY, ENTITIES -> entityName(id);
+				case ITEM -> id.startsWith("#") ? Component.literal(id) : Component.translatable("ucm.editor.header.entities.entry", shown(id), itemName(id));
 				case PROPERTY -> {
 					ResourceLocation key = Parser.id(id);
 					yield key == null ? Component.literal(id) : Component.translatableWithFallback("ucm.property." + key.getNamespace() + "." + key.getPath(), id);
@@ -158,6 +160,11 @@ class IdSearch extends SearchComponent<String> {
 		ResourceLocation key = ResourceLocation.tryParse(id);
 		if (key == null || !BuiltInRegistries.ENTITY_TYPE.containsKey(key)) return Component.literal(id);
 		return Component.translatable("ucm.editor.header.entities.entry", shown(id), BuiltInRegistries.ENTITY_TYPE.get(key).getDescription());
+	}
+
+	static Component itemName(String id) {
+		ResourceLocation key = ResourceLocation.tryParse(id);
+		return key == null || !BuiltInRegistries.ITEM.containsKey(key) ? Component.literal(id) : BuiltInRegistries.ITEM.get(key).getDescription();
 	}
 
 	private static String shown(String id) {

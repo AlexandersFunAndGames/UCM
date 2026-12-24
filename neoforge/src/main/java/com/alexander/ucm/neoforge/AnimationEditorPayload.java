@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.MobAttack;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -12,7 +13,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.List;
 
-public record AnimationEditorPayload(List<MobAttack> attacks) implements CustomPacketPayload {
+public record AnimationEditorPayload(List<MobAttack> attacks, List<EditorFiles.File> files) implements CustomPacketPayload {
 	public static final Type<AnimationEditorPayload> TYPE = new Type<>(Constants.id("animation_editor"));
 	private static final StreamCodec<RegistryFriendlyByteBuf, MobAttack.Phase> PHASE = StreamCodec.composite(
 		ByteBufCodecs.stringUtf8(MobAttack.MAX_NAME), MobAttack.Phase::name,
@@ -24,10 +25,14 @@ public record AnimationEditorPayload(List<MobAttack> attacks) implements CustomP
 		ByteBufCodecs.registry(Registries.ENTITY_TYPE).apply(ByteBufCodecs.list(MobAttack.MAX_TYPES)), MobAttack::types,
 		PHASE.apply(ByteBufCodecs.list(MobAttack.MAX_PHASES)), MobAttack::phases,
 		MobAttack::new);
-	public static final StreamCodec<RegistryFriendlyByteBuf, AnimationEditorPayload> CODEC = ATTACK.apply(ByteBufCodecs.list(MobAttack.MAX)).map(AnimationEditorPayload::new, AnimationEditorPayload::attacks);
+	public static final StreamCodec<RegistryFriendlyByteBuf, AnimationEditorPayload> CODEC = StreamCodec.composite(
+		ATTACK.apply(ByteBufCodecs.list(MobAttack.MAX)), AnimationEditorPayload::attacks,
+		EditorOpenPayload.FILE.apply(ByteBufCodecs.list()), AnimationEditorPayload::files,
+		AnimationEditorPayload::new);
 
 	public void handle(IPayloadContext context) {
 		EditorClient.mobAttacks = attacks;
+		EditorClient.files = files;
 		EditorClient.openAnimations();
 	}
 

@@ -1,6 +1,16 @@
 package com.alexander.ucm.editor.anim;
 
+import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.MoveParser;
+import com.alexander.ucm.script.NodeType;
+import com.alexander.ucm.script.ScriptRegistries;
+import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.script.Where;
+import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -8,17 +18,26 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 public final class Rows extends Draft {
-	private static final float SNAP = 0.025F, FINE = 0.001F;
+	static final float SNAP = 0.025F, FINE = 0.001F;
+	private static final Pattern NAMED = Pattern.compile("\\.(.+?)(?=$|\\[|\\.\\D)(.*)");
+	private static final Pattern LISTED = Pattern.compile("(?:\\[(\\d+)])?(?:\\.(.+))?");
 
 	public enum Kind {
 		EVENTS(0, "{}"),
@@ -54,10 +73,14 @@ public final class Rows extends Draft {
 	public record Row(Spot spot, float from, float to, boolean point, List<Float> keys, String name) {
 	}
 
+	public record At(@Nullable Spot spot, String path) {
+	}
+
 	private final String name;
 	private float length;
 	private float end;
 	private List<Row> rows;
+	private final RowKeys keys = new RowKeys(this);
 
 	public Rows(ResourceLocation file, String name, JsonObject json, float length) {
 		super(file, json);
@@ -67,6 +90,10 @@ public final class Rows extends Draft {
 
 	public String name() {
 		return name;
+	}
+
+	public RowKeys keys() {
+		return keys;
 	}
 
 	public ResourceLocation animation() {
@@ -146,7 +173,7 @@ public final class Rows extends Draft {
 		// adding to a broken one would throw it away
 		if (kind.named() && json.has(kind.key) && !json.get(kind.key).isJsonObject()) return null;
 		if (kind == Kind.EVENTS) return event(time, new JsonArray());
-		float from = Clip.rounded(Math.max(0, Math.min(time, end - SNAP)));
+		float from = start(time);
 		if (kind == Kind.MOVEMENT) from = gap(from);
 		float to = Math.min(from + kind.length, ceiling(kind, from));
 		if (Clip.rounded(to - from) < SNAP) return null;
@@ -154,12 +181,18 @@ public final class Rows extends Draft {
 		row.add("from", Clip.number(from, 4));
 		if (!kind.open()) row.add("to", Clip.number(to, 4));
 		row.asMap().putAll(JsonParser.parseString(kind.fresh).getAsJsonObject().asMap());
-		if (kind == Kind.MOVEMENT) {
-			JsonObject keys = new JsonObject();
-			keys.add(row.get("to").getAsString(), JsonParser.parseString("[1, 0, 0]"));
-			row.add("keyframes", keys);
-		}
+		if (kind == Kind.MOVEMENT) row.add("keyframes", ahead(to));
 		return append(kind, "combo", "window", row);
+	}
+
+	private float start(float time) {
+		return Clip.rounded(Math.max(0, Math.min(time, end - SNAP)));
+	}
+
+	private static JsonObject ahead(float time) {
+		JsonObject keys = new JsonObject();
+		keys.add(Clip.number(time, 4).getAsString(), vector(new Vec3(1, 0, 0)));
+		return keys;
 	}
 
 	@Nullable
@@ -178,7 +211,7 @@ public final class Rows extends Draft {
 	@Nullable
 	private Spot event(float time, JsonElement actions) {
 		time = Math.min(time, end);
-		float at = free(time, time, SNAP, null);
+		float at = free(time, time, SNAP, 0, end, events(null));
 		if (Float.isNaN(at)) return null;
 		Spot spot = new Spot(Kind.EVENTS, Clip.number(at, 4).getAsString());
 		edit(() -> put(spot, actions));
@@ -197,7 +230,7 @@ public final class Rows extends Draft {
 		return spot;
 	}
 
-	private void put(Spot spot, JsonElement entry) {
+	void put(Spot spot, JsonElement entry) {
 		if (spot.kind.named()) {
 			if (!json.has(spot.kind.key)) json.add(spot.kind.key, new JsonObject());
 			json.getAsJsonObject(spot.kind.key).add(spot.at, entry);
@@ -237,7 +270,7 @@ public final class Rows extends Draft {
 		Row row = row(spot);
 		time = snap(time, fine);
 		if (spot.kind == Kind.EVENTS) {
-			float at = free(Mth.clamp(time, 0, end), row.from, fine ? FINE : SNAP, row);
+			float at = free(Mth.clamp(time, 0, end), row.from, fine ? FINE : SNAP, 0, end, events(row));
 			if (Float.isNaN(at) || at == row.from) return spot;
 			Spot moved = new Spot(Kind.EVENTS, Clip.number(at, 4).getAsString());
 			edit(() -> put(moved, json.getAsJsonObject(Kind.EVENTS.key).remove(spot.at)));
@@ -280,13 +313,24 @@ public final class Rows extends Draft {
 			if (was.spot.kind == Kind.WINDOWS) row.remove("linger");
 		}
 		if (from == was.from && to == was.to || !(row.get("keyframes") instanceof JsonObject keys)) return;
-		float scale = was.to > was.from ? (to - from) / (was.to - was.from) : 1;
+		row.add("keyframes", scaled(keys, was, from, to));
+	}
+
+	private static JsonObject scaled(JsonObject keys, Row was, float from, float to) {
+		float scale = was.to > was.from ? (to - from) / (was.to - was.from) : 1, step = 0.0001F;
+		float before = was.spot.kind == Kind.MOVEMENT ? from : from - step;
+		long left = was.keys.stream().filter(at -> at >= was.from && at <= was.to).count();
 		JsonObject moved = new JsonObject();
-		keys.entrySet().forEach(key -> {
-			String time = key.getKey();
-			moved.add(Animations.isNumber(time) ? Clip.number(from + (Float.parseFloat(time) - was.from) * scale, 4).getAsString() : time, key.getValue());
-		});
-		row.add("keyframes", moved);
+		for (Map.Entry<String, JsonElement> key : RowKeys.sorted(keys).entrySet()) {
+			String name = key.getKey();
+			if (Animations.isNumber(name)) {
+				float at = Float.parseFloat(name), now = from + (at - was.from) * scale;
+				if (at >= was.from && at <= was.to) before = now = Clip.rounded(Mth.clamp(now, before + step, to - --left * step));
+				name = Clip.number(now, 4).getAsString();
+			}
+			moved.add(name, key.getValue());
+		}
+		return moved;
 	}
 
 	@Nullable
@@ -295,10 +339,123 @@ public final class Rows extends Draft {
 	}
 
 	public void set(Spot spot, String key, @Nullable JsonElement value) {
-		JsonObject row = entries(json, spot.kind).get(spot.at).getAsJsonObject().deepCopy();
+		JsonObject row = copy(spot);
 		if (value == null) row.remove(key);
 		else row.add(key, value);
 		edit(() -> put(spot, row));
+	}
+
+	public JsonObject copy(Spot spot) {
+		return entries(json, spot.kind).get(spot.at).getAsJsonObject().deepCopy();
+	}
+
+	@Nullable
+	public static At at(String animation, String path) {
+		String entry = "ucm." + animation;
+		if (path.equals(entry)) return new At(null, "");
+		if (!path.startsWith(entry + ".")) return null;
+		String rest = path.substring(entry.length() + 1);
+		for (Kind kind : Kind.values()) {
+			if (!rest.startsWith(kind.key)) continue;
+			Matcher row = (kind.named() ? NAMED : LISTED).matcher(rest.substring(kind.key.length()));
+			if (!row.matches()) continue;
+			String at = row.group(1) == null ? "0" : row.group(1), inside = row.group(2) == null ? "" : row.group(2);
+			if (kind == Kind.EVENTS) inside = "actions" + inside;
+			else if (kind == Kind.WINDOWS && !inside.isEmpty()) inside = inside.substring(1);
+			return new At(new Spot(kind, at), inside);
+		}
+		return rest.matches("(values|events|windows)(\\..*)?") ? new At(null, rest) : null;
+	}
+
+	public boolean same(At at, JsonObject loaded) {
+		if (at.spot != null) return Objects.equals(entries(json, at.spot.kind).get(at.spot.at), entries(loaded, at.spot.kind).get(at.spot.at));
+		if (at.path.isEmpty()) return json.equals(loaded);
+		if (at.path.startsWith("values.")) {
+			String value = at.path.substring("values.".length());
+			return Objects.equals(values().get(value), loaded.getAsJsonObject("values").get(value));
+		}
+		return Objects.equals(json.get(at.path), loaded.get(at.path));
+	}
+
+	@Nullable
+	public Spot rename(Spot window, String name) {
+		Map<String, JsonElement> windows = entries(json, Kind.WINDOWS);
+		if (windows.containsKey(name) || !Parser.isName(name)) return null;
+		JsonObject renamed = new JsonObject();
+		windows.forEach((at, entry) -> renamed.add(at.equals(window.at) ? name : at, entry));
+		edit(() -> json.add(Kind.WINDOWS.key, renamed));
+		return new Spot(Kind.WINDOWS, name);
+	}
+
+	static List<String> uses(Move.Shape shape) {
+		return switch (shape) {
+			case ARC -> List.of("to", "range", "angle", "offset", "yaw", "keyframes");
+			case BOX -> List.of("to", "size", "offset", "yaw", "keyframes");
+			case SPHERE -> List.of("to", "range", "offset", "yaw", "keyframes");
+			case BLADE -> List.of("to", "range", "hand", "part");
+			case THROWN -> List.of("range", "speed", "width", "pierce", "returns", "recall", "spin", "tilt");
+		};
+	}
+
+	public boolean shape(Spot hitbox, Move.Shape shape) {
+		Row row = row(hitbox);
+		String name = shape.name().toLowerCase(Locale.ROOT);
+		JsonObject changed = copy(hitbox);
+		if (row.name.equals(name) || changed.has("keyframes") && !(changed.get("keyframes") instanceof JsonObject keys && keys.asMap().values().stream().allMatch(JsonElement::isJsonObject))) return false;
+		changed.addProperty("shape", name);
+		if (shape == Move.Shape.THROWN || row.name.equals("thrown")) changed.remove("range");
+		List<String> uses = uses(shape);
+		for (Move.Shape other : Move.Shape.values()) uses(other).stream().filter(key -> !uses.contains(key)).forEach(changed::remove);
+		if (changed.get("keyframes") instanceof JsonObject keys) {
+			keys.asMap().values().forEach(key -> Stream.of("range", "angle", "size").filter(field -> !uses.contains(field)).forEach(key.getAsJsonObject()::remove));
+		}
+		JsonParser.parseString(switch (shape) {
+			case ARC -> "{\"range\": 3, \"angle\": 90}";
+			case BOX -> "{\"size\": [2, 2, 3]}";
+			case SPHERE -> "{\"range\": 3}";
+			case BLADE -> "{}";
+			case THROWN -> "{\"range\": 8}";
+		}).getAsJsonObject().asMap().forEach(changed.asMap()::putIfAbsent);
+		if (shape != Move.Shape.THROWN && !changed.has("to")) {
+			float from = start(row.from), to = Math.min(from + Kind.HITBOXES.length, end);
+			if (Clip.rounded(to - from) < SNAP) return false;
+			changed.add("from", Clip.number(from, 4));
+			changed.add("to", Clip.number(to, 4));
+		}
+		edit(() -> put(hitbox, changed));
+		return true;
+	}
+
+	public boolean push(Spot movement) {
+		JsonObject row = copy(movement);
+		if (row.has("impulse") || row.has("keyframes") && !row.get("keyframes").isJsonObject()) return false;
+		row.remove("keyframes");
+		row.add("impulse", vector(new Vec3(1, 0, 0)));
+		edit(() -> put(movement, row));
+		return true;
+	}
+
+	public boolean keyframes(Spot movement) {
+		JsonObject row = copy(movement);
+		if (!row.has("impulse") || row.has("keyframes")) return false;
+		row.remove("impulse");
+		Row at = row(movement);
+		row.add("keyframes", ahead(within(at, at.to)));
+		edit(() -> put(movement, row));
+		return true;
+	}
+
+	public static JsonArray vector(Vec3 value) {
+		JsonArray vector = new JsonArray();
+		// an easing can swing past what loads
+		for (double part : new double[]{value.x, value.y, value.z}) vector.add(Clip.number((float) Mth.clamp(part, -MoveParser.MAX_RANGE, MoveParser.MAX_RANGE), 3));
+		return vector;
+	}
+
+	static float within(Row row, float time) {
+		float at = Clip.rounded(Mth.clamp(time, row.from, row.to));
+		if (at < row.from) return Clip.rounded(at + 0.0001F);
+		return at > row.to ? Clip.rounded(at - 0.0001F) : at;
 	}
 
 	@Nullable
@@ -311,17 +468,136 @@ public final class Rows extends Draft {
 		else set(spot, "actions", actions);
 	}
 
-	private float snap(float time, boolean fine) {
+	public Map<String, ValueType> variables(Spot spot) {
+		Map<String, ValueType> variables = new LinkedHashMap<>();
+		variables.put("this", ValueType.LIVING);
+		variables.put("level", ValueType.LEVEL);
+		if (spot.kind == Kind.HITBOXES) variables.put(target(spot), ValueType.LIVING);
+		if (!json.has("values")) return variables;
+		AnimationValues values = parsed(json.get("values"), Set.of(), new ArrayList<>());
+		values.defaults().forEach((name, value) -> variables.put(name, AnimationValues.type(value)));
+		values.broken().stream().filter(Parser::isName).forEach(name -> variables.putIfAbsent(name, ValueType.ANY));
+		return variables;
+	}
+
+	private AnimationValues parsed(JsonElement values, Set<String> declared, List<LoadError> errors) {
+		Set<String> taken = new HashSet<>(declared);
+		taken.addAll(List.of("this", "level"));
+		entries(json, Kind.HITBOXES).keySet().forEach(at -> taken.add(target(new Spot(Kind.HITBOXES, at))));
+		return AnimationValues.parse(values, new Where(file(), "values"), taken, new Parser(file(), errors));
+	}
+
+	public Map<String, JsonElement> values() {
+		return json.get("values") instanceof JsonObject values ? values.asMap() : Map.of();
+	}
+
+	@Nullable
+	public String value(String name, JsonPrimitive value) {
+		JsonObject added = new JsonObject();
+		added.add(name, value);
+		boolean broken = json.has("values") && !json.get("values").isJsonObject();
+		Set<String> declared = values().containsKey(name) ? Set.of() : declared(json);
+		List<LoadError> errors = new ArrayList<>();
+		parsed(broken ? json.get("values") : added, declared, errors);
+		if (!errors.isEmpty()) return errors.getFirst().message();
+		edit(() -> {
+			if (!json.has("values")) json.add("values", new JsonObject());
+			json.getAsJsonObject("values").add(name, value);
+		});
+		return null;
+	}
+
+	public void removeValue(String name) {
+		edit(() -> {
+			JsonObject values = json.getAsJsonObject("values");
+			values.remove(name);
+			if (values.isEmpty()) json.remove("values");
+		});
+	}
+
+	public String target(Spot hitbox) {
+		return get(hitbox, "target") instanceof JsonPrimitive p ? p.getAsString() : "target";
+	}
+
+	public boolean target(Spot hitbox, String name) {
+		if (!Parser.isName(name) || name.equals("this") || name.equals("level") || values().containsKey(name)) return false;
+		if (name.equals(target(hitbox))) return true;
+		JsonObject row = entries(beforeDrag(), Kind.HITBOXES).get(hitbox.at).getAsJsonObject().deepCopy();
+		String old = row.get("target") instanceof JsonPrimitive p ? p.getAsString() : "target";
+		if (!name.equals(old) && declared(row).contains(name)) return false;
+		if (name.equals("target")) row.remove("target");
+		else row.addProperty("target", name);
+		if (row.has("actions")) row.add("actions", renamed(row.get("actions"), old, name));
+		edit(() -> put(hitbox, row));
+		return true;
+	}
+
+	private static JsonElement renamed(JsonElement json, String from, String to) {
+		if (json.equals(new JsonPrimitive("$" + from))) return new JsonPrimitive("$" + to);
+		if (json instanceof JsonArray list) {
+			for (int i = 0; i < list.size(); i++) {
+				JsonElement item = list.get(i);
+				list.set(i, renamed(item, from, to));
+				if (item instanceof JsonObject block && isLet(type(block)) && names(block).contains(from)) break;
+			}
+		}
+		if (json instanceof JsonObject object) {
+			NodeType type = type(object);
+			boolean own = names(object).contains(from);
+			object.asMap().replaceAll((key, value) -> isMeta(object, key) || own && type.input(key) != null && type.input(key).kind() == NodeType.InputKind.ACTIONS ? value : renamed(value, from, to));
+		}
+		return json;
+	}
+
+	private static Set<String> declared(JsonElement json) {
+		Set<String> names = new HashSet<>();
+		if (json instanceof JsonArray list) list.forEach(item -> names.addAll(declared(item)));
+		if (json instanceof JsonObject object) {
+			names.addAll(names(object));
+			object.asMap().forEach((key, value) -> {
+				if (!isMeta(object, key)) names.addAll(declared(value));
+			});
+		}
+		return names;
+	}
+
+	private static List<String> names(JsonObject block) {
+		NodeType type = type(block);
+		if (type == null || !isLet(type) && type.inputs().stream().noneMatch(input -> input.kind() == NodeType.InputKind.ACTIONS)) return List.of();
+		return type.inputs().stream().filter(input -> input.kind() == NodeType.InputKind.NAME)
+			.map(input -> block.get(input.name()) instanceof JsonPrimitive p ? p : input.fallback())
+			.filter(Objects::nonNull).map(JsonPrimitive::getAsString).toList();
+	}
+
+	@Nullable
+	private static NodeType type(JsonObject block) {
+		ResourceLocation id = Parser.id(text(block, "type"));
+		return id == null ? null : ScriptRegistries.NODE_TYPES.get(id);
+	}
+
+	private static boolean isLet(@Nullable NodeType type) {
+		return type != null && type == ScriptRegistries.NODE_TYPES.get(Constants.id("let"));
+	}
+
+	private static boolean isMeta(JsonObject object, String key) {
+		return key.equals("meta") && object.has("type");
+	}
+
+	float snap(float time, boolean fine) {
 		float step = fine ? FINE : SNAP, near = Math.round(time / step) * step;
 		return Math.abs(end - time) < Math.abs(near - time) ? end : near;
 	}
 
-	private float free(float time, float side, float step, @Nullable Row self) {
+	private List<Float> events(@Nullable Row self) {
+		return rows.stream().filter(row -> row != self && row.spot.kind == Kind.EVENTS).map(Row::from).toList();
+	}
+
+	static float free(float time, float side, float step, float low, float high, List<Float> taken) {
 		float way = side < time ? -step : step;
-		for (int i = 0; i * step <= end; i++) {
+		for (int i = 0; i * step <= high - low; i++) {
 			for (float each : new float[]{time + i * way, time - i * way}) {
 				float at = Clip.rounded(each);
-				if (at >= 0 && at <= end && rows.stream().noneMatch(row -> row != self && row.spot.kind == Kind.EVENTS && Math.abs(row.from - at) < Clip.SAME_TIME)) return at;
+				if (at >= low && at <= high && taken.stream().noneMatch(other -> Math.abs(other - at) < Clip.SAME_TIME)) return at;
 			}
 		}
 		return Float.NaN;

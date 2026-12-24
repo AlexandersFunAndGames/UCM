@@ -9,6 +9,7 @@ import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.WeaponParser;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -60,8 +61,8 @@ public final class EditorFiles {
 	private static final FileToIdConverter FILES = FileToIdConverter.json(Constants.MOD_ID);
 	private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]+");
 	private static final Pattern PATH = Pattern.compile("[a-z0-9_./-]+");
-	private static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "goals", "ai");
-	private static final Set<String> NAMING = Set.of("events", "functions", "overrides", "data", "goals", "ai", "moves", "weapons");
+	private static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "goals", "ai", "attacks");
+	private static final Set<String> NAMING = Set.of("events", "functions", "overrides", "data", "goals", "ai", "attacks", "moves", "weapons");
 	private static final Set<String> ANIMATIONS = Set.of("animations");
 	private static final Set<String> MOVES = Set.of("moves");
 	private static final Set<String> WEAPONS = Set.of("weapons");
@@ -487,16 +488,29 @@ public final class EditorFiles {
 		ResourceLocation old = ResourceLocation.parse(from);
 		String[] path = old.getPath().split("/", 2);
 		Set<String> ids = Set.of(from, old.getNamespace() + ":" + path[1]);
-		String field = path[0].equals("functions") ? "function" : path[0].equals("data") ? "key" : null;
+		String field = switch (path[0]) {
+			case "functions" -> "function";
+			case "data" -> "key";
+			case "attacks" -> "attack";
+			default -> null;
+		};
+		boolean attack = path[0].equals("attacks");
+		JsonPrimitive bare = new JsonPrimitive(path[1]);
 		List<String> users = new ArrayList<>();
 		parsed(server, NAMING).forEach((file, json) -> {
 			String id = file.toString();
 			if (id.equals(to) || id.length() > MAX_ID) return;
-			String local = file.getNamespace().equals(old.getNamespace()) ? field : null;
-			if (mentions(json, ids, local, new JsonPrimitive(path[1]))) users.add(id);
+			boolean local = old.getNamespace().equals(attack ? Constants.MOD_ID : file.getNamespace());
+			if (mentions(json, ids, local ? field : null, bare) || attack && local && follows(file, json, bare)) users.add(id);
 		});
 		users.sort(null);
 		return users;
+	}
+
+	private static boolean follows(ResourceLocation file, JsonElement json, JsonPrimitive bare) {
+		if (!file.getPath().startsWith("attacks/") || !(json instanceof JsonObject object)) return false;
+		JsonElement after = object.get("after");
+		return bare.equals(after) || after instanceof JsonArray list && list.contains(bare);
 	}
 
 	private static boolean mentions(JsonElement json, Set<String> ids, @Nullable String field, JsonPrimitive bare) {
@@ -529,7 +543,16 @@ public final class EditorFiles {
 		} catch (JsonParseException e) {
 			return List.of();
 		}
-		return Scripts.load(files, Side.SERVER, server.registryAccess()).errors().stream().filter(error -> error.file().equals(file)).toList();
+		return Scripts.load(files, Scripts.current().animationWindows(), Side.SERVER, server.registryAccess()).errors().stream().filter(error -> error.file().equals(file)).toList();
+	}
+
+	public static List<LoadError> checkRow(MinecraftServer server, String id, String actions, Map<String, ValueType> variables) {
+		if (!isSafe(id, ANIMATIONS)) return List.of();
+		try {
+			return Scripts.current().checkRow(ResourceLocation.parse(id), JsonParser.parseString(actions), variables, server.registryAccess());
+		} catch (JsonParseException e) {
+			return List.of();
+		}
 	}
 
 	public static String name(String typed) {
