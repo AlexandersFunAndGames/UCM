@@ -5,11 +5,13 @@ import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.editor.EditorScreen;
+import com.google.gson.JsonObject;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 
 import javax.annotation.Nullable;
+import java.util.List;
 import java.util.Optional;
 
 public final class StartAnimator {
@@ -32,6 +34,17 @@ public final class StartAnimator {
 		if (made == null) return;
 		screen.drafts.startRow(made, Rows.Kind.HITBOXES);
 		screen.openNew(made);
+	}
+
+	public static void imported(String name, JsonObject file, List<Component> leftOut) {
+		EntityType<?> mob = Who.of(Drafts.inPack("animations/" + name));
+		AnimationScreen screen;
+		if (EditorClient.listener instanceof AnimationScreen open) {
+			screen = open;
+			if (mob != null) screen.pick(mob);
+		}
+		else screen = on(mob);
+		screen.importFile(name, file, leftOut);
 	}
 
 	@Nullable

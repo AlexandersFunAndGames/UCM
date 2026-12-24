@@ -64,7 +64,7 @@ public final class Animator {
 
 	public static void play(LivingEntity entity, Animation animation, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model,
 		Map<String, Object> values) {
-		Playing playing = new Playing(animation, entity.level().getGameTime(), speed, fadeIn, fadeOut, firstPerson, model, false, plays++);
+		Playing playing = new Playing(animation, entity.level().getGameTime(), speed, fadeIn, fadeOut, firstPerson, model, false, true, plays++);
 		add(entity, playing, values, null);
 		PlatformHelper.getInstance().playAnimation(entity, playing);
 	}

@@ -88,7 +88,7 @@ public final class Effects {
 			.in("volume", NUMBER, 1).in("pitch", NUMBER, 1).side(Side.SERVER)
 			.build(Effects::playSound));
 		r.accept("play_animation", NodeType.action().in("of", LIVING).in("animation", IdKind.ANIMATION).in("speed", NUMBER, 1).in("fade_in", NUMBER, 3)
-			.in("fade_out", NUMBER, 3).optional("first_person", STRING).optional("swing_time", BOOLEAN).optional("hand", STRING).args("values").side(Side.SERVER)
+			.in("fade_out", NUMBER, 3).optional("first_person", STRING).optional("swing_time", BOOLEAN).optional("hand", STRING).in("lean", BOOLEAN, true).args("values").side(Side.SERVER)
 			.build(Effects::playAnimation));
 		r.accept("stop_animation", NodeType.action().in("of", LIVING).optional("animation", IdKind.ANIMATION).in("fade", NUMBER, 3).side(Side.SERVER)
 			.build(Effects::stopAnimation));
@@ -288,6 +288,7 @@ public final class Effects {
 		ValueNode<?> of = a.value("of"), name = a.value("animation");
 		NumberNode speed = a.number("speed"), fadeIn = a.number("fade_in"), fadeOut = a.number("fade_out");
 		BoolNode swingTime = a.has("swing_time") ? a.bool("swing_time") : c -> false;
+		BoolNode lean = a.bool("lean");
 		InteractionHand hand = Combat.hand(a);
 		if (a.has("hand") && !a.has("swing_time")) throw a.error("hand", "only does something together with \"swing_time\"");
 		Map<String, ValueNode<?>> values = new LinkedHashMap<>();
@@ -327,7 +328,7 @@ public final class Effects {
 			int in = ticks("fade_in", fadeIn, c, where), out = ticks("fade_out", fadeOut, c, where);
 			Map<String, Object> passed = given(id, values, c, where);
 			if (attack == null) Animator.play(e, animation, (float) s, in, out, firstPerson, model, passed);
-			else PlayerAttacks.playOwn((Player) e, attack, new Playing(animation, e.level().getGameTime(), (float) s, in, out, firstPerson, model, true, attack.sequence()), passed);
+			else PlayerAttacks.playOwn((Player) e, attack, new Playing(animation, e.level().getGameTime(), (float) s, in, out, firstPerson, model, true, lean.eval(c), attack.sequence()), passed);
 		};
 	}
 

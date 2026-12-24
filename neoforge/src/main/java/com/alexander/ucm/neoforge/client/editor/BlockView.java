@@ -573,6 +573,7 @@ class BlockView extends ScrollerView {
 		else if (slot instanceof ListOf list) holder = list(path, list);
 		else if (slot instanceof MapOf || input.kind() == InputKind.ARGS) holder = args(path, (MapOf) slot);
 		else if (slot instanceof Literal literal && literal.value().isBoolean()) holder = toggle(path, literal.value().getAsBoolean());
+		else if (slot == null && input.type() == ValueType.BOOLEAN && input.fallback() != null) holder = toggle(path, input.fallback().getAsBoolean());
 		else if (input.ids() != null) holder = ids(path, slot, input);
 		else holder = literal(path, slot, input);
 		if (input.kind() == InputKind.VALUE) dropTarget(holder, path, accepts, drag -> {
@@ -891,9 +892,11 @@ class BlockView extends ScrollerView {
 
 	private static Label inputName(ResourceLocation type, NodeType.Input input, boolean empty) {
 		Component name = label(type, input);
-		if (!input.required() || !empty || name.getString().isEmpty()) return inputName(name);
-		Label label = inputName(name.copy().append("*"));
-		label.style(s -> s.tooltips(Component.translatable("ucm.editor.input.required")));
+		boolean missing = input.required() && empty && !name.getString().isEmpty();
+		Label label = inputName(missing ? name.copy().append("*") : name);
+		String desc = "ucm.node." + type.getNamespace() + "." + type.getPath() + "." + input.name() + ".desc";
+		if (missing) label.style(s -> s.tooltips(Component.translatable("ucm.editor.input.required")));
+		else if (Language.getInstance().has(desc)) label.style(s -> s.tooltips(Component.translatable(desc)));
 		return label;
 	}
 

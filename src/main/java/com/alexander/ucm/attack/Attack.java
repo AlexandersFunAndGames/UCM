@@ -19,15 +19,17 @@ import net.minecraft.world.item.ItemStack;
 import javax.annotation.Nullable;
 import java.util.List;
 
-public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Move.Trigger input, @Nullable Weapon.Items holding, @Nullable Weapon.Items offhand, List<After> after, @Nullable CanStart canStart,
-	int priority, int cooldown, @Nullable Play animation, @Nullable Start start) {
+// start and animation can be null on a client
+public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Move.Trigger input, @Nullable Weapon.Items holding,
+	@Nullable Weapon.Items offhand, List<After> after, @Nullable CanStart canStart, int priority, int cooldown, @Nullable Play animation, @Nullable Start start) {
 	static final String COMBO = "combo";
 	static final String WINDUP = "windup";
 
 	public record After(ResourceLocation attack, String window) {
 	}
 
-	public record Play(ResourceLocation animation, float speed, boolean swingTime, InteractionHand hand, Moves.View firstPerson, int fadeIn, int fadeOut) {
+	public record Play(ResourceLocation animation, float speed, boolean swingTime,
+		InteractionHand hand, Moves.View firstPerson, boolean lean, int fadeIn, int fadeOut) {
 	}
 
 	public static final class Start {
@@ -77,7 +79,8 @@ public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Mo
 	}
 
 	public boolean fits(Player player) {
-		return (holding == null || holding.matches(Hits.held(player, InteractionHand.MAIN_HAND))) && (offhand == null || offhand.matches(Hits.held(player, InteractionHand.OFF_HAND)));
+		return (holding == null || holding.matches(Hits.held(player, InteractionHand.MAIN_HAND)))
+			&& (offhand == null || offhand.matches(Hits.held(player, InteractionHand.OFF_HAND)));
 	}
 
 	public boolean ready(Chain chain) {

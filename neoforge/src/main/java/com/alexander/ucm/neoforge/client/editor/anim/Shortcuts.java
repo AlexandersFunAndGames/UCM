@@ -30,7 +30,7 @@ record Shortcuts(AnimationScreen screen, Picker picker) {
 		switch (key) {
 			case GLFW.GLFW_KEY_A -> screen.boneKeys().all();
 			case GLFW.GLFW_KEY_C -> screen.boneKeys().copy();
-			case GLFW.GLFW_KEY_V -> screen.boneKeys().paste(null);
+			case GLFW.GLFW_KEY_V -> screen.boneKeys().paste(screen.bone());
 			case GLFW.GLFW_KEY_LEFT -> jump(false);
 			case GLFW.GLFW_KEY_RIGHT -> jump(true);
 			default -> {

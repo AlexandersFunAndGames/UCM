@@ -116,6 +116,10 @@ public final class NodeType {
 			return add(name, InputKind.VALUE, type, false, new JsonPrimitive(fallback), null);
 		}
 
+		public Builder in(String name, ValueType type, boolean fallback) {
+			return add(name, InputKind.VALUE, type, false, new JsonPrimitive(fallback), null);
+		}
+
 		public Builder in(String name, IdKind ids) {
 			return add(name, InputKind.VALUE, ValueType.STRING, true, null, ids);
 		}

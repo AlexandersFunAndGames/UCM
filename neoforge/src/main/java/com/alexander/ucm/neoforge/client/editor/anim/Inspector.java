@@ -118,7 +118,7 @@ final class Inspector extends UIElement {
 		several.style(s -> s.tooltips(Timeline.pickingHelp()));
 		several.layout(l -> l.widthPercent(100));
 		addChildren(formula, several, row().addChildren(name("easing"), easing, help), row().addChildren(key, reset),
-			row().addChildren(name("pose"), pose("copy", screen.boneKeys()::copyPose), pose("paste", () -> screen.boneKeys().paste(null)), pose("key", screen::keyPose)),
+			row().addChildren(name("pose"), pose("copy", screen.boneKeys()::copyPose), pose("paste", () -> screen.boneKeys().paste(screen.bone())), pose("key", screen::keyPose)),
 			blade, hinge,
 			animation, row().addChildren(name("length"), length, loop), override);
 	}

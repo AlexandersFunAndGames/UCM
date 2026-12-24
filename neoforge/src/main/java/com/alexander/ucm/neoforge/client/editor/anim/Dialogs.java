@@ -5,6 +5,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.network.chat.Component;
@@ -53,6 +54,17 @@ final class Dialogs {
 		dialog.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> dialog.close()));
 		screen.show(dialog);
 		name.focus();
+		return dialog;
+	}
+
+	static Dialog notes(List<Component> notes) {
+		Dialog dialog = new Dialog();
+		dialog.setTitle("ucm.import.notes");
+		ScrollerView list = new ScrollerView();
+		list.layout(l -> l.widthPercent(100).height(Math.min(notes.size() * 20 + 8, 100)));
+		for (Component note : notes) list.addScrollViewChild(text(note));
+		dialog.addContent(list);
+		dialog.addButton(new Button().setText("ucm.editor.auto_scale.ok").setOnClick(e -> dialog.close()));
 		return dialog;
 	}
 

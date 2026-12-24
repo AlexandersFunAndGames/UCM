@@ -51,6 +51,7 @@ class AttackFileTests {
 	private static final String SLASH = """
 		"start": [{"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "swing_time": true}]""";
 
+	// can_start needs the step budget from the config
 	@BeforeAll
 	static void config() {
 		ConfigTracker.INSTANCE.loadDefaultServerConfigs();
@@ -66,6 +67,7 @@ class AttackFileTests {
 		return Scripts.load(files, Side.SERVER, null);
 	}
 
+	// there is no level here to create a real Player in
 	private static final class Holder extends Player {
 		private ItemStack main;
 		private ItemStack off;
@@ -267,7 +269,7 @@ class AttackFileTests {
 		Scripts scripts = load(
 			"slash", """
 				{"name": "Slash", "input": "click", "holding": ["minecraft:iron_sword"], "priority": 1, "cooldown": 5, "can_start": {"type": "greater_equal", "a": "$held", "b": 5}, "start": [
-					{"type": "play_animation", "id": "swing", "of": "$this", "animation": "ucmtest:slash", "speed": 1.5, "swing_time": true, "hand": "off", "first_person": {"model": "ucmtest:poke"}, "fade_in": 1, "fade_out": 2,
+					{"type": "play_animation", "id": "swing", "of": "$this", "animation": "ucmtest:slash", "speed": 1.5, "swing_time": true, "hand": "off", "first_person": {"model": "ucmtest:poke"}, "lean": false, "fade_in": 1, "fade_out": 2,
 						"values": {"damage": {"type": "get", "property": "health", "of": "$this"}}},
 					{"type": "stop_animation", "of": "$this"}
 				]}""",
@@ -285,7 +287,7 @@ class AttackFileTests {
 		assertEquals(Map.of(
 			id("attacks/slash"), JsonParser.parseString("""
 				{"name": "Slash", "input": "click", "holding": ["minecraft:iron_sword"], "priority": 1, "cooldown": 5, "can_start": {"type": "greater_equal", "a": "$held", "b": 5}, "start":
-					{"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "speed": 1.5, "swing_time": true, "hand": "off", "first_person": {"model": "ucmtest:poke"}, "fade_in": 1, "fade_out": 2}}"""),
+					{"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "speed": 1.5, "swing_time": true, "hand": "off", "first_person": {"model": "ucmtest:poke"}, "lean": false, "fade_in": 1, "fade_out": 2}}"""),
 			id("attacks/next"), JsonParser.parseString("""
 				{"input": "click", "after": "ucmtest:slash", "start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:poke"}}"""),
 			id("attacks/worked_out"), JsonParser.parseString("{\"input\": \"click\", \"offhand\": [\"minecraft:shield\"]}"),
@@ -293,9 +295,9 @@ class AttackFileTests {
 
 		Attacks client = Attacks.load(sent, null);
 		assertEquals(new TreeSet<>(server.attacks().keySet()), new TreeSet<>(client.attacks().keySet()));
-		Attack.Play play = new Attack.Play(id("slash"), 1.5F, true, InteractionHand.OFF_HAND, new Moves.View(id("poke"), true), 1, 2);
+		Attack.Play play = new Attack.Play(id("slash"), 1.5F, true, InteractionHand.OFF_HAND, new Moves.View(id("poke"), true), false, 1, 2);
 		assertEquals(List.of(play, play), List.of(server.attack(id("slash")).animation(), client.attack(id("slash")).animation()));
-		assertEquals(new Attack.Play(id("poke"), 1, false, InteractionHand.MAIN_HAND, new Moves.View(null, false), 3, 3), client.attack(id("next")).animation());
+		assertEquals(new Attack.Play(id("poke"), 1, false, InteractionHand.MAIN_HAND, new Moves.View(null, false), true, 3, 3), client.attack(id("next")).animation());
 		assertNull(server.attack(id("worked_out")).animation());
 		assertNull(client.attack(id("worked_out")).animation());
 		assertNull(server.attack(id("late")).animation());

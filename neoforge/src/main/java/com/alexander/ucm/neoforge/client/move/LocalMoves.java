@@ -95,9 +95,9 @@ public final class LocalMoves {
 		player.setDeltaMovement(0, floats ? 0 : player.getDeltaMovement().y, 0);
 	}
 
-	static List<LivingEntity> bladed(LocalPlayer player, Move.Hit hit, float reach, List<Blade> swing, Predicate<LivingEntity> wanted) {
+	static List<LivingEntity> bladed(LocalPlayer player, float pitch, Move.Hit hit, float reach, List<Blade> swing, Predicate<LivingEntity> wanted) {
 		if (swing.isEmpty()) return List.of();
-		return Hits.struck(player, swing, reach, e -> Hits.along(player, hit, reach, e.getBoundingBox(), 0) && wanted.test(e));
+		return Hits.struck(player, pitch, swing, reach, e -> Hits.along(player, hit, reach, e.getBoundingBox(), 0) && wanted.test(e));
 	}
 
 	public static void stunned() {

@@ -217,14 +217,17 @@ public final class Clip extends Draft {
 		return copied;
 	}
 
-	public List<Key> pasteKeys(Map<Key, JsonObject> copied, float time) {
-		List<Key> fits = copied.keySet().stream().filter(key -> editable(key.track.bone, key.track.kind)).sorted(Comparator.comparing(Key::time)).toList(), pasted = new ArrayList<>();
+	public List<Key> pasteKeys(Map<Key, JsonObject> copied, @Nullable String bone, float time) {
+		boolean single = bone != null && copied.keySet().stream().map(key -> key.track.bone).distinct().count() == 1;
+		Map<Key, JsonObject> from = !single ? copied : copied.entrySet().stream()
+			.collect(Collectors.toMap(entry -> new Key(new Track(bone, entry.getKey().track.kind), entry.getKey().time), Map.Entry::getValue));
+		List<Key> fits = from.keySet().stream().filter(key -> editable(key.track.bone, key.track.kind)).sorted(Comparator.comparing(Key::time)).toList(), pasted = new ArrayList<>();
 		if (fits.isEmpty()) return fits;
 		edit(() -> {
 			Map<Track, TreeMap<Float, JsonElement>> tracks = new LinkedHashMap<>();
 			for (Key key : fits) {
 				TreeMap<Float, JsonElement> all = tracks.computeIfAbsent(key.track, track -> keys(track.bone, track.kind));
-				pasted.add(new Key(key.track, put(all, rounded(time + key.time), copied.get(key))));
+				pasted.add(new Key(key.track, put(all, rounded(time + key.time), from.get(key))));
 			}
 			tracks.forEach((track, all) -> write(track.bone, track.kind, all));
 			if (pasted.getLast().time > animation.length()) json.add("animation_length", number(pasted.getLast().time, 4));

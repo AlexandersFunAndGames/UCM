@@ -36,7 +36,7 @@ final class AttackParser {
 	private static final Set<String> KEYS = Set.of("name", "input", "holding", "offhand", "after", "can_start", "priority", "cooldown", "start");
 	private static final Set<String> AFTER_KEYS = Set.of("attack", "window");
 	private static final ResourceLocation PLAY_ANIMATION = Constants.id("play_animation");
-	private static final Set<String> SENT = Set.of("type", "of", "animation", "speed", "swing_time", "hand", "first_person", "fade_in", "fade_out");
+	private static final Set<String> SENT = Set.of("type", "of", "animation", "speed", "swing_time", "hand", "first_person", "lean", "fade_in", "fade_out");
 
 	@Nullable
 	static Attack parse(ResourceLocation file, JsonElement json, @Nullable HolderLookup.Provider registries, DynamicOps<JsonElement> ops, @Nullable Function<Expr, Attack.Start> starts, List<LoadError> errors) {
@@ -121,7 +121,7 @@ final class AttackParser {
 		Expr first = start instanceof Expr.ListOf list ? list.items().isEmpty() ? null : list.items().getFirst() : start;
 		if (!(first instanceof NodeSpec node) || !node.type().equals(PLAY_ANIMATION) || !(node.args().get("of") instanceof Expr.Var of && of.name().equals("this"))) return null;
 		Map<String, Expr> args = node.args();
-		for (String key : List.of("animation", "speed", "swing_time", "hand", "fade_in", "fade_out")) {
+		for (String key : List.of("animation", "speed", "swing_time", "hand", "lean", "fade_in", "fade_out")) {
 			if (args.containsKey(key) && !(args.get(key) instanceof Expr.Literal)) return null;
 		}
 		ResourceLocation animation = Parser.id(literal(args, "animation", new JsonPrimitive("")).getAsString());
@@ -130,8 +130,9 @@ final class AttackParser {
 		double fadeIn = literal(args, "fade_in", new JsonPrimitive(3)).getAsDouble(), fadeOut = literal(args, "fade_out", new JsonPrimitive(3)).getAsDouble();
 		if (animation == null || animation.getPath().isEmpty() || firstPerson == null || speed <= 0 || speed > Playing.MAX_SPEED || fadeIn < 0 || fadeOut < 0) return null;
 		boolean swingTime = literal(args, "swing_time", new JsonPrimitive(false)).getAsBoolean();
+		boolean lean = literal(args, "lean", new JsonPrimitive(true)).getAsBoolean();
 		InteractionHand hand = literal(args, "hand", new JsonPrimitive("main")).getAsString().equals("off") ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-		return new Attack.Play(animation, speed, swingTime, hand, firstPerson, (int) fadeIn, (int) fadeOut);
+		return new Attack.Play(animation, speed, swingTime, hand, firstPerson, lean, (int) fadeIn, (int) fadeOut);
 	}
 
 	private static JsonPrimitive literal(Map<String, Expr> args, String key, JsonPrimitive fallback) {

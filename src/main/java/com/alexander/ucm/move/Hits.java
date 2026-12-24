@@ -83,13 +83,13 @@ public final class Hits {
 	}
 
 	public static List<LivingEntity> struck(Player player, List<Blade> swing, double reach) {
-		return struck(player, swing, reach, e -> canTarget(player, e));
+		return struck(player, player.getXRot(), swing, reach, e -> canTarget(player, e));
 	}
 
-	public static List<LivingEntity> struck(Player player, List<Blade> swing, double reach, Predicate<LivingEntity> wanted) {
+	public static List<LivingEntity> struck(Player player, float pitch, List<Blade> swing, double reach, Predicate<LivingEntity> wanted) {
 		Vec3 eye = player.getEyePosition();
 		List<LivingEntity> near = player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, eye).inflate(reach + 1));
-		return struck(eye, player.getXRot(), player.getYRot(), scaled(player, swing), reach, near, Entity::getBoundingBox).stream().filter(wanted).limit(MAX_TARGETS).toList();
+		return struck(eye, pitch, player.getYRot(), scaled(player, swing), reach, near, Entity::getBoundingBox).stream().filter(wanted).limit(MAX_TARGETS).toList();
 	}
 
 	public static List<Blade> scaled(Player player, List<Blade> swing) {

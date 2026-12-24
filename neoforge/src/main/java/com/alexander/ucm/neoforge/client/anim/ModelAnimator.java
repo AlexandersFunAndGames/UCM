@@ -85,7 +85,7 @@ public final class ModelAnimator {
 			if (animation == null) continue;
 			float seconds = p.seconds(animation, now);
 			float weight = p.weight(now);
-			if (p.move()) lean = Math.max(lean, weight);
+			if (p.move() && p.lean()) lean = Math.max(lean, weight);
 			add(model, entity, animation, seconds, weight, touched);
 		}
 		Map<String, Bone> bones = bones(model);

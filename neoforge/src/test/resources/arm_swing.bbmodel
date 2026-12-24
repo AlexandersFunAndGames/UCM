@@ -1,0 +1,13 @@
+{"meta":{"format_version":"5.0","model_format":"bedrock","box_uv":true},"name":"raider","animations":[
+{"uuid":"a1","name":"animation.raider.swing","loop":"hold","override":true,"length":2,"snapping":24,"anim_time_update":"","blend_weight":"","start_delay":"","loop_delay":"","animators":{
+"b1":{"name":"right_arm","type":"bone","keyframes":[
+{"channel":"rotation","data_points":[{"x":"0","y":"10","z":"15"}],"uuid":"k1","time":0,"color":-1,"interpolation":"linear"},
+{"channel":"rotation","data_points":[{"x":"-90","y":"0","z":"0"}],"uuid":"k2","time":0.5,"color":-1,"interpolation":"bezier","bezier_linked":true,"bezier_left_time":[-0.1,-0.1,-0.1],"bezier_left_value":[0,0,0],"bezier_right_time":[0.4,0.4,0.4],"bezier_right_value":[0,0,0]},
+{"channel":"rotation","data_points":[{"x":0,"y":0,"z":0}],"uuid":"k3","time":1,"color":-1,"interpolation":"linear"},
+{"channel":"rotation","data_points":[{"x":"20","y":"0","z":"0"}],"uuid":"k4","time":1.5,"color":-1,"interpolation":"step"},
+{"channel":"rotation","data_points":[{"x":"0","y":"0","z":"0"}],"uuid":"k5","time":2,"color":-1,"interpolation":"linear"},
+{"channel":"position","data_points":[{"x":"3","y":"math.sin(query.anim_time*90)*2","z":"0"}],"uuid":"k6","time":0,"color":-1,"interpolation":"linear"}
+]},
+"effects":{"name":"Effects","type":"effect","keyframes":[
+{"channel":"sound","data_points":[{"effect":"minecraft:entity.zombie.attack_iron_door","file":""}],"uuid":"k7","time":0.5,"color":-1,"interpolation":"linear"}
+]}}}]}

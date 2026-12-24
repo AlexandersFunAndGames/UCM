@@ -6,15 +6,15 @@ import net.minecraft.util.Mth;
 import javax.annotation.Nullable;
 
 public record Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, double stoppedAt, int stopFade,
-	@Nullable ResourceLocation firstPerson, boolean model, boolean move, int number, double held, double until) {
+	@Nullable ResourceLocation firstPerson, boolean model, boolean move, boolean lean, int number, double held, double until) {
 	public static final int MAX_SPEED = 100;
 
 	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut) {
-		this(animation, start, speed, fadeIn, fadeOut, null, false, false, 0);
+		this(animation, start, speed, fadeIn, fadeOut, null, false, false, true, 0);
 	}
 
-	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model, boolean move, int number) {
-		this(animation, start, speed, fadeIn, fadeOut, Double.POSITIVE_INFINITY, 0, firstPerson, model, move, number, 0, 0);
+	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model, boolean move, boolean lean, int number) {
+		this(animation, start, speed, fadeIn, fadeOut, Double.POSITIVE_INFINITY, 0, firstPerson, model, move, lean, number, 0, 0);
 	}
 
 	public Playing stop(long now, int fade) {
@@ -23,7 +23,7 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 			if (!move || fade >= stopFade) return this;
 			at -= Math.max(0, now - stoppedAt) * fade / stopFade;
 		}
-		return new Playing(animation, start, speed, fadeIn, fadeOut, at, fade, firstPerson, model, move, number, held, until);
+		return new Playing(animation, start, speed, fadeIn, fadeOut, at, fade, firstPerson, model, move, lean, number, held, until);
 	}
 
 	// never more than one freeze behind, however often it hits
@@ -38,11 +38,15 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 
 	public Playing jump(long now, double seconds) {
 		long ticks = (long) Math.ceil((seconds - 5e-5) * 20 / speed);
-		return new Playing(animation, now - ticks, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, number, 0, 0);
+		return new Playing(animation, now - ticks, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, 0, 0);
 	}
 
 	private Playing hold(double held, double until) {
-		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, number, held, until);
+		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, held, until);
+	}
+
+	public float tilt(float pitch) {
+		return lean ? pitch : 0;
 	}
 
 	public double shown(double now) {

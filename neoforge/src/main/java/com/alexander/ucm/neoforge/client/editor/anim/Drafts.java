@@ -5,6 +5,7 @@ import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorRowsPayload;
@@ -15,11 +16,14 @@ import com.alexander.ucm.neoforge.client.editor.PackPicker;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -33,6 +37,8 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 final class Drafts {
+	private static final int KEPT = 100;
+
 	private record Source(ResourceLocation file, String name, Animation animation) {
 	}
 
@@ -53,13 +59,16 @@ final class Drafts {
 	private Clip removed;
 	@Nullable
 	private Rows removedRows;
+	@Nullable
+	private ResourceLocation imported;
 
 	Drafts() {
-		for (Draft draft : EditorClient.DRAFTS) {
+		for (Draft draft : Stream.concat(EditorClient.DRAFTS.stream(), EditorClient.HISTORY.stream()).toList()) {
 			if (draft instanceof Clip open) clips.put(open.animation().id(), open);
 			else if (draft instanceof Rows open) rows.put(open.animation(), open);
 		}
 		EditorClient.DRAFTS.clear();
+		EditorClient.HISTORY.clear();
 	}
 
 	boolean outdated() {
@@ -68,7 +77,13 @@ final class Drafts {
 
 	void reload() {
 		files = ClientAnimations.files();
-		clips.values().removeIf(open -> !saving.has(open) && !open.dirty() && !open.json().equals(json(open.file(), open.name())));
+		clips.entrySet().removeIf(entry -> {
+			Clip open = entry.getValue();
+			if (saving.has(open) || !open.outdated(json(open.file(), open.name()))) return false;
+			Rows about = rows.get(entry.getKey());
+			if (about != null && canDrop(about)) rows.remove(entry.getKey());
+			return true;
+		});
 		rows.values().removeIf(open -> canDrop(open) && !isNew(open.animation()) && json(open.file(), open.name()) == null);
 		sections.clear();
 		errors.clear();
@@ -96,15 +111,66 @@ final class Drafts {
 		Set<ResourceLocation> fitting = new TreeSet<>();
 		sources.forEach((id, source) -> {
 			Set<String> keyed = source.animation.bones().keySet();
-			if (isTheirs(source.animation) || bones.containsAll(keyed) && (own == null || isFor(source.file, own) || !keyed.isEmpty())) fitting.add(id);
+			if (source.file.equals(imported) || isTheirs(source.animation) || bones.containsAll(keyed) && (own == null || isFor(source.file, own) || !keyed.isEmpty())) fitting.add(id);
 		});
 		clips.forEach((id, open) -> {
 			Set<String> keyed = open.animation().bones().keySet();
 			if (sources.containsKey(id)) return;
-			if (isTheirs(open.animation()) || bones.containsAll(keyed) && (isFor(open.file(), own) || !keyed.isEmpty()
+			if (open.file().equals(imported) || isTheirs(open.animation()) || bones.containsAll(keyed) && (isFor(open.file(), own) || !keyed.isEmpty()
 				|| own == null && open.isNew() && Who.of(open.file()) == null)) fitting.add(id);
 		});
 		animations = List.copyOf(fitting);
+	}
+
+	List<Draft> imported(String name, JsonObject converted, List<Component> notes) {
+		ResourceLocation file = inPack("animations/" + name);
+		for (int i = 2; hasFile(file); i++) file = inPack("animations/" + name + "_" + i);
+		imported = file;
+		JsonObject section = converted.get("ucm") instanceof JsonObject object ? object : new JsonObject();
+		List<Draft> made = new ArrayList<>();
+		JsonObject written = new JsonObject(), fitting = new JsonObject();
+		written.addProperty("format_version", "1.8.0");
+		written.add("animations", fitting);
+		for (Map.Entry<String, JsonElement> entry : converted.getAsJsonObject("animations").entrySet()) {
+			String key = entry.getKey();
+			List<LoadError> broken = new ArrayList<>();
+			Animation parsed = Animations.parse(file, key, entry.getValue(), broken);
+			if (parsed == null) {
+				notes.add(Component.translatable("ucm.import.left_out.broken", key, broken.getFirst().message()));
+				continue;
+			}
+			String free = key;
+			for (int i = 2; isTaken(file.withPath(Animations.path(free))); i++) free = key + "_" + i;
+			if (!free.equals(key)) notes.add(Component.translatable("ucm.import.renamed", key, free));
+			Clip copy = new Clip(file, free, entry.getValue().getAsJsonObject()).copy(file, free);
+			fitting.add(free, copy.json());
+			if (EditorFiles.pretty(written).getBytes(StandardCharsets.UTF_8).length > EditorFiles.MAX_JSON) {
+				fitting.remove(free);
+				notes.add(Component.translatable("ucm.import.left_out.too_big", key, EditorFiles.MAX_JSON / 1024));
+				continue;
+			}
+			Clip clip = add(copy);
+			made.add(clip);
+			if (section.get(key) instanceof JsonObject about) {
+				Rows open = new Rows(file, free, about, clip.animation().length()).copy(file, free);
+				rows.put(clip.animation().id(), open);
+				made.add(open);
+			}
+		}
+		return made;
+	}
+
+	private boolean hasFile(ResourceLocation file) {
+		return ClientAnimations.files().containsKey(file) || clips.values().stream().anyMatch(open -> open.file().equals(file));
+	}
+
+	private boolean isTaken(ResourceLocation animation) {
+		return ClientAnimations.ids().contains(animation) || canOpen(animation);
+	}
+
+	void dropImported() {
+		clips.values().stream().filter(open -> open.file().equals(imported)).toList().forEach(this::remove);
+		removed = null;
 	}
 
 	private static boolean isFor(ResourceLocation file, @Nullable ResourceLocation own) {
@@ -217,7 +283,7 @@ final class Drafts {
 		asked.remove(file);
 		sections.put(file, JsonParser.parseString(answer.json()).getAsJsonObject());
 		errors.put(file, answer.errors());
-		rows.values().removeIf(open -> open.file().equals(file) && canDrop(open) && !open.json().equals(section(file, open.name())));
+		rows.values().removeIf(open -> open.file().equals(file) && !saving.has(open) && open.outdated(section(file, open.name())));
 		waiting.entrySet().removeIf(copy -> {
 			Clip made = copy.getKey(), from = copy.getValue();
 			if (!from.file().equals(file)) return false;
@@ -278,6 +344,11 @@ final class Drafts {
 		clips.remove(open.animation().id());
 		removedRows = rows.remove(open.animation().id());
 		removed = open;
+		open.stamp();
+	}
+
+	int removedAt() {
+		return removed.changed();
 	}
 
 	boolean canPutBack(@Nullable ResourceLocation file) {
@@ -329,6 +400,14 @@ final class Drafts {
 
 	List<Draft> unsaved() {
 		return edited().flatMap(this::changes).toList();
+	}
+
+	List<Draft> history(boolean discarded) {
+		return edited().filter(id -> !discarded || !dirty(id))
+			.map(id -> Stream.of(clips.get(id), rows.get(id)).filter(draft -> draft != null && !draft.dirty() && draft.hasHistory()).toList())
+			.filter(kept -> !kept.isEmpty())
+			.sorted(Comparator.comparingInt((List<Draft> kept) -> kept.stream().mapToInt(Draft::changed).max().getAsInt()).reversed())
+			.limit(KEPT).flatMap(List::stream).toList();
 	}
 
 	List<String> unsavedNames() {

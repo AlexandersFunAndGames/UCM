@@ -15,6 +15,7 @@ public abstract class Draft {
 	private final ResourceLocation file;
 	private final Deque<Step> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
 	protected JsonObject json;
+	// JsonNull while the file doesn't have it
 	private JsonElement saved;
 	private boolean dragging;
 	private int changed;
@@ -70,6 +71,11 @@ public abstract class Draft {
 		saved = sent;
 	}
 
+	// unsaved work stays, saving asks about it
+	public boolean outdated(@Nullable JsonElement file) {
+		return !dirty() && !json.equals(file);
+	}
+
 	protected void edit(Runnable change) {
 		if (!dragging) {
 			push();
@@ -115,6 +121,10 @@ public abstract class Draft {
 
 	public boolean canRedo() {
 		return !redo.isEmpty();
+	}
+
+	public boolean hasHistory() {
+		return canUndo() || canRedo();
 	}
 
 	public void undo() {

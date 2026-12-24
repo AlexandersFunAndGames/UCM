@@ -1,5 +1,6 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.script.compile.LoadError;
@@ -15,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class BladeTests {
 	private static final Vec3 EYE = new Vec3(0, 1.6, 0);
+	// a sword held flat at chest height, swept right to left between two samples
 	private static final List<Blade> SLASH = List.of(flat(-70), flat(70));
 
 	private static Blade flat(double degrees) {
@@ -56,6 +58,17 @@ class BladeTests {
 		assertEquals(List.of(west), struck(SLASH, 0, 90, west, south));
 		assertEquals(List.of(), struck(SLASH, 0, 0, low));
 		assertEquals(List.of(low), struck(SLASH, 35, 0, low));
+	}
+
+	@Test
+	void levelWithoutTheLean() {
+		AABB ahead = mob(0, 2.5), below = new AABB(-0.3, -1, 0.5, 0.3, 0.8, 1.1);
+		assertEquals(List.of(below), struck(SLASH, attack(true).tilt(60), 0, ahead, below));
+		assertEquals(List.of(ahead), struck(SLASH, attack(false).tilt(60), 0, ahead, below));
+	}
+
+	private static Playing attack(boolean lean) {
+		return new Playing(null, 0, 1, 0, 0, null, false, true, lean, 0);
 	}
 
 	private static List<String> errors(String keys) {

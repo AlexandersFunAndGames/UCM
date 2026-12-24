@@ -15,16 +15,13 @@ import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
-import net.minecraft.commands.CommandSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -107,7 +104,7 @@ public class MoveTests {
 				helper.assertTrue(e.getMessage().contains(name.equals("same") ? "same as animation" : "unknown animation"), name + " says why: " + e.getMessage());
 			}
 		}
-		helper.assertTrue(new Playing(Scripts.current().animation(id("test.once")), 0, 1, 0, 0, id("test.once"), false, false, 0).firstPersonOnly(), "companion as the animation isn't first person only");
+		helper.assertTrue(new Playing(Scripts.current().animation(id("test.once")), 0, 1, 0, 0, id("test.once"), false, false, true, 0).firstPersonOnly(), "companion as the animation isn't first person only");
 		helper.succeed();
 	}
 
@@ -173,6 +170,7 @@ public class MoveTests {
 		helper.succeed();
 	}
 
+	// vanilla doesn't strip the log with a shield in the off hand
 	@GameTest(template = "empty")
 	public static void twoHandedAxeStripsWithShield(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -273,39 +271,12 @@ public class MoveTests {
 		helper.succeed();
 	}
 
-	private static List<String> run(GameTestHelper helper, String command) {
-		List<String> lines = new ArrayList<>();
-		CommandSource output = new CommandSource() {
-			@Override
-			public void sendSystemMessage(Component message) {
-				lines.add(message.getString());
-			}
-
-			@Override
-			public boolean acceptsSuccess() {
-				return true;
-			}
-
-			@Override
-			public boolean acceptsFailure() {
-				return true;
-			}
-
-			@Override
-			public boolean shouldInformAdmins() {
-				return false;
-			}
-		};
-		MinecraftServer server = helper.getLevel().getServer();
-		server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSource(output), command);
-		return lines;
-	}
-
 	private static double count(Entity entity, String key) {
 		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(entity).get(DataKey.active(id(key)));
 		return entry == null ? 0 : (double) entry.value();
 	}
 
+	// the end event of attack.again starts the same attack over
 	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void lastEventRestartsMove(GameTestHelper helper) {
 		Attack attack = Scripts.current().attacks().attack(id("again"));
@@ -318,6 +289,7 @@ public class MoveTests {
 		}));
 	}
 
+	// a blocked hit doesn't count and isn't retried in the same pass
 	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void blockedHitsDontCount(GameTestHelper helper) {
 		ServerPlayer player = AttackFileTests.player(helper);

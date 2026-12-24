@@ -24,7 +24,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 public final class Animations {
-	private static final String[] UNSUPPORTED = {"start_delay", "loop_delay", "anim_time_update", "blend_weight"};
+	static final String[] UNSUPPORTED = {"start_delay", "loop_delay", "anim_time_update", "blend_weight"};
 	private static final Set<String> KEYFRAME_FIELDS = Set.of("pre", "post", "vector", "lerp_mode", "easing", "easingArgs");
 
 	public enum Kind {
@@ -65,7 +65,8 @@ public final class Animations {
 		return load(files, errors, replacing, new HashMap<>());
 	}
 
-	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Original, JsonObject> replacing, Map<Where, Animation> spots) {
+	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Original, JsonObject> replacing,
+		Map<Where, Animation> spots) {
 		Map<ResourceLocation, Animation> animations = new HashMap<>();
 		Map<ResourceLocation, ResourceLocation> fileOf = new HashMap<>();
 		Map<Original, ResourceLocation> copies = new HashMap<>();
@@ -78,7 +79,8 @@ public final class Animations {
 			if (animation.replaces()) {
 				ResourceLocation copy = copies.putIfAbsent(animation.copyOf(), animation.id());
 				if (copy != null) {
-					errors.add(new LoadError(new Where(file, "animations").child(name).child("replaces_original"), copy + " already replaces " + animation.copyOf().animation() + " in " + animation.copyOf().file()));
+					errors.add(new LoadError(new Where(file, "animations").child(name).child("replaces_original"),
+						copy + " already replaces " + animation.copyOf().animation() + " in " + animation.copyOf().file()));
 					return;
 				}
 				replacing.put(animation.copyOf(), json.getAsJsonObject().getAsJsonObject("animations").getAsJsonObject(name));
@@ -183,7 +185,8 @@ public final class Animations {
 	@Nullable
 	private static Animation.Channel channel(JsonElement json, Where where, Kind kind, boolean copy) {
 		if (json == null) return null;
-		if (json instanceof JsonObject object && object.size() == 1 && object.has("vector") && !(object.get("vector") instanceof JsonObject)) return channel(object.get("vector"), where.child("vector"), kind, copy);
+		if (json instanceof JsonObject object && object.size() == 1 && object.has("vector") && !(object.get("vector") instanceof JsonObject))
+			return channel(object.get("vector"), where.child("vector"), kind, copy);
 		if (!(json instanceof JsonObject keys)) {
 			Slots slots = vector(json, where, kind);
 			return new Animation.Channel(new float[] {0}, slots.values, slots.values, new byte[] {Animation.Channel.LINEAR}, slots.expressions, slots.expressions,
@@ -211,7 +214,8 @@ public final class Animations {
 			Slots before, after;
 			if (value instanceof JsonObject key) {
 				for (String field : key.keySet()) {
-					if (!KEYFRAME_FIELDS.contains(field)) throw new CompileException(at.child(field), "unknown keyframe field, use pre, post, vector, lerp_mode, easing or easingArgs");
+					if (!KEYFRAME_FIELDS.contains(field))
+						throw new CompileException(at.child(field), "unknown keyframe field, use pre, post, vector, lerp_mode, easing or easingArgs");
 				}
 				if (key.has("vector")) {
 					if (key.has("pre") || key.has("post")) throw new CompileException(at.child("vector"), "use vector or pre and post, not both");
@@ -269,6 +273,7 @@ public final class Animations {
 		return easing;
 	}
 
+	// GeckoLib only reads the first arg too
 	private static float easingArg(JsonElement json, Where where) {
 		if (!(json instanceof JsonArray array)) throw new CompileException(where, "expected a list of numbers, like [2]");
 		for (int i = 0; i < array.size(); i++) number(array.get(i), where.index(i));
@@ -276,6 +281,7 @@ public final class Animations {
 	}
 
 	private static Slots vector(JsonElement json, Where where, Kind kind) {
+		// the geckolib plugin wraps smooth pre and post in a vector object
 		if (json instanceof JsonObject object && object.has("vector")) return vector(object.get("vector"), where.child("vector"), kind);
 		float[] values = new float[3];
 		Molang[] expressions = new Molang[3];

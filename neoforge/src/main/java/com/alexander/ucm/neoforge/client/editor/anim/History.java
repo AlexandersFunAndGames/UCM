@@ -56,11 +56,12 @@ final class History {
 	void redo() {
 		screen.dropFocus();
 		screen.press.endDrags();
-		if (redoing() != null && redoing().canRedo()) {
-			Draft last = redoing();
+		Draft last = redoing();
+		if (drafts.canPutBack(screen.who.file()) && (last == null || drafts.removedAt() > last.redoAt())) screen.openNew(drafts.putBack());
+		else if (last != null && last.canRedo()) {
 			last.redo();
 			undone(last);
-		} else if (drafts.canPutBack(screen.who.file())) screen.openNew(drafts.putBack());
+		}
 	}
 
 	private void undone(Draft draft) {

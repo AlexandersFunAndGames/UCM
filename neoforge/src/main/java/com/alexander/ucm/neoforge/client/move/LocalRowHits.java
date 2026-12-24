@@ -36,7 +36,7 @@ final class LocalRowHits {
 				Struck key = new Struck(row.index(), pass.index());
 				IntSet done = struck.getOrDefault(key, IntSet.of());
 				Predicate<LivingEntity> wanted = e -> !done.contains(e.getId()) && Hits.targetable(player, e) && row.canHit(player, e);
-				List<LivingEntity> found = row.blade() ? blade(player, animation, row, pass, wanted) : Hits.targets(player, row.path(pass), wanted);
+				List<LivingEntity> found = row.blade() ? blade(player, playing, row, pass, wanted) : Hits.targets(player, row.path(pass), wanted);
 				if (found.isEmpty()) continue;
 				List<Integer> targets = found.stream().map(LivingEntity::getId).toList();
 				struck.computeIfAbsent(key, k -> new IntOpenHashSet()).addAll(targets);
@@ -54,12 +54,12 @@ final class LocalRowHits {
 		}
 	}
 
-	private static List<LivingEntity> blade(LocalPlayer player, Animation animation, HitboxRow row, Pass pass, Predicate<LivingEntity> wanted) {
+	private static List<LivingEntity> blade(LocalPlayer player, Playing playing, HitboxRow row, Pass pass, Predicate<LivingEntity> wanted) {
 		Move.Hit hit = row.hit();
 		float from = (float) Math.max(pass.from(), row.from()), to = (float) Math.min(pass.to(), row.to());
 		InteractionHand hand = Hits.hand(player, hit.hand());
-		List<Blade> swing = BladeSampler.sample(player, hand, animation, from, to, Math.max(1, Mth.ceil((to - from) * 160)));
-		return LocalMoves.bladed(player, hit, Hits.reach(player, ClientMoves.moves().weapon(player), hit), swing, wanted);
+		List<Blade> swing = BladeSampler.sample(player, hand, playing.animation(), from, to, Math.max(1, Mth.ceil((to - from) * 160)));
+		return LocalMoves.bladed(player, playing.tilt(player.getXRot()), hit, Hits.reach(player, ClientMoves.moves().weapon(player), hit), swing, wanted);
 	}
 
 	private LocalRowHits() {

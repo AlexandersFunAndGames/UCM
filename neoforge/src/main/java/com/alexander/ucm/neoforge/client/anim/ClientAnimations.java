@@ -134,7 +134,7 @@ public final class ClientAnimations {
 		long now = level.getGameTime(), start = now - payload.elapsed();
 		list.removeIf(playing -> playing.done(now));
 		list.replaceAll(playing -> payload.move() && playing.move() || playing.animation().id().equals(animation.id()) ? playing.stop(start, payload.fadeIn()) : playing);
-		list.add(new Playing(animation, start, payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null), payload.model(), payload.move(), payload.number()));
+		list.add(new Playing(animation, start, payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null), payload.model(), payload.move(), payload.lean(), payload.number()));
 	}
 
 	public static void stop(long now, int entity, @Nullable ResourceLocation id, int fade) {

@@ -79,7 +79,13 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 
 	@Override
 	public void onFilesDrop(List<Path> paths) {
-		if (!asking()) zips.drop(paths);
+		if (asking()) return;
+		if (paths.size() == 1 && BlockbenchImport.takes(paths.getFirst().toFile())) BlockbenchImport.read(this, paths.getFirst().toFile());
+		else zips.drop(paths);
+	}
+
+	public void importBlockbench() {
+		BlockbenchImport.choose(this);
 	}
 
 	@Override

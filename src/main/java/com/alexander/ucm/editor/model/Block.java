@@ -41,7 +41,7 @@ public final class Block implements Slot {
 	public static Block create(ResourceLocation typeId) {
 		Map<String, Slot> inputs = new LinkedHashMap<>();
 		for (NodeType.Input input : ScriptRegistries.NODE_TYPES.get(typeId).inputs()) {
-			if (input.fallback() != null) inputs.put(input.name(), new Literal(input.fallback()));
+			if (input.fallback() != null && !input.fallback().isBoolean()) inputs.put(input.name(), new Literal(input.fallback()));
 			else if (input.name().equals("of")) inputs.put("of", new Var("this"));
 			else if (input.required() && input.kind() == NodeType.InputKind.ACTIONS) inputs.put(input.name(), new ListOf(new ArrayList<>()));
 		}

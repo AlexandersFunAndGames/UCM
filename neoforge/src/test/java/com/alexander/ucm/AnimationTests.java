@@ -70,9 +70,11 @@ class AnimationTests {
 		assertEquals(2, wave.length());
 		assertEquals(Animation.Loop.LOOP, wave.loop());
 
+		// linear halfway is -45, 0, 22.5 degrees
 		Animation.Channel arm = wave.bones().get("right_arm").rotation();
 		assertSample(arm, 0.5f, -0.785398f, 0, 0.392699f);
 		assertSample(arm, wave.wrap(2.5f), -0.785398f, 0, 0.392699f);
+		// step holds post with y flipped, then the last key holds
 		Animation.Channel position = wave.bones().get("right_arm").position();
 		assertSample(position, 0.5f, 0, -2, 0);
 		assertSample(position, 1.5f, 4, 0, 0);
@@ -145,6 +147,7 @@ class AnimationTests {
 		assertSample(wave.bones().get("a").rotation(), 0.25f, 0.523599f, 0, 0);
 		assertSample(wave.bones().get("a").rotation(), 0.125f, 0.37024f, 0, 0);
 		assertSample(wave.bones().get("a").rotation(), 0.5f, 0, 0, 0);
+		// y of the first key is 4 * t, then negated
 		assertSample(wave.bones().get("b").position(), 0.25f, 0, -2.25f, 0);
 		assertSample(wave.bones().get("b").position(), 0.5f, 0, -4, 0);
 		assertSample(wave.bones().get("c").scale(), 0.5f, 1.5f, 1.5f, 1.5f);
@@ -198,6 +201,7 @@ class AnimationTests {
 		assertTrue(stopped.weight(107.5f) > 0 && stopped.weight(107.5f) < 0.25f, "quarter fade out left " + stopped.weight(107.5f));
 	}
 
+	// a huge game time, like a server that has been up for weeks
 	@Test
 	void fadesOnOldWorlds() {
 		Animation animation = load("animations/zombie", ZOMBIE).animation(id("zombie.wave"));
@@ -219,12 +223,13 @@ class AnimationTests {
 		assertTrue(error.message().contains("ucmtest:zombie.wave") && error.message().contains("ucmtest:animations/copy"), error.message());
 	}
 
+	// fade lengths add up, two of them over 1 overshoot the swing
 	@Test
 	void nextMoveCutsALongFade() {
 		Animation animation = load("animations/zombie", ZOMBIE).animation(id("zombie.wave"));
 		for (int late = 0; late <= 6; late++) {
 			long next = 100 + late;
-			Playing slow = new Playing(animation, 0, 1, 0, 0, null, true, true, 0).stop(100, 6), cut = slow.stop(next, 3), started = new Playing(animation, next, 1, 3, 0);
+			Playing slow = new Playing(animation, 0, 1, 0, 0, null, true, true, true, 0).stop(100, 6), cut = slow.stop(next, 3), started = new Playing(animation, next, 1, 3, 0);
 			assertEquals(slow.weight(next), cut.weight(next), 1e-5f, "jumps " + late + " ticks in");
 			for (double at = next; at <= next + 3; at += 0.125) assertTrue(cut.weight(at) + started.weight(at) < 1.0001f, late + " ticks in, at " + at);
 			assertTrue(cut.done(next + 3), "still there " + late + " ticks in");

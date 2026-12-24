@@ -284,7 +284,7 @@ public final class LocalAttacks {
 		if (animation != null) {
 			double speed = play.swingTime() ? play.speed() * Effects.swingSpeed(player, play.hand(), animation) : play.speed();
 			ClientAnimations.play(player.level(), new AnimationPlayPayload(player.getId(), animation.id(), 0, (float) speed, play.fadeIn(), play.fadeOut(),
-				Optional.ofNullable(play.firstPerson().animation()), play.firstPerson().model(), true, number));
+				Optional.ofNullable(play.firstPerson().animation()), play.firstPerson().model(), true, play.lean(), number));
 			last.playing = playing(player);
 			boolean seen = play.firstPerson().model() ? UCMClientConfig.FIRST_PERSON_MODEL.get() && FirstPerson.allowed(player) : play.firstPerson().animation() != null;
 			if (!seen) LocalMoves.swingArm(player, play.hand());

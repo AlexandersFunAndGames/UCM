@@ -65,6 +65,12 @@ final class Picker extends SearchList {
 		make.layout(l -> l.flexGrow(1));
 		duplicate.layout(l -> l.flexGrow(1));
 		list.addChild(new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(2)).addChildren(make, duplicate));
+		Button blockbench = new Button();
+		blockbench.setText("ucm.import.button").setOnClick(e -> {
+			hide();
+			screen.importBlockbench();
+		}).layout(l -> l.widthPercent(100));
+		list.addChild(blockbench);
 	}
 
 	private void filter(Filter picked) {

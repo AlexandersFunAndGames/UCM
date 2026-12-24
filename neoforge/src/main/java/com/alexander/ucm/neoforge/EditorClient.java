@@ -41,6 +41,7 @@ public final class EditorClient {
 	public static final List<Draft> DRAFTS = new ArrayList<>();
 	@Nullable
 	public static Script script;
+	public static final List<Draft> HISTORY = new ArrayList<>();
 	public static boolean windowFocused, drawingWindow;
 
 	public record Script(String id, String text, String base) {
@@ -144,6 +145,7 @@ public final class EditorClient {
 
 	static void clear() {
 		DRAFTS.clear();
+		HISTORY.clear();
 		script = null;
 		mobAttacks = List.of();
 		files = List.of();

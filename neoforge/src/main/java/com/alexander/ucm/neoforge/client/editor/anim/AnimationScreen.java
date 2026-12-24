@@ -25,6 +25,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
+import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -35,6 +36,7 @@ import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -175,6 +177,25 @@ public class AnimationScreen extends FittedScreen {
 
 	void toFront() {
 		if (stage.isAway()) raise();
+	}
+
+	void importFile(String name, JsonObject converted, List<Component> leftOut) {
+		if (saving.busy()) {
+			say(Component.translatable("ucm.editor.busy"));
+			return;
+		}
+		List<Component> notes = new ArrayList<>(leftOut);
+		List<Draft> made = drafts.imported(name, converted, notes);
+		if (made.isEmpty()) say(Component.translatable("ucm.import.nothing"));
+		else {
+			say(saving.start(made));
+			if (!saving.busy()) {
+				drafts.dropImported();
+				return;
+			}
+			openNew((Clip) made.getFirst());
+		}
+		if (!notes.isEmpty()) show(Dialogs.notes(notes));
 	}
 
 	boolean make(String name) {
@@ -602,6 +623,7 @@ public class AnimationScreen extends FittedScreen {
 	protected void gone() {
 		if (EditorClient.listener == this) EditorClient.listener = null;
 		if (!discarded) EditorClient.DRAFTS.addAll(drafts.unsaved());
+		EditorClient.HISTORY.addAll(drafts.history(discarded));
 		stage.closeWindow();
 	}
 

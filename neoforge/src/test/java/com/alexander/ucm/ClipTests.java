@@ -404,7 +404,7 @@ class ClipTests {
 				"head": {"rotation": {"0.2": [5, 0, 0], "0.5": {"vector": [10, 0, 0], "easing": "easeInBack", "easingArgs": [3]}}},
 				"body": {"position": {"0.3": {"vector": [1, 0, 0], "lerp_mode": "step"}}}
 			}}"""));
-		List<Clip.Key> pasted = clip.pasteKeys(clip.copyKeys(clip.keys()), 0.8F);
+		List<Clip.Key> pasted = clip.pasteKeys(clip.copyKeys(clip.keys()), null, 0.8F);
 		assertEquals(3, pasted.size());
 		assertEquals(List.of(0.2F, 0.5F, 0.8F, 1.1F), clip.times("head", Kind.ROTATION));
 		assertEquals(List.of(0.3F, 0.9F), clip.times("body", Kind.POSITION));
@@ -414,6 +414,15 @@ class ClipTests {
 		assertEquals(1.1F, loaded(clip).length(), 1e-4);
 		clip.undo();
 		assertFalse(clip.dirty() || clip.canUndo());
+	}
+
+	@Test
+	void keysOfOneBonePasteOntoThePickedOne() {
+		Clip clip = clip();
+		clip.pasteKeys(clip.copyKeys(List.of(key("right_arm", Kind.ROTATION, 0.5F))), "left_arm", 0.25F);
+		assertEquals(List.of(0.25F), clip.times("left_arm", Kind.ROTATION));
+		assertEquals(-90, clip.value("left_arm", Kind.ROTATION, 0.25F)[0], 1e-3);
+		assertEquals(List.of(0F, 0.5F, 1F), clip.times("right_arm", Kind.ROTATION));
 	}
 
 	@Test
@@ -444,5 +453,20 @@ class ClipTests {
 		clip.easing(keys, Easing.LINEAR);
 		for (Clip.Key key : keys) assertEquals(Easing.LINEAR, clip.easing("head", Kind.ROTATION, key.time()));
 		assertEquals(15, clip.value("head", Kind.ROTATION, 0.5F)[0], 1e-3);
+	}
+
+	@Test
+	void aSavedClipStillUndoesUntilItsFileChanges() {
+		Clip clip = clip();
+		clip.set(Map.of(key("head", Kind.ROTATION, 0), new Vector3f(20, 0, 0)));
+		clip.saved(clip.json().deepCopy());
+		assertTrue(clip.hasHistory());
+		assertFalse(clip.outdated(json(clip.json().toString())));
+		assertTrue(clip.outdated(json(SWING)));
+		assertTrue(clip.outdated(null));
+		clip.undo();
+		assertEquals(json(SWING), clip.json());
+		assertTrue(clip.dirty());
+		assertFalse(clip.outdated(null));
 	}
 }

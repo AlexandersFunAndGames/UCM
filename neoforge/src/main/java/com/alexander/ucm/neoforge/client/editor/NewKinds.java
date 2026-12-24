@@ -128,6 +128,10 @@ class NewKinds extends Dialog {
 			EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(mob.getValue()));
 			screen.leave(() -> StartAnimator.animation(type, name, goal));
 		}, EditorScreen.field("ucm.editor.start.mob", mob), playRow);
+		ask.addButton(new Button().setText("ucm.import.button").setOnClick(e -> {
+			ask.close();
+			screen.importBlockbench();
+		}));
 		play.setOnSwitchChanged(on -> ask.check());
 		playRow.addEventListener(UIEvents.TICK, e -> playRow.setId(play.isOn() && ask.isReady() ? "new_play" : ""));
 		ask.setId("new_animation");

@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 public class PackZips {
@@ -52,25 +53,28 @@ public class PackZips {
 	}
 
 	void choose() {
+		pick("ucm.editor.zip.import", Dialog.suffixFilter(".zip"), PackZips::isZip, "ucm.editor.zip.drop_too", this::read);
+	}
+
+	void pick(String title, Predicate<FileNode> kinds, Predicate<File> takes, String hint, Consumer<File> read) {
 		Path own = Minecraft.getInstance().gameDirectory.toPath().resolve("ucm_packs").toAbsolutePath().normalize();
-		Predicate<FileNode> zips = Dialog.suffixFilter(".zip");
-		Predicate<FileNode> shown = node -> zips.test(node) && (!node.getKey().getName().startsWith(".") || own.startsWith(node.getKey().toPath()));
+		Predicate<FileNode> shown = node -> kinds.test(node) && (!node.getKey().getName().startsWith(".") || own.startsWith(node.getKey().toPath()));
 		File home = new File(System.getProperty("user.home"));
 		if (!home.isDirectory()) home = Minecraft.getInstance().gameDirectory;
-		Dialog dialog = Dialog.showFileDialog("ucm.editor.zip.import", home, true, new File(home, "Downloads"), shown,
-			Dialog.FileFeature.OPEN_FOLDER, this::read);
+		Dialog dialog = Dialog.showFileDialog(title, home, true, new File(home, "Downloads"), shown,
+			Dialog.FileFeature.OPEN_FOLDER, read);
 		TextField path = dialog.select("text-field", TextField.class).findFirst().orElseThrow();
 		Button confirm = dialog.select(".__confirm-button__", Button.class).findFirst().orElseThrow();
 		ScrollerView tree = dialog.select("scroller-view", ScrollerView.class).findFirst().orElseThrow();
 		confirm.setOnClick(e -> {
 			dialog.close();
-			read(new File(path.getText()));
+			read.accept(new File(path.getText()));
 		}).setText("ucm.editor.zip.confirm").setActive(false);
-		dialog.addEventListener(UIEvents.TICK, e -> confirm.setActive(isZip(new File(path.getText()))));
+		dialog.addEventListener(UIEvents.TICK, e -> confirm.setActive(takes.test(new File(path.getText()))));
 		dialog.overlay.layout(l -> l.maxHeightPercent(100));
 		dialog.contentContainer.layout(l -> l.flexShrink(1).minHeight(0));
 		tree.layout(l -> l.flexShrink(1).minHeight(30));
-		dialog.addContent(text(Component.translatable("ucm.editor.zip.drop_too")));
+		dialog.addContent(text(Component.translatable(hint)));
 		screen.show(dialog);
 	}
 

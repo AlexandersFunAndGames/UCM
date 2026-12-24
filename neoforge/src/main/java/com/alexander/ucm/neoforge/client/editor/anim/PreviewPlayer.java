@@ -118,7 +118,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	void draw(Animation animation, float seconds, boolean firstPerson, PoseStack pose, MultiBufferSource buffers) {
 		float ticks = seconds * 20;
 		Animation held = animation.hold();
-		Playing playing = new Playing(held, level().getGameTime(), 1, 0, 20, null, firstPerson, false, 0);
+		Playing playing = new Playing(held, level().getGameTime(), 1, 0, 20, null, firstPerson, false, true, 0);
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		ClientAnimations.preview(held, getId(), playing, () -> {
 			dispatcher.setRenderShadow(false);

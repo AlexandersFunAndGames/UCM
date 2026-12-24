@@ -165,13 +165,14 @@ final class BoneKeys {
 	void paste(@Nullable String bone) {
 		if (!canPaste()) return;
 		screen.play(false);
-		boolean single = bone != null && copied.keySet().stream().map(key -> key.track().bone()).distinct().count() == 1;
-		Map<Clip.Key, JsonObject> keys = !single ? copied : copied.entrySet().stream()
-			.collect(Collectors.toMap(entry -> new Clip.Key(new Clip.Track(bone, entry.getKey().track().kind()), entry.getKey().time()), Map.Entry::getValue));
 		screen.changed(() -> {
 			clear();
 			if (pose != null) screen.clip().paste(pose, screen.time());
-			else set(screen.clip().pasteKeys(keys, screen.time()));
+			else {
+				List<Clip.Key> pasted = screen.clip().pasteKeys(copied, bone, screen.time());
+				set(pasted);
+				if (pasted.isEmpty()) screen.say(Component.translatable("ucm.animator.keys.locked"));
+			}
 		});
 	}
 
