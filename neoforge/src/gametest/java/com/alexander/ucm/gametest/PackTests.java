@@ -4,6 +4,7 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.event.Triggers;
+import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -17,11 +18,16 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.apache.commons.io.FileUtils;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -88,7 +94,7 @@ public class PackTests {
 		Path copied = packs(server).resolve("my_zombies/data/addon/ucm/events/copied.json");
 		Files.createDirectories(copied.getParent());
 		Files.writeString(copied, EVENT);
-		helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(pack, "My \"Zombies\"", "my_zombies", 1)), "not listed: " + EditorPacks.list(server));
+		helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(pack, "My \"Zombies\"", "", "my_zombies", 1, 0)), "not listed: " + EditorPacks.list(server));
 		delete(packs(server).resolve("my_zombies/data/addon"));
 		helper.assertTrue(server.getResourceManager() == resources, "making a pack reloaded");
 		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>();
@@ -165,6 +171,71 @@ public class PackTests {
 			.thenSucceed();
 	}
 
+	@GameTest(template = "empty", batch = "ucm_editor_packs_change")
+	public static void changePack(GameTestHelper helper) throws IOException {
+		MinecraftServer server = helper.getLevel().getServer();
+		ResourceManager resources = server.getResourceManager();
+		String pack = "file/pack_plain";
+		make(helper, "Pack plain", pack);
+		Path folder = packs(server).resolve("pack_plain");
+		Files.writeString(folder.resolve("pack.mcmeta"), """
+			{"pack": {"pack_format": 47, "supported_formats": [40, 60], "description": "old"}, "filter": {"block": [{"namespace": "nobody"}]}}""");
+		List<EditorPacks.Made> changed = new ArrayList<>();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		EditorPacks.change(player, pack, "Guest", "", null, changed::add);
+		player.discard();
+		EditorPacks.change(server, "file/../datapacks/pack_plain", "Outside", "", null, changed::add);
+		EditorPacks.change(server, pack, "Fancy pack", "What it does", null, changed::add);
+		List<EditorPacks.Pack> listed = EditorPacks.list(server);
+		Map<String, String> files = content(folder);
+		delete(folder);
+		helper.assertValueEqual(List.of("ucm.editor.no_permission", "ucm.editor.zip.pack_gone", "ucm.editor.pack.changed"), changed.stream().map(EditorPacks.Made::message).toList(), "answers");
+		helper.assertValueEqual(JsonParser.parseString("""
+			{"pack": {"pack_format": 47, "supported_formats": [40, 60], "description": "What it does"}, "filter": {"block": [{"namespace": "nobody"}]}, "ucm": {"name": "Fancy pack"}}"""),
+			JsonParser.parseString(files.get("pack.mcmeta")), "pack.mcmeta");
+		helper.assertTrue(listed.contains(new EditorPacks.Pack(pack, "Fancy pack", "What it does", "pack_plain", 0, 0)), "not listed: " + listed);
+		helper.assertTrue(server.getResourceManager() == resources, "a new name reloaded");
+		helper.succeed();
+	}
+
+	private static byte[] png(int width, int height) throws IOException {
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB), "png", out);
+		return out.toByteArray();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_packs_icon")
+	public static void packIcon(GameTestHelper helper) throws IOException {
+		MinecraftServer server = helper.getLevel().getServer();
+		String pack = "file/pack_icon";
+		make(helper, "Pack icon", pack);
+		Path folder = packs(server).resolve("pack_icon"), icon = folder.resolve("pack.png");
+		byte[] png = png(16, 16);
+		List<EditorPacks.Made> changed = new ArrayList<>();
+		for (byte[] bad : List.of("no picture".getBytes(StandardCharsets.UTF_8), Arrays.copyOf(png, EditorPacks.MAX_ICON + 1), png(16, 8), png(513, 513))) {
+			EditorPacks.change(server, pack, "Not this", "", bad, changed::add);
+		}
+		boolean refused = !Files.exists(icon) && !Files.readString(folder.resolve("pack.mcmeta")).contains("Not this");
+		EditorPacks.change(server, pack, "Pack icon", "", png, changed::add);
+		byte[] written = Files.readAllBytes(icon);
+		boolean listed = EditorPacks.list(server).stream().anyMatch(each -> each.id().equals(pack) && each.icon() != 0);
+		EditorPacks.change(server, pack, "Pack icon", "", null, changed::add);
+		boolean kept = Files.exists(icon);
+		EditorPacks.change(server, pack, "Pack icon", "", new byte[0], changed::add);
+		boolean removed = !Files.exists(icon);
+		Files.createDirectories(icon.resolve("full"));
+		String meta = Files.readString(folder.resolve("pack.mcmeta"));
+		EditorPacks.change(server, pack, "Not this", "", png, changed::add);
+		boolean whole = Files.readString(folder.resolve("pack.mcmeta")).equals(meta) && !Files.exists(folder.resolve("pack.png.tmp")) && !Files.exists(folder.resolve("pack.mcmeta.tmp"));
+		String ok = "ucm.editor.pack.changed";
+		helper.assertValueEqual(List.of("ucm.editor.pack.icon.not_png", "ucm.editor.pack.icon.too_big", "ucm.editor.pack.icon.not_square", "ucm.editor.pack.icon.too_wide", ok, ok, ok, "ucm.editor.io_failed"), changed.stream().map(EditorPacks.Made::message).toList(), "answers");
+		helper.assertTrue(refused, "a refused icon changed the pack");
+		helper.assertTrue(Arrays.equals(png, written) && listed, "not the same picture, or not listed");
+		helper.assertTrue(kept && removed, "kept " + kept + ", removed " + removed);
+		helper.assertTrue(whole, "a failed save left half of it");
+		helper.succeed();
+	}
+
 	private static List<Path> trashed(MinecraftServer server) {
 		Path deleted = packs(server).resolveSibling("ucm_deleted");
 		if (!Files.exists(deleted)) return List.of();
@@ -201,7 +272,7 @@ public class PackTests {
 				inTrash.set(content(folder));
 				on.set(List.copyOf(server.getPackRepository().getSelectedIds()));
 				off.set(server.getWorldData().getDataConfiguration().dataPacks().getDisabled());
-				helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(trash, "Pack trash", "pack_trash", 2)), "files in the pack: " + EditorPacks.list(server));
+				helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(trash, "Pack trash", "", "pack_trash", 2, 0)), "files in the pack: " + EditorPacks.list(server));
 				ServerPlayer player = helper.makeMockServerPlayerInLevel();
 				EditorPacks.delete(player, trash, deleted::add);
 				player.discard();
@@ -269,7 +340,7 @@ public class PackTests {
 				helper.assertValueEqual("ucm.editor.saved", saved.get().message(), "message");
 				helper.assertValueEqual(EVENT, content(folder).get("data/old_world/ucm/events/float.json"), "saved file");
 				helper.assertTrue(loaded(id), "event isn't loaded");
-				helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(EditorFiles.PACK, "ucm", "old_world", 1)), "not listed: " + EditorPacks.list(server));
+				helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(EditorFiles.PACK, "ucm", "UCM scripts made in the editor", "old_world", 1, 0)), "not listed: " + EditorPacks.list(server));
 				delete(folder);
 				try {
 					if (Files.exists(aside)) Files.move(aside, folder);

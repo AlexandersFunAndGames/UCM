@@ -53,10 +53,10 @@ public class PackZips {
 	}
 
 	void choose() {
-		pick("ucm.editor.zip.import", Dialog.suffixFilter(".zip"), PackZips::isZip, "ucm.editor.zip.drop_too", this::read);
+		pick("ucm.editor.zip.import", Dialog.suffixFilter(".zip"), PackZips::isZip, "ucm.editor.zip.confirm", "ucm.editor.zip.drop_too", this::read);
 	}
 
-	void pick(String title, Predicate<FileNode> kinds, Predicate<File> takes, String hint, Consumer<File> read) {
+	Dialog pick(String title, Predicate<FileNode> kinds, Predicate<File> takes, String action, String hint, Consumer<File> read) {
 		Path own = Minecraft.getInstance().gameDirectory.toPath().resolve("ucm_packs").toAbsolutePath().normalize();
 		Predicate<FileNode> shown = node -> kinds.test(node) && (!node.getKey().getName().startsWith(".") || own.startsWith(node.getKey().toPath()));
 		File home = new File(System.getProperty("user.home"));
@@ -69,13 +69,14 @@ public class PackZips {
 		confirm.setOnClick(e -> {
 			dialog.close();
 			read.accept(new File(path.getText()));
-		}).setText("ucm.editor.zip.confirm").setActive(false);
+		}).setText(action).setActive(false);
 		dialog.addEventListener(UIEvents.TICK, e -> confirm.setActive(takes.test(new File(path.getText()))));
 		dialog.overlay.layout(l -> l.maxHeightPercent(100));
 		dialog.contentContainer.layout(l -> l.flexShrink(1).minHeight(0));
 		tree.layout(l -> l.flexShrink(1).minHeight(30));
 		dialog.addContent(text(Component.translatable(hint)));
 		screen.show(dialog);
+		return dialog;
 	}
 
 	void drop(List<Path> files) {

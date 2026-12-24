@@ -19,8 +19,10 @@ public record EditorPacksPayload(List<EditorPacks.Pack> packs) implements Custom
 	private static final StreamCodec<ByteBuf, EditorPacks.Pack> PACK = StreamCodec.composite(
 		ByteBufCodecs.STRING_UTF8, EditorPacks.Pack::id,
 		ByteBufCodecs.stringUtf8(EditorPacks.MAX_NAME), EditorPacks.Pack::name,
+		ByteBufCodecs.stringUtf8(EditorPacks.MAX_DESCRIPTION), EditorPacks.Pack::description,
 		ByteBufCodecs.STRING_UTF8, EditorPacks.Pack::namespace,
 		ByteBufCodecs.VAR_INT, EditorPacks.Pack::files,
+		ByteBufCodecs.VAR_LONG, EditorPacks.Pack::icon,
 		EditorPacks.Pack::new);
 	public static final StreamCodec<ByteBuf, EditorPacksPayload> CODEC = PACK.apply(ByteBufCodecs.list()).map(EditorPacksPayload::new, EditorPacksPayload::packs);
 

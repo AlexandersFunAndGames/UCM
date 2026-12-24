@@ -10,11 +10,12 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record EditorPackMadePayload(EditorPacks.Made made) implements CustomPacketPayload {
 	public static final Type<EditorPackMadePayload> TYPE = new Type<>(Constants.id("editor_pack_made"));
-	public static final StreamCodec<ByteBuf, EditorPackMadePayload> CODEC = StreamCodec.composite(
+	static final StreamCodec<ByteBuf, EditorPacks.Made> MADE = StreamCodec.composite(
 		ByteBufCodecs.STRING_UTF8, EditorPacks.Made::id,
 		ByteBufCodecs.BOOL, EditorPacks.Made::ok,
 		ByteBufCodecs.STRING_UTF8, EditorPacks.Made::message,
-		EditorPacks.Made::new).map(EditorPackMadePayload::new, EditorPackMadePayload::made);
+		EditorPacks.Made::new);
+	public static final StreamCodec<ByteBuf, EditorPackMadePayload> CODEC = MADE.map(EditorPackMadePayload::new, EditorPackMadePayload::made);
 
 	public void handle(IPayloadContext context) {
 		EditorClient.made(made);

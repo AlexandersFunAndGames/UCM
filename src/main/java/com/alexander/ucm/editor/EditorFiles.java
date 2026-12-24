@@ -291,7 +291,7 @@ public final class EditorFiles {
 
 	private static void write(Path pack, Path path, String text) throws IOException {
 		Path meta = pack.resolve("pack.mcmeta");
-		if (!Files.exists(meta)) Files.writeString(meta, EditorPacks.meta(EditorPacks.UNNAMED));
+		if (!Files.exists(meta)) Files.writeString(meta, EditorPacks.meta(pack.getFileName().toString(), "UCM scripts made in the editor"));
 		Files.writeString(path, text);
 	}
 

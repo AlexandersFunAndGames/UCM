@@ -26,7 +26,7 @@ class StartPage extends ScrollerView {
 
 	private final EditorScreen screen;
 	private final Label pack = new Label(), count = new Label(), keys = new Label();
-	private final Button export = new Button(), delete = new Button();
+	private final Button export = new Button(), settings = new Button(), delete = new Button();
 	private final UIElement recent = new UIElement();
 
 	StartPage(EditorScreen screen) {
@@ -35,12 +35,14 @@ class StartPage extends ScrollerView {
 		pack.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100));
 		count.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.widthPercent(100));
 		UIElement name = new UIElement().layout(l -> l.flex(1).minWidth(100).gapAll(2)).addChildren(pack, count);
-		export.setText("ucm.editor.start.export").setOnClick(e -> screen.zips.export(EditorClient.pack)).layout(l -> l.marginRight(8));
+		export.setText("ucm.editor.start.export").setOnClick(e -> screen.zips.export(EditorClient.pack));
+		settings.setText("ucm.editor.pack.settings").setOnClick(e -> screen.packSettings(EditorClient.pack)).layout(l -> l.marginRight(8));
 		delete.setText("ucm.editor.start.delete").setOnClick(e -> screen.deletePack(EditorClient.pack));
 		UIElement buttons = new UIElement().layout(l -> l.maxWidthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(4)).addChildren(
 			new Button().setText("ucm.editor.pack.new").setOnClick(e -> screen.newPack(() -> {})),
 			new Button().setText("ucm.editor.zip.confirm").setOnClick(e -> BlockView.later(screen.zips::choose)),
 			export,
+			settings,
 			delete);
 		recent.layout(l -> l.widthPercent(100).gapAll(2));
 		keys.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
@@ -62,6 +64,7 @@ class StartPage extends ScrollerView {
 		pack.setText(none ? Component.translatable("ucm.editor.start.no_pack") : PackPicker.name(EditorClient.pack, false));
 		count.setText(none ? Component.translatable("ucm.editor.start.no_pack.about") : Component.translatable(files.size() == 1 ? "ucm.editor.start.file" : "ucm.editor.start.files", files.size()));
 		export.setActive(!none);
+		settings.setActive(!none);
 		delete.setActive(!none);
 		boolean unbound = EditorClient.EDITOR_KEY.isUnbound() || EditorClient.ANIMATIONS_KEY.isUnbound();
 		keys.setText(Component.translatable(unbound ? "ucm.editor.start.keys.unbound" : "ucm.editor.start.keys", key(EditorClient.EDITOR_KEY), key(EditorClient.ANIMATIONS_KEY)));

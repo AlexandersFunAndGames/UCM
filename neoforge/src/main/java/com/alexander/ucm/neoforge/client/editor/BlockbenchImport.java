@@ -21,7 +21,7 @@ final class BlockbenchImport {
 
 	static void choose(FittedScreen screen) {
 		screen.zips.pick("ucm.import.button", Dialog.suffixFilter(".bbmodel").or(Dialog.suffixFilter(".json")), BlockbenchImport::takes,
-			"ucm.import.drop_too", file -> read(screen, file));
+			"ucm.editor.zip.confirm", "ucm.import.drop_too", file -> read(screen, file));
 	}
 
 	static boolean takes(File file) {

@@ -20,11 +20,14 @@ final class PackMenu {
 		Component name = PackPicker.name(pack, false);
 		MutableComponent export = Component.translatable("ucm.editor.zip.export", name);
 		if (!listed) export.withStyle(off);
+		MutableComponent settings = Component.translatable("ucm.editor.pack.settings");
+		if (!listed) settings.withStyle(off);
 		Component delete = Component.translatable("ucm.editor.pack.delete", name).withStyle(listed ? red : off);
 		TreeBuilder.Menu items = TreeBuilder.Menu.start()
 			.leaf("ucm.editor.pack.new", () -> screen.newPack(() -> {}))
 			.leaf("ucm.editor.zip.import", screen.zips::choose)
 			.leaf(export, listed ? () -> screen.zips.export(pack) : null)
+			.leaf(settings, listed ? () -> screen.packSettings(pack) : null)
 			.crossLine()
 			.leaf(delete, listed ? () -> screen.deletePack(pack) : null);
 		UIElement root = button.getModularUI().ui.rootElement;

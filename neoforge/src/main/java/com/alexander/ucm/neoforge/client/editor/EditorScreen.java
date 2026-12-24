@@ -63,7 +63,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private final UIElement root;
 	private final Label title = new Label();
 	final Label status = new Label();
-	private final PackPicker packs = new PackPicker(pack -> switchPack(pack, Component.empty()));
+	private final PackIcons icons = new PackIcons();
+	private final PackPicker packs = new PackPicker(icons, pack -> switchPack(pack, Component.empty()));
 	private final UIElement head = new UIElement();
 	private final Button save = new Button();
 	private final Button rename = new Button();
@@ -88,6 +89,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	@Nullable
 	private NewPack newPack;
+	@Nullable
+	private PackSettings packSettings;
 	private Runnable afterPack;
 	private boolean firstPack;
 	@Nullable
@@ -297,6 +300,31 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		if (EditorClient.pack.equals(made.id())) afterPack.run();
 	}
 
+	void packSettings(String pack) {
+		EditorClient.packs.stream().filter(each -> each.id().equals(pack)).findFirst().ifPresentOrElse(listed -> {
+			packSettings = new PackSettings(this, icons, listed);
+			show(packSettings);
+		}, () -> status.setText(Component.translatable("ucm.editor.zip.pack_gone")));
+	}
+
+	@Override
+	public void changed(EditorPacks.Made changed) {
+		packs.refresh();
+		startPage.refresh();
+		boolean asking = packSettings != null && packSettings.getParent() != null;
+		if (asking && !changed.ok()) {
+			packSettings.refuse(Component.translatable(changed.message()));
+			return;
+		}
+		if (asking) packSettings.close();
+		status.setText(Component.translatable(changed.message()));
+	}
+
+	@Override
+	public void icon(String pack, long changed, byte[] png) {
+		icons.got(pack, changed, png);
+	}
+
 	void deletePack(String pack) {
 		EditorPacks.Pack listed = EditorClient.packs.stream().filter(each -> each.id().equals(pack)).findFirst().orElse(null);
 		if (listed == null || zips.unsaved(pack)) {
@@ -481,6 +509,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	@Override
 	protected void gone() {
 		if (EditorClient.listener == this) EditorClient.listener = null;
+		icons.clear();
 		blockView.flush();
 		if (dirty) EditorClient.script = new EditorClient.Script(id, String.join("\n", json.getValue()), base);
 	}

@@ -60,6 +60,12 @@ public final class EditorClient {
 		default void made(EditorPacks.Made made) {
 		}
 
+		default void changed(EditorPacks.Made changed) {
+		}
+
+		default void icon(String pack, long changed, byte[] png) {
+		}
+
 		default void deleted(EditorPacks.Deleted deleted) {
 		}
 
@@ -116,6 +122,14 @@ public final class EditorClient {
 
 	static void made(EditorPacks.Made made) {
 		if (listener != null) listener.made(made);
+	}
+
+	static void changed(EditorPacks.Made changed) {
+		if (listener != null) listener.changed(changed);
+	}
+
+	static void icon(String pack, long changed, byte[] png) {
+		if (listener != null) listener.icon(pack, changed, png);
 	}
 
 	static void deleted(EditorPacks.Deleted deleted) {

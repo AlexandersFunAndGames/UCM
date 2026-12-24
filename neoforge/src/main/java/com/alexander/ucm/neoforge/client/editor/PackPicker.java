@@ -3,9 +3,13 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -15,12 +19,18 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public class PackPicker extends Selector<String> {
-	PackPicker(Consumer<String> picked) {
+	private final PackIcons icons;
+
+	PackPicker(PackIcons icons, Consumer<String> picked) {
+		this.icons = icons;
 		setCandidateUIProvider(pack -> {
 			Label label = new Label();
 			label.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100));
 			label.setText(pack == null ? Component.empty() : name(pack, true));
-			return label;
+			EditorPacks.Pack listed = EditorClient.packs.stream().filter(each -> each.id().equals(pack)).findFirst().orElse(null);
+			if (listed == null || listed.icon() == 0) return label;
+			UIElement icon = new UIElement().layout(l -> l.width(10).height(10).flexShrink(0)).style(s -> s.backgroundTexture(DynamicTexture.of(() -> icons.of(listed))));
+			return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3)).addChildren(icon, label.layout(l -> l.flex(1)));
 		});
 		setOnValueChanged(pack -> {
 			setSelected(EditorClient.pack, false);
@@ -36,12 +46,14 @@ public class PackPicker extends Selector<String> {
 	}
 
 	void refresh() {
+		icons.refresh();
 		List<String> packs = new ArrayList<>(EditorClient.packs.stream().map(EditorPacks.Pack::id).toList());
 		if (!packs.contains(EditorClient.pack)) packs.addFirst(EditorClient.pack);
 		setCandidates(packs);
 		setSelected(EditorClient.pack, false);
 		int widest = packs.stream().mapToInt(pack -> Minecraft.getInstance().font.width(name(pack, true))).max().getAsInt();
-		dialog.layout(l -> l.minWidth(Math.min(widest + 12, 280)));
+		int around = EditorClient.packs.stream().anyMatch(pack -> pack.icon() != 0) ? 25 : 12;
+		dialog.layout(l -> l.minWidth(Math.min(widest + around, 280)));
 	}
 
 	public static Component name(String pack, boolean withFolder) {

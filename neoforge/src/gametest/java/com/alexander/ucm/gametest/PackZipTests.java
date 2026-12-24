@@ -1,6 +1,5 @@
 package com.alexander.ucm.gametest;
 
-import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.event.Triggers;
 import net.minecraft.gametest.framework.GameTest;
@@ -78,9 +77,11 @@ public class PackZipTests {
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
+		// only gets deleted when empty
 		replaced(server).toFile().delete();
 	}
 
+	// hex, so a one byte difference shows
 	private static Map<String, String> content(Path folder) {
 		Map<String, String> files = new TreeMap<>();
 		if (!Files.exists(folder)) return files;
@@ -129,7 +130,7 @@ public class PackZipTests {
 		write(folder.resolve("data/zip_other/tags/item/things.json"), "{\"values\":[\"minecraft:stick\"]}".getBytes(StandardCharsets.UTF_8));
 		write(folder.resolve("data/zip_other/damage_type/zip.json"), "{\"message_id\":\"zip\",\"exhaustion\":0,\"scaling\":\"never\"}".getBytes(StandardCharsets.UTF_8));
 		write(folder.resolve("pack.mcmeta"), """
-			{"pack": {"pack_format": 48, "description": "Zip round!"}, "overlays": {"entries": [{"formats": 48, "directory": "now"}]},
+			{"pack": {"pack_format": 48, "description": "There and back"}, "ucm": {"name": "Round trip"}, "overlays": {"entries": [{"formats": 48, "directory": "now"}]},
 			"neoforge:overlays": {"entries": [{"formats": [1, 2], "directory": "old"}]}}""".getBytes(StandardCharsets.UTF_8));
 		write(folder.resolve("now/data/zip_other/function/over.mcfunction"), "say over".getBytes(StandardCharsets.UTF_8));
 		write(folder.resolve("old/data/zip_other/function/over.mcfunction"), "say old".getBytes(StandardCharsets.UTF_8));
@@ -146,6 +147,7 @@ public class PackZipTests {
 				delete(folder);
 				helper.assertValueEqual("ucm.editor.zip.exported", exported.message(), "export");
 				helper.assertValueEqual("zip_round", exported.folder(), "exported folder");
+				// the name a browser gives a repeated download
 				EditorPacks.importZip(server, "download (3).zip", exported.zip(), EditorPacks.Choice.ASK, imported::add);
 			})
 			.thenWaitUntil(() -> helper.assertValueEqual(1, imported.size(), "waiting for the import"))
@@ -155,10 +157,12 @@ public class PackZipTests {
 				boolean function = server.getFunctions().get(ResourceLocation.parse("zip_other:hello")).isPresent();
 				boolean overlay = server.getFunctions().get(ResourceLocation.parse("zip_other:over")).isPresent();
 				boolean on = server.getWorldData().getDataConfiguration().dataPacks().getEnabled().contains(pack);
+				boolean named = EditorPacks.list(server).stream().anyMatch(listed -> listed.id().equals(pack) && listed.name().equals("Round trip") && listed.description().equals("There and back"));
 				delete(folder);
 				cleaned.set(select(server, before));
 				helper.assertValueEqual(new EditorPacks.Imported(pack, true, "ucm.editor.zip.imported.later", List.of(), 0), imported.getFirst(), "answer");
 				helper.assertValueEqual(files, after, "files");
+				helper.assertTrue(named, "name or description got lost");
 				helper.assertTrue(loaded, "event isn't loaded");
 				helper.assertTrue(function, "function isn't loaded");
 				helper.assertTrue(overlay, "overlay isn't loaded");
@@ -168,6 +172,7 @@ public class PackZipTests {
 			.thenSucceed();
 	}
 
+	// one bad file each, both errors have to be counted
 	@GameTest(template = "empty", batch = "ucm_editor_zip_late", timeoutTicks = 10000)
 	public static void lateRegistries(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
@@ -302,7 +307,9 @@ public class PackZipTests {
 		MinecraftServer server = helper.getLevel().getServer();
 		String broken = "ucm.editor.zip.broken", noMeta = "ucm.editor.zip.no_meta", badMeta = "ucm.editor.zip.bad_meta", badFile = "ucm.editor.zip.bad_file", tooMuch = "ucm.editor.zip.too_much";
 		byte[] good = zip("pack.mcmeta", "data/zip_bad/ucm/events/a.json"), changed = good.clone();
+		// flips one byte of a CRC in the central directory
 		changed[find(good, "PK\1\2", 0) + 16] ^= 1;
+		// claims 16 bytes in the directory but is one over 64 MiB
 		byte[] liar = zip(Map.of("pack.mcmeta", META.getBytes(StandardCharsets.UTF_8), "data/big.bin", new byte[64 * 1024 * 1024 + 1]));
 		int size = find(liar, "data/big.bin", find(liar, "PK\1\2", 0)) - 46 + 24;
 		Arrays.fill(liar, size, size + 4, (byte) 0);

@@ -101,10 +101,12 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("25")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("27")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)
+			.playToClient(EditorPackChangedPayload.TYPE, EditorPackChangedPayload.CODEC, EditorPackChangedPayload::handle)
+			.playToClient(EditorPackIconPayload.TYPE, EditorPackIconPayload.CODEC, EditorPackIconPayload::handle)
 			.playToClient(EditorPackDeletedPayload.TYPE, EditorPackDeletedPayload.CODEC, EditorPackDeletedPayload::handle)
 			.playToClient(EditorExportedPayload.TYPE, EditorExportedPayload.CODEC, EditorExportedPayload::handle)
 			.playToClient(EditorImportedPayload.TYPE, EditorImportedPayload.CODEC, EditorImportedPayload::handle)
@@ -141,6 +143,9 @@ public class UCMNeoForge {
 			.playToServer(EditorSavePayload.TYPE, EditorSavePayload.CODEC, EditorSavePayload::handle)
 			.playToServer(EditorBatchPayload.TYPE, EditorBatchPayload.CODEC, EditorBatchPayload::handle)
 			.playToServer(EditorMakePackPayload.TYPE, EditorMakePackPayload.CODEC, EditorMakePackPayload::handle)
+			.playToServer(EditorIconPiecePayload.TYPE, EditorIconPiecePayload.CODEC, EditorIconPiecePayload::handle)
+			.playToServer(EditorChangePackPayload.TYPE, EditorChangePackPayload.CODEC, EditorChangePackPayload::handle)
+			.playToServer(EditorAskIconPayload.TYPE, EditorAskIconPayload.CODEC, EditorAskIconPayload::handle)
 			.playToServer(EditorDeletePackPayload.TYPE, EditorDeletePackPayload.CODEC, EditorDeletePackPayload::handle)
 			.playToServer(EditorExportPayload.TYPE, EditorExportPayload.CODEC, EditorExportPayload::handle)
 			.playToServer(EditorImportPayload.TYPE, EditorImportPayload.CODEC, EditorImportPayload::handle)
@@ -316,6 +321,7 @@ public class UCMNeoForge {
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> {
 			EditorImportPayload.forget(event.getEntity());
 			EditorExportPayload.forget(event.getEntity());
+			EditorIconPiecePayload.forget(event.getEntity());
 		});
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, event -> resend((ServerPlayer) event.getEntity()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> resend((ServerPlayer) event.getEntity()));

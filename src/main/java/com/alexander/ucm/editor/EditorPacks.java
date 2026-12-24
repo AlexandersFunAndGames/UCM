@@ -3,7 +3,6 @@ package com.alexander.ucm.editor;
 import com.alexander.ucm.Constants;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.SharedConstants;
 import net.minecraft.Util;
@@ -11,11 +10,14 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.PackType;
+import net.minecraft.util.GsonHelper;
+import net.minecraft.util.PngInfo;
 import net.minecraft.world.level.storage.LevelResource;
 import org.apache.commons.io.FileUtils;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
@@ -39,11 +41,10 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 public final class EditorPacks {
-	public static final int MAX_NAME = 256;
-	static final String UNNAMED = "UCM scripts made in the editor";
+	public static final int MAX_NAME = 256, MAX_DESCRIPTION = 512, MAX_ICON = 256 * 1024;
 	static boolean importing;
 
-	public record Pack(String id, String name, String namespace, int files) {
+	public record Pack(String id, String name, String description, String namespace, int files, long icon) {
 	}
 
 	public record Made(String id, boolean ok, String message) {
@@ -123,24 +124,28 @@ public final class EditorPacks {
 		String name = folder.getFileName().toString();
 		String own = files.containsKey(name) ? name : files.keySet().stream().reduce((a, b) -> files.get(b) > files.get(a) ? b : a).get();
 		if (files.get(own) == 0 && ResourceLocation.isValidNamespace(name)) own = name;
-		changed.put(new Pack(EditorFiles.FOLDER_PACK + name, name(meta, name), own, count), newest.get());
+		JsonObject root = readMeta(meta);
+		String shown = text(root, Constants.MOD_ID, "name", MAX_NAME);
+		changed.put(new Pack(EditorFiles.FOLDER_PACK + name, shown.isBlank() ? name : shown, text(root, "pack", "description", MAX_DESCRIPTION), own, count, folder.resolve("pack.png").toFile().lastModified()), newest.get());
 	}
 
 	private static boolean isFolder(Path path) {
 		return Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS);
 	}
 
-	private static String name(Path meta, String folder) {
+	private static JsonObject readMeta(Path meta) {
 		try {
-			if (!(JsonParser.parseString(Files.readString(meta)) instanceof JsonObject root) || !(root.get("pack") instanceof JsonObject pack)
-				|| !(pack.get("description") instanceof JsonPrimitive text) || !text.isString()) return folder;
-			String name = text.getAsString();
-			if (name.isBlank() || name.equals(UNNAMED)) return folder;
-			return name.substring(0, Math.min(MAX_NAME, name.length()));
+			return GsonHelper.parse(Files.readString(meta));
 		} catch (IOException | JsonParseException e) {
 			Constants.LOGGER.debug("Couldn't read {}", meta, e);
-			return folder;
+			return new JsonObject();
 		}
+	}
+
+	private static String text(JsonObject root, String section, String key, int max) {
+		if (!(root.get(section) instanceof JsonObject in) || !(in.get(key) instanceof JsonPrimitive value) || !value.isString()) return "";
+		String text = value.getAsString();
+		return text.substring(0, Math.min(max, text.length()));
 	}
 
 	public static String folder(String name) {
@@ -166,13 +171,103 @@ public final class EditorPacks {
 				return;
 			}
 			Files.createDirectories(pack.resolve("data").resolve(folder).resolve(Constants.MOD_ID));
-			Files.writeString(pack.resolve("pack.mcmeta"), meta(name));
+			Files.writeString(pack.resolve("pack.mcmeta"), meta(name, ""));
 		} catch (IOException e) {
 			Constants.LOGGER.warn("Couldn't make the data pack {}", pack, e);
 			reply.accept(new Made(id, false, "ucm.editor.io_failed"));
 			return;
 		}
 		reply.accept(new Made(id, true, "ucm.editor.pack.made"));
+	}
+
+	public static void change(ServerPlayer player, String id, String name, String description, @Nullable byte[] icon, Consumer<Made> reply) {
+		if (EditorFiles.allowed(player)) change(player.server, id, name, description, icon, reply);
+		else reply.accept(new Made(id, false, "ucm.editor.no_permission"));
+	}
+
+	public static void change(MinecraftServer server, String id, String name, String description, @Nullable byte[] icon, Consumer<Made> reply) {
+		if (importing || EditorFiles.saving) {
+			reply.accept(new Made(id, false, importing ? "ucm.editor.zip.busy" : "ucm.editor.busy"));
+			return;
+		}
+		if (!exists(server, id)) {
+			reply.accept(new Made(id, false, "ucm.editor.zip.pack_gone"));
+			return;
+		}
+		if (name.isBlank()) {
+			reply.accept(new Made(id, false, "ucm.editor.pack.bad_name"));
+			return;
+		}
+		String bad = icon == null || icon.length == 0 ? null : badIcon(icon);
+		if (bad != null) {
+			reply.accept(new Made(id, false, bad));
+			return;
+		}
+		Path meta = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(id.substring(EditorFiles.FOLDER_PACK.length())).resolve("pack.mcmeta");
+		try {
+			JsonObject root = GsonHelper.parse(Files.readString(meta));
+			JsonObject pack = GsonHelper.getAsJsonObject(root, "pack"), ucm = GsonHelper.getAsJsonObject(root, Constants.MOD_ID, new JsonObject());
+			ucm.addProperty("name", name);
+			root.add(Constants.MOD_ID, ucm);
+			if (!description.equals(text(root, "pack", "description", MAX_DESCRIPTION))) pack.addProperty("description", description);
+			write(meta, EditorFiles.pretty(root) + "\n", icon);
+		} catch (JsonParseException e) {
+			reply.accept(new Made(id, false, "ucm.editor.zip.bad_meta"));
+			return;
+		} catch (IOException e) {
+			Constants.LOGGER.warn("Couldn't change {}", meta, e);
+			reply.accept(new Made(id, false, "ucm.editor.io_failed"));
+			return;
+		}
+		reply.accept(new Made(id, true, "ucm.editor.pack.changed"));
+	}
+
+	@Nullable
+	public static String badIcon(byte[] png) {
+		if (png.length > MAX_ICON) return "ucm.editor.pack.icon.too_big";
+		PngInfo size;
+		try {
+			size = PngInfo.fromBytes(png);
+		} catch (IOException e) {
+			return "ucm.editor.pack.icon.not_png";
+		}
+		if (size.width() < 1 || size.height() < 1) return "ucm.editor.pack.icon.not_png";
+		if (size.width() > 512 || size.height() > 512) return "ucm.editor.pack.icon.too_wide";
+		return size.width() == size.height() ? null : "ucm.editor.pack.icon.not_square";
+	}
+
+	private static void write(Path meta, String text, @Nullable byte[] png) throws IOException {
+		Path icon = meta.resolveSibling("pack.png"), newMeta = meta.resolveSibling("pack.mcmeta.tmp"), newIcon = meta.resolveSibling("pack.png.tmp");
+		boolean replaced = png != null && png.length > 0;
+		try {
+			Files.writeString(newMeta, text);
+			if (replaced) {
+				Files.write(newIcon, png);
+				Files.move(newIcon, icon, StandardCopyOption.REPLACE_EXISTING);
+			} else if (png != null) Files.deleteIfExists(icon);
+			Files.move(newMeta, meta, StandardCopyOption.REPLACE_EXISTING);
+		} finally {
+			Files.deleteIfExists(newMeta);
+			Files.deleteIfExists(newIcon);
+		}
+	}
+
+	public static void icon(ServerPlayer player, String id, Consumer<byte[]> reply) {
+		if (!EditorFiles.allowed(player) || !exists(player.server, id)) return;
+		Path icon = player.server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(id.substring(EditorFiles.FOLDER_PACK.length())).resolve("pack.png");
+		if (!Files.isRegularFile(icon, LinkOption.NOFOLLOW_LINKS)) return;
+		offThread(player.server, () -> readIcon(icon), png -> {
+			if (badIcon(png) == null) reply.accept(png);
+		});
+	}
+
+	private static byte[] readIcon(Path icon) {
+		try (InputStream in = Files.newInputStream(icon)) {
+			return in.readNBytes(MAX_ICON + 1);
+		} catch (IOException e) {
+			Constants.LOGGER.warn("Couldn't read {}", icon, e);
+			return new byte[0];
+		}
 	}
 
 	public static void delete(ServerPlayer player, String id, Consumer<Deleted> reply) {
@@ -224,11 +319,13 @@ public final class EditorPacks {
 		}
 	}
 
-	static String meta(String description) {
-		JsonObject pack = new JsonObject(), root = new JsonObject();
+	static String meta(String name, String description) {
+		JsonObject pack = new JsonObject(), ucm = new JsonObject(), root = new JsonObject();
 		pack.addProperty("pack_format", SharedConstants.getCurrentVersion().getPackVersion(PackType.SERVER_DATA));
 		pack.addProperty("description", description);
+		ucm.addProperty("name", name);
 		root.add("pack", pack);
+		root.add(Constants.MOD_ID, ucm);
 		return EditorFiles.pretty(root) + "\n";
 	}
 
