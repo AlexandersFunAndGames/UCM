@@ -12,6 +12,7 @@ import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.alexander.ucm.neoforge.client.editor.Motion;
 import com.alexander.ucm.neoforge.client.editor.PackPicker;
 import com.alexander.ucm.neoforge.client.editor.Showing;
+import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -169,7 +170,7 @@ public class AnimationScreen extends FittedScreen {
 		toFront();
 		dialog = asking;
 		dialog.show(root);
-		dialog.style(s -> s.zIndex(2));
+		dialog.style(s -> s.zIndex(2).background(Themes.DIM));
 	}
 
 	void toFront() {

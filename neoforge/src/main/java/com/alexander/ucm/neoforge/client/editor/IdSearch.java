@@ -128,7 +128,7 @@ class IdSearch extends SearchComponent<String> {
 		if (!id.equals(getValue() == null ? "" : getValue())) setSelected(id);
 	}
 
-	private static boolean matches(String id, Component name, String typed) {
+	static boolean matches(String id, Component name, String typed) {
 		return id.contains(typed) || name.getString().toLowerCase(Locale.ROOT).contains(typed);
 	}
 

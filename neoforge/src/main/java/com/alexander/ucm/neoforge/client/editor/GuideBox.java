@@ -112,10 +112,10 @@ class GuideBox extends UIElement {
 		last = step;
 		roomX = root.getSizeWidth();
 		roomY = root.getSizeHeight();
-		boolean reading = now.asking().equals("link");
+		boolean reading = now.asking().equals("link") || now.asking().equals("sounds");
 		GuideStep.Back back = reading ? null : step.needs().back(now);
 		boolean beside = step.needs().isOutside() && EditorWindow.hosts(screen);
-		if (!reading || !body.isDisplayed()) say(step, back, beside ? ".window" : "");
+		if (!reading || fresh || !body.isDisplayed()) say(step, back, beside ? ".window" : "");
 		List<String> outline = reading || beside && back == null ? List.of() : back == null ? step.outline(now) : back.outline();
 		UIElement about = target(root, outline, getModularUI().getDragHandler().isDragging());
 		if (back == null && !scrolled && about != null && about.getSizeHeight() > 0) {
@@ -129,6 +129,8 @@ class GuideBox extends UIElement {
 		}
 		boolean covers = place(root, target, outline);
 		if (!fresh && covers) cramped = true;
+		int z = now.asking().equals("sounds") && (root.getSizeWidth() - screen.dialog.overlay.getSizeWidth()) / 2 < getSizeWidth() + GAP ? 0 : 50;
+		if (getStyle().zIndex() != z) style(s -> s.zIndex(z));
 	}
 
 	private void dismiss() {

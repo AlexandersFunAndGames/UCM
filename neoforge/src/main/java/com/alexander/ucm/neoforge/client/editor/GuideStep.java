@@ -160,7 +160,7 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 	public enum Link {
 		DATA_PACK("https://minecraft.wiki/w/Data_pack"),
 		EFFECTS("https://minecraft.wiki/w/Effect"),
-		SOUNDS("https://minecraft.wiki/w/Sounds.json/Java_Edition_values"),
+		SOUNDS(null),
 		EASINGS("https://easings.net/"),
 		INSTALL("https://minecraft.wiki/w/Tutorial:Installing_a_data_pack");
 

@@ -441,7 +441,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			save();
 			return true;
 		}
-		if (showingBlocks && !(modularUI.getFocusedElement() instanceof TextField) && blockView.shortcut(key, modifiers)) return true;
+		if (showingBlocks && !asking() && !(modularUI.getFocusedElement() instanceof TextField) && blockView.shortcut(key, modifiers)) return true;
 		if (key == GLFW.GLFW_KEY_ESCAPE && modularUI.getFocusedElement() instanceof Menu<?, ?> menu) {
 			menu.close();
 			return true;
@@ -720,6 +720,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	protected void show(Dialog shown) {
 		dialog = shown;
 		shown.show(root);
+		shown.style(s -> s.background(Themes.DIM));
 	}
 
 	private void refreshTree() {

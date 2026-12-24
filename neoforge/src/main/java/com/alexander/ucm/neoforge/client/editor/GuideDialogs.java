@@ -67,17 +67,21 @@ public final class GuideDialogs {
 	}
 
 	static void link(FittedScreen screen, GuideStep.Link link) {
+		if (link == GuideStep.Link.SOUNDS) {
+			sounds(screen);
+			return;
+		}
 		Minecraft mc = Minecraft.getInstance();
 		if (!mc.options.chatLinksPrompt().get()) {
 			Util.getPlatform().openUri(link.address);
 			return;
 		}
 		if (screen.asked().equals("link")) return;
-		Dialog under = screen.asking() ? screen.dialog : null;
+		Runnable back = back(screen);
 		Dialog ask = dialog("ucm.tutorial.link", 270);
 		ask.setId("link");
 		ask.addContent(wrapped(Component.literal(link.address)));
-		ask.setOnClose(() -> screen.dialog = under);
+		ask.setOnClose(back);
 		ask.addButton(new Button().setText("ucm.tutorial.link.open").setOnClick(e -> {
 			ask.close();
 			Util.getPlatform().openUri(link.address);
@@ -89,6 +93,19 @@ public final class GuideDialogs {
 		}));
 		ask.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> ask.close()));
 		screen.show(ask);
+	}
+
+	private static void sounds(FittedScreen screen) {
+		if (screen.asked().equals("sounds")) return;
+		SoundList list = new SoundList(screen);
+		list.setOnClose(back(screen));
+		screen.show(list);
+		list.search.focus();
+	}
+
+	private static Runnable back(FittedScreen screen) {
+		Dialog under = screen.asking() ? screen.dialog : null;
+		return () -> screen.dialog = under;
 	}
 
 	public static void easings(FittedScreen screen) {

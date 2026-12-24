@@ -31,6 +31,7 @@ public final class Themes {
 	public static final ResourceLocation SHEET = Constants.id("textures/gui/editor.png");
 	public static final IGuiTexture REMOVE = icon(80, 0, 32, 16), ADD = icon(96, 0, 48, 16), UP = icon(0, 16, 64, 16), DOWN = icon(16, 16, 80, 16),
 		POP_OUT = icon(0, 32, 96, 16), PUT_BACK = icon(16, 32, 112, 16), PREVIEW = icon(32, 32, 48, 32), PREVIEW_ON_BLUE = SpriteTexture.of(SHEET).setSprite(48, 32, 10, 10);
+	public static final IGuiTexture DIM = new ColorRectTexture(0x80000000);
 
 	private static IGuiTexture icon(int u, int v, int flatU, int flatV) {
 		SpriteTexture white = SpriteTexture.of(SHEET).setSprite(u, v, 10, 10);

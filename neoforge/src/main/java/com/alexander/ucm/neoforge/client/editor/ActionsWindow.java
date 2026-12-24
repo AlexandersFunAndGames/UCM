@@ -108,6 +108,7 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 	private void ask(Dialog dialog) {
 		asking = dialog;
 		dialog.show(this);
+		dialog.style(s -> s.background(Themes.DIM));
 	}
 
 	boolean pressed(int key, int modifiers) {
