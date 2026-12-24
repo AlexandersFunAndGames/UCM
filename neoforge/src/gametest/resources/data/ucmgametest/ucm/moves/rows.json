@@ -1,5 +1,0 @@
-{
-	"phases": [
-		{"name": "swing", "duration": 5, "animation": "ucmgametest:rows.move"}
-	]
-}

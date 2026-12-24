@@ -92,7 +92,7 @@ class CompletionTests {
 
 		List<String> actions = names("events/a", "{\"actions\": [{\"type\": \"|\"}]}");
 		assertTrue(actions.contains("let") && !actions.contains("add"), actions.toString());
-		assertTrue(actions.containsAll(List.of("call", "command", "spawn", "start_move")) && !actions.contains("random") && !actions.contains("data"), actions.toString());
+		assertTrue(actions.containsAll(List.of("call", "command", "spawn", "start_attack")) && !actions.contains("random") && !actions.contains("data"), actions.toString());
 		List<String> number = names("events/a", "{\"trigger\": \"entity_hurt\", \"actions\": [{\"type\": \"let\", \"name\": \"n\", \"value\": {\"type\": \"add\", \"a\": |}}]}");
 		assertTrue(number.contains("call") && number.contains("command"), number.toString());
 		assertTrue(number.contains("add") && !number.contains("let") && !number.contains("greater"), number.toString());

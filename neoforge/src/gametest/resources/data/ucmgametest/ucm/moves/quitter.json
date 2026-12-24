@@ -1,5 +1,0 @@
-{
-	"phases": [
-		{"name": "quit", "duration": 3, "scripts": {"start": "ucmgametest:quit"}}
-	]
-}

@@ -142,7 +142,7 @@ final class Combat {
 			float rest = limited("cleave", cleave, MoveParser.MAX_DAMAGE, c, where), kick = limited("shake", shake, MoveParser.MAX_SHAKE, c, where);
 			float held = limited("freeze", freeze, MoveParser.MAX_FREEZE, c, where);
 			if (held != (int) held) throw new ScriptException("freeze can't be " + held + ", it's whole ticks", where);
-			Move.Interrupt cut = interrupt.eval(c) ? new Move.Interrupt(1, 0, null, null, 0, 0) : null;
+			Move.Interrupt cut = interrupt.eval(c) ? new Move.Interrupt(1, 0, null, null) : null;
 			Move.Hit hit = Move.Hit.plain(hand, scale, push, (int) ticks, ignoreIframes.eval(c), crit == null ? null : crit.eval(c)).with(rest, cut, sound, particle);
 			if (e instanceof Player player) {
 				PlayerAttacks.Run run = PlayerAttacks.current(player);

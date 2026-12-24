@@ -119,12 +119,14 @@ public final class LocalRows {
 			runs.remove();
 		}
 		if (following) LocalMoves.go(player, way, floats);
-		else if (!LocalMoves.following()) start(player);
+		else start(player);
 	}
 
-	static void carry(LocalPlayer player, int number, LivingEntity target) {
+	public static void carry(int sequence, int target) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (!(player.level().getEntity(target) instanceof LivingEntity taken)) return;
 		for (Run run : RUNS.values()) {
-			if (run.playing.number() == number) run.carry.add(player, target, run.carries(), run.pass());
+			if (run.playing.number() == sequence) run.carry.add(player, taken, run.carries(), run.pass());
 		}
 	}
 
@@ -144,6 +146,10 @@ public final class LocalRows {
 		Animation animation = playing.animation();
 		double at = seconds(playing, now);
 		Pass pass = Pass.between(animation, at, at).getFirst();
+		if (playing.move() && player.getAbilities().flying && ClientAnimations.skips(animation.id()).stream().anyMatch(skip -> skip.holds(pass))) {
+			player.getAbilities().flying = false;
+			player.onUpdateAbilities();
+		}
 		AnimationSkip row = due(player, run, pass);
 		if (row == null) return false;
 		double before = row.before(animation, pass), target = row.target(animation, pass);
@@ -187,8 +193,8 @@ public final class LocalRows {
 		LocalRowHits.release(player, run.playing, Pass.between(animation, run.checked, to));
 	}
 
-	static void settle(LocalPlayer player) {
-		if (following && !LocalMoves.following() && !Hits.stunned(player)) LocalMoves.settle(player, floats);
+	private static void settle(LocalPlayer player) {
+		if (following && !Hits.stunned(player)) LocalMoves.settle(player, floats);
 		following = false;
 	}
 

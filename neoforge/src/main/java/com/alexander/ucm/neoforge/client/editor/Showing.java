@@ -1,6 +1,9 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
+import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
@@ -18,8 +21,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
-public record Showing(boolean script, String open, Supplier<String> text, boolean unsaved, boolean blocks, List<String> entities, Supplier<ScriptFile> file, String asking, List<EditorPacks.Pack> packs, @Nullable Motion motion) {
+public record Showing(boolean script, String open, Supplier<String> text, boolean unsaved, boolean blocks, List<String> entities, Supplier<ScriptFile> file, String asking, List<EditorPacks.Pack> packs, List<Draft> drafts, @Nullable Motion motion) {
 	private static final Set<String> COMPARISONS = Set.of("less", "less_equal", "greater", "greater_equal");
 	private static final String NEARBY = "can_start.b.a.list";
 	static final String RADIUS = NEARBY + ".radius";
@@ -248,6 +252,15 @@ public record Showing(boolean script, String open, Supplier<String> text, boolea
 
 	private boolean isIn(String folder) {
 		return packs.stream().anyMatch(pack -> pack.id().equals(EditorClient.pack) && open.startsWith(pack.namespace() + ":" + folder));
+	}
+
+	boolean hasAttack() {
+		String attack = open.replace(":animations/", ":attacks/");
+		return animation() && entities.isEmpty() && Stream.concat(EditorClient.files.stream().map(EditorFiles.File::id), waiting()).anyMatch(attack::equals);
+	}
+
+	Stream<String> waiting() {
+		return drafts.stream().filter(draft -> draft instanceof Clip clip && clip.goal() != null).map(draft -> ((Clip) draft).goal().id());
 	}
 
 	boolean saved() {

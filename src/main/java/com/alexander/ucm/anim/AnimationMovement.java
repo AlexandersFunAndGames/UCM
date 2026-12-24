@@ -54,7 +54,8 @@ public record AnimationMovement(Where where, float from, float to, Move.Movement
 		float from = AnimationRows.time(object, "from", animation, where, parser), to = AnimationRows.time(object, "to", animation, where, parser);
 		if (from >= to) parser.fail(where.child("to"), "has to be above \"from\"");
 		float start = from < to ? from : 0, end = from < to ? to : animation.length();
-		Move.Movement movement = MoveParser.movement(object, start, end, "seconds into the animation, above " + start + " up to " + end + (from < to ? " like the movement" : ""), at, parser);
+		Move.Movement movement = MoveParser.movement(object, start, end,
+			"seconds into the animation, above " + start + " up to " + end + (from < to ? " like the movement" : ""), at, parser);
 		for (AnimationMovement other : rows) {
 			if (!(from < to) || from >= other.to || other.from >= to) continue;
 			parser.fail(where, "overlaps " + other.where.path() + ", only one can move at a time");
@@ -63,11 +64,14 @@ public record AnimationMovement(Where where, float from, float to, Move.Movement
 		if (errors.size() == before) rows.add(new AnimationMovement(where, from, to, movement));
 	}
 
+	// pass the returned Start into the next call
 	@Nullable
 	Start move(LivingEntity entity, Pass pass, @Nullable Start start) {
 		if (pass.to() < from || pass.from() >= to) return start;
 		boolean starts = pass.from() < from;
-		if (starts || start == null || !start.row.equals(where)) start = new Start(where, movement.body() ? entity.yBodyRot : entity.getYHeadRot(), movement.floats(entity.onGround()));
+		// a reload can add a row that's already halfway through
+		if (starts || start == null || !start.row.equals(where))
+			start = new Start(where, movement.body() ? entity.yBodyRot : entity.getYHeadRot(), movement.floats(entity.onGround()));
 		if (starts) {
 			if (movement.reset()) entity.setDeltaMovement(Vec3.ZERO);
 			if (!movement.impulse().equals(Vec3.ZERO)) entity.push(movement.push(start.heading, entity.getXRot()));
@@ -76,6 +80,7 @@ public record AnimationMovement(Where where, float from, float to, Move.Movement
 		if (!movement.moves(since) || entity.isPassenger()) return start;
 		Vec3 way = Move.Movement.turned(movement.at(progress(pass.to())).subtract(movement.at(since)), start.heading);
 		double falling = entity.getDeltaMovement().y;
+		// a completely flat move would take it off the ground
 		if (!start.floats && entity.onGround()) way = way.add(0, -0.08, 0);
 		entity.move(MoverType.SELF, way);
 		entity.setDeltaMovement(0, start.floats ? 0 : falling, 0);

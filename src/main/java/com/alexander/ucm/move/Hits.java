@@ -2,6 +2,7 @@ package com.alexander.ucm.move;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.ai.ScriptGoal;
+import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.mixin.AttributeInstanceAccessor;
@@ -47,6 +48,7 @@ public final class Hits {
 	public static final int MAX_TARGETS = 32;
 	public static final double SLACK = 1;
 	public static final int MAX_REWIND = 20;
+	private static final int INTERPOLATION = 3;
 	private static final double TELEPORTED = 8;
 	private static final ResourceLocation CREATIVE_REACH = ResourceLocation.withDefaultNamespace("creative_mode_entity_range");
 	private static final ResourceLocation DAMAGE = Constants.id("move_damage");
@@ -115,10 +117,6 @@ public final class Hits {
 
 	public static List<Move.Area> around(Player player, @Nullable Weapon weapon, Move.Hit blade) {
 		return List.of(new Move.Area(Move.Shape.BLADE, reach(player, weapon, blade), 0, Vec3.ZERO, Vec3.ZERO, 0));
-	}
-
-	public static double attackSpeed(Player player, Move move) {
-		return attackSpeed(player, move.hand());
 	}
 
 	public static double attackSpeed(Player player, InteractionHand hand) {
@@ -338,6 +336,21 @@ public final class Hits {
 		return box.contains(from) ? from : box.clip(from, to).orElse(null);
 	}
 
+	public static boolean touched(Player player, Move.Hit hit, List<Move.Area> path, LivingEntity target, boolean throughWalls) {
+		AABB box = target.getBoundingBox();
+		if (touches(player, hit, path, box, 0) && (throughWalls || seen(player, box))) return true;
+		int behind = PlayerAttacks.roundTrip(player) + INTERPOLATION + target.getType().updateInterval();
+		List<AABB> past = past(target, player instanceof ServerPlayer ? Math.min(behind, PlatformHelper.getInstance().hitRewind()) : 0);
+		return touches(player, hit, path, box, SLACK) && (throughWalls || seen(player, box))
+			|| past.stream().anyMatch(was -> touches(player, hit, path, was, 0) && (throughWalls || seen(player, was)));
+	}
+
+	private static boolean touches(Player player, Move.Hit hit, List<Move.Area> path, AABB box, double slack) {
+		if (path.isEmpty()) return false;
+		Move.Area area = path.getFirst();
+		return (area.shape() != Move.Shape.BLADE || along(player, hit, area.range(), box, slack)) && touches(player, path, box.inflate(slack));
+	}
+
 	public static boolean attack(Player player, LivingEntity entity, Move.Hit with, boolean first, @Nullable Vec3 along) {
 		if (with.ignoreIframes()) entity.invulnerableTime = 0;
 		AttributeInstance damage = player.getAttribute(Attributes.ATTACK_DAMAGE);
@@ -439,7 +452,7 @@ public final class Hits {
 	}
 
 	public static boolean open(LivingEntity entity) {
-		if (entity instanceof Player player) return PlayerMoves.winding(player) || PlayerAttacks.winding(player);
+		if (entity instanceof Player player) return PlayerAttacks.winding(player);
 		if (!(entity instanceof Mob mob)) return false;
 		if (ScriptGoal.winding(mob)) return true;
 		try {
@@ -483,7 +496,7 @@ public final class Hits {
 		if (entity instanceof Mob mob) mob.getNavigation().stop();
 		if (entity instanceof Creeper creeper) creeper.setSwellDir(-1);
 		if (entity instanceof ServerPlayer player) {
-			PlayerMoves.interrupt(player);
+			Animator.dropEnded(player, null);
 			PlayerAttacks.interrupt(player);
 			PlatformHelper.getInstance().stun(player, ticks);
 		}

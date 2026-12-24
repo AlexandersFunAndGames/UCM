@@ -91,6 +91,17 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		new GuideStep("ai", "save", Need.CALMS, (start, now) -> now.saved() && now.calms(), List.of("save")),
 		new GuideStep("ai", "watch", Need.CALM, (start, now) -> false, List.of("close")),
 		end("ai", null),
+		new GuideStep("attack", "card", Need.START_PAGE, (start, now) -> now.asking().equals("new_attack") || isNew(now) && now.hasAttack(), List.of("start_attack")),
+		new GuideStep("attack", "name", Need.NEW_ATTACK, (start, now) -> isNew(now) && now.hasAttack(), NEW_THING),
+		new GuideStep("attack", "key", Need.ATTACK, (start, now) -> now.hasAttack() && now.motion().atZero() && !now.motion().held(), List.of("add_key", "close")),
+		new GuideStep("attack", "swing", Need.ATTACK, (start, now) -> now.hasAttack() && now.motion().later() && !now.motion().held(), List.of("ruler", "axis_x")),
+		new GuideStep("attack", "hitbox", Need.HITBOX, (start, now) -> now.hasAttack() && now.motion().hit() >= 0 && now.motion().hit() != start.motion().hit() && !now.motion().held(), List.of("row_hitboxes_0")),
+		new GuideStep("attack", "reach", Need.HITBOX, (start, now) -> now.hasAttack() && now.motion().reach() >= 0 && now.motion().reach() != start.motion().reach() && !now.motion().held(), List.of("field_range", "row_hitboxes_0")),
+		new GuideStep("attack", "movement", Need.ATTACK, (start, now) -> now.hasAttack() && now.motion().moves(), List.of("row_add")),
+		new GuideStep("attack", "play", Need.ATTACK, (start, now) -> now.hasAttack() && now.motion().playing(), List.of("play")),
+		new GuideStep("attack", "save", Need.ATTACK, (start, now) -> now.hasAttack() && now.saved(), List.of("save")),
+		new GuideStep("attack", "watch", Need.SWINGS, (start, now) -> false, List.of("close")),
+		end("attack", null),
 		new GuideStep("share", "export", Need.PACK, (start, now) -> false, List.of("manage"), Link.INSTALL),
 		end("share", null));
 
@@ -127,6 +138,7 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 	}
 
 	List<String> outline(Showing now) {
+		if (name.equals("swing") && now.motion() != null) return List.of(now.motion().time() > 0 ? "axis_x" : "ruler", "close");
 		if (outline.stream().noneMatch(id -> id.startsWith("@"))) return outline;
 		boolean finished = now.chance();
 		return outline.stream().filter(id -> !finished || !id.startsWith("@if.condition")).map(id -> {
@@ -165,10 +177,12 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 
 	public record Back(String text, List<String> outline) {
 		private static final Back CLOSE = new Back("close", List.of("close"));
+		private static final Back ANIMATOR = new Back("animator", List.of("close"));
 		private static final Back PACK = new Back("pack", NEW_PACK);
 		private static final Back ANIMATION = new Back("new_animation", List.of("start_animation"));
 		private static final Back BEHAVIOR = new Back("behavior", List.of("start_behavior"));
 		private static final Back EVENT = new Back("event", List.of("start_event"));
+		private static final Back ATTACK = new Back("new_attack", List.of("start_attack"));
 
 		public String lang() {
 			return "ucm.tutorial.back." + text;
@@ -176,26 +190,42 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 	}
 
 	public enum Need {
-		EDITOR, START_PAGE, NEW_BEHAVIOR, GOAL, MADE_GOAL, BLOCKS, NEARBY, START_IF, FLOATS, PLAYS, WORLD, CLOSE, NEW_ANIMATION, ANIMATION, ANIMATOR, NEW_EVENT, EVENT, ACTIONS, ACTIONS_IF, DODGES, DATA, MADE_EVENT, STORES, COUNTS, THIRD, VANISHES, BODY, RINGS, CALLS, AI, CALMS, HIT, HITS, DODGED, CALM, PACK;
+		EDITOR, START_PAGE, NEW_BEHAVIOR, GOAL, MADE_GOAL, BLOCKS, NEARBY, START_IF, FLOATS, PLAYS, WORLD, CLOSE, NEW_ANIMATION, ANIMATION, ANIMATOR, NEW_EVENT, EVENT, ACTIONS, ACTIONS_IF, DODGES, DATA, MADE_EVENT, STORES, COUNTS, THIRD, VANISHES, BODY, RINGS, CALLS, AI, CALMS, HIT, HITS, DODGED, CALM, PACK, NEW_ATTACK, ATTACK, HITBOX, SWINGS;
 
 		public boolean isOutside() {
-			return this == WORLD || this == CLOSE || hits() || this == CALM;
+			return this == WORLD || this == CLOSE || hits() || this == CALM || this == SWINGS;
 		}
 
 		boolean hits() {
 			return this == HIT || this == HITS || this == DODGED;
 		}
 
+		boolean hasMob() {
+			return this != SWINGS;
+		}
+
 		boolean compares() {
-			return this == BLOCKS;
+			return this == BLOCKS || this == HITBOX;
+		}
+
+		boolean comparable(Showing start) {
+			return this == HITBOX ? start.motion() != null && start.motion().hit() >= 0 : start.file().get() != null;
 		}
 
 		@Nullable
 		Back back(Showing now) {
-			boolean animates = this == ANIMATION || this == ANIMATOR;
-			if (now.script() == animates) return animates ? new Back("animations", List.of("animations")) : new Back("animator", List.of("close"));
+			if (this == SWINGS) return null;
+			if ((this == ATTACK || this == HITBOX) && !hasMadeAttack() && now.waiting().noneMatch(id -> id.contains(":attacks/"))) return attack(now);
+			boolean animates = this == ANIMATION || this == ANIMATOR || this == ATTACK || this == HITBOX;
+			if (now.script() == animates) return animates ? new Back("animations", List.of("animations")) : Back.ANIMATOR;
 			return switch (this) {
-				case EDITOR, ANIMATOR -> null;
+				case EDITOR, ANIMATOR, SWINGS -> null;
+				case NEW_ATTACK -> dialog(now, "new_attack", Back.ATTACK);
+				case ATTACK -> now.hasAttack() ? null : new Back("attack", List.of(now.entities().isEmpty() ? "picker" : "who"));
+				case HITBOX -> {
+					Back back = ATTACK.back(now);
+					yield back != null || now.motion().hit() >= 0 ? back : new Back("hitbox", List.of("row_add"));
+				}
 				case START_PAGE -> page(now);
 				case NEW_BEHAVIOR -> dialog(now, "new_behavior", Back.BEHAVIOR);
 				case NEW_ANIMATION -> dialog(now, "new_animation", Back.ANIMATION);
@@ -293,6 +323,12 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 			return now.asking().equals("new_pack") ? Back.PACK : null;
 		}
 
+		private static Back attack(Showing now) {
+			if (!now.script()) return Back.ANIMATOR;
+			Back back = dialog(now, "new_attack", Back.ATTACK);
+			return back == null ? new Back("name", NEW_THING) : back;
+		}
+
 		private static Back goal(Showing now) {
 			return file(now, "goals", "new_behavior", "open", Back.BEHAVIOR);
 		}
@@ -309,6 +345,11 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 
 		private static boolean isMade(String folder) {
 			return EditorClient.files.stream().anyMatch(file -> file.pack().equals(EditorClient.pack) && file.id().contains(":" + folder + "/"));
+		}
+
+		private static boolean hasMadeAttack() {
+			return EditorClient.files.stream().filter(file -> file.pack().equals(EditorClient.pack) && file.id().contains(":attacks/"))
+				.anyMatch(file -> EditorClient.files.stream().anyMatch(other -> other.id().equals(file.id().replace(":attacks/", ":animations/"))));
 		}
 
 		private static Back file(Showing now, String folder, String dialog, String open, Back card) {

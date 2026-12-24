@@ -445,9 +445,9 @@ public class AnimationScreen extends FittedScreen {
 
 	@Override
 	protected Showing showing() {
-		Motion motion = clip == null ? null : Motion.of(clip, bone, time(), isPlaying(), press.isDown());
-		return new Showing(false, clip == null ? "" : clip.file().toString(), () -> "", clip != null && clip.dirty(), false,
-			mob() == null ? List.of() : List.of(EntityType.getKey(mob()).toString()), () -> null, asked(), EditorClient.packs, motion);
+		Motion motion = clip == null ? null : Motion.of(clip, rows.get(), bone, time(), isPlaying(), press.isDown());
+		return new Showing(false, clip == null ? "" : clip.file().toString(), () -> "", !drafts.toSave(clip).isEmpty(), false,
+			mob() == null ? List.of() : List.of(EntityType.getKey(mob()).toString()), () -> null, asked(), EditorClient.packs, drafts.unsaved(), motion);
 	}
 
 	@Override

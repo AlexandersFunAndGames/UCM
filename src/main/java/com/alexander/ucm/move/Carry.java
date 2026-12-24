@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+// also run on the attacker's client or entities trail behind
 public final class Carry {
 	private static final TagKey<EntityType<?>> BOSSES = TagKey.create(Registries.ENTITY_TYPE, ResourceLocation.fromNamespaceAndPath("c", "bosses"));
 	public static final double PULL = 0.4, GAP = 0.6;
@@ -25,8 +26,10 @@ public final class Carry {
 	private final Map<LivingEntity, Vec3> held = new LinkedHashMap<>();
 	private boolean going;
 
+	// mobs on a ladder or vine aren't pushable but should still come along
 	public static boolean canCarry(LivingEntity target) {
-		return target.isAlive() && Behavior.PUSHABLE.apply(target, target instanceof Liftable || target.isPushable() || target.onClimbable()) && target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE) < 1 && !target.getType().is(BOSSES);
+		return target.isAlive() && Behavior.PUSHABLE.apply(target, target instanceof Liftable || target.isPushable() || target.onClimbable())
+			&& target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE) < 1 && !target.getType().is(BOSSES);
 	}
 
 	public void add(LivingEntity carrier, LivingEntity target) {
@@ -57,11 +60,13 @@ public final class Carry {
 
 	private void pull(LivingEntity carrier, LivingEntity target, Vec3 to) {
 		Vec3 way = to.subtract(target.position());
+		// Entity.move that far would collision check every block
 		if (way.lengthSqr() > TELEPORTED * TELEPORTED) {
 			held.remove(target);
 			return;
 		}
 		if (target instanceof ServerPlayer) {
+			// players move themselves, only velocity works
 			target.setDeltaMovement(way);
 			target.hurtMarked = true;
 			held.put(target, to.subtract(carrier.position()));
@@ -72,6 +77,7 @@ public final class Carry {
 			held.put(target, target.position().subtract(carrier.position()));
 		}
 		target.resetFallDistance();
+		// every stun sends a packet, only refresh near the end
 		if (!target.level().isClientSide && ((Stunnable) target).ucm$stunnedUntil() - target.level().getGameTime() <= 2) Hits.stun(target, 5);
 		if (target.position().distanceToSqr(to) > STUCK * STUCK) held.remove(target);
 	}
@@ -85,6 +91,7 @@ public final class Carry {
 	private void settle() {
 		held.keySet().forEach(target -> {
 			if (!target.level().isClientSide) return;
+			// the server won't resend a still entity's position
 			Vec3 real = target.getPositionCodec().decode(0, 0, 0);
 			target.lerpTo(real.x, real.y, real.z, target.getYRot(), target.getXRot(), 3);
 		});

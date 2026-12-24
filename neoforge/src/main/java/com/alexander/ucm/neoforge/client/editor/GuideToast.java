@@ -1,6 +1,9 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.ai.AiEdit;
+import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.neoforge.client.move.ClientAttacks;
 import com.alexander.ucm.neoforge.EditorClient;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
@@ -30,6 +33,7 @@ public final class GuideToast {
 	private static int wait;
 	private static boolean taken;
 	private static volatile boolean calm;
+	private static int swing;
 	private static int left;
 
 	public static void tick() {
@@ -47,6 +51,7 @@ public final class GuideToast {
 			case HITS -> 3;
 			case DODGED -> 8;
 			case CLOSE -> 300;
+			case SWINGS -> 3;
 			default -> 100;
 		};
 		if (toast == null || left > 0 || taken != Guide.isTaken()) {
@@ -54,8 +59,9 @@ public final class GuideToast {
 			flash = 0;
 			hits.clear();
 			calm = false;
+			swing = 0;
 			taken = Guide.isTaken();
-			boolean zombie = !Guide.knowsMob() || Guide.mob() == EntityType.ZOMBIE;
+			boolean zombie = !step.needs().hasMob() || !Guide.knowsMob() || Guide.mob() == EntityType.ZOMBIE;
 			show(new TutorialToast(TutorialToast.Icons.MOUSE, Component.translatable(step.lang(zombie ? "toast" : "toast.other")), Component.translatable(taken ? "ucm.tutorial.toast.peaceful" : step.lang("toast.text")), enough > 1));
 		}
 		boolean dodged = dodged();
@@ -63,6 +69,7 @@ public final class GuideToast {
 			case HIT, HITS, DODGED -> gotHit(mc.player) || dodged;
 			case CLOSE -> !near(mc.player, 5).isEmpty();
 			case CALM -> meetsCalm(mc);
+			case SWINGS -> swung(mc.player);
 			default -> !near(mc.player, 16).isEmpty();
 		};
 		if (!seen) return;
@@ -80,6 +87,18 @@ public final class GuideToast {
 		}
 		show(new TutorialToast(TutorialToast.Icons.RECIPE_BOOK, Component.translatable("ucm.tutorial.toast.back"), Component.translatable("ucm.tutorial.toast.back.text"), false));
 		left = 300;
+	}
+
+	private static boolean swung(Player player) {
+		List<Playing> list = ClientAnimations.playing(player.getId(), player.level().getGameTime());
+		if (list == null) return false;
+		for (Playing playing : list) {
+			if (!playing.move() || playing.number() <= swing || ClientAttacks.attacks().attacks().values().stream()
+				.noneMatch(attack -> attack.animation() != null && attack.animation().animation().equals(playing.animation().id()))) continue;
+			swing = playing.number();
+			return true;
+		}
+		return false;
 	}
 
 	private static List<Entity> near(Player player, int distance) {

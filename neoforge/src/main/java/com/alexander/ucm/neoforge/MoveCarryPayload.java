@@ -1,7 +1,7 @@
 package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
-import com.alexander.ucm.neoforge.client.move.LocalMoves;
+import com.alexander.ucm.neoforge.client.move.LocalRows;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -16,7 +16,7 @@ public record MoveCarryPayload(int sequence, int target) implements CustomPacket
 		MoveCarryPayload::new);
 
 	public void handle(IPayloadContext context) {
-		LocalMoves.carry(sequence, target);
+		LocalRows.carry(sequence, target);
 	}
 
 	@Override

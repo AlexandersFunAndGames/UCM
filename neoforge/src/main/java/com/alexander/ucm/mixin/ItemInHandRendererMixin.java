@@ -3,7 +3,6 @@ package com.alexander.ucm.mixin;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.alexander.ucm.neoforge.client.move.LocalAttacks;
-import com.alexander.ucm.neoforge.client.move.LocalMoves;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -57,8 +56,7 @@ public abstract class ItemInHandRendererMixin {
 	@ModifyExpressionValue(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getAttackStrengthScale(F)F"))
 	private float ucm$keepUp(float strength) {
 		int ticks = ((LivingEntityAccessor) minecraft.player).ucm$getAttackStrengthTicker();
-		boolean model = LocalMoves.timeline() != null && LocalMoves.timeline().phase().model() || LocalAttacks.model();
-		if (model && FirstPerson.on()) ucm$up = true;
+		if (LocalAttacks.model() && FirstPerson.on()) ucm$up = true;
 		else if (strength == 1 || ticks <= ucm$strengthTicks) ucm$up = false;
 		ucm$strengthTicks = ticks;
 		return ucm$up ? 1 : strength;
@@ -70,9 +68,11 @@ public abstract class ItemInHandRendererMixin {
 	}
 
 	@Inject(method = "renderHandsWithItems", at = @At("HEAD"))
-	private void ucm$sampleHands(float partialTick, PoseStack pose, MultiBufferSource.BufferSource buffers, LocalPlayer player, int light, CallbackInfo ci) {
+	private void ucm$sampleHands(float partialTick, PoseStack pose, MultiBufferSource.BufferSource buffers, LocalPlayer player,
+		int light, CallbackInfo ci) {
 		FirstPerson.sample(player, partialTick, pose);
-		if (LocalMoves.timeline() != null && EmptyHands.off(player)) offHandItem = ItemStack.EMPTY;
+		// the off hand can still be lowering, the attack swing would bring it back up
+		if (LocalAttacks.playing() && EmptyHands.off(player)) offHandItem = ItemStack.EMPTY;
 		boolean thrown = EmptyHands.has(player);
 		boolean main = FirstPerson.waits(thrown ? ItemStack.EMPTY : mainHandItem), off = FirstPerson.waits(offHandItem);
 		if (ucm$mainWaits && !main || ucm$thrown && !thrown) mainHandHeight = oMainHandHeight = 0;
@@ -121,6 +121,7 @@ public abstract class ItemInHandRendererMixin {
 	private void ucm$animateItem(ItemInHandRenderer renderer, LivingEntity entity, ItemStack stack, ItemDisplayContext context, boolean left, PoseStack pose, MultiBufferSource buffers, int light,
 		Operation<Void> original) {
 		FirstPerson.Hand item = FirstPerson.item(left ? HumanoidArm.LEFT : HumanoidArm.RIGHT);
+		// the item's grip is at 0 0 0 here, vanilla pops this pose right after
 		if (item != null) item.transform(pose, 0, 0, 0);
 		FirstPerson.blend(entity, stack, context, left, pose);
 		original.call(renderer, entity, stack, context, left, pose, buffers, light);

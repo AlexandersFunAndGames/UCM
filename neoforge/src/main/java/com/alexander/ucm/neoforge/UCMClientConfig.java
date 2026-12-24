@@ -98,15 +98,6 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.tutorial_step")
 		.define("tutorial_step", "");
 
-	public enum AttackTooltip {
-		HOLD_SHIFT, ALWAYS, OFF
-	}
-
-	public static final ModConfigSpec.EnumValue<AttackTooltip> ATTACK_TOOLTIP = BUILDER
-		.comment("Weapon tooltips list their attacks. HOLD_SHIFT while shift is down, ALWAYS right away, OFF never")
-		.translation("ucm.configuration.attack_tooltip")
-		.defineEnum("attack_tooltip", AttackTooltip.HOLD_SHIFT);
-
 	static final ModConfigSpec SPEC = BUILDER.build();
 
 	private UCMClientConfig() {

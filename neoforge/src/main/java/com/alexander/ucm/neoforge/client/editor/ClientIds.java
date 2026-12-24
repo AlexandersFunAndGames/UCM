@@ -5,7 +5,6 @@ import com.alexander.ucm.editor.model.IdSource;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.move.ClientAttacks;
-import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.script.IdKind;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
@@ -47,7 +46,6 @@ final class ClientIds {
 			case FUNCTION -> files("functions/");
 			case ITEM -> tagged(BuiltInRegistries.ITEM);
 			case MEMORY -> names(BuiltInRegistries.MEMORY_MODULE_TYPE);
-			case MOVE -> scripted(ClientMoves.moves().moves().keySet());
 			case PARTICLE -> names(BuiltInRegistries.PARTICLE_TYPE);
 			case PARTICLE_SPRITE -> sorted(((TextureAtlas) Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES)).getTextures().keySet().stream()
 				.filter(id -> !id.equals(MissingTextureAtlasSprite.getLocation())));

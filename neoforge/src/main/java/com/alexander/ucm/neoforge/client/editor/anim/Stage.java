@@ -64,6 +64,7 @@ final class Stage extends UIElement {
 		views.layout(l -> l.flexDirection(FlexDirection.ROW)).addChildren(third, first, split, small);
 		tools.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(1).top(1).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(4)).style(s -> s.zIndex(1))
 			.addChildren(views, space, trail, blade, item, target);
+		status.textStyle(s -> s.textWrap(TextWrap.HIDE)).setOverflowVisible(false);
 		status.setAllowHitTest(false).style(s -> s.zIndex(1)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(1).widthPercent(95));
 		problem.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).topPercent(45).widthPercent(95));
 		layout(l -> l.flex(1).widthPercent(100).flexDirection(FlexDirection.ROW)).addChildren(mini.back, thirdPerson, firstPerson, mini, problem, status, tools);

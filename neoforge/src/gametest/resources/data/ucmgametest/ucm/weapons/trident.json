@@ -1,5 +1,4 @@
 {
 	"items": ["minecraft:trident"],
-	"attacks": ["ucmgametest:cut"],
 	"reach": 4.5
 }

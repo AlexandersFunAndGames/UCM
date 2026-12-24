@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.move;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationSkip;
 import com.alexander.ucm.anim.AnimationStop;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animator;
@@ -9,11 +10,11 @@ import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.attack.Chain;
+import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.mixin.KeyMappingAccessor;
 import com.alexander.ucm.mixin.MultiPlayerGameModeAccessor;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
-import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.AnimationStopRowPayload;
@@ -148,7 +149,7 @@ public final class LocalAttacks {
 	}
 
 	private static boolean free(LocalPlayer player) {
-		return !player.isSpectator() && !ClientMoves.moves().hasMoves(player) && !EmptyHands.has(player);
+		return !player.isSpectator() && !EmptyHands.has(player);
 	}
 
 	public static boolean handles(Minecraft mc) {
@@ -157,6 +158,14 @@ public final class LocalAttacks {
 
 	public static boolean blocksUse() {
 		return useTaken;
+	}
+
+	public static boolean playing() {
+		return running;
+	}
+
+	public static void interrupt() {
+		if (running) replace(Minecraft.getInstance().player);
 	}
 
 	private static boolean swings(Minecraft mc, Move.Trigger input, int held) {
@@ -339,7 +348,7 @@ public final class LocalAttacks {
 	}
 
 	private static void stopAnimation(LocalPlayer player) {
-		if (last.playing.stoppedAt() == Double.POSITIVE_INFINITY) ClientAnimations.stop(now(), player.getId(), last.playing.animation().id(), PlayerMoves.FADE);
+		if (last.playing.stoppedAt() == Double.POSITIVE_INFINITY) ClientAnimations.stop(now(), player.getId(), last.playing.animation().id(), PlayerAttacks.FADE);
 	}
 
 	private static void close() {
@@ -376,6 +385,10 @@ public final class LocalAttacks {
 
 	public static boolean model() {
 		return running && last.playing.model();
+	}
+
+	public static boolean landing() {
+		return running && AnimationSkip.landing(ClientAnimations.skips(last.playing.animation().id()), last.playing, now() - PlayerAttacks.SLACK, now() + PlayerAttacks.SLACK);
 	}
 
 	static void stunned() {

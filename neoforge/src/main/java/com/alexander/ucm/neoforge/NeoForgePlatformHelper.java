@@ -17,9 +17,7 @@ import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.MobAttack;
-import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
-import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -213,11 +211,6 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
-	public void cancelMove(ServerPlayer player, int sequence) {
-		UCMNeoForge.sendIfListening(player, new MoveCancelPayload(sequence, PlayerMoves.left(player)));
-	}
-
-	@Override
 	public void cancelAttack(ServerPlayer player, int sequence, int left) {
 		UCMNeoForge.sendIfListening(player, new AttackCancelPayload(sequence, left));
 	}
@@ -233,11 +226,6 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
-	public void landed(ServerPlayer player, int sequence, int phase, int hits, int freeze, float shake) {
-		UCMNeoForge.sendIfListening(player, new MoveLandedPayload(sequence, phase, hits, freeze, shake));
-	}
-
-	@Override
 	public void hitFeedback(ServerPlayer player, int freeze, float shake) {
 		UCMNeoForge.sendIfListening(player, new HitFeedbackPayload(freeze, shake));
 	}
@@ -245,11 +233,6 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void customParticle(ServerPlayer player, CustomParticle particle) {
 		UCMNeoForge.sendIfListening(player, new CustomParticlePayload(particle));
-	}
-
-	@Override
-	public void playMove(ServerPlayer player, ResourceLocation move, int played) {
-		UCMNeoForge.sendIfListening(player, new MovePlayPayload(move, played));
 	}
 
 	@Override
@@ -270,11 +253,6 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public boolean canAttack(Player player, Entity target) {
 		return CommonHooks.onPlayerAttackTarget(player, target);
-	}
-
-	@Override
-	public boolean canStart(Player player, Move move) {
-		return !NeoForge.EVENT_BUS.post(new MoveStartEvent(player, move)).isCanceled();
 	}
 
 	@Override

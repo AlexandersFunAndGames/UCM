@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import static com.alexander.ucm.move.Fields.*;
 
@@ -84,6 +85,17 @@ final class AttackParser {
 			after.add(new Attack.After(id(object.get("attack"), path + ".attack", parser), window));
 		}
 		return List.copyOf(after);
+	}
+
+	static boolean checkAnimations(Attack attack, JsonObject file, Predicate<ResourceLocation> animations, List<LoadError> errors) {
+		if (attack.animation() == null) return true;
+		ResourceLocation animation = attack.animation().animation(), firstPerson = attack.animation().firstPerson().animation();
+		Parser parser = new Parser(attack.file(), errors);
+		String at = file.get("start") instanceof JsonArray ? "start[0]." : "start.";
+		if (!animations.test(animation)) parser.fail(at + "animation", "unknown animation '" + animation + "'");
+		if (animation.equals(firstPerson)) parser.fail(at + "first_person", "first_person is the same as animation, first person needs its own file");
+		else if (firstPerson != null && !animations.test(firstPerson)) parser.fail(at + "first_person", "unknown animation '" + firstPerson + "'");
+		return !parser.failed();
 	}
 
 	static boolean checkAfter(Attack attack, JsonObject file, Map<ResourceLocation, Attack> attacks, Set<ResourceLocation> files, Map<ResourceLocation, List<AnimationWindow>> windows, List<LoadError> errors) {

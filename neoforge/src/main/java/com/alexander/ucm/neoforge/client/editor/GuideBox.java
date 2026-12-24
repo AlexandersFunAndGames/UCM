@@ -120,7 +120,7 @@ class GuideBox extends UIElement {
 		UIElement about = target(root, outline, getModularUI().getDragHandler().isDragging());
 		if (back == null && !scrolled && about != null && about.getSizeHeight() > 0) {
 			scrolled = true;
-			for (String id : outline) root.selectId(id).findFirst().ifPresent(GuideBox::reveal);
+			for (String id : outline) root.selectId(id).filter(GuideBox::isShown).findFirst().ifPresent(GuideBox::reveal);
 		}
 		ScreenRectangle target = about == null ? null : seen(about);
 		frame(target);
@@ -153,7 +153,7 @@ class GuideBox extends UIElement {
 		well.setDisplay(!end);
 		if (step.link() != null) link.setText(step.link().lang());
 		link.setDisplay(step.link() != null && back == null && !cramped);
-		spawn.setDisplay(step.needs().isOutside() && Guide.mob() != null && Minecraft.getInstance().player.hasPermissions(2));
+		spawn.setDisplay(step.needs().isOutside() && step.needs().hasMob() && Guide.mob() != null && Minecraft.getInstance().player.hasPermissions(2));
 		spawn.setActive(!taken);
 		skip.setDisplay(!end);
 		stop.setDisplay(!end);
@@ -180,10 +180,17 @@ class GuideBox extends UIElement {
 	private static UIElement target(UIElement root, List<String> ids, boolean dragging) {
 		for (String id : ids) {
 			if (dragging && id.startsWith("block_")) continue;
-			UIElement found = root.selectId(id).filter(UIElement::isActive).findFirst().orElse(null);
+			UIElement found = root.selectId(id).filter(element -> element.isActive() && isShown(element)).findFirst().orElse(null);
 			if (found != null) return found;
 		}
 		return null;
+	}
+
+	private static boolean isShown(UIElement element) {
+		for (UIElement in = element; in != null; in = in.getParent()) {
+			if (!in.isDisplayed()) return false;
+		}
+		return true;
 	}
 
 	private static void reveal(UIElement element) {

@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 public final class Attacks {
 	public static final String ATTACKS = "attacks/";
@@ -45,8 +46,9 @@ public final class Attacks {
 		}
 	}
 
-	public static Attacks load(Map<ResourceLocation, JsonElement> files, @Nullable HolderLookup.Provider registries, Function<Expr, Attack.Start> starts, Map<ResourceLocation, List<AnimationWindow>> windows, List<LoadError> errors) {
+	public static Attacks load(Map<ResourceLocation, JsonElement> files, @Nullable HolderLookup.Provider registries, Function<Expr, Attack.Start> starts, Predicate<ResourceLocation> animations, Map<ResourceLocation, List<AnimationWindow>> windows, List<LoadError> errors) {
 		Map<ResourceLocation, Attack> attacks = parse(files, registries, starts, errors);
+		attacks.values().removeIf(attack -> !AttackParser.checkAnimations(attack, files.get(attack.file()).getAsJsonObject(), animations, errors));
 		boolean dropped = true;
 		while (dropped) {
 			dropped = attacks.values().removeIf(attack -> !AttackParser.checkAfter(attack, files.get(attack.file()).getAsJsonObject(), attacks, files.keySet(), windows, errors));

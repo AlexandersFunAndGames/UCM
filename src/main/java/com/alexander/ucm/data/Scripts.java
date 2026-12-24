@@ -254,10 +254,10 @@ public final class Scripts {
 	}
 
 	public static Scripts load(Map<ResourceLocation, JsonElement> files, Side side, @Nullable HolderLookup.Provider registries) {
-		return load(files, Map.of(), side, registries);
+		return load(files, null, side, registries);
 	}
 
-	public static Scripts load(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, List<AnimationWindow>> windows, Side side, @Nullable HolderLookup.Provider registries) {
+	public static Scripts load(Map<ResourceLocation, JsonElement> files, @Nullable Scripts loaded, Side side, @Nullable HolderLookup.Provider registries) {
 		List<LoadError> errors = new ArrayList<>();
 		List<LoadError> warnings = new ArrayList<>();
 		Map<ResourceLocation, Source> sources = new TreeMap<>();
@@ -266,7 +266,7 @@ public final class Scripts {
 		Map<ResourceLocation, JsonElement> overrides = new TreeMap<>();
 		Map<ResourceLocation, AiEdit> ai = new TreeMap<>();
 		Map<ResourceLocation, JsonElement> animationFiles = new HashMap<>();
-		Map<ResourceLocation, JsonElement> moveFiles = new HashMap<>();
+		Map<ResourceLocation, JsonElement> weaponFiles = new HashMap<>();
 		Map<ResourceLocation, JsonElement> attackFiles = new HashMap<>();
 		Map<ResourceLocation, DataKey> keys = new HashMap<>();
 		Set<ResourceLocation> broken = new HashSet<>();
@@ -288,8 +288,8 @@ public final class Scripts {
 				if (edit != null) ai.put(file, edit);
 			} else if (file.getPath().startsWith(ANIMATIONS)) {
 				animationFiles.put(file, json);
-			} else if (file.getPath().startsWith(Moves.MOVES) || file.getPath().startsWith(Moves.WEAPONS)) {
-				moveFiles.put(file, json);
+			} else if (file.getPath().startsWith(Moves.WEAPONS)) {
+				weaponFiles.put(file, json);
 			} else if (file.getPath().startsWith(Attacks.ATTACKS)) {
 				attackFiles.put(file, json);
 			} else if (file.getPath().startsWith(OVERRIDES)) {
@@ -298,8 +298,8 @@ public final class Scripts {
 				ResourceLocation id = file.withPath(file.getPath().substring(DATA.length()));
 				DataKey key = DataKey.parse(file, id, json, errors);
 				if (key != null) keys.put(id, key);
-			} else {
-				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/animations/, ucm/weapons/, ucm/moves/, ucm/attacks/, ucm/overrides/ or ucm/data/"));
+			} else if (!file.getPath().startsWith("moves/")) {
+				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/ or ucm/data/"));
 			}
 		});
 
@@ -469,7 +469,8 @@ public final class Scripts {
 			if (body != null) animationHitboxes.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationHitbox(source, body, compiler.frameSize(), self, level, target, values));
 		}
 
-		Map<ResourceLocation, List<AnimationWindow>> attackWindows = new HashMap<>(windows);
+		Map<ResourceLocation, List<AnimationWindow>> attackWindows = new HashMap<>();
+		if (loaded != null) attackWindows.putAll(loaded.animationWindows);
 		attackWindows.putAll(rows.windows());
 		Attacks attacks = Attacks.load(attackFiles, registries, actions -> {
 			Compiler compiler = new Compiler(actions.where().file(), side, registries, functions, keys, errors);
@@ -477,11 +478,11 @@ public final class Scripts {
 			int level = compiler.declareContext("level", ValueType.LEVEL);
 			ActionNode body = rowActions(compiler, actions, actions.where(), failed, errors);
 			return body == null ? null : new Attack.Start(actions.where(), body, compiler.frameSize(), self, level);
-		}, attackWindows, errors);
+		}, id -> animations.containsKey(id) || loaded != null && loaded.animations.containsKey(id), attackWindows, errors);
 
 		Map<ResourceLocation, ScriptFunction> declared = Map.copyOf(functions);
 		failed.forEach(function -> functions.remove(function.id()));
-		Moves moves = Moves.load(moveFiles, animations::containsKey, id -> functions.containsKey(id) ? functions.get(id).params() : null,
+		Moves moves = Moves.load(weaponFiles,
 			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
 		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
 			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationTicks), Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()),

@@ -1,6 +1,0 @@
-{
-	"phases": [
-		{"name": "first", "duration": 10, "animation": "ucmgametest:quit.once"},
-		{"name": "second", "duration": 10, "animation": "ucmgametest:quit.once", "scripts": {"start": "ucmgametest:phase_start"}}
-	]
-}

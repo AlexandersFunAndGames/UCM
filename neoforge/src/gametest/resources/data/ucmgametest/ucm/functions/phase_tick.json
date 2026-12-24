@@ -1,4 +1,0 @@
-{
-	"params": {"this": "living"},
-	"body": [{"type": "store", "key": "phase_ticks", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "phase_ticks", "of": "$this"}, "b": 1}}]
-}

@@ -1,7 +1,5 @@
 package com.alexander.ucm.move;
 
-import com.alexander.ucm.Constants;
-import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonElement;
@@ -20,71 +18,33 @@ import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.List;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.Function;
-import java.util.function.Predicate;
 
 public final class Moves {
-	public static final String MOVES = "moves/";
 	public static final String WEAPONS = "weapons/";
-	public static final Moves EMPTY = new Moves(Map.of(), List.of(), Map.of(), JsonOps.INSTANCE);
+	public static final Moves EMPTY = new Moves(List.of(), Map.of(), JsonOps.INSTANCE);
 	public static final int MAX_TICKS = 72000;
+	// stable sort. offhand weapons go first or never get picked
 	private static final Comparator<Weapon> FIRST = Comparator.comparingInt(Weapon::priority).reversed().thenComparing(weapon -> weapon.offhand() == null);
 
-	private final Map<ResourceLocation, Move> moves;
 	private final List<Weapon> weapons;
 	private final Map<ResourceLocation, JsonElement> files;
 	private final DynamicOps<JsonElement> ops;
 	private final Map<Item, List<Weapon>> byItem = new IdentityHashMap<>();
-	private final Map<ResourceLocation, Failure> failures = new LinkedHashMap<>();
 	private List<LoadError> ties = List.of();
 
-	public static final class Failure {
-		private final String first;
-		private int count;
-
-		private Failure(String first) {
-			this.first = first;
-		}
-
-		public String first() {
-			return first;
-		}
-
-		public int count() {
-			return count;
-		}
-	}
-
-	private Moves(Map<ResourceLocation, Move> moves, List<Weapon> weapons, Map<ResourceLocation, JsonElement> files, DynamicOps<JsonElement> ops) {
-		this.moves = moves;
+	private Moves(List<Weapon> weapons, Map<ResourceLocation, JsonElement> files, DynamicOps<JsonElement> ops) {
 		this.weapons = weapons;
 		this.files = files;
 		this.ops = ops;
-	}
-
-	public Moves with(Collection<Weapon> others) {
-		return new Moves(moves, others.stream().sorted(FIRST).toList(), files, ops);
-	}
-
-	@Nullable
-	public Move move(ResourceLocation id) {
-		return moves.get(id);
-	}
-
-	public Map<ResourceLocation, Move> moves() {
-		return moves;
 	}
 
 	public List<Weapon> weapons() {
@@ -117,11 +77,6 @@ public final class Moves {
 		return weapon != null && weapon.twoHanded();
 	}
 
-	public boolean hasMoves(LivingEntity holder) {
-		Weapon weapon = weapon(holder);
-		return weapon != null && weapon.hasMoves();
-	}
-
 	public boolean fits(Weapon weapon, ItemStack off) {
 		return weapon.offhand() == null || weapon.offhand().matches(off) && !twoHanded(off);
 	}
@@ -139,6 +94,7 @@ public final class Moves {
 		byItem.clear();
 	}
 
+	// synced as is so clients build the same set
 	public Map<ResourceLocation, JsonElement> files() {
 		return files;
 	}
@@ -149,16 +105,6 @@ public final class Moves {
 
 	public List<LoadError> ties() {
 		return ties;
-	}
-
-	public void fail(ResourceLocation move, String message) {
-		Failure failure = failures.computeIfAbsent(move, id -> new Failure(message));
-		if (failure.count++ > 0) return;
-		Constants.LOGGER.error("UCM move {} failed, further failures are only counted until the next reload: {}", move, message);
-	}
-
-	public Map<ResourceLocation, Failure> failures() {
-		return failures;
 	}
 
 	// needs bound tags, so it runs on install instead of load
@@ -182,7 +128,10 @@ public final class Moves {
 			for (Match match : resolve(weapon.items())) {
 				List<Weapon> others = owners.computeIfAbsent(match, i -> new ArrayList<>());
 				for (Weapon other : others) {
-					if (overlap(offhand, offhands.get(other)) && blamed.add(other)) found.add(new LoadError(weapon.file(), "priority", "ties with " + other.file() + " for " + BuiltInRegistries.ITEM.getKey(match.item) + " at priority " + priority));
+					if (overlap(offhand, offhands.get(other)) && blamed.add(other)) {
+						String message = "ties with " + other.file() + " for " + BuiltInRegistries.ITEM.getKey(match.item) + " at priority " + priority;
+						found.add(new LoadError(weapon.file(), "priority", message));
+					}
 				}
 				others.add(weapon);
 			}
@@ -201,7 +150,8 @@ public final class Moves {
 		Set<Match> items = new HashSet<>();
 		list.ids().forEach(item -> items.add(new Match(item, DataComponentPatch.EMPTY)));
 		for (TagKey<Item> tag : list.tags()) {
-			BuiltInRegistries.ITEM.getTag(tag).ifPresent(holders -> holders.forEach(holder -> items.add(new Match(holder.value(), DataComponentPatch.EMPTY))));
+			BuiltInRegistries.ITEM.getTag(tag)
+				.ifPresent(holders -> holders.forEach(holder -> items.add(new Match(holder.value(), DataComponentPatch.EMPTY))));
 		}
 		list.special().forEach(each -> resolve(each.of()).forEach(match -> items.add(new Match(match.item, each.components()))));
 		return items;
@@ -215,42 +165,17 @@ public final class Moves {
 		list.special().forEach(each -> unknownItems(file, key, each.of(), found));
 	}
 
-	public static Moves load(Map<ResourceLocation, JsonElement> files, Predicate<ResourceLocation> animations, Function<ResourceLocation, Map<String, ValueType>> functions, DynamicOps<JsonElement> ops, List<LoadError> errors) {
-		Map<ResourceLocation, Move> moves = new HashMap<>();
+	public static Moves load(Map<ResourceLocation, JsonElement> files, DynamicOps<JsonElement> ops, List<LoadError> errors) {
 		Map<ResourceLocation, JsonElement> loaded = new HashMap<>();
-		Map<ResourceLocation, JsonElement> weaponFiles = new TreeMap<>();
-		files.forEach((file, json) -> {
-			if (file.getPath().startsWith(WEAPONS)) {
-				weaponFiles.put(file, json);
-				return;
-			}
-			Move move = MoveParser.parse(file, json, animations, functions, errors);
-			if (move == null) return;
-			moves.put(move.id(), move);
-			loaded.put(file, json);
-		});
-		boolean dropped = true;
-		while (dropped) {
-			dropped = false;
-			for (Iterator<Move> it = moves.values().iterator(); it.hasNext(); ) {
-				Move move = it.next();
-				Parser parser = new Parser(move.id().withPrefix(MOVES), errors);
-				for (int i = 0; i < move.phases().size(); i++) MoveParser.targets(move.phases().get(i).branches(), "phases[" + i + "].", moves, files.keySet(), parser);
-				if (!parser.failed()) continue;
-				it.remove();
-				loaded.remove(move.id().withPrefix(MOVES));
-				dropped = true;
-			}
-		}
 		List<Weapon> weapons = new ArrayList<>();
-		weaponFiles.forEach((file, json) -> {
-			Weapon weapon = WeaponParser.parse(file, json, moves, files, ops, errors);
+		new TreeMap<>(files).forEach((file, json) -> {
+			Weapon weapon = WeaponParser.parse(file, json, files, ops, errors);
 			if (weapon == null) return;
 			weapons.add(weapon);
 			loaded.put(file, json);
 		});
 		weapons.sort(FIRST);
-		return new Moves(Map.copyOf(moves), List.copyOf(weapons), Map.copyOf(loaded), ops);
+		return new Moves(List.copyOf(weapons), Map.copyOf(loaded), ops);
 	}
 
 	public record View(@Nullable ResourceLocation animation, boolean model) {

@@ -30,7 +30,7 @@ class HitTests {
 	}
 
 	private static Move.Hit hit(Move.Area area, Move.Key... keys) {
-		return new Move.Hit(InteractionHand.MAIN_HAND, area, List.of(keys), 1, 1, 1, 0, false, false, null, 0, 1, 0, 1, null, null, 2, 1, null);
+		return new Move.Hit(InteractionHand.MAIN_HAND, area, List.of(keys), 1, 1, 1, 0, false, false, null, 0, 1, null, null, null);
 	}
 
 	private static boolean passes(List<Move.Area> path, AABB box) {

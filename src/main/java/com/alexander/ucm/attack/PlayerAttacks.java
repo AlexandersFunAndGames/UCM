@@ -1,17 +1,19 @@
 package com.alexander.ucm.attack;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationSkip;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.anim.ThrownRow;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
-import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.platform.PlatformHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 
 import javax.annotation.Nullable;
@@ -22,6 +24,9 @@ import java.util.Map;
 public final class PlayerAttacks {
 	private static final Map<Player, State> STATES = new HashMap<>();
 	private static final int LOOKBACK = 20;
+	public static final int FADE = 3;
+	public static final int SLACK = 2;
+	private static final int MAX_SLACK = 5;
 
 	public static final class Run {
 		private final Attack attack;
@@ -84,7 +89,7 @@ public final class PlayerAttacks {
 
 		private boolean almostOver() {
 			Animation animation = running.playing.animation();
-			return animation.loop() != Animation.Loop.LOOP && Animator.seconds(running.playing, player.level().getGameTime() + PlayerMoves.slack(player)) >= animation.length();
+			return animation.loop() != Animation.Loop.LOOP && Animator.seconds(running.playing, player.level().getGameTime() + slack(player)) >= animation.length();
 		}
 
 		@Override
@@ -100,9 +105,9 @@ public final class PlayerAttacks {
 		private boolean open(AnimationWindow window, int back) {
 			Playing playing = run().playing;
 			long now = player.level().getGameTime();
-			int late = Math.max(PlayerMoves.lateSlack(player, playing), back);
+			int late = Math.max(lateSlack(player, playing), back);
 			if (running == null && window.to() >= playing.animation().length() && now - endedAt <= window.linger() + late) return true;
-			for (Pass pass : Pass.between(playing.animation(), Animator.seconds(playing, now - late), Animator.seconds(playing, now + PlayerMoves.slack(player)))) {
+			for (Pass pass : Pass.between(playing.animation(), Animator.seconds(playing, now - late), Animator.seconds(playing, now + slack(player)))) {
 				if (pass.to() >= window.from() && pass.from() <= window.to()) return true;
 			}
 			return false;
@@ -111,7 +116,7 @@ public final class PlayerAttacks {
 		@Override
 		public boolean coolingDown(ResourceLocation attack) {
 			if (running != null && running.attack.cooldown() > 0 && running.attack.id().equals(attack)) return true;
-			return ready.getOrDefault(attack, 0L) - PlayerMoves.slack(player) > player.level().getGameTime();
+			return ready.getOrDefault(attack, 0L) - slack(player) > player.level().getGameTime();
 		}
 	}
 
@@ -142,6 +147,26 @@ public final class PlayerAttacks {
 		return run.playing == null ? List.of() : Scripts.current().animationWindows().getOrDefault(run.playing.animation().id(), List.of());
 	}
 
+	private static int latency(Player player) {
+		return player instanceof ServerPlayer serverPlayer ? serverPlayer.connection.latency() : 0;
+	}
+
+	public static int roundTrip(Player player) {
+		return Math.min(Mth.positiveCeilDiv(latency(player), 50), Hits.MAX_REWIND);
+	}
+
+	public static int slack(Player player) {
+		return Math.min(SLACK + latency(player) / 100, MAX_SLACK);
+	}
+
+	public static int lateSlack(Player player, Playing playing) {
+		return slack(player) + (playing.number() < 0 ? roundTrip(player) : 0);
+	}
+
+	public static boolean grounded(Player player) {
+		return player.onGround() || player.isInLiquid() || !player.level().noCollision(player, player.getBoundingBox().expandTowards(0, -1.5, 0));
+	}
+
 	public static void request(Player player, ResourceLocation id, int sequence, int held, int played) {
 		State state = STATES.computeIfAbsent(player, State::new);
 		if (sequence <= state.sequence) {
@@ -149,8 +174,7 @@ public final class PlayerAttacks {
 			return;
 		}
 		state.sequence = sequence;
-		if (state.waiting != null) refuse(state, state.waiting.attack.id(), state.waiting.sequence);
-		state.waiting = null;
+		refuseWaiting(state);
 		if (played < state.told) {
 			refuse(state, id, sequence);
 			return;
@@ -160,7 +184,7 @@ public final class PlayerAttacks {
 			deny(state, id, sequence);
 			return;
 		}
-		state.waiting = new Request(attack, sequence, held, player.level().getGameTime() + PlayerMoves.slack(player));
+		state.waiting = new Request(attack, sequence, held, player.level().getGameTime() + slack(player));
 		answer(player, state);
 	}
 
@@ -168,11 +192,10 @@ public final class PlayerAttacks {
 		if (state.startedAt == player.level().getGameTime()) return;
 		Request request = state.waiting;
 		Attack attack = request.attack;
-		boolean free = !Scripts.current().moves().hasMoves(player) && !PlayerMoves.threw(player);
 		boolean onHit = attack.input() == Move.Trigger.HIT;
-		boolean may = free && player.isAlive() && !player.isSpectator() && !Hits.stunned(player) && attack.fits(player) && attack.ready(onHit ? new SinceHit(state) : state);
+		boolean may = !ThrownRow.threw(player) && player.isAlive() && !player.isSpectator() && !Hits.stunned(player) && attack.fits(player) && attack.ready(onHit ? new SinceHit(state) : state);
 		if (may && onHit) may = state.run().landedAt >= 0;
-		if (may && (attack.input() == Move.Trigger.LAND && !PlayerMoves.grounded(player) || !attack.canStart(player, request.held))) {
+		if (may && (attack.input() == Move.Trigger.LAND && !grounded(player) || !attack.canStart(player, request.held))) {
 			if (player.level().getGameTime() < request.until) return;
 			may = false;
 		}
@@ -183,19 +206,18 @@ public final class PlayerAttacks {
 
 	private static void deny(State state, ResourceLocation attack, int sequence) {
 		refuse(state, attack, sequence);
-		stop(state.player);
+		if (state.running != null) cancel(state.player, state);
 	}
 
 	public static boolean play(Player player, Attack attack, boolean force) {
 		State state = STATES.computeIfAbsent(player, State::new);
-		if (state.starting || !player.isAlive() || player.isSpectator() || Hits.stunned(player) || PlayerMoves.threw(player)) return false;
+		if (state.starting || !player.isAlive() || player.isSpectator() || Hits.stunned(player) || ThrownRow.threw(player)) return false;
 		if (!attack.fits(player) || !force && !attack.ready(state) || !attack.canStart(player, 0)) return false;
 		Run replaced = state.running;
 		int sequence = -(state.played + 1);
 		if (!start(player, state, attack, sequence)) return false;
 		state.played++;
-		if (state.waiting != null) refuse(state, state.waiting.attack.id(), state.waiting.sequence);
-		state.waiting = null;
+		refuseWaiting(state);
 		if (state.running != null && state.running.sequence == sequence) {
 			state.told = state.played;
 			if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().playAttack(serverPlayer, attack.id(), sequence);
@@ -212,12 +234,17 @@ public final class PlayerAttacks {
 		PlatformHelper.getInstance().cancelAttack(player, sequence, (int) Math.max(left, 0));
 	}
 
+	private static void refuseWaiting(State state) {
+		if (state.waiting != null) refuse(state, state.waiting.attack.id(), state.waiting.sequence);
+		state.waiting = null;
+	}
+
 	private static boolean start(Player player, State state, Attack attack, int sequence) {
 		state.starting = true;
 		try {
 			if (!PlatformHelper.getInstance().canStart(player, attack)) return false;
 			if (state.running != null) end(player, state);
-			Animator.dropEndedMove(player);
+			Animator.dropEndedAttack(player);
 			Run run = new Run(attack, sequence);
 			state.running = run;
 			state.ended = null;
@@ -234,8 +261,11 @@ public final class PlayerAttacks {
 	}
 
 	public static void stop(Player player) {
+		Animator.dropEndedAttack(player);
 		State state = STATES.get(player);
-		if (state != null && state.running != null) cancel(player, state);
+		if (state == null) return;
+		refuseWaiting(state);
+		if (state.running != null) cancel(player, state);
 	}
 
 	public static void stopRow(Player player, ResourceLocation id, int number, int index) {
@@ -248,13 +278,24 @@ public final class PlayerAttacks {
 			state.waiting = null;
 			if (state.running != null) end(player, state);
 		} else if (state.running != null && state.running.sequence == number && state.running.playing.animation().id().equals(id)) {
-			end(player, state);
+			Playing playing = close(player, state).playing;
+			if (Animator.has(player, playing)) Animator.endToOthers(player, id, FADE);
 		}
 	}
 
 	public static boolean playing(Player player, @Nullable ResourceLocation id) {
 		State state = STATES.get(player);
 		return state != null && state.running != null && (id == null || state.running.attack.id().equals(id));
+	}
+
+	public static boolean open(Player player, @Nullable String window) {
+		State state = STATES.get(player);
+		return state != null && state.open(window == null ? Attack.COMBO : window);
+	}
+
+	public static boolean ending(Player player) {
+		State state = STATES.get(player);
+		return state != null && state.running != null && state.running.playing != null && state.almostOver();
 	}
 
 	@Nullable
@@ -285,6 +326,14 @@ public final class PlayerAttacks {
 		return windows(state.running).stream().anyMatch(window -> window.name().equals(Attack.WINDUP) && at >= window.from() && at <= window.to());
 	}
 
+	public static boolean softLanding(Player player) {
+		State state = STATES.get(player);
+		if (state == null || state.running == null || state.running.playing == null) return false;
+		Playing playing = state.running.playing;
+		long now = player.level().getGameTime();
+		return AnimationSkip.landing(Scripts.current().animationSkips().getOrDefault(playing.animation().id(), List.of()), playing, now - lateSlack(player, playing), now + slack(player));
+	}
+
 	public static void playOwn(Player player, Run run, Playing playing, Map<String, Object> values) {
 		if (STATES.get(player).running != run) return;
 		run.playing = playing;
@@ -297,6 +346,7 @@ public final class PlayerAttacks {
 	}
 
 	public static void tick(Player player) {
+		ThrownRow.out(player);
 		State state = STATES.get(player);
 		if (state == null) return;
 		if (state.running != null) check(player, state);
@@ -327,7 +377,7 @@ public final class PlayerAttacks {
 
 	private static void end(Player player, State state) {
 		Playing playing = close(player, state).playing;
-		if (playing != null && Animator.has(player, playing)) Animator.stopToOthers(player, playing.animation().id(), PlayerMoves.FADE);
+		if (playing != null && Animator.has(player, playing)) Animator.stopToOthers(player, playing.animation().id(), FADE);
 	}
 
 	private static void cancel(Player player, State state) {
@@ -343,11 +393,10 @@ public final class PlayerAttacks {
 
 	public static void endAll() {
 		STATES.forEach((player, state) -> {
-			if (state.waiting != null) refuse(state, state.waiting.attack.id(), state.waiting.sequence);
-			state.waiting = null;
+			refuseWaiting(state);
 			if (state.running != null) cancel(player, state);
 			state.ended = null;
-			Animator.dropEndedMove(player);
+			Animator.dropEndedAttack(player);
 		});
 	}
 

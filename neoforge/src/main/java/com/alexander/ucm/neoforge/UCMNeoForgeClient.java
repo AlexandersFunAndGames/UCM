@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
@@ -50,7 +51,6 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
-import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
@@ -80,9 +80,7 @@ public class UCMNeoForgeClient {
 			SeeThrough.free();
 		});
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.Clone.class, event -> {
-			if (!event.getOldPlayer().isDeadOrDying()) return;
-			LocalAttacks.reset();
-			LocalMoves.respawned();
+			if (event.getOldPlayer().isDeadOrDying()) LocalAttacks.reset();
 		});
 		NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.class, event -> {
 			if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED) ClientMoves.moves().tagsChanged();
@@ -92,18 +90,14 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalAttacks.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalRows.tick());
-		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalMoves.carryAlong());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalRows.carryAlong());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> GuideToast.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> EditorClient.keys());
 		NeoForge.EVENT_BUS.addListener(AttackEntityEvent.class, event -> {
 			if (event.getEntity() == Minecraft.getInstance().player) GuideToast.attacked(event.getTarget());
 		});
-		NeoForge.EVENT_BUS.addListener(LivingEvent.LivingJumpEvent.class, event -> {
-			if (event.getEntity() == Minecraft.getInstance().player) LocalMoves.jumped();
-		});
 		NeoForge.EVENT_BUS.addListener(LivingFallEvent.class, event -> {
-			if (event.getEntity() instanceof Player player && player == Minecraft.getInstance().player && LocalMoves.landing()) event.setCanceled(true);
+			if (event.getEntity() instanceof Player player && player == Minecraft.getInstance().player && LocalAttacks.landing()) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> LocalMoves.holdTurn());
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, HitFeedback::camera);
@@ -116,7 +110,7 @@ public class UCMNeoForgeClient {
 				event.setSwingHand(false);
 				return;
 			}
-			if (!event.isAttack() || !LocalAttacks.handles(mc) && !LocalMoves.handles(mc) && !LocalMoves.waiting(mc.player)) return;
+			if (!event.isAttack() || !LocalAttacks.handles(mc) && !LocalMoves.handles(mc) && !Hits.stunned(mc.player)) return;
 			event.setCanceled(true);
 			event.setSwingHand(false);
 		});

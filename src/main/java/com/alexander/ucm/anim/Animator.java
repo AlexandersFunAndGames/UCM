@@ -6,7 +6,6 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Carry;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
-import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Where;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
@@ -70,12 +69,6 @@ public final class Animator {
 		PlatformHelper.getInstance().playAnimation(entity, playing);
 	}
 
-	public static void playToOthers(LivingEntity entity, Animation animation, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model, int sequence) {
-		Playing playing = new Playing(animation, entity.level().getGameTime(), 1, fadeIn, fadeOut, firstPerson, model, true, sequence);
-		add(entity, playing, Map.of(), null);
-		PlatformHelper.getInstance().playAnimationToOthers(entity, playing);
-	}
-
 	public static void playToOthers(Player player, Playing playing, Map<String, Object> values, Attack attack) {
 		add(player, playing, values, attack);
 		PlatformHelper.getInstance().playAnimationToOthers(player, playing);
@@ -110,7 +103,7 @@ public final class Animator {
 	private static void keep(Player player, Track track) {
 		if (track.dead || !Scripts.current().animationHitboxes().containsKey(track.playing.animation().id())) return;
 		track.ended = player.level().getGameTime();
-		track.until = track.ended + PlayerMoves.lateSlack(player, track.playing);
+		track.until = track.ended + PlayerAttacks.lateSlack(player, track.playing);
 		ENDED.computeIfAbsent(player, p -> new ArrayList<>()).add(track);
 	}
 
@@ -118,13 +111,13 @@ public final class Animator {
 		if (ENDED.containsKey(entity)) ENDED.get(entity).removeIf(track -> id == null || track.playing.animation().id().equals(id));
 	}
 
-	public static void dropEndedMove(Player player) {
+	public static void dropEndedAttack(Player player) {
 		if (ENDED.containsKey(player)) ENDED.get(player).removeIf(track -> track.playing.move());
 	}
 
 	private static void dropOld(Player player, List<Track> ended) {
 		long now = player.level().getGameTime();
-		ended.removeIf(track -> now > track.until || (track.attack != null ? !track.attack.fits(player) : track.playing.move() && !PlayerMoves.sameWeapon(player)));
+		ended.removeIf(track -> now > track.until || track.attack != null && !track.attack.fits(player));
 	}
 
 	private static boolean remove(LivingEntity entity, @Nullable ResourceLocation id) {
@@ -339,7 +332,7 @@ public final class Animator {
 		if (!player.isAlive()) return;
 		Track track = tracks(player).stream().filter(t -> t.playing.number() == number && t.playing.animation().id().equals(id)).findFirst().orElse(null);
 		AnimationSkip row = Scripts.current().animationSkips().getOrDefault(id, List.of()).stream().filter(r -> r.index() == index).findFirst().orElse(null);
-		if (track == null || row == null || !PlayerMoves.grounded(player)) return;
+		if (track == null || row == null || !PlayerAttacks.grounded(player)) return;
 		long now = player.level().getGameTime();
 		if (track.jumped == now) return;
 		for (Pass pass : reportable(player, track)) {
@@ -355,7 +348,7 @@ public final class Animator {
 		if (struck.contains(id) || !(player.level().getEntity(id) instanceof LivingEntity target)) return false;
 		if (!row.canTarget(player, target)) return false;
 		List<Move.Area> path = row.blade() ? Hits.around(player, Scripts.current().moves().weapon(player), row.hit()) : row.path(pass);
-		if (!PlayerMoves.touched(player, row.hit(), path, target, row.throughWalls())) return false;
+		if (!Hits.touched(player, row.hit(), path, target, row.throughWalls())) return false;
 		struck.add(id);
 		take(player, track, target, pass);
 		hitbox.run(player, target, struck.size() == 1, null, values(track), PlatformHelper.getInstance().stepBudget());
@@ -365,8 +358,8 @@ public final class Animator {
 	private static List<Pass> reportable(Player player, Track track) {
 		Playing playing = track.playing;
 		long now = player.level().getGameTime();
-		long latest = Math.min(now + 1, track.ended) + PlayerMoves.slack(player);
-		return Pass.between(playing.animation(), seconds(playing, now - PlayerMoves.lateSlack(player, playing)), seconds(playing, latest));
+		long latest = Math.min(now + 1, track.ended) + PlayerAttacks.slack(player);
+		return Pass.between(playing.animation(), seconds(playing, now - PlayerAttacks.lateSlack(player, playing)), seconds(playing, latest));
 	}
 
 	private static boolean over(Entity entity, Track track) {

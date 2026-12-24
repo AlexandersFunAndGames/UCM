@@ -31,9 +31,8 @@ class WeaponParentTests {
 
 	private Moves load(String... weapons) {
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
-		for (String name : List.of("slash", "jab")) files.put(id("moves/" + name), JsonParser.parseString("{\"phases\": [{\"name\": \"a\", \"duration\": 4}]}"));
 		for (int i = 0; i < weapons.length; i += 2) files.put(id("weapons/" + weapons[i]), JsonParser.parseString(weapons[i + 1]));
-		return Moves.load(files, id -> true, id -> Map.of(), JsonOps.INSTANCE, errors);
+		return Moves.load(files, JsonOps.INSTANCE, errors);
 	}
 
 	private static ResourceLocation id(String path) {
@@ -56,7 +55,7 @@ class WeaponParentTests {
 		Weapon claymore = moves.weapon(new ItemStack(Items.GOLDEN_SWORD), ItemStack.EMPTY);
 		assertEquals(true, claymore.twoHanded());
 		assertEquals(6F, claymore.reach());
-		assertEquals(katana, WeaponParser.parse(id("weapons/katana"), moves.files().get(id("weapons/katana")), moves.moves(), moves.files(), JsonOps.INSTANCE, errors));
+		assertEquals(katana, WeaponParser.parse(id("weapons/katana"), moves.files().get(id("weapons/katana")), moves.files(), JsonOps.INSTANCE, errors));
 	}
 
 	@Test
@@ -71,24 +70,17 @@ class WeaponParentTests {
 	}
 
 	@Test
-	void attackListsCanBeLeftOut() {
-		Moves moves = load("bare", """
-			{"items": ["minecraft:stick"]}""", "held", """
-			{"items": ["minecraft:bone"], "two_handed": true, "priority": 2, "reach": 5}""", "adds", """
-			{"parent": "test:bare", "items": ["minecraft:apple"], "attacks": ["test:slash"]}""");
-		assertEquals(List.of(), errors);
-		assertEquals(true, moves.weapon(new ItemStack(Items.APPLE), ItemStack.EMPTY).hasMoves());
-		assertEquals(List.of(), moves.weapon(new ItemStack(Items.STICK), ItemStack.EMPTY).attacks());
+	void attackListsAreUnknownKeys() {
+		Moves moves = load("held", """
+			{"items": ["minecraft:bone"], "two_handed": true, "priority": 2, "reach": 5}""", "listed", """
+			{"items": ["minecraft:apple"], "attacks": ["test:slash"]}""");
+		assertEquals(List.of("listed attacks unknown key 'attacks'"),
+			errors.stream().map(e -> e.file().getPath().substring(Moves.WEAPONS.length()) + " " + e.path() + " " + e.message()).toList());
 		Weapon held = moves.weapon(new ItemStack(Items.BONE), ItemStack.EMPTY);
 		assertEquals(true, held.twoHanded());
 		assertEquals(2, held.priority());
 		assertEquals(5F, held.reach());
-		load("bare", """
-			{"items": ["minecraft:stick"]}""", "keyed", """
-			{"items": ["minecraft:bone"], "keys": {"1": "test:slash"}}""", "sprinting", """
-			{"parent": "test:bare", "items": ["minecraft:apple"], "sprint": ["test:slash"]}""");
-		assertEquals(List.of("keyed attacks missing \"attacks\"", "sprinting attacks missing \"attacks\""),
-			errors.stream().map(e -> e.file().getPath().substring(Moves.WEAPONS.length()) + " " + e.path() + " " + e.message()).sorted().toList());
+		assertNull(moves.weapon(new ItemStack(Items.APPLE), ItemStack.EMPTY));
 	}
 
 	@Test
@@ -146,16 +138,18 @@ class WeaponParentTests {
 		assertEquals(id("b_model"), moves.weapon(stick(7, null), ItemStack.EMPTY).id());
 		assertEquals(id("a_stick"), moves.weapon(stick(0, null), ItemStack.EMPTY).id());
 		assertEquals(id("a_stick"), moves.weapon(stick(9, null), ItemStack.EMPTY).id());
+		// commands and mods write NBT ints, the file only has plain numbers
 		assertEquals(id("c_data"), moves.weapon(stick(0, "{pack: {id: moon, tier: 3, parts: [I; 1, 2], uses: 40}, other: 1b}"), ItemStack.EMPTY).id());
 		assertEquals(id("a_stick"), moves.weapon(stick(0, "{pack: {id: moon, tier: 4, parts: [I; 1, 2]}}"), ItemStack.EMPTY).id());
 		assertEquals(id("b_model"), moves.weapon(stick(7, null), ItemStack.EMPTY).id());
 	}
 
+	// json parsing picks the smallest NBT type that fits
 	@Test
 	void whatTheEditorWritesMatchesTheStack() throws CommandSyntaxException {
 		ItemStack stick = stick(0, "{pos: [I; 1, 300], mixed: [1.0d, 0.5d], offset: -0.5d, thin: -0.1f, big: 9007199254740993L, tags: [{a: 1}, {a: 300}], none: []}");
 		Moves moves = load("moon", """
-			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_data": {"pos": [1, 300], "mixed": [1.0, 0.5], "offset": -0.5, "thin": -0.1, "big": 9007199254740993, "tags": [{"a": 1}, {"a": 300}], "none": []}}}], "attacks": ["test:slash"]}""");
+			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_data": {"pos": [1, 300], "mixed": [1.0, 0.5], "offset": -0.5, "thin": -0.1, "big": 9007199254740993, "tags": [{"a": 1}, {"a": 300}], "none": []}}}]}""");
 		assertEquals(List.of(), errors);
 		assertEquals(id("moon"), moves.weapon(stick, ItemStack.EMPTY).id());
 		for (String other : List.of("pos: [I; 1, 301]", "offset: 0.5d", "offset: 0", "big: 9007199254740992L", "tags: [{a: 1}]", "none: [1]")) {

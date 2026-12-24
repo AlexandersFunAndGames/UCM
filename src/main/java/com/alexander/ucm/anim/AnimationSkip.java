@@ -22,9 +22,15 @@ public record AnimationSkip(int index, float from, float to) {
 		return AnimationRows.rows(json, at, KEYS, "{\"from\": 0.3, \"to\": 2, \"when\": \"land\"}", parser, errors, (object, index, where) -> {
 			float from = AnimationRows.time(object, "from", animation, where, parser), to = AnimationRows.time(object, "to", animation, where, parser);
 			if (from >= to) parser.fail(where.child("to"), "has to be above \"from\"");
-			if (!new JsonPrimitive("land").equals(object.get("when"))) parser.fail(where.child("when"), object.has("when") ? "expected \"land\"" : "missing \"when\"");
+			if (!new JsonPrimitive("land").equals(object.get("when")))
+				parser.fail(where.child("when"), object.has("when") ? "expected \"land\"" : "missing \"when\"");
 			return new AnimationSkip(index, from, to);
 		});
+	}
+
+	public static boolean landing(List<AnimationSkip> rows, Playing playing, long from, long to) {
+		List<Pass> passes = Pass.between(playing.animation(), Animator.seconds(playing, from), Animator.seconds(playing, to));
+		return rows.stream().anyMatch(row -> passes.stream().anyMatch(row::holds));
 	}
 
 	public boolean holds(Pass pass) {

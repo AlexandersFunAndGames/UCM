@@ -56,6 +56,7 @@ public abstract class PlayerMixin implements Swappable {
 		return self.level().isClientSide ? ucm$before : List.of(((LivingEntityAccessor) self).ucm$getLastHandItem(EquipmentSlot.MAINHAND));
 	}
 
+	// new attack modifiers arrive a round trip late, keep 20 ticks of items
 	@Inject(method = "tick", at = @At("HEAD"))
 	private void ucm$rememberItem(CallbackInfo ci) {
 		Player self = (Player) (Object) this;
@@ -64,21 +65,25 @@ public abstract class PlayerMixin implements Swappable {
 		ucm$before.addLast(self.getMainHandItem().copy());
 	}
 
+	// vanilla empties this slot when the shield breaks
 	@ModifyExpressionValue(method = "hurtCurrentlyUsedShield", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getUsedItemHand()Lnet/minecraft/world/InteractionHand;"))
 	private InteractionHand ucm$shieldSlot(InteractionHand hand) {
 		return Hits.slot((Player) (Object) this, hand);
 	}
 
+	// a script can put another item in the hand mid hit, vanilla would wipe it
 	@WrapWithCondition(method = "attack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setItemInHand(Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/item/ItemStack;)V"))
 	private boolean ucm$keepOtherItem(Player player, InteractionHand hand, ItemStack stack) {
 		return !ucm$swapped || player.getItemInHand(hand).isEmpty();
 	}
 
+	// with swapped hands vanilla reports OFF_HAND for the weapon that broke
 	@ModifyArg(method = "attack", at = @At(value = "INVOKE", target = "Lnet/neoforged/neoforge/event/EventHooks;onPlayerDestroyItem(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;)V"), index = 2)
 	private InteractionHand ucm$brokenWeapon(InteractionHand hand) {
 		return ucm$swapped ? InteractionHand.MAIN_HAND : hand;
 	}
 
+	// the singleplayer client runs attack() on its own thread, only our attack's target counts
 	@WrapOperation(method = "attack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"))
 	private boolean ucm$landed(Entity target, DamageSource source, float amount, Operation<Boolean> original) {
 		boolean hurt = original.call(target, source, amount);

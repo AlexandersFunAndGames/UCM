@@ -23,8 +23,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, boolean twoHanded, int priority, List<Move> attacks, List<Move> sprint, List<Move> jump, List<Move> air, List<Move> sneak,
-	Map<Integer, Move> keys, int comboReset, float reach, List<Move.Branch> branches) {
+// null offhand takes anything, reach 0 is the player reach
+public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, boolean twoHanded, int priority, float reach) {
 
 	public record Items(Set<Item> ids, List<TagKey<Item>> tags, List<Special> special, List<ResourceLocation> missing) {
 		public boolean matches(ItemStack stack) {
@@ -58,7 +58,8 @@ public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, 
 	public record Special(Items of, DataComponentPatch components) {
 		private boolean has(ItemStack stack) {
 			for (Map.Entry<DataComponentType<?>, Optional<?>> entry : components.entrySet()) {
-				Object want = entry.getValue().orElse(null), have = stack.get(entry.getKey());
+				Object want = entry.getValue().orElse(null);
+				Object have = stack.get(entry.getKey());
 				if (entry.getKey() == DataComponents.CUSTOM_DATA && want instanceof CustomData data) {
 					if (have == null || !within(data.getUnsafe(), ((CustomData) have).getUnsafe())) return false;
 				} else if (want instanceof ItemEnchantments enchantments) {
@@ -88,8 +89,11 @@ public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, 
 			return true;
 		}
 
+		// compareNbt wants matching number types, json has none
 		private static boolean within(Tag want, @Nullable Tag have) {
-			if (want instanceof NumericTag a && have instanceof NumericTag b) return fraction(a) || fraction(b) ? a.getAsFloat() == b.getAsFloat() : a.getAsLong() == b.getAsLong();
+			if (want instanceof NumericTag a && have instanceof NumericTag b) {
+				return fraction(a) || fraction(b) ? a.getAsFloat() == b.getAsFloat() : a.getAsLong() == b.getAsLong();
+			}
 			if (want instanceof CompoundTag a && have instanceof CompoundTag b) {
 				for (String key : a.getAllKeys()) {
 					if (!within(a.get(key), b.get(key))) return false;
@@ -116,40 +120,10 @@ public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, 
 			return false;
 		}
 
+		// json lists of mixed types arrive with each entry wrapped in its own compound
 		private static Tag bare(Tag tag) {
 			return tag instanceof CompoundTag wrapped && wrapped.size() == 1 && wrapped.contains("") ? wrapped.get("") : tag;
 		}
-	}
-
-	public enum State {
-		ATTACK, SPRINT, JUMP, AIR, SNEAK
-	}
-
-	public List<Move> list(State state) {
-		return switch (state) {
-			case ATTACK -> attacks;
-			case SPRINT -> sprint;
-			case JUMP -> jump;
-			case AIR -> air;
-			case SNEAK -> sneak;
-		};
-	}
-
-	public boolean hasMoves() {
-		return !attacks.isEmpty();
-	}
-
-	public List<Move> combo(State state) {
-		List<Move> list = list(state == State.JUMP && jump.isEmpty() ? State.AIR : state);
-		return list.isEmpty() ? attacks : list;
-	}
-
-	public boolean has(Move move, int index) {
-		for (State state : State.values()) {
-			List<Move> list = combo(state);
-			if (index >= 0 && index < list.size() && list.get(index).equals(move)) return true;
-		}
-		return false;
 	}
 
 	public boolean matches(ItemStack stack) {

@@ -1,4 +1,0 @@
-{
-	"params": {"this": "player"},
-	"body": [{"type": "let", "name": "started", "value": {"type": "start_move", "of": "$this", "move": "ucmgametest:named", "force": true}}]
-}

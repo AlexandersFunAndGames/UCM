@@ -369,7 +369,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	@Override
 	protected Showing showing() {
 		return new Showing(true, id == null ? "" : id, () -> String.join("\n", json.getValue()), dirty || loading != null, showingBlocks,
-			Showing.entities(file), () -> Showing.copy(id, file), asked(), EditorClient.packs, null);
+			Showing.entities(file), () -> Showing.copy(id, file), asked(), EditorClient.packs, EditorClient.DRAFTS, null);
 	}
 
 	@Override

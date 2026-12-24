@@ -12,11 +12,6 @@ import java.util.Set;
 
 public final class Fields {
 	@Nullable
-	static Boolean state(JsonObject object, String key, String at, Parser parser) {
-		return object.has(key) ? flag(object, key, false, at, parser) : null;
-	}
-
-	@Nullable
 	public static ResourceLocation id(JsonElement json, String path, Parser parser) {
 		ResourceLocation id = json instanceof JsonPrimitive p && p.isString() ? Parser.id(p.getAsString()) : null;
 		return id != null ? id : parser.fail(path, "expected an id like \"mypack:name\"");

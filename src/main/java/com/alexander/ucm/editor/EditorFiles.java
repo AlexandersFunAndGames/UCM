@@ -55,7 +55,6 @@ public final class EditorFiles {
 	private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]+");
 	private static final Pattern PATH = Pattern.compile("[a-z0-9_./-]+");
 	private static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "goals", "ai", "attacks");
-	private static final Set<String> NAMING = Set.of("events", "functions", "overrides", "data", "goals", "ai", "attacks", "moves", "weapons");
 	private static final Set<String> ANIMATIONS = Set.of("animations");
 	static boolean saving;
 
@@ -87,7 +86,7 @@ public final class EditorFiles {
 		Map<String, Boolean> editable = new HashMap<>();
 		for (Map.Entry<ResourceLocation, Resource> entry : FILES.listMatchingResources(server.getResourceManager()).entrySet()) {
 			ResourceLocation id = FILES.fileToId(entry.getKey());
-			if (id.toString().length() > MAX_ID) continue;
+			if (id.toString().length() > MAX_ID || id.getPath().startsWith("moves/")) continue;
 			String pack = entry.getValue().sourcePackId();
 			int count = (int) errors.stream().filter(error -> error.file().equals(id)).count();
 			boolean ours = editable.computeIfAbsent(pack, key -> editable(server, key));
@@ -449,7 +448,7 @@ public final class EditorFiles {
 		boolean attack = path[0].equals("attacks");
 		JsonPrimitive bare = new JsonPrimitive(path[1]);
 		List<String> users = new ArrayList<>();
-		parsed(server, NAMING).forEach((file, json) -> {
+		parsed(server, FOLDERS).forEach((file, json) -> {
 			String id = file.toString();
 			if (id.equals(to) || id.length() > MAX_ID) return;
 			boolean local = old.getNamespace().equals(attack ? Constants.MOD_ID : file.getNamespace());
@@ -495,7 +494,7 @@ public final class EditorFiles {
 		} catch (JsonParseException e) {
 			return List.of();
 		}
-		return Scripts.load(files, Scripts.current().animationWindows(), Side.SERVER, server.registryAccess()).errors().stream().filter(error -> error.file().equals(file)).toList();
+		return Scripts.load(files, Scripts.current(), Side.SERVER, server.registryAccess()).errors().stream().filter(error -> error.file().equals(file)).toList();
 	}
 
 	public static List<LoadError> checkRow(MinecraftServer server, String id, String actions, Map<String, ValueType> variables) {

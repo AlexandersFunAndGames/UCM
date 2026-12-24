@@ -3,10 +3,9 @@ package com.alexander.ucm.gametest;
 import com.alexander.ucm.anim.AnimationHitbox;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.anim.ThrownRow;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
-import com.alexander.ucm.move.Move;
-import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.move.ThrownWeapon;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -32,25 +31,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+// 7 blocks at 1.2 per tick turns around on tick 6 and is back on tick 12
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
 public class ThrowTests {
 	private static ResourceLocation id(String path) {
 		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
-	}
-
-	private static Move move(String name) {
-		return Scripts.current().moves().move(id(name));
-	}
-
-	private static Player thrower(GameTestHelper helper, String move) {
-		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
-		player.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 0.5)), 0, 0);
-		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
-		helper.assertTrue(move(move) != null, move + " didn't load: " + Scripts.current().errors());
-		helper.assertTrue(PlayerMoves.play(player, move(move)), move + " didn't start");
-		helper.onEachTick(() -> PlayerMoves.tick(player));
-		return player;
 	}
 
 	private static Zombie zombie(GameTestHelper helper, double z) {
@@ -66,7 +52,6 @@ public class ThrowTests {
 	}
 
 	private static void done(GameTestHelper helper, Player player) {
-		PlayerMoves.forget(player);
 		Animator.forget(player);
 		helper.succeed();
 	}
@@ -108,7 +93,6 @@ public class ThrowTests {
 			helper.assertTrue(zombie.hurtTime > 0, "zombie wasn't hit");
 			Vec3 push = zombie.getDeltaMovement();
 			helper.assertTrue(push.z > 0.1 && Math.abs(push.x) < 0.01, "pushed to " + push);
-			PlayerMoves.forget(player);
 			Animator.forget(player);
 		});
 	}
@@ -117,7 +101,7 @@ public class ThrowTests {
 	public static void rightClickDoesNothingWithoutRecall(GameTestHelper helper) {
 		Zombie zombie = zombie(helper, 6.5);
 		Player player = swordThrower(helper, "throws.plain");
-		helper.runAfterDelay(3, () -> PlayerMoves.recall(player));
+		helper.runAfterDelay(3, () -> ThrownRow.recall(player));
 		helper.runAfterDelay(8, () -> {
 			helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "it came back early");
 			done(helper, player);
@@ -159,27 +143,6 @@ public class ThrowTests {
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 40)
-	public static void branchAfterTheReleaseStillThrows(GameTestHelper helper) {
-		Player player = thrower(helper, "throw_late");
-		PlayerMoves.release(player, -1, 0);
-		helper.assertTrue(PlayerMoves.branch(player, -1, 0, 0, 1, 1), "branch refused");
-		helper.assertTrue(PlayerMoves.playing(player, move("slash").id(), null), "branch isn't running");
-		PlayerMoves.release(player, -1, 0);
-		helper.runAfterDelay(5, () -> {
-			helper.assertValueEqual(1, flying(helper).size(), "weapons in the air");
-			done(helper, player);
-		});
-	}
-
-	@GameTest(template = "empty", timeoutTicks = 40)
-	public static void branchBeforeTheReleaseThrowsNothing(GameTestHelper helper) {
-		Player player = thrower(helper, "throw_late");
-		helper.assertTrue(PlayerMoves.branch(player, -1, 0, 0, 1, 1), "branch refused");
-		helper.onEachTick(() -> helper.assertValueEqual(0, flying(helper).size(), "weapons in the air"));
-		helper.runAfterDelay(8, () -> done(helper, player));
-	}
-
-	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void pierceTurnsItAround(GameTestHelper helper) {
 		Zombie first = zombie(helper, 3.5), second = zombie(helper, 5.5);
 		Player player = swordThrower(helper, "throws.one");
@@ -191,6 +154,7 @@ public class ThrowTests {
 		});
 	}
 
+	// rows are in ucm/animations/throws.json
 	private static void play(LivingEntity entity, String animation) {
 		Animator.play(entity, Scripts.current().animation(id(animation)), 1, 0, 0, null, false, Map.of());
 	}
@@ -205,10 +169,12 @@ public class ThrowTests {
 
 	private static Player swordThrower(GameTestHelper helper, String animation) {
 		Player player = rowThrower(helper, animation);
+		// swaps before anything ran, the row still sees the sword
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
 		return player;
 	}
 
+	// leaves on tick 4, the second row comes on tick 12 while the first weapon is still returning
 	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void rowThrowsTheWeapon(GameTestHelper helper) {
 		Zombie zombie = zombie(helper, 4.5);
@@ -240,7 +206,7 @@ public class ThrowTests {
 			PlayerAttacks.request(player, id("slash_1"), 1, 0, 0);
 			helper.assertFalse(PlayerAttacks.playing(player, null), "attack started");
 			helper.assertFalse(PlayerAttacks.play(player, Scripts.current().attacks().attack(id("slash_1")), true), "script attack started");
-			PlayerMoves.recall(player);
+			ThrownRow.recall(player);
 		});
 		helper.runAfterDelay(10, () -> {
 			helper.assertValueEqual(0, flying(helper).size(), "weapons in the air");
@@ -262,6 +228,7 @@ public class ThrowTests {
 		});
 	}
 
+	// out there the chunk doesn't tick, the entity can't expire after its 118 ticks by itself
 	@GameTest(template = "empty", timeoutTicks = 140)
 	public static void aWeaponThatDoesntTickStillGoes(GameTestHelper helper) {
 		Player player = rowThrower(helper, "throws.recall");
@@ -271,12 +238,12 @@ public class ThrowTests {
 			weapon[0].setPos(weapon[0].position().add(2000, 0, 0));
 		});
 		helper.runAfterDelay(100, () -> {
-			PlayerMoves.tick(player);
+			PlayerAttacks.tick(player);
 			helper.assertFalse(weapon[0].isRemoved(), "gone before its time");
 		});
 		helper.runAfterDelay(125, () -> {
 			helper.assertFalse(weapon[0].isRemoved(), "it ticked");
-			PlayerMoves.tick(player);
+			PlayerAttacks.tick(player);
 			helper.assertTrue(weapon[0].isRemoved(), "still out");
 			PlayerAttacks.request(player, id("slash_1"), 1, 0, 0);
 			helper.assertTrue(PlayerAttacks.playing(player, id("slash_1")), "attack didn't start");
@@ -285,6 +252,7 @@ public class ThrowTests {
 		});
 	}
 
+	// 10 ticks a pass, it leaves on the 2nd tick of each
 	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void aLoopThrowsOncePerPass(GameTestHelper helper) {
 		Player player = rowThrower(helper, "throws.loop");
@@ -300,6 +268,7 @@ public class ThrowTests {
 		helper.runAfterDelay(30, () -> done(helper, player));
 	}
 
+	// the skips row goes from 0.3 to 1, a client can already be there on tick 4
 	@GameTest(template = "empty")
 	public static void aRowBeforeASkipThrows(GameTestHelper helper) {
 		Player player = rowThrower(helper, "throws.before_skip");
@@ -325,6 +294,7 @@ public class ThrowTests {
 		helper.assertTrue(Animator.active(player).getFirst().start() < before.start(), "it didn't jump");
 	}
 
+	// meets the zombie on its 3rd tick, the carry row lasts to the end
 	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void carryRowsTakeWhoItMeets(GameTestHelper helper) {
 		Zombie zombie = zombie(helper, 3.5);
@@ -338,6 +308,7 @@ public class ThrowTests {
 		});
 	}
 
+	// arrives on tick 5 when another play of the same animation is running
 	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void theNextPlayDoesntTakeThem(GameTestHelper helper) {
 		Player player = rowThrower(helper, "throws.hook");

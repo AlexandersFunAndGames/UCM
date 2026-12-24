@@ -19,7 +19,6 @@ import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.mixin.BrainAccessor;
 import com.alexander.ucm.move.Move;
-import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ValueType;
@@ -34,10 +33,8 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.commands.synchronization.SuggestionProviders;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -48,7 +45,6 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -68,7 +64,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 public final class UCMCommand {
@@ -79,11 +74,6 @@ public final class UCMCommand {
 			.then(Commands.literal("errors").executes(c -> errors(c.getSource())))
 			.then(Commands.literal("editor").executes(c -> editor(c.getSource()))
 				.then(Commands.literal("animations").executes(c -> animationEditor(c.getSource()))))
-			.then(Commands.literal("moves").executes(c -> weapons(c.getSource()))
-				.then(Commands.literal("held").executes(c -> held(c.getSource())))
-				.then(Commands.argument("move", ResourceLocationArgument.id())
-					.suggests((c, builder) -> SharedSuggestionProvider.suggestResource(Scripts.current().moves().moves().keySet(), builder))
-					.executes(c -> move(c.getSource(), ResourceLocationArgument.getId(c, "move")))))
 			.then(Commands.literal("attacks").executes(c -> attacks(c.getSource()))
 				.then(Commands.literal("held").executes(c -> heldAttacks(c.getSource()))))
 			.then(Commands.literal("data").then(Commands.argument("entity", EntityArgument.entity())
@@ -107,10 +97,9 @@ public final class UCMCommand {
 		List<AnimationTicks> failingTicks = scripts.animationTicks().values().stream().flatMap(List::stream).filter(row -> row.failures() > 0).toList();
 		List<AnimationHitbox> failingHitboxes = scripts.animationHitboxes().values().stream().flatMap(List::stream).filter(hitbox -> hitbox.failures() > 0).toList();
 		List<GoalScript> failingGoals = scripts.goals().stream().filter(goal -> goal.failures() > 0).toList();
-		Map<ResourceLocation, Moves.Failure> failingMoves = scripts.moves().failures();
 		List<Attack> failingAttacks = scripts.attacks().attacks().values().stream().filter(attack -> attack.start().failures() > 0 || attack.canStart() != null && attack.canStart().failures() > 0).toList();
 		List<LoadError> errors = scripts.errorsWithoutTies(), warnings = scripts.warnings();
-		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", errors.size(), failing.size() + failingKeyframes.size() + failingTicks.size() + failingHitboxes.size(), failingGoals.size(), failingMoves.size(), failingAttacks.size(), warnings.size()), false);
+		source.sendSuccess(() -> Component.translatable("commands.ucm.errors", errors.size(), failing.size() + failingKeyframes.size() + failingTicks.size() + failingHitboxes.size(), failingGoals.size(), failingAttacks.size(), warnings.size()), false);
 		List<Component> lines = new ArrayList<>();
 		for (LoadError error : errors) {
 			lines.add(copyable(Component.literal(error.toString()), error.toString()));
@@ -130,7 +119,6 @@ public final class UCMCommand {
 		for (GoalScript goal : failingGoals) {
 			lines.add(copyable(Component.translatable("commands.ucm.errors.goal", goal.failures(), goal.firstFailure()), goal.firstFailure()));
 		}
-		failingMoves.forEach((move, failure) -> lines.add(copyable(Component.translatable("commands.ucm.errors.move", move.toString(), failure.count(), failure.first()), failure.first())));
 		for (Attack attack : failingAttacks) {
 			Attack.Start start = attack.start();
 			if (start.failures() > 0) lines.add(copyable(Component.translatable("commands.ucm.errors.attack", attack.id().toString(), start.failures(), start.firstFailure()), start.firstFailure()));
@@ -158,33 +146,11 @@ public final class UCMCommand {
 		return 1;
 	}
 
-	private static int weapons(CommandSourceStack source) {
-		Moves moves = Scripts.current().moves();
-		source.sendSuccess(() -> Component.translatable("commands.ucm.moves", moves.weapons().size(), moves.moves().size()), false);
-		List<Component> lines = new ArrayList<>();
-		for (Weapon weapon : moves.weapons()) lines.addAll(weaponLines(weapon));
-		lines.forEach(line -> source.sendSuccess(() -> line, false));
-		return moves.weapons().size();
-	}
-
 	private static List<Component> weaponLines(Weapon weapon) {
 		List<Component> lines = new ArrayList<>();
 		lines.add(Component.translatable("commands.ucm.moves.weapon", weapon.id().toString(), weapon.priority(), itemNames(weapon.items())));
 		if (weapon.offhand() != null) lines.add(Component.translatable("commands.ucm.moves.combo", "offhand", itemNames(weapon.offhand())));
 		if (weapon.twoHanded()) lines.add(Component.translatable("commands.ucm.moves.combo", "two_handed", "true"));
-		Map<String, List<Move>> combos = new LinkedHashMap<>();
-		combos.put("attacks", weapon.attacks());
-		combos.put("sprint", weapon.sprint());
-		combos.put("jump", weapon.jump());
-		combos.put("air", weapon.air());
-		combos.put("sneak", weapon.sneak());
-		combos.forEach((state, list) -> {
-			if (!list.isEmpty()) lines.add(Component.translatable("commands.ucm.moves.combo", state, list.stream().map(move -> move.id().toString()).collect(Collectors.joining(", "))));
-		});
-		if (!weapon.keys().isEmpty()) {
-			String keys = new TreeMap<>(weapon.keys()).entrySet().stream().map(entry -> entry.getKey() + " = " + entry.getValue().id()).collect(Collectors.joining(", "));
-			lines.add(Component.translatable("commands.ucm.moves.combo", "keys", keys));
-		}
 		return lines;
 	}
 
@@ -195,24 +161,6 @@ public final class UCMCommand {
 		list.special().forEach(each -> names.add(itemNames(each.of()) + " " + DataComponentPatch.CODEC.encodeStart(Scripts.current().moves().ops(), each.components()).getOrThrow()));
 		list.missing().forEach(id -> names.add(id.toString()));
 		return String.join(", ", names);
-	}
-
-	private static int held(CommandSourceStack source) throws CommandSyntaxException {
-		ServerPlayer player = source.getPlayerOrException();
-		ItemStack stack = player.getMainHandItem();
-		if (stack.isEmpty()) {
-			source.sendSuccess(() -> Component.translatable("commands.ucm.moves.held.empty"), false);
-			return 0;
-		}
-		String item = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-		Weapon weapon = Scripts.current().moves().weapon(stack, player.getOffhandItem());
-		if (weapon == null) {
-			source.sendSuccess(() -> Component.translatable("commands.ucm.moves.held.none", item), false);
-			return 0;
-		}
-		source.sendSuccess(() -> Component.translatable("commands.ucm.moves.held", item, weapon.file().toString()), false);
-		weaponLines(weapon).forEach(line -> source.sendSuccess(() -> line, false));
-		return 1;
 	}
 
 	private static int attacks(CommandSourceStack source) {
@@ -236,47 +184,20 @@ public final class UCMCommand {
 		Component item = stack.isEmpty() ? Component.translatable("commands.ucm.attacks.held.empty") : Component.literal(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
 		if (lines.isEmpty()) {
 			source.sendSuccess(() -> Component.translatable("commands.ucm.attacks.held.none", item), false);
-			return 0;
+		} else {
+			source.sendSuccess(() -> Component.translatable("commands.ucm.attacks.held", item), false);
+			lines.forEach(line -> source.sendSuccess(() -> line, false));
 		}
-		source.sendSuccess(() -> Component.translatable("commands.ucm.attacks.held", item), false);
-		lines.forEach(line -> source.sendSuccess(() -> line, false));
+		Weapon weapon = Scripts.current().moves().weapon(stack, player.getOffhandItem());
+		if (weapon != null) {
+			source.sendSuccess(() -> Component.translatable("commands.ucm.moves.held", item, weapon.file().toString()), false);
+			weaponLines(weapon).forEach(line -> source.sendSuccess(() -> line, false));
+		}
 		return lines.size();
 	}
 
 	private static String inputName(Move.Trigger input) {
 		return input.name().toLowerCase(Locale.ROOT);
-	}
-
-	private static int move(CommandSourceStack source, ResourceLocation id) {
-		Move move = Scripts.current().moves().move(id);
-		if (move == null) {
-			source.sendFailure(Component.translatable("commands.ucm.moves.unknown", id.toString()));
-			return 0;
-		}
-		String length = switch (move.length()) {
-			case 0 -> Text.format(move.phases().stream().mapToDouble(Move.Phase::duration).sum()) + " ticks";
-			case Move.ATTACK_SPEED -> "attack_speed";
-			default -> move.length() + " ticks";
-		};
-		source.sendSuccess(() -> Component.translatable("commands.ucm.moves.move", id.toString(), move.phases().size(), move.cooldown(), length), false);
-		for (int i = 0; i < move.phases().size(); i++) {
-			Move.Phase phase = move.phases().get(i);
-			List<String> parts = new ArrayList<>();
-			parts.add((move.length() == 0 ? "duration " : "weight ") + Text.format((double) phase.duration()));
-			if (phase.animation() != null) parts.add("animation " + phase.animation());
-			if (phase.firstPerson() != null) parts.add((phase.model() ? "first_person model " : "first_person ") + phase.firstPerson());
-			else if (phase.model()) parts.add("first_person model");
-			else if (phase.animation() != null) parts.add("first_person vanilla");
-			for (Move.Hit hit : phase.hits()) parts.add("hit " + hit.area().shape().name().toLowerCase(Locale.ROOT) + (hit.hand() == InteractionHand.OFF_HAND ? " off hand" : "") + (hit.crit() == null ? "" : hit.crit() ? " crit" : " no crit"));
-			if (phase.hitAgain()) parts.add("hit_again");
-			if (phase.combo()) parts.add("combo");
-			if (phase.startScript() != null) parts.add("scripts.start " + phase.startScript());
-			if (phase.tickScript() != null) parts.add("scripts.tick " + phase.tickScript());
-			if (phase.hitScript() != null) parts.add("scripts.hit " + phase.hitScript());
-			Component line = Component.translatable("commands.ucm.moves.phase", i + 1, phase.name(), String.join(", ", parts));
-			source.sendSuccess(() -> line, false);
-		}
-		return move.phases().size();
 	}
 
 	private static int data(CommandSourceStack source, Entity entity) {

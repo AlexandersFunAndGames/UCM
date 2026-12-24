@@ -1,5 +1,0 @@
-{
-	"phases": [
-		{"name": "throw", "duration": 4, "hit": {"shape": "thrown", "after": 0.5, "range": 7, "knockback": 0}, "branches": [{"on": "click", "move": "ucmgametest:slash"}]}
-	]
-}

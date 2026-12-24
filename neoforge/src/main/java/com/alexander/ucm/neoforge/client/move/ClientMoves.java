@@ -19,7 +19,7 @@ public final class ClientMoves {
 	public static void load(Map<ResourceLocation, String> files, DynamicOps<JsonElement> ops) {
 		Map<ResourceLocation, JsonElement> json = new HashMap<>();
 		files.forEach((file, text) -> json.put(file, JsonParser.parseString(text)));
-		moves = Moves.load(json, id -> true, id -> Map.of(), ops, new ArrayList<>());
+		moves = Moves.load(json, ops, new ArrayList<>());
 	}
 
 	public static Moves moves() {

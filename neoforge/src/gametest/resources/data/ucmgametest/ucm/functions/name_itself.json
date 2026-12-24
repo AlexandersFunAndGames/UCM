@@ -1,4 +1,0 @@
-{
-	"params": {"this": "player"},
-	"body": [{"type": "store", "key": "named_itself", "of": "$this", "value": {"type": "move_playing", "of": "$this", "move": "ucmgametest:named"}}]
-}

@@ -76,7 +76,7 @@ public final class Guide {
 				running = false;
 				return null;
 			}
-			boolean other = start != null && step.needs().compares() && (!start.open().equals(now.open()) || start.file().get() == null);
+			boolean other = start != null && step.needs().compares() && (!start.open().equals(now.open()) || !step.needs().comparable(start));
 			if (start == null || other) start = now;
 			if (!step.done().test(start, now)) return step;
 			skip();
@@ -100,6 +100,8 @@ public final class Guide {
 	}
 
 	static boolean isTaken() {
+		GuideStep step = kept();
+		if (step != null && !step.needs().hasMob()) return false;
 		EntityType<?> mob = mobs.isEmpty() ? EntityType.ZOMBIE : mob();
 		return mob != null && !mob.getCategory().isFriendly() && Minecraft.getInstance().level.getDifficulty() == Difficulty.PEACEFUL;
 	}

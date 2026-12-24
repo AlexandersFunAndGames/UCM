@@ -5,7 +5,6 @@ import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.ScriptBehavior;
 import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.attack.PlayerAttacks;
-import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
@@ -69,7 +68,6 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 		MinecraftServer server = PlatformHelper.getInstance().getCurrentServer();
 		List<Mob> mobs = server == null ? List.of() : ScriptGoal.loadedMobs(server);
 		mobs.forEach(ScriptReloadListener::detach);
-		PlayerMoves.endAll();
 		PlayerAttacks.endAll();
 		scripts.install();
 		List<LoadError> ties = Stream.concat(scripts.moves().ties().stream(), scripts.attacks().ties().stream()).toList();

@@ -10,19 +10,11 @@ public final class HitFeedback {
 	private static double drawn, kicked;
 	private static float kick;
 
-	public static void hit(int freeze, float shake) {
-		feel(Minecraft.getInstance().level.getGameTime() + 1, freeze, shake);
-	}
-
 	public static void interrupted(int freeze, float shake) {
-		feel(drawn, freeze, shake);
-	}
-
-	private static void feel(double at, int freeze, float shake) {
-		if (freeze > 0 && UCMClientConfig.HIT_FREEZE.get()) ClientAnimations.freeze(Minecraft.getInstance().player.getId(), at, freeze);
-		if (shake > 0 && UCMClientConfig.HIT_SHAKE.get() > 0 && shake >= left(at)) {
+		if (freeze > 0 && UCMClientConfig.HIT_FREEZE.get()) ClientAnimations.freeze(Minecraft.getInstance().player.getId(), drawn, freeze);
+		if (shake > 0 && UCMClientConfig.HIT_SHAKE.get() > 0 && shake >= left(drawn)) {
 			kick = shake;
-			kicked = at;
+			kicked = drawn;
 		}
 	}
 

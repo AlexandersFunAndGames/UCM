@@ -5,6 +5,7 @@ import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.attack.PlayerAttacks;
+import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
@@ -20,9 +21,11 @@ import com.alexander.ucm.neoforge.StunPayload;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.commands.CommandSource;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.resources.ResourceLocation;
@@ -169,21 +172,43 @@ public class AttackFileTests {
 	}
 
 	@GameTest(template = "empty")
-	public static void aWeaponWithListsRefusesAttackFiles(GameTestHelper helper) {
+	public static void heldAttacksNamesTheWeaponFile(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
-		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TRIDENT));
-		request(player, "listed", 1);
-		helper.assertValueEqual(List.of(1), refused(player), "refused with a weapon that lists attacks");
-		steps(helper, player, Map.of(1, () -> helper.assertValueEqual("[]", playing(player), "playing")));
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BAMBOO));
+		List<String> output = new ArrayList<>();
+		CommandSource capture = new CommandSource() {
+			@Override
+			public void sendSystemMessage(Component message) {
+				output.add(message.getString());
+			}
+
+			@Override
+			public boolean acceptsSuccess() {
+				return true;
+			}
+
+			@Override
+			public boolean acceptsFailure() {
+				return true;
+			}
+
+			@Override
+			public boolean shouldInformAdmins() {
+				return false;
+			}
+		};
+		helper.getLevel().getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack().withSource(capture).withPermission(2), "ucm attacks held");
+		helper.assertTrue(output.contains("minecraft:bamboo uses ucmgametest:weapons/listless"), "output: " + output);
+		helper.getLevel().getServer().getPlayerList().remove(player);
+		helper.succeed();
 	}
 
 	@GameTest(template = "empty")
-	public static void aWeaponWithoutListsLeavesVanillaAttacks(GameTestHelper helper) {
+	public static void aWeaponWithoutAttacksLeavesVanillaAttacks(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 3, 0, 1);
-		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
 		player.attack(zombie);
-		helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), "health after a weapon with lists");
+		helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), "health after an item with a click attack");
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BONE));
 		player.attack(zombie);
 		helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "the vanilla attack didn't hurt");
@@ -234,6 +259,7 @@ public class AttackFileTests {
 			helper.assertValueEqual(List.of(2, 1, 2), refused(player), "refused an old number");
 			helper.assertValueEqual("[attack.slash 3]", playing(player), "an old number stops nothing");
 		}, 17, () -> {
+			helper.assertTrue(PlayerAttacks.open(player, null), "no combo window 12 ticks into slash_1");
 			request(player, "slash_1", 4);
 			helper.assertValueEqual("[attack.slash 4]", playing(player), "slash_1 again inside the window");
 		}, 29, () -> {
@@ -259,6 +285,18 @@ public class AttackFileTests {
 			helper.assertValueEqual("[attack.slash 2]", playing(player), "slash_1 right after poke");
 			helper.assertValueEqual(List.of(), refused(player), "refused");
 		}));
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor")
+	public static void aReloadEndsAttacks(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		request(player, "slash_1", 1);
+		helper.assertValueEqual("[attack.slash 1]", playing(player), "playing before the reload");
+		ScriptReloadListener.reload(helper.getLevel().getServer());
+		helper.assertFalse(PlayerAttacks.playing(player, null), "slash_1 outlived the reload");
+		helper.assertValueEqual("[]", playing(player), "playing after the reload");
+		helper.assertValueEqual(List.of(1), refused(player), "client told to stop");
+		steps(helper, player, Map.of(1, () -> {}));
 	}
 
 	@GameTest(template = "empty")

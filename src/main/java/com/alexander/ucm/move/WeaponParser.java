@@ -18,33 +18,30 @@ import net.minecraft.world.item.Item;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 
 import static com.alexander.ucm.move.Fields.*;
 
 public final class WeaponParser {
-	private static final Set<String> WEAPON_KEYS = Set.of("items", "offhand", "two_handed", "parent", "priority", "attacks", "sprint", "jump", "air", "sneak", "combo_reset", "keys", "reach", "branches");
+	private static final Set<String> WEAPON_KEYS = Set.of("items", "offhand", "two_handed", "parent", "priority", "reach");
 	private static final Set<String> ITEM_KEYS = Set.of("item", "components");
-	private static final Set<String> OPTIONAL_LISTS = Set.of("sprint", "jump", "air", "sneak", "branches");
-	private static final Set<String> MOVE_KEYS = Set.of("sprint", "jump", "air", "sneak", "keys", "combo_reset", "branches");
-	private static final Set<String> KEY_NAMES = Set.of("1", "2", "3", "4");
 
 	@Nullable
-	public static Weapon parse(ResourceLocation file, JsonElement json, Map<ResourceLocation, Move> moves, Map<ResourceLocation, JsonElement> files, DynamicOps<JsonElement> ops, List<LoadError> errors) {
+	public static Weapon parse(ResourceLocation file, JsonElement json, Map<ResourceLocation, JsonElement> files,
+		DynamicOps<JsonElement> ops, List<LoadError> errors) {
 		Parser parser = new Parser(file, errors);
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
-		if (object.has("parent")) object = inherit(file, object, moves, files, ops, parser);
-		return object == null ? null : build(file, object, moves, files.keySet(), ops, parser);
+		if (object.has("parent")) object = inherit(file, object, files, ops, parser);
+		return object == null ? null : build(file, object, ops, parser);
 	}
 
 	@Nullable
-	private static JsonObject inherit(ResourceLocation file, JsonObject object, Map<ResourceLocation, Move> moves, Map<ResourceLocation, JsonElement> files, DynamicOps<JsonElement> ops, Parser parser) {
+	private static JsonObject inherit(ResourceLocation file, JsonObject object, Map<ResourceLocation, JsonElement> files,
+		DynamicOps<JsonElement> ops, Parser parser) {
 		ResourceLocation id = id(object.get("parent"), "parent", parser);
 		if (id == null) return null;
 		ResourceLocation parent = id.withPrefix(Moves.WEAPONS);
@@ -54,56 +51,30 @@ public final class WeaponParser {
 		}
 		if (!files.containsKey(parent)) return parser.fail("parent", "unknown weapon '" + id + "'");
 
+		// parent errors get reported on its own file
 		Parser theirs = new Parser(parent, new ArrayList<>());
 		JsonObject base = files.get(parent) instanceof JsonObject found ? found : null;
-		if (base != null && base.has("parent")) base = inherit(parent, base, moves, files, ops, theirs);
-		Weapon built = base == null ? null : build(parent, base, moves, files.keySet(), ops, theirs);
+		if (base != null && base.has("parent")) base = inherit(parent, base, files, ops, theirs);
+		Weapon built = base == null ? null : build(parent, base, ops, theirs);
 		if (built == null) return parser.fail("parent", id + " failed to load");
 
 		JsonObject merged = base.deepCopy();
+		// items are only inherited by a child with its own offhand
 		if (!object.has("offhand")) merged.remove("items");
 		merged.addProperty("priority", Math.min(built.priority(), Integer.MAX_VALUE - 1) + 1);
-		object.entrySet().forEach(entry -> {
-			String key = entry.getKey();
-			JsonElement value = entry.getValue();
-			if (OPTIONAL_LISTS.contains(key) && value instanceof JsonArray list && list.isEmpty()) {
-				merged.remove(key);
-			} else if (key.equals("keys") && value instanceof JsonObject own && own.size() > 0 && merged.get(key) instanceof JsonObject keys) {
-				own.entrySet().forEach(each -> keys.add(each.getKey(), each.getValue()));
-			} else {
-				merged.add(key, value);
-			}
-		});
+		object.entrySet().forEach(entry -> merged.add(entry.getKey(), entry.getValue()));
 		return merged;
 	}
 
 	@Nullable
-	public static ResourceLocation parentFile(@Nullable JsonElement json) {
+	private static ResourceLocation parentFile(@Nullable JsonElement json) {
 		if (!(json instanceof JsonObject object && object.get("parent") instanceof JsonPrimitive p && p.isString())) return null;
 		ResourceLocation id = Parser.id(p.getAsString());
 		return id == null ? null : id.withPrefix(Moves.WEAPONS);
 	}
 
 	@Nullable
-	public static String breaks(ResourceLocation weapon, Map<ResourceLocation, Move> moves, Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, JsonElement> changed, DynamicOps<JsonElement> ops) {
-		for (ResourceLocation file : new TreeSet<>(files.keySet())) {
-			if (!isUnder(file, weapon, changed) || parse(file, files.get(file), moves, files, ops, new ArrayList<>()) == null) continue;
-			List<LoadError> errors = new ArrayList<>();
-			if (parse(file, changed.get(file), moves, changed, ops, errors) == null) return file.withPath(file.getPath().substring(Moves.WEAPONS.length())) + " wouldn't load: " + errors.getFirst().message();
-		}
-		return null;
-	}
-
-	private static boolean isUnder(ResourceLocation file, ResourceLocation weapon, Map<ResourceLocation, JsonElement> files) {
-		Set<ResourceLocation> seen = new HashSet<>();
-		for (ResourceLocation at = parentFile(files.get(file)); at != null && seen.add(at); at = parentFile(files.get(at))) {
-			if (at.equals(weapon)) return true;
-		}
-		return false;
-	}
-
-	@Nullable
-	private static Weapon build(ResourceLocation file, JsonObject object, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, DynamicOps<JsonElement> ops, Parser parser) {
+	private static Weapon build(ResourceLocation file, JsonObject object, DynamicOps<JsonElement> ops, Parser parser) {
 		unknownKeys(object, WEAPON_KEYS, "", parser);
 
 		Weapon.Items items = items(object, "items", ops, parser);
@@ -115,23 +86,15 @@ public final class WeaponParser {
 		if (object.get("priority") instanceof JsonPrimitive p && Parser.whole(p)) priority = p.getAsInt();
 		else if (object.has("priority")) parser.fail("priority", "expected a whole number");
 
-		if (!object.has("attacks") && MOVE_KEYS.stream().anyMatch(object::has)) parser.fail("attacks", "missing \"attacks\"");
-		List<Move> attacks = combo(object, "attacks", moves, files, parser);
-		List<Move> sprint = combo(object, "sprint", moves, files, parser);
-		List<Move> jump = combo(object, "jump", moves, files, parser);
-		List<Move> air = combo(object, "air", moves, files, parser);
-		List<Move> sneak = combo(object, "sneak", moves, files, parser);
-		Map<Integer, Move> keys = keys(object, moves, files, parser);
-		int comboReset = whole(object, "combo_reset", 10, Moves.MAX_TICKS, "", parser);
 		float reach = number(object, "reach", 0, MoveParser.MAX_RANGE, "", parser);
-		List<Move.Branch> branches = MoveParser.branches(object, "", true, parser);
-		if (!parser.failed()) MoveParser.targets(branches, "", moves, files, parser);
-		return parser.failed() ? null : new Weapon(file.withPath(file.getPath().substring(Moves.WEAPONS.length())), items, offhand, twoHanded, priority, attacks, sprint, jump, air, sneak, keys,
-			comboReset, reach, branches);
+		return parser.failed() ? null : new Weapon(file.withPath(file.getPath().substring(Moves.WEAPONS.length())),
+			items, offhand, twoHanded, priority, reach);
 	}
 
 	public static Weapon.Items items(JsonObject object, String key, DynamicOps<JsonElement> ops, Parser parser) {
-		if (!(object.get(key) instanceof JsonArray list) || list.isEmpty()) return parser.fail(key, object.has(key) ? "expected a list of item ids or tags" : "missing \"" + key + "\"");
+		if (!(object.get(key) instanceof JsonArray list) || list.isEmpty()) {
+			return parser.fail(key, object.has(key) ? "expected a list of item ids or tags" : "missing \"" + key + "\"");
+		}
 		Set<Item> items = new LinkedHashSet<>();
 		List<TagKey<Item>> tags = new ArrayList<>();
 		List<Weapon.Special> special = new ArrayList<>();
@@ -153,7 +116,9 @@ public final class WeaponParser {
 		String name = json instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
 		boolean tag = name.startsWith("#");
 		ResourceLocation id = ResourceLocation.tryParse(tag ? name.substring(1) : name);
-		if (id == null || id.getPath().isEmpty()) return parser.fail(path, "expected an item id or tag, like \"minecraft:iron_sword\" or \"#minecraft:swords\"");
+		if (id == null || id.getPath().isEmpty()) {
+			return parser.fail(path, "expected an item id or tag, like \"minecraft:iron_sword\" or \"#minecraft:swords\"");
+		}
 		if (tag) return new Weapon.Items(Set.of(), List.of(TagKey.create(Registries.ITEM, id)), List.of(), List.of());
 		if (!BuiltInRegistries.ITEM.containsKey(id)) return new Weapon.Items(Set.of(), List.of(), List.of(), List.of(id));
 		return new Weapon.Items(Set.of(BuiltInRegistries.ITEM.get(id)), List.of(), List.of(), List.of());
@@ -163,47 +128,14 @@ public final class WeaponParser {
 	private static Weapon.Items special(JsonObject object, String path, DynamicOps<JsonElement> ops, Parser parser) {
 		unknownKeys(object, ITEM_KEYS, path + ".", parser);
 		Weapon.Items of = item(object.get("item"), path + ".item", parser);
+		// components of a missing mod don't parse
 		if (of == null || !of.missing().isEmpty()) return of;
-		if (!(object.get("components") instanceof JsonObject wanted) || wanted.isEmpty()) return parser.fail(path + ".components", "expected components, like {\"minecraft:custom_model_data\": 7}");
+		if (!(object.get("components") instanceof JsonObject wanted) || wanted.isEmpty()) {
+			return parser.fail(path + ".components", "expected components, like {\"minecraft:custom_model_data\": 7}");
+		}
 		DataResult<DataComponentPatch> components = DataComponentPatch.CODEC.parse(ops, wanted);
 		if (components.isError()) return parser.fail(path + ".components", components.error().get().message());
 		return new Weapon.Items(Set.of(), List.of(), List.of(new Weapon.Special(of, components.getOrThrow())), List.of());
-	}
-
-	private static List<Move> combo(JsonObject object, String key, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, Parser parser) {
-		if (!object.has(key)) return List.of();
-		if (!(object.get(key) instanceof JsonArray list) || list.isEmpty()) return parser.fail(key, "expected a list of move ids, like [\"mypack:slash_1\", \"mypack:slash_2\"]");
-		List<Move> combo = new ArrayList<>();
-		for (int i = 0; i < list.size(); i++) {
-			Move move = ref(list.get(i), key + "[" + i + "]", moves, files, parser);
-			if (move != null) combo.add(move);
-		}
-		return List.copyOf(combo);
-	}
-
-	private static Map<Integer, Move> keys(JsonObject object, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, Parser parser) {
-		if (!object.has("keys")) return Map.of();
-		if (!(object.get("keys") instanceof JsonObject list) || list.size() == 0) return parser.fail("keys", "expected moves by key, like {\"1\": \"mypack:dash\"}");
-		Map<Integer, Move> keys = new HashMap<>();
-		for (Map.Entry<String, JsonElement> entry : list.entrySet()) {
-			String path = "keys." + entry.getKey();
-			if (!KEY_NAMES.contains(entry.getKey())) {
-				parser.fail(path, "unknown key '" + entry.getKey() + "', use 1 to 4");
-				continue;
-			}
-			Move move = ref(entry.getValue(), path, moves, files, parser);
-			if (move != null) keys.put(Integer.parseInt(entry.getKey()), move);
-		}
-		return Map.copyOf(keys);
-	}
-
-	@Nullable
-	private static Move ref(JsonElement json, String path, Map<ResourceLocation, Move> moves, Set<ResourceLocation> files, Parser parser) {
-		ResourceLocation id = id(json, path, parser);
-		if (id == null) return null;
-		Move move = moves.get(id);
-		if (move != null) return move;
-		return parser.fail(path, files.contains(id.withPrefix(Moves.MOVES)) ? "uses move " + id + ", which failed to load" : "unknown move '" + id + "'");
 	}
 
 	private WeaponParser() {

@@ -11,7 +11,6 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
-import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
@@ -97,11 +96,6 @@ public final class Effects {
 			.build(Effects::playNative));
 		r.accept("native_playing", NodeType.value(BOOLEAN).in("of", LIVING).optional("move", STRING).side(Side.SERVER)
 			.build(Effects::nativePlaying));
-		r.accept("start_move", NodeType.value(BOOLEAN).in("of", PLAYER).in("move", IdKind.MOVE).optional("force", BOOLEAN).side(Side.SERVER).acts()
-			.build(Effects::startMove));
-		r.accept("stop_move", NodeType.action().in("of", PLAYER).side(Side.SERVER).build(Effects::stopMove));
-		r.accept("move_playing", NodeType.value(BOOLEAN).in("of", PLAYER).optional("move", IdKind.MOVE).optional("phase", STRING).side(Side.SERVER)
-			.build(Effects::movePlaying));
 		r.accept("start_attack", NodeType.value(BOOLEAN).in("of", PLAYER).in("attack", IdKind.ATTACK).optional("force", BOOLEAN).side(Side.SERVER).acts()
 			.build(Effects::startAttack));
 		r.accept("stop_attack", NodeType.action().in("of", PLAYER).side(Side.SERVER).build(Effects::stopAttack));
@@ -401,47 +395,6 @@ public final class Effects {
 				throw failed(move == null ? "any move" : move.name(), e, ex, where);
 			}
 		};
-	}
-
-	private static BoolNode startMove(Args a) {
-		ValueNode<?> of = a.value("of"), name = a.value("move");
-		BoolNode force = a.has("force") ? a.bool("force") : c -> false;
-		Where where = a.where();
-		return c -> {
-			Player player = (Player) of.eval(c);
-			return player != null && PlayerMoves.play(player, playerMove((String) name.eval(c), where), force.eval(c));
-		};
-	}
-
-	private static ActionNode stopMove(Args a) {
-		ValueNode<?> of = a.value("of");
-		Where where = a.where();
-		return c -> {
-			Player player = (Player) of.eval(c);
-			if (player == null) throw new ScriptException("tried to stop the attack of nothing", where);
-			PlayerMoves.stop(player);
-		};
-	}
-
-	private static BoolNode movePlaying(Args a) {
-		ValueNode<?> of = a.value("of");
-		ValueNode<?> name = a.has("move") ? a.value("move") : null;
-		ValueNode<?> phase = a.has("phase") ? a.value("phase") : null;
-		Where where = a.where();
-		return c -> {
-			Player player = (Player) of.eval(c);
-			if (player == null) return false;
-			ResourceLocation id = name == null ? null : playerMove((String) name.eval(c), where).id();
-			return PlayerMoves.playing(player, id, phase == null ? null : (String) phase.eval(c));
-		};
-	}
-
-	private static Move playerMove(String name, Where where) {
-		ResourceLocation id = Parser.id(name);
-		if (id == null) throw new ScriptException("'" + name + "' isn't a valid attack id", where);
-		Move move = Scripts.current().moves().move(id);
-		if (move == null) throw new ScriptException("unknown attack " + id, where);
-		return move;
 	}
 
 	private static BoolNode startAttack(Args a) {

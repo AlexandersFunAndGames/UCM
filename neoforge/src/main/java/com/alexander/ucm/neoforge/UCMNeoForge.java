@@ -22,7 +22,6 @@ import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
-import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.move.Rewindable;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Frame;
@@ -102,7 +101,7 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("24")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("25")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)
@@ -123,24 +122,15 @@ public class UCMNeoForge {
 			.playToClient(AnimationJumpPayload.TYPE, AnimationJumpPayload.CODEC, AnimationJumpPayload::handle)
 			.playToClient(NativeStatePayload.TYPE, NativeStatePayload.CODEC, NativeStatePayload::handle)
 			.playToClient(TargetPayload.TYPE, TargetPayload.CODEC, TargetPayload::handle)
-			.playToClient(MoveCancelPayload.TYPE, MoveCancelPayload.CODEC, MoveCancelPayload::handle)
 			.playToClient(AttackCancelPayload.TYPE, AttackCancelPayload.CODEC, AttackCancelPayload::handle)
 			.playToClient(AttackLandedPayload.TYPE, AttackLandedPayload.CODEC, AttackLandedPayload::handle)
 			.playToClient(MoveCarryPayload.TYPE, MoveCarryPayload.CODEC, MoveCarryPayload::handle)
-			.playToClient(MoveLandedPayload.TYPE, MoveLandedPayload.CODEC, MoveLandedPayload::handle)
 			.playToClient(HitFeedbackPayload.TYPE, HitFeedbackPayload.CODEC, HitFeedbackPayload::handle)
 			.playToClient(CustomParticlePayload.TYPE, CustomParticlePayload.CODEC, CustomParticlePayload::handle)
-			.playToClient(MovePlayPayload.TYPE, MovePlayPayload.CODEC, MovePlayPayload::handle)
 			.playToClient(AttackPlayPayload.TYPE, AttackPlayPayload.CODEC, AttackPlayPayload::handle)
 			.playToClient(StunPayload.TYPE, StunPayload.CODEC, StunPayload::handle)
-			.playToServer(MoveStartPayload.TYPE, MoveStartPayload.CODEC, MoveStartPayload::handle)
 			.playToServer(AttackStartPayload.TYPE, AttackStartPayload.CODEC, AttackStartPayload::handle)
-			.playToServer(MoveKeyPayload.TYPE, MoveKeyPayload.CODEC, MoveKeyPayload::handle)
-			.playToServer(MoveBranchPayload.TYPE, MoveBranchPayload.CODEC, MoveBranchPayload::handle)
-			.playToServer(MoveLandPayload.TYPE, MoveLandPayload.CODEC, MoveLandPayload::handle)
-			.playToServer(MoveReleasePayload.TYPE, MoveReleasePayload.CODEC, MoveReleasePayload::handle)
 			.playToServer(MoveRecallPayload.TYPE, MoveRecallPayload.CODEC, MoveRecallPayload::handle)
-			.playToServer(MoveHitPayload.TYPE, MoveHitPayload.CODEC, MoveHitPayload::handle)
 			.playToServer(AnimationHitPayload.TYPE, AnimationHitPayload.CODEC, AnimationHitPayload::handle)
 			.playToServer(AnimationStopRowPayload.TYPE, AnimationStopRowPayload.CODEC, AnimationStopRowPayload::handle)
 			.playToServer(AnimationSkipRowPayload.TYPE, AnimationSkipRowPayload.CODEC, AnimationSkipRowPayload::handle)
@@ -186,7 +176,6 @@ public class UCMNeoForge {
 		});
 		NeoForge.EVENT_BUS.addListener(PlayerTickEvent.Post.class, event -> {
 			if (event.getEntity().level().isClientSide) return;
-			PlayerMoves.tick(event.getEntity());
 			PlayerAttacks.tick(event.getEntity());
 		});
 		noOffHand(PlayerInteractEvent.RightClickItem.class);
@@ -203,7 +192,7 @@ public class UCMNeoForge {
 			Player player = event.getEntity();
 			if (player.level().isClientSide || player instanceof FakePlayer || Hits.attacking()) return;
 			Entity target = event.getTarget() instanceof PartEntity<?> part ? part.getParent() : event.getTarget();
-			boolean ours = Scripts.current().moves().hasMoves(player) || Scripts.current().attacks().fits(player, Move.Trigger.CLICK);
+			boolean ours = Scripts.current().attacks().fits(player, Move.Trigger.CLICK);
 			if (Hits.stunned(player) || Hits.fighter(target) && ours) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(SweepAttackEvent.class, event -> {
@@ -216,7 +205,7 @@ public class UCMNeoForge {
 			if (crit) event.setDamageMultiplier(1.5F);
 		});
 		NeoForge.EVENT_BUS.addListener(LivingFallEvent.class, event -> {
-			if (event.getEntity() instanceof Player player && !player.level().isClientSide && PlayerMoves.softLanding(player)) event.setCanceled(true);
+			if (event.getEntity() instanceof Player player && !player.level().isClientSide && PlayerAttacks.softLanding(player)) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(LivingKnockBackEvent.class, event -> {
 			if (event.getEntity().level().isClientSide) return;
@@ -319,7 +308,6 @@ public class UCMNeoForge {
 			NativeMoves.forget(event.getEntity());
 			if (event.getEntity() instanceof Rewindable rewindable) rewindable.ucm$forgetPast();
 			if (event.getEntity() instanceof Player player && player.getRemovalReason() != Entity.RemovalReason.CHANGED_DIMENSION) {
-				PlayerMoves.forget(player);
 				PlayerAttacks.forget(player);
 			}
 		});

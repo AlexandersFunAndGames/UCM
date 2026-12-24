@@ -1,5 +1,0 @@
-{
-	"input": "click",
-	"holding": ["minecraft:trident"],
-	"start": {"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.slash"}
-}

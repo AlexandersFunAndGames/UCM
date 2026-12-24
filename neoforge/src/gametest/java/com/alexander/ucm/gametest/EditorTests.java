@@ -410,11 +410,23 @@ public class EditorTests {
 		MinecraftServer server = helper.getLevel().getServer();
 		// heavy's animation only has a windup window
 		String json = """
-			{"input": "click", "after": {"attack": "ucmgametest:heavy", "window": "%s"}, "can_start": {"type": "and", "a": true, "b": %s}, "start": []}""";
+			{"input": "click", "after": {"attack": "ucmgametest:heavy", "window": "%s"}, "can_start": {"type": "and", "a": true, "b": %s},
+				"start": [{"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.heavy", "first_person": "ucmgametest:attack.poke"}]}""";
 		String sprinting = "{\"type\": \"get\", \"property\": \"is_sprinting\", \"of\": \"$this\"}", stored = "{\"type\": \"has_data\", \"key\": \"mana\", \"of\": \"$this\"}";
 		helper.assertValueEqual(List.of(), EditorFiles.check(server, ATTACK, json.formatted("windup", sprinting)), "errors of a good attack");
 		helper.assertValueEqual(List.of("after"), EditorFiles.check(server, ATTACK, json.formatted("combo", sprinting)).stream().map(LoadError::path).toList(), "error paths of a window that isn't there");
 		helper.assertValueEqual(List.of("can_start.b"), EditorFiles.check(server, ATTACK, json.formatted("windup", stored)).stream().map(LoadError::path).toList(), "error paths of a server only block");
+		Scripts reloaded = Scripts.load(Map.of(ResourceLocation.parse(ATTACK), JsonParser.parseString(json.formatted("windup", sprinting))), Side.SERVER, server.registryAccess());
+		helper.assertTrue(reloaded.errors().stream().anyMatch(error -> error.path().equals("start[0].first_person")), "a deleted animation still counts: " + reloaded.errors());
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor")
+	public static void checkFollower(GameTestHelper helper) {
+		// viewed has a first_person
+		String follower = """
+			{"input": "click", "after": {"attack": "ucmgametest:viewed", "window": "windup"}, "start": []}""";
+		helper.assertValueEqual(List.of(), EditorFiles.check(helper.getLevel().getServer(), ATTACK, follower), "errors of an attack after one with a first person");
 		helper.succeed();
 	}
 

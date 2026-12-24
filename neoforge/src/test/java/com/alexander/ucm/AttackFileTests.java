@@ -133,6 +133,37 @@ class AttackFileTests {
 	}
 
 	@Test
+	void anUnknownFirstPersonIsAnError() {
+		Scripts scripts = load(
+			"gone", """
+				{"input": "click", "start": [{"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "first_person": {"model": "ucmtest:gone"}}]}""",
+			"hands", """
+				{"input": "click", "start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "first_person": "hands"}}""",
+			"poked", """
+				{"input": "click", "start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "first_person": "ucmtest:poke"}}""");
+		assertEquals(List.of(new LoadError(id("attacks/gone"), "start[0].first_person", "unknown animation 'ucmtest:gone'"),
+			new LoadError(id("attacks/hands"), "start.first_person", "unknown animation 'ucm:hands'")), scripts.errors());
+		assertEquals(Set.of(id("poked")), scripts.attacks().attacks().keySet());
+	}
+
+	@Test
+	void anUnknownAnimationIsAnError() {
+		Scripts scripts = load(
+			"gone", """
+				{"input": "click", "start": [{"type": "play_animation", "of": "$this", "animation": "ucmtest:slahs"}]}""",
+			"same", """
+				{"input": "click", "start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "first_person": {"model": "ucmtest:slash"}}}""",
+			"typed", """
+				{"input": "click", "start": {"type": "play_animation", "of": "$this", "animation": "slash"}}""",
+			"worked_out", """
+				{"start": {"type": "play_animation", "of": "$this", "animation": {"type": "concat", "parts": ["ucmtest:", "slahs"]}}}""");
+		assertEquals(List.of(new LoadError(id("attacks/gone"), "start[0].animation", "unknown animation 'ucmtest:slahs'"),
+			new LoadError(id("attacks/same"), "start.first_person", "first_person is the same as animation, first person needs its own file"),
+			new LoadError(id("attacks/typed"), "start.animation", "unknown animation 'ucm:slash'")), scripts.errors());
+		assertEquals(Set.of(id("worked_out")), scripts.attacks().attacks().keySet());
+	}
+
+	@Test
 	void mistakesAreErrors() {
 		Scripts scripts = load(
 			"fine", "{\"input\": \"click\", \"name\": \"Slash\", \"holding\": [\"#minecraft:swords\"], \"can_start\": {\"type\": \"get\", \"property\": \"is_sprinting\", \"of\": \"$this\"}, " + SLASH + "}",
@@ -155,7 +186,7 @@ class AttackFileTests {
 			"after_empty", "{\"input\": \"click\", \"after\": [], " + SLASH + "}",
 			"after_keys", "{\"input\": \"click\", \"after\": {\"move\": \"ucmtest:fine\", \"window\": \"Big Hit\"}, " + SLASH + "}",
 			"plain", "{\"input\": \"click\", \"start\": []}",
-			"server_check", "{\"input\": \"click\", \"can_start\": {\"type\": \"not\", \"value\": {\"type\": \"move_playing\", \"of\": \"$this\"}}, " + SLASH + "}",
+			"server_check", "{\"input\": \"click\", \"can_start\": {\"type\": \"not\", \"value\": {\"type\": \"attack_playing\", \"of\": \"$this\"}}, " + SLASH + "}",
 			"function_check", "{\"input\": \"click\", \"can_start\": {\"type\": \"call\", \"function\": \"ucmtest:check\"}, " + SLASH + "}",
 			"number_check", "{\"input\": \"click\", \"can_start\": \"$held\", " + SLASH + "}",
 			"start", "{\"input\": \"click\", \"start\": [{\"type\": \"stop_animation\", \"of\": \"$target\"}]}",

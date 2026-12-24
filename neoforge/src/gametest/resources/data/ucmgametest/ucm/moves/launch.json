@@ -1,8 +1,0 @@
-{
-	"phases": [
-		{"name": "rise", "duration": 4, "carry": true, "movement": {"impulse": [0, 1, 0], "reset": true}, "hit": {"shape": "sphere", "range": 3, "knockback": 0, "damage": 0.3}},
-		{"name": "slam", "duration": 40, "carry": true, "land": true, "movement": {"impulse": [0, -2, 0], "reset": true}},
-		{"name": "impact", "duration": 2, "hit": {"shape": "sphere", "range": 3, "damage": 0.3, "ignore_iframes": true}},
-		{"name": "recover", "duration": 4}
-	]
-}

@@ -2,7 +2,6 @@ package com.alexander.ucm.anim;
 
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
-import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.platform.PlatformHelper;
 import it.unimi.dsi.fastutil.ints.IntSet;
@@ -39,7 +38,7 @@ public final class ThrownRow implements ThrownWeapon.Thrower {
 	}
 
 	static void start(Player player, Playing playing, HitboxRow row, long pass, Map<String, Object> given) {
-		if (player.isSpectator() || Hits.held(player, InteractionHand.MAIN_HAND).isEmpty() || PlayerMoves.threw(player)) return;
+		if (player.isSpectator() || Hits.held(player, InteractionHand.MAIN_HAND).isEmpty() || threw(player)) return;
 		ThrownRow thrown = new ThrownRow(player, playing, row, pass, given);
 		if (player.level().addFreshEntity(thrown.weapon)) OUT.put(player, thrown);
 	}
@@ -52,6 +51,15 @@ public final class ThrownRow implements ThrownWeapon.Thrower {
 		thrown.weapon.discard();
 		OUT.remove(player);
 		return null;
+	}
+
+	public static boolean threw(Player player) {
+		return out(player) != null;
+	}
+
+	public static void recall(Player player) {
+		ThrownWeapon weapon = out(player);
+		if (weapon != null) weapon.recall();
 	}
 
 	@Nullable

@@ -31,12 +31,14 @@ import javax.annotation.Nullable;
 import java.util.Comparator;
 import java.util.List;
 
+// visual copy, the real stack stays in the inventory
 public final class ThrownWeapon extends Entity {
 	private static final EntityDataAccessor<ItemStack> ITEM = SynchedEntityData.defineId(ThrownWeapon.class, EntityDataSerializers.ITEM_STACK);
 	private static final EntityDataAccessor<Float> WIDTH = SynchedEntityData.defineId(ThrownWeapon.class, EntityDataSerializers.FLOAT);
 	private static final EntityDataAccessor<Float> SPIN = SynchedEntityData.defineId(ThrownWeapon.class, EntityDataSerializers.FLOAT);
 	private static final EntityDataAccessor<Float> TILT = SynchedEntityData.defineId(ThrownWeapon.class, EntityDataSerializers.FLOAT);
 	private static final EntityDataAccessor<Boolean> RECALL = SynchedEntityData.defineId(ThrownWeapon.class, EntityDataSerializers.BOOLEAN);
+	// the thrower may not exist on a client yet, so only the id is sent
 	private int ownerId;
 	private Player owner;
 	private Move.Hit hit;
@@ -69,13 +71,15 @@ public final class ThrownWeapon extends Entity {
 		this.owner = owner;
 		this.hit = hit;
 		this.thrower = thrower;
-		until = level().getGameTime() + Mth.ceil(hit.area().range() / hit.thrown().speed() * 3) + 100;
+		int flight = Mth.ceil(hit.area().range() / hit.thrown().speed() * 3);
+		until = level().getGameTime() + flight + 100;
 		ownerId = owner.getId();
 		entityData.set(ITEM, Hits.held(owner, InteractionHand.MAIN_HAND).copy());
 		entityData.set(WIDTH, hit.thrown().width());
 		entityData.set(SPIN, hit.thrown().spin());
 		entityData.set(TILT, hit.thrown().tilt());
 		entityData.set(RECALL, hit.thrown().recall());
+		// the renderer needs both rotations to find the hand
 		setYRot(owner.getYRot());
 		setXRot(owner.getXRot());
 		setPos(owner.getEyePosition().subtract(0, getBbHeight() / 2, 0));
@@ -116,13 +120,15 @@ public final class ThrownWeapon extends Entity {
 	}
 
 	public boolean lasts() {
-		return ItemStack.isSameItem(Hits.held(owner, InteractionHand.MAIN_HAND), item()) && owner.isAlive() && !owner.isSpectator() && !isRemoved() && level() == owner.level() && level().getGameTime() < until;
+		return ItemStack.isSameItem(Hits.held(owner, InteractionHand.MAIN_HAND), item()) && owner.isAlive() && !owner.isSpectator()
+			&& !isRemoved() && level() == owner.level() && level().getGameTime() < until;
 	}
 
 	private void fly() {
 		Move.Thrown thrown = hit.thrown();
 		double half = getBbHeight() / 2;
-		Vec3 from = position().add(0, half, 0), to;
+		Vec3 from = position().add(0, half, 0);
+		Vec3 to;
 		boolean ends;
 		if (returning) {
 			Vec3 chest = new Vec3(owner.getX(), owner.getY(0.6), owner.getZ());
@@ -130,7 +136,8 @@ public final class ThrownWeapon extends Entity {
 			ends = distance <= thrown.speed();
 			to = ends ? chest : from.lerp(chest, thrown.speed() / distance);
 		} else {
-			BlockHitResult wall = level().clip(new ClipContext(from, from.add(way.scale(Math.min(thrown.speed(), left))), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+			Vec3 ahead = from.add(way.scale(Math.min(thrown.speed(), left)));
+			BlockHitResult wall = level().clip(new ClipContext(from, ahead, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
 			to = wall.getLocation();
 			ends = left <= thrown.speed() || wall.getType() != HitResult.Type.MISS;
 			left -= thrown.speed();
@@ -176,9 +183,11 @@ public final class ThrownWeapon extends Entity {
 	@Override
 	public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
 		next = new Vec3(x, y, z);
+		// it moves every tick, vanilla's 3 lerp steps would cut the corner on the turn
 		this.steps = 2;
 	}
 
+	// the small hitbox would stop rendering after a few blocks
 	@Override
 	public boolean shouldRenderAtSqrDistance(double distance) {
 		double far = 64 * getViewScale();
