@@ -309,6 +309,7 @@ public final class Effects {
 			Animation animation = Scripts.current().animation(id);
 			if (animation == null) throw new ScriptException("unknown animation " + id, where);
 			double s = speed.eval(c);
+			if (s > Playing.MAX_SPEED) throw new ScriptException("animation speed can't be " + s + ", " + Playing.MAX_SPEED + " at most", where);
 			if (swingTime.eval(c)) s *= swingSpeed(e, hand, animation);
 			if (!Double.isFinite(s) || s <= 0) throw new ScriptException("animation speed can't be " + s, where);
 			Moves.View view = fixed;

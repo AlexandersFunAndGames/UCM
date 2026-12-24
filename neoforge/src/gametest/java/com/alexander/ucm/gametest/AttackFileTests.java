@@ -31,6 +31,7 @@ import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Husk;
@@ -242,6 +243,21 @@ public class AttackFileTests {
 		PlayerAttacks.forget(player);
 		Animator.forget(player);
 		helper.getLevel().getServer().getPlayerList().remove(player);
+		helper.succeed();
+	}
+
+	// what the server does once a player closes the credits
+	@GameTest(template = "empty")
+	public static void theEndDropsTheAttack(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		request(player, "slash_1", 1);
+		helper.assertTrue(PlayerAttacks.playing(player, id("slash_1")), "slash_1 didn't start");
+		ServerPlayer back = helper.getLevel().getServer().getPlayerList().respawn(player, true, Entity.RemovalReason.CHANGED_DIMENSION);
+		player.connection.player = back;
+		helper.assertValueEqual(player.getId(), back.getId(), "id of the new player");
+		boolean left = PlayerAttacks.playing(back, null);
+		helper.getLevel().getServer().getPlayerList().remove(back);
+		helper.assertFalse(left, "the new player still has the old one's attack");
 		helper.succeed();
 	}
 

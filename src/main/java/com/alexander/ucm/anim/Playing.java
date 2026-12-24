@@ -7,6 +7,8 @@ import javax.annotation.Nullable;
 
 public record Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, double stoppedAt, int stopFade,
 	@Nullable ResourceLocation firstPerson, boolean model, boolean move, int number, double held, double until) {
+	public static final int MAX_SPEED = 100;
+
 	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut) {
 		this(animation, start, speed, fadeIn, fadeOut, null, false, false, 0);
 	}

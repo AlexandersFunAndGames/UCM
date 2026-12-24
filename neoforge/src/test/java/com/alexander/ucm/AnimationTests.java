@@ -1,6 +1,7 @@
 package com.alexander.ucm;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.anim.molang.MolangContext;
 import com.alexander.ucm.data.Scripts;
@@ -12,6 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +21,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AnimationTests {
@@ -237,5 +240,26 @@ class AnimationTests {
 		assertEquals(playing, again);
 		assertEquals(0.5f, again.weight(105), 1e-5f);
 		assertTrue(again.done(110));
+	}
+
+	private static List<Pass> passes(float length, double from, double to) {
+		Animation loop = new Animation(id("loop"), length, Animation.Loop.LOOP, false, Map.of(), null, false);
+		return assertTimeoutPreemptively(Duration.ofSeconds(5), () -> Pass.between(loop, from, to), "length " + length + " from " + from + " to " + to);
+	}
+
+	@Test
+	void passesOfAHugeSpeedEnd() {
+		assertEquals(List.of(new Pass(1, 1.5, 3), new Pass(2, -0.5, 1)), passes(2, 3.5, 5));
+		assertEquals(21, passes(1, 0, 1000).size());
+		assertEquals(21, passes(1, 0, 1e20).size());
+		assertEquals(21, passes(1, 0, Double.POSITIVE_INFINITY).size());
+		assertEquals(21, passes(1e-20F, 0, 1).size());
+		assertEquals(1, passes(1, 1e20, 1e20).size());
+		assertEquals(1, passes(1, Double.NaN, Double.NaN).size());
+	}
+
+	@Test
+	void aClockSetBackStillHasAPass() {
+		assertEquals(List.of(new Pass(0, -5, -5)), passes(1, -5, -5));
 	}
 }

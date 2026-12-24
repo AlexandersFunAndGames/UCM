@@ -308,4 +308,14 @@ class AttackFileTests {
 		}
 		assertEquals(List.of("slash late worked_out next", "slash late worked_out next"), picks);
 	}
+
+	@Test
+	void clientsDontPlayWhatIsTooFast() {
+		String file = """
+			{"input": "click", "start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:poke", "speed": %s}}""";
+		Attacks attacks = load("fast", file.formatted("100"), "too_fast", file.formatted("100.5"), "huge", file.formatted("1e300")).attacks();
+		assertEquals(100, attacks.attack(id("fast")).animation().speed());
+		assertNull(attacks.attack(id("too_fast")).animation());
+		assertNull(attacks.attack(id("huge")).animation());
+	}
 }

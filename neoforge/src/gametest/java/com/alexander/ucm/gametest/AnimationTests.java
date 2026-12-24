@@ -129,6 +129,22 @@ public class AnimationTests {
 		helper.succeed();
 	}
 
+	@GameTest(template = "empty")
+	public static void tooFastErrors(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		try {
+			call(scripts, "play", zombie, "ucmgametest:test.loop", 100.5);
+			helper.fail("played at 100.5 times the speed");
+		} catch (ScriptException e) {
+			helper.assertTrue(e.getMessage().contains("speed can't be 100.5"), "error names the speed: " + e.getMessage());
+		}
+		helper.assertValueEqual("[]", ids(zombie), "nothing active");
+		call(scripts, "play", zombie, "ucmgametest:test.loop", 100.0);
+		helper.assertValueEqual("[test.loop]", ids(zombie), "active at the limit");
+		helper.succeed();
+	}
+
 	private static int count(LivingEntity entity, String key) {
 		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(entity).get(DataKey.active(id(key)));
 		return entry == null ? 0 : ((Number) entry.value()).intValue();

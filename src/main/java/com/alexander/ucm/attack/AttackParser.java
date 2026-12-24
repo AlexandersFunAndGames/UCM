@@ -2,6 +2,7 @@ package com.alexander.ucm.attack;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.AnimationWindow;
+import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.move.Moves;
@@ -127,7 +128,7 @@ final class AttackParser {
 		Moves.View firstPerson = args.containsKey("first_person") ? Moves.view(args.get("first_person").encode()) : new Moves.View(null, false);
 		float speed = literal(args, "speed", new JsonPrimitive(1)).getAsFloat();
 		double fadeIn = literal(args, "fade_in", new JsonPrimitive(3)).getAsDouble(), fadeOut = literal(args, "fade_out", new JsonPrimitive(3)).getAsDouble();
-		if (animation == null || animation.getPath().isEmpty() || firstPerson == null || speed <= 0 || fadeIn < 0 || fadeOut < 0) return null;
+		if (animation == null || animation.getPath().isEmpty() || firstPerson == null || speed <= 0 || speed > Playing.MAX_SPEED || fadeIn < 0 || fadeOut < 0) return null;
 		boolean swingTime = literal(args, "swing_time", new JsonPrimitive(false)).getAsBoolean();
 		InteractionHand hand = literal(args, "hand", new JsonPrimitive("main")).getAsString().equals("off") ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
 		return new Attack.Play(animation, speed, swingTime, hand, firstPerson, (int) fadeIn, (int) fadeOut);

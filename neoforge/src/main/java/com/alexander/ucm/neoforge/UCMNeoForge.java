@@ -279,6 +279,7 @@ public class UCMNeoForge {
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.Clone.class, event -> {
 			DataStore store = event.getOriginal().getExistingDataOrNull(UCMAttachments.DATA);
 			if (event.isWasDeath() && store != null) event.getEntity().setData(UCMAttachments.DATA, store.keptOnDeath(event.getEntity()));
+			PlayerAttacks.forget(event.getOriginal());
 		});
 		NeoForge.EVENT_BUS.addListener(LivingConversionEvent.Post.class, event -> {
 			LivingEntity outcome = event.getOutcome();
