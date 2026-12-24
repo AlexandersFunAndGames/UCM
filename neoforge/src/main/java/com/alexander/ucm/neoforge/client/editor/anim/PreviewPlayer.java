@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Hits;
@@ -9,6 +10,7 @@ import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.neoforge.client.anim.BladeSampler;
 import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.anim.ModelPartBones;
@@ -28,6 +30,7 @@ import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
@@ -37,6 +40,8 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -59,11 +64,13 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	private final Map<EquipmentSlot, ItemStack> armedWith = new EnumMap<>(EquipmentSlot.class);
 	private Animation drawn;
 	boolean threw;
+	@Nullable
+	HitboxRow cut;
 
 	record Moment(float time, Blade blade) {
 	}
 
-	private record Swing(Animation animation, ItemStack item, List<Moment> path, List<Moment> keys) {
+	private record Swing(Animation animation, ItemStack item, @Nullable HitboxRow cut, List<Moment> path, List<Moment> keys) {
 	}
 
 	PreviewPlayer(LocalPlayer self, Drafts drafts) {
@@ -93,6 +100,15 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 		return !posed.isEmpty();
 	}
 
+	void stand() {
+		draw(AnimationScreen.NOTHING, 0, new PoseStack(), layer -> new Corners(new ArrayList<>()));
+	}
+
+	@Override
+	public Entity entity() {
+		return this;
+	}
+
 	@Override
 	public void draw(Animation animation, float seconds, PoseStack pose, MultiBufferSource buffers) {
 		draw(animation, seconds, false, pose, buffers);
@@ -115,7 +131,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 			if (firstPerson) return;
 			PlayerModel<AbstractClientPlayer> model = ((PlayerRenderer) dispatcher.<AbstractClientPlayer>getRenderer(this)).getModel();
 			drawn = animation;
-			measure(animation, model, ticks);
+			measure(animation, model, ticks, pose.last().pose().mul(BladeSampler.ROOT, new Matrix4f()));
 		});
 	}
 
@@ -130,14 +146,19 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	private Swing sampled(InteractionHand hand) {
 		ItemStack item = getItemInHand(hand);
 		Swing last = swings.get(hand);
-		if (last != null && last.animation == drawn && ItemStack.isSameItemSameComponents(item, last.item)) return last;
-		float length = drawn.length();
-		int steps = Mth.clamp(Mth.ceil(length * 80), 1, 150);
-		List<Moment> path = moments(hand, IntStream.rangeClosed(0, steps).mapToObj(i -> length * i / steps).toList());
+		if (last != null && last.animation == drawn && last.cut == cut && ItemStack.isSameItemSameComponents(item, last.item)) return last;
+		Stream<Float> times = steps(0, drawn.length());
+		if (cut != null) times = Stream.concat(times, steps(cut.from(), cut.to())).distinct().sorted();
+		List<Moment> path = moments(hand, times.toList());
 		String side = right(hand) ? "right" : "left";
-		Swing swing = new Swing(drawn, item.copy(), path, moments(hand, Stream.of(side + "_arm", side + "_item").flatMap(this::turns).distinct().sorted().toList()));
+		Swing swing = new Swing(drawn, item.copy(), cut, path, moments(hand, Stream.of(side + "_arm", side + "_item").flatMap(this::turns).distinct().sorted().toList()));
 		swings.put(hand, swing);
 		return swing;
+	}
+
+	private static Stream<Float> steps(float from, float to) {
+		int steps = Mth.clamp(Mth.ceil((to - from) * 80), 1, 150);
+		return IntStream.rangeClosed(0, steps).mapToObj(i -> from + (to - from) * i / steps);
 	}
 
 	boolean right(InteractionHand hand) {
@@ -154,7 +175,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 		return IntStream.range(0, times.size()).mapToObj(i -> new Moment(times.get(i), blades.get(i))).toList();
 	}
 
-	private void measure(Animation animation, PlayerModel<AbstractClientPlayer> model, float ticks) {
+	private void measure(Animation animation, PlayerModel<AbstractClientPlayer> model, float ticks, Matrix4f root) {
 		model.setupAnim(this, 0, 0, tickCount + ticks, 0, 0);
 		Map<String, ModelPart> parts = Map.of("head", model.head, "body", model.body, "right_arm", model.rightArm, "left_arm", model.leftArm, "right_leg", model.rightLeg, "left_leg", model.leftLeg);
 		Map<String, Vector3f[]> rest = new HashMap<>();
@@ -172,7 +193,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 			Vector3f[] from = rest.get(name);
 			ModelPart.Cube cube = part.getRandomCube(RandomSource.create(0));
 			ModelPart seen = outer.get(name).visible ? outer.get(name) : part;
-			posed.put(name, new Posed(BladeSampler.ROOT, from[0], from[1], from[2], position(part), rotation(part), scale(part),
+			posed.put(name, new Posed(root, from[0], from[1], from[2], position(part), rotation(part), scale(part),
 				new Vector3f(cube.minX, cube.minY, cube.minZ), new Vector3f(cube.maxX, cube.maxY, cube.maxZ), () -> seen.visible ? ModelPartBones.faces(seen) : List.of()));
 		});
 		ModelAnimator.restore(touched);

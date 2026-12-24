@@ -51,7 +51,7 @@ public final class MoveParser {
 	public static final float MAX_RANGE = 64;
 	public static final int MAX_FREEZE = 10;
 	public static final float MAX_SHAKE = 5;
-	private static final float MAX_IMPULSE = 4;
+	public static final float MAX_IMPULSE = 4;
 	public static final float MAX_DAMAGE = 100;
 
 	@Nullable

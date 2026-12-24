@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 final class TargetPanel extends Popup {
 	private final AnimationScreen screen;
 	private final List<Selector<?>> selectors;
+	private final UIElement ground;
 	private final UIEventListener outside = e -> clickedElsewhere(e.target);
 
 	TargetPanel(AnimationScreen screen, ThirdPersonView view) {
@@ -25,7 +26,8 @@ final class TargetPanel extends Popup {
 		selectors.forEach(selector -> selector.dialog.style(s -> s.zIndex(3)));
 		button.setText("ucm.animator.target").style(s -> s.tooltips(Component.translatable("ucm.animator.target.panel.tooltip")));
 		addChild(button);
-		list.addChildren(row("ucm.animator.ground", view.ground.kinds), row("ucm.animator.target", view.dummy.all), view.dummy.distance);
+		ground = row("ucm.animator.ground", view.ground.kinds);
+		list.addChildren(ground, row("ucm.animator.target", view.dummy.all), view.dummy.distance);
 	}
 
 	static int nameWidth() {
@@ -39,6 +41,7 @@ final class TargetPanel extends Popup {
 
 	@Override
 	void show() {
+		ground.setDisplay(screen.onAttack());
 		super.show();
 		getModularUI().ui.rootElement.addEventListener(UIEvents.MOUSE_DOWN, outside, true);
 	}

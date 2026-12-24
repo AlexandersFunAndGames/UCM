@@ -50,6 +50,7 @@ final class Who extends SearchList {
 
 	void become(@Nullable EntityType<?> picked) {
 		mob = picked;
+		if (picked == null) player.stand();
 		preview = picked == null ? player : new PreviewMob(picked, player.level());
 		name(picked == null ? Component.translatable("ucm.animator.who.player") : picked.getDescription());
 	}

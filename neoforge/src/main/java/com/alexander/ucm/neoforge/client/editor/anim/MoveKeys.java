@@ -77,7 +77,7 @@ final class MoveKeys {
 	void set(Vec3 to) {
 		screen.play(false);
 		float at = at();
-		if (screen.mouseDown()) held = at;
+		if (screen.press.isDown()) held = at;
 		Move.Spot old = current();
 		put(list(), new Move.Spot(at, to, old == null ? Easing.LINEAR : old.easing()));
 	}

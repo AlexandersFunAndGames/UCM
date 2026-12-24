@@ -87,7 +87,7 @@ public record Target(List<Vec3> spots, List<Taken> taken, float turns) {
 		private final List<Vec3> spots = new ArrayList<>();
 		private final List<Taken> taken = new ArrayList<>();
 		private final IntSet rounds = new IntOpenHashSet();
-		private Vec3 speed = new Vec3(0, Flight.STANDING, 0);
+		private Vec3 speed = new Vec3(0, Walk.STANDING, 0);
 		private boolean carried;
 		private float hurt;
 		private int safe;
@@ -114,11 +114,11 @@ public record Target(List<Vec3> spots, List<Taken> taken, float turns) {
 			boolean over = tick >= run.end();
 			if (carried && !over && run.move.phases().get(phase).carry()) {
 				Vec3 held = new Vec3(0, 0, (you.width() + them.width()) / 2 + Carry.GAP);
-				to = Flight.moved(run.spot(tick + 1), from.subtract(me).lerp(held, Carry.PULL));
+				to = Walk.moved(run.spot(tick + 1), from.subtract(me).lerp(held, Carry.PULL));
 				speed = Vec3.ZERO;
 			} else {
-				to = Flight.moved(from, speed);
-				speed = Flight.slowed(speed, from, to);
+				to = Walk.moved(from, speed);
+				speed = Walk.slowed(speed, from.y == 0, to);
 			}
 			AABB box = them.makeBoundingBox(from);
 			if (phase >= 0 && !over) strike(tick, phase, me, box, to.y == 0);
@@ -199,7 +199,7 @@ public record Target(List<Vec3> spots, List<Taken> taken, float turns) {
 	}
 
 	public Vec3 spot(float tick) {
-		return Flight.between(spots, tick);
+		return Walk.between(spots, tick);
 	}
 
 	@Nullable

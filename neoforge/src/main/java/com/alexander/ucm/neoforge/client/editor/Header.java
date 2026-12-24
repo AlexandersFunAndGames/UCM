@@ -259,13 +259,13 @@ class Header {
 	}
 
 	static UIElement row(String folder, String key, UIElement input) {
-		input.layout(l -> l.flex(1));
+		input.layout(l -> l.flex(1).minWidth(100));
 		Label label = new Label();
 		label.setText(Component.translatable("ucm.editor." + folder + "." + key));
 		label.textStyle(s -> s.textAlignVertical(Vertical.CENTER));
 		label.layout(l -> l.width(84).height(14));
 		label.style(s -> s.tooltips(help(folder, key)));
-		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.FLEX_START).gapAll(4))
+		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.FLEX_START).gapAll(4))
 			.addChildren(label, input);
 	}
 

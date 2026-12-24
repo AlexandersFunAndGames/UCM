@@ -54,7 +54,8 @@ final class RowPanel extends UIElement {
 	private static final Set<String> ON = Set.of("returns", "turn");
 
 	private final AnimationScreen screen;
-	private final Label title = new Label(), actions = new Label(), keyframe = new Label(), errors = Dialogs.text(Component.empty());
+	private final TargetPreview dummy;
+	private final Label title = new Label(), actions = new Label(), keyframe = new Label(), errors = Dialogs.text(Component.empty()), touched = Dialogs.text(Component.empty());
 	private final EasingPicker easing = new EasingPicker();
 	private final Button key = new Button();
 	private final Map<String, UIElement> fields = new HashMap<>();
@@ -67,11 +68,12 @@ final class RowPanel extends UIElement {
 	private boolean open;
 	private String typed = "";
 
-	RowPanel(AnimationScreen screen) {
+	RowPanel(AnimationScreen screen, TargetPreview dummy) {
 		this.screen = screen;
+		this.dummy = dummy;
 		layout(l -> l.widthPercent(100).gapAll(3));
 		title.layout(l -> l.widthPercent(100));
-		addChildren(title, errors);
+		addChildren(title, errors, touched);
 		time("time", screen.rows::move);
 		time("from", screen.rows::moveStart);
 		time("to", screen.rows::moveEnd);
@@ -236,7 +238,7 @@ final class RowPanel extends UIElement {
 		if (screen.rows.get().changed() == before) screen.say(Component.translatable(LANG + "no_room"));
 	}
 
-	private void write(String key, @Nullable JsonElement value) {
+	void write(String key, @Nullable JsonElement value) {
 		edit((rows, spot) -> rows.set(spot, key, value));
 	}
 
@@ -244,11 +246,11 @@ final class RowPanel extends UIElement {
 		write(key, Clip.text(value).equals(Clip.text(fallback)) ? null : Clip.number(value, 3));
 	}
 
-	private void shape(String key, Function<Move.Area, JsonElement> value) {
+	void shape(String key, Function<Move.Area, JsonElement> value) {
 		keyed(key, (rows, spot) -> value.apply(rows.keys().area(spot, screen.time())));
 	}
 
-	private void keyed(String key, BiFunction<Rows, Rows.Spot, JsonElement> value) {
+	void keyed(String key, BiFunction<Rows, Rows.Spot, JsonElement> value) {
 		screen.play(false);
 		edit((rows, spot) -> rows.grouped(() -> {
 			if (spot.kind() == Rows.Kind.HITBOXES && rows.row(spot).keys().isEmpty()) rows.set(spot, key, value.apply(rows, spot));
@@ -333,6 +335,8 @@ final class RowPanel extends UIElement {
 		title.setText(RowLanes.name(screen, row).copy().withStyle(ChatFormatting.BOLD));
 		List<Component> wrong = screen.rows.errors(row).stream().map(OpenRows::line).toList();
 		errors.setText(CommonComponents.joinLines(wrong).copy().withStyle(s -> s.withColor(EditorTheme.current().errorText()))).setDisplay(!wrong.isEmpty());
+		Component hits = dummy.touched(row.spot());
+		touched.setText(hits == null ? Component.empty() : hits).setDisplay(hits != null);
 		float length = screen.length();
 		if (row.point()) {
 			show("time", row.from(), 0, length, 0.025F);
@@ -405,7 +409,7 @@ final class RowPanel extends UIElement {
 		String does = LANG + "key." + (place == Place.ON ? "delete" : "add");
 		key.setText(does).setActive(editable);
 		key.style(s -> s.tooltips(Component.translatable(editable ? does + ".tooltip" : name + ".tooltip")));
-		return own || editable;
+		return rows.keys().canChange(row.spot(), screen.time());
 	}
 
 	private void hitbox(Rows rows, Rows.Row row) {

@@ -4,7 +4,6 @@ import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Weapon;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -13,8 +12,7 @@ import java.util.List;
 
 public record Flight(List<Vec3> spots, int[] starts, double[] launches) {
 	private static final int RISING = 3, FALLING = 8;
-	static final double STANDING = -0.0784;
-	private static final double JUMP = 0.42, AIR = 0.91, GROUND = 0.546;
+	private static final double JUMP = 0.42;
 
 	public static int jump(ResourceLocation id, Collection<Weapon> weapons) {
 		boolean rising = false, falling = false;
@@ -29,7 +27,7 @@ public record Flight(List<Vec3> spots, int[] starts, double[] launches) {
 	public static Flight of(Move move, double attackSpeed, int jump) {
 		int[] ticks = move.durations(attackSpeed), starts = new int[ticks.length + 1];
 		double[] launches = new double[ticks.length];
-		Walk walk = new Walk();
+		Steps walk = new Steps();
 		if (jump > 0) walk.speed = new Vec3(0, JUMP, 0);
 		for (int i = 0; i < jump; i++) walk.step();
 		for (int i = 0; i < ticks.length; i++) {
@@ -52,9 +50,9 @@ public record Flight(List<Vec3> spots, int[] starts, double[] launches) {
 		return new Flight(walk.spots, starts, launches);
 	}
 
-	private static final class Walk {
+	private static final class Steps {
 		private final List<Vec3> spots = new ArrayList<>(List.of(Vec3.ZERO));
-		private Vec3 speed = new Vec3(0, STANDING, 0);
+		private Vec3 speed = new Vec3(0, Walk.STANDING, 0);
 		private boolean following, floating;
 
 		private Vec3 at() {
@@ -73,20 +71,10 @@ public record Flight(List<Vec3> spots, int[] starts, double[] launches) {
 		}
 
 		private void step() {
-			Vec3 from = at(), to = moved(from, speed);
-			speed = slowed(speed, from, to);
+			Vec3 from = at(), to = Walk.moved(from, speed);
+			speed = Walk.slowed(speed, from.y == 0, to);
 			spots.add(to);
 		}
-	}
-
-	static Vec3 moved(Vec3 from, Vec3 speed) {
-		Vec3 to = from.add(speed);
-		return to.y > 0 ? to : to.with(Direction.Axis.Y, 0);
-	}
-
-	static Vec3 slowed(Vec3 speed, Vec3 from, Vec3 to) {
-		double drag = from.y == 0 ? GROUND : AIR;
-		return new Vec3(speed.x * drag, ((to.y == 0 ? 0 : speed.y) - 0.08) * 0.98, speed.z * drag);
 	}
 
 	public int end() {
@@ -100,12 +88,7 @@ public record Flight(List<Vec3> spots, int[] starts, double[] launches) {
 	}
 
 	public Vec3 spot(float tick) {
-		return between(spots, tick);
-	}
-
-	static Vec3 between(List<Vec3> list, float tick) {
-		int from = Mth.clamp((int) tick, 0, list.size() - 1);
-		return list.get(from).lerp(list.get(Math.min(from + 1, list.size() - 1)), Mth.clamp(tick - from, 0, 1));
+		return Walk.between(spots, tick);
 	}
 
 	public List<Integer> corners(int phase) {
@@ -144,7 +127,7 @@ public record Flight(List<Vec3> spots, int[] starts, double[] launches) {
 			up += upPart;
 			fallen += falling;
 			boolean grounded = spots.get(tick).y == 0 && (tick == starts[phase] || !lifts);
-			flatPart *= grounded ? GROUND : AIR;
+			flatPart *= grounded ? Walk.GROUND : Walk.AIR;
 			upPart *= 0.98;
 			falling = (falling + 0.08) * 0.98;
 		}

@@ -1,5 +1,6 @@
 package com.alexander.ucm.editor.anim;
 
+import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.editor.anim.Rows.Kind;
 import com.alexander.ucm.editor.anim.Rows.Row;
@@ -45,6 +46,11 @@ public final class RowKeys {
 		if (spot.kind() != Kind.MOVEMENT) return Place.FREE;
 		if (time - row.from() < Clip.SAME_TIME) return Place.START;
 		return way(spot, time) == null ? Place.BROKEN : Place.FREE;
+	}
+
+	public boolean canChange(Spot spot, float time) {
+		Place place = place(spot, time);
+		return place == Place.ON || place == Place.FREE || spot.kind() == Kind.HITBOXES && rows.row(spot).keys().isEmpty();
 	}
 
 	@Nullable
@@ -98,7 +104,8 @@ public final class RowKeys {
 	@Nullable
 	public Vec3 way(Spot movement, float time) {
 		Row row = rows.row(movement);
-		Move.Movement read = MoveParser.movement(rows.copy(movement), row.from(), row.to(), "", "", new Parser(rows.file(), new ArrayList<>()));
+		AnimationMovement kept = rows.movement(movement);
+		Move.Movement read = kept != null ? kept.movement() : MoveParser.movement(rows.copy(movement), row.from(), row.to(), "", "", new Parser(rows.file(), new ArrayList<>()));
 		if (read.keys().stream().anyMatch(key -> key.easing() == null)) return null;
 		float progress = progress(row, time);
 		// some easings don't start at 0

@@ -12,6 +12,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -42,7 +43,7 @@ public record HitboxRow(Where where, int index, float from, float to, Move.Hit h
 	}
 
 	@Nullable
-	static HitboxRow parse(Animation animation, JsonElement json, int index, Where where, Parser parser, List<LoadError> errors) {
+	public static HitboxRow parse(Animation animation, JsonElement json, int index, Where where, Parser parser, List<LoadError> errors) {
 		if (!(json instanceof JsonObject object)) return parser.fail(where, "expected a hitbox like {\"from\": 0.25, \"to\": 0.4, \"shape\": \"sphere\", \"range\": 3, \"actions\": []}");
 		int before = errors.size();
 		String at = where.path() + ".";
@@ -90,6 +91,10 @@ public record HitboxRow(Where where, int index, float from, float to, Move.Hit h
 
 	public boolean out(Pass pass) {
 		return Math.max(pass.from(), from) < Math.min(pass.to(), to) - 1e-5;
+	}
+
+	public float progress(float time) {
+		return from < to ? Mth.clamp((time - from) / (to - from), 0, 1) : 0;
 	}
 
 	public List<Move.Area> path(Pass pass) {

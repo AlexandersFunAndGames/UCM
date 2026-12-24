@@ -63,6 +63,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.editor_window")
 		.define("editor_window", false);
 
+	public static final ModConfigSpec.BooleanValue EDITOR_PAUSE = BUILDER
+		.comment("The game pauses in single player while an editor is open, like it does in the menu. Not in a world open to LAN, and never for an editor in its own window")
+		.translation("ucm.configuration.editor_pause")
+		.define("editor_pause", true);
+
 	public static final ModConfigSpec.ConfigValue<List<? extends Integer>> EDITOR_WINDOW_BOUNDS = BUILDER
 		.comment("Where that window was last time: x, y, width and height. Empty puts it wherever your system wants")
 		.translation("ucm.configuration.editor_window_bounds")

@@ -103,11 +103,16 @@ final class Aim extends MoveHandle {
 	}
 
 	void drawKeys(VertexConsumer lines) {
+		Vector3f spot = spot();
 		for (PreviewPlayer.Moment key : player.keys(hand())) {
 			boolean current = Math.abs(key.time() - screen.time()) < Clip.SAME_TIME;
-			Vector3f at = scene(key);
+			Vector3f at = scene(key).add(spot);
 			LevelRenderer.renderLineBox(new PoseStack(), lines, at.x - 0.04, at.y - 0.04, at.z - 0.04, at.x + 0.04, at.y + 0.04, at.z + 0.04, 1, current ? 0.8F : 1, current ? 0.3F : 1, 1);
 		}
+	}
+
+	private Vector3f spot() {
+		return ThirdPersonView.ahead(screen.pose(false).spot());
 	}
 
 	private Vector3f scene(PreviewPlayer.Moment key) {
@@ -117,11 +122,12 @@ final class Aim extends MoveHandle {
 	@Nullable
 	Float key(Ray ray) {
 		Vector3f along = new Vector3f(ray.endPos()).sub(ray.startPos());
+		Vector3f spot = spot();
 		Vector2f hit = new Vector2f();
 		float distance = Float.MAX_VALUE;
 		Float closest = null;
 		for (PreviewPlayer.Moment key : player.keys(hand())) {
-			Vector3f at = scene(key);
+			Vector3f at = scene(key).add(spot);
 			if (Intersectionf.intersectRayAab(new Vector3f(ray.startPos()), along, new Vector3f(at).sub(0.06F, 0.06F, 0.06F), new Vector3f(at).add(0.06F, 0.06F, 0.06F), hit) && hit.x < distance) {
 				distance = hit.x;
 				closest = key.time();

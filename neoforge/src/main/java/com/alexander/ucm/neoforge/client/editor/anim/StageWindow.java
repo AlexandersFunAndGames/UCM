@@ -32,7 +32,7 @@ final class StageWindow extends OwnWindow {
 
 	@Override
 	public void onDestroyed() {
-		screen.letGo();
+		screen.press.letGo();
 		stage.comeBack();
 		if (focused) screen.raise();
 		super.onDestroyed();
@@ -50,14 +50,14 @@ final class StageWindow extends OwnWindow {
 
 	@Override
 	protected void clicked(int button) {
-		screen.press(getModularUI(), button);
+		screen.press.down(getModularUI(), button);
 		super.clicked(button);
 	}
 
 	@Override
 	protected void released(int button) {
 		super.released(button);
-		screen.release(button);
+		screen.press.up(button);
 	}
 
 	@Override

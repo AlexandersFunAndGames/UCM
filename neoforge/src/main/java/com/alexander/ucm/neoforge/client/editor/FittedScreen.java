@@ -92,6 +92,11 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	}
 
 	@Override
+	public boolean isPauseScreen() {
+		return UCMClientConfig.EDITOR_PAUSE.get();
+	}
+
+	@Override
 	public void tick() {
 		super.tick();
 		guide.tick();

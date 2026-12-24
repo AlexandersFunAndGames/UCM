@@ -48,7 +48,7 @@ final class History {
 	void undo() {
 		if (editing() == null) return;
 		screen.dropFocus();
-		screen.endDrags();
+		screen.press.endDrags();
 		if (screen.phasePanel.weapons.canUndo(editing())) screen.phasePanel.weapons.undo(editing());
 		else if (drafts.canRemove(screen.clip(), screen.who.file())) {
 			drafts.remove(screen.clip());
@@ -62,7 +62,7 @@ final class History {
 
 	void redo() {
 		screen.dropFocus();
-		screen.endDrags();
+		screen.press.endDrags();
 		if (screen.phasePanel.weapons.canRedo(redoing())) screen.phasePanel.weapons.redo();
 		else if (redoing() != null && redoing().canRedo()) {
 			Draft last = redoing();

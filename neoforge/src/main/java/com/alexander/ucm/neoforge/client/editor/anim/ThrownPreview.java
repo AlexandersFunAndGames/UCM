@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.editor.anim.HitOutline;
 import com.alexander.ucm.editor.anim.Target;
 import com.alexander.ucm.move.Move;
@@ -27,7 +28,11 @@ final class ThrownPreview {
 
 	@Nullable
 	Throw thrown() {
-		if (!screen.onAttack() || screen.attack() == null) return null;
+		if (!screen.onAttack()) {
+			HitboxRow row = screen.rowPreview.hitbox();
+			return row == null || row.hit().thrown() == null ? null : thrown(row);
+		}
+		if (screen.attack() == null) return null;
 		for (Band band : screen.bands()) {
 			if (band.phase() < 0) continue;
 			for (Move.Hit hit : screen.attack().move().phases().get(band.phase()).hits()) {
@@ -38,8 +43,12 @@ final class ThrownPreview {
 		return null;
 	}
 
+	private Throw thrown(HitboxRow row) {
+		return new Throw(row.hit(), row.from(), spot(row.from()));
+	}
+
 	private Vec3 spot(float time) {
-		return screen.whole() ? screen.flight().spot(time * 20) : Vec3.ZERO;
+		return screen.whole() ? screen.flight().spot(time * 20) : screen.rowPreview.spot(screen.pose(false).animation().id(), time);
 	}
 
 	// null while it's in the hand
@@ -57,9 +66,17 @@ final class ThrownPreview {
 	@Nullable
 	Target.Thrown path() {
 		Throw thrown = thrown();
-		if (thrown == null) return null;
+		return thrown == null ? null : path(thrown);
+	}
+
+	private Target.Thrown path(Throw thrown) {
 		Vec3 eyes = eyes().add(new Vec3(ThirdPersonView.ahead(thrown.spot)));
 		return new Target.Thrown(thrown.hit, thrown.leaves * 20, eyes, tick -> new Vec3(ThirdPersonView.ahead(spot(tick / 20))).add(0, player.getBbHeight() * 0.6, 0));
+	}
+
+	boolean isOut(HitboxRow row) {
+		Target.Thrown path = path(thrown(row));
+		return path.at(screen.time() * 20, path.turns()) != null;
 	}
 
 	Vec3 eyes() {

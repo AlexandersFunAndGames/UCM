@@ -100,7 +100,7 @@ public final class ClientAnimations {
 		return carries.getOrDefault(id, List.of());
 	}
 
-	static boolean previews() {
+	public static boolean previews() {
 		return edited != null;
 	}
 

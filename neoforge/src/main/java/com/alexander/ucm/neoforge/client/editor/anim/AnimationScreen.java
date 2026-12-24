@@ -43,7 +43,6 @@ import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -68,6 +67,7 @@ public class AnimationScreen extends FittedScreen {
 	final Who who = new Who(this, player);
 	private final Stage stage = new Stage(this, player, status);
 	private final ThirdPersonView thirdPerson = stage.thirdPerson;
+	final Press press = new Press(this, stage);
 	private final CopyPanel copyPanel;
 	private final Inspector inspector;
 	private final AttackPanel attackPanel;
@@ -84,16 +84,14 @@ public class AnimationScreen extends FittedScreen {
 	private Tab tab = Tab.BONES;
 	private int hitPhase, movePhase;
 	@Nullable
-	private List<Draft> pressed;
-	private int pressedButton;
-	@Nullable
 	private Component message;
 	private List<Band> bands = List.of();
 	private final MoveKeys moveKeys = new MoveKeys(this);
 	private final HitKeys hitKeys = new HitKeys(this);
 	final BoneKeys boneKeys = new BoneKeys(this);
 	final OpenRows rows = new OpenRows(this);
-	private final RowPanel rowPanel = new RowPanel(this);
+	final RowPreview rowPreview = new RowPreview(this);
+	final RowPanel rowPanel = new RowPanel(this, thirdPerson.dummy);
 	private final Shortcuts shortcuts = new Shortcuts(this, picker);
 	@Nullable
 	private Flight flight;
@@ -348,10 +346,6 @@ public class AnimationScreen extends FittedScreen {
 		return movePhase;
 	}
 
-	boolean mouseDown() {
-		return pressed != null;
-	}
-
 	MoveKeys moveKeys() {
 		return moveKeys;
 	}
@@ -516,7 +510,8 @@ public class AnimationScreen extends FittedScreen {
 
 	void fit() {
 		if (whole()) thirdPerson.fit(flight);
-		else thirdPerson.fit(shownHit());
+		else if (onAttack()) thirdPerson.fit(shownHit());
+		else thirdPerson.fitRows();
 	}
 
 	boolean whole() {
@@ -544,7 +539,7 @@ public class AnimationScreen extends FittedScreen {
 			shown = NOTHING;
 			at = -1;
 		}
-		if (!whole()) return new Pose(shown, Math.min(seconds, shown.length()), at, Vec3.ZERO);
+		if (!whole()) return new Pose(shown, Math.min(seconds, shown.length()), at, eyes ? Vec3.ZERO : rowPreview.spot(shown.id(), time));
 		return new Pose(shown, shown.wrap(seconds), at, flight.spot(tick));
 	}
 
@@ -731,7 +726,7 @@ public class AnimationScreen extends FittedScreen {
 
 	@Override
 	protected Showing showing() {
-		Motion motion = clip == null ? null : Motion.of(clip, bone, time(), isPlaying(), mouseDown());
+		Motion motion = clip == null ? null : Motion.of(clip, bone, time(), isPlaying(), press.isDown());
 		return new Showing(false, clip == null ? "" : clip.file().toString(), () -> "", clip != null && clip.dirty(), false,
 			mob() == null ? List.of() : List.of(EntityType.getKey(mob()).toString()), () -> null, asked(), EditorClient.packs, motion);
 	}
@@ -782,6 +777,7 @@ public class AnimationScreen extends FittedScreen {
 		stage.refreshItem();
 		findBands();
 		rows.refresh();
+		stage.refreshTarget();
 		if (attack != null && !attack.hits().contains(hitPhase) && !attack.hits().isEmpty()) hitPhase = attack.hits().getFirst();
 		if (attack != null) movePhase = Math.min(movePhase, attack.move().phases().size() - 1);
 		boneKeys.prune();
@@ -843,51 +839,17 @@ public class AnimationScreen extends FittedScreen {
 		playback.frame();
 	}
 
-	void press(ModularUI in, int button) {
-		ModularUI other = in == modularUI ? stage.getModularUI() : modularUI;
-		if (other != in) {
-			Popup open = Popup.open();
-			if (open != null && open.getModularUI() == other) open.clickedElsewhere(in.getLastHoveredElement());
-			other.clearFocus();
-		}
-		if (pressed != null) return;
-		pressed = Stream.of(clip, rows.get(), attack, phasePanel.weapon()).filter(Objects::nonNull).toList();
-		pressedButton = button;
-		endDrags();
-		pressed.forEach(Draft::startDrag);
-	}
-
-	void release(int button) {
-		if (button == pressedButton) letGo();
-	}
-
-	void letGo() {
-		if (pressed == null) return;
-		pressed.forEach(Draft::endDrag);
-		pressed = null;
-		thirdPerson.release();
-		moveKeys.release();
-		refreshValues();
-	}
-
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
-		press(modularUI, button);
+		press.down(modularUI, button);
 		return super.mouseClicked(mouseX, mouseY, button);
 	}
 
 	@Override
 	public boolean mouseReleased(double mouseX, double mouseY, int button) {
 		boolean used = super.mouseReleased(mouseX, mouseY, button);
-		release(button);
+		press.up(button);
 		return used;
-	}
-
-	void endDrags() {
-		if (clip != null) clip.endDrag();
-		if (rows.get() != null) rows.get().endDrag();
-		if (attack != null) attack.endDrag();
-		if (phasePanel.weapon() != null) phasePanel.weapon().endDrag();
 	}
 
 	@Override
@@ -897,15 +859,15 @@ public class AnimationScreen extends FittedScreen {
 
 	boolean shortcut(ModularUI in, int key) {
 		boolean asking = asking();
-		if (!asking && pressed != null && key != GLFW.GLFW_KEY_ESCAPE) return true;
+		if (!asking && press.isDown() && key != GLFW.GLFW_KEY_ESCAPE) return true;
 		Popup open = Popup.open();
 		if (open != null && open.pressed(key) || timeline.pressed(key)) return true;
 		if (asking || open instanceof SearchList) return false;
 		boolean typing = in.getFocusedElement() instanceof TextField;
-		if (!typing) endDrags();
+		if (!typing) press.endDrags();
 		if (KeyState.isCtrlDown() && (shortcuts.control(key) || !typing && shortcuts.keys(key))) return true;
 		if (!typing && shortcuts.single(key)) return true;
-		if (key == GLFW.GLFW_KEY_ENTER) endDrags();
+		if (key == GLFW.GLFW_KEY_ENTER) press.endDrags();
 		return false;
 	}
 

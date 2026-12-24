@@ -67,12 +67,12 @@ final class Ground {
 		kinds.style(s -> s.tooltips(Component.translatable("ucm.animator.ground.tooltip")));
 	}
 
-	void refresh(List<AABB> free, double far) {
+	void refresh(List<AABB> free, AABB walked, double far) {
 		Kind kind = !screen.onAttack() || picked == Kind.HERE && copy.isEmpty() ? Kind.PLAIN : picked;
-		if (kind == Kind.HERE && up == kind && screen.mouseDown()) return;
+		if (kind == Kind.HERE && up == kind && screen.press.isDown()) return;
 		Map<BlockPos, BlockInfo> blocks = switch (kind) {
-			case PLAIN -> floor(1, Mth.floor(far) + 1, Blocks.SMOOTH_STONE);
-			case GRASS -> floor(8, 24, Blocks.GRASS_BLOCK);
+			case PLAIN -> floor(Mth.floor(walked.minX), Mth.floor(walked.minZ), Mth.floor(walked.maxX), Math.max(Mth.floor(far) + 1, Mth.floor(walked.maxZ)), Blocks.SMOOTH_STONE);
+			case GRASS -> floor(-8, -8, 7, 24, Blocks.GRASS_BLOCK);
 			case HERE -> new HashMap<>(copy);
 		};
 		blocks.keySet().removeIf(pos -> pos.getY() >= 0 && free.stream().anyMatch(new AABB(pos)::intersects));
@@ -86,8 +86,8 @@ final class Ground {
 		scene.setRenderedCore(shown, null, false).setCenter(center);
 	}
 
-	private static Map<BlockPos, BlockInfo> floor(int half, int far, Block block) {
-		return BlockPos.betweenClosedStream(-half, -1, -half, half - 1, -1, far).collect(Collectors.toMap(BlockPos::immutable, pos -> BlockInfo.fromBlock(block)));
+	private static Map<BlockPos, BlockInfo> floor(int left, int back, int right, int far, Block block) {
+		return BlockPos.betweenClosedStream(left, -1, back, right, -1, far).collect(Collectors.toMap(BlockPos::immutable, pos -> BlockInfo.fromBlock(block)));
 	}
 
 	private Map<BlockPos, BlockInfo> around() {

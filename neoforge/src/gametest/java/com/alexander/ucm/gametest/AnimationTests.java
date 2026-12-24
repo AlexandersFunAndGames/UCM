@@ -3,6 +3,8 @@ package com.alexander.ucm.gametest;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.editor.anim.Walk;
+import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.MoveCarryPayload;
@@ -278,6 +280,24 @@ public class AnimationTests {
 		helper.runAfterDelay(16, () -> {
 			Vec3 moved = zombie.position().subtract(start);
 			helper.assertTrue(moved.distanceTo(new Vec3(2, 0, 0)) < 0.3, "moved " + moved + " instead of 2 blocks east");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void movementRowsEndWhereThePreviewDoes(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 2, 0, 4);
+		zombie.setYRot(-90);
+		zombie.setYHeadRot(-90);
+		zombie.setYBodyRot(-90);
+		Vec3 start = zombie.position();
+		call(scripts, "play", zombie, "ucmgametest:rows.hop", 1.0);
+		Walk walk = Walk.of(1.5F, Scripts.current().animationMovements().get(id("rows.hop")));
+		Vec3 end = Move.Movement.turned(walk.spots().getLast(), -90);
+		helper.runAfterDelay(32, () -> {
+			Vec3 moved = zombie.position().subtract(start);
+			helper.assertTrue(moved.x > 2 && moved.distanceTo(end) < 0.1, "moved " + moved + ", the preview " + end);
 			helper.succeed();
 		});
 	}

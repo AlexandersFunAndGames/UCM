@@ -110,6 +110,12 @@ final class PreviewMob implements Preview {
 
 	@Nullable
 	@Override
+	public Entity entity() {
+		return entity;
+	}
+
+	@Nullable
+	@Override
 	public Component problem() {
 		return problem;
 	}

@@ -1,8 +1,11 @@
 package com.alexander.ucm.editor.anim;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.script.NodeType;
@@ -80,6 +83,12 @@ public final class Rows extends Draft {
 	private float length;
 	private float end;
 	private List<Row> rows;
+	@Nullable
+	private Map<Spot, HitboxRow> hitboxes;
+	@Nullable
+	private List<AnimationMovement> movements;
+	@Nullable
+	private Walk walk;
 	private final RowKeys keys = new RowKeys(this);
 
 	public Rows(ResourceLocation file, String name, JsonObject json, float length) {
@@ -116,6 +125,9 @@ public final class Rows extends Draft {
 
 	@Override
 	protected void compile() {
+		hitboxes = null;
+		movements = null;
+		walk = null;
 		rows = new ArrayList<>();
 		for (Kind kind : Kind.values()) {
 			entries(json, kind).forEach((at, entry) -> {
@@ -132,6 +144,70 @@ public final class Rows extends Draft {
 	@Nullable
 	public Row row(Spot spot) {
 		return rows.stream().filter(row -> row.spot.equals(spot)).findFirst().orElse(null);
+	}
+
+	public Map<Spot, HitboxRow> hitboxes() {
+		if (hitboxes != null) return hitboxes;
+		hitboxes = new LinkedHashMap<>();
+		List<LoadError> errors = new ArrayList<>();
+		entries(json, Kind.HITBOXES).forEach((at, entry) -> {
+			Spot spot = new Spot(Kind.HITBOXES, at);
+			HitboxRow row = HitboxRow.parse(timed(), entry, Integer.parseInt(at), where(spot), new Parser(file(), errors), errors);
+			if (row != null) hitboxes.put(spot, row);
+		});
+		return hitboxes;
+	}
+
+	@Nullable
+	public HitboxRow hitbox(Spot spot) {
+		return hitboxes().get(spot);
+	}
+
+	private List<AnimationMovement> movements() {
+		if (movements != null) return movements;
+		List<LoadError> errors = new ArrayList<>();
+		JsonElement all = json.get(Kind.MOVEMENT.key);
+		movements = all == null ? List.of() : AnimationMovement.parse(timed(), all, where(Kind.MOVEMENT), new Parser(file(), errors), errors);
+		return movements;
+	}
+
+	@Nullable
+	public AnimationMovement movement(Spot spot) {
+		return movements().stream().filter(row -> row.where().equals(where(spot))).findFirst().orElse(null);
+	}
+
+	public Walk walk() {
+		if (walk == null) walk = Walk.of(length, movements());
+		return walk;
+	}
+
+	public Vec3 pushTo(Spot spot, Vec3 to) {
+		AnimationMovement row = movement(spot);
+		Move.Movement was = row.movement();
+		Vec3 now = walk().landing(row);
+		boolean air = now.y > 0;
+		AnimationMovement more = new AnimationMovement(row.where(), row.from(), row.to(), new Move.Movement(was.impulse().add(1, air ? 1 : 0, 1), was.keys(), was.reset(), was.body(), was.input(), was.turn()));
+		Vec3 step = Walk.of(length, movements().stream().map(each -> each == row ? more : each).toList()).landing(more).subtract(now);
+		// the next row can start in the same tick
+		if (step.x == 0) return was.impulse();
+		double up = air ? (Math.max(to.y, Math.min(now.y, 0.05)) - now.y) / step.y : 0;
+		return new Vec3(limited(was.impulse().x + (to.x - now.x) / step.x), limited(was.impulse().y + up), limited(was.impulse().z + (to.z - now.z) / step.z));
+	}
+
+	private static double limited(double push) {
+		return Mth.clamp(push, -MoveParser.MAX_IMPULSE, MoveParser.MAX_IMPULSE);
+	}
+
+	private Animation timed() {
+		return new Animation(animation(), length, Animation.Loop.ONCE, false, Map.of(), null, false);
+	}
+
+	private Where where(Kind kind) {
+		return new Where(file(), "ucm").child(name).child(kind.key);
+	}
+
+	private Where where(Spot spot) {
+		return json.get(spot.kind.key) instanceof JsonArray ? where(spot.kind).index(Integer.parseInt(spot.at)) : where(spot.kind);
 	}
 
 	private static Map<String, JsonElement> entries(JsonObject json, Kind kind) {

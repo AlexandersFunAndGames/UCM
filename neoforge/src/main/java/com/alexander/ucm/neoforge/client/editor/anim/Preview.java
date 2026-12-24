@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -40,6 +41,9 @@ interface Preview {
 	}
 
 	boolean isPosed();
+
+	@Nullable
+	Entity entity();
 
 	void draw(Animation animation, float seconds, PoseStack pose, MultiBufferSource buffers);
 

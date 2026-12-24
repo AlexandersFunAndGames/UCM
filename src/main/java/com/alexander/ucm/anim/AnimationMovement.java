@@ -32,7 +32,7 @@ public record AnimationMovement(Where where, float from, float to, Move.Movement
 		return AnimationRows.load(files, spots, "movement", AnimationMovement::parse);
 	}
 
-	static List<AnimationMovement> parse(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors) {
+	public static List<AnimationMovement> parse(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors) {
 		List<AnimationMovement> rows = new ArrayList<>();
 		if (json instanceof JsonArray list) {
 			for (int i = 0; i < list.size(); i++) row(animation, list.get(i), at.index(i), parser, errors, rows);

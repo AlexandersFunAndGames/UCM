@@ -16,6 +16,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
@@ -56,6 +57,7 @@ class IdSearch extends SearchComponent<String> {
 		});
 		this.known = known;
 		dialog.style(s -> s.zIndex(3));
+		searchStyle(s -> s.maxItemCount(10).scrollerViewHeight(94));
 		UIElementProvider<String> names = UIElementProvider.text(id -> known.getOrDefault(id, Component.literal(id)));
 		setCandidateUIProvider(id -> {
 			UIElement row = names.apply(id);
@@ -82,6 +84,15 @@ class IdSearch extends SearchComponent<String> {
 			String picked = left();
 			if (picked != null) pick(picked);
 		}, true);
+	}
+
+	@Override
+	protected void updateDialogPosition() {
+		super.updateDialogPosition();
+		float height = dialog.getSizeHeight();
+		if (getPositionY() + getSizeHeight() + height <= getModularUI().getScreenHeight() || getPositionY() < height) return;
+		Vector2f above = getModularUI().ui.rootElement.worldToLocalLayoutOffset(localToWorld(new Vector2f(getPositionX(), getPositionY() - height)));
+		dialog.layout(l -> l.top(above.y));
 	}
 
 	@Override

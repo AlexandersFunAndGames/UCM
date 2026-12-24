@@ -113,7 +113,7 @@ class Palette extends UIElement {
 
 	private Label entry(Component name, String group, Supplier<Slot> slot) {
 		Label label = BlockView.white(name);
-		label.textStyle(s -> s.adaptiveWidth(false));
+		label.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.WRAP));
 		label.layout(l -> l.paddingHorizontal(4).paddingVertical(3));
 		label.style(s -> s.background(BlockView.sprite(0, 2, BlockView.color(group))));
 		label.addEventListener(UIEvents.MOUSE_DOWN, e -> {

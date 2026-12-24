@@ -8,7 +8,6 @@ import com.alexander.ucm.editor.anim.Hinge.Joint;
 import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.google.gson.JsonObject;
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
@@ -228,7 +227,7 @@ final class Hinges extends MoveHandle {
 		}
 		Hinge hinge = hinge();
 		Map<String, Joint> from = held == null ? hinge.poses().apply(time) : held;
-		if (screen.mouseDown()) held = from;
+		if (screen.press.isDown()) held = from;
 		hinge.set(from, kind, time, new Vector3f(x, y, z));
 	}
 
@@ -239,7 +238,8 @@ final class Hinges extends MoveHandle {
 
 	private Map<String, Joint> pose(float time, List<String> along) {
 		Preview preview = screen.preview();
-		preview.draw(screen.pose(false).animation(), time, new PoseStack(), layer -> new Corners(new ArrayList<>()));
+		Pose shown = screen.pose(false);
+		preview.draw(shown.animation(), time, shown.stack(), layer -> new Corners(new ArrayList<>()));
 		Map<String, Joint> pose = new HashMap<>();
 		Stream.concat(Stream.of(screen.bone()), along.stream()).forEach(name -> {
 			Preview.Posed posed = preview.posed(name);

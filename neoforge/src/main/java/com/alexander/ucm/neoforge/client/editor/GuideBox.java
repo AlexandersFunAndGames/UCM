@@ -124,6 +124,9 @@ class GuideBox extends UIElement {
 		}
 		ScreenRectangle target = about == null ? null : seen(about);
 		frame(target);
+		for (UIElement list : root.getChildren()) {
+			if ((list.hasClass("__selector_dialog__") || list.hasClass("__search-component_dialog__")) && list.getStyle().zIndex() < 40) list.style(s -> s.zIndex(45));
+		}
 		boolean covers = place(root, target, outline);
 		if (!fresh && covers) cramped = true;
 	}

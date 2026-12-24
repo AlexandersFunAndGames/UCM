@@ -29,6 +29,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Scroller;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
@@ -49,6 +50,7 @@ import org.lwjgl.glfw.GLFW;
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -115,6 +117,7 @@ class BlockView extends ScrollerView {
 	BlockView(BlockHost host) {
 		this.host = host;
 		layout(l -> l.flex(1));
+		viewContainer.addEventListener(UIEvents.FOCUS_IN, e -> bringIntoView(e.target.getParent() instanceof IdSearch search ? search : e.target));
 	}
 
 	void show(ScriptFile file, Schema schema, boolean editable, @Nullable String select) {
@@ -143,7 +146,11 @@ class BlockView extends ScrollerView {
 		infos.clear();
 		targets.clear();
 		overlays.clear();
-		if (file.kind() != ScriptFile.Kind.OTHER) addScrollViewChild(plain(Component.translatable("ucm.editor.hover")));
+		if (file.kind() != ScriptFile.Kind.OTHER) {
+			Label hint = plain(Component.translatable("ucm.editor.hover"));
+			hint.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.WRAP));
+			addScrollViewChild(hint);
+		}
 		if (file.kind() != ScriptFile.Kind.ROW) addScrollViewChild(switch (file.kind()) {
 			case DATA -> new DataForm(this).form();
 			case AI -> new AiForm(this).form();
@@ -353,6 +360,27 @@ class BlockView extends ScrollerView {
 	private void scrollTo(UIElement element) {
 		float range = getContainerHeight() - viewPort.getContentHeight();
 		if (range > 0) verticalScroller.setValue(Math.clamp((element.getPositionY() - viewContainer.getPositionY()) / range, 0, 1), true);
+	}
+
+	private void bringIntoView(UIElement element) {
+		nudge(horizontalScroller, element.getPositionX() - viewContainer.getPositionX(), element.getSizeWidth(), viewPort.getContentWidth(), getContainerWidth());
+		nudge(verticalScroller, element.getPositionY() - viewContainer.getPositionY(), element.getSizeHeight(), viewPort.getContentHeight(), getContainerHeight());
+	}
+
+	private static void nudge(Scroller scroller, float at, float size, float port, float all) {
+		float range = all - port;
+		if (range <= 0) return;
+		float target = Math.min(at, Math.max(scroller.getValue() * range, at + size - port));
+		scroller.setValue(Math.clamp(target / range, 0, 1), true);
+	}
+
+	@Override
+	public float getContainerWidth() {
+		float width = super.getContainerWidth();
+		for (Collection<UIElement> inside : List.of(elements.values(), fields.values())) {
+			for (UIElement element : inside) width = Math.max(width, element.getPositionX() + element.getSizeWidth() - viewContainer.getPositionX());
+		}
+		return width;
 	}
 
 	boolean shortcut(int key, int modifiers) {

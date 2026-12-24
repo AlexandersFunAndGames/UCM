@@ -171,7 +171,7 @@ final class Stage extends UIElement {
 		firstPerson.info(!inset || eyes, inset ? MiniView.room() - 2 : 95);
 		refreshItem();
 		space.setDisplay(both || !eyes);
-		target.setDisplay((both || inset || !eyes) && screen.onAttack());
+		refreshTarget();
 		trail.setDisplay((both || inset || !eyes) && !screen.whole() && player);
 		tools.layout(l -> {
 			if (both) l.widthPercent(50);
@@ -186,6 +186,12 @@ final class Stage extends UIElement {
 		Component target = mode == Mode.ONE && screen.inFirstPerson() ? null : thirdPerson.dummy.missed();
 		if (target == null) return unsaved ? Component.translatable("ucm.animator.unsaved") : Component.empty();
 		return unsaved ? Component.translatable("ucm.animator.target.unsaved", target) : target;
+	}
+
+	void refreshTarget() {
+		boolean shown = (mode != Mode.ONE || !screen.inFirstPerson()) && (screen.onAttack() || screen.rowPreview.isOnHitbox() && screen.rowPreview.rows() != null);
+		target.setDisplay(shown);
+		if (!shown && target.isOpen()) target.hide();
 	}
 
 	void refreshItem() {

@@ -185,8 +185,12 @@ final class OpenRows {
 		Rows before = get();
 		if (!screen.drafts.arrived(answer)) return;
 		if (get() != before) unpick();
-		if (answer.refused().isEmpty()) screen.refresh();
-		else screen.say(Component.translatable(answer.refused()));
+		if (!answer.refused().isEmpty()) {
+			screen.say(Component.translatable(answer.refused()));
+			return;
+		}
+		screen.refresh();
+		if (before == null && !screen.onAttack()) screen.fit();
 	}
 
 	void refresh() {
