@@ -129,6 +129,7 @@ public class UCMNeoForge {
 			.playToClient(MoveCarryPayload.TYPE, MoveCarryPayload.CODEC, MoveCarryPayload::handle)
 			.playToClient(MoveLandedPayload.TYPE, MoveLandedPayload.CODEC, MoveLandedPayload::handle)
 			.playToClient(HitFeedbackPayload.TYPE, HitFeedbackPayload.CODEC, HitFeedbackPayload::handle)
+			.playToClient(CustomParticlePayload.TYPE, CustomParticlePayload.CODEC, CustomParticlePayload::handle)
 			.playToClient(MovePlayPayload.TYPE, MovePlayPayload.CODEC, MovePlayPayload::handle)
 			.playToClient(AttackPlayPayload.TYPE, AttackPlayPayload.CODEC, AttackPlayPayload::handle)
 			.playToClient(StunPayload.TYPE, StunPayload.CODEC, StunPayload::handle)

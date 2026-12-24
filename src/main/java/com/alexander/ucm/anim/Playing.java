@@ -59,6 +59,11 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 		return of.wrap((float) (shown(now) - start) / 20 * speed);
 	}
 
+	public int lap(double now) {
+		if (animation.loop() != Animation.Loop.LOOP || animation.length() <= 0) return 0;
+		return (int) ((float) (shown(now) - start) / 20 * speed / animation.length());
+	}
+
 	public boolean firstPersonOnly() {
 		return animation.id().equals(firstPerson);
 	}
@@ -68,6 +73,10 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 		float weight = fadeIn > 0 ? smoothstep(Mth.clamp(ticks / fadeIn, 0, 1)) : 1;
 		if (animation.loop() == Animation.Loop.ONCE) weight *= fadeOut(ticks - endTicks(), fadeOut);
 		return now > stoppedAt ? weight * fadeOut((float) (now - stoppedAt), stopFade) : weight;
+	}
+
+	public boolean over(double now) {
+		return now >= stoppedAt || animation.loop() == Animation.Loop.ONCE && shown(now) - start >= endTicks();
 	}
 
 	public boolean done(double now) {

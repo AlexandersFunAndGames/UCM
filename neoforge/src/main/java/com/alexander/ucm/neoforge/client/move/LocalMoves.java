@@ -675,6 +675,7 @@ public final class LocalMoves {
 		thrownBy = 0;
 		EmptyHands.clear();
 		HitFeedback.reset();
+		CameraRows.reset();
 	}
 
 	private LocalMoves() {

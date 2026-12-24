@@ -205,8 +205,10 @@ final class OpenRows {
 			if (at == null) at = new Rows.At(null, inside);
 			if (!rows.same(at, screen.drafts.section(rows.file(), rows.name()))) continue;
 			Rows.Row row = at.spot() == null ? null : rows.row(at.spot());
-			if (row != null && row.from() <= screen.animation().length()) errors.computeIfAbsent(at.spot(), spot -> new ArrayList<>()).add(new LoadError(error.file(), at.path(), error.message()));
-			else others.add(new LoadError(error.file(), inside, error.message()));
+			if (row != null && row.from() <= screen.animation().length()) {
+				String path = at.spot().kind() == Rows.Kind.CAMERA && at.path().matches("roll|yaw|pitch") ? "camera_" + at.path() : at.path();
+				errors.computeIfAbsent(at.spot(), spot -> new ArrayList<>()).add(new LoadError(error.file(), path, error.message()));
+			} else others.add(new LoadError(error.file(), inside, error.message()));
 		}
 	}
 }

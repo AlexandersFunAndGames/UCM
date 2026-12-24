@@ -24,8 +24,8 @@ import java.util.stream.Collectors;
 public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTicks.Source> ticks, List<AnimationHitbox.Source> hitboxes, Map<ResourceLocation, List<AnimationMovement>> movements,
 	Map<ResourceLocation, List<AnimationWindow>> windows, Map<ResourceLocation, List<AnimationStop>> stops, Map<ResourceLocation, List<AnimationSkip>> skips,
 	Map<ResourceLocation, List<AnimationCarry>> carries, Map<ResourceLocation, AnimationValues> values) {
-	private static final Set<String> KEYS = Set.of("events", "ticks", "hitboxes", "movement", "windows", "stops", "skips", "carry", "values");
-	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows", "stops", "skips", "carry");
+	private static final Set<String> KEYS = Set.of("events", "ticks", "hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "values");
+	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows", "stops", "skips", "carry", "camera");
 	private static final Set<String> HITBOX_SENT = HitboxRow.KEYS.stream().filter(key -> !key.equals("actions") && !key.equals("target")).collect(Collectors.toUnmodifiableSet());
 
 	public static AnimationRows parse(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, List<LoadError> errors) {
@@ -63,6 +63,7 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		if (object.has("stops")) stops.put(animation.id(), AnimationStop.parse(animation, object.get("stops"), where.child("stops"), parser, errors));
 		if (object.has("skips")) skips.put(animation.id(), AnimationSkip.parse(animation, object.get("skips"), where.child("skips"), parser, errors));
 		if (object.has("carry")) carries.put(animation.id(), AnimationCarry.parse(animation, object.get("carry"), where.child("carry"), parser, errors));
+		if (object.has("camera")) AnimationCamera.parse(animation, object.get("camera"), where.child("camera"), parser, errors);
 		if (!object.has("values")) return;
 		Set<String> taken = new HashSet<>(Set.of("this", "level"));
 		hitboxes.subList(before, hitboxes.size()).forEach(hitbox -> taken.add(hitbox.target()));
@@ -138,6 +139,7 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		sent(entry, "stops", row -> whole(row, AnimationStop.KEYS));
 		sent(entry, "skips", row -> whole(row, AnimationSkip.KEYS));
 		sent(entry, "carry", row -> whole(row, AnimationCarry.KEYS));
+		sent(entry, "camera", row -> whole(row, AnimationCamera.KEYS));
 		if (entry.get("windows") instanceof JsonObject windows) {
 			windows.entrySet().removeIf(window -> !(window.getValue() instanceof JsonObject object) || !AnimationWindow.KEYS.containsAll(object.keySet()));
 		} else {

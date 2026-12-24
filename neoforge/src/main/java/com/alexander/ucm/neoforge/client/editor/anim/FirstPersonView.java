@@ -1,5 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.anim.AnimationCamera;
+import com.alexander.ucm.editor.anim.Rows;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -26,6 +28,7 @@ final class FirstPersonView extends UIElement {
 	private final ThrownPreview thrown;
 	private final Label note = new Label();
 	private final UIElement info = new UIElement();
+	private final Matrix4f drawn = new Matrix4f();
 
 	FirstPersonView(AnimationScreen screen, PreviewPlayer player) {
 		this.screen = screen;
@@ -85,7 +88,11 @@ final class FirstPersonView extends UIElement {
 		MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
 		Pose shown = screen.pose(true);
 		float eyes = player.getEyeHeight();
+		Rows rows = screen.rows.get();
+		Vector3f turned = rows == null ? new Vector3f() : AnimationCamera.at(rows.cameras(), shown.seconds());
+		view.rotateZ(turned.z * Mth.DEG_TO_RAD).rotateX(turned.x * Mth.DEG_TO_RAD).rotateY(turned.y * Mth.DEG_TO_RAD);
 		view.lookAt(0, eyes, 0, 0, eyes, 1, 0, 1, 0);
+		drawn.set(view);
 		RenderSystem.applyModelViewMatrix();
 		player.draw(shown.animation(), shown.seconds(), true, new PoseStack(), buffers);
 		buffers.endBatch();

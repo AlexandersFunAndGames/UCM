@@ -4,6 +4,7 @@ import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.script.compile.LoadError;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -60,7 +61,7 @@ final class RowLanes {
 	private List<Line> lines() {
 		List<Line> lines = new ArrayList<>();
 		for (Rows.Row row : screen.rows.all()) {
-			boolean together = row.spot().kind() == Rows.Kind.EVENTS || row.spot().kind() == Rows.Kind.MOVEMENT;
+			boolean together = row.spot().kind() == Rows.Kind.EVENTS || row.spot().kind() == Rows.Kind.MOVEMENT || row.spot().kind() == Rows.Kind.CAMERA;
 			Line line = new Line(row.spot().kind(), together ? null : row.spot(), name(screen, row));
 			if (!lines.contains(line)) lines.add(line);
 		}
@@ -71,7 +72,7 @@ final class RowLanes {
 		Rows.Kind kind = row.spot().kind();
 		String at = row.spot().at();
 		return switch (kind) {
-			case EVENTS, MOVEMENT -> Component.translatable(key(kind));
+			case EVENTS, MOVEMENT, CAMERA -> Component.translatable(key(kind));
 			case TICKS, HITBOXES -> Component.translatable(key(kind), Integer.parseInt(at) + 1);
 			case WINDOWS -> Component.translatable(key(kind), at);
 			case STOPS -> Component.translatable(key(kind), Component.translatableWithFallback("ucm.animator.rows.input_key." + row.name(), row.name()));
@@ -254,7 +255,7 @@ final class RowLanes {
 			context.graphics.flush();
 			for (Rows.Row row : screen.rows.all()) {
 				if (!line.has(row)) continue;
-				if (row.point()) key(context.graphics, KeyIcon.LINEAR, row.from(), row.equals(picked));
+				if (row.point()) key(context.graphics, line.kind == Rows.Kind.CAMERA ? icon(screen.rows.get().get(row.spot(), "easing")) : KeyIcon.LINEAR, row.from(), row.equals(picked));
 				for (float at : row.keys()) key(context.graphics, icon(row, at), at, row.equals(picked) && Math.abs(at - screen.time()) < 0.0005F);
 			}
 		}
@@ -272,7 +273,11 @@ final class RowLanes {
 		}
 
 		private KeyIcon icon(Rows.Row row, float at) {
-			Easing easing = screen.rows.get().keys().get(row.spot(), at, "easing") instanceof JsonPrimitive p ? Easing.byName(p.getAsString()) : null;
+			return icon(screen.rows.get().keys().get(row.spot(), at, "easing"));
+		}
+
+		private KeyIcon icon(@Nullable JsonElement written) {
+			Easing easing = written instanceof JsonPrimitive p ? Easing.byName(p.getAsString()) : null;
 			return easing == null ? KeyIcon.LINEAR : KeyIcon.of(easing);
 		}
 

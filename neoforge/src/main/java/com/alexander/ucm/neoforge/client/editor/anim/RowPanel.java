@@ -98,6 +98,9 @@ final class RowPanel extends UIElement {
 		number("yaw", -360, 360, value -> shape("yaw", area -> Clip.number(value, 3)));
 		vector(OFFSET, -64, 64, (axis, value) -> shape("offset", area -> Rows.vector(area.offset().with(axis, value))));
 		vector(SPOT, -64, 64, (axis, value) -> keyed("to", (rows, spot) -> Rows.vector(rows.keys().way(spot, screen.time()).with(axis, value))));
+		number("camera_roll", -360, 360, value -> write("roll", value, 0));
+		number("camera_yaw", -360, 360, value -> write("yaw", value, 0));
+		number("camera_pitch", -360, 360, value -> write("pitch", value, 0));
 		easing();
 		key.setOnClick(e -> key());
 		add("key", key.layout(l -> l.widthPercent(100)).setId("field_key"), this);
@@ -201,7 +204,12 @@ final class RowPanel extends UIElement {
 		easing.setCandidates(Stream.of(Easing.values()).filter(each -> each != Easing.STEP && each != Easing.CATMULLROM).toList());
 		easing.setCandidateUIProvider(each -> each == null ? new Label() : Inspector.easing(each));
 		easing.setOnValueChanged(picked -> {
-			if (easing.isActive()) edit((rows, spot) -> rows.keys().set(spot, screen.time(), "easing", picked == Easing.LINEAR ? null : new JsonPrimitive(Clip.name(picked))));
+			if (!easing.isActive()) return;
+			JsonElement written = picked == Easing.LINEAR ? null : new JsonPrimitive(Clip.name(picked));
+			edit((rows, spot) -> {
+				if (spot.kind() == Rows.Kind.CAMERA) rows.set(spot, "easing", written);
+				else rows.keys().set(spot, screen.time(), "easing", written);
+			});
 		});
 		add("easing", new UIElement().layout(l -> l.widthPercent(100).gapAll(3)).addChildren(new Label().setText(LANG + "easing"), easing.layout(l -> l.widthPercent(100)).setId("field_easing")), this);
 	}
@@ -373,10 +381,18 @@ final class RowPanel extends UIElement {
 			case SKIPS -> show("when", rows.get(row.spot(), "when") instanceof JsonPrimitive p ? p.getAsString() : "");
 			case CARRY -> {
 			}
+			case CAMERA -> camera(rows.copy(row.spot()));
 		}
 		fields.forEach((key, field) -> field.setDisplay(used.contains(key)));
 		arrow.style(s -> s.backgroundTexture((open ? Timeline.OPEN : Timeline.CLOSED).copy().setColor(EditorTheme.current().text)));
 		more.setDisplay(open && used.contains("more"));
+	}
+
+	private void camera(JsonObject json) {
+		for (String angle : new String[] {"roll", "yaw", "pitch"}) show("camera_" + angle, json.get(angle) instanceof JsonPrimitive p && p.isNumber() ? p.getAsFloat() : 0, -45, 45, 0.5F);
+		used.add("easing");
+		easing.setActive(true);
+		easing.setSelected(Easing.byName(json.get("easing") instanceof JsonPrimitive p ? p.getAsString() : "linear"), false);
 	}
 
 	private void actions(Rows rows, Rows.Row row) {

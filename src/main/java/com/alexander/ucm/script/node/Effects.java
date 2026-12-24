@@ -12,9 +12,11 @@ import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.PlayerMoves;
+import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.CustomParticle;
 import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
@@ -77,6 +79,12 @@ public final class Effects {
 		r.accept("particle", NodeType.action().in("particle", IdKind.PARTICLE).in("level", LEVEL).in("at", VEC3).optional("spread", VEC3)
 			.in("count", NUMBER, 1).in("speed", NUMBER, 0).optional("force", BOOLEAN).side(Side.SERVER)
 			.build(Effects::particle));
+		r.accept("custom_particle", NodeType.action().in("texture", IdKind.PARTICLE_SPRITE).in("at", ANY).optional("level", LEVEL).in("count", NUMBER, 1)
+			.optional("spread", VEC3).optional("motion", VEC3).in("speed_spread", NUMBER, 0).in("gravity", NUMBER, 0).in("drag", NUMBER, 0)
+			.optional("collide", BOOLEAN).in("lifetime", NUMBER, 1).in("lifetime_spread", NUMBER, 0).in("size", NUMBER, 0.2).optional("size_end", NUMBER)
+			.optional("color", VEC3).optional("color_end", VEC3).in("opacity", NUMBER, 1).optional("opacity_end", NUMBER).in("spin", NUMBER, 0)
+			.in("frame_time", NUMBER, 0.1).optional("glow", BOOLEAN).optional("follow", ENTITY).optional("force", BOOLEAN).side(Side.SERVER)
+			.build(Effects::customParticle));
 		r.accept("play_sound", NodeType.action().id("sound", IdKind.SOUND).in("at", ANY).optional("level", LEVEL).optional("source", IdKind.SOUND_SOURCE)
 			.in("volume", NUMBER, 1).in("pitch", NUMBER, 1).side(Side.SERVER)
 			.build(Effects::playSound));
@@ -146,6 +154,100 @@ public final class Effects {
 		} catch (CommandSyntaxException e) {
 			throw new CompileException(where, e.getMessage());
 		}
+	}
+
+	private static ActionNode customParticle(Args a) {
+		ValueNode<?> texture = a.value("texture"), at = a.value("at");
+		boolean atEntity = ENTITY.accepts(a.type("at"));
+		if (!atEntity && a.type("at") != VEC3) throw a.error("at", "needs an entity or a position, but this is " + a.type("at").words());
+		if (!atEntity && !a.has("level")) throw a.error("level", "missing, spawning at a position needs a world, like $level");
+		ValueNode<?> level = atEntity ? null : a.value("level");
+		NumberNode count = a.number("count"), speedSpread = a.number("speed_spread"), gravity = a.number("gravity"), drag = a.number("drag");
+		NumberNode lifetime = a.number("lifetime"), lifetimeSpread = a.number("lifetime_spread"), size = a.number("size"), opacity = a.number("opacity");
+		NumberNode spin = a.number("spin"), frameTime = a.number("frame_time");
+		NumberNode sizeEnd = a.has("size_end") ? a.number("size_end") : null, opacityEnd = a.has("opacity_end") ? a.number("opacity_end") : null;
+		ValueNode<?> spread = a.has("spread") ? a.value("spread") : null, motion = a.has("motion") ? a.value("motion") : null;
+		ValueNode<?> color = a.has("color") ? a.value("color") : null, colorEnd = a.has("color_end") ? a.value("color_end") : null;
+		ValueNode<?> follow = a.has("follow") ? a.value("follow") : null;
+		BoolNode collide = a.has("collide") ? a.bool("collide") : c -> false;
+		BoolNode glow = a.has("glow") ? a.bool("glow") : c -> false;
+		BoolNode force = a.has("force") ? a.bool("force") : c -> false;
+		Where where = a.where();
+		return c -> {
+			String name = (String) texture.eval(c);
+			ResourceLocation sprite = ResourceLocation.tryParse(name);
+			if (sprite == null || sprite.getPath().isEmpty()) {
+				throw new ScriptException("texture '" + name + "' isn't a name like minecraft:flame", where.child("texture"));
+			}
+			Vec3 pos;
+			ServerLevel l;
+			if (atEntity) {
+				Entity e = (Entity) at.eval(c);
+				if (e == null) throw new ScriptException("at is nothing", where.child("at"));
+				pos = e.position();
+				l = (ServerLevel) e.level();
+			} else {
+				pos = finite("at", (Vec3) at.eval(c), where);
+				l = (ServerLevel) level.eval(c);
+			}
+			Entity followed = null;
+			if (follow != null) {
+				followed = (Entity) follow.eval(c);
+				if (followed == null) throw new ScriptException("follow is nothing", where.child("follow"));
+				if (followed.level() != l) throw new ScriptException("follow is in another world", where.child("follow"));
+			}
+			int n = (int) within("count", count, 1, CustomParticle.MAX_COUNT, c, where);
+			float begin = within("size", size, 0, CustomParticle.MAX_SIZE, c, where);
+			float alpha = within("opacity", opacity, 0, 1, c, where);
+			Vec3 tint = color == null ? new Vec3(1, 1, 1) : color((Vec3) color.eval(c), "color", where);
+			float frame = within("frame_time", frameTime, 0, Float.MAX_VALUE, c, where);
+			if (frame == 0) throw new ScriptException("frame_time has to be above 0", where.child("frame_time"));
+			boolean forced = force.eval(c);
+			CustomParticle particle = new CustomParticle(sprite, followed == null ? pos : pos.subtract(followed.position()), n,
+				spread == null ? Vec3.ZERO : finite("spread", (Vec3) spread.eval(c), where),
+				motion == null ? Vec3.ZERO : speed("motion", (Vec3) motion.eval(c), where),
+				within("speed_spread", speedSpread, 0, CustomParticle.MAX_SPEED, c, where),
+				within("gravity", gravity, -CustomParticle.MAX_GRAVITY, CustomParticle.MAX_GRAVITY, c, where),
+				within("drag", drag, 0, 1, c, where), collide.eval(c),
+				within("lifetime", lifetime, 0, CustomParticle.MAX_LIFETIME, c, where),
+				within("lifetime_spread", lifetimeSpread, 0, CustomParticle.MAX_LIFETIME, c, where),
+				begin, sizeEnd == null ? begin : within("size_end", sizeEnd, 0, CustomParticle.MAX_SIZE, c, where),
+				tint, colorEnd == null ? tint : color((Vec3) colorEnd.eval(c), "color_end", where),
+				alpha, opacityEnd == null ? alpha : within("opacity_end", opacityEnd, 0, 1, c, where),
+				within("spin", spin, -Float.MAX_VALUE, Float.MAX_VALUE, c, where), frame, glow.eval(c),
+				followed == null ? CustomParticle.NO_FOLLOW : followed.getId(), forced);
+			double range = forced ? 512 : 32;
+			for (ServerPlayer player : l.players()) {
+				if (player.blockPosition().closerToCenterThan(pos, range)) PlatformHelper.getInstance().customParticle(player, particle);
+			}
+		};
+	}
+
+	private static float within(String name, NumberNode value, float min, float max, Ctx c, Where where) {
+		double v = value.eval(c);
+		if (!(v >= min && v <= max)) {
+			String range = max == Float.MAX_VALUE ? (min == 0 ? "0 or more" : "a number") : "from " + (int) min + " to " + (int) max;
+			throw new ScriptException(name + " has to be " + range + ", not " + v, where.child(name));
+		}
+		return (float) v;
+	}
+
+	private static Vec3 finite(String name, Vec3 v, Where where) {
+		if (!Double.isFinite(v.x) || !Double.isFinite(v.y) || !Double.isFinite(v.z)) throw new ScriptException(name + " can't be " + v, where.child(name));
+		return v;
+	}
+
+	private static Vec3 speed(String name, Vec3 v, Where where) {
+		double max = CustomParticle.MAX_SPEED;
+		if (!(Math.abs(v.x) <= max && Math.abs(v.y) <= max && Math.abs(v.z) <= max)) {
+			throw new ScriptException(name + " has to be from " + (int) -max + " to " + (int) max + " on each axis, not " + v, where.child(name));
+		}
+		return v;
+	}
+
+	private static Vec3 color(Vec3 v, String name, Where where) {
+		finite(name, v, where);
+		return new Vec3(Mth.clamp(v.x, 0, 1), Mth.clamp(v.y, 0, 1), Mth.clamp(v.z, 0, 1));
 	}
 
 	private static ActionNode playSound(Args a) {

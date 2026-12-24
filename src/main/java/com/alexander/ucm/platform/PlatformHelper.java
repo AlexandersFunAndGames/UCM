@@ -6,6 +6,7 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.ThrownWeapon;
+import com.alexander.ucm.script.CustomParticle;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
@@ -96,6 +97,8 @@ public interface PlatformHelper {
 	void landed(ServerPlayer player, int sequence, int phase, int hits, int freeze, float shake);
 
 	void hitFeedback(ServerPlayer player, int freeze, float shake);
+
+	void customParticle(ServerPlayer player, CustomParticle particle);
 
 	void playMove(ServerPlayer player, ResourceLocation move, int played);
 

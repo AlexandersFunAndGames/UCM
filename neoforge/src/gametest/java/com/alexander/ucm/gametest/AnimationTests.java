@@ -1,5 +1,6 @@
 package com.alexander.ucm.gametest;
 
+import com.alexander.ucm.anim.AnimationRows;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.data.Scripts;
@@ -679,5 +680,16 @@ public class AnimationTests {
 			helper.getLevel().getServer().getPlayerList().remove(player);
 			helper.succeed();
 		});
+	}
+
+	@GameTest(template = "empty")
+	public static void clientsGetTheCameraList(GameTestHelper helper) {
+		String camera = "[{\"time\": 0.5, \"roll\": 10, \"easing\": \"easeInQuad\"}]";
+		JsonElement sent = AnimationRows.forClients(JsonParser.parseString("""
+			{"animations": {"animation.slam": {"animation_length": 1}},
+				"ucm": {"animation.slam": {"camera": %s, "events": {"0.5": []}, "ticks": {"from": 0.1, "to": 0.4, "actions": []}}}}""".formatted(camera)));
+		JsonElement entry = sent.getAsJsonObject().getAsJsonObject("ucm").get("animation.slam");
+		helper.assertTrue(entry.equals(JsonParser.parseString("{\"camera\": " + camera + "}")), "a client got " + entry);
+		helper.succeed();
 	}
 }

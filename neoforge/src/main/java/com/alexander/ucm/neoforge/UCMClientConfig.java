@@ -38,6 +38,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.hit_shake")
 		.defineInRange("hit_shake", 1.0, 0, 1);
 
+	public static final ModConfigSpec.BooleanValue CAMERA_ANIMATIONS = BUILDER
+		.comment("Some attacks tilt and turn your camera in first person. Only the view moves, not where you aim")
+		.translation("ucm.configuration.camera_animations")
+		.define("camera_animations", true);
+
 	public static final ModConfigSpec.BooleanValue SWING_THROUGH_GRASS = BUILDER
 		.comment("Clicking grass, flowers and other blocks without collision with a weapon attacks instead of breaking them")
 		.translation("ucm.configuration.swing_through_grass")

@@ -23,6 +23,7 @@ import com.alexander.ucm.move.PlayerMoves;
 import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.CustomParticle;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
@@ -239,6 +240,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void hitFeedback(ServerPlayer player, int freeze, float shake) {
 		UCMNeoForge.sendIfListening(player, new HitFeedbackPayload(freeze, shake));
+	}
+
+	@Override
+	public void customParticle(ServerPlayer player, CustomParticle particle) {
+		UCMNeoForge.sendIfListening(player, new CustomParticlePayload(particle));
 	}
 
 	@Override

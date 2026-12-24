@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.anim;
 
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animation.Original;
+import com.alexander.ucm.anim.AnimationCamera;
 import com.alexander.ucm.anim.AnimationCarry;
 import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationSkip;
@@ -38,6 +39,7 @@ public final class ClientAnimations {
 	private static Map<ResourceLocation, List<AnimationStop>> stops = Map.of();
 	private static Map<ResourceLocation, List<AnimationSkip>> skips = Map.of();
 	private static Map<ResourceLocation, List<AnimationCarry>> carries = Map.of();
+	private static Map<ResourceLocation, List<AnimationCamera>> cameras = Map.of();
 	@Nullable
 	private static Animation edited;
 
@@ -54,6 +56,7 @@ public final class ClientAnimations {
 		stops = AnimationStop.load(json, spots);
 		skips = AnimationSkip.load(json, spots);
 		carries = AnimationCarry.load(json, spots);
+		cameras = AnimationCamera.load(json, spots);
 		replacing.keySet().removeIf(Original::recorded);
 		replace(replacing);
 		RecordedCopies.replace(animations.values());
@@ -98,6 +101,10 @@ public final class ClientAnimations {
 
 	public static List<AnimationCarry> carries(ResourceLocation id) {
 		return carries.getOrDefault(id, List.of());
+	}
+
+	public static List<AnimationCamera> cameras(ResourceLocation id) {
+		return cameras.getOrDefault(id, List.of());
 	}
 
 	public static boolean previews() {
@@ -182,6 +189,7 @@ public final class ClientAnimations {
 		stops = Map.of();
 		skips = Map.of();
 		carries = Map.of();
+		cameras = Map.of();
 		replace(Map.of());
 		RecordedCopies.replace(List.of());
 	}

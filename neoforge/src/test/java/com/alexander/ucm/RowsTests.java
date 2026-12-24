@@ -48,6 +48,15 @@ class RowsTests {
 	}
 
 	@Test
+	void cameraListSurvivesEdits() {
+		String camera = "[{\"time\": 0.5, \"roll\": 10, \"easing\": \"easeInQuad\"}, {\"time\": 1, \"yaw\": -4}]";
+		Rows rows = open("{\"camera\": " + camera + "}");
+		rows.add(Kind.EVENTS, 0.5F);
+		assertEquals(JsonParser.parseString(camera), rows.json().get("camera"));
+		assertLoads(rows, "with a camera list");
+	}
+
+	@Test
 	void keyframesFollowTheirRow() {
 		String json = """
 			{"hitboxes": [{"from": 0.2, "to": 0.4, "keyframes": {"0.2": {"yaw": -60}, "0.25": {"yaw": 0}, "0.4": {"yaw": 60}}}]}""";
