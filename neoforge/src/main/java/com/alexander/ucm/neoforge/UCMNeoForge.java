@@ -19,6 +19,7 @@ import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.input.HeldKeys;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
@@ -101,7 +102,7 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("27")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("28")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)
@@ -131,6 +132,8 @@ public class UCMNeoForge {
 			.playToClient(CustomParticlePayload.TYPE, CustomParticlePayload.CODEC, CustomParticlePayload::handle)
 			.playToClient(AttackPlayPayload.TYPE, AttackPlayPayload.CODEC, AttackPlayPayload::handle)
 			.playToClient(StunPayload.TYPE, StunPayload.CODEC, StunPayload::handle)
+			.playToClient(PackKeysPayload.TYPE, PackKeysPayload.CODEC, PackKeysPayload::handle)
+			.playToServer(PackKeyPayload.TYPE, PackKeyPayload.CODEC, PackKeyPayload::handle)
 			.playToServer(AttackStartPayload.TYPE, AttackStartPayload.CODEC, AttackStartPayload::handle)
 			.playToServer(MoveRecallPayload.TYPE, MoveRecallPayload.CODEC, MoveRecallPayload::handle)
 			.playToServer(AnimationHitPayload.TYPE, AnimationHitPayload.CODEC, AnimationHitPayload::handle)
@@ -322,6 +325,7 @@ public class UCMNeoForge {
 			EditorImportPayload.forget(event.getEntity());
 			EditorExportPayload.forget(event.getEntity());
 			EditorIconPiecePayload.forget(event.getEntity());
+			HeldKeys.forget(event.getEntity());
 		});
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, event -> resend((ServerPlayer) event.getEntity()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> resend((ServerPlayer) event.getEntity()));

@@ -1,6 +1,7 @@
 package com.alexander.ucm.event;
 
 import com.alexander.ucm.script.Frame;
+import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ValueType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -13,27 +14,34 @@ import java.util.List;
 public final class Trigger {
 	private final ValueType self;
 	@Nullable
+	private final IdKind key;
+	@Nullable
 	private final String flag;
 	private final boolean cancellable;
 	private final List<Var> vars = new ArrayList<>();
 	private EventIndex events = new EventIndex(List.of());
 
 	public Trigger(ValueType self) {
-		this(self, null, false);
+		this(self, null, null, false);
 	}
 
 	public Trigger(ValueType self, @Nullable String flag) {
-		this(self, flag, false);
+		this(self, IdKind.DATA_KEY, flag, false);
 	}
 
-	private Trigger(ValueType self, @Nullable String flag, boolean cancellable) {
+	private Trigger(ValueType self, @Nullable IdKind key, @Nullable String flag, boolean cancellable) {
 		this.self = self;
+		this.key = key;
 		this.flag = flag;
 		this.cancellable = cancellable;
 	}
 
 	public static Trigger cancellable(ValueType self) {
-		return new Trigger(self, null, true);
+		return new Trigger(self, null, null, true);
+	}
+
+	static Trigger packKey() {
+		return new Trigger(ValueType.PLAYER, IdKind.KEY, null, false);
 	}
 
 	public Var input(String name, ValueType type) {
@@ -45,7 +53,8 @@ public final class Trigger {
 	}
 
 	private Var add(String name, ValueType type, boolean writable) {
-		if (flag != null) throw new IllegalStateException("data triggers already use the slots after this and level");
+		// vars get the slots after this and level, Scripts declares them in that order
+		if (key != null) throw new IllegalStateException("key triggers already use the slots after this and level");
 		Var var = new Var(name, type, writable, 2 + vars.size());
 		vars.add(var);
 		return var;
@@ -53,6 +62,11 @@ public final class Trigger {
 
 	public ValueType self() {
 		return self;
+	}
+
+	@Nullable
+	public IdKind key() {
+		return key;
 	}
 
 	@Nullable
@@ -78,6 +92,10 @@ public final class Trigger {
 
 	public void fire(Entity entity, int budget) {
 		events.fire(entity, budget);
+	}
+
+	public void fire(Entity entity, ResourceLocation key, int budget) {
+		events.fire(entity, key, false, budget);
 	}
 
 	public void fire(Entity entity, ResourceLocation key, boolean flag, int budget) {

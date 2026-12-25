@@ -15,6 +15,7 @@ public enum IdKind {
 	ENTITY_KINDS,
 	FUNCTION,
 	ITEM,
+	KEY,
 	MEMORY,
 	OPERATION,
 	PARTICLE,

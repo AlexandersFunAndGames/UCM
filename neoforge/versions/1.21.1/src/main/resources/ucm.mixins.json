@@ -71,6 +71,7 @@
     "ModelPartMixin",
     "MouseHandlerMixin",
     "MultiPlayerGameModeAccessor",
+    "OptionsMixin",
     "PartDefinitionAccessor",
     "PlayerRendererMixin",
     "RenderLayerMixin",

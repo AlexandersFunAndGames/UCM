@@ -1,6 +1,7 @@
 package com.alexander.ucm.script.node;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.input.HeldKeys;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
@@ -103,6 +104,11 @@ public final class Entities {
 		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", IdKind.ITEM).optional("hand", STRING).build(Entities::holding));
 		r.accept("is_a", NodeType.value(BOOLEAN).in("of", ANY).in("kind", IdKind.ENTITY_KINDS).build(Entities::isA));
 		r.accept("is_type", NodeType.value(BOOLEAN).in("of", ENTITY).in("entity_type", IdKind.ENTITIES).build(Entities::isType));
+		r.accept("key_down", NodeType.value(BOOLEAN).id("key", IdKind.KEY).in("of", PLAYER).side(Side.SERVER).build(a -> {
+			ResourceLocation key = a.packKey("key");
+			ValueNode<?> of = a.value("of");
+			return (BoolNode) c -> of.eval(c) instanceof Player player && HeldKeys.held(player, key);
+		}));
 		r.accept("reset", NodeType.action().id("property", IdKind.PROPERTY).in("of", ENTITY).build(Entities::reset));
 		r.accept("as_living", NodeType.value(LIVING).in("entity", ENTITY).build(a -> {
 			ValueNode<?> entity = a.value("entity");

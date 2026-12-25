@@ -76,7 +76,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("phases", new ListOf(PHASE)));
 	private static final Obj ATTACK = object(
 		field("name", Simple.STRING),
-		field("input", words(Arrays.stream(Move.Trigger.values()).map(t -> t.name().toLowerCase(Locale.ROOT)).toArray(String[]::new))),
+		field("input", words(Move.Trigger.BUILT_IN.stream().map(Move.Trigger::name).toArray(String[]::new))),
 		field("holding", new ListOf(new Ids(IdKind.ITEM))),
 		field("offhand", new ListOf(new Ids(IdKind.ITEM))),
 		field("after", new ListOf(new Ids(IdKind.ATTACK))),
@@ -200,6 +200,10 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			ValueType type = returns == null ? null : ValueType.parse(returns);
 			return type == null ? ANY : new Value(type, null);
 		}
+		if (shape == EVENT && key.equals("key")) {
+			Trigger trigger = trigger(tree);
+			if (trigger != null && trigger.key() != null) return new Ids(trigger.key());
+		}
 		if (shape == DATA && key.equals("default") && "boolean".equals(tree.string("type"))) return Simple.BOOLEAN;
 		return switch (shape) {
 			case Obj object -> object.fields().containsKey(key) ? object.fields().get(key).shape() : null;
@@ -247,7 +251,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		if (shape == EVENT) {
 			Trigger trigger = trigger(tree);
 			if (trigger == null) return false;
-			return key.equals("entities") && trigger.self() == ValueType.LEVEL || key.equals("key") && trigger.flag() == null;
+			return key.equals("entities") && trigger.self() == ValueType.LEVEL || key.equals("key") && trigger.key() == null;
 		}
 		if (shape == GOAL) {
 			boolean brain = "brain".equals(tree.string("selector"));
@@ -466,10 +470,8 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				vars.put("this", trigger == null ? "entity" : trigger.self().toString());
 				vars.put("level", "level");
 				if (trigger == null) break;
-				if (trigger.flag() != null) {
-					vars.put("key", "string");
-					vars.put(trigger.flag(), "boolean");
-				}
+				if (trigger.key() != null) vars.put("key", "string");
+				if (trigger.flag() != null) vars.put(trigger.flag(), "boolean");
 				trigger.vars().forEach(var -> vars.put(var.name(), var.type().toString()));
 			}
 			case GOAL -> {

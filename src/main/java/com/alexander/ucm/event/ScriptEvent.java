@@ -33,7 +33,8 @@ public final class ScriptEvent {
 	@Nullable
 	private String firstFailure;
 
-	public ScriptEvent(ResourceLocation file, Trigger trigger, int priority, @Nullable EntityFilter filter, @Nullable ResourceLocation key, ActionNode body, int frameSize, int self, int level, int keySlot, int flagSlot) {
+	public ScriptEvent(ResourceLocation file, Trigger trigger, int priority, @Nullable EntityFilter filter, @Nullable ResourceLocation key,
+		ActionNode body, int frameSize, int self, int level, int keySlot, int flagSlot) {
 		this.file = file;
 		this.priority = priority;
 		this.filter = filter;
@@ -82,7 +83,7 @@ public final class ScriptEvent {
 		frame.obj(this.level, level);
 		if (key != null) {
 			frame.obj(keySlot, key.toString());
-			frame.num(flagSlot, flag ? 1 : 0);
+			if (flagSlot >= 0) frame.num(flagSlot, flag ? 1 : 0);
 		}
 		run(frame, budget);
 	}

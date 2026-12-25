@@ -17,6 +17,7 @@ import net.minecraft.world.entity.player.Player;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class CanStart {
 	private final Where where;
@@ -38,9 +39,10 @@ public final class CanStart {
 		this.held = held;
 	}
 
+	// compiled for both sides, so no functions or stored data, those only exist on the server
 	@Nullable
 	static CanStart compile(Expr expr, @Nullable HolderLookup.Provider registries, List<LoadError> errors) {
-		Compiler compiler = new Compiler(expr.where().file(), Side.COMMON, registries, Map.of(), Map.of(), Map.of(), errors);
+		Compiler compiler = new Compiler(expr.where().file(), Side.COMMON, registries, Map.of(), Map.of(), Map.of(), Set.of(), errors);
 		int self = compiler.declareContext("this", ValueType.PLAYER);
 		int level = compiler.declareContext("level", ValueType.LEVEL);
 		int held = compiler.declareContext("held", ValueType.NUMBER);

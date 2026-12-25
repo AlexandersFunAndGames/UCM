@@ -20,8 +20,22 @@ public final class Move {
 		ARC, BOX, SPHERE, BLADE, THROWN
 	}
 
-	public enum Trigger {
-		CLICK, HOLD, RELEASE, USE, KEY_1, KEY_2, KEY_3, KEY_4, HIT, LAND
+	public record Trigger(String name, @Nullable ResourceLocation key) {
+		public static final Trigger CLICK = new Trigger("click", null), HOLD = new Trigger("hold", null), RELEASE = new Trigger("release", null), USE = new Trigger("use", null);
+		public static final Trigger KEY_1 = new Trigger("key_1", null), KEY_2 = new Trigger("key_2", null), KEY_3 = new Trigger("key_3", null), KEY_4 = new Trigger("key_4", null);
+		public static final Trigger HIT = new Trigger("hit", null), LAND = new Trigger("land", null);
+		public static final List<Trigger> BUILT_IN = List.of(CLICK, HOLD, RELEASE, USE, KEY_1, KEY_2, KEY_3, KEY_4, HIT, LAND);
+
+		public Trigger(ResourceLocation key) {
+			this(key.toString(), key);
+		}
+
+		@Nullable
+		public static Trigger parse(String name) {
+			ResourceLocation key = name.indexOf(':') < 0 ? null : ResourceLocation.tryParse(name);
+			if (key != null) return new Trigger(key);
+			return BUILT_IN.stream().filter(trigger -> trigger.name.equals(name)).findFirst().orElse(null);
+		}
 	}
 
 	public record Sound(Holder<SoundEvent> event, float volume, float pitch) {

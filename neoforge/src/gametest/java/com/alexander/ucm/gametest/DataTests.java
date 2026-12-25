@@ -3,7 +3,9 @@ package com.alexander.ucm.gametest;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.event.EventIndex;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.input.HeldKeys;
 import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
@@ -22,6 +24,8 @@ import net.minecraft.world.entity.animal.Chicken;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.monster.ZombifiedPiglin;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -42,9 +46,34 @@ public class DataTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void packKeys(GameTestHelper helper) {
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		HeldKeys.set(player, id("dash"), true);
+		helper.assertValueEqual(1.0, value(player, "dash_presses"), "runs of the key_pressed event");
+		helper.assertValueEqual(true, dashHeld(player), "key_down while it's held");
+		HeldKeys.set(player, id("nothing"), true);
+		helper.assertFalse(HeldKeys.held(player, id("nothing")), "a key no file has got held");
+		helper.assertValueEqual(1.0, value(player, "dash_presses"), "runs after an unknown key");
+		HeldKeys.set(player, id("dash"), false);
+		helper.assertValueEqual(false, dashHeld(player), "key_down after the release");
+		for (int i = 0; i < 50; i++) {
+			HeldKeys.set(player, id("dash"), true);
+			HeldKeys.set(player, id("dash"), false);
+		}
+		helper.assertValueEqual(16.0, value(player, "dash_presses"), "presses taken in one tick");
+		helper.assertValueEqual(false, dashHeld(player), "key_down after the last release");
+		helper.succeed();
+	}
+
+	private static Object dashHeld(Player player) {
+		return Scripts.current().function(id("dash_held")).invoke(new Ctx(0, 1000), player);
+	}
+
+	@GameTest(template = "empty")
 	public static void entityRoundTrip(GameTestHelper helper) {
 		DataKey mana = DataKey.active(id("mana"));
 		helper.assertTrue(mana != null, "ucmgametest:mana isn't loaded");
+		// never installed, like a key from a datapack that got removed
 		DataKey gone = Scripts.load(Map.<ResourceLocation, JsonElement>of(id("data/gone"), JsonParser.parseString("""
 			{"type": "string"}""")), Side.SERVER, helper.getLevel().registryAccess()).key(id("gone"));
 
@@ -168,6 +197,7 @@ public class DataTests {
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
 		SimpleJsonResourceReloadListener.scanDirectory(helper.getLevel().getServer().getResourceManager(), "ucm", new Gson(), files);
 		files.remove(id("data/timer"));
+		// reinstall the same instance, a fresh load has new weapons and cancels every running attack
 		Scripts before = Scripts.current();
 		Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess()).install();
 		try {

@@ -20,7 +20,6 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -34,7 +33,7 @@ public final class Attacks {
 	public static final String ATTACKS = "attacks/";
 
 	private final Map<ResourceLocation, Attack> attacks;
-	private final Map<Move.Trigger, List<Attack>> byInput = new EnumMap<>(Move.Trigger.class);
+	private final Map<Move.Trigger, List<Attack>> byInput = new HashMap<>();
 	private final Map<ResourceLocation, JsonElement> files;
 	private List<LoadError> ties = List.of();
 
@@ -46,12 +45,15 @@ public final class Attacks {
 		}
 	}
 
-	public static Attacks load(Map<ResourceLocation, JsonElement> files, @Nullable HolderLookup.Provider registries, Function<Expr, Attack.Start> starts, Predicate<ResourceLocation> animations, Map<ResourceLocation, List<AnimationWindow>> windows, List<LoadError> errors) {
+	public static Attacks load(Map<ResourceLocation, JsonElement> files, @Nullable HolderLookup.Provider registries, Function<Expr, Attack.Start> starts,
+		Predicate<ResourceLocation> animations, Map<ResourceLocation, List<AnimationWindow>> windows, Set<ResourceLocation> keys, List<LoadError> errors) {
 		Map<ResourceLocation, Attack> attacks = parse(files, registries, starts, errors);
+		attacks.values().removeIf(attack -> !AttackParser.checkKey(attack, keys, errors));
 		attacks.values().removeIf(attack -> !AttackParser.checkAnimations(attack, files.get(attack.file()).getAsJsonObject(), animations, errors));
 		boolean dropped = true;
 		while (dropped) {
-			dropped = attacks.values().removeIf(attack -> !AttackParser.checkAfter(attack, files.get(attack.file()).getAsJsonObject(), attacks, files.keySet(), windows, errors));
+			dropped = attacks.values().removeIf(attack -> !AttackParser.checkAfter(attack, files.get(attack.file()).getAsJsonObject(), attacks,
+				files.keySet(), windows, errors));
 		}
 		Map<ResourceLocation, JsonElement> sent = new HashMap<>();
 		attacks.values().forEach(attack -> sent.put(attack.file(), AttackParser.forClients(attack, files.get(attack.file()).getAsJsonObject())));
@@ -62,7 +64,8 @@ public final class Attacks {
 		return new Attacks(parse(files, registries, null, new ArrayList<>()), files);
 	}
 
-	private static Map<ResourceLocation, Attack> parse(Map<ResourceLocation, JsonElement> files, @Nullable HolderLookup.Provider registries, @Nullable Function<Expr, Attack.Start> starts, List<LoadError> errors) {
+	private static Map<ResourceLocation, Attack> parse(Map<ResourceLocation, JsonElement> files, @Nullable HolderLookup.Provider registries,
+		@Nullable Function<Expr, Attack.Start> starts, List<LoadError> errors) {
 		DynamicOps<JsonElement> ops = registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE);
 		Map<ResourceLocation, Attack> attacks = new TreeMap<>();
 		new TreeMap<>(files).forEach((file, json) -> {
@@ -97,7 +100,9 @@ public final class Attacks {
 		List<Attack> fitting = new ArrayList<>(byInput.getOrDefault(input, List.of()));
 		fitting.removeIf(attack -> !attack.fits(player));
 		ItemStack main = Hits.held(player, InteractionHand.MAIN_HAND);
-		fitting.sort(Comparator.comparingInt(Attack::priority).thenComparing(attack -> !attack.after().isEmpty()).thenComparingInt(attack -> attack.exact(main))
+		// stable sort, ties keep id order
+		fitting.sort(Comparator.comparingInt(Attack::priority).thenComparing(attack -> !attack.after().isEmpty())
+			.thenComparingInt(attack -> attack.exact(main))
 			.thenComparing(attack -> attack.offhand() != null).thenComparing(attack -> attack.canStart() != null).reversed());
 		return fitting;
 	}
@@ -116,6 +121,7 @@ public final class Attacks {
 	private record Asks(Move.Trigger input, int priority, Set<Attack.After> after, @Nullable Set<Object> holding, @Nullable Set<Object> offhand) {
 	}
 
+	// needs bound tags, so it runs on install
 	public void checkTies() {
 		List<LoadError> found = new ArrayList<>();
 		Map<Asks, Attack> firsts = new HashMap<>();
@@ -126,6 +132,7 @@ public final class Attacks {
 			Asks asks = new Asks(attack.input(), attack.priority(), Set.copyOf(attack.after()), all(attack.holding()), all(attack.offhand()));
 			Attack first = firsts.putIfAbsent(asks, attack);
 			if (first == null) continue;
+			// a first one with a cooldown is fine, the other plays meanwhile
 			if (first.cooldown() > 0) {
 				if (attack.cooldown() == 0) firsts.put(asks, attack);
 			} else found.add(new LoadError(attack.file(), "priority", "ties with " + first.file() + ", so it can never start"));

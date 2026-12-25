@@ -1,0 +1,5 @@
+{
+	"trigger": "key_pressed",
+	"key": "dash",
+	"actions": [{"type": "store", "key": "dash_presses", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "dash_presses", "of": "$this"}, "b": 1}}]
+}

@@ -1,5 +1,6 @@
 package com.alexander.ucm.script.compile;
 
+import com.alexander.ucm.input.PackKey;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Expr;
@@ -41,6 +42,7 @@ public final class Compiler {
 	private final Map<ResourceLocation, ScriptFunction> functions;
 	private final Map<ResourceLocation, DataKey> keys;
 	private final Map<ResourceLocation, Table> tables;
+	private final Set<ResourceLocation> packKeys;
 	private final List<LoadError> errors;
 	private final Set<ScriptFunction> calls = new HashSet<>();
 	private final ArrayDeque<Map<String, Var>> scopes = new ArrayDeque<>();
@@ -52,13 +54,14 @@ public final class Compiler {
 	private boolean cancellable;
 
 	public Compiler(ResourceLocation file, Side side, @Nullable HolderLookup.Provider registries, Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables,
-		List<LoadError> errors) {
+		Set<ResourceLocation> packKeys, List<LoadError> errors) {
 		this.file = file;
 		this.side = side;
 		this.registries = registries;
 		this.functions = functions;
 		this.keys = keys;
 		this.tables = tables;
+		this.packKeys = packKeys;
 		this.errors = errors;
 		push();
 	}
@@ -273,6 +276,12 @@ public final class Compiler {
 		Table table = tables.get(id);
 		if (table == null) throw new CompileException(where, "unknown table '" + id + "', declare it in data/" + id.getNamespace() + "/ucm/tables/" + id.getPath() + ".json");
 		return table;
+	}
+
+	ResourceLocation packKey(String name, Where where) {
+		ResourceLocation id = resolve(name, where);
+		if (!packKeys.contains(id)) throw new CompileException(where, PackKey.unknown(id));
+		return id;
 	}
 
 	private static ResourceLocation resolve(String name, Where where) {

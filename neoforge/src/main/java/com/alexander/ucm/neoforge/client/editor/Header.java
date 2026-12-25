@@ -59,7 +59,7 @@ class Header {
 				Trigger picked = triggerId == null ? null : Triggers.REGISTRY.get(triggerId);
 				if (picked == null || picked.self() != ValueType.LEVEL || header.containsKey("entities")) form.addChild(row("events", "entities", entities(header.get("entities"))));
 				form.addChild(row("events", "priority", field("priority", header.get("priority"), "-?[0-9]*")));
-				if (picked != null && picked.flag() != null || header.containsKey("key")) form.addChild(row("events", "key", field("key", header.get("key"), ".*")));
+				if (picked != null && picked.key() != null || header.containsKey("key")) form.addChild(row("events", "key", field("key", header.get("key"), ".*")));
 			}
 			case GOAL -> {
 				form.addChild(row("goals", "entities", entities(header.get("entities"))));

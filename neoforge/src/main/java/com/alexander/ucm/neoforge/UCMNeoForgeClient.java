@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.ThrownWeapon;
+import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelExport;
@@ -77,6 +78,7 @@ public class UCMNeoForgeClient {
 			ClientAttacks.reset();
 			LocalAttacks.reset();
 			LocalMoves.reset();
+			PackKeys.clear();
 			SeeThrough.free();
 		});
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.Clone.class, event -> {
@@ -87,6 +89,7 @@ public class UCMNeoForgeClient {
 		});
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> EditorClient.clear());
 		if (ModList.get().isLoaded("ldlib2")) EditorWindow.register();
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> PackKeys.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalAttacks.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalRows.tick());

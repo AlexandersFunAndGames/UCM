@@ -192,10 +192,10 @@ public final class PlayerAttacks {
 		if (state.startedAt == player.level().getGameTime()) return;
 		Request request = state.waiting;
 		Attack attack = request.attack;
-		boolean onHit = attack.input() == Move.Trigger.HIT;
+		boolean onHit = attack.input().equals(Move.Trigger.HIT);
 		boolean may = !ThrownRow.threw(player) && player.isAlive() && !player.isSpectator() && !Hits.stunned(player) && attack.fits(player) && attack.ready(onHit ? new SinceHit(state) : state);
 		if (may && onHit) may = state.run().landedAt >= 0;
-		if (may && (attack.input() == Move.Trigger.LAND && !grounded(player) || !attack.canStart(player, request.held))) {
+		if (may && (attack.input().equals(Move.Trigger.LAND) && !grounded(player) || !attack.canStart(player, request.held))) {
 			if (player.level().getGameTime() < request.until) return;
 			may = false;
 		}

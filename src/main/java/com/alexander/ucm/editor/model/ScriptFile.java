@@ -176,10 +176,12 @@ public final class ScriptFile {
 	public void setTrigger(String picked) {
 		ResourceLocation id = Parser.id(picked);
 		Trigger trigger = id == null ? null : Triggers.REGISTRY.get(id);
+		ResourceLocation old = header().get("trigger") instanceof JsonPrimitive p ? Parser.id(p.getAsString()) : null;
+		Trigger before = old == null ? null : Triggers.REGISTRY.get(old);
 		edit(() -> {
 			fields.put("trigger", new Raw(new JsonPrimitive(picked)));
 			if (trigger == null) return;
-			if (trigger.flag() == null) fields.remove("key");
+			if (trigger.key() == null || before != null && before.key() != trigger.key()) fields.remove("key");
 			if (trigger.self() == ValueType.LEVEL) fields.remove("entities");
 		});
 	}

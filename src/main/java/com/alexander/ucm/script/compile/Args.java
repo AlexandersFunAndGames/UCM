@@ -173,6 +173,10 @@ public final class Args {
 		return compiler.table(name(input), spec.args().get(input).where());
 	}
 
+	public ResourceLocation packKey(String input) {
+		return compiler.packKey(name(input), spec.args().get(input).where());
+	}
+
 	private Compiler.Compiled get(String input, ValueType want) {
 		Compiler.Compiled c = compiled.get(input);
 		if (c == null || !want.accepts(c.type())) {

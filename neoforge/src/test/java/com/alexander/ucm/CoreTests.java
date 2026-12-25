@@ -322,6 +322,26 @@ class CoreTests {
 	}
 
 	@Test
+	void packKeyInputs() {
+		Scripts scripts = load(
+			"keys/dash", "{\"name\": \"Dash\"}",
+			"keys/wrong", "{\"name\": \"Wrong\", \"default\": \"g\"}",
+			"animations/moves", """
+				{
+					"animations": {"animation.roll": {"animation_length": 1, "bones": {}}},
+					"ucm": {"animation.roll": {"stops": [{"from": 0, "input": "ucmtest:gone"}, {"from": 0.5, "input": "ucmtest:dash"}]}}
+				}""",
+			"attacks/roll", "{\"input\": \"ucmtest:dash\", \"start\": []}",
+			"attacks/lost", "{\"input\": \"ucmtest:gone\", \"start\": []}",
+			"events/lost", "{\"trigger\": \"key_released\", \"key\": \"gone\", \"actions\": []}");
+		Move.Trigger dash = new Move.Trigger(id("dash"));
+		assertEquals(dash, scripts.attacks().attack(id("roll")).input(), "input of the attack");
+		assertEquals(List.of(new AnimationStop(1, 0.5F, 1, dash)), scripts.animationStops().get(id("roll")), "stops rows with a known key");
+		assertEquals(List.of("attacks/lost input", "events/lost key", "animations/moves ucm.animation.roll.stops[0].input", "keys/wrong default").stream().sorted().toList(),
+			scripts.errors().stream().map(e -> e.file().getPath() + " " + e.path()).sorted().toList(), () -> "errors: " + scripts.errors());
+	}
+
+	@Test
 	void tablesMerge() {
 		String base = """
 			{"keys": "text", "type": "number", "default": 0.1, "entries": {"slash": 1, "bash": 2}}""";

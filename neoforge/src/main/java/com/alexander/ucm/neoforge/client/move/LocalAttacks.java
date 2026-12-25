@@ -20,6 +20,7 @@ import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.AnimationStopRowPayload;
 import com.alexander.ucm.neoforge.AttackStartPayload;
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -121,7 +122,7 @@ public final class LocalAttacks {
 		if (early != null && seconds() >= early.opens) {
 			Early kept = early;
 			early = null;
-			if (!player.isUsingItem() && press(player, kept.input, kept.held) && kept.input == Move.Trigger.USE) useTaken = using;
+			if (!player.isUsingItem() && press(player, kept.input, kept.held) && kept.input.equals(Move.Trigger.USE)) useTaken = using;
 		}
 		if (last != null && last.landed != Double.POSITIVE_INFINITY) {
 			Chain since = new Since(Math.max(last.landed, last.jumped));
@@ -130,11 +131,14 @@ public final class LocalAttacks {
 		}
 		if (CHAIN.current() != null && !player.isUsingItem() && (player.onGround() || player.isInLiquid()) && ClientAttacks.attacks().fits(player, Move.Trigger.LAND)) press(player, Move.Trigger.LAND, 0);
 		for (int i = 0; i < LocalMoves.KEYS.length; i++) {
-			Move.Trigger input = Move.Trigger.values()[Move.Trigger.KEY_1.ordinal() + i];
+			Move.Trigger input = Move.Trigger.BUILT_IN.get(Move.Trigger.BUILT_IN.indexOf(Move.Trigger.KEY_1) + i);
 			if (!ClientAttacks.attacks().fits(player, input) && stops(input) == null) continue;
 			while (LocalMoves.KEYS[i].consumeClick()) {
 				if (!player.isUsingItem()) pressed(player, input);
 			}
+		}
+		for (Move.Trigger input : PackKeys.clicked()) {
+			if (!player.isUsingItem()) pressed(player, input);
 		}
 		if (!player.isUsingItem() && ((KeyMappingAccessor) mc.options.keyAttack).ucm$getClickCount() > 0) {
 			if (handles(mc)) {
@@ -189,7 +193,7 @@ public final class LocalAttacks {
 
 	private static boolean press(LocalPlayer player, Move.Trigger input, int held, Chain chain) {
 		if (start(player, input, held, chain)) return true;
-		if (input != Move.Trigger.HOLD && input != Move.Trigger.LAND) keep(player, input, held);
+		if (!input.equals(Move.Trigger.HOLD) && !input.equals(Move.Trigger.LAND)) keep(player, input, held);
 		return false;
 	}
 
@@ -217,7 +221,7 @@ public final class LocalAttacks {
 		double at = seconds();
 		if (animation.loop() == Animation.Loop.LOOP) at %= animation.length();
 		for (AnimationStop row : ClientAnimations.stops(animation.id())) {
-			if (row.input() == input && row.holds(at)) return row;
+			if (row.input().equals(input) && row.holds(at)) return row;
 		}
 		return null;
 	}
@@ -239,11 +243,8 @@ public final class LocalAttacks {
 	}
 
 	private static boolean keeps(LocalPlayer player, Attack attack, int held) {
-		return switch (attack.input()) {
-			case RELEASE -> attack.canStart(player, held);
-			case HIT -> attack.after().stream().anyMatch(after -> after.attack().equals(last.attack.id()));
-			default -> true;
-		};
+		if (attack.input().equals(Move.Trigger.RELEASE)) return attack.canStart(player, held);
+		return !attack.input().equals(Move.Trigger.HIT) || attack.after().stream().anyMatch(after -> after.attack().equals(last.attack.id()));
 	}
 
 	private static double opens(AnimationWindow window, double at) {

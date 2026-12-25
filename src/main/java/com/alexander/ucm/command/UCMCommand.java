@@ -167,7 +167,7 @@ public final class UCMCommand {
 		Map<ResourceLocation, Attack> attacks = Scripts.current().attacks().attacks();
 		source.sendSuccess(() -> Component.translatable("commands.ucm.attacks", attacks.size()), false);
 		for (Attack attack : attacks.values()) {
-			Component input = attack.input() == null ? Component.translatable("commands.ucm.attacks.script") : Component.literal(inputName(attack.input()));
+			Component input = attack.input() == null ? Component.translatable("commands.ucm.attacks.script") : Component.literal(attack.input().name());
 			source.sendSuccess(() -> Component.translatable("commands.ucm.attacks.attack", attack.id().toString(), attack.priority(), input), false);
 		}
 		return attacks.size();
@@ -177,9 +177,11 @@ public final class UCMCommand {
 		ServerPlayer player = source.getPlayerOrException();
 		ItemStack stack = player.getMainHandItem();
 		List<Component> lines = new ArrayList<>();
-		for (Move.Trigger input : Move.Trigger.values()) {
+		List<Move.Trigger> inputs = new ArrayList<>(Move.Trigger.BUILT_IN);
+		Scripts.current().packKeys().keySet().stream().sorted().map(Move.Trigger::new).forEach(inputs::add);
+		for (Move.Trigger input : inputs) {
 			List<Attack> fitting = Scripts.current().attacks().fitting(player, input);
-			if (!fitting.isEmpty()) lines.add(Component.translatable("commands.ucm.moves.combo", inputName(input), fitting.stream().map(attack -> attack.id().toString()).collect(Collectors.joining(", "))));
+			if (!fitting.isEmpty()) lines.add(Component.translatable("commands.ucm.moves.combo", input.name(), fitting.stream().map(attack -> attack.id().toString()).collect(Collectors.joining(", "))));
 		}
 		Component item = stack.isEmpty() ? Component.translatable("commands.ucm.attacks.held.empty") : Component.literal(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
 		if (lines.isEmpty()) {
@@ -194,10 +196,6 @@ public final class UCMCommand {
 			weaponLines(weapon).forEach(line -> source.sendSuccess(() -> line, false));
 		}
 		return lines.size();
-	}
-
-	private static String inputName(Move.Trigger input) {
-		return input.name().toLowerCase(Locale.ROOT);
 	}
 
 	private static int data(CommandSourceStack source, Entity entity) {

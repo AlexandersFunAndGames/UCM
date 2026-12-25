@@ -28,7 +28,7 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows", "stops", "skips", "carry", "camera");
 	private static final Set<String> HITBOX_SENT = HitboxRow.KEYS.stream().filter(key -> !key.equals("actions") && !key.equals("target")).collect(Collectors.toUnmodifiableSet());
 
-	public static AnimationRows parse(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, List<LoadError> errors) {
+	public static AnimationRows parse(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, Set<ResourceLocation> keys, List<LoadError> errors) {
 		AnimationRows rows = new AnimationRows(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
 		new TreeMap<>(files).forEach((file, json) -> {
 			if (!(json instanceof JsonObject root) || !(root.get("animations") instanceof JsonObject animations) || !root.has("ucm")) return;
@@ -41,14 +41,14 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 				Where where = new Where(file, "ucm").child(entry.getKey());
 				Animation animation = spots.get(new Where(file, "animations").child(entry.getKey()));
 				if (!animations.has(entry.getKey())) parser.fail(where, "there's no animation '" + entry.getKey() + "' in this file, renaming it in Blockbench leaves the old name here");
-				else if (animation != null) rows.entry(animation, entry.getValue(), where, parser, errors);
+				else if (animation != null) rows.entry(animation, entry.getValue(), where, keys, parser, errors);
 			});
 		});
 		rows.events.sort(Comparator.comparing(AnimationEvent.Source::time));
 		return rows;
 	}
 
-	private void entry(Animation animation, JsonElement json, Where where, Parser parser, List<LoadError> errors) {
+	private void entry(Animation animation, JsonElement json, Where where, Set<ResourceLocation> keys, Parser parser, List<LoadError> errors) {
 		if (!(json instanceof JsonObject object)) {
 			parser.fail(where, "expected an object like {\"events\": {}}");
 			return;
@@ -60,7 +60,10 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		if (object.has("hitboxes")) AnimationHitbox.parse(animation, object.get("hitboxes"), where.child("hitboxes"), parser, errors, hitboxes);
 		if (object.has("movement")) movements.put(animation.id(), AnimationMovement.parse(animation, object.get("movement"), where.child("movement"), parser, errors));
 		if (object.has("windows")) windows.put(animation.id(), AnimationWindow.parse(animation, object.get("windows"), where.child("windows"), parser, errors));
-		if (object.has("stops")) stops.put(animation.id(), AnimationStop.parse(animation, object.get("stops"), where.child("stops"), parser, errors));
+		if (object.has("stops")) {
+			Where at = where.child("stops");
+			stops.put(animation.id(), AnimationStop.known(AnimationStop.parse(animation, object.get("stops"), at, parser, errors), object.get("stops"), at, keys, parser));
+		}
 		if (object.has("skips")) skips.put(animation.id(), AnimationSkip.parse(animation, object.get("skips"), where.child("skips"), parser, errors));
 		if (object.has("carry")) carries.put(animation.id(), AnimationCarry.parse(animation, object.get("carry"), where.child("carry"), parser, errors));
 		if (object.has("camera")) AnimationCamera.parse(animation, object.get("camera"), where.child("camera"), parser, errors);

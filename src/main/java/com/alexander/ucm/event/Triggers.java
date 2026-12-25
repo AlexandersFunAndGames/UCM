@@ -41,6 +41,9 @@ public final class Triggers {
 	public static final Trigger.Var NEW_TARGET = TARGET_CHANGE.output("new_target", ValueType.LIVING);
 	public static final Trigger.Var OLD_TARGET = TARGET_CHANGE.input("old_target", ValueType.LIVING);
 
+	public static final Trigger KEY_PRESSED = Trigger.packKey();
+	public static final Trigger KEY_RELEASED = Trigger.packKey();
+
 	public static void register(BiConsumer<ResourceLocation, Trigger> registry) {
 		registry.accept(Constants.id("entity_tick"), ENTITY_TICK);
 		registry.accept(Constants.id("entity_join"), ENTITY_JOIN);
@@ -53,6 +56,8 @@ public final class Triggers {
 		registry.accept(Constants.id("entity_attack"), ENTITY_ATTACK);
 		registry.accept(Constants.id("entity_death"), ENTITY_DEATH);
 		registry.accept(Constants.id("target_change"), TARGET_CHANGE);
+		registry.accept(Constants.id("key_pressed"), KEY_PRESSED);
+		registry.accept(Constants.id("key_released"), KEY_RELEASED);
 	}
 
 	private Triggers() {

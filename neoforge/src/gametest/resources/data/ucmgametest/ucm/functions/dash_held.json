@@ -1,0 +1,1 @@
+{"params": {"who": "player"}, "returns": "boolean", "value": {"type": "key_down", "of": "$who", "key": "dash"}}

@@ -30,7 +30,7 @@ class StartersTests {
 
 	@Test
 	void everyTriggerLoads() {
-		assertEquals(11, Triggers.REGISTRY.size());
+		assertEquals(13, Triggers.REGISTRY.size());
 		for (Trigger trigger : Triggers.REGISTRY) {
 			String id = Triggers.REGISTRY.getKey(trigger).getPath();
 			load("events/starter", Starters.event(id, "", "starter"));

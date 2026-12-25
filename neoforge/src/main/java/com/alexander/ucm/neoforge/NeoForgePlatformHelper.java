@@ -178,7 +178,9 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 		Map<ResourceLocation, String> attackFiles = new HashMap<>();
 		Scripts.current().attacks().files().forEach((file, json) -> attackFiles.put(file, json.toString()));
 		AttackFilesPayload attacks = new AttackFilesPayload(attackFiles);
+		PackKeysPayload keys = new PackKeysPayload(List.copyOf(Scripts.current().packKeys().values()));
 		players.forEach(player -> {
+			UCMNeoForge.sendIfListening(player, keys);
 			UCMNeoForge.sendIfListening(player, payload);
 			UCMNeoForge.sendIfListening(player, moves);
 			UCMNeoForge.sendIfListening(player, attacks);
