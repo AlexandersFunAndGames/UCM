@@ -6,6 +6,7 @@ import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.move.ClientAttacks;
 import com.alexander.ucm.script.IdKind;
+import com.alexander.ucm.store.Table;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -50,7 +51,8 @@ final class ClientIds {
 			case PARTICLE_SPRITE -> sorted(((TextureAtlas) Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES)).getTextures().keySet().stream()
 				.filter(id -> !id.equals(MissingTextureAtlasSprite.getLocation())));
 			case SOUND -> names(BuiltInRegistries.SOUND_EVENT);
-			case OPERATION, PROPERTY, SOUND_SOURCE -> IdSource.COMMON.ids(kind);
+			case TABLE -> files(Table.TABLES);
+			case COMBINE, ENTITY_KINDS, OPERATION, PROPERTY, SOUND_SOURCE -> IdSource.COMMON.ids(kind);
 		};
 	}
 

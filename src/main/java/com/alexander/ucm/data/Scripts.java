@@ -38,6 +38,7 @@ import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Overrides;
 import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.store.DataKey;
+import com.alexander.ucm.store.Table;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -102,6 +103,7 @@ public final class Scripts {
 	private final Map<ResourceLocation, ScriptFunction> declared;
 	private final Map<Trigger, EventIndex> events;
 	private final Map<ResourceLocation, DataKey> keys;
+	private final Map<ResourceLocation, Table> tables;
 	private final List<GoalScript> goals;
 	private final Map<EntityType<?>, List<GoalScript>> goalsByType = new IdentityHashMap<>();
 	private final List<AiEdit> ai;
@@ -122,7 +124,7 @@ public final class Scripts {
 	private final List<LoadError> errors;
 	private final List<LoadError> warnings;
 
-	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ScriptFunction> declared, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, List<GoalScript> goals, List<AiEdit> ai,
+	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ScriptFunction> declared, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables, List<GoalScript> goals, List<AiEdit> ai,
 		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents, Map<ResourceLocation, List<AnimationTicks>> animationTicks,
 		Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes, Map<ResourceLocation, List<AnimationMovement>> animationMovements, Map<ResourceLocation, List<AnimationWindow>> animationWindows,
 		Map<ResourceLocation, List<AnimationStop>> animationStops, Map<ResourceLocation, List<AnimationSkip>> animationSkips, Map<ResourceLocation, List<AnimationCarry>> animationCarries,
@@ -131,6 +133,7 @@ public final class Scripts {
 		this.declared = declared;
 		this.events = events;
 		this.keys = keys;
+		this.tables = tables;
 		this.goals = goals;
 		this.ai = ai;
 		this.animations = animations;
@@ -174,6 +177,10 @@ public final class Scripts {
 	@Nullable
 	public DataKey key(ResourceLocation id) {
 		return keys.get(id);
+	}
+
+	public Map<ResourceLocation, Table> tables() {
+		return tables;
 	}
 
 	public List<GoalScript> goals() {
@@ -254,10 +261,10 @@ public final class Scripts {
 	}
 
 	public static Scripts load(Map<ResourceLocation, JsonElement> files, Side side, @Nullable HolderLookup.Provider registries) {
-		return load(files, null, side, registries);
+		return load(files, Map.of(), null, side, registries);
 	}
 
-	public static Scripts load(Map<ResourceLocation, JsonElement> files, @Nullable Scripts loaded, Side side, @Nullable HolderLookup.Provider registries) {
+	public static Scripts load(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, List<Table.Copy>> copies, @Nullable Scripts loaded, Side side, @Nullable HolderLookup.Provider registries) {
 		List<LoadError> errors = new ArrayList<>();
 		List<LoadError> warnings = new ArrayList<>();
 		Map<ResourceLocation, Source> sources = new TreeMap<>();
@@ -269,6 +276,7 @@ public final class Scripts {
 		Map<ResourceLocation, JsonElement> weaponFiles = new HashMap<>();
 		Map<ResourceLocation, JsonElement> attackFiles = new HashMap<>();
 		Map<ResourceLocation, DataKey> keys = new HashMap<>();
+		Map<ResourceLocation, List<Table.Copy>> tableFiles = new TreeMap<>(copies);
 		Set<ResourceLocation> broken = new HashSet<>();
 		files.forEach((file, json) -> {
 			if (file.getPath().startsWith(FUNCTIONS)) {
@@ -298,9 +306,16 @@ public final class Scripts {
 				ResourceLocation id = file.withPath(file.getPath().substring(DATA.length()));
 				DataKey key = DataKey.parse(file, id, json, errors);
 				if (key != null) keys.put(id, key);
+			} else if (file.getPath().startsWith(Table.TABLES)) {
+				tableFiles.putIfAbsent(file, List.of(new Table.Copy("", json)));
 			} else if (!file.getPath().startsWith("moves/")) {
-				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/ or ucm/data/"));
+				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/ or ucm/tables/"));
 			}
+		});
+		Map<ResourceLocation, Table> tables = loaded == null ? new HashMap<>() : new HashMap<>(loaded.tables);
+		tableFiles.forEach((file, packs) -> {
+			Table table = Table.merge(file, packs, errors);
+			if (table != null) tables.put(table.id(), table);
 		});
 
 		Map<ResourceLocation, Map<String, Expr>> roots = new HashMap<>();
@@ -322,7 +337,7 @@ public final class Scripts {
 		Set<ScriptFunction> failed = new HashSet<>();
 		functionSources.forEach((function, source) -> {
 			int firstError = errors.size();
-			Compiler compiler = new Compiler(source.file(), side, registries, functions, keys, errors);
+			Compiler compiler = new Compiler(source.file(), side, registries, functions, keys, tables, errors);
 			int[] slots = new int[source.params().size()];
 			int i = 0;
 			for (Map.Entry<String, ValueType> param : source.params().entrySet()) {
@@ -362,7 +377,7 @@ public final class Scripts {
 				return;
 			}
 			int firstError = errors.size();
-			Compiler compiler = new Compiler(file, side, registries, functions, keys, errors);
+			Compiler compiler = new Compiler(file, side, registries, functions, keys, tables, errors);
 			int self = compiler.declareContext("this", source.trigger().self());
 			int level = compiler.declareContext("level", ValueType.LEVEL);
 			int keySlot = -1, flagSlot = -1;
@@ -396,7 +411,7 @@ public final class Scripts {
 		List<GoalScript> goals = new ArrayList<>();
 		goalSources.forEach((file, source) -> {
 			int firstError = errors.size();
-			Compiler compiler = new Compiler(file, side, registries, functions, keys, errors);
+			Compiler compiler = new Compiler(file, side, registries, functions, keys, tables, errors);
 			int self = compiler.declareContext("this", ValueType.MOB);
 			int level = compiler.declareContext("level", ValueType.LEVEL);
 			int target = compiler.declareContext("target", ValueType.LIVING);
@@ -442,7 +457,7 @@ public final class Scripts {
 		Map<ResourceLocation, List<AnimationEvent>> animationEvents = new HashMap<>();
 		AnimationRows rows = AnimationRows.parse(animationFiles, spots, errors);
 		for (AnimationEvent.Source source : rows.events()) {
-			Compiler compiler = new Compiler(source.where().file(), side, registries, functions, keys, errors);
+			Compiler compiler = new Compiler(source.where().file(), side, registries, functions, keys, tables, errors);
 			int self = compiler.declareContext("this", ValueType.LIVING);
 			int level = compiler.declareContext("level", ValueType.LEVEL);
 			Map<String, Integer> values = rows.values().getOrDefault(source.animation(), AnimationValues.NONE).declare(compiler);
@@ -451,7 +466,7 @@ public final class Scripts {
 		}
 		Map<ResourceLocation, List<AnimationTicks>> animationTicks = new HashMap<>();
 		for (AnimationTicks.Source source : rows.ticks()) {
-			Compiler compiler = new Compiler(source.where().file(), side, registries, functions, keys, errors);
+			Compiler compiler = new Compiler(source.where().file(), side, registries, functions, keys, tables, errors);
 			int self = compiler.declareContext("this", ValueType.LIVING);
 			int level = compiler.declareContext("level", ValueType.LEVEL);
 			Map<String, Integer> values = rows.values().getOrDefault(source.animation(), AnimationValues.NONE).declare(compiler);
@@ -460,7 +475,7 @@ public final class Scripts {
 		}
 		Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes = new HashMap<>();
 		for (AnimationHitbox.Source source : rows.hitboxes()) {
-			Compiler compiler = new Compiler(source.where().file(), side, registries, functions, keys, errors);
+			Compiler compiler = new Compiler(source.where().file(), side, registries, functions, keys, tables, errors);
 			int self = compiler.declareContext("this", ValueType.LIVING);
 			int level = compiler.declareContext("level", ValueType.LEVEL);
 			int target = compiler.declareContext(source.target(), ValueType.LIVING);
@@ -473,7 +488,7 @@ public final class Scripts {
 		if (loaded != null) attackWindows.putAll(loaded.animationWindows);
 		attackWindows.putAll(rows.windows());
 		Attacks attacks = Attacks.load(attackFiles, registries, actions -> {
-			Compiler compiler = new Compiler(actions.where().file(), side, registries, functions, keys, errors);
+			Compiler compiler = new Compiler(actions.where().file(), side, registries, functions, keys, tables, errors);
 			int self = compiler.declareContext("this", ValueType.PLAYER);
 			int level = compiler.declareContext("level", ValueType.LEVEL);
 			ActionNode body = rowActions(compiler, actions, actions.where(), failed, errors);
@@ -484,7 +499,7 @@ public final class Scripts {
 		failed.forEach(function -> functions.remove(function.id()));
 		Moves moves = Moves.load(weaponFiles,
 			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
-		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(keys), List.copyOf(goals), List.copyOf(ai.values()),
+		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(keys), Map.copyOf(tables), List.copyOf(goals), List.copyOf(ai.values()),
 			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationTicks), Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()),
 			Map.copyOf(rows.stops()), Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(animationFiles), moves, attacks, List.copyOf(errors), warnings);
 	}
@@ -494,7 +509,7 @@ public final class Scripts {
 		Where where = new Where(file, "actions");
 		Expr parsed = new Parser(file, errors).expr(actions, where);
 		if (!errors.isEmpty()) return errors;
-		Compiler compiler = new Compiler(file, Side.SERVER, registries, declared, keys, errors);
+		Compiler compiler = new Compiler(file, Side.SERVER, registries, declared, keys, tables, errors);
 		variables.forEach((name, type) -> {
 			if (type == ValueType.ANY) compiler.broken(name);
 			else compiler.declareContext(name, type);

@@ -40,7 +40,7 @@ public final class CanStart {
 
 	@Nullable
 	static CanStart compile(Expr expr, @Nullable HolderLookup.Provider registries, List<LoadError> errors) {
-		Compiler compiler = new Compiler(expr.where().file(), Side.COMMON, registries, Map.of(), Map.of(), errors);
+		Compiler compiler = new Compiler(expr.where().file(), Side.COMMON, registries, Map.of(), Map.of(), Map.of(), errors);
 		int self = compiler.declareContext("this", ValueType.PLAYER);
 		int level = compiler.declareContext("level", ValueType.LEVEL);
 		int held = compiler.declareContext("held", ValueType.NUMBER);

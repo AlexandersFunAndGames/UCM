@@ -19,6 +19,7 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 	private static final List<String> THIRD_THEN = List.of("@third.then_end");
 	private static final List<String> CALL = List.of("prompt", "@call.function", "@call.args.who", "@call.args", "block_search", "actions_end");
 	private static final List<String> OPEN_EVENT = List.of("recent_events", "close");
+	private static final List<String> INPUT = List.of("params_row", "params_add");
 	private static final List<String> PLAY_BLOCK = List.of("block_play_animation", "block_search", "start_end");
 
 	public static final List<GuideStep> ALL = List.of(
@@ -78,7 +79,7 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		new GuideStep("data", "watch", Need.HITS, (start, now) -> false, List.of("close")),
 		end("data", null),
 		new GuideStep("function", "new", Need.PACK, (start, now) -> now.function() && opened(start, now), newFile("functions")),
-		new GuideStep("function", "input", Need.BODY, (start, now) -> now.who(), List.of("params")),
+		new GuideStep("function", "input", Need.BODY, (start, now) -> now.who(), INPUT),
 		new GuideStep("function", "body", Need.BODY, (start, now) -> now.function() && now.rings(), List.of("block_play_sound", "block_search", "body_end"), Link.SOUNDS),
 		new GuideStep("function", "save", Need.RINGS, (start, now) -> now.saved() && now.who() && now.rings(), List.of("save")),
 		new GuideStep("function", "open", Need.MADE_EVENT, (start, now) -> now.hurts(), OPEN_EVENT),
@@ -294,7 +295,7 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 				case BODY -> blocks(now, now.function() ? null : made(now, "functions"));
 				case RINGS -> {
 					if (!now.function()) yield made(now, "functions");
-					yield now.who() && now.rings() ? null : new Back("rings", List.of("params"));
+					yield now.who() && now.rings() ? null : new Back("rings", INPUT);
 				}
 				case CALLS -> {
 					if (!now.event()) yield event(now);

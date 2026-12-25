@@ -2,6 +2,7 @@ package com.alexander.ucm.gametest;
 
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.google.gson.JsonElement;
@@ -11,8 +12,12 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.monster.Skeleton;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -68,6 +73,68 @@ public class NodeTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void entityKindChecks(GameTestHelper helper) {
+		String check = """
+			{"params": {"e": "entity"}, "returns": "boolean", "value": {"type": "%s", "of": "$e", "%s": "%s"}}""";
+		Scripts scripts = load(helper,
+			"functions/monster", check.formatted("is_a", "kind", "monster"),
+			"functions/zombie", check.formatted("is_a", "kind", "net.minecraft.world.entity.monster.Zombie"),
+			"functions/undead", check.formatted("is_type", "entity_type", "#minecraft:undead"));
+		Zombie husk = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+		Skeleton skeleton = helper.spawnWithNoFreeWill(EntityType.SKELETON, 2, 1, 1);
+		Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, 1, 1, 2);
+		helper.assertValueEqual(true, call(helper, scripts, "monster", husk), "a husk is a monster");
+		helper.assertValueEqual(false, call(helper, scripts, "monster", cow), "a cow is a monster");
+		helper.assertValueEqual(true, call(helper, scripts, "zombie", husk), "a husk is a Zombie");
+		helper.assertValueEqual(true, call(helper, scripts, "undead", skeleton), "a skeleton is undead");
+		helper.assertValueEqual(false, call(helper, scripts, "undead", cow), "a cow is undead");
+		// a missing class, one that needs ldlib2 and a client only one
+		for (String name : List.of("no.such.Thing", "com.alexander.ucm.neoforge.client.editor.EditorScreen", "net.minecraft.client.player.LocalPlayer")) {
+			List<?> errors = load(helper, "functions/nothing", check.formatted("is_a", "kind", name)).errors();
+			helper.assertTrue(errors.toString().contains(name), name + " isn't named: " + errors);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void tableLookup(GameTestHelper helper) {
+		String find = """
+			{"params": {"e": "entity"}, "returns": "number", "value": {"type": "lookup", "table": "stun", "of": "$e"%s}}""";
+		String entries = "\"entries\": {\"zombie\": 0.25, \"#minecraft:undead\": 0.5}}";
+		Scripts scripts = load(helper,
+			"tables/stun", "{\"keys\": \"entity\", \"type\": \"number\", \"default\": 0.1, " + entries,
+			"tables/bare", "{\"keys\": \"entity\", \"type\": \"number\", " + entries,
+			"tables/armor", """
+				{"keys": "item", "type": "string", "default": "none", "entries": {"#minecraft:swords": "sharp"}}""",
+			"functions/first", find.formatted(""),
+			"functions/sum", find.formatted(", \"combine\": \"sum\""),
+			"functions/known", """
+				{"params": {"e": "entity"}, "returns": "boolean", "value": {"type": "exists", "value": {"type": "lookup", "table": "bare", "of": "$e"}}}""",
+			"functions/bare", find.formatted("").replace("stun", "bare"),
+			"functions/item", """
+				{"params": {"i": "item_stack"}, "returns": "string", "value": {"type": "lookup", "table": "armor", "of": "$i"}}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		Skeleton skeleton = helper.spawnWithNoFreeWill(EntityType.SKELETON, 2, 1, 1);
+		Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, 1, 1, 2);
+		helper.assertValueEqual(0.25, call(helper, scripts, "first", zombie), "own entry");
+		helper.assertValueEqual(0.75, call(helper, scripts, "sum", zombie), "own entry and tag");
+		helper.assertValueEqual(0.5, call(helper, scripts, "first", skeleton), "tag entry");
+		helper.assertValueEqual(0.1, call(helper, scripts, "sum", cow), "default");
+		helper.assertValueEqual(true, call(helper, scripts, "known", zombie), "an entry exists");
+		helper.assertValueEqual(false, call(helper, scripts, "known", cow), "no match without a default exists");
+		helper.assertValueEqual("sharp", call(helper, scripts, "item", new ItemStack(Items.IRON_SWORD)), "item tag");
+		try {
+			call(helper, scripts, "bare", cow);
+			helper.fail("nothing went through as a number");
+		} catch (ScriptException e) {
+			helper.assertTrue(e.getMessage().contains("ucmgametest:bare"), "the table isn't named: " + e.getMessage());
+		}
+		List<?> errors = load(helper, "functions/gone", find.formatted("")).errors();
+		helper.assertTrue(errors.size() == 1 && errors.toString().contains("unknown table 'ucmgametest:stun'"), "the unknown table isn't named: " + errors);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
 	public static void hitboxShapes(GameTestHelper helper) {
 		String file = """
 			{"params": {"me": "living"}, "body": [{"type": "hitbox", "of": "$me", %s, "actions": [
@@ -91,8 +158,10 @@ public class NodeTests {
 		Zombie behind = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 1, 0);
 		helper.spawn(EntityType.ARMOR_STAND, 3, 1, 4);
 
+		// the armor stand is inside all three shapes and never counts
 		assertHit(helper, scripts, "sphere", me, List.of(beside), List.of(ahead, behind));
 		helper.assertValueEqual(1.0, call(helper, scripts, "count", me), "runs of the sphere");
+		// the default angle of 90 would miss the one beside
 		assertHit(helper, scripts, "arc", me, List.of(ahead, beside), List.of(behind));
 		assertHit(helper, scripts, "box", me, List.of(ahead), List.of(beside, behind));
 		helper.assertValueEqual(4.0, call(helper, scripts, "count", me), "runs of all three");

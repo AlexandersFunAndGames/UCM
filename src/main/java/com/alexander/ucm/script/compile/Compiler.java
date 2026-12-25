@@ -7,6 +7,7 @@ import com.alexander.ucm.script.Node;
 import com.alexander.ucm.script.NodeSpec;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NumberNode;
+import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.Side;
@@ -14,6 +15,7 @@ import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.store.DataKey;
+import com.alexander.ucm.store.Table;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
@@ -38,6 +40,7 @@ public final class Compiler {
 	private final HolderLookup.Provider registries;
 	private final Map<ResourceLocation, ScriptFunction> functions;
 	private final Map<ResourceLocation, DataKey> keys;
+	private final Map<ResourceLocation, Table> tables;
 	private final List<LoadError> errors;
 	private final Set<ScriptFunction> calls = new HashSet<>();
 	private final ArrayDeque<Map<String, Var>> scopes = new ArrayDeque<>();
@@ -48,12 +51,14 @@ public final class Compiler {
 	private boolean failed;
 	private boolean cancellable;
 
-	public Compiler(ResourceLocation file, Side side, @Nullable HolderLookup.Provider registries, Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, DataKey> keys, List<LoadError> errors) {
+	public Compiler(ResourceLocation file, Side side, @Nullable HolderLookup.Provider registries, Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables,
+		List<LoadError> errors) {
 		this.file = file;
 		this.side = side;
 		this.registries = registries;
 		this.functions = functions;
 		this.keys = keys;
+		this.tables = tables;
 		this.errors = errors;
 		push();
 	}
@@ -114,7 +119,7 @@ public final class Compiler {
 	@Nullable
 	public Node value(Expr expr, ValueType expected) {
 		try {
-			return shaped(compile(expr, expected, expr.where()));
+			return shaped(compile(expr, expected, expr.where()), expr.where());
 		} catch (CompileException e) {
 			report(e);
 			return null;
@@ -263,6 +268,13 @@ public final class Compiler {
 		return key;
 	}
 
+	Table table(String name, Where where) {
+		ResourceLocation id = resolve(name, where);
+		Table table = tables.get(id);
+		if (table == null) throw new CompileException(where, "unknown table '" + id + "', declare it in data/" + id.getNamespace() + "/ucm/tables/" + id.getPath() + ".json");
+		return table;
+	}
+
 	private static ResourceLocation resolve(String name, Where where) {
 		return name.indexOf(':') < 0 ? ResourceLocation.fromNamespaceAndPath(where.file().getNamespace(), name) : ResourceLocation.parse(name);
 	}
@@ -277,16 +289,22 @@ public final class Compiler {
 		next = scopeStarts.pop();
 	}
 
-	static NumberNode asNumber(Compiled compiled) {
+	static NumberNode asNumber(Compiled compiled, Where where) {
 		if (compiled.node() instanceof NumberNode n) return n;
 		ValueNode<?> v = (ValueNode<?>) compiled.node();
-		return c -> ((Number) v.eval(c)).doubleValue();
+		return c -> {
+			if (v.eval(c) instanceof Number n) return n.doubleValue();
+			throw new ScriptException("needs a number, but there's nothing here", where);
+		};
 	}
 
-	static BoolNode asBool(Compiled compiled) {
+	static BoolNode asBool(Compiled compiled, Where where) {
 		if (compiled.node() instanceof BoolNode b) return b;
 		ValueNode<?> v = (ValueNode<?>) compiled.node();
-		return c -> (Boolean) v.eval(c);
+		return c -> {
+			if (v.eval(c) instanceof Boolean b) return b;
+			throw new ScriptException("needs true or false, but there's nothing here", where);
+		};
 	}
 
 	static ValueNode<?> asValue(Compiled compiled) {
@@ -295,9 +313,9 @@ public final class Compiler {
 		return (ValueNode<?>) compiled.node();
 	}
 
-	static Node shaped(Compiled compiled) {
-		if (compiled.type() == ValueType.NUMBER) return asNumber(compiled);
-		if (compiled.type() == ValueType.BOOLEAN) return asBool(compiled);
+	static Node shaped(Compiled compiled, Where where) {
+		if (compiled.type() == ValueType.NUMBER) return asNumber(compiled, where);
+		if (compiled.type() == ValueType.BOOLEAN) return asBool(compiled, where);
 		return asValue(compiled);
 	}
 

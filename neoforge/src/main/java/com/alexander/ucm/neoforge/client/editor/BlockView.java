@@ -35,6 +35,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -52,7 +53,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -65,7 +65,6 @@ class BlockView extends ScrollerView {
 	private static final IGuiTexture OUTLINE = sprite(32, 1, 0xFFFFFF);
 	private static final IGuiTexture ERROR = new GuiTextureGroup(new ColorRectTexture(0x60FF2020), sprite(32, 1, EditorTheme.ERROR));
 	private static final IGuiTexture ERROR_PICKED = new GuiTextureGroup(ERROR, OUTLINE);
-	private static final IGuiTexture DROP = sprite(48, 0, 0xFFFFA0);
 	private static final IGuiTexture EMPTY_LIST = sprite(64, 2, 0xE0E0E0);
 	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body");
 	static final String FOLD = "advanced";
@@ -92,14 +91,15 @@ class BlockView extends ScrollerView {
 	final BlockHost host;
 	final BlockClipboard clipboard = new BlockClipboard(this);
 	private final BlockVariables variables = new BlockVariables(this);
+	private final BlockDrops drops = new BlockDrops(this);
 	final Map<String, UIElement> elements = new HashMap<>();
 	final Map<String, UIElement> fields = new HashMap<>();
 	final Map<String, Runnable> removers = new HashMap<>();
 	private final Map<String, Supplier<List<Component>>> infos = new HashMap<>();
 	private final Map<String, List<Component>> shown = new HashMap<>();
 	private List<LoadError> errors = List.of();
-	private final Set<UIElement> targets = new HashSet<>();
-	private final Map<UIElement, IGuiTexture> overlays = new HashMap<>();
+	final Map<UIElement, IGuiTexture> overlays = new HashMap<>();
+	private final Map<UIElement, UIEventListener> tips = new HashMap<>();
 	ScriptFile file;
 	Schema schema;
 	private boolean editable;
@@ -141,8 +141,9 @@ class BlockView extends ScrollerView {
 		fields.clear();
 		removers.clear();
 		infos.clear();
-		targets.clear();
+		drops.clear();
 		overlays.clear();
+		tips.clear();
 		if (file.kind() != ScriptFile.Kind.OTHER) {
 			Label hint = plain(Component.translatable("ucm.editor.hover"));
 			hint.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.WRAP));
@@ -172,6 +173,13 @@ class BlockView extends ScrollerView {
 		fields.forEach(this::watch);
 	}
 
+	void renamed(String from, String to) {
+		UIElement field = fields.remove(from);
+		fields.put(to, field);
+		field.removeEventListener(UIEvents.HOVER_TOOLTIPS, tips.get(field));
+		watch(to, field);
+	}
+
 	void mark(List<LoadError> errors) {
 		this.errors = errors;
 		shown.clear();
@@ -189,15 +197,17 @@ class BlockView extends ScrollerView {
 		IGuiTexture overlay = DynamicTexture.of(() -> path.equals(selected) ? shown.containsKey(path) ? ERROR_PICKED : OUTLINE : shown.containsKey(path) ? ERROR : IGuiTexture.EMPTY);
 		overlays.put(element, overlay);
 		element.style(s -> s.overlay(overlay));
-		explain(element, path, infos.getOrDefault(path, List::of));
+		tips.put(element, explain(element, path, infos.getOrDefault(path, List::of)));
 	}
 
-	private void explain(UIElement element, String path, Supplier<List<Component>> info) {
-		element.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
+	private UIEventListener explain(UIElement element, String path, Supplier<List<Component>> info) {
+		UIEventListener tip = e -> {
 			List<Component> lines = new ArrayList<>(shown.getOrDefault(path, List.of()));
 			lines.addAll(info.get());
 			if (!lines.isEmpty()) e.hoverTooltips = new HoverTooltips(lines, null, null, null);
-		});
+		};
+		element.addEventListener(UIEvents.HOVER_TOOLTIPS, tip);
+		return tip;
 	}
 
 	Component where(String path) {
@@ -476,9 +486,9 @@ class BlockView extends ScrollerView {
 			gap.addChild(hint);
 		}
 		if (index == size) gap.setId(listPath + "_end");
-		dropTarget(gap, listPath, drag -> {
-			if (list == null) transfer(drag, new ListOf(new ArrayList<>(List.of(drag.slot()))), listPath, false);
-			else transfer(drag, drag.slot(), listPath + "[" + index + "]", true);
+		drops.target(gap, listPath, drag -> {
+			if (list == null) drops.transfer(drag, new ListOf(new ArrayList<>(List.of(drag.slot()))), listPath, false);
+			else drops.transfer(drag, drag.slot(), listPath + "[" + index + "]", true);
 		});
 		return gap;
 	}
@@ -588,11 +598,11 @@ class BlockView extends ScrollerView {
 		else if (slot == null && input.type() == ValueType.BOOLEAN && input.fallback() != null) holder = toggle(path, input.fallback().getAsBoolean());
 		else if (input.ids() != null) holder = ids(path, slot, input);
 		else holder = literal(path, slot, input);
-		if (input.kind() == InputKind.VALUE) dropTarget(holder, path, drag -> {
+		if (input.kind() == InputKind.VALUE) drops.target(holder, path, drag -> {
 			Slot now = file.find(path);
 			boolean keeps = drag.from() == null && drag.slot() instanceof Block && (now instanceof Block || now instanceof Var);
 			Block around = keeps ? Block.around((Block) drag.slot(), now, host.palette()::type) : null;
-			transfer(drag, around == null ? drag.slot() : around, path, false);
+			drops.transfer(drag, around == null ? drag.slot() : around, path, false);
 		});
 		return holder;
 	}
@@ -624,7 +634,7 @@ class BlockView extends ScrollerView {
 	}
 
 	static Component typeName(ValueType type) {
-		return Component.translatable("ucm.type." + (type.isList() ? "list" : type));
+		return Component.translatable("ucm.editor.type." + (type.isList() ? "list" : type));
 	}
 
 	static JsonPrimitive number(String text) {
@@ -680,7 +690,7 @@ class BlockView extends ScrollerView {
 		for (int i = 0; i <= size; i++) {
 			int index = i;
 			UIElement gap = new UIElement().layout(l -> l.width(3).height(14));
-			dropTarget(gap, path, drag -> transfer(drag, drag.slot(), path + "[" + index + "]", true));
+			drops.target(gap, path, drag -> drops.transfer(drag, drag.slot(), path + "[" + index + "]", true));
 			row.addChild(gap);
 			if (i == size) break;
 			String at = path + "[" + i + "]";
@@ -793,23 +803,6 @@ class BlockView extends ScrollerView {
 		};
 	}
 
-	private void dropTarget(UIElement target, String path, Consumer<Drag> drop) {
-		if (!editable) return;
-		targets.add(target);
-		target.addEventListener(UIEvents.DRAG_ENTER, e -> {
-			if (e.dragHandler.draggingObject instanceof Drag drag && schema.refused(path, drag.slot()) == null && file.takes(path, drag.slot()) && nearest(e.target) == target) target.style(s -> s.overlay(DROP));
-		}, true);
-		target.addEventListener(UIEvents.DRAG_LEAVE, e -> {
-			if (e.relatedTarget == null || nearest(e.relatedTarget) != target) target.style(s -> s.overlay(overlays.getOrDefault(target, IGuiTexture.EMPTY)));
-		}, true);
-		target.addEventListener(UIEvents.DRAG_PERFORM, e -> {
-			if (!(e.dragHandler.draggingObject instanceof Drag drag) || refuse(path, drag.slot()) || !file.takes(path, drag.slot())) return;
-			e.stopPropagation();
-			target.style(s -> s.overlay(overlays.getOrDefault(target, IGuiTexture.EMPTY)));
-			drop.accept(drag);
-		});
-	}
-
 	boolean refuse(String path, Slot slot) {
 		Block refused = schema.refused(path, slot);
 		if (refused == null) return false;
@@ -820,58 +813,6 @@ class BlockView extends ScrollerView {
 	void say(Component message) {
 		refusal = message;
 		host.status().setText(message);
-	}
-
-	@Nullable
-	private UIElement nearest(@Nullable UIElement element) {
-		for (UIElement at = element; at != null; at = at.getParent()) {
-			if (targets.contains(at)) return at;
-		}
-		return null;
-	}
-
-	private void transfer(Drag drag, Slot slot, String to, boolean insert) {
-		String from = drag.from();
-		if (from != null && (inside(to, from) || isRoot(from))) return;
-		if (isRoot(to)) {
-			if (from != null) return;
-			file.set(to, slot);
-			edited(true);
-			return;
-		}
-		Place source = from == null ? null : place(from);
-		Place dest = place(to);
-		file.edit(() -> {
-			int index = dest.index();
-			if (source != null) {
-				source.take();
-				if (source.list() == dest.list() && source.index() < index) index--;
-			}
-			if (dest.list() == null) dest.map().put(dest.key(), slot);
-			else if (insert) dest.list().add(index, slot);
-			else dest.list().set(index, slot);
-		});
-		selected = null;
-		edited(true);
-	}
-
-	private record Place(@Nullable List<Slot> list, @Nullable Map<String, Slot> map, int index, String key) {
-		void take() {
-			if (list != null) list.remove(index);
-			else map.remove(key);
-		}
-	}
-
-	private Place place(String path) {
-		if (path.endsWith("]")) {
-			int open = path.lastIndexOf('[');
-			ListOf list = (ListOf) file.get(path.substring(0, open));
-			return new Place(list.items(), null, Integer.parseInt(path.substring(open + 1, path.length() - 1)), "");
-		}
-		int dot = path.lastIndexOf('.');
-		Slot parent = file.get(path.substring(0, dot));
-		Map<String, Slot> map = parent instanceof Block block ? block.inputs() : ((MapOf) parent).entries();
-		return new Place(null, map, -1, path.substring(dot + 1));
 	}
 
 	IGuiTexture dragTexture(Slot slot) {
@@ -937,13 +878,8 @@ class BlockView extends ScrollerView {
 		return block.meta() != null && block.meta().get("collapsed") instanceof JsonPrimitive p && p.isBoolean() && p.getAsBoolean();
 	}
 
-	private static boolean isRoot(String path) {
+	static boolean isRoot(String path) {
 		return path.indexOf('.') < 0 && path.indexOf('[') < 0;
-	}
-
-	private static boolean inside(String path, String parent) {
-		if (!path.startsWith(parent)) return false;
-		return path.length() == parent.length() || path.charAt(parent.length()) == '.' || path.charAt(parent.length()) == '[';
 	}
 
 	@Nullable

@@ -8,6 +8,7 @@ import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.store.Table;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -110,6 +111,7 @@ public final class EditorFiles {
 	static List<String> shared(MinecraftServer server, String pack) {
 		List<String> shared = new ArrayList<>();
 		FILES.listMatchingResourceStacks(server.getResourceManager()).forEach((location, stack) -> {
+			if (FILES.fileToId(location).getPath().startsWith(Table.TABLES)) return;
 			List<String> packs = stack.stream().map(Resource::sourcePackId).distinct().toList();
 			if (packs.size() > 1 && packs.contains(pack)) shared.add(FILES.fileToId(location).toString());
 		});
@@ -505,7 +507,7 @@ public final class EditorFiles {
 		} catch (JsonParseException e) {
 			return List.of();
 		}
-		return Scripts.load(files, Scripts.current(), Side.SERVER, server.registryAccess()).errors().stream().filter(error -> error.file().equals(file)).toList();
+		return Scripts.load(files, Map.of(), Scripts.current(), Side.SERVER, server.registryAccess()).errors().stream().filter(error -> error.file().equals(file)).toList();
 	}
 
 	public static List<LoadError> checkRow(MinecraftServer server, String id, String actions, Map<String, ValueType> variables) {

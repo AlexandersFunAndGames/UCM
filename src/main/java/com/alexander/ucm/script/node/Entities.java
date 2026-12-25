@@ -18,6 +18,7 @@ import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.Args;
 import com.alexander.ucm.script.compile.CompileException;
 import com.alexander.ucm.store.Behavior;
+import com.google.common.collect.ImmutableMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -31,10 +32,21 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.WaterAnimal;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.raid.Raider;
+import net.minecraft.world.entity.vehicle.VehicleEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -44,6 +56,7 @@ import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
@@ -59,7 +72,25 @@ import static com.alexander.ucm.script.ValueType.STRING;
 import static com.alexander.ucm.script.ValueType.TEXT;
 import static com.alexander.ucm.script.ValueType.VEC3;
 
-final class Entities {
+public final class Entities {
+	public static final Map<String, Class<?>> KINDS = ImmutableMap.<String, Class<?>>builder()
+		.put("entity", Entity.class)
+		.put("living", LivingEntity.class)
+		.put("mob", Mob.class)
+		.put("monster", Monster.class)
+		.put("enemy", Enemy.class)
+		.put("neutral", NeutralMob.class)
+		.put("animal", Animal.class)
+		.put("water_animal", WaterAnimal.class)
+		.put("tamable", TamableAnimal.class)
+		.put("villager", AbstractVillager.class)
+		.put("raider", Raider.class)
+		.put("player", Player.class)
+		.put("projectile", Projectile.class)
+		.put("item_entity", ItemEntity.class)
+		.put("vehicle", VehicleEntity.class)
+		.build();
+
 	private static final double MAX_MOTION = 10;
 
 	private static final double MAX_RADIUS = 128;
@@ -70,6 +101,8 @@ final class Entities {
 			.in("max", NUMBER, 64).build(Entities::nearby));
 		r.accept("spawn", NodeType.value(ENTITY).id("entity", IdKind.ENTITY).in("level", LEVEL).in("at", VEC3).side(Side.SERVER).acts().build(Entities::spawn));
 		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", IdKind.ITEM).optional("hand", STRING).build(Entities::holding));
+		r.accept("is_a", NodeType.value(BOOLEAN).in("of", ANY).in("kind", IdKind.ENTITY_KINDS).build(Entities::isA));
+		r.accept("is_type", NodeType.value(BOOLEAN).in("of", ENTITY).in("entity_type", IdKind.ENTITIES).build(Entities::isType));
 		r.accept("reset", NodeType.action().id("property", IdKind.PROPERTY).in("of", ENTITY).build(Entities::reset));
 		r.accept("as_living", NodeType.value(LIVING).in("entity", ENTITY).build(a -> {
 			ValueNode<?> entity = a.value("entity");
@@ -233,6 +266,28 @@ final class Entities {
 		ValueNode<?> of = a.value("of");
 		return c -> of.eval(c) instanceof LivingEntity e
 			&& (main && item.test(Hits.held(e, InteractionHand.MAIN_HAND).getItemHolder()) || off && item.test(Hits.held(e, InteractionHand.OFF_HAND).getItemHolder()));
+	}
+
+	private static BoolNode isA(Args a) {
+		String name = a.literal("kind");
+		if (name == null) throw a.error("kind", "expected a kind or a class name written right in the script");
+		Class<?> kind = KINDS.containsKey(name) ? KINDS.get(name) : classNamed(a, name);
+		ValueNode<?> of = a.value("of");
+		return c -> kind.isInstance(of.eval(c));
+	}
+
+	private static Class<?> classNamed(Args a, String name) {
+		try {
+			return Class.forName(name, false, Entities.class.getClassLoader());
+		} catch (ClassNotFoundException | LinkageError | RuntimeException e) {
+			throw a.error("kind", "'" + name + "' isn't a kind or a java class");
+		}
+	}
+
+	private static BoolNode isType(Args a) {
+		Predicate<Holder<EntityType<?>>> type = a.idOrTag("entity_type", BuiltInRegistries.ENTITY_TYPE);
+		ValueNode<?> of = a.value("of");
+		return c -> of.eval(c) instanceof Entity e && type.test(e.getType().builtInRegistryHolder());
 	}
 
 	private static ActionNode reset(Args a) {

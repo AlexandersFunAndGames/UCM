@@ -25,6 +25,7 @@ public final class Nodes {
 		Navigation.register(in("ai", registry));
 		Memories.register(in("ai", registry));
 		StoredData.register(in("data", registry));
+		Tables.register(in("data", registry));
 		World.register(in("data", registry));
 		Modifiers.register(in("modifiers", registry));
 		Effects.register(in("effects", registry));

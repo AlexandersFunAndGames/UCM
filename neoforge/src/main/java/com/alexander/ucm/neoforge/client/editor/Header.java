@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 class Header {
@@ -70,7 +71,7 @@ class Header {
 			}
 			case FUNCTION -> {
 				form.addChild(row("functions", "params", types("params", header.get("params"))));
-				form.addChild(row("functions", "returns", field("returns", header.get("returns"), "[a-z0-9_<>]*")));
+				form.addChild(row("functions", "returns", returns(header.get("returns"))));
 			}
 			case OVERRIDE -> {
 				form.addChild(row("overrides", "target", field("target", header.get("target"), ".*")));
@@ -311,29 +312,118 @@ class Header {
 	}
 
 	private UIElement types(String key, @Nullable JsonElement value) {
-		List<String> parts = new ArrayList<>();
-		if (value instanceof JsonObject object) {
-			for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
-				if (!(entry.getValue() instanceof JsonPrimitive p) || !p.isString()) return view.raw(key, value);
-				parts.add(entry.getKey() + ": " + p.getAsString());
-			}
-		} else if (value != null) return view.raw(key, value);
+		if (value != null && !(value instanceof JsonObject object && object.entrySet().stream().allMatch(e -> e.getValue() instanceof JsonPrimitive p && p.isString()))) return view.raw(key, value);
+		JsonObject types = value == null ? new JsonObject() : value.getAsJsonObject();
 
+		UIElement column = new UIElement().layout(l -> l.gapAll(2));
+		List<String> names = new ArrayList<>(types.keySet());
+		for (int i = 0; i < names.size(); i++) column.addChild(typed(key, i, names.get(i)));
+		if (view.editable()) column.addChild(view.button(Themes.ADD, "ucm.editor.header." + key + ".add", () -> addTyped(key)).setId(key + "_add"));
+		view.fields.put(key, column);
+		return column;
+	}
+
+	private UIElement typed(String key, int index, String name) {
+		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3)).setId(key + "_row");
 		TextField field = new TextField();
-		field.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.header." + key + ".hint")));
-		view.commitOn(field, String.join(", ", parts), text -> {
-			JsonObject types = new JsonObject();
-			for (String part : text.split(",")) {
-				if (part.isBlank()) continue;
-				int colon = part.indexOf(':');
-				if (colon < 0) types.addProperty(part.trim(), "any");
-				else types.addProperty(part.substring(0, colon).trim(), part.substring(colon + 1).trim());
+		field.layout(l -> l.width(70));
+		view.commitOn(field, name, text -> {
+			JsonObject types = file.header().get(key).getAsJsonObject();
+			String old = new ArrayList<>(types.keySet()).get(index), next = text.trim();
+			if (next.equals(old)) return;
+			if (!Parser.isName(next) || types.has(next)) {
+				field.setText(old, false);
+				return;
 			}
+			setTyped(key, index, next, types.get(old).getAsString());
+			view.renamed(key + "." + old, key + "." + next);
+		});
+		view.fields.put(key + "." + name, field);
+		row.addChild(field);
+
+		Supplier<String> type = () -> new ArrayList<>(file.header().get(key).getAsJsonObject().entrySet()).get(index).getValue().getAsString();
+		Consumer<String> write = picked -> {
+			JsonObject types = file.header().get(key).getAsJsonObject();
+			setTyped(key, index, new ArrayList<>(types.keySet()).get(index), picked);
+		};
+		typeControls(row, new ArrayList<>(baseTypes()), type, write);
+
+		if (view.editable()) row.addChild(view.button(Themes.REMOVE, "ucm.editor.header." + key + ".remove", () -> {
+			JsonObject types = file.header().get(key).getAsJsonObject().deepCopy();
+			types.remove(new ArrayList<>(types.keySet()).get(index));
 			if (types.isEmpty()) file.clear(key);
 			else file.setHeader(key, types);
+			view.edited(true);
+		}));
+		return row;
+	}
+
+	private void addTyped(String key) {
+		JsonObject types = file.header().get(key) instanceof JsonObject object ? object.deepCopy() : new JsonObject();
+		String base = key.equals("params") ? "input" : "value", name = base;
+		for (int i = 2; types.has(name); i++) name = base + "_" + i;
+		types.addProperty(name, "any");
+		file.setHeader(key, types);
+		view.edited(true);
+		String path = key + "." + name;
+		BlockView.later(() -> {
+			TextField field = (TextField) view.fields.get(path);
+			field.focus();
+			field.setSelection(0, field.getRawText().length());
 		});
-		field.setId(key);
-		view.fields.put(key, field);
-		return field;
+	}
+
+	private void setTyped(String key, int index, String name, String type) {
+		JsonObject types = new JsonObject();
+		int i = 0;
+		for (Map.Entry<String, JsonElement> entry : file.header().get(key).getAsJsonObject().entrySet()) {
+			if (i++ == index) types.addProperty(name, type);
+			else types.add(entry.getKey(), entry.getValue());
+		}
+		file.setHeader(key, types);
+	}
+
+	private UIElement returns(@Nullable JsonElement value) {
+		if (value != null && !(value instanceof JsonPrimitive p && p.isString())) return view.raw("returns", value);
+		Supplier<String> type = () -> file.header().get("returns") instanceof JsonPrimitive p ? p.getAsString() : "nothing";
+		List<String> options = new ArrayList<>(baseTypes());
+		options.addFirst("nothing");
+		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
+		view.fields.put("returns", typeControls(row, options, type, picked -> {
+			if (picked.equals("nothing")) file.clear("returns");
+			else file.setHeader("returns", new JsonPrimitive(picked));
+			BlockView.later(view::rebuild);
+		}));
+		return row;
+	}
+
+	private static List<String> baseTypes() {
+		return ValueType.names().stream().filter(name -> !name.startsWith("list<")).toList();
+	}
+
+	private Selector<String> typeControls(UIElement row, List<String> options, Supplier<String> type, Consumer<String> write) {
+		String current = type.get();
+		boolean list = current.startsWith("list<") && current.endsWith(">");
+		String element = list ? current.substring(5, current.length() - 1) : current;
+		if (!options.contains(element)) options.add(element);
+		Selector<String> selector = picker(options, element, "ucm.editor.type.", picked ->
+			write.accept(type.get().startsWith("list<") ? "list<" + picked + ">" : picked));
+		selector.layout(l -> l.width(96));
+		selector.selectorStyle(s -> s.maxItemCount(11));
+		row.addChild(selector);
+		if (current.equals("nothing")) return selector;
+
+		Switch toggle = new Switch().setOn(list, false);
+		toggle.setOnSwitchChanged(on -> {
+			view.flush();
+			String now = type.get();
+			if (on) write.accept("list<" + now + ">");
+			else write.accept(now.substring(5, now.length() - 1));
+			view.edited(false);
+		});
+		toggle.setActive(view.editable());
+		row.addChild(new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3))
+			.addChildren(toggle, BlockView.plain(Component.translatable("ucm.editor.header.types.list"))));
+		return selector;
 	}
 }

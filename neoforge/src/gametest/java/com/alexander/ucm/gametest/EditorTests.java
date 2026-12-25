@@ -15,6 +15,7 @@ import com.alexander.ucm.neoforge.EditorSectionPayload;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.store.Table;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -777,6 +778,22 @@ public class EditorTests {
 		AtomicReference<Boolean> ready = new AtomicReference<>();
 		server.reloadResources(packs).whenComplete((done, error) -> ready.set(error == null));
 		return ready;
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_tables", timeoutTicks = 300)
+	public static void tableInTwoPacks(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		AtomicReference<Boolean> ready = addPack(server, "ucm_tables", Map.of("data/ucmgametest/ucm/tables/damage.json", "{\"entries\": {\"bash\": 5}}"));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> {
+				Table table = Scripts.current().tables().get(ResourceLocation.parse("ucmgametest:damage"));
+				helper.assertValueEqual(List.of(1.0), table.matches("slash"), "entry of the lower pack");
+				helper.assertValueEqual(List.of(5.0), table.matches("bash"), "entry both packs have");
+				String function = "{\"returns\": \"number\", \"value\": {\"type\": \"lookup\", \"table\": \"damage\", \"of\": \"slash\"}}";
+				helper.assertValueEqual(List.of(), EditorFiles.check(server, "ucmgametest:functions/editor_table", function), "errors while typing");
+			})
+			.thenSucceed();
 	}
 
 	private static final String FAST = "ucmgametest:events/editor_fast";

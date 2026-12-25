@@ -118,7 +118,7 @@ class IdSearch extends SearchComponent<String> {
 	private String typed() {
 		String text = textField.getValue().trim();
 		if (text.isEmpty() || text.equals(getValue()) || known.containsKey(text) || text.contains(":") || text.startsWith("$")) return text;
-		return null;
+		return text.matches(".+\\.[A-Z][\\w$]*") ? text : null;
 	}
 
 	@Nullable
@@ -160,6 +160,8 @@ class IdSearch extends SearchComponent<String> {
 					yield key == null ? Component.literal(id) : Component.translatableWithFallback("ucm.property." + key.getNamespace() + "." + key.getPath(), id);
 				}
 				case OPERATION -> Component.translatable("ucm.editor.operation." + id);
+				case COMBINE -> Component.translatable("ucm.editor.combine." + id);
+				case ENTITY_KINDS -> Component.translatable("ucm.editor.kind." + id);
 				case SOUND_SOURCE -> Component.translatable("soundCategory." + id);
 				default -> Component.literal(shown(id));
 			});

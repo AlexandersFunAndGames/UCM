@@ -18,6 +18,7 @@ import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
+import com.alexander.ucm.store.Table;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
@@ -30,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -311,6 +313,40 @@ class CoreTests {
 		assertNull(scripts.key(id("target")), "entity key was skipped");
 		assertEquals(10.0, scripts.key(id("mana")).fallback(), "mana default");
 		assertNotNull(scripts.function(id("good")), "good function still loads");
+	}
+
+	private static Table table(List<LoadError> errors, String... copies) {
+		List<Table.Copy> packs = new ArrayList<>();
+		for (String json : copies) packs.add(new Table.Copy("pack" + packs.size(), JsonParser.parseString(json)));
+		return Table.merge(id("tables/stun"), packs, errors);
+	}
+
+	@Test
+	void tablesMerge() {
+		String base = """
+			{"keys": "text", "type": "number", "default": 0.1, "entries": {"slash": 1, "bash": 2}}""";
+		List<LoadError> errors = new ArrayList<>();
+		Table added = table(errors, base, """
+			{"entries": {"slash": 5, "fire": 3}}""");
+		assertEquals(List.of(List.of(5.0), List.of(2.0), List.of(3.0), List.of()), Stream.of("slash", "bash", "fire", "ice").map(added::matches).toList(), "added entries");
+		Table replaced = table(errors, base, """
+			{"replace": true, "entries": {"fire": 3}}""");
+		assertEquals(List.of(List.of(), List.of(3.0)), Stream.of("slash", "fire").map(replaced::matches).toList(), "replaced entries");
+		assertEquals(0.1, replaced.fallback(), "default after a replace");
+		assertEquals(List.of(), errors);
+
+		Table kept = table(errors, base, """
+			{"type": "string", "entries": {"slash": "5"}}""", """
+			{"entries": {"bash": "lots"}}""", """
+			{"entries": {"fire": 3}}""");
+		assertEquals(List.of(List.of(1.0), List.of(2.0), List.of(3.0)), Stream.of("slash", "bash", "fire").map(kept::matches).toList());
+		assertEquals(List.of("ucmtest:tables/stun at type: is string here, but number in another pack (in pack1)",
+			"ucmtest:tables/stun at entries.bash: expected a number value (in pack2)"), errors.stream().map(LoadError::toString).toList());
+
+		errors.clear();
+		Table readable = Table.merge(id("tables/stun"), List.of(new Table.Copy("pack0", JsonParser.parseString(base)), new Table.Copy("pack1", null)), errors);
+		assertEquals(List.of(1.0), readable.matches("slash"), "next to a file that isn't json");
+		assertEquals(List.of("ucmtest:tables/stun: isn't valid JSON, the log says where (in pack1)"), errors.stream().map(LoadError::toString).toList());
 	}
 
 	@Test

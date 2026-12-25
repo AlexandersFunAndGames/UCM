@@ -8,17 +8,25 @@ import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.store.Table;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonParseException;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
+import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
 
 import javax.annotation.Nullable;
+import java.io.IOException;
+import java.io.Reader;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,22 +48,41 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 
 	@Override
 	protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
-		pending = load(files, registries);
+		pending = load(files, manager, registries);
 	}
 
 	public static void reload(MinecraftServer server) {
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
 		scanDirectory(server.getResourceManager(), Constants.MOD_ID, GSON, files);
-		install(load(files, server.registryAccess()));
+		install(load(files, server.getResourceManager(), server.registryAccess()));
 		PlatformHelper.getInstance().sendFiles(server.getPlayerList().getPlayers());
 	}
 
-	private static Scripts load(Map<ResourceLocation, JsonElement> files, HolderLookup.Provider registries) {
-		Scripts scripts = Scripts.load(files, Side.SERVER, registries);
+	private static Scripts load(Map<ResourceLocation, JsonElement> files, ResourceManager manager, HolderLookup.Provider registries) {
+		Scripts scripts = Scripts.load(files, tables(manager), null, Side.SERVER, registries);
 		if (scripts.errors().isEmpty()) return scripts;
 		String list = scripts.errors().stream().map(LoadError::toString).collect(Collectors.joining("\n  ", "\n  ", ""));
 		Constants.LOGGER.warn("{} UCM script errors, broken files were skipped:{}", scripts.errors().size(), list);
 		return scripts;
+	}
+
+	private static Map<ResourceLocation, List<Table.Copy>> tables(ResourceManager manager) {
+		Map<ResourceLocation, List<Table.Copy>> tables = new HashMap<>();
+		FileToIdConverter files = FileToIdConverter.json(Constants.MOD_ID + "/tables");
+		files.listMatchingResourceStacks(manager).forEach((location, stack) -> {
+			List<Table.Copy> copies = new ArrayList<>();
+			for (Resource resource : stack) {
+				JsonElement json = null;
+				try (Reader reader = resource.openAsReader()) {
+					json = GsonHelper.fromJson(GSON, reader, JsonElement.class);
+				} catch (IOException | JsonParseException e) {
+					Constants.LOGGER.error("Couldn't parse {} from {}", location, resource.sourcePackId(), e);
+				}
+				copies.add(new Table.Copy(resource.sourcePackId(), json));
+			}
+			tables.put(files.fileToId(location).withPrefix(Table.TABLES), copies);
+		});
+		return tables;
 	}
 
 	public static void installPending() {

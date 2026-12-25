@@ -58,20 +58,12 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 			if (!KEYS.contains(key)) parser.fail(key, "unknown key '" + key + "'");
 		}
 
-		ValueType type = object.get("type") instanceof JsonPrimitive p && p.isString() ? ValueType.parse(p.getAsString()) : null;
-		if (type == null) return parser.fail("type", object.has("type") ? "unknown type " + object.get("type") : "missing \"type\"");
-		Codec<Object> codec = codec(type);
-		if (codec == null) {
-			ValueType base = type;
-			while (base.isList()) base = base.element();
-			return parser.fail("type", ENTITY.accepts(base)
-				? "entities can't be stored, the entity could be gone by the time it's read"
-				: "can't store " + type + ", use boolean, number, string, vec3, nbt, text or a list of those");
-		}
+		ValueType type = object.has("type") ? type(object.get("type"), parser) : parser.fail("type", "missing \"type\"");
+		if (type == null) return null;
 
 		Object fallback = fallback(type);
 		if (object.has("default")) {
-			fallback = codec.parse(JsonOps.INSTANCE, object.get("default")).result().orElse(null);
+			fallback = read(type, object.get("default"));
 			if (fallback == null) parser.fail("default", "expected a " + type + " value");
 		}
 
@@ -84,7 +76,29 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 
 		boolean save = flag(object, "save", true, parser);
 		boolean keepOnDeath = flag(object, "keep_on_death", false, parser);
-		return parser.failed() ? null : new DataKey(id, type, codec, fallback, save, sync, keepOnDeath);
+		return parser.failed() ? null : new DataKey(id, type, codec(type), fallback, save, sync, keepOnDeath);
+	}
+
+	@Nullable
+	static ValueType type(JsonElement json, Parser parser) {
+		ValueType type = json instanceof JsonPrimitive p && p.isString() ? ValueType.parse(p.getAsString()) : null;
+		if (type == null) return parser.fail("type", "unknown type " + json);
+		if (codec(type) != null) return type;
+		ValueType base = type;
+		while (base.isList()) base = base.element();
+		return parser.fail("type", ENTITY.accepts(base)
+			? "entities can't be stored, the entity could be gone by the time it's read"
+			: "can't store " + type + ", use boolean, number, string, vec3, nbt, text or a list of those");
+	}
+
+	@Nullable
+	static Object read(ValueType type, JsonElement value) {
+		return codec(type).parse(JsonOps.INSTANCE, value).result().orElse(null);
+	}
+
+	static boolean stores(String name) {
+		ValueType type = ValueType.parse(name);
+		return type != null && codec(type) != null;
 	}
 
 	public static boolean accepts(ValueType type, JsonElement value) {

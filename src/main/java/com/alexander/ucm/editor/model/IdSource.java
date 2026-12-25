@@ -3,7 +3,9 @@ package com.alexander.ucm.editor.model;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ScriptRegistries;
+import com.alexander.ucm.script.node.Entities;
 import com.alexander.ucm.store.Behavior;
+import com.alexander.ucm.store.Table;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 
 import java.util.Arrays;
@@ -19,6 +21,8 @@ public interface IdSource {
 			.toList();
 		case OPERATION -> Arrays.stream(AttributeModifier.Operation.values()).map(AttributeModifier.Operation::getSerializedName).toList();
 		case SOUND_SOURCE -> Behavior.SOUND_SOURCE.names();
+		case COMBINE -> Table.COMBINE;
+		case ENTITY_KINDS -> Entities.KINDS.keySet();
 		default -> List.of();
 	};
 

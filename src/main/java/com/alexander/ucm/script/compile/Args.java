@@ -12,6 +12,7 @@ import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.store.DataKey;
+import com.alexander.ucm.store.Table;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
@@ -58,11 +59,11 @@ public final class Args {
 	}
 
 	public NumberNode number(String input) {
-		return Compiler.asNumber(get(input, ValueType.NUMBER));
+		return Compiler.asNumber(get(input, ValueType.NUMBER), where().child(input));
 	}
 
 	public BoolNode bool(String input) {
-		return Compiler.asBool(get(input, ValueType.BOOLEAN));
+		return Compiler.asBool(get(input, ValueType.BOOLEAN), where().child(input));
 	}
 
 	public ValueNode<?> value(String input) {
@@ -74,7 +75,7 @@ public final class Args {
 	}
 
 	public Node node(String input, ValueType want) {
-		return Compiler.shaped(get(input, want));
+		return Compiler.shaped(get(input, want), where().child(input));
 	}
 
 	public ValueType type(String input) {
@@ -127,7 +128,7 @@ public final class Args {
 	}
 
 	public Node arg(Expr expr, ValueType want) {
-		return Compiler.shaped(compiler.compile(expr, want, expr.where()));
+		return Compiler.shaped(compiler.compile(expr, want, expr.where()), expr.where());
 	}
 
 	public ValueNode<?> value(Expr expr) {
@@ -166,6 +167,10 @@ public final class Args {
 
 	public DataKey dataKey(String input) {
 		return compiler.dataKey(name(input), spec.args().get(input).where());
+	}
+
+	public Table table(String input) {
+		return compiler.table(name(input), spec.args().get(input).where());
 	}
 
 	private Compiler.Compiled get(String input, ValueType want) {
