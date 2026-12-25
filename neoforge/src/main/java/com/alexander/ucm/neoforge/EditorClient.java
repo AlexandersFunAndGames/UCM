@@ -5,6 +5,7 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.editor.anim.MobAttack;
+import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.neoforge.client.editor.EditorScreen;
 import com.alexander.ucm.neoforge.client.editor.Guide;
 import com.alexander.ucm.neoforge.client.editor.PackTransfer;
@@ -20,7 +21,9 @@ import net.neoforged.fml.ModList;
 import javax.annotation.Nullable;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class EditorClient {
 	public static final KeyMapping EDITOR_KEY = new KeyMapping("key.ucm.editor", InputConstants.UNKNOWN.getValue(), "key.categories.ucm");
@@ -38,6 +41,7 @@ public final class EditorClient {
 	@Nullable
 	public static Listener listener;
 	public static List<MobAttack> mobAttacks = List.of();
+	public static final Map<String, ScriptFile> SCRIPT_HISTORY = new HashMap<>();
 	public static final List<Draft> DRAFTS = new ArrayList<>();
 	@Nullable
 	public static Script script;
@@ -162,6 +166,7 @@ public final class EditorClient {
 		HISTORY.clear();
 		script = null;
 		mobAttacks = List.of();
+		SCRIPT_HISTORY.clear();
 		files = List.of();
 		packs = List.of();
 		pack = EditorFiles.PACK;

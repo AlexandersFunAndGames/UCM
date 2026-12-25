@@ -202,6 +202,30 @@ class EditorModelTests {
 	}
 
 	@Test
+	void historyOnlyFitsTheFileItWasMadeOn() {
+		ScriptFile file = decode("events/a", EVENT);
+		file.set("actions[1].then[0].value.b", new Slot.Literal(new JsonPrimitive(7)));
+		String saved = EVENT.replace("\"b\": 2}", "\"b\": 7}");
+		assertTrue(file.holds(JsonParser.parseString(saved)));
+		assertFalse(file.holds(JsonParser.parseString(EVENT.replace("\"b\": 2}", "\"b\": 9}"))));
+		file.undo();
+		assertEquals(JsonParser.parseString(EVENT), file.encode());
+	}
+
+	@Test
+	void typingIsOneUndoStep() {
+		ScriptFile file = decode("events/a", EVENT);
+		file.set("actions[1].then[0].value.b", new Slot.Literal(new JsonPrimitive(7)));
+		JsonElement edited = file.encode().deepCopy();
+		file.retype(JsonParser.parseString("{\"trigger\": \"entity_tic\"}"));
+		file.retype(JsonParser.parseString("{\"trigger\": \"entity_tick\"}"));
+		file.undo();
+		assertEquals(edited, file.encode());
+		file.undo();
+		assertEquals(JsonParser.parseString(EVENT), file.encode());
+	}
+
+	@Test
 	void editLiteral() {
 		ScriptFile file = decode("events/a", EVENT);
 		file.set("actions[1].then[0].value.b", new Slot.Literal(new JsonPrimitive(7)));

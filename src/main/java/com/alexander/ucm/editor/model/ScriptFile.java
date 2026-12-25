@@ -73,6 +73,7 @@ public final class ScriptFile {
 	private final Deque<JsonElement> redo = new ArrayDeque<>();
 	@Nullable
 	private JsonElement notAnObject;
+	private boolean typing;
 
 	private ScriptFile(Kind kind) {
 		this.kind = kind;
@@ -264,9 +265,34 @@ public final class ScriptFile {
 		JsonElement before = encode().deepCopy();
 		change.run();
 		if (encode().toString().equals(before.toString())) return;
+		typing = false;
+		record(before);
+	}
+
+	public void retype(JsonElement json) {
+		JsonElement before = encode().deepCopy();
+		load(json);
+		if (encode().toString().equals(before.toString())) return;
+		if (!typing) record(before);
+		typing = true;
+		if (encode().toString().equals(undo.peek().toString())) {
+			undo.pop();
+			typing = false;
+		}
+	}
+
+	public void endTyping() {
+		typing = false;
+	}
+
+	private void record(JsonElement before) {
 		undo.push(before);
 		if (undo.size() > HISTORY) undo.removeLast();
 		redo.clear();
+	}
+
+	public boolean holds(JsonElement json) {
+		return encode().equals(json);
 	}
 
 	public boolean canUndo() {
@@ -278,11 +304,13 @@ public final class ScriptFile {
 	}
 
 	public void undo() {
+		typing = false;
 		redo.push(encode().deepCopy());
 		load(undo.pop());
 	}
 
 	public void redo() {
+		typing = false;
 		undo.push(encode().deepCopy());
 		load(redo.pop());
 	}
