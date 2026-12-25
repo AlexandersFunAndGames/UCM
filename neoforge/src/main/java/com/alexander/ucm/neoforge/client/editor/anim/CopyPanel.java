@@ -35,8 +35,10 @@ final class CopyPanel extends UIElement {
 		layout(l -> l.widthPercent(100).gapAll(3).paddingBottom(4));
 		copy.setText("ucm.animator.copy").setOnClick(e -> ask());
 		copy.layout(l -> l.widthPercent(100));
+		AnimationScreen.roll(copy);
 		replaces.setText("ucm.animator.copy.replaces").setOnToggleChanged(on -> screen.changed(() -> screen.clip().replaces(on)));
 		replaces.layout(l -> l.widthPercent(100));
+		AnimationScreen.roll(replaces.toggleLabel);
 		formulas.setText("ucm.animator.copy.formulas");
 		effects.setText("ucm.animator.copy.effects");
 		timing.setText("ucm.animator.copy.timing");
@@ -65,7 +67,8 @@ final class CopyPanel extends UIElement {
 
 	private void ask() {
 		String start = EntityType.getKey(screen.mob()).getPath() + "_" + screen.clip().name().replace('/', '_');
-		asking = Dialogs.name(screen, Component.translatable("ucm.animator.copy.title", screen.entry().slot()), start, name -> Picker.refused(name, screen::makeCopy));
+		Component title = Component.translatable("ucm.animator.copy.title", screen.entry().slot());
+		asking = Dialogs.name(screen, title, start, name -> Picker.refused(name, screen::makeCopy));
 	}
 
 	void refresh() {
@@ -80,7 +83,11 @@ final class CopyPanel extends UIElement {
 		easings.setDisplay(original != null && !original.easings().isEmpty());
 		if (of != null) from.style(s -> s.tooltips(Component.literal(of.file().toString())));
 		if (original != null) {
-			from.setText(clip == null ? Component.translatable("ucm.animator.native.refused", original.refused()) : Component.translatable(drafts.originals().get(screen.entry().id()).recorded() ? "ucm.animator.native.recorded" : "ucm.animator.native"));
+			if (clip == null) from.setText(Component.translatable("ucm.animator.native.refused", original.refused()));
+			else {
+				boolean recorded = drafts.originals().get(screen.entry().id()).recorded();
+				from.setText(Component.translatable(recorded ? "ucm.animator.native.recorded" : "ucm.animator.native"));
+			}
 			easings.setText(Component.translatable("ucm.animator.copy.easings", String.join(", ", original.easings())));
 		} else {
 			from.setText(Component.translatable("ucm.animator.copy.of", Native.name(of)));

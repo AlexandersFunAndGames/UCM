@@ -64,7 +64,7 @@ public final class UCMClientConfig {
 		.defineInRange("editor_gui_scale", 0, 0, 16);
 
 	public static final ModConfigSpec.BooleanValue EDITOR_WINDOW = BUILDER
-		.comment("The script and animation editors open in their own window, next to the game. The button in their top row does the same once")
+		.comment("The script and animation editors open in their own window, next to the game. The button in the script editor and the Window menu in the animation editor do it once")
 		.translation("ucm.configuration.editor_window")
 		.define("editor_window", false);
 

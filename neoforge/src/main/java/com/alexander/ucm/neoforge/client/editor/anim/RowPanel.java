@@ -47,6 +47,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+import static com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen.roll;
+
 final class RowPanel extends UIElement {
 	private static final String LANG = "ucm.animator.rows.";
 	private static final int NAMES = 60;
@@ -79,12 +81,15 @@ final class RowPanel extends UIElement {
 		this.screen = screen;
 		this.dummy = dummy;
 		layout(l -> l.widthPercent(100).gapAll(3));
-		title.layout(l -> l.widthPercent(100));
+		roll(title).layout(l -> l.widthPercent(100));
 		addChildren(title, errors, touched);
 		time("time", screen.rows::move);
 		time("from", screen.rows::moveStart);
 		time("to", screen.rows::moveEnd);
-		UIElement blocks = line().addChildren(actions.layout(l -> l.flex(1)), new Button().setText(LANG + "actions.edit").setOnClick(e -> screen.rows.editActions()).setId("field_actions"));
+		Button edit = new Button();
+		edit.setText(LANG + "actions.edit");
+		edit.setOnClick(e -> screen.rows.editActions()).setId("field_actions");
+		UIElement blocks = line().addChildren(roll(actions).layout(l -> l.flex(1)), edit);
 		fields.put("actions", blocks);
 		addChild(blocks);
 
@@ -111,6 +116,7 @@ final class RowPanel extends UIElement {
 		number("camera_pitch", -360, 360, value -> write("pitch", value, 0));
 		easing();
 		key.setOnClick(e -> key());
+		roll(key);
 		add("key", key.layout(l -> l.widthPercent(100)).setId("field_key"), this);
 		number("thrown_range", 1, 64, value -> write("range", Clip.number(value, 3)));
 		number("speed", 0.1F, 4, 1.2F);
@@ -169,7 +175,7 @@ final class RowPanel extends UIElement {
 	}
 
 	private static UIElement named(String key, UIElement field) {
-		return line().addChildren(new Label().setText(LANG + key).layout(l -> l.width(NAMES)), field.layout(l -> l.flex(1)).setId("field_" + key));
+		return line().addChildren(roll(new Label()).setText(LANG + key).layout(l -> l.width(NAMES)), field.layout(l -> l.flex(1).minWidth(0)).setId("field_" + key));
 	}
 
 	private NumberRow number(String key, float min, float max, NumberRow.Edit edit) {
@@ -179,7 +185,6 @@ final class RowPanel extends UIElement {
 			typing(key);
 			edit.set(value, byText);
 		});
-		if (holds) row.rollName();
 		row.setId("field_" + key);
 		numbers.put(key, row);
 		add(key, row, this);
@@ -206,7 +211,7 @@ final class RowPanel extends UIElement {
 		Selector<String> selector = new Selector<>();
 		selector.setCandidates(options);
 		selector.setCandidateUIProvider(option -> {
-			UIElement label = new Label().setText(option == null ? Component.empty() : Component.translatableWithFallback(LANG + key + "." + option, PackKeys.name(option)));
+			UIElement label = roll(new Label()).setText(option == null ? Component.empty() : Component.translatableWithFallback(LANG + key + "." + option, PackKeys.name(option)));
 			if (ClientIds.ids(IdKind.KEY).contains(option)) label.style(s -> s.tooltips(Component.literal(option)));
 			return label;
 		});
@@ -219,6 +224,7 @@ final class RowPanel extends UIElement {
 		Toggle toggle = new Toggle();
 		toggle.setText(LANG + key).setOnToggleChanged(on -> write(key, on == ON.contains(key) ? null : new JsonPrimitive(on)));
 		toggle.layout(l -> l.widthPercent(100)).setId("field_" + key);
+		roll(toggle.toggleLabel);
 		toggles.put(key, toggle);
 		add(key, toggle, to);
 	}

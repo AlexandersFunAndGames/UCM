@@ -1,10 +1,12 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.editor.anim.Clip;
+import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Slider;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -22,10 +24,14 @@ final class NumberRow extends UIElement {
 		void set(float value, boolean typed);
 	}
 
+	private static final VanillaSpriteTexture SLIDER = VanillaSpriteTexture.of(Constants.id("editor/slider"));
+	private static final int NARROW = 20, FIELD = 44, POPUP = 90;
+
 	private final Label name = new Label();
 	private final Slider slider = new Slider.Horizontal();
 	private final TextField field = new TextField();
-	private final float min, max;
+	private final Popup popup = new SliderPopup();
+	private final float nameWidth, min, max;
 	private float shown, step = 1;
 	private Runnable settled;
 	private Consumer<String> typed;
@@ -34,20 +40,22 @@ final class NumberRow extends UIElement {
 	private String written = "";
 
 	NumberRow(Component label, float nameWidth, float min, float max, Edit edit) {
+		this.nameWidth = nameWidth;
 		this.min = min;
 		this.max = max;
 		layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
 		slider.setOnValueChanged(value -> edit.set(Math.max(min, Timeline.snap(value, step)), false));
-		slider.layout(l -> l.flex(1).height(10));
+		slider.layout(l -> l.flex(1).height(10).minWidth(0));
 		field.setNumbersOnlyFloat(min, max);
 		field.setTextResponder(text -> {
 			if (formula != null || !Animations.isNumber(text)) return;
 			float value = clamped(text);
 			if (!Clip.text(value).equals(Clip.text(shown))) edit.set(value, true);
 		});
-		field.layout(l -> l.width(44));
+		field.layout(l -> l.width(FIELD).flexShrink(0));
 		name(label);
-		addChildren(name.layout(l -> l.width(nameWidth)), slider, field);
+		popup.setDisplay(false);
+		addChildren(AnimationScreen.roll(name).layout(l -> l.width(nameWidth)), slider, popup, field);
 	}
 
 	NumberRow zero(Component word) {
@@ -55,8 +63,20 @@ final class NumberRow extends UIElement {
 		return this;
 	}
 
-	void rollName() {
-		name.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false);
+	@Override
+	public void screenTick() {
+		super.screenTick();
+		fit();
+	}
+
+	private void fit() {
+		boolean narrow = getSizeWidth() - nameWidth - FIELD - 6 < NARROW;
+		if (getSizeWidth() == 0 || narrow == (slider.getParent() != this)) return;
+		popup.hide();
+		slider.getParent().removeChild(slider);
+		if (narrow) popup.list.addChild(slider);
+		else addChildAt(slider, 1);
+		popup.setDisplay(narrow && formula == null);
 	}
 
 	NumberRow formulas(Runnable settled, Consumer<String> typed) {
@@ -82,8 +102,10 @@ final class NumberRow extends UIElement {
 
 	private void mode() {
 		slider.setDisplay(formula == null);
+		popup.setDisplay(formula == null && slider.getParent() != this);
+		if (formula != null) popup.hide();
 		field.layout(l -> {
-			if (formula == null) l.width(44).flexGrow(0);
+			if (formula == null) l.width(FIELD).flexGrow(0);
 			else l.width(0).flexGrow(1);
 		});
 		if (formula == null) field.setNumbersOnlyFloat(min, max);
@@ -133,8 +155,55 @@ final class NumberRow extends UIElement {
 		slider.setRange(low, high);
 		slider.setValue(to, false);
 		slider.setActive(editable);
+		popup.button.setActive(editable);
 		field.setActive(editable);
 		field.setWheelDur(3, by * 2);
 		if (!field.isFocused()) write();
+	}
+
+	@Nullable
+	private ScrollerView scroller() {
+		for (UIElement at = getParent(); at != null; at = at.getParent()) {
+			if (at instanceof ScrollerView found) return found;
+		}
+		return null;
+	}
+
+	private final class SliderPopup extends Popup {
+		SliderPopup() {
+			button.noText().addPreIcon(SLIDER);
+			button.style(s -> s.tooltips(Component.translatable("ucm.animator.slider")));
+			button.layout(l -> l.width(11).height(11).paddingAll(2));
+			layout(l -> l.flexShrink(0)).addChild(button);
+			list.layout(l -> l.flexDirection(FlexDirection.ROW).width(POPUP));
+			list.setEnforceFocus(e -> {
+				if (!button.isSelfOrChildHover()) hide();
+			});
+			list.addEventListener(UIEvents.TICK, e -> {
+				for (UIElement at = NumberRow.this; at != null; at = at.getParent()) {
+					if (!at.isDisplayed()) hide();
+				}
+				ScrollerView side = scroller();
+				if (side == null) return;
+				float middle = button.getPositionY() + button.getSizeHeight() / 2, top = side.viewPort.getContentY();
+				if (middle < top || middle > top + side.viewPort.getContentHeight()) hide();
+			});
+		}
+
+		@Override
+		void show() {
+			super.show();
+			list.focus();
+		}
+
+		@Override
+		protected void place() {
+			UIElement root = getModularUI().ui.rootElement;
+			ScrollerView side = scroller();
+			float edge = side == null ? getPositionX() : side.getPositionX();
+			float left = edge - root.getPositionX() - POPUP - 2;
+			float top = NumberRow.this.getPositionY() - root.getPositionY() + NumberRow.this.getSizeHeight() / 2 - 8;
+			list.layout(l -> l.left(left).top(top));
+		}
 	}
 }

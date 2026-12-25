@@ -28,8 +28,7 @@ abstract class SearchList extends Popup {
 	private Runnable first;
 
 	SearchList() {
-		button.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL));
-		button.text.layout(l -> l.flex(1)).setOverflowVisible(false);
+		AnimationScreen.roll(button);
 		search.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.animator.search")));
 		search.setTextResponder(text -> refill());
 		search.layout(l -> l.widthPercent(100).height(16));

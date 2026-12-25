@@ -20,6 +20,7 @@ import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
+import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -64,6 +65,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private final Button rename = new Button();
 	private final Button delete = new Button();
 	private final Button blocks = new Button();
+	private final Button window = Themes.windowButton(DynamicTexture.of(() -> EditorWindow.hosts(this) ? Themes.PUT_BACK : Themes.POP_OUT), this::flipWindow);
 	private final FileTree tree = new FileTree(this);
 	private final UIElement bar = new UIElement(), workspace = new UIElement();
 	private final BlockView blockView = new BlockView(this);
@@ -469,6 +471,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	@Override
 	public void init() {
 		super.init();
+		window.style(s -> s.tooltips(Component.translatable(EditorWindow.hosts(this) ? "ucm.editor.window.back" : "ucm.editor.window.out")));
 		boolean narrow = width < 800;
 		bar.layout(l -> l.flexWrap(narrow ? FlexWrap.WRAP : FlexWrap.NO_WRAP));
 		head.layout(l -> l.flexBasisPercent(narrow ? 100 : 0));

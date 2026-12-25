@@ -3,7 +3,6 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorBorderTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -38,7 +37,6 @@ final class Stage extends UIElement {
 	private final TargetPanel target;
 	private final Toggle blade = new Toggle();
 	private final Label problem = new Label(), status;
-	final Button away = Themes.windowButton(DynamicTexture.of(() -> isAway() && EditorTheme.current() == EditorTheme.LIGHT ? Themes.PREVIEW_ON_BLUE : Themes.PREVIEW), this::flipWindow);
 	@Nullable
 	private StageWindow window;
 	private UIElement home;
@@ -55,23 +53,31 @@ final class Stage extends UIElement {
 		trail = thirdPerson.trailToggle();
 		target = new TargetPanel(screen, thirdPerson);
 		blade.setText("ucm.animator.blade").setOn(false, false).setOnToggleChanged(thirdPerson.aim::on).layout(l -> l.width(46));
-		third.setText("ucm.animator.view.third").setOnClick(e -> look(Mode.ONE, false)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.third.tooltip")));
-		first.setText("ucm.animator.view.first").setOnClick(e -> look(Mode.ONE, true)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.first.tooltip")));
-		split.setText("ucm.animator.view.both").setOnClick(e -> look(Mode.BOTH, throughEyes)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.both.tooltip")));
-		small.setText("ucm.animator.view.mini").setOnClick(e -> look(Mode.MINI, throughEyes)).style(s -> s.tooltips(Component.translatable("ucm.animator.view.mini.tooltip")));
+		third.setText("ucm.animator.view.third").setOnClick(e -> look(Mode.ONE, false))
+			.style(s -> s.tooltips(Component.translatable("ucm.animator.view.third.tooltip")));
+		first.setText("ucm.animator.view.first").setOnClick(e -> look(Mode.ONE, true))
+			.style(s -> s.tooltips(Component.translatable("ucm.animator.view.first.tooltip")));
+		split.setText("ucm.animator.view.both").setOnClick(e -> look(Mode.BOTH, throughEyes))
+			.style(s -> s.tooltips(Component.translatable("ucm.animator.view.both.tooltip")));
+		small.setText("ucm.animator.view.mini").setOnClick(e -> look(Mode.MINI, throughEyes))
+			.style(s -> s.tooltips(Component.translatable("ucm.animator.view.mini.tooltip")));
 		thirdPerson.layout(l -> l.heightPercent(100).flex(1));
 		firstPerson.layout(l -> l.heightPercent(100).flex(1));
 		views.layout(l -> l.flexDirection(FlexDirection.ROW)).addChildren(third, first, split, small);
-		tools.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(1).top(1).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(4)).style(s -> s.zIndex(1))
+		tools.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(1).top(1)
+			.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(4))
+			.style(s -> s.zIndex(1))
 			.addChildren(views, space, trail, blade, item, target);
 		status.textStyle(s -> s.textWrap(TextWrap.HIDE)).setOverflowVisible(false);
 		status.setAllowHitTest(false).style(s -> s.zIndex(1)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(1).widthPercent(95));
-		problem.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).topPercent(45).widthPercent(95));
-		layout(l -> l.flex(1).widthPercent(100).flexDirection(FlexDirection.ROW)).addChildren(mini.back, thirdPerson, firstPerson, mini, problem, status, tools);
-		showAway();
+		problem.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true))
+			.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).topPercent(45).widthPercent(95));
+		// removing a scene drops its renderer, keep both and hide one
+		layout(l -> l.flex(1).widthPercent(100).flexDirection(FlexDirection.ROW))
+			.addChildren(mini.back, thirdPerson, firstPerson, mini, problem, status, tools);
 	}
 
-	private void flipWindow() {
+	void flipWindow() {
 		if (window != null) {
 			window.close();
 			return;
@@ -88,7 +94,7 @@ final class Stage extends UIElement {
 		moveTo(next.root);
 		status.layout(l -> l.positionType(TaffyPosition.RELATIVE));
 		home.addChildAt(status, 0);
-		moved();
+		screen.arrange();
 	}
 
 	void comeBack() {
@@ -96,25 +102,16 @@ final class Stage extends UIElement {
 		status.layout(l -> l.positionType(TaffyPosition.ABSOLUTE));
 		addChildAt(status, tools.getSiblingIndex());
 		moveTo(home);
-		moved();
+		screen.arrange();
 	}
 
+	// removing a scene leaks buffers in ldlib, so skip onRemoved
 	private void moveTo(UIElement parent) {
 		Popup.close();
 		if (getModularUI() != null) getModularUI().clearFocus();
 		moving = true;
 		parent.addChildAt(this, 0);
 		moving = false;
-	}
-
-	private void moved() {
-		showAway();
-		screen.arrange();
-	}
-
-	private void showAway() {
-		Themes.mark(away, isAway());
-		away.style(s -> s.tooltips(Component.translatable(isAway() ? "ucm.animator.window.back" : "ucm.animator.window.out")));
 	}
 
 	@Override

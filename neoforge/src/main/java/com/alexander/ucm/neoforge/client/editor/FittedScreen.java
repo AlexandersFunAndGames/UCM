@@ -5,7 +5,6 @@ import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.script.compile.LoadError;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
-import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -27,10 +26,6 @@ import java.util.stream.Stream;
 public abstract class FittedScreen extends ModularUIScreen implements EditorClient.Listener {
 	private static boolean warned;
 
-	protected final Button window = Themes.windowButton(DynamicTexture.of(() -> EditorWindow.hosts(this) ? Themes.PUT_BACK : Themes.POP_OUT), () -> {
-		if (EditorWindow.hosts(this)) putBack();
-		else popOut();
-	});
 	protected final Button tutorial = new Button();
 	protected final PackZips zips = new PackZips(this);
 	private final GuideBox guide = new GuideBox(this);
@@ -128,6 +123,11 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		EditorTheme.take();
 		FittedScreen next = make.get();
 		if (!own || !EditorWindow.show(next)) mc.setScreen(next);
+	}
+
+	protected void flipWindow() {
+		if (EditorWindow.hosts(this)) putBack();
+		else popOut();
 	}
 
 	private void popOut() {
@@ -236,7 +236,6 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	@Override
 	public void init() {
 		super.init();
-		window.style(s -> s.tooltips(Component.translatable(EditorWindow.hosts(this) ? "ucm.editor.window.back" : "ucm.editor.window.out")));
 		boolean auto = minecraft.options.guiScale().get() == 0 && UCMClientConfig.EDITOR_GUI_SCALE.get() == 0;
 		if (warned || !auto || !UCMClientConfig.AUTO_SCALE_WARNING.get()) return;
 		warned = true;

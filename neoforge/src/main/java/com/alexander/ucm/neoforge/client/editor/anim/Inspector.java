@@ -19,6 +19,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
@@ -29,6 +30,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import static com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen.roll;
 
 final class Inspector extends UIElement {
 	private static final String[] AXES = {"X", "Y", "Z"};
@@ -62,11 +65,13 @@ final class Inspector extends UIElement {
 			Button tab = new Button();
 			tab.setText("ucm.animator." + kind.key()).setOnClick(e -> screen.kind(kind));
 			tab.layout(l -> l.flex(1));
+			roll(tab);
 			kinds.put(kind, tab);
 			tabs.addChild(tab);
 		}
 		noHandles.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		noHandles.layout(l -> l.widthPercent(100));
+		roll(title).layout(l -> l.widthPercent(100));
 		addChildren(title, tabs, noHandles);
 		for (int i = 0; i < 3; i++) {
 			int axis = i;
@@ -102,6 +107,8 @@ final class Inspector extends UIElement {
 		reset.setOnClick(e -> screen.boneKeys().reset());
 		reset.style(s -> s.tooltips(Component.translatable("ucm.animator.key.reset.tooltip")));
 		reset.layout(l -> l.flex(1));
+		roll(key);
+		roll(reset);
 
 		length.setNumbersOnlyFloat(0.05F, 60).setWheelDur(3, 0.05F);
 		length.setTextResponder(text -> {
@@ -112,24 +119,25 @@ final class Inspector extends UIElement {
 		length.style(s -> s.tooltips(Component.translatable("ucm.animator.length.tooltip")));
 		length.layout(l -> l.width(36));
 		loop.setCandidates(List.of(Animation.Loop.values()));
-		loop.setCandidateUIProvider(l -> new Label().setText("ucm.animator.loop." + (l == null ? Animation.Loop.ONCE : l).name().toLowerCase(Locale.ROOT)));
+		loop.setCandidateUIProvider(l -> roll(new Label()).setText("ucm.animator.loop." + (l == null ? Animation.Loop.ONCE : l).name().toLowerCase(Locale.ROOT)));
 		loop.setOnValueChanged(l -> {
 			if (screen.clip() != null) screen.changed(() -> screen.clip().loop(l));
 		});
 		loop.style(s -> s.tooltips(Component.translatable("ucm.animator.loop.tooltip")));
-		loop.layout(l -> l.flex(1));
+		loop.layout(l -> l.flex(1).minWidth(0));
 		override.setText("ucm.animator.override").setOnToggleChanged(on -> screen.changed(() -> screen.clip().override(on)));
 		override.style(s -> s.tooltips(Component.translatable("ucm.animator.override.tooltip")));
 		override.layout(l -> l.widthPercent(100));
-		arc = blade("arc", aim::arc);
-		blade = row().addChildren(name("blade"), blade("edge", () -> aim.edge(KeyState.isShiftDown())), arc);
+		roll(override.toggleLabel);
+		arc = action("blade.arc", aim::arc);
+		blade = row().addChildren(name("blade"), action("blade.edge", () -> aim.edge(KeyState.isShiftDown())), arc);
 		hinge = new HingePanel(screen);
 		Label animation = new Label();
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
 		several.style(s -> s.tooltips(Timeline.pickingHelp()));
 		several.layout(l -> l.widthPercent(100));
 		addChildren(refused, formula, several, row().addChildren(name("easing"), easing, help), row().addChildren(key, reset),
-			row().addChildren(name("pose"), pose("copy", screen.boneKeys()::copyPose), pose("paste", () -> screen.boneKeys().paste(screen.bone())), pose("key", screen::keyPose)),
+			row().layout(l -> l.gapAll(2)).addChildren(name("pose").layout(l -> l.width(37)), action("pose.copy", screen.boneKeys()::copyPose), action("pose.paste", () -> screen.boneKeys().paste(screen.bone())), action("pose.key", screen::keyPose)),
 			blade, hinge,
 			animation, row().addChildren(name("length"), length, loop), override);
 	}
@@ -145,27 +153,23 @@ final class Inspector extends UIElement {
 	}
 
 	static UIElement easing(@Nullable Easing easing) {
-		if (easing == null) return new Label().setText("ucm.animator.easing.mixed");
+		if (easing == null) return roll(new Label()).setText("ucm.animator.easing.mixed");
 		UIElement icon = new UIElement().layout(l -> l.width(7).height(7)).style(s -> s.backgroundTexture(VanillaSpriteTexture.of(KeyIcon.of(easing).sprite)));
-		return row().addChildren(icon, new Label().setText(KeyIcon.label(easing)).layout(l -> l.flex(1)));
+		return row().addChildren(icon, roll(new Label()).setText(KeyIcon.label(easing)).layout(l -> l.flex(1)));
 	}
 
 	private static UIElement name(String key) {
-		return new Label().setText("ucm.animator." + key).layout(l -> l.width(36));
+		return roll(new Label()).setText("ucm.animator." + key).layout(l -> l.width(36));
 	}
 
-	private static UIElement pose(String name, Runnable action) {
+	private static Button action(String name, Runnable action) {
 		Button button = new Button();
-		button.setText("ucm.animator.pose." + name).setOnClick(e -> action.run());
-		button.style(s -> s.tooltips(Component.translatable("ucm.animator.pose." + name + ".tooltip")));
-		return button.layout(l -> l.flex(1));
-	}
-
-	private static Button blade(String name, Runnable action) {
-		Button button = new Button();
-		button.setText("ucm.animator.blade." + name).setOnClick(e -> action.run());
-		button.style(s -> s.tooltips(Component.translatable("ucm.animator.blade." + name + ".tooltip")));
-		button.layout(l -> l.flex(1));
+		button.setText("ucm.animator." + name).setOnClick(e -> action.run());
+		button.style(s -> s.tooltips(Component.translatable("ucm.animator." + name + ".tooltip")));
+		roll(button);
+		button.text.layout(l -> l.marginHorizontal(0));
+		float wide = Minecraft.getInstance().font.width(button.text.getText()) + 6;
+		button.layout(l -> l.flexGrow(1).flexShrink(1).flexBasis(wide));
 		return button;
 	}
 

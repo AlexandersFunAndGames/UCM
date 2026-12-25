@@ -33,11 +33,12 @@ public final class EditorWindow extends OwnWindow {
 	}
 
 	public static void register(IEventBus modEventBus) {
-		modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> event.registerReloadListener((ResourceManagerReloadListener) manager -> {
+		ResourceManagerReloadListener reload = manager -> {
 			ClientIds.clear();
 			IdSearch.clear();
 			if (EditorClient.listener instanceof EditorScreen editor) editor.reloaded();
-		}));
+		};
+		modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> event.registerReloadListener(reload));
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> {
 			if (current != null) current.screen.tick();
 		});
@@ -58,7 +59,7 @@ public final class EditorWindow extends OwnWindow {
 		return current == null ? null : current.screen;
 	}
 
-	static boolean hosts(FittedScreen screen) {
+	public static boolean hosts(FittedScreen screen) {
 		return screen() == screen;
 	}
 

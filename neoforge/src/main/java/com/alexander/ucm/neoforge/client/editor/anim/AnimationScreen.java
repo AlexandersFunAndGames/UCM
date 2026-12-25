@@ -10,6 +10,7 @@ import com.alexander.ucm.neoforge.EditorSectionPayload;
 import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.editor.ActionsWindow;
 import com.alexander.ucm.neoforge.client.editor.Divider;
+import com.alexander.ucm.neoforge.client.editor.EditorWindow;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.alexander.ucm.neoforge.client.editor.Motion;
 import com.alexander.ucm.neoforge.client.editor.PackPicker;
@@ -18,12 +19,17 @@ import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
@@ -33,8 +39,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Tuple;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
@@ -58,7 +66,7 @@ public class AnimationScreen extends FittedScreen {
 	final PlayAlong along = new PlayAlong(this);
 	private final Picker picker = new Picker(this, drafts);
 	private final Label status = new Label();
-	private final Button save = new Button(), undo = new Button(), redo = new Button();
+	private final Button save = new Button(), undo = new Button(), redo = new Button(), window = new Button();
 	private final ScrollerView scroller = new ScrollerView();
 	private final UIElement top = row(), bottom = new UIElement(), left = new UIElement();
 	final PreviewPlayer player = new PreviewPlayer(Minecraft.getInstance().player, drafts);
@@ -86,6 +94,8 @@ public class AnimationScreen extends FittedScreen {
 	private String bone = "right_arm";
 	private Kind kind = Kind.ROTATION;
 	private Divider above;
+	@Nullable
+	private Menu<?, ?> windowMenu;
 	final Playback playback = new Playback(this);
 	private final History history = new History(this);
 	private boolean discarded;
@@ -102,7 +112,9 @@ public class AnimationScreen extends FittedScreen {
 		undo.setText("ucm.animator.undo").setOnClick(e -> undo()).style(s -> s.tooltips(Component.literal("Ctrl+Z")));
 		redo.setText("ucm.animator.redo").setOnClick(e -> redo()).style(s -> s.tooltips(Component.literal("Ctrl+Y")));
 		save.setText("ucm.editor.save").setOnClick(e -> save()).setId("save");
-		top.addChildren(who.setId("who"), picker.setId("picker"), undo, redo, save, tutorial, stage.away, window, new Button().setText("ucm.editor.close").setOnClick(e -> leave(AnimationScreen::openFiles)).setId("close"));
+		window.setText("ucm.animator.window.menu").setOnClick(e -> windowMenu());
+		UIElement close = new Button().setText("ucm.editor.close").setOnClick(e -> leave(AnimationScreen::openFiles)).setId("close");
+		top.addChildren(who.setId("who"), picker.setId("picker"), undo, redo, save, tutorial, window.setId("window"), close);
 
 		timeline.layout(l -> l.widthPercent(100));
 		above = new Divider(false, by -> timelineHeight(Math.max(timeline.getSizeHeight() - by, 42)));
@@ -122,6 +134,26 @@ public class AnimationScreen extends FittedScreen {
 		reopen();
 	}
 
+	private void windowMenu() {
+		Component editor = Component.translatable("ucm.animator.window.editor"), preview = Component.translatable("ucm.animator.window.preview");
+		TreeBuilder.Menu items = TreeBuilder.Menu.start()
+			.leaf(EditorWindow.hosts(this) ? Themes.CHECK : IGuiTexture.EMPTY, editor, this::flipWindow)
+			.leaf(stage.isAway() ? Themes.CHECK : IGuiTexture.EMPTY, preview, stage::flipWindow);
+		Menu<Tuple<IGuiTexture, Component>, Runnable> menu = new Menu<>(items.build(), TreeBuilder.Menu::uiProvider);
+		Vector2f below = new Vector2f(window.getPositionX(), window.getPositionY() + window.getSizeHeight());
+		Vector2f at = root.worldToLocalLayoutOffset(window.localToWorld(below));
+		int widest = Math.max(Minecraft.getInstance().font.width(editor), Minecraft.getInstance().font.width(preview));
+		menu.setHoverTextureProvider(Themes::menuHover).setCloseOnClick(false).layout(l -> l.left(at.x).top(at.y).width(widest + 30));
+		root.addChild(menu);
+		windowMenu = menu;
+		// Menu picks on mouse down, the release would land in the other window
+		menu.getNodeUIs().forEach((node, item) -> item.addEventListener(UIEvents.CLICK, e -> {
+			if (e.button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return;
+			menu.close();
+			node.getContent().run();
+		}));
+	}
+
 	@Override
 	public void init() {
 		super.init();
@@ -139,12 +171,25 @@ public class AnimationScreen extends FittedScreen {
 		this(new UIElement());
 	}
 
+	// keeps the screen class out of EditorClient's bytecode
 	public static void open() {
 		open(AnimationScreen.class, AnimationScreen::new);
 	}
 
 	static UIElement row() {
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4));
+	}
+
+	static <T extends TextElement> T roll(T text) {
+		text.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false);
+		text.layout(l -> l.flexShrink(1).minWidth(0));
+		return text;
+	}
+
+	static void roll(Button button) {
+		button.layout(l -> l.minWidth(0));
+		button.text.layout(l -> l.flex(1));
+		roll(button.text);
 	}
 
 	void pick(@Nullable EntityType<?> picked) {
@@ -509,6 +554,7 @@ public class AnimationScreen extends FittedScreen {
 	}
 
 	void arrange() {
+		if (windowMenu != null) windowMenu.close();
 		boolean alone = stage.isAway();
 		UIElement under = alone || height < WIDE_TIMELINE ? left : root;
 		if (bottom.getParent() != under) under.addChild(bottom);
@@ -544,7 +590,8 @@ public class AnimationScreen extends FittedScreen {
 		boolean dirty = !drafts.toSave(clip).isEmpty();
 		boolean unsaved = !drafts.unsaved().isEmpty();
 		status.setText(message != null ? message : stage.status(unsaved));
-		picker.name(entry == null ? Component.translatable(mob() == null ? "ucm.animator.none" : "ucm.animator.none.mob") : Component.translatable(dirty ? "ucm.animator.open.unsaved" : "ucm.animator.open", entry.group(), entry.title()));
+		if (entry == null) picker.name(Component.translatable(mob() == null ? "ucm.animator.none" : "ucm.animator.none.mob"));
+		else picker.name(Component.translatable(dirty ? "ucm.animator.open.unsaved" : "ucm.animator.open", entry.group(), entry.title()));
 		save.setActive(unsaved && !saving.busy());
 		save.style(s -> s.tooltips(Component.literal("Ctrl+S"), Component.translatable("ucm.animator.save.pack", PackPicker.name(EditorClient.pack, false))));
 		undo.setActive(history.canUndo());
@@ -592,6 +639,10 @@ public class AnimationScreen extends FittedScreen {
 
 	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
+		if (key == GLFW.GLFW_KEY_ESCAPE && windowMenu != null && windowMenu.getParent() != null) {
+			windowMenu.close();
+			return true;
+		}
 		return shortcut(modularUI, key) || super.keyPressed(key, scanCode, modifiers);
 	}
 
@@ -642,6 +693,7 @@ public class AnimationScreen extends FittedScreen {
 		if (EditorClient.listener == this) EditorClient.listener = null;
 		if (!discarded) EditorClient.DRAFTS.addAll(drafts.unsaved());
 		EditorClient.HISTORY.addAll(drafts.history(discarded));
+		// clips' viewer suppliers would keep this screen alive
 		for (Draft draft : Iterables.concat(EditorClient.DRAFTS, EditorClient.HISTORY)) {
 			if (draft instanceof Clip kept) kept.viewer(null, Map::of);
 		}

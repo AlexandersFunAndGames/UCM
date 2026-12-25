@@ -11,7 +11,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
@@ -47,14 +46,14 @@ final class HeldField extends UIElement {
 		this.in = in;
 		this.plain = plain;
 		layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
-		plain.layout(l -> l.width(0).flexGrow(1));
-		label.setText(LANG + name).textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false);
+		plain.layout(l -> l.width(0).flexGrow(1).minWidth(0));
+		AnimationScreen.roll(label).setText(LANG + name);
 		label.layout(l -> {
 			if (plain instanceof Toggle) l.flex(3);
 			else l.width(RowPanel.HELD_NAMES);
 		});
-		holds.text.setOverflowVisible(false).layout(l -> l.flex(1));
-		holds.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL)).setOnClick(e -> {
+		AnimationScreen.roll(holds);
+		holds.setOnClick(e -> {
 			if (hasBlock()) editBlock();
 			else menu(e);
 		});
