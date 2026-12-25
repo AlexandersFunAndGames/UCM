@@ -25,10 +25,12 @@ import net.minecraft.world.level.pathfinder.PathType;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -111,16 +113,19 @@ class AiForm {
 		}
 		if (!names.isEmpty()) column.addChild(chips);
 		if (!view.editable()) return column;
-		SuggestField field = new SuggestField(typed -> SuggestField.matching(known.apply(EditorClient.aiNames.names()).stream()
-			.filter(name -> !names.contains(name))
-			.map(name -> new Completion(name, name, Component.literal(name), "", false, null, null))
-			.toList(), typed), view::flush);
-		column.addChild(adder(field, path, hint, typed -> {
+		column.addChild(adder(suggesting(known, names), path, hint, typed -> {
 			List<String> added = new ArrayList<>(names);
 			added.add(typed);
 			write.accept(added);
 		}));
 		return column;
+	}
+
+	private SuggestField suggesting(Function<AiNames, List<String>> known, Collection<String> taken) {
+		return new SuggestField(typed -> SuggestField.matching(known.apply(EditorClient.aiNames.names()).stream()
+			.filter(name -> !taken.contains(name))
+			.map(name -> new Completion(name, name, Component.literal(name), "", false, null, null))
+			.toList(), typed), view::flush);
 	}
 
 	private UIElement bad(String path, JsonElement value, Runnable remove) {
@@ -152,7 +157,8 @@ class AiForm {
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
 		if (value != null) value.getAsJsonObject().entrySet().forEach(entry ->
 			column.addChild(number("set_priority", entry.getKey(), Component.literal(entry.getKey()), entry.getValue(), "-?[0-9]*")));
-		if (view.editable()) column.addChild(adder(new TextField(), "set_priority", "ucm.editor.ai.set_priority.add", name -> change("set_priority", map -> {
+		Set<String> taken = value == null ? Set.of() : value.getAsJsonObject().keySet();
+		if (view.editable()) column.addChild(adder(suggesting(AiNames::goals, taken), "set_priority", "ucm.editor.ai.set_priority.add", name -> change("set_priority", map -> {
 			if (!map.has(name)) map.addProperty(name, 0);
 		})));
 		return column;

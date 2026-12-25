@@ -88,7 +88,8 @@ public final class Effects {
 			.in("volume", NUMBER, 1).in("pitch", NUMBER, 1).side(Side.SERVER)
 			.build(Effects::playSound));
 		r.accept("play_animation", NodeType.action().in("of", LIVING).in("animation", IdKind.ANIMATION).in("speed", NUMBER, 1).in("fade_in", NUMBER, 3)
-			.in("fade_out", NUMBER, 3).optional("first_person", STRING).optional("swing_time", BOOLEAN).optional("hand", STRING).in("lean", BOOLEAN, true).args("values").side(Side.SERVER)
+			.in("fade_out", NUMBER, 3).optional("first_person", STRING).optional("swing_time", BOOLEAN).optional("hand", STRING).in("lean", BOOLEAN, true)
+				.args("values").side(Side.SERVER)
 			.build(Effects::playAnimation));
 		r.accept("stop_animation", NodeType.action().in("of", LIVING).optional("animation", IdKind.ANIMATION).in("fade", NUMBER, 3).side(Side.SERVER)
 			.build(Effects::stopAnimation));
@@ -119,7 +120,7 @@ public final class Effects {
 		ValueNode<?> spread = a.has("spread") ? a.value("spread") : null;
 		NumberNode count = a.number("count"), speed = a.number("speed");
 		BoolNode force = a.has("force") ? a.bool("force") : c -> false;
-		Where where = a.where().child("count");
+		Where where = a.where("count");
 		return c -> {
 			double amount = count.eval(c);
 			if (Double.isNaN(amount)) throw new ScriptException("particle count can't be NaN", where);
@@ -137,7 +138,7 @@ public final class Effects {
 	}
 
 	private static ParticleOptions readParticle(Args a) {
-		Where where = a.where().child("particle");
+		Where where = a.where("particle");
 		String text = a.literal("particle");
 		if (text == null) throw new CompileException(where, "expected a particle written right in the script, like \"minecraft:flame\"");
 		StringReader reader = new StringReader(text);
@@ -166,18 +167,18 @@ public final class Effects {
 		BoolNode collide = a.has("collide") ? a.bool("collide") : c -> false;
 		BoolNode glow = a.has("glow") ? a.bool("glow") : c -> false;
 		BoolNode force = a.has("force") ? a.bool("force") : c -> false;
-		Where where = a.where();
+		Map<String, Where> where = a.wheres();
 		return c -> {
 			String name = (String) texture.eval(c);
 			ResourceLocation sprite = ResourceLocation.tryParse(name);
 			if (sprite == null || sprite.getPath().isEmpty()) {
-				throw new ScriptException("texture '" + name + "' isn't a name like minecraft:flame", where.child("texture"));
+				throw new ScriptException("texture '" + name + "' isn't a name like minecraft:flame", where.get("texture"));
 			}
 			Vec3 pos;
 			ServerLevel l;
 			if (atEntity) {
 				Entity e = (Entity) at.eval(c);
-				if (e == null) throw new ScriptException("at is nothing", where.child("at"));
+				if (e == null) throw new ScriptException("at is nothing", where.get("at"));
 				pos = e.position();
 				l = (ServerLevel) e.level();
 			} else {
@@ -187,15 +188,15 @@ public final class Effects {
 			Entity followed = null;
 			if (follow != null) {
 				followed = (Entity) follow.eval(c);
-				if (followed == null) throw new ScriptException("follow is nothing", where.child("follow"));
-				if (followed.level() != l) throw new ScriptException("follow is in another world", where.child("follow"));
+				if (followed == null) throw new ScriptException("follow is nothing", where.get("follow"));
+				if (followed.level() != l) throw new ScriptException("follow is in another world", where.get("follow"));
 			}
 			int n = (int) within("count", count, 1, CustomParticle.MAX_COUNT, c, where);
 			float begin = within("size", size, 0, CustomParticle.MAX_SIZE, c, where);
 			float alpha = within("opacity", opacity, 0, 1, c, where);
 			Vec3 tint = color == null ? new Vec3(1, 1, 1) : color((Vec3) color.eval(c), "color", where);
 			float frame = within("frame_time", frameTime, 0, Float.MAX_VALUE, c, where);
-			if (frame == 0) throw new ScriptException("frame_time has to be above 0", where.child("frame_time"));
+			if (frame == 0) throw new ScriptException("frame_time has to be above 0", where.get("frame_time"));
 			boolean forced = force.eval(c);
 			CustomParticle particle = new CustomParticle(sprite, followed == null ? pos : pos.subtract(followed.position()), n,
 				spread == null ? Vec3.ZERO : finite("spread", (Vec3) spread.eval(c), where),
@@ -210,6 +211,7 @@ public final class Effects {
 				alpha, opacityEnd == null ? alpha : within("opacity_end", opacityEnd, 0, 1, c, where),
 				within("spin", spin, -Float.MAX_VALUE, Float.MAX_VALUE, c, where), frame, glow.eval(c),
 				followed == null ? CustomParticle.NO_FOLLOW : followed.getId(), forced);
+			// same ranges as /particle
 			double range = forced ? 512 : 32;
 			for (ServerPlayer player : l.players()) {
 				if (player.blockPosition().closerToCenterThan(pos, range)) PlatformHelper.getInstance().customParticle(player, particle);
@@ -217,33 +219,34 @@ public final class Effects {
 		};
 	}
 
-	private static float within(String name, NumberNode value, float min, float max, Ctx c, Where where) {
+	private static float within(String name, NumberNode value, float min, float max, Ctx c, Map<String, Where> where) {
 		double v = value.eval(c);
 		if (!(v >= min && v <= max)) {
 			String range = max == Float.MAX_VALUE ? (min == 0 ? "0 or more" : "a number") : "from " + (int) min + " to " + (int) max;
-			throw new ScriptException(name + " has to be " + range + ", not " + v, where.child(name));
+			throw new ScriptException(name + " has to be " + range + ", not " + v, where.get(name));
 		}
 		return (float) v;
 	}
 
-	private static Vec3 finite(String name, Vec3 v, Where where) {
-		if (!Double.isFinite(v.x) || !Double.isFinite(v.y) || !Double.isFinite(v.z)) throw new ScriptException(name + " can't be " + v, where.child(name));
+	private static Vec3 finite(String name, Vec3 v, Map<String, Where> where) {
+		if (!Double.isFinite(v.x) || !Double.isFinite(v.y) || !Double.isFinite(v.z)) throw new ScriptException(name + " can't be " + v, where.get(name));
 		return v;
 	}
 
-	private static Vec3 speed(String name, Vec3 v, Where where) {
+	private static Vec3 speed(String name, Vec3 v, Map<String, Where> where) {
 		double max = CustomParticle.MAX_SPEED;
 		if (!(Math.abs(v.x) <= max && Math.abs(v.y) <= max && Math.abs(v.z) <= max)) {
-			throw new ScriptException(name + " has to be from " + (int) -max + " to " + (int) max + " on each axis, not " + v, where.child(name));
+			throw new ScriptException(name + " has to be from " + (int) -max + " to " + (int) max + " on each axis, not " + v, where.get(name));
 		}
 		return v;
 	}
 
-	private static Vec3 color(Vec3 v, String name, Where where) {
+	private static Vec3 color(Vec3 v, String name, Map<String, Where> where) {
 		finite(name, v, where);
 		return new Vec3(Mth.clamp(v.x, 0, 1), Mth.clamp(v.y, 0, 1), Mth.clamp(v.z, 0, 1));
 	}
 
+	// by location like /playsound, so resource pack only sounds work
 	private static ActionNode playSound(Args a) {
 		Holder<SoundEvent> sound = Holder.direct(SoundEvent.createVariableRangeEvent(a.id("sound")));
 		SoundSource source = a.has("source") ? source(a) : null;
@@ -265,16 +268,18 @@ public final class Effects {
 		SoundSource category = source == null ? SoundSource.NEUTRAL : source;
 		return c -> {
 			Vec3 pos = (Vec3) at.eval(c);
-			((Level) level.eval(c)).playSound(null, pos.x, pos.y, pos.z, sound, category, positive("volume", volume, c, where), positive("pitch", pitch, c, where));
+			((Level) level.eval(c)).playSound(null, pos.x, pos.y, pos.z, sound, category,
+				positive("volume", volume, c, where), positive("pitch", pitch, c, where));
 		};
 	}
 
 	private static SoundSource source(Args a) {
-		Where where = a.where().child("source");
+		Where where = a.where("source");
 		String name = a.literal("source");
 		if (name == null) throw new CompileException(where, "expected a sound source written right in the script, like \"hostile\"");
 		SoundSource source = (SoundSource) Behavior.SOUND_SOURCE.named(name);
-		if (source == null) throw new CompileException(where, "unknown sound source '" + name + "', use one of " + String.join(", ", Behavior.SOUND_SOURCE.names()));
+		if (source == null) throw new CompileException(where,
+			"unknown sound source '" + name + "', use one of " + String.join(", ", Behavior.SOUND_SOURCE.names()));
 		return source;
 	}
 
@@ -292,43 +297,49 @@ public final class Effects {
 		InteractionHand hand = Combat.hand(a);
 		if (a.has("hand") && !a.has("swing_time")) throw a.error("hand", "only does something together with \"swing_time\"");
 		Map<String, ValueNode<?>> values = new LinkedHashMap<>();
-		a.map("values").forEach((key, expr) -> values.put(key, a.value(expr)));
-		Where where = a.where();
+		Map<String, Where> where = a.wheres(), valueWhere = new HashMap<>();
+		a.map("values").forEach((key, expr) -> {
+			values.put(key, a.value(expr));
+			valueWhere.put(key, expr.where());
+		});
 		Map<String, Expr> body = a.map("first_person");
 		String word = a.literal("first_person");
-		JsonElement written = !body.isEmpty() ? new Expr.MapOf(body, where).encode() : word != null ? new JsonPrimitive(word) : null;
+		JsonElement written = !body.isEmpty() ? new Expr.MapOf(body, where.get("first_person")).encode() : word != null ? new JsonPrimitive(word) : null;
 		Moves.View fixed = written == null ? null : Moves.view(written);
 		if (written != null && (fixed == null || body.size() > 1)) {
-			throw new CompileException(where.child("first_person"), "expected \"vanilla\", \"model\", an animation id or {\"model\": id}");
+			throw new CompileException(where.get("first_person"), "expected \"vanilla\", \"model\", an animation id or {\"model\": id}");
 		}
 		ValueNode<?> companion = written == null && a.has("first_person") ? a.value("first_person") : null;
 		return c -> {
+			// take it first, the values can run a play block too
 			PlayerAttacks.Run attack = c.takeAttack();
 			LivingEntity e = (LivingEntity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to animate nothing", where);
-			ResourceLocation id = animationId((String) name.eval(c), where);
+			if (e == null) throw new ScriptException("tried to animate nothing", where.get("of"));
+			ResourceLocation id = animationId((String) name.eval(c), where.get("animation"));
 			Animation animation = Scripts.current().animation(id);
-			if (animation == null) throw new ScriptException("unknown animation " + id, where);
+			if (animation == null) throw new ScriptException("unknown animation " + id, where.get("animation"));
 			double s = speed.eval(c);
-			if (s > Playing.MAX_SPEED) throw new ScriptException("animation speed can't be " + s + ", " + Playing.MAX_SPEED + " at most", where);
+			if (s > Playing.MAX_SPEED) throw new ScriptException("animation speed can't be " + s + ", " + Playing.MAX_SPEED + " at most", where.get("speed"));
 			if (swingTime.eval(c)) s *= swingSpeed(e, hand, animation);
-			if (!Double.isFinite(s) || s <= 0) throw new ScriptException("animation speed can't be " + s, where);
+			if (!Double.isFinite(s) || s <= 0) throw new ScriptException("animation speed can't be " + s, where.get("speed"));
 			Moves.View view = fixed;
 			if (companion != null) {
 				String text = (String) companion.eval(c);
 				view = Moves.view(new JsonPrimitive(text));
-				if (view == null) throw new ScriptException("'" + text + "' isn't a valid animation id", where);
+				if (view == null) throw new ScriptException("'" + text + "' isn't a valid animation id", where.get("first_person"));
 			}
 			ResourceLocation firstPerson = view == null ? null : view.animation();
 			boolean model = view != null && view.model();
 			if (firstPerson != null) {
-				if (Scripts.current().animation(firstPerson) == null) throw new ScriptException("unknown animation " + firstPerson, where);
-				if (firstPerson.equals(id)) throw new ScriptException("first_person is the same as animation, first person needs its own file", where);
+				if (Scripts.current().animation(firstPerson) == null) throw new ScriptException("unknown animation " + firstPerson, where.get("first_person"));
+				if (firstPerson.equals(id))
+					throw new ScriptException("first_person is the same as animation, first person needs its own file", where.get("first_person"));
 			}
-			int in = ticks("fade_in", fadeIn, c, where), out = ticks("fade_out", fadeOut, c, where);
-			Map<String, Object> passed = given(id, values, c, where);
+			int in = ticks("fade_in", fadeIn, c, where.get("fade_in")), out = ticks("fade_out", fadeOut, c, where.get("fade_out"));
+			Map<String, Object> passed = given(id, values, c, valueWhere);
 			if (attack == null) Animator.play(e, animation, (float) s, in, out, firstPerson, model, passed);
-			else PlayerAttacks.playOwn((Player) e, attack, new Playing(animation, e.level().getGameTime(), (float) s, in, out, firstPerson, model, true, lean.eval(c), attack.sequence()), passed);
+			else PlayerAttacks.playOwn((Player) e, attack,
+				new Playing(animation, e.level().getGameTime(), (float) s, in, out, firstPerson, model, true, lean.eval(c), attack.sequence()), passed);
 		};
 	}
 
@@ -339,10 +350,10 @@ public final class Effects {
 		return animation.length() * 20 / Move.swingTicks(speed);
 	}
 
-	private static Map<String, Object> given(ResourceLocation id, Map<String, ValueNode<?>> values, Ctx c, Where where) {
+	private static Map<String, Object> given(ResourceLocation id, Map<String, ValueNode<?>> values, Ctx c, Map<String, Where> where) {
 		Map<String, Object> defaults = Scripts.current().animationValues().getOrDefault(id, AnimationValues.NONE).defaults(), given = new HashMap<>();
 		values.forEach((name, node) -> {
-			Where at = where.child("values").child(name);
+			Where at = where.get(name);
 			if (!defaults.containsKey(name)) throw new ScriptException(id + " has no value '" + name + "'", at);
 			Object value = node.eval(c);
 			ValueType type = AnimationValues.type(defaults.get(name));
@@ -373,6 +384,7 @@ public final class Effects {
 			LivingEntity e = (LivingEntity) of.eval(c);
 			if (e == null) throw new ScriptException("tried to play a move on nothing", where);
 			NativeMoves.Move move = move(e, (String) name.eval(c), where);
+			// don't cut the mob's own attacks off halfway
 			boolean blocking = move.kind() == NativeMoves.Kind.ANIMATION || move.kind() == NativeMoves.Kind.ATTACK_STATE;
 			try {
 				if (blocking && !replace.eval(c) && NativeMoves.playing(e, null)) return;

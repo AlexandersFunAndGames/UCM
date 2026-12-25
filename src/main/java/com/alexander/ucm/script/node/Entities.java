@@ -79,6 +79,7 @@ public final class Entities {
 		.put("living", LivingEntity.class)
 		.put("mob", Mob.class)
 		.put("monster", Monster.class)
+		// slimes, ghasts and hoglins don't extend Monster
 		.put("enemy", Enemy.class)
 		.put("neutral", NeutralMob.class)
 		.put("animal", Animal.class)
@@ -92,6 +93,7 @@ public final class Entities {
 		.put("vehicle", VehicleEntity.class)
 		.build();
 
+	// vanilla drops motion above this when it loads nbt
 	private static final double MAX_MOTION = 10;
 
 	private static final double MAX_RADIUS = 128;
@@ -103,6 +105,7 @@ public final class Entities {
 		r.accept("spawn", NodeType.value(ENTITY).id("entity", IdKind.ENTITY).in("level", LEVEL).in("at", VEC3).side(Side.SERVER).acts().build(Entities::spawn));
 		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", IdKind.ITEM).optional("hand", STRING).build(Entities::holding));
 		r.accept("is_a", NodeType.value(BOOLEAN).in("of", ANY).in("kind", IdKind.ENTITY_KINDS).build(Entities::isA));
+		// the input can't be called type, that key names the node
 		r.accept("is_type", NodeType.value(BOOLEAN).in("of", ENTITY).in("entity_type", IdKind.ENTITIES).build(Entities::isType));
 		r.accept("key_down", NodeType.value(BOOLEAN).id("key", IdKind.KEY).in("of", PLAYER).side(Side.SERVER).build(a -> {
 			ResourceLocation key = a.packKey("key");
@@ -127,9 +130,12 @@ public final class Entities {
 	static void properties(BiConsumer<String, Property> p) {
 		p.accept("position", Property.of(ENTITY, VEC3, Entity::position, null));
 		p.accept("motion", Property.of(ENTITY, VEC3, Entity::getDeltaMovement, Entities::setMotion).limit(MAX_MOTION));
-		p.accept("motion_x", Property.number(ENTITY, (Entity e) -> e.getDeltaMovement().x, (Entity e, double x) -> setMotion(e, e.getDeltaMovement().with(Direction.Axis.X, x))).limit(MAX_MOTION));
-		p.accept("motion_y", Property.number(ENTITY, (Entity e) -> e.getDeltaMovement().y, (Entity e, double y) -> setMotion(e, e.getDeltaMovement().with(Direction.Axis.Y, y))).limit(MAX_MOTION));
-		p.accept("motion_z", Property.number(ENTITY, (Entity e) -> e.getDeltaMovement().z, (Entity e, double z) -> setMotion(e, e.getDeltaMovement().with(Direction.Axis.Z, z))).limit(MAX_MOTION));
+		p.accept("motion_x", Property.number(ENTITY, (Entity e) -> e.getDeltaMovement().x,
+			(Entity e, double x) -> setMotion(e, e.getDeltaMovement().with(Direction.Axis.X, x))).limit(MAX_MOTION));
+		p.accept("motion_y", Property.number(ENTITY, (Entity e) -> e.getDeltaMovement().y,
+			(Entity e, double y) -> setMotion(e, e.getDeltaMovement().with(Direction.Axis.Y, y))).limit(MAX_MOTION));
+		p.accept("motion_z", Property.number(ENTITY, (Entity e) -> e.getDeltaMovement().z,
+			(Entity e, double z) -> setMotion(e, e.getDeltaMovement().with(Direction.Axis.Z, z))).limit(MAX_MOTION));
 		p.accept("on_ground", Property.bool(ENTITY, Entity::onGround, null));
 		p.accept("no_gravity", Property.bool(ENTITY, Entity::isNoGravity, Entity::setNoGravity));
 		p.accept("is_baby", Property.bool(LIVING, LivingEntity::isBaby, null));
@@ -141,11 +147,15 @@ public final class Entities {
 		p.accept("is_blocking", Property.bool(LIVING, LivingEntity::isBlocking, null));
 		p.accept("is_using_item", Property.bool(LIVING, LivingEntity::isUsingItem, null));
 		p.accept("target", Property.of(MOB, LIVING, Mob::getTarget, Entities::setTarget));
-		p.accept("persistent", Property.bool(MOB, Mob::isPersistenceRequired, (Mob e, Boolean persistent) -> ((MobAccessor) e).ucm$setPersistenceRequired(persistent)));
+		p.accept("persistent", Property.bool(MOB, Mob::isPersistenceRequired,
+			(Mob e, Boolean persistent) -> ((MobAccessor) e).ucm$setPersistenceRequired(persistent)));
 		p.accept("aggressive", Property.bool(MOB, Mob::isAggressive, null));
-		p.accept("food", Property.number(PLAYER, (Player e) -> e.getFoodData().getFoodLevel(), (Player e, double food) -> e.getFoodData().setFoodLevel(Mth.clamp((int) food, 0, 20))));
-		p.accept("saturation", Property.number(PLAYER, (Player e) -> e.getFoodData().getSaturationLevel(), (Player e, double saturation) -> e.getFoodData().setSaturation((float) Mth.clamp(saturation, 0, e.getFoodData().getFoodLevel()))));
-		p.accept("xp_level", Property.number(PLAYER, (Player e) -> e.experienceLevel, (Player e, double level) -> e.giveExperienceLevels(Math.max(0, (int) level) - e.experienceLevel)));
+		p.accept("food", Property.number(PLAYER, (Player e) -> e.getFoodData().getFoodLevel(),
+			(Player e, double food) -> e.getFoodData().setFoodLevel(Mth.clamp((int) food, 0, 20))));
+		p.accept("saturation", Property.number(PLAYER, (Player e) -> e.getFoodData().getSaturationLevel(),
+			(Player e, double saturation) -> e.getFoodData().setSaturation((float) Mth.clamp(saturation, 0, e.getFoodData().getFoodLevel()))));
+		p.accept("xp_level", Property.number(PLAYER, (Player e) -> e.experienceLevel,
+			(Player e, double level) -> e.giveExperienceLevels(Math.max(0, (int) level) - e.experienceLevel)));
 		p.accept("is_creative", Property.bool(PLAYER, Player::isCreative, null));
 		p.accept("is_spectator", Property.bool(PLAYER, Player::isSpectator, null));
 		p.accept("type", Property.of(ENTITY, STRING, (Entity e) -> BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(), null));
@@ -156,6 +166,7 @@ public final class Entities {
 		p.accept("look", Property.of(ENTITY, VEC3, Entity::getLookAngle, null));
 		p.accept("yaw", Property.number(ENTITY, Entity::getYRot, (Entity e, double yaw) -> {
 			float y = (float) Mth.wrapDegrees(yaw);
+			// players control their own rotation, teleport to sync it
 			if (e instanceof ServerPlayer player) {
 				player.connection.teleport(player.getX(), player.getY(), player.getZ(), y, player.getXRot());
 				return;
@@ -171,7 +182,8 @@ public final class Entities {
 		}));
 		p.accept("age", Property.number(ENTITY, (Entity e) -> e.tickCount, null));
 		p.accept("air", Property.number(ENTITY, Entity::getAirSupply, (Entity e, double air) -> e.setAirSupply((int) air)));
-		p.accept("fire_time", Property.number(ENTITY, (Entity e) -> Math.max(0, e.getRemainingFireTicks()) / 20.0, (Entity e, double seconds) -> e.setRemainingFireTicks(Math.max(0, (int) (seconds * 20)))));
+		p.accept("fire_time", Property.number(ENTITY, (Entity e) -> Math.max(0, e.getRemainingFireTicks()) / 20.0,
+			(Entity e, double seconds) -> e.setRemainingFireTicks(Math.max(0, (int) (seconds * 20)))));
 		p.accept("frozen_time", Property.number(ENTITY, Entity::getTicksFrozen, (Entity e, double ticks) -> e.setTicksFrozen(Math.max(0, (int) ticks))));
 		p.accept("fall_distance", Property.number(ENTITY, (Entity e) -> e.fallDistance, (Entity e, double distance) -> e.fallDistance = (float) Math.max(0, distance)));
 		p.accept("is_alive", Property.bool(ENTITY, Entity::isAlive, null));
@@ -201,8 +213,10 @@ public final class Entities {
 		mob.setTarget(target);
 		Brain<?> brain = mob.getBrain();
 		if (!brain.checkMemory(MemoryModuleType.ATTACK_TARGET, MemoryStatus.REGISTERED)) return;
+		// read it back, the change target event can block or swap it
 		LivingEntity stored = ((MobAccessor) mob).ucm$getTarget();
 		brain.setMemory(MemoryModuleType.ATTACK_TARGET, stored);
+		// like StartAttacking, a stale timestamp makes the brain drop the target right away
 		if (stored != null) brain.eraseMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
 	}
 
@@ -235,7 +249,8 @@ public final class Entities {
 			Level l = origin instanceof Entity e ? e.level() : (Level) level.eval(c);
 			Vec3 pos = origin instanceof Entity e ? e.position() : (Vec3) origin;
 			Object skip = exclude == null ? null : exclude.eval(c);
-			List<LivingEntity> found = l.getEntitiesOfClass(LivingEntity.class, new AABB(pos, pos).inflate(range), e -> e != skip && e.isAlive() && !e.isSpectator()
+			List<LivingEntity> found = l.getEntitiesOfClass(LivingEntity.class, new AABB(pos, pos).inflate(range),
+				e -> e != skip && e.isAlive() && !e.isSpectator()
 					&& e.distanceToSqr(pos) <= range * range && filter.test(e.getType().builtInRegistryHolder()));
 			found.sort(Comparator.comparingDouble(e -> e.distanceToSqr(pos)));
 			return found.size() > count ? found.subList(0, (int) count) : found;
@@ -262,7 +277,7 @@ public final class Entities {
 	}
 
 	private static BoolNode holding(Args a) {
-		Where handWhere = a.where().child("hand");
+		Where handWhere = a.where("hand");
 		String hand = a.has("hand") ? a.literal("hand") : "main";
 		if (!"main".equals(hand) && !"off".equals(hand) && !"either".equals(hand)) {
 			throw new CompileException(handWhere, "expected \"main\", \"off\" or \"either\" written right in the script");
@@ -271,7 +286,8 @@ public final class Entities {
 		Predicate<Holder<Item>> item = a.idOrTag("item", BuiltInRegistries.ITEM);
 		ValueNode<?> of = a.value("of");
 		return c -> of.eval(c) instanceof LivingEntity e
-			&& (main && item.test(Hits.held(e, InteractionHand.MAIN_HAND).getItemHolder()) || off && item.test(Hits.held(e, InteractionHand.OFF_HAND).getItemHolder()));
+			&& (main && item.test(Hits.held(e, InteractionHand.MAIN_HAND).getItemHolder())
+				|| off && item.test(Hits.held(e, InteractionHand.OFF_HAND).getItemHolder()));
 	}
 
 	private static BoolNode isA(Args a) {
@@ -286,6 +302,7 @@ public final class Entities {
 		try {
 			return Class.forName(name, false, Entities.class.getClassLoader());
 		} catch (ClassNotFoundException | LinkageError | RuntimeException e) {
+			// a client class on a server throws FML's RuntimeException
 			throw a.error("kind", "'" + name + "' isn't a kind or a java class");
 		}
 	}

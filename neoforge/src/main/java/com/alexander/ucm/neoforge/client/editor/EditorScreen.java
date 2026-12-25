@@ -6,7 +6,6 @@ import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.editor.TagFiles;
 import com.alexander.ucm.editor.anim.Draft;
-import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.Cursor;
 import com.alexander.ucm.editor.model.Schema;
 import com.alexander.ucm.editor.model.ScriptFile;
@@ -21,7 +20,6 @@ import com.alexander.ucm.neoforge.EditorSavePayload;
 import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -685,8 +683,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	@Override
-	public void readOnlyMenu(TreeBuilder.Menu menu, Block block) {
-		if (block.id() != null && file.kind() != ScriptFile.Kind.ATTACK) menu.leaf("ucm.editor.block.override", () -> override(block));
+	public void readOnlyMenu(TreeBuilder.Menu menu) {
 		menu.leaf(Component.translatable("ucm.editor.copy_to_pack", PackPicker.name(EditorClient.pack, false)), this::copyToPack);
 	}
 
@@ -695,12 +692,14 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		if (!waiting()) inPack(() -> PacketDistributor.sendToServer(new EditorAddPayload(EditorClient.pack, id)));
 	}
 
-	private void override(Block block) {
-		ResourceLocation target = ResourceLocation.parse(id);
-		JsonObject override = new JsonObject();
-		override.addProperty("target", target + "#" + block.id());
-		override.add("replace", block.encode().deepCopy());
-		open(target.getNamespace() + ":overrides/" + target.getPath() + "/" + block.id(), EditorFiles.pretty(override));
+	@Override
+	public void openOverride(String fileId, String text) {
+		if (!nodes.containsKey(fileId)) {
+			open(fileId, text);
+			return;
+		}
+		load(fileId);
+		if (!nodes.get(fileId).getContent().editable()) status.setText(Component.translatable("ucm.editor.new.exists", fileId));
 	}
 
 	private void save() {

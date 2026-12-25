@@ -53,7 +53,8 @@ public final class Compiler {
 	private boolean failed;
 	private boolean cancellable;
 
-	public Compiler(ResourceLocation file, Side side, @Nullable HolderLookup.Provider registries, Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables,
+	public Compiler(ResourceLocation file, Side side, @Nullable HolderLookup.Provider registries,
+		Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables,
 		Set<ResourceLocation> packKeys, List<LoadError> errors) {
 		this.file = file;
 		this.side = side;
@@ -98,12 +99,14 @@ public final class Compiler {
 		List<Expr> items = expr instanceof Expr.ListOf list ? list.items() : List.of(expr);
 		List<ActionNode> actions = new ArrayList<>(items.size());
 		List<Where> wheres = new ArrayList<>(items.size());
-		for (Expr item : items) {
+		for (int i = 0; i < items.size(); i++) {
+			Expr item = items.get(i);
 			int depth = scopes.size();
 			try {
-				actions.add(action(item));
+				actions.add(action(item, expr instanceof Expr.ListOf ? expr.where().index(i) : expr.where()));
 				wheres.add(item.where());
 			} catch (CompileException e) {
+				// a loop that failed mid compile still has its scope pushed
 				while (scopes.size() > depth) pop();
 				if (item instanceof NodeSpec spec && spec.args().get("name") instanceof Expr.Literal name) broken.add(name.value().getAsString());
 				report(e);
@@ -134,27 +137,35 @@ public final class Compiler {
 		if (e.getMessage() != null) errors.add(new LoadError(e.where(), e.getMessage()));
 	}
 
-	private ActionNode action(Expr item) {
-		if (!(item instanceof NodeSpec spec)) throw new CompileException(item.where(), "a value on its own does nothing, this needs an action");
+	private ActionNode action(Expr item, Where slot) {
+		if (!(item instanceof NodeSpec spec)) throw new CompileException(blame(item, slot), "a value on its own does nothing, this needs an action");
 		Compiled compiled = node(spec, ValueType.ANY);
 		if (compiled.node() instanceof ActionNode action) return action;
 		ValueNode<?> value = asValue(compiled);
 		return c -> value.eval(c);
 	}
 
+	// files only differ at override edges, then blame the override
+	Where blame(Expr expr, Where slot) {
+		return slot.file().equals(file) ? expr.where() : slot;
+	}
+
 	Compiled compile(Expr expr, ValueType expected, Where slot) {
+		Where where = blame(expr, slot);
 		Compiled compiled = switch (expr) {
 			case NodeSpec spec -> {
 				Compiled n = node(spec, expected);
-				if (n.type() == null) throw new CompileException(spec.where(), Parser.shortId(spec.type()) + " does something but gives no value, so it can't go here");
+				if (n.type() == null) throw new CompileException(where, Parser.shortId(spec.type()) +
+					" does something but gives no value, so it can't go here");
 				yield n;
 			}
-			case Expr.Literal literal -> literal(literal, expected);
+			case Expr.Literal literal -> literal(literal, expected, where);
 			case Expr.Var var -> variable(var);
-			case Expr.ListOf list -> list(list, expected);
-			case Expr.MapOf map -> throw new CompileException(map.where(), "missing \"type\"");
+			case Expr.ListOf list -> list(list, expected, where);
+			case Expr.MapOf map -> throw new CompileException(where, "missing \"type\"");
 		};
-		if (!expected.accepts(compiled.type())) throw mismatch(slot, expected, compiled.type() == ValueType.ANY ? "this could be anything" : "this is " + compiled.type().words(), compiled.type());
+		if (!expected.accepts(compiled.type())) throw mismatch(where, expected,
+			compiled.type() == ValueType.ANY ? "this could be anything" : "this is " + compiled.type().words(), compiled.type());
 		return compiled;
 	}
 
@@ -168,7 +179,7 @@ public final class Compiler {
 		return new Compiled(node, type.output(args));
 	}
 
-	private static Compiled literal(Expr.Literal literal, ValueType expected) {
+	private static Compiled literal(Expr.Literal literal, ValueType expected, Where where) {
 		JsonPrimitive p = literal.value();
 		boolean any = expected == ValueType.ANY;
 		if (p.isNumber() && (any || expected == ValueType.NUMBER)) {
@@ -188,7 +199,7 @@ public final class Compiler {
 			return new Compiled((ValueNode<String>) c -> v, ValueType.STRING);
 		}
 		ValueType got = p.isNumber() ? ValueType.NUMBER : p.isBoolean() ? ValueType.BOOLEAN : ValueType.STRING;
-		throw mismatch(literal.where(), expected, StringUtils.abbreviate(literal.value().toString(), 40) + " is " + got.words(), got);
+		throw mismatch(where, expected, StringUtils.abbreviate(literal.value().toString(), 40) + " is " + got.words(), got);
 	}
 
 	private static CompileException mismatch(Where where, ValueType expected, String given, ValueType got) {
@@ -207,8 +218,8 @@ public final class Compiler {
 		return new Compiled((ValueNode<Object>) c -> c.obj(slot), v.type());
 	}
 
-	private Compiled list(Expr.ListOf list, ValueType expected) {
-		if (expected != ValueType.ANY && !expected.isList()) throw new CompileException(list.where(), "needs " + expected.words() + ", but this is a list");
+	private Compiled list(Expr.ListOf list, ValueType expected, Where where) {
+		if (expected != ValueType.ANY && !expected.isList()) throw new CompileException(where, "needs " + expected.words() + ", but this is a list");
 		ValueType want = expected.element();
 		ValueNode<?>[] items = new ValueNode<?>[list.items().size()];
 		ValueType element = null;
@@ -267,14 +278,16 @@ public final class Compiler {
 	DataKey dataKey(String name, Where where) {
 		ResourceLocation id = resolve(name, where);
 		DataKey key = keys.get(id);
-		if (key == null) throw new CompileException(where, "unknown data key '" + id + "', declare it in data/" + id.getNamespace() + "/ucm/data/" + id.getPath() + ".json");
+		if (key == null) throw new CompileException(where,
+			"unknown data key '" + id + "', declare it in data/" + id.getNamespace() + "/ucm/data/" + id.getPath() + ".json");
 		return key;
 	}
 
 	Table table(String name, Where where) {
 		ResourceLocation id = resolve(name, where);
 		Table table = tables.get(id);
-		if (table == null) throw new CompileException(where, "unknown table '" + id + "', declare it in data/" + id.getNamespace() + "/ucm/tables/" + id.getPath() + ".json");
+		if (table == null) throw new CompileException(where,
+			"unknown table '" + id + "', declare it in data/" + id.getNamespace() + "/ucm/tables/" + id.getPath() + ".json");
 		return table;
 	}
 

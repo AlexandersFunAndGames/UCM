@@ -54,30 +54,31 @@ class Header {
 		switch (file.kind()) {
 			case EVENT -> {
 				String trigger = header.get("trigger") instanceof JsonPrimitive p ? p.getAsString() : "";
-				form.addChild(row("events", "trigger", trigger(trigger)));
+				form.addChild(setting("events", "trigger", trigger(trigger)));
 				ResourceLocation triggerId = Parser.id(trigger);
 				Trigger picked = triggerId == null ? null : Triggers.REGISTRY.get(triggerId);
-				if (picked == null || picked.self() != ValueType.LEVEL || header.containsKey("entities")) form.addChild(row("events", "entities", entities(header.get("entities"))));
-				form.addChild(row("events", "priority", field("priority", header.get("priority"), "-?[0-9]*")));
+				if (picked == null || picked.self() != ValueType.LEVEL || header.containsKey("entities")) form.addChild(setting("events", "entities", entities(header.get("entities"))));
+				form.addChild(setting("events", "priority", field("priority", header.get("priority"), "-?[0-9]*"), new JsonPrimitive(0)));
 				if (picked != null && picked.key() != null || header.containsKey("key")) {
 					boolean pack = picked != null && picked.key() == IdKind.KEY;
-					form.addChild(row("events", "key", pack ? packKey(header.get("key")) : field("key", header.get("key"), ".*")));
+					form.addChild(setting("events", "key", pack ? packKey(header.get("key")) : field("key", header.get("key"), ".*")));
 				}
 			}
 			case GOAL -> {
-				form.addChild(row("goals", "entities", entities(header.get("entities"))));
-				form.addChild(row("goals", "priority", field("priority", header.get("priority"), "-?[0-9]*")));
-				form.addChild(row("goals", "cooldown", field("cooldown", header.get("cooldown"), "[0-9.]*")));
-				form.addChild(row("goals", "state", types("state", header.get("state"))));
+				form.addChild(setting("goals", "entities", entities(header.get("entities"))));
+				form.addChild(setting("goals", "priority", field("priority", header.get("priority"), "-?[0-9]*")));
+				form.addChild(setting("goals", "cooldown", field("cooldown", header.get("cooldown"), "[0-9.]*"), new JsonPrimitive(0)));
+				form.addChild(setting("goals", "state", types("state", header.get("state"))));
 				form.addChild(fold());
 				if (view.advanced) advanced(form, header);
 			}
 			case FUNCTION -> {
-				form.addChild(row("functions", "params", types("params", header.get("params"))));
-				form.addChild(row("functions", "returns", returns(header.get("returns"))));
+				form.addChild(setting("functions", "params", types("params", header.get("params"))));
+				form.addChild(setting("functions", "returns", returns(header.get("returns"))));
 			}
 			case OVERRIDE -> {
 				form.addChild(row("overrides", "target", field("target", header.get("target"), ".*")));
+				form.addChild(row("overrides", "path", field("path", header.get("path"), ".*")));
 				form.addChild(row("overrides", "priority", field("priority", header.get("priority"), "-?[0-9]*")));
 			}
 		}
@@ -100,17 +101,17 @@ class Header {
 	private void advanced(UIElement form, Map<String, JsonElement> header) {
 		UIElement selector = selector(header.get("selector"));
 		selector.setId("goal_selector");
-		form.addChild(row("goals", "selector", selector));
+		form.addChild(setting("goals", "selector", selector, new JsonPrimitive("goal")));
 		boolean brain = header.get("selector") instanceof JsonPrimitive p && p.getAsString().equals("brain");
 		if (brain || header.containsKey("activity")) {
 			UIElement activity = field("activity", header.get("activity"), "[a-z0-9_.:/-]*");
 			activity.setId("activity");
-			form.addChild(row("goals", "activity", activity));
+			form.addChild(setting("goals", "activity", activity));
 		}
-		if (!brain || header.containsKey("flags")) form.addChild(row("goals", "flags", flags(header.get("flags"))));
+		if (!brain || header.containsKey("flags")) form.addChild(setting("goals", "flags", flags(header.get("flags"))));
 		boolean moves = header.get("flags") instanceof JsonArray flags && Stream.of("move", "look", "jump").anyMatch(flag -> flags.contains(new JsonPrimitive(flag)));
-		if (!brain || header.containsKey("replaceable")) form.addChild(row("goals", "replaceable", option(header, "replaceable", true)));
-		if (!brain || header.containsKey("pause_brain")) form.addChild(row("goals", "pause_brain", option(header, "pause_brain", moves)));
+		if (!brain || header.containsKey("replaceable")) form.addChild(setting("goals", "replaceable", option(header, "replaceable", true), new JsonPrimitive(true)));
+		if (!brain || header.containsKey("pause_brain")) form.addChild(setting("goals", "pause_brain", option(header, "pause_brain", moves), new JsonPrimitive(moves)));
 	}
 
 	static Selector<String> triggers(String trigger) {
@@ -283,6 +284,16 @@ class Header {
 		chip.addChild(BlockView.white(name));
 		if (view.editable()) chip.addChild(view.button(Themes.REMOVE, "ucm.editor.header.entities.remove", remove));
 		return chip;
+	}
+
+	private UIElement setting(String folder, String key, UIElement input) {
+		return setting(folder, key, input, null);
+	}
+
+	private UIElement setting(String folder, String key, UIElement input, @Nullable JsonElement fallback) {
+		UIElement row = row(folder, key, input);
+		view.overrides.spot(row, key, fallback);
+		return row;
 	}
 
 	static UIElement row(String folder, String key, UIElement input) {

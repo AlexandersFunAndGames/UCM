@@ -10,10 +10,6 @@ import java.util.Map;
 import java.util.function.UnaryOperator;
 
 public record NodeSpec(ResourceLocation type, Map<String, Expr> args, @Nullable String id, @Nullable JsonObject meta, Where where) implements Expr {
-	public NodeSpec withId(@Nullable String id) {
-		return new NodeSpec(type, args, id, meta, where);
-	}
-
 	@Override
 	public JsonElement encode() {
 		JsonObject object = new JsonObject();

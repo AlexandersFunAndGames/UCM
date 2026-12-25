@@ -9,6 +9,7 @@ import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.Ctx;
@@ -30,6 +31,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -235,6 +237,68 @@ class CoreTests {
 		ScriptException thrown = assertThrows(ScriptException.class, () -> call(far, "knob"), "runtime error should name the override");
 		assertTrue(thrown.getMessage().startsWith("ucmtest:overrides/far_knob at replace:"),
 			"runtime error should name the override, got " + thrown.getMessage());
+	}
+
+	@Test
+	void overridePath() {
+		Scripts scripts = load("functions/knob", """
+			{"returns": "number", "value": {"type": "add", "a": 5, "b": {"type": "multiply", "a": 2, "b": 3}}}""", "overrides/a", """
+			{"target": "ucmtest:functions/knob", "path": "value.a", "replace": {"type": "multiply", "a": "$original", "b": 10}}""", "overrides/b", """
+			{"target": "ucmtest:functions/knob", "path": "value.b", "replace": {"type": "subtract", "a": "$original", "b": 1}}""", "overrides/c", """
+			{"target": "ucmtest:functions/knob", "path": "value.b.a", "priority": 1, "replace": 4}""", "overrides/d", """
+			{"target": "ucmtest:functions/knob", "path": "value.a", "priority": 1, "replace": {"type": "add", "a": "$original", "b": "$original"}}""");
+		assertNoErrors(scripts);
+		assertEquals(111.0, call(scripts, "knob"), "(5 * 10) twice, plus 4 * 3 - 1");
+	}
+
+	@Test
+	void overrideIdPath() {
+		Scripts scripts = load("functions/knob", """
+			{"returns": "number", "value": {"type": "add", "a": 100, "b": {"type": "add", "id": "base", "a": 1, "b": 2}}}""", "overrides/field", """
+			{"target": "ucmtest:functions/knob#base", "path": "b", "replace": {"type": "multiply", "a": "$original", "b": 10}}""", "overrides/block", """
+			{"target": "ucmtest:functions/knob#base", "replace": {"type": "multiply", "a": "$original", "b": 2}}""");
+		assertNoErrors(scripts);
+		assertEquals(142.0, call(scripts, "knob"), "100 + (1 + 2 * 10) * 2");
+	}
+
+	@Test
+	void overrideSetting() {
+		Scripts scripts = load("events/tick", """
+			{"trigger": "entity_tick", "priority": 2, "actions": []}""", "overrides/priority", """
+			{"target": "ucmtest:events/tick", "path": "priority", "replace": 7}""", "functions/size", """
+			{"returns": "number", "value": {"type": "length", "vec": {"type": "vec3", "y": 3}}}""", "overrides/left_out", """
+			{"target": "ucmtest:functions/size", "path": "value.vec.x", "replace": 4}""");
+		assertNoErrors(scripts);
+		assertEquals(7, scripts.events(Triggers.ENTITY_TICK).all().get(0).priority(), "event priority");
+		assertEquals(5.0, call(scripts, "size"), "x was left out");
+	}
+
+	@Test
+	void overridePathErrors() {
+		Scripts scripts = load("functions/fine", """
+			{"returns": "number", "value": {"type": "add", "a": 1, "b": {"type": "abs", "value": -2}}}""", "overrides/nowhere", """
+			{"target": "ucmtest:functions/fine", "path": "value.c.d", "replace": 1}""", "overrides/gone", """
+			{"target": "ucmtest:functions/fine", "path": "value.b.value", "priority": 1, "replace": 1}""", "overrides/around", """
+			{"target": "ucmtest:functions/fine", "path": "value.b", "replace": 5}""", "functions/unknown", """
+			{"returns": "number", "value": {"type": "add", "a": 1, "b": 2}}""", "overrides/unknown", """
+			{"target": "ucmtest:functions/unknown", "path": "value.b", "replace": {"type": "abs", "value": 1, "valeu": 2}}""", "functions/wrong", """
+			{"returns": "number", "value": {"type": "add", "a": 1, "b": 2}}""", "overrides/wrong", """
+			{"target": "ucmtest:functions/wrong", "path": "value.b", "replace": {"type": "not", "value": true}}""", "events/tick", """
+			{"trigger": "entity_tick", "actions": []}""", "overrides/setting", """
+			{"target": "ucmtest:events/tick", "path": "priority", "replace": "high"}""", "functions/list", """
+			{"body": [{"type": "if", "condition": true, "then": []}]}""", "overrides/list", """
+			{"target": "ucmtest:functions/list", "path": "body", "replace": ["$original"]}""", "goals/slam", """
+			{"entities": "minecraft:zombie", "priority": 1, "can_start": true, "phases": [{"name": "a", "start": []}]}""", "overrides/phase", """
+			{"target": "ucmtest:goals/slam", "path": "phases[0]", "replace": {"name": "b", "start": [{"type": "nope"}]}}""");
+		assertEquals(6.0, call(scripts, "fine"), "an override with no place to go leaves the rest alone");
+		assertEquals(Set.of("overrides/nowhere at path", "overrides/gone at path",
+			"overrides/unknown at replace.valeu", "functions/unknown", "overrides/wrong at replace", "functions/wrong",
+			"events/tick at priority", "overrides/setting at replace", "events/tick", "overrides/list at replace[0]", "functions/list",
+			"overrides/phase at replace.start[0].type", "goals/slam"),
+			scripts.errors().stream().map(e -> new Where(e.file(), e.path()).toString().replace("ucmtest:", "")).collect(Collectors.toSet()), "errors " + scripts.errors());
+		for (String[] pair : new String[][] {{"functions/unknown", "overrides/unknown"}, {"functions/wrong", "overrides/wrong"}, {"events/tick", "overrides/setting"}, {"goals/slam", "overrides/phase"}}) {
+			assertTrue(scripts.errors().contains(new LoadError(id(pair[0]), "", "disabled because override ucmtest:" + pair[1] + " failed")), pair[0] + " names its override: " + scripts.errors());
+		}
 	}
 
 	@Test

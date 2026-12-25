@@ -81,11 +81,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public final class Scripts {
-	private static final String FUNCTIONS = "functions/";
-	private static final String OVERRIDES = "overrides/";
-	private static final String EVENTS = "events/";
+	public static final String FUNCTIONS = "functions/";
+	public static final String OVERRIDES = "overrides/";
+	public static final String EVENTS = "events/";
 	private static final String DATA = "data/";
-	private static final String GOALS = "goals/";
+	public static final String GOALS = "goals/";
 	private static final String AI = "ai/";
 	private static final String ANIMATIONS = "animations/";
 	private static final ResourceLocation PLAY_ANIMATION = Constants.id("play_animation");
@@ -280,7 +280,6 @@ public final class Scripts {
 		Map<ResourceLocation, Source> sources = new TreeMap<>();
 		Map<ResourceLocation, EventSource> eventSources = new TreeMap<>();
 		Map<ResourceLocation, GoalSource> goalSources = new TreeMap<>();
-		Map<ResourceLocation, JsonElement> overrides = new TreeMap<>();
 		Map<ResourceLocation, AiEdit> ai = new TreeMap<>();
 		Map<ResourceLocation, JsonElement> animationFiles = new HashMap<>();
 		Map<ResourceLocation, JsonElement> weaponFiles = new HashMap<>();
@@ -288,19 +287,20 @@ public final class Scripts {
 		Map<ResourceLocation, DataKey> keys = new HashMap<>();
 		Map<ResourceLocation, List<Table.Copy>> tableFiles = new TreeMap<>(copies);
 		Map<ResourceLocation, PackKey> packKeys = loaded == null ? new HashMap<>() : new HashMap<>(loaded.packKeys);
-		Set<ResourceLocation> broken = new HashSet<>();
-		files.forEach((file, json) -> {
+		Overrides overrides = new Overrides(files, errors);
+		overrides.files().forEach((file, json) -> {
+			int firstError = errors.size();
 			if (file.getPath().startsWith(FUNCTIONS)) {
-				Source source = Source.parse(file, json, errors);
-				if (source == null) broken.add(file);
+				Source source = Source.parse(file, json, overrides.parser(file, errors));
+				if (source == null) overrides.blame(file, errors, firstError);
 				else sources.put(file, source);
 			} else if (file.getPath().startsWith(EVENTS)) {
-				EventSource source = EventSource.parse(file, json, errors);
-				if (source == null) broken.add(file);
+				EventSource source = EventSource.parse(file, json, overrides.parser(file, errors));
+				if (source == null) overrides.blame(file, errors, firstError);
 				else eventSources.put(file, source);
 			} else if (file.getPath().startsWith(GOALS)) {
-				GoalSource source = GoalSource.parse(file, json, errors);
-				if (source == null) broken.add(file);
+				GoalSource source = GoalSource.parse(file, json, overrides.parser(file, errors));
+				if (source == null) overrides.blame(file, errors, firstError);
 				else goalSources.put(file, source);
 			} else if (file.getPath().startsWith(AI)) {
 				AiEdit edit = aiEdit(file, json, errors, warnings);
@@ -311,8 +311,6 @@ public final class Scripts {
 				weaponFiles.put(file, json);
 			} else if (file.getPath().startsWith(Attacks.ATTACKS)) {
 				attackFiles.put(file, json);
-			} else if (file.getPath().startsWith(OVERRIDES)) {
-				overrides.put(file, json);
 			} else if (file.getPath().startsWith(DATA)) {
 				ResourceLocation id = file.withPath(file.getPath().substring(DATA.length()));
 				DataKey key = DataKey.parse(file, id, json, errors);
@@ -322,7 +320,7 @@ public final class Scripts {
 			} else if (file.getPath().startsWith(PackKey.KEYS)) {
 				PackKey key = PackKey.parse(file, json, errors);
 				if (key != null) packKeys.put(key.id(), key);
-			} else if (!file.getPath().startsWith("moves/")) {
+			} else if (!file.getPath().startsWith(OVERRIDES) && !file.getPath().startsWith("moves/")) {
 				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/ or ucm/keys/"));
 			}
 		});
@@ -331,12 +329,6 @@ public final class Scripts {
 			Table table = Table.merge(file, packs, errors);
 			if (table != null) tables.put(table.id(), table);
 		});
-
-		Map<ResourceLocation, Map<String, Expr>> roots = new HashMap<>();
-		sources.forEach((file, source) -> roots.put(file, source.roots()));
-		eventSources.forEach((file, source) -> roots.put(file, source.roots()));
-		goalSources.forEach((file, source) -> roots.put(file, source.roots()));
-		Overrides.apply(overrides, roots, broken, errors);
 
 		Map<ResourceLocation, ScriptFunction> functions = new HashMap<>();
 		Map<ScriptFunction, Source> functionSources = new LinkedHashMap<>();
@@ -363,7 +355,7 @@ public final class Scripts {
 			Node result = resultExpr == null ? null : compiler.value(resultExpr, source.returns());
 			if (compiler.failed()) {
 				failed.add(function);
-				blameOverrides(source.file(), errors, firstError);
+				overrides.blame(source.file(), errors, firstError);
 			} else {
 				function.define(slots, compiler.frameSize(), body, result);
 			}
@@ -378,7 +370,9 @@ public final class Scripts {
 				if (failed.contains(caller)) continue;
 				ScriptFunction callee = brokenCallee(entry.getValue(), failed);
 				if (callee == null) continue;
-				errors.add(new LoadError(functionSources.get(caller).file(), "", "calls " + callee.id() + ", which failed to load"));
+				ResourceLocation file = functionSources.get(caller).file();
+				errors.add(new LoadError(file, "", "calls " + callee.id() + ", which failed to load"));
+				overrides.blame(file, errors, errors.size() - 1);
 				failed.add(caller);
 				changed = true;
 			}
@@ -386,12 +380,13 @@ public final class Scripts {
 
 		Map<Trigger, List<ScriptEvent>> byTrigger = new HashMap<>();
 		eventSources.forEach((file, source) -> {
+			int firstError = errors.size();
 			boolean pressed = source.trigger().key() == IdKind.KEY;
 			if (source.key() != null && !(pressed ? packKeys : keys).containsKey(source.key())) {
-				errors.add(new LoadError(file, "key", pressed ? PackKey.unknown(source.key()) : "unknown data key '" + source.key() + "'"));
+				overrides.parser(file, errors).fail("key", pressed ? PackKey.unknown(source.key()) : "unknown data key '" + source.key() + "'");
+				overrides.blame(file, errors, firstError);
 				return;
 			}
-			int firstError = errors.size();
 			Compiler compiler = new Compiler(file, side, registries, functions, keys, tables, packKeys.keySet(), errors);
 			int self = compiler.declareContext("this", source.trigger().self());
 			int level = compiler.declareContext("level", ValueType.LEVEL);
@@ -405,12 +400,13 @@ public final class Scripts {
 			if (source.trigger().canCancel()) compiler.allowCancel();
 			ActionNode body = compiler.actions(source.roots().get("actions"));
 			if (compiler.failed()) {
-				blameOverrides(file, errors, firstError);
+				overrides.blame(file, errors, firstError);
 				return;
 			}
 			ScriptFunction callee = brokenCallee(compiler.calls(), failed);
 			if (callee != null) {
 				errors.add(new LoadError(file, "", "calls " + callee.id() + ", which failed to load"));
+				overrides.blame(file, errors, firstError);
 				return;
 			}
 			byTrigger.computeIfAbsent(source.trigger(), t -> new ArrayList<>())
@@ -453,15 +449,16 @@ public final class Scripts {
 			}
 			ActionNode stop = actions(compiler, parts.get("stop"));
 			if (compiler.failed()) {
-				blameOverrides(file, errors, firstError);
+				overrides.blame(file, errors, firstError);
 				return;
 			}
 			ScriptFunction callee = brokenCallee(compiler.calls(), failed);
 			if (callee != null) {
 				errors.add(new LoadError(file, "", "calls " + callee.id() + ", which failed to load"));
+				overrides.blame(file, errors, firstError);
 				return;
 			}
-			goals.add(new GoalScript(file, files.get(file), source.filter(), source.target(), source.activity(), source.priority(), source.flags(), source.replaceable(), source.pauseBrain(), source.cooldown(),
+			goals.add(new GoalScript(file, overrides.files().get(file), source.filter(), source.target(), source.activity(), source.priority(), source.flags(), source.replaceable(), source.pauseBrain(), source.cooldown(),
 				compiler.frameSize(), self, level, target, time, phaseName, interrupted, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop, warnings));
 		});
 
@@ -692,11 +689,6 @@ public final class Scripts {
 		return played(start, node -> node.args().get("of") instanceof Expr.Var of && of.name().equals("this"));
 	}
 
-	private static void blameOverrides(ResourceLocation file, List<LoadError> errors, int from) {
-		errors.subList(from, errors.size()).stream().map(LoadError::file).filter(f -> !f.equals(file)).distinct().toList()
-			.forEach(override -> errors.add(new LoadError(file, "", "disabled because override " + override + " failed")));
-	}
-
 	@Nullable
 	private static ScriptFunction brokenCallee(Set<ScriptFunction> calls, Set<ScriptFunction> failed) {
 		for (ScriptFunction callee : calls) {
@@ -707,8 +699,7 @@ public final class Scripts {
 
 	private record Source(ResourceLocation file, Map<String, ValueType> params, @Nullable ValueType returns, Map<String, Expr> roots) {
 		@Nullable
-		static Source parse(ResourceLocation file, JsonElement json, List<LoadError> errors) {
-			Parser parser = new Parser(file, errors);
+		static Source parse(ResourceLocation file, JsonElement json, Parser parser) {
 			if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 
 			Map<String, ValueType> params = new LinkedHashMap<>();
@@ -748,8 +739,7 @@ public final class Scripts {
 
 	private record EventSource(Trigger trigger, int priority, @Nullable EntityFilter filter, @Nullable ResourceLocation key, Map<String, Expr> roots) {
 		@Nullable
-		static EventSource parse(ResourceLocation file, JsonElement json, List<LoadError> errors) {
-			Parser parser = new Parser(file, errors);
+		static EventSource parse(ResourceLocation file, JsonElement json, Parser parser) {
 			if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 			for (String key : object.keySet()) {
 				if (!EVENT_KEYS.contains(key)) parser.fail(key, "unknown key '" + key + "'");
@@ -805,8 +795,7 @@ public final class Scripts {
 	private record GoalSource(EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean replaceable, boolean pauseBrain, int cooldown,
 			Map<String, ValueType> state, List<PhaseSource> phases, Map<String, Expr> roots) {
 		@Nullable
-		static GoalSource parse(ResourceLocation file, JsonElement json, List<LoadError> errors) {
-			Parser parser = new Parser(file, errors);
+		static GoalSource parse(ResourceLocation file, JsonElement json, Parser parser) {
 			if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 			for (String key : object.keySet()) {
 				if (!GOAL_KEYS.contains(key)) parser.fail(key, "unknown key '" + key + "'" + Parser.renamed(key, GOAL_KEYS));

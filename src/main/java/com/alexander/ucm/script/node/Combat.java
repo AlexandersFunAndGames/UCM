@@ -204,7 +204,7 @@ final class Combat {
 	}
 
 	private static Holder<DamageType> damageType(Args a) {
-		Where where = a.where().child("damage_type");
+		Where where = a.where("damage_type");
 		String name = a.has("damage_type") ? a.literal("damage_type") : "minecraft:generic";
 		if (name == null) throw new CompileException(where, "expected a damage type written right in the script, like \"minecraft:generic\"");
 		ResourceLocation id = Parser.id(name);
@@ -232,7 +232,7 @@ final class Combat {
 	private static ActionNode hitbox(Args a) {
 		String name = a.literal("shape");
 		Move.Shape shape = "sphere".equals(name) ? Move.Shape.SPHERE : "arc".equals(name) ? Move.Shape.ARC : "box".equals(name) ? Move.Shape.BOX : null;
-		if (shape == null) throw new CompileException(a.where().child("shape"), "expected \"sphere\", \"arc\" or \"box\" written right in the script");
+		if (shape == null) throw new CompileException(a.where("shape"), "expected \"sphere\", \"arc\" or \"box\" written right in the script");
 		boolean box = shape == Move.Shape.BOX;
 		if (box && a.has("range")) throw a.error("range", "box hitboxes use size, not range");
 		if (box && !a.has("size")) throw a.error("size", "missing \"size\", like {\"type\": \"vec3\", \"x\": 2, \"y\": 2, \"z\": 3}");
@@ -299,7 +299,7 @@ final class Combat {
 		String name = a.has("hand") ? a.literal("hand") : "main";
 		if ("main".equals(name)) return InteractionHand.MAIN_HAND;
 		if ("off".equals(name)) return InteractionHand.OFF_HAND;
-		throw new CompileException(a.where().child("hand"), "expected \"main\" or \"off\" written right in the script");
+		throw new CompileException(a.where("hand"), "expected \"main\" or \"off\" written right in the script");
 	}
 
 	private static ActionNode lookAt(Args a) {

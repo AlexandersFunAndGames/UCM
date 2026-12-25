@@ -21,15 +21,19 @@ record BlockMenu(BlockView view) {
 			if (path.endsWith("]")) menu.leaf("ucm.editor.block.duplicate", () -> duplicate(path, block));
 			menu.leaf("ucm.editor.block.delete", () -> view.remove(path));
 			boolean collapsed = BlockView.collapsed(block);
-			menu.leaf(collapsed ? "ucm.editor.block.expand" : "ucm.editor.block.collapse", () -> meta(block, "collapsed", collapsed ? null : new JsonPrimitive(true)));
+			menu.leaf(collapsed ? "ucm.editor.block.expand" : "ucm.editor.block.collapse",
+				() -> meta(block, "collapsed", collapsed ? null : new JsonPrimitive(true)));
 			String comment = block.meta() != null && block.meta().get("comment") instanceof JsonPrimitive p ? p.getAsString() : "";
 			menu.leaf("ucm.editor.block.comment", () -> view.host.prompt("ucm.editor.block.comment", comment, ".*",
 				text -> meta(block, "comment", text.isEmpty() ? null : new JsonPrimitive(text))));
-			menu.leaf("ucm.editor.block.set_id", () -> view.host.prompt("ucm.editor.block.set_id", block.id() == null ? "" : block.id(), "[a-z0-9_.-]*", text -> {
-				view.file.edit(() -> block.setId(text.isEmpty() ? null : text));
-				view.edited(true);
-			}));
-		} else view.host.readOnlyMenu(menu, block);
+			menu.leaf("ucm.editor.block.set_id", () -> {
+				String current = block.id() == null ? "" : block.id();
+				view.host.prompt("ucm.editor.block.set_id", current, "[a-z0-9_.-]*", text -> {
+					view.file.edit(() -> block.setId(text.isEmpty() ? null : text));
+					view.edited(true);
+				});
+			});
+		} else view.host.readOnlyMenu(menu);
 		FileMenu.open(view.getModularUI(), e, menu);
 	}
 
@@ -42,7 +46,8 @@ record BlockMenu(BlockView view) {
 	private void duplicate(String path, Block block) {
 		if (view.refuse(path, block)) return;
 		int open = path.lastIndexOf('[');
-		view.file.insert(path.substring(0, open), Integer.parseInt(path.substring(open + 1, path.length() - 1)) + 1, Slot.decode(block.encode().deepCopy(), InputKind.VALUE));
+		int next = Integer.parseInt(path.substring(open + 1, path.length() - 1)) + 1;
+		view.file.insert(path.substring(0, open), next, Slot.decode(block.encode().deepCopy(), InputKind.VALUE));
 		view.edited(true);
 	}
 

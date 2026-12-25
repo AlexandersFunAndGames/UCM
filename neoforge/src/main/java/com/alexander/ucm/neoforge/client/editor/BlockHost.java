@@ -1,6 +1,5 @@
 package com.alexander.ucm.neoforge.client.editor;
 
-import com.alexander.ucm.editor.model.Block;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
@@ -18,7 +17,10 @@ interface BlockHost {
 
 	Palette palette();
 
-	default void readOnlyMenu(TreeBuilder.Menu menu, Block block) {
+	default void readOnlyMenu(TreeBuilder.Menu menu) {
+	}
+
+	default void openOverride(String fileId, String text) {
 	}
 
 	default void addEntries() {

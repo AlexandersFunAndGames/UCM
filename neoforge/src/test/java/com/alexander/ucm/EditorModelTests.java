@@ -433,6 +433,8 @@ class EditorModelTests {
 		assertInstanceOf(Block.class, single.find("phases[0].start[0]"));
 		assertInstanceOf(Slot.Raw.class, single.find("phases[0].tick[0]"));
 		assertEquals("phases[0].tick[0].type", single.path("phases[0].tick.type"));
+		assertEquals("phases[0].tick.type", single.loaded("phases[0].tick[0].type"));
+		assertEquals("phases[0].duration", single.loaded("phases[0].duration"));
 		single.move("phases", 0, 1);
 		assertEquals(JsonParser.parseString(one).getAsJsonObject().getAsJsonArray("phases").get(0), single.find("phases[1]").encode());
 		single.insert("phases[1].tick", 0, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));

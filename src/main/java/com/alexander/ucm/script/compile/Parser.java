@@ -15,25 +15,35 @@ import net.minecraft.resources.ResourceLocation;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 public final class Parser {
-	private static final Map<String, String> RENAMED = Map.of("start", "after", "end", "before", "keys", "keyframes", "interruptible", "replaceable", "interrupt", "replace");
+	private static final Map<String, String> RENAMED = Map.of("start", "after", "end", "before", "keys", "keyframes",
+		"interruptible", "replaceable", "interrupt", "replace");
 	private static final Pattern NAME = Pattern.compile("[a-z_][a-z0-9_]*");
 
 	private final ResourceLocation file;
 	private final List<LoadError> errors;
-	private final Set<String> ids = new HashSet<>();
+	private final Map<JsonElement, Where> moved;
+	private final Map<String, ResourceLocation> overridden;
+	private final Map<String, Where> ids = new HashMap<>();
 	private boolean failed;
 
 	public Parser(ResourceLocation file, List<LoadError> errors) {
+		this(file, errors, new IdentityHashMap<>(), Map.of());
+	}
+
+	Parser(ResourceLocation file, List<LoadError> errors, Map<JsonElement, Where> moved, Map<String, ResourceLocation> overridden) {
 		this.file = file;
 		this.errors = errors;
+		this.moved = moved;
+		this.overridden = overridden;
 	}
 
 	@Nullable
@@ -61,7 +71,18 @@ public final class Parser {
 
 	@Nullable
 	public <T> T fail(String path, String message) {
-		return fail(new Where(file, path), message);
+		fail(new Where(file, path), message);
+		Where written = written(path);
+		return written.file().equals(file) ? null : fail(written, message);
+	}
+
+	private Where written(String path) {
+		return overridden.keySet().stream().filter(set -> inside(path, set)).max(Comparator.comparingInt(String::length))
+			.map(set -> new Where(overridden.get(set), "replace" + path.substring(set.length()))).orElse(new Where(file, path));
+	}
+
+	static boolean inside(String path, String around) {
+		return path.equals(around) || path.startsWith(around + ".") || path.startsWith(around + "[");
 	}
 
 	@Nullable
@@ -86,11 +107,12 @@ public final class Parser {
 
 	@Nullable
 	public Expr expr(JsonElement json, String root) {
-		return expr(json, new Where(file, root));
+		return expr(json, written(root));
 	}
 
 	@Nullable
-	public Expr expr(JsonElement json, Where where) {
+	public Expr expr(JsonElement json, Where slot) {
+		Where where = moved.getOrDefault(json, slot);
 		if (json instanceof JsonObject object) return node(object, where);
 		if (json instanceof JsonArray array) {
 			List<Expr> items = new ArrayList<>(array.size());
@@ -113,14 +135,14 @@ public final class Parser {
 		if (!(object.get("type") instanceof JsonPrimitive typeName) || !typeName.isString()) return fail(where, "missing \"type\"");
 		ResourceLocation typeId = id(typeName.getAsString());
 		NodeType type = typeId == null ? null : ScriptRegistries.NODE_TYPES.get(typeId);
-		if (type == null) return fail(where.child("type"), "unknown node type '" + typeName.getAsString() + "'");
+		if (type == null) return fail(moved.getOrDefault(typeName, where.child("type")), "unknown node type '" + typeName.getAsString() + "'");
 
 		String id = null;
 		JsonObject meta = null;
 		Map<String, Expr> args = new LinkedHashMap<>();
 		for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
 			String key = entry.getKey();
-			Where at = where.child(key);
+			Where at = moved.getOrDefault(entry.getValue(), where.child(key));
 			switch (key) {
 				case "type" -> {
 				}
@@ -128,7 +150,8 @@ public final class Parser {
 				case "meta" -> meta = entry.getValue() instanceof JsonObject m ? m : fail(at, "meta must be an object");
 				default -> {
 					NodeType.Input input = type.input(key);
-					if (input == null) fail(at, "unknown input '" + key + "' on " + shortId(typeId) + renamed(key, type.inputs().stream().map(NodeType.Input::name).toList()));
+					if (input == null) fail(at, "unknown input '" + key + "' on " + shortId(typeId) +
+						renamed(key, type.inputs().stream().map(NodeType.Input::name).toList()));
 					else args.put(key, parse(entry.getValue(), at, input.kind()));
 				}
 			}
@@ -152,7 +175,9 @@ public final class Parser {
 	@Nullable
 	private String nodeId(JsonElement json, Where where) {
 		if (!(json instanceof JsonPrimitive p) || !p.isString()) return fail(where, "id must be a string");
-		return ids.add(p.getAsString()) ? p.getAsString() : fail(where, "duplicate id '" + p.getAsString() + "'");
+		// $original used twice repeats a block, that's not a duplicate
+		Where first = ids.putIfAbsent(p.getAsString(), where);
+		return first == null || first.equals(where) ? p.getAsString() : fail(where, "duplicate id '" + p.getAsString() + "'");
 	}
 
 	private Expr.MapOf arguments(JsonObject object, Where where) {
@@ -162,7 +187,7 @@ public final class Parser {
 	}
 
 	public static String renamed(String key, Collection<String> known) {
-		String now = RENAMED.get(key);
-		return now != null && known.contains(now) ? ", it's '" + now + "' now" : "";
+		String current = RENAMED.get(key);
+		return current != null && known.contains(current) ? ", it's '" + current + "' now" : "";
 	}
 }

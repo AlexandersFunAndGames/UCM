@@ -50,6 +50,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("value", ANY));
 	private static final Obj OVERRIDE = object(
 		required("target", Simple.STRING),
+		field("path", Simple.STRING),
 		required("replace", Simple.EXPR),
 		field("priority", Simple.NUMBER, "0"));
 	private static final Obj PHASE = object(

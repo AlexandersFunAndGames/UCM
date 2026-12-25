@@ -81,6 +81,7 @@ class CompletionTests {
 		assertReplaces("{\"of\": \"|, \"amount\": 1}", "\"");
 		assertReplaces("{\"a\": [\"x|, \"y\"]}", "\"x");
 
+		// no completions after the root's closing brace, a stray } earlier doesn't count
 		assertEquals(List.of(), names("events/a", "{\"priority\": 1}\n|"));
 		assertTrue(names("events/a", "{\"priority\": 1}, |}").contains("actions"));
 	}
@@ -107,6 +108,7 @@ class CompletionTests {
 
 	@Test
 	void idInputsHaveKinds() {
+		// these ids are made up by the script, nothing to complete
 		Set<String> free = Set.of("ucm:add_modifier.modifier", "ucm:remove_modifier.modifier", "ucm:has_modifier.modifier");
 		List<String> missing = new ArrayList<>();
 		for (NodeType type : ScriptRegistries.NODE_TYPES) {
@@ -165,7 +167,7 @@ class CompletionTests {
 				{"params": {"x": "number"}, "returns": "number", "body": [], "result": "$x"}""", """
 				{"returns": "number", "value": 1}"""),
 			"overrides", List.of("""
-				{"target": "ucmtest:events/target#a", "priority": 1, "replace": {"type": "let", "name": "n", "value": 2}}"""),
+				{"target": "ucmtest:events/target#a", "path": "value", "priority": 1, "replace": 2}"""),
 			"goals", List.of("""
 				{"entities": "minecraft:zombie", "selector": "goal", "priority": 1, "flags": ["move"], "replaceable": false, "pause_brain": true,
 				"cooldown": 1, "state": {"hit": "boolean"}, "can_start": true, "can_continue": true, "start": [], "tick": [], "stop": []}""", """
@@ -237,11 +239,13 @@ class CompletionTests {
 		assertEquals(GuideStep.CHAPTERS, GuideStep.ALL.stream().filter(GuideStep::isEnd).map(GuideStep::chapter).toList());
 	}
 
+	// someone opened each of these links, check a new one before adding it
 	@Test
 	void everyTutorialLinkIsKnown() {
 		Set<String> checked = Set.of("https://easings.net/", "https://minecraft.wiki/w/Data_pack", "https://minecraft.wiki/w/Tutorial:Installing_a_data_pack",
 			"https://minecraft.wiki/w/Effect", "https://www.blockbench.net/");
 		for (GuideStep.Link link : GuideStep.Link.values()) {
+			// the sound list is a game screen, not a web page
 			if (link != GuideStep.Link.SOUNDS) assertTrue(checked.contains(link.address), link.address);
 		}
 	}

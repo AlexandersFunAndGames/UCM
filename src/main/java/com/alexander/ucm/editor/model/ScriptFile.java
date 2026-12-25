@@ -142,6 +142,12 @@ public final class ScriptFile {
 		return find(root.group()) instanceof ListOf list && list.one() != null ? root.group() + "[0]" + loaded.substring(root.end()) : loaded;
 	}
 
+	public String loaded(String path) {
+		Matcher root = ROOT.matcher(path);
+		if (!root.lookingAt() || !path.startsWith("[0]", root.end())) return path;
+		return find(root.group()) instanceof ListOf list && list.one() != null ? root.group() + path.substring(root.end() + 3) : path;
+	}
+
 	@Nullable
 	public Slot get(String path) {
 		for (String at = path; at != null; at = parent(at)) {
@@ -219,14 +225,14 @@ public final class ScriptFile {
 
 	public boolean takes(String spot, Slot slot) {
 		while (spot.endsWith("]")) spot = spot.substring(0, spot.lastIndexOf('['));
-		if (spot.equals("replace") && !(find(spot) instanceof ListOf)) return true;
+		if (spot.equals("replace") && !(find(spot) instanceof ListOf list && !list.items().isEmpty())) return true;
 
 		int dot = spot.lastIndexOf('.');
 		String name = spot.substring(dot + 1);
 		boolean actions = false;
 		if (ROOT.matcher(spot).matches()) {
 			if (spot.equals("phases") || !(dot < 0 ? kind.roots : PHASE_ROOTS).contains(name)) return false;
-			actions = ACTION_ROOTS.contains(name);
+			actions = listsActions(name);
 		} else {
 			Slot parent = find(spot.substring(0, dot));
 			if (parent instanceof Block outer) {
@@ -237,6 +243,10 @@ public final class ScriptFile {
 		}
 		if (actions) return slot instanceof Block block && block.nodeType().acts();
 		return !(slot instanceof Block block && block.nodeType().isAction());
+	}
+
+	public boolean listsActions(String root) {
+		return ACTION_ROOTS.contains(root) || kind == Kind.OVERRIDE && fields.get(root) instanceof ListOf list && !list.items().isEmpty() && list.items().getFirst() instanceof Block block && block.nodeType().acts();
 	}
 
 	public void move(String listPath, int from, int to) {

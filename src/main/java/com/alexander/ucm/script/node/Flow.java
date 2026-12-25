@@ -119,6 +119,7 @@ final class Flow {
 			.build(Flow::command));
 	}
 
+	// slot -1 declares after compiling the value, so let x = $x reads the outer x
 	private static ActionNode assign(Args a, ValueType type, int slot) {
 		if (type == NUMBER) {
 			NumberNode value = a.number("value");
@@ -179,9 +180,8 @@ final class Flow {
 		Map<String, Expr> given = new HashMap<>(a.map("args"));
 		List<Node> args = new ArrayList<>();
 		function.params().forEach((name, type) -> {
-			Expr arg = given.remove(name);
-			if (arg == null) throw a.error("missing argument '" + name + "' for " + function.id());
-			args.add(a.arg(arg, type));
+			if (given.remove(name) == null) throw a.error("missing argument '" + name + "' for " + function.id());
+			args.add(a.arg("args", name, type));
 		});
 		if (!given.isEmpty()) throw a.error(function.id() + " has no argument '" + given.keySet().iterator().next() + "'");
 		return function.callNode(args, a.where());
