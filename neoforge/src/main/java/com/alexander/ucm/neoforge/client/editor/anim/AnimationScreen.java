@@ -153,7 +153,7 @@ public class AnimationScreen extends FittedScreen {
 
 	private void reopen() {
 		List<String> all = preview().bones();
-		if (!all.isEmpty() && !all.contains(bone)) bone = all.getFirst();
+		if (!all.isEmpty() && !bone.isEmpty() && !all.contains(bone)) bone = all.getFirst();
 		entry = LAST.get(mob());
 		thirdPerson.fit((mob() == null ? EntityType.PLAYER : mob()).getDimensions());
 		reload();

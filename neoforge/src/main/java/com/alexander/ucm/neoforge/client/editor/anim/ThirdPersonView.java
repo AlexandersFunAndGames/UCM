@@ -63,7 +63,8 @@ final class ThirdPersonView extends SceneEditor {
 	private float zoom = 3.6F, middle = 1;
 	private boolean wide;
 	@Nullable
-	private Vector2i grabbed;
+	private Vector2i pressed;
+	private boolean onHandle;
 	private final Map<String, Shape> shapes = new HashMap<>();
 
 	private Vector3f stands = new Vector3f();
@@ -259,7 +260,7 @@ final class ThirdPersonView extends SceneEditor {
 		if (row == null) return;
 		Walk walk = rows.walk();
 		float current = rows.keys().at(picked.spot(), screen.time());
-		for (float key : picked.keys()) drawKey(walk.starts().get(row).add(rows.keys().way(picked.spot(), key)), key == current, lines);
+		for (float key : picked.keys()) drawKey(walk.origin(row, key).add(rows.keys().way(picked.spot(), key)), key == current, lines);
 		for (int i = 1; i < walk.spots().size(); i++) {
 			float middle = (i - 0.5F) / 20;
 			boolean moves = middle > row.from() && middle < row.to();
@@ -420,25 +421,30 @@ final class ThirdPersonView extends SceneEditor {
 		}
 		if (event.button == 0 && transformGizmo.getHoverHandle() != null) screen.play(false);
 		super.onMouseDown(event);
-		boolean onRow = event.target == scene && screen.rows.picked() != null;
-		if (event.button == 0) grabbed = event.propagationStopped || onRow ? new Vector2i((int) event.x, (int) event.y) : null;
-		if (event.propagationStopped || onRow || event.button != 0 || event.target != scene || !screen.preview().isPosed()) return;
-		getMouseRay().ifPresent(this::pick);
+		if (event.button != 0) return;
+		onHandle = event.propagationStopped;
+		pressed = null;
+		if (!onHandle && event.target != scene) return;
+		boolean now = !onHandle && screen.rows.picked() == null && screen.preview().isPosed() && getMouseRay().map(this::pick).orElse(false);
+		if (!now) pressed = new Vector2i((int) event.x, (int) event.y);
 	}
 
 	@Override
 	protected void onMouseUp(UIEvent event) {
 		super.onMouseUp(event);
 		if (event.button != 0) return;
-		if (grabbed != null && grabbed.equals((int) event.x, (int) event.y)) getMouseRay().ifPresent(this::pick);
-		grabbed = null;
+		if (pressed != null && pressed.equals((int) event.x, (int) event.y)) {
+			boolean hit = screen.preview().isPosed() && getMouseRay().map(this::pick).orElse(false);
+			if (!hit && !onHandle && !screen.press.closing && screen.rows.picked() == null) screen.select("");
+		}
+		pressed = null;
 	}
 
-	private void pick(Ray ray) {
+	private boolean pick(Ray ray) {
 		Float key = aim.isOn() ? aim.key(ray) : null;
 		if (key != null) {
 			screen.scrub(key);
-			return;
+			return true;
 		}
 		String closest = null;
 		float distance = Float.MAX_VALUE;
@@ -455,5 +461,6 @@ final class ThirdPersonView extends SceneEditor {
 			}
 		}
 		if (closest != null) screen.select(closest);
+		return closest != null;
 	}
 }

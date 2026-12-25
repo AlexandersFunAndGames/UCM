@@ -24,7 +24,8 @@ import java.util.Map;
 import java.util.Set;
 
 public record HitboxRow(Where where, int index, float from, float to, Move.Hit hit, boolean allies, boolean throughWalls) {
-	static final Set<String> KEYS = Set.of("from", "to", "shape", "range", "angle", "size", "offset", "yaw", "keyframes", "hand", "part", "speed", "width", "pierce", "returns", "recall", "spin", "tilt", "allies", "through_walls", "target", "actions");
+	static final Set<String> KEYS = Set.of("from", "to", "shape", "range", "angle", "size", "offset", "yaw", "height", "keyframes",
+		"hand", "part", "speed", "width", "pierce", "returns", "recall", "spin", "tilt", "allies", "through_walls", "target", "actions");
 
 	public static Map<ResourceLocation, List<HitboxRow>> load(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots) {
 		return AnimationRows.load(files, spots, "hitboxes", HitboxRow::parseAll);
@@ -46,12 +47,14 @@ public record HitboxRow(Where where, int index, float from, float to, Move.Hit h
 
 	@Nullable
 	public static HitboxRow parse(Animation animation, JsonElement json, int index, Where where, Parser parser, List<LoadError> errors) {
-		if (!(json instanceof JsonObject object)) return parser.fail(where, "expected a hitbox like {\"from\": 0.25, \"to\": 0.4, \"shape\": \"sphere\", \"range\": 3, \"actions\": []}");
+		if (!(json instanceof JsonObject object)) return parser.fail(where,
+			"expected a hitbox like {\"from\": 0.25, \"to\": 0.4, \"shape\": \"sphere\", \"range\": 3, \"actions\": []}");
 		int before = errors.size();
 		String at = where.path() + ".";
 		Fields.unknownKeys(object, KEYS, at, parser);
 		Move.Shape shape = object.get("shape") instanceof JsonPrimitive p && p.isString() ? Fields.enumOf(Move.Shape.class, p.getAsString()) : null;
-		if (shape == null) parser.fail(where.child("shape"), object.has("shape") ? "expected \"sphere\", \"arc\", \"box\", \"blade\" or \"thrown\"" : "missing \"shape\"");
+		if (shape == null)
+			parser.fail(where.child("shape"), object.has("shape") ? "expected \"sphere\", \"arc\", \"box\", \"blade\" or \"thrown\"" : "missing \"shape\"");
 		boolean flies = shape == Move.Shape.THROWN;
 		float from = AnimationRows.time(object, "from", animation, where, parser);
 		float to = flies ? from : AnimationRows.time(object, "to", animation, where, parser);
@@ -68,14 +71,18 @@ public record HitboxRow(Where where, int index, float from, float to, Move.Hit h
 		if (flies) MoveParser.thrownKeys(object, "to", area, at, parser);
 		Move.Thrown thrown = MoveParser.thrown(object, shape, at, parser);
 		float start = from < to ? from : 0, end = from < to ? to : animation.length();
-		List<Move.Key> keys = MoveParser.keys(object, area, start, end, "seconds into the animation, " + start + " to " + end + (from < to ? " like the hitbox" : ""), at, parser);
+		List<Move.Key> keys = MoveParser.keys(object, area, start, end,
+			"seconds into the animation, " + start + " to " + end + (from < to ? " like the hitbox" : ""), at, parser);
 		boolean allies = Fields.flag(object, "allies", false, at, parser), throughWalls = Fields.flag(object, "through_walls", false, at, parser);
-		return errors.size() == before ? new HitboxRow(where, index, from, to, Move.Hit.shape(hand, area, keys, part[0], part[1], thrown), allies, throughWalls) : null;
+		return errors.size() == before
+			? new HitboxRow(where, index, from, to, Move.Hit.shape(hand, area, keys, part[0], part[1], thrown), allies, throughWalls)
+			: null;
 	}
 
 	private static float[] part(JsonObject object, Where where, Parser parser) {
 		if (!object.has("part")) return new float[]{0, 1};
-		if (object.get("part") instanceof JsonArray array && array.size() == 2 && array.get(0) instanceof JsonPrimitive a && a.isNumber() && array.get(1) instanceof JsonPrimitive b && b.isNumber()) {
+		if (object.get("part") instanceof JsonArray array && array.size() == 2
+			&& array.get(0) instanceof JsonPrimitive a && a.isNumber() && array.get(1) instanceof JsonPrimitive b && b.isNumber()) {
 			float from = a.getAsFloat(), to = b.getAsFloat();
 			if (from >= 0 && from < to && to <= 1) return new float[]{from, to};
 		}
@@ -92,6 +99,7 @@ public record HitboxRow(Where where, int index, float from, float to, Move.Hit h
 	}
 
 	public boolean out(Pass pass) {
+		// a jump starts just before its target, a row ending there is already over
 		return Math.max(pass.from(), from) < Math.min(pass.to(), to) - 1e-5;
 	}
 

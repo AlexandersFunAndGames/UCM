@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.anim.Draft;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -14,6 +15,7 @@ final class Press {
 	@Nullable
 	private List<Draft> pressed;
 	private int button;
+	boolean closing;
 
 	Press(AnimationScreen screen, Stage stage) {
 		this.screen = screen;
@@ -25,6 +27,7 @@ final class Press {
 	}
 
 	void down(ModularUI in, int button) {
+		closing = hasOpen(screen.getModularUI()) || hasOpen(stage.getModularUI());
 		ModularUI other = in == screen.getModularUI() ? stage.getModularUI() : screen.getModularUI();
 		if (other != in) {
 			Popup open = Popup.open();
@@ -36,6 +39,10 @@ final class Press {
 		this.button = button;
 		endDrags();
 		pressed.forEach(Draft::startDrag);
+	}
+
+	private static boolean hasOpen(ModularUI ui) {
+		return ui.ui.rootElement.getChildren().stream().anyMatch(e -> e instanceof Menu || e.hasClass("__selector_dialog__"));
 	}
 
 	void up(int button) {

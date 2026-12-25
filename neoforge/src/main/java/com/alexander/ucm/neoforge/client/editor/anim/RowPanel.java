@@ -102,6 +102,7 @@ final class RowPanel extends UIElement {
 		number("range", 0.1F, 64, value -> shape("range", area -> Clip.number(value, 3)));
 		number("angle", 1, 360, value -> shape("angle", area -> Clip.number(value, 3)));
 		vector(SIZE, 0.1F, 64, (axis, value) -> shape("size", area -> Rows.vector(area.size().with(axis, value))));
+		number("arc_height", 0, 64, value -> shape("height", area -> Clip.number(value, 3))).zero(Component.translatable(LANG + "arc_height.attacker"));
 		number("yaw", -360, 360, value -> shape("yaw", area -> Clip.number(value, 3)));
 		vector(OFFSET, -64, 64, (axis, value) -> shape("offset", area -> Rows.vector(area.offset().with(axis, value))));
 		vector(SPOT, -64, 64, (axis, value) -> keyed("to", (rows, spot) -> Rows.vector(rows.keys().way(spot, screen.time()).with(axis, value))));
@@ -158,6 +159,7 @@ final class RowPanel extends UIElement {
 		if (PART.contains(key)) return new HeldField.In("part", false, PART);
 		return switch (key) {
 			case "range", "angle", "yaw" -> new HeldField.In(key, true, List.of());
+			case "arc_height" -> new HeldField.In("height", true, List.of());
 			case "blade_range", "thrown_range" -> new HeldField.In("range", false, List.of());
 			case "width_thrown" -> new HeldField.In("width", false, List.of());
 			case "camera_roll", "camera_yaw", "camera_pitch" -> new HeldField.In(key.substring("camera_".length()), false, List.of());
@@ -514,7 +516,10 @@ final class RowPanel extends UIElement {
 		boolean editable = keyframe(rows, row);
 		if (area.shape() == Move.Shape.BOX) show(SIZE, area.size(), 0.1F, 10, 0.1F, editable);
 		else show("range", area.range(), 0.1F, 10, 0.1F, editable);
-		if (area.shape() == Move.Shape.ARC) show("angle", area.angle(), 1, 360, 5, editable);
+		if (area.shape() == Move.Shape.ARC) {
+			show("angle", area.angle(), 1, 360, 5, editable);
+			show("arc_height", area.height(), 0, 10, 0.1F, editable);
+		}
 		show("yaw", area.yaw(), -180, 180, 5, editable);
 		show(OFFSET, area.offset(), -5, 5, 0.1F, editable);
 	}

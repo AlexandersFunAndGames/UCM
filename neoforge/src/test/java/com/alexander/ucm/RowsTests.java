@@ -78,6 +78,7 @@ class RowsTests {
 		assertEquals(0.3F, rows.row(hitbox).from());
 		rows.undo();
 
+		// squeezing and widening in one drag is one undo step
 		rows.startDrag();
 		rows.moveEnd(hitbox, 0, false);
 		assertEquals(0.225F, rows.row(hitbox).to(), "shortest a row gets");
@@ -157,6 +158,7 @@ class RowsTests {
 		rows.add(Kind.CARRY, 0);
 		other.add(Kind.CARRY, 0);
 		rows.add(Kind.SKIPS, 0);
+		// the editor undoes in whichever draft has the higher undoAt
 		assertTrue(rows.undoAt() > other.undoAt());
 		rows.undo();
 		assertTrue(other.undoAt() > rows.undoAt(), "the other draft's edit came after this one's first");
@@ -192,6 +194,7 @@ class RowsTests {
 			{"hitboxes": [{"from": 0.2, "to": 0.4, "shape": "arc", "range": 4, "angle": 120, "offset": [0, 1, 0], "allies": true, "note": "mine",
 				"keyframes": {"0.2": {"range": 5, "angle": 60, "yaw": -60}, "0.4": {"yaw": 60}}, "actions": [{"type": "attack", "attacker": "$this", "target": "$target"}]}]}""";
 		Spot hitbox = new Spot(Kind.HITBOXES, "0");
+		// the server rejects the note, the rest must work with and without it
 		for (boolean noted : new boolean[]{true, false}) {
 			Rows rows = open(json);
 			if (!noted) rows.set(hitbox, "note", null);
@@ -256,7 +259,7 @@ class RowsTests {
 		assertEquals(30, rows.keys().area(hitbox, 0.3F).yaw(), 0.001F);
 		assertEquals(60, rows.keys().area(hitbox, 0.3997F).yaw(), "still on the key");
 		assertEquals(0.3F, rows.keys().add(hitbox, 0.3F));
-		assertEquals(JsonParser.parseString("{\"range\": 3, \"angle\": 90, \"offset\": [0, 0, 0], \"yaw\": 30}"), rows.get(hitbox, "keyframes").getAsJsonObject().get("0.3"));
+		assertEquals(JsonParser.parseString("{\"range\": 3, \"angle\": 90, \"height\": 0, \"offset\": [0, 0, 0], \"yaw\": 30}"), rows.get(hitbox, "keyframes").getAsJsonObject().get("0.3"));
 		assertEquals(0.375F, rows.keys().move(hitbox, 0.3F, 0.9F, false), "next to the one at the end");
 		assertEquals(0.225F, rows.keys().move(hitbox, 0.375F, 0, false));
 		assertEquals(0.313F, rows.keys().move(hitbox, 0.225F, 0.3131F, true));
@@ -289,6 +292,7 @@ class RowsTests {
 		assertTrue(rows.keys().remove(movement, 0.7F));
 		assertLoads(rows, "no keyframe left");
 
+		// the animation's ends, not whole ticks and more decimals than get written
 		Rows odd = open("{\"hitboxes\": {\"from\": 0.33333, \"to\": 0.66667, \"shape\": \"sphere\", \"range\": 3, \"actions\": []}, \"movement\": {\"from\": 0.33333, \"to\": 0.66667, \"impulse\": [1, 0, 0]}}");
 		assertEquals(0.3334F, odd.keys().add(hitbox, 0.33333F));
 		assertEquals(0.6666F, odd.keys().add(hitbox, 0.66667F));
@@ -354,6 +358,7 @@ class RowsTests {
 		rows.undo();
 		assertEquals(renamed, rows.copy(hitbox));
 		rows.undo();
+		// the panel sets the target while typing, "on" is a script variable and gets rejected
 		rows.startDrag();
 		for (String typed : List.of("o", "on", "one", "on", "o", "vic", "victim")) assertEquals(!typed.equals("on"), rows.target(hitbox, typed), typed);
 		rows.endDrag();
@@ -366,6 +371,7 @@ class RowsTests {
 
 	@Test
 	void blocksKeepTheirOwnNames() {
+		// @ is the row's target variable
 		String json = """
 			{"hitboxes": [{"from": 0.2, "to": 0.4, "shape": "sphere", "range": 3, "actions": [
 				{"type": "hitbox", "of": "@", "shape": "sphere", "range": 2, "actions": [{"type": "if", "condition": true, "then": [{"type": "attack", "attacker": "$this", "target": "$target"}]}]},

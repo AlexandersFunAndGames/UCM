@@ -8,10 +8,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+// the area Hits checks, attacker at 0 0 0 looking +z
 public final class HitOutline {
 	public static List<List<Vec3>> loops(Move.Area area, double eye, double height) {
 		List<List<Vec3>> loops = switch (area.shape()) {
-			case ARC -> List.of(arc(area, 0), arc(area, height));
+			case ARC -> List.of(arc(area, 0), arc(area, area.tall(height)));
 			case BOX -> List.of(box(area, eye - area.size().y / 2), box(area, eye + area.size().y / 2));
 			case SPHERE, BLADE, THROWN -> sphere(area.range(), eye);
 		};
@@ -20,12 +21,15 @@ public final class HitOutline {
 	}
 
 	public static List<List<Vec3>> flight(Vec3 from, Vec3 to, double width) {
-		Vec3 along = to.subtract(from).normalize().scale(width / 2), side = along.cross(new Vec3(0, 1, 0)).normalize().scale(width / 2), up = side.cross(along).normalize().scale(width / 2);
+		Vec3 along = to.subtract(from).normalize().scale(width / 2);
+		Vec3 side = along.cross(new Vec3(0, 1, 0)).normalize().scale(width / 2);
+		Vec3 up = side.cross(along).normalize().scale(width / 2);
 		Vec3 near = from.subtract(along), far = to.add(along);
 		List<Vec3> low = Stream.of(near.add(side), far.add(side), far.subtract(side), near.subtract(side)).map(corner -> corner.subtract(up)).toList();
 		return List.of(low, low.stream().map(corner -> corner.add(up.scale(2))).toList());
 	}
 
+	// here forward is +z and right is -x
 	public static Vec3 middle(Move.Area area) {
 		return new Vec3(-area.offset().z, area.offset().y, area.offset().x);
 	}

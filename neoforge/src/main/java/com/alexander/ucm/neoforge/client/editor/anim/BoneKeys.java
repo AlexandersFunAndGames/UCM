@@ -169,7 +169,7 @@ final class BoneKeys {
 			clear();
 			if (pose != null) screen.clip().paste(pose, screen.time());
 			else {
-				set(screen.clip().pasteKeys(copied, bone, screen.time()));
+				set(screen.clip().pasteKeys(copied, "".equals(bone) ? null : bone, screen.time()));
 			}
 		});
 	}

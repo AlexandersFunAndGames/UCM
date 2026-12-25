@@ -12,7 +12,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+// x forward, y up, z right
 public record Walk(List<Vec3> spots, Map<AnimationMovement, Vec3> starts) {
+	// vanilla keeps pulling down by this while standing
 	static final double STANDING = -0.0784;
 	static final double AIR = 0.91, GROUND = 0.546;
 
@@ -22,6 +24,7 @@ public record Walk(List<Vec3> spots, Map<AnimationMovement, Vec3> starts) {
 		Map<AnimationMovement, Vec3> starts = new HashMap<>();
 		Vec3 at = Vec3.ZERO, speed = new Vec3(0, STANDING, 0);
 		boolean grounded = true, floats = false;
+		// slightly past each tick, like Animator
 		for (double from = -1, to = 1e-4; ; from = to, to = spots.size() / 20.0 + 1e-4) {
 			if (!spots.isEmpty()) {
 				Vec3 next = moved(at, speed);
@@ -56,6 +59,7 @@ public record Walk(List<Vec3> spots, Map<AnimationMovement, Vec3> starts) {
 		return to.y > 0 ? to : to.with(Direction.Axis.Y, 0);
 	}
 
+	// vanilla order, drag depends on where the tick started
 	static Vec3 slowed(Vec3 speed, boolean grounded, Vec3 to) {
 		double drag = grounded ? GROUND : AIR;
 		return new Vec3(speed.x * drag, ((to.y == 0 ? 0 : speed.y) - 0.08) * 0.98, speed.z * drag);
@@ -67,7 +71,16 @@ public record Walk(List<Vec3> spots, Map<AnimationMovement, Vec3> starts) {
 	}
 
 	public Vec3 landing(AnimationMovement row) {
-		return starts.keySet().stream().filter(other -> other.from() > row.from()).min(Comparator.comparing(AnimationMovement::from)).map(starts::get).orElse(spots.getLast());
+		return starts.keySet().stream()
+			.filter(other -> other.from() > row.from())
+			.min(Comparator.comparing(AnimationMovement::from))
+			.map(starts::get)
+			.orElse(spots.getLast());
+	}
+
+	public Vec3 origin(AnimationMovement row, float time) {
+		Vec3 start = starts.get(row);
+		return row.movement().floats(start.y == 0) ? start : start.with(Direction.Axis.Y, at(time).y);
 	}
 
 	public Vec3 at(float time) {

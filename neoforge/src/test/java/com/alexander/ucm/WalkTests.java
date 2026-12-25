@@ -50,6 +50,7 @@ class WalkTests {
 	void aPushUpComesBackDown() {
 		Walk walk = open("{\"movement\": {\"from\": 0.1, \"to\": 0.2, \"impulse\": [0, 0.4984, 0]}}").walk();
 		assertAt(0, 0, walk, 0.1F);
+		// a jump adds the push on top of gravity while standing
 		assertEquals(1.25, walk.spots().stream().mapToDouble(Vec3::y).max().orElseThrow(), 0.01);
 		assertAt(0, 0, walk, 1);
 	}
@@ -58,13 +59,24 @@ class WalkTests {
 	void rowsAddUp() {
 		String second = "{\"from\": 0.6, \"to\": 0.8, \"keyframes\": {\"0.8\": [1, 0, 0]}}";
 		assertAt(3, 0, open("{\"movement\": [" + LUNGE + ", " + second + "]}").walk(), 1);
+		// typo in the first row's "from"
 		Rows rows = open("{\"movement\": [" + LUNGE.replace("from", "form") + ", " + second + "]}");
 		assertAt(0, 0, rows.walk(), 0.6F);
 		assertAt(1, 0, rows.walk(), 1);
 		assertNull(rows.movement(new Spot(Kind.MOVEMENT, "0")));
+		// the second row starts between two ticks, its keyframes count from where the mob is then
 		rows = open("{\"movement\": [" + LUNGE + ", " + second.replace("0.6", "0.625") + "]}");
 		assertAt(3, 0, rows.walk(), 0.8F);
 		assertTrue(rows.walk().starts().get(rows.movement(new Spot(Kind.MOVEMENT, "1"))).distanceTo(new Vec3(2, 0, 0)) < 0.01);
+	}
+
+	@Test
+	void keyframesFallAlong() {
+		for (double up : new double[]{0, 0.5}) {
+			Rows rows = open("{\"movement\": [{\"from\": 0.1, \"to\": 0.2, \"impulse\": [0, 0.65, 0]}, {\"from\": 0.5, \"to\": 0.8, \"keyframes\": {\"0.8\": [2, " + up + ", 0]}}]}");
+			Walk walk = rows.walk();
+			assertTrue(walk.origin(rows.movement(new Spot(Kind.MOVEMENT, "1")), 0.8F).add(2, up, 0).distanceTo(walk.at(0.8F)) < 0.01, "up " + up);
+		}
 	}
 
 	private static void assertLands(String json, Vec3 to) {
@@ -81,6 +93,7 @@ class WalkTests {
 		for (String more : List.of("", ", \"reset\": true")) {
 			assertLands("{\"movement\": " + push.formatted("1, 0, 0", more) + "}", new Vec3(3, 0, -1));
 			assertLands("{\"movement\": " + push.formatted("0.3, 0.42, 0", more) + "}", new Vec3(5, 0, 2));
+			// the second row starts while the mob is still in the air
 			String next = ", {\"from\": 0.4, \"to\": 0.6, \"keyframes\": {\"0.6\": [1, 0, 0]}}]}";
 			assertLands("{\"movement\": [" + push.formatted("0.3, 0.5, 0", more) + next, new Vec3(2, 2, 0.5));
 			assertLands("{\"movement\": [" + push.formatted("0.3, 0.5, 0", more) + next, new Vec3(2, 0, 0.5));
@@ -137,13 +150,16 @@ class WalkTests {
 	void thrownTouches() {
 		String thrown = "{\"hitboxes\": [{\"from\": 0.2, \"shape\": \"thrown\", \"range\": 8%s}]}";
 		float hit = touched(thrown.formatted(""), 4);
+		// 3.3 blocks of side distance at 1.2 blocks per tick
 		assertEquals(0.2 + 3.3 / 1.2 / 20, hit, 0.01);
 		assertEquals(Float.NaN, touched(thrown.formatted(""), 12));
+		// the throw flies over the short target and hits it on the way back
 		EntityDimensions low = EntityDimensions.scalable(1.4F, 0.9F);
 		assertTrue(touched(thrown.formatted(""), low, 2) > 0.2 + 8 / 1.2 / 20);
 		assertEquals(Float.NaN, touched(thrown.formatted(", \"returns\": false"), low, 2));
 	}
 
+	// swings right to left in ticks 4 to 7, straight ahead at tick 6
 	private static List<Blade> slash(int tick) {
 		return tick < 4 || tick > 7 ? List.of() : List.of(flat(-60 + 30 * (tick - 4)), flat(-45 + 30 * (tick - 4)), flat(-30 + 30 * (tick - 4)));
 	}

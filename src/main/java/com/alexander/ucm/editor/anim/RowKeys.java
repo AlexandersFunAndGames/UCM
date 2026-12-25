@@ -18,6 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -68,6 +69,7 @@ public final class RowKeys {
 		return null;
 	}
 
+	// a movement keyframe that's just a list is its "to"
 	@Nullable
 	public JsonElement get(Spot spot, float time, String field) {
 		String at = written(spot, time);
@@ -107,14 +109,18 @@ public final class RowKeys {
 		if (shape == null) return null;
 		Parser parser = new Parser(rows.file(), new ArrayList<>());
 		Move.Area area = MoveParser.area(rows.preview(hitbox), shape, "", parser);
-		return row.point() ? area : new Move.Sweep(area, MoveParser.keys(rows.preview(hitbox), area, row.from(), row.to(), "", "", parser)).at(progress(row, time));
+		if (row.point()) return area;
+		List<Move.Key> keys = MoveParser.keys(rows.preview(hitbox), area, row.from(), row.to(), "", "", parser);
+		return new Move.Sweep(area, keys).at(progress(row, time));
 	}
 
+	// forward, up, right
 	@Nullable
 	public Vec3 way(Spot movement, float time) {
 		Row row = rows.row(movement);
 		AnimationMovement kept = rows.movement(movement);
-		Move.Movement read = kept != null ? kept.movement() : MoveParser.movement(rows.preview(movement), row.from(), row.to(), "", "", new Parser(rows.file(), new ArrayList<>()));
+		Move.Movement read = kept != null ? kept.movement()
+			: MoveParser.movement(rows.preview(movement), row.from(), row.to(), "", "", new Parser(rows.file(), new ArrayList<>()));
 		if (read.keys().stream().anyMatch(key -> key.easing() == null)) return null;
 		float progress = progress(row, time);
 		// some easings don't start at 0
@@ -154,9 +160,13 @@ public final class RowKeys {
 	private static JsonObject numbers(Move.Area area) {
 		JsonObject key = new JsonObject();
 		// rounding must not end at 0, that doesn't load
-		if (area.shape() == Move.Shape.BOX) key.add("size", Rows.vector(new Vec3(Math.max(area.size().x, 0.001), Math.max(area.size().y, 0.001), Math.max(area.size().z, 0.001))));
+		Vec3 size = area.size();
+		if (area.shape() == Move.Shape.BOX) key.add("size", Rows.vector(new Vec3(Math.max(size.x, 0.001), Math.max(size.y, 0.001), Math.max(size.z, 0.001))));
 		else key.add("range", Clip.number(Math.max(area.range(), 0.001F), 3));
-		if (area.shape() == Move.Shape.ARC) key.add("angle", Clip.number(Math.max(area.angle(), 0.001F), 3));
+		if (area.shape() == Move.Shape.ARC) {
+			key.add("angle", Clip.number(Math.max(area.angle(), 0.001F), 3));
+			key.add("height", Clip.number(area.height(), 3));
+		}
 		key.add("offset", Rows.vector(area.offset()));
 		key.add("yaw", Clip.number(area.yaw(), 3));
 		return key;
@@ -164,7 +174,9 @@ public final class RowKeys {
 
 	static JsonObject sorted(JsonObject keys) {
 		JsonObject sorted = new JsonObject();
-		keys.entrySet().stream().sorted(Comparator.comparingDouble(key -> Animations.isNumber(key.getKey()) ? Float.parseFloat(key.getKey()) : Double.MAX_VALUE)).forEach(key -> sorted.add(key.getKey(), key.getValue()));
+		keys.entrySet().stream()
+			.sorted(Comparator.comparingDouble(key -> Animations.isNumber(key.getKey()) ? Float.parseFloat(key.getKey()) : Double.MAX_VALUE))
+			.forEach(key -> sorted.add(key.getKey(), key.getValue()));
 		return sorted;
 	}
 
@@ -190,7 +202,9 @@ public final class RowKeys {
 		if (keys.isEmpty()) {
 			row.remove("keyframes");
 			// without keys a hitbox stays where the last one had it
-			if (removed instanceof JsonObject area && spot.kind() == Kind.HITBOXES) Stream.of("range", "angle", "size", "offset", "yaw").filter(area::has).forEach(field -> row.add(field, area.get(field)));
+			if (removed instanceof JsonObject area && spot.kind() == Kind.HITBOXES) {
+				Stream.of("range", "angle", "size", "offset", "yaw", "height").filter(area::has).forEach(field -> row.add(field, area.get(field)));
+			}
 		}
 		rows.edit(() -> rows.put(spot, row));
 		return true;

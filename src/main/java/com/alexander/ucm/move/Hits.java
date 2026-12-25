@@ -46,6 +46,7 @@ import java.util.function.Predicate;
 
 public final class Hits {
 	public static final int MAX_TARGETS = 32;
+	// blocks, the server sees positions later than the client
 	public static final double SLACK = 1;
 	public static final int MAX_REWIND = 20;
 	private static final int INTERPOLATION = 3;
@@ -68,7 +69,8 @@ public final class Hits {
 		Vec3 eye = player.getEyePosition();
 		AABB self = player.getBoundingBox();
 		AABB reach = path.stream().map(area -> reach(area, eye, player.getYRot(), self)).reduce(AABB::minmax).orElseThrow();
-		return player.level().getEntitiesOfClass(LivingEntity.class, reach, e -> touches(player, path, e.getBoundingBox()) && wanted.test(e)).stream().limit(MAX_TARGETS).toList();
+		Predicate<LivingEntity> inPath = e -> touches(player, path, e.getBoundingBox()) && wanted.test(e);
+		return player.level().getEntitiesOfClass(LivingEntity.class, reach, inPath).stream().limit(MAX_TARGETS).toList();
 	}
 
 	public static List<LivingEntity> touching(LivingEntity owner, List<Move.Area> path) {
@@ -89,7 +91,9 @@ public final class Hits {
 	public static List<LivingEntity> struck(Player player, float pitch, List<Blade> swing, double reach, Predicate<LivingEntity> wanted) {
 		Vec3 eye = player.getEyePosition();
 		List<LivingEntity> near = player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, eye).inflate(reach + 1));
-		return struck(eye, pitch, player.getYRot(), scaled(player, swing), reach, near, Entity::getBoundingBox).stream().filter(wanted).limit(MAX_TARGETS).toList();
+		// wanted can raycast, only ask about entities the blade met
+		return struck(eye, pitch, player.getYRot(), scaled(player, swing), reach, near, Entity::getBoundingBox)
+			.stream().filter(wanted).limit(MAX_TARGETS).toList();
 	}
 
 	public static List<Blade> scaled(Player player, List<Blade> swing) {
@@ -110,40 +114,42 @@ public final class Hits {
 	public static float reach(Player player, @Nullable Weapon weapon, Move.Hit hit) {
 		if (hit.area().range() > 0) return hit.area().range();
 		if (weapon != null && weapon.reach() > 0) return weapon.reach();
-		AttributeInstance range = attribute(player, Attributes.ENTITY_INTERACTION_RANGE, hit.hand());
+		AttributeInstance range = handAttribute(player, Attributes.ENTITY_INTERACTION_RANGE, hit.hand());
 		AttributeModifier creative = range.getModifier(CREATIVE_REACH);
 		return (float) (creative == null ? range.getValue() : range.getValue() - creative.amount());
 	}
 
+	// the server only knows how far a blade reaches
 	public static List<Move.Area> around(Player player, @Nullable Weapon weapon, Move.Hit blade) {
-		return List.of(new Move.Area(Move.Shape.BLADE, reach(player, weapon, blade), 0, Vec3.ZERO, Vec3.ZERO, 0));
+		return List.of(new Move.Area(Move.Shape.BLADE, reach(player, weapon, blade), 0, Vec3.ZERO, Vec3.ZERO, 0, 0));
 	}
 
 	public static double attackSpeed(Player player, InteractionHand hand) {
-		return attribute(player, Attributes.ATTACK_SPEED, hand).getValue();
+		return handAttribute(player, Attributes.ATTACK_SPEED, hand).getValue();
 	}
 
 	public static double damage(Player player, Move.Hit hit) {
-		return attribute(player, Attributes.ATTACK_DAMAGE, hit.hand()).getValue() * hit.damage();
+		return handAttribute(player, Attributes.ATTACK_DAMAGE, hit.hand()).getValue() * hit.damage();
 	}
 
 	public static InteractionHand hand(Player player, InteractionHand wanted) {
 		return wanted == InteractionHand.OFF_HAND && PlatformHelper.getInstance().moves(player).twoHanded(player) ? InteractionHand.MAIN_HAND : wanted;
 	}
 
-	private static AttributeInstance attribute(Player player, Holder<Attribute> attribute, InteractionHand wanted) {
-		AttributeInstance now = player.getAttribute(attribute);
+	private static AttributeInstance handAttribute(Player player, Holder<Attribute> attribute, InteractionHand wanted) {
+		AttributeInstance current = player.getAttribute(attribute);
 		ItemStack main = player.getMainHandItem();
 		List<ItemStack> before = ((Swappable) player).ucm$before().stream().filter(stack -> !ItemStack.matches(stack, main)).toList();
 		boolean swap = slot(player, hand(player, wanted)) == InteractionHand.OFF_HAND;
-		if (!swap && before.isEmpty()) return now;
-		AttributeInstance other = new AttributeInstance(attribute, changed -> {});
-		other.replaceFrom(now);
-		if (!before.isEmpty()) catchUp(other, before, main);
-		if (swap) swapModifiers(main, player.getOffhandItem(), changed -> changed.equals(attribute) ? other : null);
-		return other;
+		if (!swap && before.isEmpty()) return current;
+		AttributeInstance copy = new AttributeInstance(attribute, changed -> {});
+		copy.replaceFrom(current);
+		if (!before.isEmpty()) catchUp(copy, before, main);
+		if (swap) swapModifiers(main, player.getOffhandItem(), changed -> changed.equals(attribute) ? copy : null);
+		return copy;
 	}
 
+	// vanilla only swaps item modifiers next tick
 	private static void catchUp(AttributeInstance stale, List<ItemStack> before, ItemStack main) {
 		for (ItemStack stack : before) {
 			stack.forEachModifier(EquipmentSlot.MAINHAND, (changed, modifier) -> {
@@ -157,8 +163,8 @@ public final class Hits {
 
 	private static Deque<Runnable> swapModifiers(ItemStack main, ItemStack off, Function<Holder<Attribute>, AttributeInstance> attributes) {
 		Deque<Runnable> undo = new ArrayDeque<>();
-		BiConsumer<Holder<Attribute>, AttributeModifier> remove = (attribute, modifier) -> change(attributes.apply(attribute), modifier.id(), null, undo),
-			add = (attribute, modifier) -> change(attributes.apply(attribute), modifier.id(), modifier, undo);
+		BiConsumer<Holder<Attribute>, AttributeModifier> remove = (attribute, modifier) -> change(attributes.apply(attribute), modifier.id(), null, undo);
+		BiConsumer<Holder<Attribute>, AttributeModifier> add = (attribute, modifier) -> change(attributes.apply(attribute), modifier.id(), modifier, undo);
 		main.forEachModifier(EquipmentSlot.MAINHAND, remove);
 		off.forEachModifier(EquipmentSlot.OFFHAND, remove);
 		off.forEachModifier(EquipmentSlot.MAINHAND, add);
@@ -167,7 +173,9 @@ public final class Hits {
 	}
 
 	private static void change(@Nullable AttributeInstance changed, ResourceLocation id, @Nullable AttributeModifier to, Deque<Runnable> undo) {
+		// lowering max health mid hit would cut the current health for good
 		if (changed == null || changed.getAttribute().is(Attributes.MAX_HEALTH) || changed.getAttribute().is(Attributes.MAX_ABSORPTION)) return;
+		// armor or an effect may use the same id
 		AttributeModifier before = changed.getModifier(id);
 		boolean permanent = ((AttributeInstanceAccessor) changed).ucm$permanentModifiers().containsKey(id);
 		changed.removeModifier(id);
@@ -183,6 +191,7 @@ public final class Hits {
 		return holder instanceof Swappable hands && hands.ucm$swapped();
 	}
 
+	// hands are swapped during an off hand hit
 	public static InteractionHand slot(LivingEntity holder, InteractionHand hand) {
 		return (hand == InteractionHand.MAIN_HAND) != swapped(holder) ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
 	}
@@ -191,6 +200,7 @@ public final class Hits {
 		return holder.getItemInHand(slot(holder, hand));
 	}
 
+	// swap by slot, setItemInHand would bring back a stack that broke
 	private static void swapHands(Player player, int slot) {
 		Inventory inventory = player.getInventory();
 		inventory.offhand.set(0, inventory.items.set(slot, inventory.offhand.getFirst()));
@@ -207,7 +217,8 @@ public final class Hits {
 	}
 
 	public static boolean targetable(Player player, LivingEntity entity) {
-		return entity != player && fighter(entity) && entity.isAlive() && (entity.isPickable() || PlatformHelper.getInstance().multipart(entity)) && !entity.isSpectator();
+		return entity != player && fighter(entity) && entity.isAlive()
+			&& (entity.isPickable() || PlatformHelper.getInstance().multipart(entity)) && !entity.isSpectator();
 	}
 
 	public static boolean allied(LivingEntity attacker, LivingEntity entity) {
@@ -223,11 +234,13 @@ public final class Hits {
 		double reach = area.reach();
 		return switch (area.shape()) {
 			case SPHERE, BLADE, THROWN -> new AABB(from, from).inflate(reach);
-			case ARC -> new AABB(from.x - reach, self.minY + area.offset().y, from.z - reach, from.x + reach, self.maxY + area.offset().y, from.z + reach);
+			case ARC -> new AABB(from.x - reach, self.minY + area.offset().y, from.z - reach,
+				from.x + reach, self.minY + area.offset().y + area.tall(self.getYsize()), from.z + reach);
 			case BOX -> new AABB(from, from).inflate(reach, area.size().y / 2, reach);
 		};
 	}
 
+	// offset is forward, up, right
 	private static Vec3 turned(Vec3 offset, float yaw) {
 		double sin = Math.sin(yaw * Mth.DEG_TO_RAD), cos = Math.cos(yaw * Mth.DEG_TO_RAD);
 		return new Vec3(-sin * offset.x - cos * offset.z, offset.y, cos * offset.x - sin * offset.z);
@@ -237,8 +250,11 @@ public final class Hits {
 		Vec3 from = eye.add(turned(area.offset(), yaw));
 		float facing = yaw + area.yaw();
 		return switch (area.shape()) {
+			// BLADE and THROWN check the shape elsewhere
 			case SPHERE, BLADE, THROWN -> closest(box, from).distanceToSqr(from) <= area.range() * area.range();
-			case ARC -> box.maxY >= self.minY + area.offset().y && box.minY <= self.maxY + area.offset().y && arc(area, from, facing, box);
+			case ARC -> box.maxY >= self.minY + area.offset().y
+				&& box.minY <= self.minY + area.offset().y + area.tall(self.getYsize())
+				&& arc(area, from, facing, box);
 			case BOX -> box(area, from, facing, box);
 		};
 	}
@@ -297,10 +313,10 @@ public final class Hits {
 		List<AABB> boxes = new ArrayList<>();
 		Vec3 now = entity.position(), last = now;
 		for (int i = 1; i <= ticks; i++) {
-			Vec3 was = ((Rewindable) entity).ucm$was(i);
-			if (was == null || was.distanceToSqr(last) > TELEPORTED * TELEPORTED) break;
-			if (!was.equals(last)) boxes.add(entity.getBoundingBox().move(was.subtract(now)));
-			last = was;
+			Vec3 pos = ((Rewindable) entity).ucm$was(i);
+			if (pos == null || pos.distanceToSqr(last) > TELEPORTED * TELEPORTED) break;
+			if (!pos.equals(last)) boxes.add(entity.getBoundingBox().move(pos.subtract(now)));
+			last = pos;
 		}
 		return boxes;
 	}
@@ -318,7 +334,8 @@ public final class Hits {
 	}
 
 	private static boolean clear(LivingEntity attacker, Vec3 from, Vec3 to) {
-		return attacker.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, attacker)).getType() == HitResult.Type.MISS;
+		return attacker.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, attacker))
+			.getType() == HitResult.Type.MISS;
 	}
 
 	public static boolean along(Player player, Move.Hit hit, double reach, AABB box, double slack) {
@@ -339,8 +356,10 @@ public final class Hits {
 	public static boolean touched(Player player, Move.Hit hit, List<Move.Area> path, LivingEntity target, boolean throughWalls) {
 		AABB box = target.getBoundingBox();
 		if (touches(player, hit, path, box, 0) && (throughWalls || seen(player, box))) return true;
+		// the client only hears the target's position every few ticks
 		int behind = PlayerAttacks.roundTrip(player) + INTERPOLATION + target.getType().updateInterval();
 		List<AABB> past = past(target, player instanceof ServerPlayer ? Math.min(behind, PlatformHelper.getInstance().hitRewind()) : 0);
+		// it may have gone around a corner since
 		return touches(player, hit, path, box, SLACK) && (throughWalls || seen(player, box))
 			|| past.stream().anyMatch(was -> touches(player, hit, path, was, 0) && (throughWalls || seen(player, was)));
 	}
@@ -351,6 +370,7 @@ public final class Hits {
 		return (area.shape() != Move.Shape.BLADE || along(player, hit, area.range(), box, slack)) && touches(player, path, box.inflate(slack));
 	}
 
+	// Player.attack keeps enchantments, durability, stats and events
 	public static boolean attack(Player player, LivingEntity entity, Move.Hit with, boolean first, @Nullable Vec3 along) {
 		if (with.ignoreIframes()) entity.invulnerableTime = 0;
 		AttributeInstance damage = player.getAttribute(Attributes.ATTACK_DAMAGE);
@@ -365,17 +385,21 @@ public final class Hits {
 		target = entity;
 		flight = along;
 		landed = false;
+		// a nested hit may have swapped the hands already
 		boolean swap = slot(player, hand(player, with.hand())) == InteractionHand.OFF_HAND;
 		int slot = player.getInventory().selected;
-		Deque<Runnable> undo = swap ? swapModifiers(player.getMainHandItem(), player.getOffhandItem(), player.getAttributes()::getInstance) : new ArrayDeque<>();
+		Deque<Runnable> undo = swap
+			? swapModifiers(player.getMainHandItem(), player.getOffhandItem(), player.getAttributes()::getInstance) : new ArrayDeque<>();
 		if (swap) swapHands(player, slot);
 		boolean hurt;
 		try {
 			if (scale > 0) {
 				damage.addOrUpdateTransientModifier(new AttributeModifier(DAMAGE, scale - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+				// full attack strength, the attack's own timing already paced the swing
 				((LivingEntityAccessor) player).ucm$setAttackStrengthTicker(Integer.MAX_VALUE / 2);
 				player.attack(entity);
 			} else if (PlatformHelper.getInstance().canAttack(player, entity) && entity.isAttackable() && !entity.skipAttackInteraction(player)) {
+				// Player.attack never calls hurt at 0 damage, and Player.hurt refuses exactly 0
 				landed = entity.hurt(player.damageSources().playerAttack(player), Float.MIN_VALUE);
 				if (landed) player.setLastHurtMob(entity);
 			}
@@ -392,9 +416,10 @@ public final class Hits {
 			player.resetAttackStrengthTicker();
 		}
 		if (!swapped(player)) {
-			List<Runnable> waiting = ((Swappable) player).ucm$waiting(), now = List.copyOf(waiting);
+			List<Runnable> waiting = ((Swappable) player).ucm$waiting();
+			List<Runnable> queued = List.copyOf(waiting);
 			waiting.clear();
-			now.forEach(Runnable::run);
+			queued.forEach(Runnable::run);
 		}
 		if (hurt) land(player, entity, with, open);
 		return hurt;
@@ -413,7 +438,9 @@ public final class Hits {
 		flight = null;
 		boolean hurt;
 		try {
-			damage.addOrUpdateTransientModifier(new AttributeModifier(DAMAGE, Math.max(scale(with, open, first), 1.0E-6) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+			// Player.hurt refuses exactly 0, and a 0 damage stun has to land
+			damage.addOrUpdateTransientModifier(new AttributeModifier(DAMAGE,
+				Math.max(scale(with, open, first), 1.0E-6) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 			hurt = mob.doHurtTarget(entity);
 		} finally {
 			hit = outerHit;
@@ -435,6 +462,7 @@ public final class Hits {
 		if (open) {
 			Move.Interrupt interrupt = hit.interrupt();
 			hitstun = Math.max(hitstun, interrupt.hitstun());
+			// only the stun packet cancels a player's attack client side
 			if (entity instanceof Player) hitstun = Math.max(hitstun, 1);
 			if (entity instanceof Mob mob && mob.isAlive()) ScriptGoal.interrupt(mob);
 			feedback(attacker, entity, interrupt.sound(), interrupt.particle());
@@ -445,12 +473,15 @@ public final class Hits {
 
 	private static void feedback(LivingEntity attacker, LivingEntity entity, @Nullable Move.Sound sound, @Nullable ResourceLocation id) {
 		ServerLevel level = (ServerLevel) entity.level();
-		if (sound != null) level.playSound(null, entity.getX(), entity.getY(), entity.getZ(), sound.event(), attacker.getSoundSource(), sound.volume(), sound.pitch());
+		if (sound != null) level.playSound(null, entity.getX(), entity.getY(), entity.getZ(),
+			sound.event(), attacker.getSoundSource(), sound.volume(), sound.pitch());
 		if (id != null && BuiltInRegistries.PARTICLE_TYPE.get(id) instanceof SimpleParticleType particle) {
-			level.sendParticles(particle, entity.getX(), entity.getY(0.5), entity.getZ(), 20, entity.getBbWidth() / 2, entity.getBbHeight() / 4, entity.getBbWidth() / 2, 0.3);
+			level.sendParticles(particle, entity.getX(), entity.getY(0.5), entity.getZ(),
+				20, entity.getBbWidth() / 2, entity.getBbHeight() / 4, entity.getBbWidth() / 2, 0.3);
 		}
 	}
 
+	// interrupts don't cancel native attacks, the stun just freezes them
 	public static boolean open(LivingEntity entity) {
 		if (entity instanceof Player player) return PlayerAttacks.winding(player);
 		if (!(entity instanceof Mob mob)) return false;
@@ -475,6 +506,7 @@ public final class Hits {
 		return hit != null ? hit.crit() : null;
 	}
 
+	// knockback isn't an attribute, scaled in the event
 	public static float knockback(LivingEntity entity, float strength) {
 		return hit != null && entity == target ? strength * hit.knockback() : strength;
 	}
@@ -494,6 +526,7 @@ public final class Hits {
 		if (until <= stunnable.ucm$stunnedUntil()) return;
 		stunnable.ucm$setStunnedUntil(until);
 		if (entity instanceof Mob mob) mob.getNavigation().stop();
+		// nothing else resets the swell while the ai is frozen
 		if (entity instanceof Creeper creeper) creeper.setSwellDir(-1);
 		if (entity instanceof ServerPlayer player) {
 			Animator.dropEnded(player, null);

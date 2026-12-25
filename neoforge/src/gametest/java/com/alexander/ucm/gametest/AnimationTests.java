@@ -45,6 +45,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+// animations come from the gametest pack, ucm/animations/test.json
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
 public class AnimationTests {
@@ -154,6 +155,7 @@ public class AnimationTests {
 		return count(entity, "event_start") + " " + count(entity, "event_middle") + " " + count(entity, "event_end");
 	}
 
+	// ticks since this call at which the count went up
 	private static List<Long> watch(GameTestHelper helper, Zombie zombie, String key) {
 		List<Long> ticks = new ArrayList<>();
 		long start = helper.getLevel().getGameTime();
@@ -204,6 +206,7 @@ public class AnimationTests {
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
 		call(scripts, "play", zombie, "ucmgametest:events.once", 1.0);
 		helper.runAfterDelay(3, zombie::kill);
+		// a dead mob's body stays for 20 ticks
 		helper.runAfterDelay(15, () -> {
 			helper.assertFalse(zombie.isRemoved(), "the body is already gone");
 			helper.assertValueEqual("1 0 0", counts(zombie), "start, middle and end of the killed one");
@@ -249,6 +252,7 @@ public class AnimationTests {
 		Scripts scripts = load(helper);
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 4), near = helper.spawnWithNoFreeWill(EntityType.HUSK, 5, 1, 4), late = helper.spawnWithNoFreeWill(EntityType.HUSK, 8, 1, 4);
 		List<Long> ticks = watch(helper, near, "row_hits");
+		// rows are active from 0.2 to 0.3 seconds, ticks 4 to 6
 		call(scripts, "play", zombie, "ucmgametest:rows.once", 1.0);
 		helper.runAfterDelay(8, () -> late.moveTo(helper.absoluteVec(new Vec3(3.5, 1, 4.5))));
 		helper.runAfterDelay(12, () -> {
@@ -258,6 +262,25 @@ public class AnimationTests {
 		helper.runAfterDelay(30, () -> {
 			assertTicks(helper, List.of(4, 16, 26), ticks, "the actions on the one in range");
 			helper.assertValueEqual(0, count(zombie, "row_hits"), "hits on the one playing it");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void arcRowsReachAsHighAsTheySay(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 4), above = helper.spawnWithNoFreeWill(EntityType.HUSK, 5, 4, 4), raised = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 2, 4);
+		// no gravity, heights are measured from the current position
+		zombie.setNoGravity(true);
+		above.setNoGravity(true);
+		raised.setNoGravity(true);
+		// over a block above the attacker's feet but below its head
+		raised.moveTo(helper.absoluteVec(new Vec3(3.5, 2.5, 4.5)));
+		call(scripts, "play", zombie, "ucmgametest:rows.tall", 1.0);
+		// the row without a height adds 1, the one with 4 adds 10, the one with 1 adds 100
+		helper.runAfterDelay(12, () -> {
+			helper.assertValueEqual(10, count(above, "row_hits"), "hits on the one above the head");
+			helper.assertValueEqual(11, count(raised, "row_hits"), "hits on the raised one");
 			helper.succeed();
 		});
 	}
@@ -296,10 +319,37 @@ public class AnimationTests {
 		zombie.setYBodyRot(-90);
 		Vec3 start = zombie.position();
 		call(scripts, "play", zombie, "ucmgametest:rows.lunge", 1.0);
+		// the row runs from 0.2 to 0.5 seconds, ticks 4 to 10
 		helper.runAfterDelay(3, () -> helper.assertTrue(zombie.position().distanceTo(start) < 0.01, "moved before the row, to " + zombie.position().subtract(start)));
 		helper.runAfterDelay(16, () -> {
 			Vec3 moved = zombie.position().subtract(start);
 			helper.assertTrue(moved.distanceTo(new Vec3(2, 0, 0)) < 0.3, "moved " + moved + " instead of 2 blocks east");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void flatMovementRowsFallInTheAir(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie falls = helper.spawnWithNoFreeWill(EntityType.HUSK, 2, 0, 1), holds = helper.spawnWithNoFreeWill(EntityType.HUSK, 2, 12, 5);
+		for (Zombie husk : List.of(falls, holds)) {
+			husk.setYRot(-90);
+			husk.setYHeadRot(-90);
+			husk.setYBodyRot(-90);
+		}
+		Vec3 start = falls.position();
+		call(scripts, "play", falls, "ucmgametest:rows.sink", 1.0);
+		call(scripts, "play", holds, "ucmgametest:rows.hang", 1.0);
+		// the hang row is ticks 4 to 10
+		double[] held = new double[1];
+		helper.runAfterDelay(6, () -> held[0] = holds.getY());
+		helper.runAfterDelay(9, () -> helper.assertTrue(Math.abs(held[0] - holds.getY()) < 0.1, "didn't hold its height, fell " + (held[0] - holds.getY())));
+		// falls is pushed up first, its flat row is ticks 10 to 16 and it is still airborne after
+		Vec3 end = Move.Movement.turned(Walk.of(1, Scripts.current().animationMovements().get(id("rows.sink"))).spots().get(17), -90);
+		helper.runAfterDelay(17, () -> {
+			helper.assertTrue(Math.abs(holds.getX() - start.x - 2) < 0.3, "moved " + (holds.getX() - start.x) + " instead of 2 blocks east");
+			Vec3 moved = falls.position().subtract(start);
+			helper.assertTrue(moved.y > 0.5 && moved.distanceTo(end) < 0.1, "moved " + moved + ", the preview " + end);
 			helper.succeed();
 		});
 	}
@@ -322,6 +372,7 @@ public class AnimationTests {
 		});
 	}
 
+	// hits from 0.1 to 0.2 seconds, moves 5 blocks east from 0.3 to 0.8 and carries that long
 	@GameTest(template = "empty")
 	public static void carryRowsTakeAlong(GameTestHelper helper) {
 		Scripts scripts = load(helper);
@@ -339,9 +390,11 @@ public class AnimationTests {
 			helper.assertTrue(dropped.position().distanceTo(droppedStart) > 1, "not carried before the stop, at " + dropped.position().subtract(droppedStart));
 			Animator.stop(stopped, id("carry.dash"), 0);
 			let[0] = dropped.position();
+			// a still carried mob would follow this teleport
 			stopped.moveTo(stopped.position().subtract(3, 0, 0));
 		});
 		helper.runAfterDelay(20, () -> {
+			// half of both widths plus the gap, one tick of the dash is half a block
 			helper.assertTrue(Math.abs(touched.distanceTo(carrier) - 1.35) < 0.2, touched.distanceTo(carrier) + " blocks away after the row");
 			helper.assertTrue(touched.position().distanceTo(start) > 4, "only carried by " + touched.position().subtract(start));
 			helper.assertTrue(far.position().distanceTo(farStart) < 0.01, "took one along it never touched");
@@ -385,6 +438,7 @@ public class AnimationTests {
 		ResourceLocation rows = id("rows.player");
 		play(helper, player, "rows.player", "");
 		int number = Animator.active(player).getFirst().number();
+		// the arc is active from 0.2 to 0.3 seconds, ticks 4 to 6
 		Animator.hit(player, rows, number, 1, List.of(near.getId()));
 		helper.assertValueEqual(0, count(near, "row_hits"), "hits before the row");
 		helper.runAfterDelay(6, () -> {
@@ -398,6 +452,7 @@ public class AnimationTests {
 			Animator.hit(player, id("rows.once"), number, 0, List.of(other.getId()));
 			Animator.hit(player, id("nope"), number, 0, List.of(other.getId()));
 			helper.assertValueEqual("1 0 0", pigHits(near, other, far), "hits after the same again, the wrong rows and animations that aren't playing");
+			// step 2 is only the outer end of the blade
 			Animator.hit(player, rows, number, 2, List.of(near.getId(), far.getId()));
 			helper.assertValueEqual("1 0 1", pigHits(near, other, far), "hits after a report for the blade");
 		});
@@ -422,6 +477,7 @@ public class AnimationTests {
 		play(helper, player, "rows.cleave", "");
 		int number = Animator.active(player).getFirst().number();
 		helper.runAfterDelay(6, () -> {
+			// two reports still count as one pass
 			Animator.hit(player, id("rows.cleave"), number, 0, List.of(first.getId()));
 			Animator.hit(player, id("rows.cleave"), number, 0, List.of(second.getId()));
 			helper.assertValueEqual("6.0 8.0", near.getHealth() + " " + far.getHealth(), "health after the husk's row");
@@ -438,6 +494,7 @@ public class AnimationTests {
 		for (Player each : List.of(player, mover)) each.moveTo(helper.absoluteVec(new Vec3(3.5, 0, 0.5)), 0, 0);
 		Pig near = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 0, 1);
 		ResourceLocation late = id("rows.late"), stopped = id("rows.stopped");
+		// the row ends at 0.3 seconds, tick 6
 		int first = playLate(helper, player);
 		int[] number = new int[1];
 		helper.runAfterDelay(7, () -> {
@@ -474,6 +531,7 @@ public class AnimationTests {
 			helper.assertFalse(PlayerAttacks.playing(mover, null), "the attack is still going");
 		});
 		helper.runAfterDelay(31, () -> {
+			// the 0.4 second row is after where the attack ended
 			Animator.hit(mover, stopped, number[0], 1, List.of(near.getId()));
 			helper.assertValueEqual(2, count(near, "row_hits"), "hits after a report for a row the attack never got to");
 			Animator.hit(mover, stopped, number[0], 0, List.of(near.getId()));
@@ -523,6 +581,7 @@ public class AnimationTests {
 		call(scripts, "play", zombie, "ucmgametest:ticks.once", 1.0);
 		call(scripts, "play", stopped, "ucmgametest:ticks.once", 1.0);
 		call(scripts, "play", player, "ucmgametest:ticks.once", 1.0);
+		// at speed 7 it loops in most ticks
 		call(scripts, "play", looping, "ucmgametest:ticks.loop", 7.0);
 		helper.runAfterDelay(1, () -> helper.assertValueEqual("1 0 0", counts(zombie), "the rows after the first tick"));
 		helper.runAfterDelay(4, () -> {
@@ -540,6 +599,7 @@ public class AnimationTests {
 		});
 	}
 
+	// 2 seconds with events at 1, 1.5 and 1.8, the skips row runs 0.2 to 1.5 like the hitbox end
 	@GameTest(template = "empty")
 	public static void skipsOnTheGround(GameTestHelper helper) {
 		Scripts scripts = load(helper);
@@ -585,6 +645,7 @@ public class AnimationTests {
 		});
 		helper.runAfterDelay(10, () -> {
 			helper.assertValueEqual("0 1 0", counts(player), "events after the skip");
+			// the same skip again does nothing
 			Animator.skipRow(player, skip, playing.number(), 0);
 		});
 		helper.runAfterDelay(25, () -> {
@@ -594,6 +655,7 @@ public class AnimationTests {
 		});
 	}
 
+	// events at 0.25, 0.6, 1 and a skips row from 0.3 to 1, at this speed ticks land on 0.24 and 0.3
 	@GameTest(template = "empty")
 	public static void aSkipKeepsWhatIsBeforeIt(GameTestHelper helper) {
 		Scripts scripts = load(helper);
@@ -605,6 +667,7 @@ public class AnimationTests {
 		});
 	}
 
+	// 1.2 seconds, one ticks row all the way, one 0.26 to 0.29, skips row 0.3 to 1
 	@GameTest(template = "empty")
 	public static void aSkipRunsATicksRowOnce(GameTestHelper helper) {
 		Scripts scripts = load(helper);
@@ -644,6 +707,7 @@ public class AnimationTests {
 		});
 	}
 
+	// skips 0.05 to 1.95 of 2 seconds, after a jump the next loop is already in range
 	@GameTest(template = "empty")
 	public static void oneSkipPerTick(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -693,6 +757,7 @@ public class AnimationTests {
 	public static void aBlockSetsTheRange(GameTestHelper helper) {
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
 		Pig near = helper.spawnWithNoFreeWill(EntityType.PIG, 4, 1, 1), far = helper.spawnWithNoFreeWill(EntityType.PIG, 7, 1, 1);
+		// the default reach is only 2 blocks
 		play(helper, zombie, "values.reach", """
 			, "values": {"reach": 3}""");
 		AnimationPlayPayload sent = AnimationPlayPayload.of(zombie, Animator.active(zombie).getFirst());

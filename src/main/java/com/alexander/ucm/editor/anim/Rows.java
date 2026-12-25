@@ -39,15 +39,19 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+// unknown keys and mistakes are kept for the server to report
 public final class Rows extends Draft {
 	static final float SNAP = 0.025F, FINE = 0.001F;
+	// event times contain a dot
 	private static final Pattern NAMED = Pattern.compile("\\.(.+?)(?=$|\\[|\\.\\D)(.*)");
 	private static final Pattern LISTED = Pattern.compile("(?:\\[(\\d+)])?(?:\\.(.+))?");
 
+	// timeline order
 	public enum Kind {
 		EVENTS(0, "{}"),
 		TICKS(0.25F, "{\"actions\": []}"),
-		HITBOXES(0.15F, "{\"shape\": \"arc\", \"range\": 3, \"angle\": 90, \"actions\": [{\"type\": \"attack\", \"attacker\": \"$this\", \"target\": \"$target\"}]}"),
+		HITBOXES(0.15F, "{\"shape\": \"arc\", \"range\": 3, \"angle\": 90, "
+			+ "\"actions\": [{\"type\": \"attack\", \"attacker\": \"$this\", \"target\": \"$target\"}]}"),
 		MOVEMENT(0.25F, "{}"),
 		WINDOWS(Float.MAX_VALUE, "{}"),
 		STOPS(Float.MAX_VALUE, "{\"input\": \"use\"}"),
@@ -84,6 +88,7 @@ public final class Rows extends Draft {
 
 	private final String name;
 	private float length;
+	// 4 digit rounding must not pass the length
 	private float end;
 	private List<Row> rows;
 	@Nullable
@@ -183,6 +188,7 @@ public final class Rows extends Draft {
 		return movements;
 	}
 
+	// like in game, one bad camera key drops them all
 	public List<AnimationCamera> cameras() {
 		if (cameras != null) return cameras;
 		List<LoadError> errors = new ArrayList<>();
@@ -206,18 +212,22 @@ public final class Rows extends Draft {
 		Move.Movement was = row.movement();
 		Vec3 now = walk().landing(row);
 		boolean air = now.y > 0;
-		AnimationMovement more = new AnimationMovement(row.where(), row.from(), row.to(), new Move.Movement(was.impulse().add(1, air ? 1 : 0, 1), was.keys(), was.reset(), was.body(), was.input(), was.turn()));
+		Move.Movement extra = new Move.Movement(was.impulse().add(1, air ? 1 : 0, 1), was.keys(), was.reset(), was.body(), was.input(), was.turn());
+		AnimationMovement more = new AnimationMovement(row.where(), row.from(), row.to(), extra);
 		Vec3 step = Walk.of(length, movements().stream().map(each -> each == row ? more : each).toList()).landing(more).subtract(now);
 		// the next row can start in the same tick
 		if (step.x == 0) return was.impulse();
+		// at height 0 it counts as grounded and never gets up again
 		double up = air ? (Math.max(to.y, Math.min(now.y, 0.05)) - now.y) / step.y : 0;
-		return new Vec3(limited(was.impulse().x + (to.x - now.x) / step.x), limited(was.impulse().y + up), limited(was.impulse().z + (to.z - now.z) / step.z));
+		Vec3 impulse = was.impulse();
+		return new Vec3(limited(impulse.x + (to.x - now.x) / step.x), limited(impulse.y + up), limited(impulse.z + (to.z - now.z) / step.z));
 	}
 
 	private static double limited(double push) {
 		return Mth.clamp(push, -MoveParser.MAX_IMPULSE, MoveParser.MAX_IMPULSE);
 	}
 
+	// the parsers only read the length
 	private Animation timed() {
 		return new Animation(animation(), length, Animation.Loop.ONCE, false, Map.of(), null, false);
 	}
@@ -260,7 +270,9 @@ public final class Rows extends Draft {
 		float from = start.getAsFloat();
 		boolean thrown = spot.kind == Kind.HITBOXES && name.equals("thrown");
 		float to = thrown ? from : object.get("to") instanceof JsonPrimitive p && p.isNumber() ? p.getAsFloat() : length;
-		List<Float> keys = object.get("keyframes") instanceof JsonObject frames ? frames.keySet().stream().filter(Animations::isNumber).map(Float::parseFloat).sorted().toList() : List.of();
+		List<Float> keys = object.get("keyframes") instanceof JsonObject frames
+			? frames.keySet().stream().filter(Animations::isNumber).map(Float::parseFloat).sorted().toList()
+			: List.of();
 		return new Row(spot, from, to, thrown, keys, name);
 	}
 
@@ -411,6 +423,7 @@ public final class Rows extends Draft {
 
 	private void change(Row row, float from, float to) {
 		edit(() -> {
+			// recompute each drag step from the starting row, or rounding adds up
 			JsonElement old = entries(beforeDrag(), row.spot.kind).get(row.spot.at);
 			Row was = old == null ? null : read(row.spot, old);
 			if (was == null) old = entries(json, row.spot.kind).get(row.spot.at);
@@ -426,12 +439,14 @@ public final class Rows extends Draft {
 			row.remove("to");
 		} else if (!was.point) {
 			row.add("to", Clip.number(to, 4));
+			// only a window that runs to the end can linger
 			if (was.spot.kind == Kind.WINDOWS) row.remove("linger");
 		}
 		if (from == was.from && to == was.to || !(row.get("keyframes") instanceof JsonObject keys)) return;
 		row.add("keyframes", scaled(keys, was, from, to));
 	}
 
+	// rounding must not put two keys on one time, or a movement's first key on its start
 	private static JsonObject scaled(JsonObject keys, Row was, float from, float to) {
 		float scale = was.to > was.from ? (to - from) / (was.to - was.from) : 1, step = 0.0001F;
 		float before = was.spot.kind == Kind.MOVEMENT ? from : from - step;
@@ -523,7 +538,7 @@ public final class Rows extends Draft {
 
 	static List<String> uses(Move.Shape shape) {
 		return switch (shape) {
-			case ARC -> List.of("to", "range", "angle", "offset", "yaw", "keyframes");
+			case ARC -> List.of("to", "range", "angle", "offset", "yaw", "height", "keyframes");
 			case BOX -> List.of("to", "size", "offset", "yaw", "keyframes");
 			case SPHERE -> List.of("to", "range", "offset", "yaw", "keyframes");
 			case BLADE -> List.of("to", "range", "hand", "part");
@@ -535,13 +550,16 @@ public final class Rows extends Draft {
 		Row row = row(hitbox);
 		String name = shape.name().toLowerCase(Locale.ROOT);
 		JsonObject changed = copy(hitbox);
-		if (row.name.equals(name) || changed.has("keyframes") && !(changed.get("keyframes") instanceof JsonObject keys && keys.asMap().values().stream().allMatch(JsonElement::isJsonObject))) return false;
+		if (row.name.equals(name)) return false;
+		if (changed.has("keyframes") && !(changed.get("keyframes") instanceof JsonObject keys && keys.asMap().values().stream().allMatch(JsonElement::isJsonObject))) return false;
 		changed.addProperty("shape", name);
+		// a swing's range is far too short for a throw
 		if (shape == Move.Shape.THROWN || row.name.equals("thrown")) changed.remove("range");
 		List<String> uses = uses(shape);
 		for (Move.Shape other : Move.Shape.values()) uses(other).stream().filter(key -> !uses.contains(key)).forEach(changed::remove);
 		if (changed.get("keyframes") instanceof JsonObject keys) {
-			keys.asMap().values().forEach(key -> Stream.of("range", "angle", "size").filter(field -> !uses.contains(field)).forEach(key.getAsJsonObject()::remove));
+			List<String> dropped = Stream.of("range", "angle", "size", "height").filter(field -> !uses.contains(field)).toList();
+			keys.asMap().values().forEach(key -> dropped.forEach(key.getAsJsonObject()::remove));
 		}
 		JsonParser.parseString(switch (shape) {
 			case ARC -> "{\"range\": 3, \"angle\": 90}";
@@ -582,7 +600,9 @@ public final class Rows extends Draft {
 	public static JsonArray vector(Vec3 value) {
 		JsonArray vector = new JsonArray();
 		// an easing can swing past what loads
-		for (double part : new double[]{value.x, value.y, value.z}) vector.add(Clip.number((float) Mth.clamp(part, -MoveParser.MAX_RANGE, MoveParser.MAX_RANGE), 3));
+		for (double part : new double[]{value.x, value.y, value.z}) {
+			vector.add(Clip.number((float) Mth.clamp(part, -MoveParser.MAX_RANGE, MoveParser.MAX_RANGE), 3));
+		}
 		return vector;
 	}
 
@@ -634,6 +654,7 @@ public final class Rows extends Draft {
 	public String value(String name, JsonPrimitive value) {
 		JsonObject added = new JsonObject();
 		added.add(name, value);
+		// values that isn't an object would get thrown away
 		boolean broken = json.has("values") && !json.get("values").isJsonObject();
 		Set<String> declared = values().containsKey(name) ? Set.of() : declared(json);
 		List<LoadError> errors = new ArrayList<>();
@@ -661,6 +682,7 @@ public final class Rows extends Draft {
 	public boolean target(Spot hitbox, String name) {
 		if (!Parser.isName(name) || name.equals("this") || name.equals("level") || values().containsKey(name)) return false;
 		if (name.equals(target(hitbox))) return true;
+		// rename from the pre-drag row, a half typed name could match another variable
 		JsonObject row = entries(beforeDrag(), Kind.HITBOXES).get(hitbox.at).getAsJsonObject().deepCopy();
 		String old = row.get("target") instanceof JsonPrimitive p ? p.getAsString() : "target";
 		if (!name.equals(old) && declared(row).contains(name)) return false;
@@ -677,13 +699,17 @@ public final class Rows extends Draft {
 			for (int i = 0; i < list.size(); i++) {
 				JsonElement item = list.get(i);
 				list.set(i, renamed(item, from, to));
+				// after this let, the name is its own variable
 				if (item instanceof JsonObject block && isLet(type(block)) && names(block).contains(from)) break;
 			}
 		}
 		if (json instanceof JsonObject object) {
 			NodeType type = type(object);
 			boolean own = names(object).contains(from);
-			object.asMap().replaceAll((key, value) -> isMeta(object, key) || own && type.input(key) != null && type.input(key).kind() == NodeType.InputKind.ACTIONS ? value : renamed(value, from, to));
+			object.asMap().replaceAll((key, value) -> {
+				boolean shadowed = own && type.input(key) != null && type.input(key).kind() == NodeType.InputKind.ACTIONS;
+				return isMeta(object, key) || shadowed ? value : renamed(value, from, to);
+			});
 		}
 		return json;
 	}
@@ -700,6 +726,7 @@ public final class Rows extends Draft {
 		return names;
 	}
 
+	// set_var's name refers to an existing one
 	private static List<String> names(JsonObject block) {
 		NodeType type = type(block);
 		if (type == null || !isLet(type) && type.inputs().stream().noneMatch(input -> input.kind() == NodeType.InputKind.ACTIONS)) return List.of();

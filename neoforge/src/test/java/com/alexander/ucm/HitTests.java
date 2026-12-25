@@ -22,11 +22,11 @@ class HitTests {
 	}
 
 	private static Move.Area hit(Move.Shape shape, float range, float angle, Vec3 size) {
-		return new Move.Area(shape, range, angle, size, Vec3.ZERO, 0);
+		return new Move.Area(shape, range, angle, size, Vec3.ZERO, 0, 0);
 	}
 
 	private static Move.Area box(Vec3 offset, float yaw) {
-		return new Move.Area(Move.Shape.BOX, 0, 90, new Vec3(0.2, 1, 3), offset, yaw);
+		return new Move.Area(Move.Shape.BOX, 0, 90, new Vec3(0.2, 1, 3), offset, yaw, 0);
 	}
 
 	private static Move.Hit hit(Move.Area area, Move.Key... keys) {
@@ -62,6 +62,7 @@ class HitTests {
 		assertTrue(inside(hit(Move.Shape.ARC, 3, 360, Vec3.ZERO), 0, entity(0, -2)));
 	}
 
+	// the closest point is outside the arc but the box still reaches into it
 	@Test
 	void arcCatchesBoxesAcrossItsEdge() {
 		Move.Area arc = hit(Move.Shape.ARC, 3, 90, Vec3.ZERO);
@@ -99,7 +100,7 @@ class HitTests {
 		assertTrue(inside(box(Vec3.ZERO, 90), 0, entity(-2, 0)));
 		assertFalse(inside(box(Vec3.ZERO, 90), 0, entity(0, 2)));
 		assertFalse(inside(box(new Vec3(0, 3, 0), 0), 0, entity(0, 2)));
-		Move.Area high = new Move.Area(Move.Shape.ARC, 3, 90, Vec3.ZERO, new Vec3(0, 2, 0), 0);
+		Move.Area high = new Move.Area(Move.Shape.ARC, 3, 90, Vec3.ZERO, new Vec3(0, 2, 0), 0, 0);
 		assertFalse(inside(high, 0, entity(0, 2)));
 		assertTrue(inside(high, 0, entity(0, 2).move(0, 2.5, 0)));
 	}
@@ -132,5 +133,11 @@ class HitTests {
 	void pathGoesThroughTheKeys() {
 		Move.Hit hit = hit(box(Vec3.ZERO, 0), new Move.Key(0, box(Vec3.ZERO, 0)), new Move.Key(0.5F, box(new Vec3(5, 0, 0), 0)), new Move.Key(1, box(Vec3.ZERO, 0)));
 		assertTrue(passes(hit.path(0, 1), entity(0, 7.5)));
+	}
+
+	@Test
+	void theLastKeyIsAsTallAsItSays() {
+		Move.Area low = hit(Move.Shape.ARC, 3, 90, Vec3.ZERO), high = new Move.Area(Move.Shape.ARC, 3, 90, Vec3.ZERO, Vec3.ZERO, 0, 4);
+		assertTrue(passes(hit(low, new Move.Key(0, low), new Move.Key(1, high)).path(0, 1), entity(0, 2).move(0, 3, 0)));
 	}
 }

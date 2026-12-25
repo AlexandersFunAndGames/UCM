@@ -70,11 +70,12 @@ public final class LocalMoves {
 			case THROWN -> Math.min(hit.area().range(), (float) player.entityInteractionRange());
 			default -> 0;
 		};
-		return reach == 0 ? hit.path(0, 1) : List.of(new Move.Area(Move.Shape.ARC, reach, 90, Vec3.ZERO, Vec3.ZERO, 0));
+		return reach == 0 ? hit.path(0, 1) : List.of(new Move.Area(Move.Shape.ARC, reach, 90, Vec3.ZERO, Vec3.ZERO, 0, 0));
 	}
 
 	static void swingArm(LocalPlayer player, InteractionHand hand) {
 		if (!Minecraft.getInstance().options.getCameraType().isFirstPerson()) return;
+		// an empty off hand arm never gets drawn
 		player.swing(player.getItemInHand(hand).isEmpty() ? InteractionHand.MAIN_HAND : hand, false);
 	}
 
@@ -118,6 +119,7 @@ public final class LocalMoves {
 		if (LocalRows.input == 0 || LocalRows.following) input.jumping = false;
 	}
 
+	// the mouse turns you every frame, the lock has to hold every frame too
 	public static void holdTurn() {
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (player == null || !LocalRows.out || !LocalRows.locked) return;

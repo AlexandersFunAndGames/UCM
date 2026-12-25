@@ -21,8 +21,10 @@ public final class Move {
 	}
 
 	public record Trigger(String name, @Nullable ResourceLocation key) {
-		public static final Trigger CLICK = new Trigger("click", null), HOLD = new Trigger("hold", null), RELEASE = new Trigger("release", null), USE = new Trigger("use", null);
-		public static final Trigger KEY_1 = new Trigger("key_1", null), KEY_2 = new Trigger("key_2", null), KEY_3 = new Trigger("key_3", null), KEY_4 = new Trigger("key_4", null);
+		public static final Trigger CLICK = new Trigger("click", null), HOLD = new Trigger("hold", null);
+		public static final Trigger RELEASE = new Trigger("release", null), USE = new Trigger("use", null);
+		public static final Trigger KEY_1 = new Trigger("key_1", null), KEY_2 = new Trigger("key_2", null);
+		public static final Trigger KEY_3 = new Trigger("key_3", null), KEY_4 = new Trigger("key_4", null);
 		public static final Trigger HIT = new Trigger("hit", null), LAND = new Trigger("land", null);
 		public static final List<Trigger> BUILT_IN = List.of(CLICK, HOLD, RELEASE, USE, KEY_1, KEY_2, KEY_3, KEY_4, HIT, LAND);
 
@@ -39,14 +41,17 @@ public final class Move {
 	}
 
 	public record Sound(Holder<SoundEvent> event, float volume, float pitch) {
+		// the server skips this player, their client plays it itself
 		public void play(Player player) {
 			player.level().playSound(player, player.getX(), player.getY(), player.getZ(), event, player.getSoundSource(), volume, pitch);
 		}
 	}
 
+	// forward, up, right from where the row started
 	public record Spot(float at, Vec3 to, Easing easing) {
 	}
 
+	// impulse is forward, up, right in blocks per tick
 	public record Movement(Vec3 impulse, List<Spot> keys, boolean reset, boolean body, float input, boolean turn) {
 		public Vec3 at(float progress) {
 			Vec3 from = Vec3.ZERO;
@@ -72,15 +77,23 @@ public final class Move {
 		}
 
 		public boolean floats(boolean onGround) {
-			return !onGround || keys.stream().anyMatch(key -> key.to.y != 0);
+			return reset && !onGround || keys.stream().anyMatch(key -> key.to.y != 0);
 		}
 	}
 
-	public record Area(Shape shape, float range, float angle, Vec3 size, Vec3 offset, float yaw) {
+	// offset is forward, up, right from the eyes
+	// height 0 is the attacker's height
+	public record Area(Shape shape, float range, float angle, Vec3 size, Vec3 offset, float yaw, float height) {
 		private static final float STEP = 0.5F;
 
 		private Area toward(Area to, float t) {
-			return new Area(shape, Mth.lerp(t, range, to.range), Mth.lerp(t, angle, to.angle), size.lerp(to.size, t), offset.lerp(to.offset, t), Mth.lerp(t, yaw, to.yaw));
+			return new Area(shape, Mth.lerp(t, range, to.range), Mth.lerp(t, angle, to.angle), size.lerp(to.size, t),
+				offset.lerp(to.offset, t), Mth.lerp(t, yaw, to.yaw),
+				height == 0 || to.height == 0 ? t < 1 ? height : to.height : Mth.lerp(t, height, to.height));
+		}
+
+		public double tall(double attacker) {
+			return height > 0 ? height : attacker;
 		}
 
 		public double reach() {
@@ -129,13 +142,15 @@ public final class Move {
 	public record Interrupt(float damage, int hitstun, @Nullable Sound sound, @Nullable ResourceLocation particle) {
 	}
 
+	// pierce 0 is no limit, spin is degrees per tick
 	public record Thrown(float speed, float width, int pierce, boolean returns, boolean recall, float spin, float tilt) {
 	}
 
-	public record Hit(InteractionHand hand, Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun, boolean ignoreIframes, @Nullable Boolean crit, @Nullable Interrupt interrupt,
-		float from, float to, @Nullable Sound sound, @Nullable ResourceLocation particle, @Nullable Thrown thrown) {
+	public record Hit(InteractionHand hand, Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun,
+		boolean ignoreIframes, @Nullable Boolean crit, @Nullable Interrupt interrupt, float from, float to,
+			@Nullable Sound sound, @Nullable ResourceLocation particle, @Nullable Thrown thrown) {
 		public static Hit plain(InteractionHand hand, float damage, float knockback, int hitstun, boolean ignoreIframes, @Nullable Boolean crit) {
-			Area none = new Area(Shape.SPHERE, 0, 0, Vec3.ZERO, Vec3.ZERO, 0);
+			Area none = new Area(Shape.SPHERE, 0, 0, Vec3.ZERO, Vec3.ZERO, 0, 0);
 			return new Hit(hand, none, List.of(), damage, 1, knockback, hitstun, ignoreIframes, crit, null, 0, 1, null, null, null);
 		}
 

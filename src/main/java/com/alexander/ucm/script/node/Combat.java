@@ -61,7 +61,8 @@ final class Combat {
 				Entity e = (Entity) target.eval(c);
 				if (mob == null) throw new ScriptException("tried to attack with nothing", where);
 				if (e == null) throw new ScriptException("tried to attack nothing", where);
-				if (!mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)) throw new ScriptException(BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()) + " has no attack damage, use hurt", where);
+				if (!mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE))
+					throw new ScriptException(BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()) + " has no attack damage, use hurt", where);
 				mob.doHurtTarget(e);
 			};
 		}));
@@ -69,8 +70,9 @@ final class Combat {
 			.in("hitstun", NUMBER, 0).optional("crit", BOOLEAN).optional("ignore_iframes", BOOLEAN)
 			.in("cleave", NUMBER, 1).optional("interrupt", BOOLEAN).in("freeze", NUMBER, 0).in("shake", NUMBER, 0).optional("sound", IdKind.SOUND)
 			.optional("particle", IdKind.PARTICLE).optionalActions("landed").side(Side.SERVER).build(Combat::attack));
-		r.accept("hitbox", NodeType.action().in("of", LIVING).in("shape", STRING).optional("range", NUMBER).optional("angle", NUMBER).optional("size", VEC3)
-			.optional("offset", VEC3).in("yaw", NUMBER, 0).optional("allies", BOOLEAN).optionalName("target", "target").actions("actions").side(Side.SERVER).build(Combat::hitbox));
+		r.accept("hitbox", NodeType.action().in("of", LIVING).in("shape", STRING).optional("range", NUMBER).optional("angle", NUMBER).optional("height", NUMBER).optional("size", VEC3)
+			.optional("offset", VEC3).in("yaw", NUMBER, 0).optional("allies", BOOLEAN).optionalName("target", "target").actions("actions")
+				.side(Side.SERVER).build(Combat::hitbox));
 		r.accept("knockback", NodeType.action().in("of", LIVING).in("strength", NUMBER).in("from", VEC3).side(Side.SERVER).build(Combat::knockback));
 		r.accept("swing", NodeType.action().in("of", LIVING).optional("hand", STRING).side(Side.SERVER).build(Combat::swing));
 		r.accept("look_at", NodeType.action().in("of", MOB).in("at", VEC3).optional("instant", BOOLEAN).side(Side.SERVER).build(Combat::lookAt));
@@ -110,6 +112,7 @@ final class Combat {
 			if (e == null) throw new ScriptException("tried to stun nothing", where);
 			double t = ticks.eval(c);
 			if (!Double.isFinite(t) || t < 0) throw new ScriptException("stun ticks can't be " + t, where);
+			// Hits.stun drops a player's attack even for 0 ticks
 			if (t >= 1) Hits.stun(e, (int) t);
 		};
 	}
@@ -134,6 +137,7 @@ final class Combat {
 			LivingEntity t = (LivingEntity) target.eval(c);
 			if (e == null) throw new ScriptException("tried to attack with nothing", where);
 			if (t == null) throw new ScriptException("tried to attack nothing", where);
+			// a finite double can still overflow the float
 			float scale = (float) damage.eval(c), push = (float) knockback.eval(c);
 			double ticks = hitstun.eval(c);
 			if (!Float.isFinite(scale) || scale < 0) throw new ScriptException("damage can't be " + scale, where);
@@ -143,13 +147,15 @@ final class Combat {
 			float held = limited("freeze", freeze, MoveParser.MAX_FREEZE, c, where);
 			if (held != (int) held) throw new ScriptException("freeze can't be " + held + ", it's whole ticks", where);
 			Move.Interrupt cut = interrupt.eval(c) ? new Move.Interrupt(1, 0, null, null) : null;
-			Move.Hit hit = Move.Hit.plain(hand, scale, push, (int) ticks, ignoreIframes.eval(c), crit == null ? null : crit.eval(c)).with(rest, cut, sound, particle);
+			Move.Hit hit = Move.Hit.plain(hand, scale, push, (int) ticks, ignoreIframes.eval(c), crit == null ? null : crit.eval(c))
+				.with(rest, cut, sound, particle);
 			if (e instanceof Player player) {
 				PlayerAttacks.Run run = PlayerAttacks.current(player);
 				// a spectator's attack puts their camera into the target
 				if (player.isSpectator() || !Hits.attack(player, t, hit, c.firstTarget(), c.flight())) return;
 				if (run != null) PlayerAttacks.landed(player, run);
-				if (player instanceof ServerPlayer serverPlayer && (held > 0 || kick > 0)) PlatformHelper.getInstance().hitFeedback(serverPlayer, (int) held, kick);
+				if (player instanceof ServerPlayer serverPlayer && (held > 0 || kick > 0))
+					PlatformHelper.getInstance().hitFeedback(serverPlayer, (int) held, kick);
 				landed.run(c);
 				return;
 			}
@@ -239,10 +245,12 @@ final class Combat {
 		if (!box && a.has("size")) throw a.error("size", "only box hitboxes use size");
 		if (!box && !a.has("range")) throw a.error("range", "missing \"range\"");
 		if (shape != Move.Shape.ARC && a.has("angle")) throw a.error("angle", "only arc hitboxes use angle");
+		if (shape != Move.Shape.ARC && a.has("height")) throw a.error("height", "only arc hitboxes use height");
 
 		ValueNode<?> of = a.value("of");
 		NumberNode range = box ? c -> 0 : a.number("range");
 		NumberNode angle = a.has("angle") ? a.number("angle") : c -> 90;
+		NumberNode height = a.has("height") ? a.number("height") : c -> 0;
 		ValueNode<?> size = box ? a.value("size") : null;
 		ValueNode<?> offset = a.has("offset") ? a.value("offset") : null;
 		NumberNode yaw = a.number("yaw");
@@ -255,21 +263,25 @@ final class Combat {
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
 			if (e == null) throw new ScriptException("tried to put a hitbox on nothing", where);
-			double r = range.eval(c), degrees = angle.eval(c);
+			double r = range.eval(c), degrees = angle.eval(c), tall = height.eval(c);
 			Vec3 dimensions = size == null ? Vec3.ZERO : (Vec3) size.eval(c);
 			if (!box && !(r > 0 && r <= MoveParser.MAX_RANGE)) throw new ScriptException("hitbox range can't be " + r, where);
 			if (!(degrees > 0 && degrees <= 360)) throw new ScriptException("hitbox angle can't be " + degrees, where);
-			if (box && !(fits(dimensions.x) && fits(dimensions.y) && fits(dimensions.z))) throw new ScriptException("hitbox size can't be " + dimensions, where);
+			if (!(tall >= 0 && tall <= MoveParser.MAX_RANGE)) throw new ScriptException("hitbox height can't be " + tall, where);
+			if (box && !(fits(dimensions.x) && fits(dimensions.y) && fits(dimensions.z)))
+				throw new ScriptException("hitbox size can't be " + dimensions, where);
 			Vec3 moved = offset == null ? Vec3.ZERO : (Vec3) offset.eval(c);
-			if (!Double.isFinite(moved.x) || !Double.isFinite(moved.y) || !Double.isFinite(moved.z)) throw new ScriptException("hitbox offset can't be " + moved, where);
+			if (!Double.isFinite(moved.x) || !Double.isFinite(moved.y) || !Double.isFinite(moved.z))
+				throw new ScriptException("hitbox offset can't be " + moved, where);
 			float turn = (float) yaw.eval(c);
 			if (!Float.isFinite(turn)) throw new ScriptException("hitbox yaw can't be " + turn, where);
-			Move.Area area = new Move.Area(shape, (float) r, (float) degrees, dimensions, moved, turn);
+			Move.Area area = new Move.Area(shape, (float) r, (float) degrees, dimensions, moved, turn, (float) tall);
 
 			List<LivingEntity> found = Hits.touching(e, List.of(area));
 			if (!allies.eval(c)) found.removeIf(t -> Hits.allied(e, t));
 			boolean outer = c.firstTarget();
 			for (LivingEntity t : found.subList(0, Math.min(found.size(), Hits.MAX_TARGETS))) {
+				// an earlier target's actions can kill this one
 				if (!t.isAlive()) continue;
 				c.step(where);
 				c.set(slot, LIVING, t);

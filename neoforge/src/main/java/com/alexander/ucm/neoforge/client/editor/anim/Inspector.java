@@ -203,8 +203,8 @@ final class Inspector extends UIElement {
 	void refresh() {
 		Kind kind = screen.kind();
 		Clip clip = screen.clip();
-		boolean editable = screen.canEdit();
-		title.setText(Preview.name(screen.bone()).copy().withStyle(ChatFormatting.BOLD));
+		boolean editable = screen.canEdit() && !screen.bone().isEmpty();
+		title.setText((screen.bone().isEmpty() ? Component.translatable("ucm.animator.bone.none") : Preview.name(screen.bone())).copy().withStyle(ChatFormatting.BOLD));
 		Preview preview = screen.preview();
 		noHandles.setText(preview.isPosed() ? "ucm.animator.no_handles.bone" : "ucm.animator.no_handles");
 		noHandles.setDisplay(screen.mob() != null && preview.bones().contains(screen.bone()) && preview.posed(screen.bone()) == null);
@@ -219,7 +219,7 @@ final class Inspector extends UIElement {
 			axes[i].formula(formulas[i]);
 			axes[i].show(values[i], kind == Kind.SCALE ? 0 : -range, range, kind == Kind.ROTATION ? 0.5F : 0.05F, editable);
 		}
-		formula.setDisplay(clip != null);
+		formula.setDisplay(clip != null && !screen.bone().isEmpty());
 		Set<String> named = screen.rows.get() == null ? Set.of() : screen.rows.get().defaults().keySet();
 		if (!named.equals(readable)) {
 			readable = named;
