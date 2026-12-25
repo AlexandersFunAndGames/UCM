@@ -23,7 +23,8 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-public record Showing(boolean script, String open, Supplier<String> text, boolean unsaved, boolean blocks, List<String> entities, Supplier<ScriptFile> file, String asking, List<EditorPacks.Pack> packs, List<Draft> drafts, @Nullable Motion motion) {
+public record Showing(boolean script, String open, Supplier<String> text, boolean unsaved, boolean blocks, List<String> entities,
+	Supplier<ScriptFile> file, String asking, List<EditorPacks.Pack> packs, List<Draft> drafts, @Nullable Motion motion) {
 	private static final Set<String> COMPARISONS = Set.of("less", "less_equal", "greater", "greater_equal");
 	private static final String NEARBY = "can_start.b.a.list";
 	static final String RADIUS = NEARBY + ".radius";
@@ -36,7 +37,8 @@ public record Showing(boolean script, String open, Supplier<String> text, boolea
 	static List<String> entities(@Nullable ScriptFile file) {
 		JsonElement entities = file == null ? null : file.header().get("entities");
 		if (entities instanceof JsonPrimitive one) return List.of(one.getAsString());
-		return entities instanceof JsonArray list ? list.asList().stream().filter(JsonElement::isJsonPrimitive).map(JsonElement::getAsString).toList() : List.of();
+		if (!(entities instanceof JsonArray list)) return List.of();
+		return list.asList().stream().filter(JsonElement::isJsonPrimitive).map(JsonElement::getAsString).toList();
 	}
 
 	@Nullable
@@ -78,15 +80,15 @@ public record Showing(boolean script, String open, Supplier<String> text, boolea
 	}
 
 	String last(String type) {
-		int at = lastIndex(type);
-		return at < 0 ? "" : root() + "[" + at + "]";
+		int index = lastIndex(type);
+		return index < 0 ? "" : root() + "[" + index + "]";
 	}
 
 	private int lastIndex(String type) {
 		List<Slot> steps = steps();
-		int at = steps.size() - 1;
-		while (at >= 0 && !is(steps.get(at), type)) at--;
-		return at;
+		int index = steps.size() - 1;
+		while (index >= 0 && !is(steps.get(index), type)) index--;
+		return index;
 	}
 
 	boolean chance() {
@@ -96,7 +98,8 @@ public record Showing(boolean script, String open, Supplier<String> text, boolea
 	}
 
 	private static boolean splits(@Nullable Slot random, @Nullable Slot at) {
-		return is(random, "random") && random instanceof Block block && number(block.inputs().get("min")) < number(at) && number(at) < number(block.inputs().get("max"));
+		return is(random, "random") && random instanceof Block block
+			&& number(block.inputs().get("min")) < number(at) && number(at) < number(block.inputs().get("max"));
 	}
 
 	boolean then(String type) {
@@ -127,15 +130,15 @@ public record Showing(boolean script, String open, Supplier<String> text, boolea
 
 	String counter() {
 		List<Slot> steps = steps();
-		String open = "";
+		String unfinished = "";
 		for (int i = lastIndex("store") + 1; i < steps.size(); i++) {
-			String at = root() + "[" + i + "]";
+			String path = root() + "[" + i + "]";
 			if (!is(steps.get(i), "if")) continue;
-			if (isThird(at)) return at;
-			Slot condition = find(at + ".condition");
-			if (condition == null || !isFilled(condition) || sameKey(find(at + ".condition.a"), "data")) open = at;
+			if (isThird(path)) return path;
+			Slot condition = find(path + ".condition");
+			if (condition == null || !isFilled(condition) || sameKey(find(path + ".condition.a"), "data")) unfinished = path;
 		}
-		return open;
+		return unfinished;
 	}
 
 	boolean third() {
@@ -152,7 +155,8 @@ public record Showing(boolean script, String open, Supplier<String> text, boolea
 	}
 
 	boolean vanishes() {
-		return counts() && hides() && filled() && find(counter() + ".then") instanceof Slot.ListOf list && list.items().stream().anyMatch(slot -> sameKey(slot, "remove_data"));
+		return counts() && hides() && filled() && find(counter() + ".then") instanceof Slot.ListOf list
+			&& list.items().stream().anyMatch(slot -> sameKey(slot, "remove_data"));
 	}
 
 	private boolean sameKey(@Nullable Slot slot, String type) {
@@ -160,7 +164,8 @@ public record Showing(boolean script, String open, Supplier<String> text, boolea
 	}
 
 	boolean who() {
-		if (!function() || !(header().get("params") instanceof JsonObject params) || !(params.get("who") instanceof JsonPrimitive name)) return false;
+		if (!function() || !(header().get("params") instanceof JsonObject params)) return false;
+		if (!(params.get("who") instanceof JsonPrimitive name)) return false;
 		ValueType type = ValueType.parse(name.getAsString());
 		return type != null && ValueType.ENTITY.accepts(type);
 	}
@@ -214,7 +219,8 @@ public record Showing(boolean script, String open, Supplier<String> text, boolea
 	private static boolean plays(@Nullable JsonElement json) {
 		if (json instanceof JsonArray list) return list.asList().stream().anyMatch(Showing::plays);
 		if (!(json instanceof JsonObject block)) return false;
-		if (block.get("type") instanceof JsonPrimitive type && type.getAsString().endsWith("play_animation") && block.get("animation") instanceof JsonPrimitive id && !id.getAsString().isEmpty()) return true;
+		if (block.get("type") instanceof JsonPrimitive type && type.getAsString().endsWith("play_animation")
+			&& block.get("animation") instanceof JsonPrimitive id && !id.getAsString().isEmpty()) return true;
 		return block.asMap().values().stream().anyMatch(Showing::plays);
 	}
 
@@ -246,6 +252,25 @@ public record Showing(boolean script, String open, Supplier<String> text, boolea
 		return ai() && header().get("remove") instanceof JsonArray names && names.contains(new JsonPrimitive("NearestAttackableTargetGoal"));
 	}
 
+	boolean villagers() {
+		return entities.equals(List.of("minecraft:villager"));
+	}
+
+	boolean stays() {
+		return ai() && header().get("brain") instanceof JsonObject brain && brain.get("remove") instanceof JsonArray names
+			&& names.contains(new JsonPrimitive("idle/VillageBoundRandomStroll"));
+	}
+
+	boolean idles() {
+		return header().get("selector") instanceof JsonPrimitive selector && selector.getAsString().equals("brain")
+			&& header().get("activity") instanceof JsonPrimitive activity && List.of("idle", "minecraft:idle").contains(activity.getAsString());
+	}
+
+	boolean remembers() {
+		return is(find("can_start.b"), "has_memory")
+			&& List.of("nearest_visible_player", "minecraft:nearest_visible_player").contains(id(find("can_start.b"), "memory"));
+	}
+
 	boolean animation() {
 		return motion != null && isIn("animations/");
 	}
@@ -256,7 +281,8 @@ public record Showing(boolean script, String open, Supplier<String> text, boolea
 
 	boolean hasAttack() {
 		String attack = open.replace(":animations/", ":attacks/");
-		return animation() && entities.isEmpty() && Stream.concat(EditorClient.files.stream().map(EditorFiles.File::id), waiting()).anyMatch(attack::equals);
+		return animation() && entities.isEmpty()
+			&& Stream.concat(EditorClient.files.stream().map(EditorFiles.File::id), waiting()).anyMatch(attack::equals);
 	}
 
 	Stream<String> waiting() {

@@ -274,8 +274,8 @@ public final class UCMCommand {
 		brain.getMemories().forEach((type, value) -> value.ifPresent(memory ->
 			lines.add(Component.translatable("commands.ucm.goals.memory", BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).toString(), shortValue(memory.getValue())))));
 		String active = brain.getActiveActivities().stream().map(Activity::getName).sorted().collect(Collectors.joining(", "));
-		source.sendSuccess(() -> Component.translatable("commands.ucm.goals.brain", mob.getDisplayName(), active), false);
 		lines.forEach(line -> source.sendSuccess(() -> line, false));
+		source.sendSuccess(() -> Component.translatable("commands.ucm.goals.brain", mob.getDisplayName(), active), false);
 		return lines.size();
 	}
 

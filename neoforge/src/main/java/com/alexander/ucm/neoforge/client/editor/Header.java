@@ -92,14 +92,21 @@ class Header {
 			view.advanced = !view.advanced;
 			BlockView.later(view::rebuild);
 		});
+		fold.setId(BlockView.FOLD);
 		view.fields.put(BlockView.FOLD, fold);
 		return fold;
 	}
 
 	private void advanced(UIElement form, Map<String, JsonElement> header) {
-		form.addChild(row("goals", "selector", selector(header.get("selector"))));
+		UIElement selector = selector(header.get("selector"));
+		selector.setId("goal_selector");
+		form.addChild(row("goals", "selector", selector));
 		boolean brain = header.get("selector") instanceof JsonPrimitive p && p.getAsString().equals("brain");
-		if (brain || header.containsKey("activity")) form.addChild(row("goals", "activity", field("activity", header.get("activity"), "[a-z0-9_.:/-]*")));
+		if (brain || header.containsKey("activity")) {
+			UIElement activity = field("activity", header.get("activity"), "[a-z0-9_.:/-]*");
+			activity.setId("activity");
+			form.addChild(row("goals", "activity", activity));
+		}
 		if (!brain || header.containsKey("flags")) form.addChild(row("goals", "flags", flags(header.get("flags"))));
 		boolean moves = header.get("flags") instanceof JsonArray flags && Stream.of("move", "look", "jump").anyMatch(flag -> flags.contains(new JsonPrimitive(flag)));
 		if (!brain || header.containsKey("replaceable")) form.addChild(row("goals", "replaceable", option(header, "replaceable", true)));
@@ -265,6 +272,7 @@ class Header {
 			added.add(picked);
 			setEntities(added);
 		});
+		search.setId("entities");
 		view.fields.put("entities", search);
 		return column.addChild(search);
 	}

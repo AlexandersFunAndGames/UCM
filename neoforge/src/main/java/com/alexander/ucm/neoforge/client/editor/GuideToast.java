@@ -16,12 +16,16 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.function.Predicate;
 
+// ticks for everyone, must work without LDLib2
 public final class GuideToast {
 	@Nullable
 	private static TutorialToast toast;
@@ -32,7 +36,7 @@ public final class GuideToast {
 	private static LivingEntity target;
 	private static int wait;
 	private static boolean taken;
-	private static volatile boolean calm;
+	private static volatile boolean met;
 	private static int swing;
 	private static int left;
 
@@ -58,21 +62,23 @@ public final class GuideToast {
 			watched = 0;
 			flash = 0;
 			hits.clear();
-			calm = false;
+			met = false;
 			swing = 0;
 			taken = Guide.isTaken();
 			boolean zombie = !step.needs().hasMob() || !Guide.knowsMob() || Guide.mob() == EntityType.ZOMBIE;
-			show(new TutorialToast(TutorialToast.Icons.MOUSE, Component.translatable(step.lang(zombie ? "toast" : "toast.other")), Component.translatable(taken ? "ucm.tutorial.toast.peaceful" : step.lang("toast.text")), enough > 1));
+			show(new TutorialToast(TutorialToast.Icons.MOUSE, Component.translatable(step.lang(zombie ? "toast" : "toast.other")),
+				Component.translatable(taken ? "ucm.tutorial.toast.peaceful" : step.lang("toast.text")), enough > 1));
 		}
 		boolean dodged = dodged();
-		boolean seen = switch (step.needs()) {
+		boolean progressed = switch (step.needs()) {
 			case HIT, HITS, DODGED -> gotHit(mc.player) || dodged;
 			case CLOSE -> !near(mc.player, 5).isEmpty();
 			case CALM -> meetsCalm(mc);
+			case GREETS -> meets(mc, near(mc.player, 16), GuideToast::greets);
 			case SWINGS -> swung(mc.player);
 			default -> !near(mc.player, 16).isEmpty();
 		};
-		if (!seen) return;
+		if (!progressed) return;
 		watched = switch (step.needs()) {
 			case HITS -> hits.values().intStream().max().orElse(0);
 			case DODGED -> dodged ? enough : watched + 1;
@@ -85,7 +91,8 @@ public final class GuideToast {
 			hide();
 			return;
 		}
-		show(new TutorialToast(TutorialToast.Icons.RECIPE_BOOK, Component.translatable("ucm.tutorial.toast.back"), Component.translatable("ucm.tutorial.toast.back.text"), false));
+		show(new TutorialToast(TutorialToast.Icons.RECIPE_BOOK, Component.translatable("ucm.tutorial.toast.back"),
+			Component.translatable("ucm.tutorial.toast.back.text"), false));
 		left = 300;
 	}
 
@@ -93,7 +100,8 @@ public final class GuideToast {
 		List<Playing> list = ClientAnimations.playing(player.getId(), player.level().getGameTime());
 		if (list == null) return false;
 		for (Playing playing : list) {
-			if (!playing.move() || playing.number() <= swing || ClientAttacks.attacks().attacks().values().stream()
+			if (!playing.move() || playing.number() <= swing
+				|| ClientAttacks.attacks().attacks().values().stream()
 				.noneMatch(attack -> attack.animation() != null && attack.animation().animation().equals(playing.animation().id()))) continue;
 			swing = playing.number();
 			return true;
@@ -102,22 +110,34 @@ public final class GuideToast {
 	}
 
 	private static List<Entity> near(Player player, int distance) {
-		return player.level().getEntities(player, player.getBoundingBox().inflate(distance), mob -> Guide.isWatched(mob.getType()) && mob.closerThan(player, distance));
+		return player.level().getEntities(player, player.getBoundingBox().inflate(distance),
+			mob -> Guide.isWatched(mob.getType()) && mob.closerThan(player, distance));
 	}
 
 	private static boolean meetsCalm(Minecraft mc) {
-		List<Entity> near = mc.gameMode.getPlayerMode().isSurvival() ? near(mc.player, 5) : List.of();
+		// mobs ignore creative players
+		return meets(mc, mc.gameMode.getPlayerMode().isSurvival() ? near(mc.player, 5) : List.of(), GuideToast::isCalm);
+	}
+
+	// goals and brains are server side, the answer comes a tick late
+	private static boolean meets(Minecraft mc, List<Entity> near, Predicate<Mob> fits) {
 		MinecraftServer server = mc.getSingleplayerServer();
 		if (server == null) return !near.isEmpty();
 		List<Integer> ids = near.stream().map(Entity::getId).toList();
 		ResourceKey<Level> world = mc.level.dimension();
-		server.execute(() -> calm = ids.stream().anyMatch(id -> server.getLevel(world).getEntity(id) instanceof Mob mob && isCalm(mob)));
-		return calm;
+		server.execute(() -> met = ids.stream().anyMatch(id -> server.getLevel(world).getEntity(id) instanceof Mob mob && fits.test(mob)));
+		return met;
 	}
 
+	private static boolean greets(Mob mob) {
+		return mob.getBrain().isActive(Activity.IDLE) && mob.getBrain().hasMemoryValue(MemoryModuleType.NEAREST_VISIBLE_PLAYER);
+	}
+
+	// an already hit zombie stays angry after its target goal is removed
 	private static boolean isCalm(Mob mob) {
 		AiEdit.Originals originals = AiEdit.originals(mob);
-		return originals != null && mob.getTarget() == null && originals.removed().stream().anyMatch(saved -> saved.goal() instanceof NearestAttackableTargetGoal<?>);
+		return originals != null && mob.getTarget() == null
+			&& originals.removed().stream().anyMatch(saved -> saved.goal() instanceof NearestAttackableTargetGoal<?>);
 	}
 
 	private static boolean gotHit(Player player) {
@@ -131,12 +151,14 @@ public final class GuideToast {
 
 	public static void attacked(Entity mob) {
 		GuideStep step = Guide.outside();
-		if (toast == null || step == null || !step.needs().hits() || target != null || !(mob instanceof LivingEntity living) || living.hurtTime > 0 || !Guide.isWatched(mob.getType())) return;
+		if (toast == null || step == null || !step.needs().hits() || target != null) return;
+		if (!(mob instanceof LivingEntity living) || living.hurtTime > 0 || !Guide.isWatched(mob.getType())) return;
 		target = living;
 		Minecraft mc = Minecraft.getInstance();
 		wait = 4 + mc.getConnection().getPlayerInfo(mc.player.getUUID()).getLatency() / 50;
 	}
 
+	// the server doesn't report cancelled hits, only a missing red flash
 	private static boolean dodged() {
 		if (target == null) return false;
 		boolean landed = target.hurtTime > 0 || !target.isAlive();

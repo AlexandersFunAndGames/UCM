@@ -85,8 +85,10 @@ class NewKinds extends Dialog {
 				screen.say(Component.translatable("ucm.editor.start.behavior.next", BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(mob.getValue())).getDescription()));
 			});
 		}, EditorScreen.field("ucm.editor.start.mob", mob));
+		mob.setId("new_mob");
 		ask.setId("new_behavior");
 		show(ask, mob, "goals");
+		mob.setOnValueChanged(picked -> mob.setId(picked.equals("minecraft:zombie") ? "new_mob" : ""));
 	}
 
 	private void askEvent() {
