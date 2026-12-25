@@ -20,7 +20,7 @@ import java.util.function.Function;
 
 class Suggestions extends ScrollerView {
 	static final int WIDTH = 190;
-	private static final int ROW = 12, ROWS = 8, MOST = 50;
+	private static final int ROW = 12, ROWS = 8, MAX_LISTED = 50;
 
 	private final Function<Completion, Component> type;
 	private final Consumer<Completion> accept;
@@ -46,18 +46,20 @@ class Suggestions extends ScrollerView {
 		clearAllScrollViewChildren();
 		rows.clear();
 		int dim = EditorTheme.current().syntax.punctuation();
-		for (Completion completion : shown.subList(0, Math.min(shown.size(), MOST))) {
+		for (Completion completion : shown.subList(0, Math.min(shown.size(), MAX_LISTED))) {
 			MutableComponent text = Component.literal(completion.name());
 			String label = completion.label().getString();
-			if (!label.equalsIgnoreCase(completion.name().replace('_', ' '))) text.append(Component.literal(" " + label).withStyle(s -> s.withColor(dim)));
+			if (!label.equalsIgnoreCase(completion.name().replace('_', ' '))) {
+				text.append(Component.literal(" " + label).withStyle(s -> s.withColor(dim)));
+			}
 			Label name = new Label();
 			name.setText(text);
 			name.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false);
-			Label right = new Label();
-			right.setText(type.apply(completion).copy().withStyle(s -> s.withColor(dim)));
-			right.textStyle(s -> s.adaptiveWidth(true));
+			Label typeLabel = new Label();
+			typeLabel.setText(type.apply(completion).copy().withStyle(s -> s.withColor(dim)));
+			typeLabel.textStyle(s -> s.adaptiveWidth(true));
 			UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).widthPercent(100).height(ROW).paddingHorizontal(2).gapAll(6))
-				.addChildren(name.layout(l -> l.flex(1)), right);
+				.addChildren(name.layout(l -> l.flex(1)), typeLabel);
 			int index = rows.size();
 			row.addEventListener(UIEvents.MOUSE_DOWN, e -> {
 				if (e.button != 0) return;
@@ -74,6 +76,11 @@ class Suggestions extends ScrollerView {
 		return shown;
 	}
 
+	void unpick() {
+		picked = -1;
+		highlight();
+	}
+
 	Completion picked() {
 		return shown.get(picked);
 	}
@@ -88,13 +95,14 @@ class Suggestions extends ScrollerView {
 	}
 
 	boolean takes(int key) {
-		return key == GLFW.GLFW_KEY_TAB || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN;
+		if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) return true;
+		return picked >= 0 && (key == GLFW.GLFW_KEY_TAB || key == GLFW.GLFW_KEY_ENTER);
 	}
 
 	boolean key(int key) {
 		if (!takes(key)) return false;
 		switch (key) {
-			case GLFW.GLFW_KEY_UP -> pick(picked - 1);
+			case GLFW.GLFW_KEY_UP -> pick(picked < 0 ? rows.size() - 1 : picked - 1);
 			case GLFW.GLFW_KEY_DOWN -> pick(picked + 1);
 			default -> accept.accept(picked());
 		}
@@ -103,10 +111,14 @@ class Suggestions extends ScrollerView {
 
 	private void pick(int index) {
 		picked = Math.floorMod(index, rows.size());
-		for (int i = 0; i < rows.size(); i++) {
-			IGuiTexture back = i == picked ? Themes.picked() : IGuiTexture.EMPTY;
-			rows.get(i).style(s -> s.backgroundTexture(back));
-		}
+		highlight();
 		scrollToChildDelayed(rows.get(picked));
+	}
+
+	private void highlight() {
+		for (int i = 0; i < rows.size(); i++) {
+			IGuiTexture background = i == picked ? Themes.picked() : IGuiTexture.EMPTY;
+			rows.get(i).style(s -> s.backgroundTexture(background));
+		}
 	}
 }

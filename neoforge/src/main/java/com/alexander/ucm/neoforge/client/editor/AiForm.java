@@ -1,5 +1,10 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.ai.AiNames;
+import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.model.Completion;
+import com.alexander.ucm.neoforge.EditorAskAiNamesPayload;
+import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.script.IdKind;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -25,7 +30,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 class AiForm {
 	private static final List<String> STATUSES = List.of("present", "absent", "registered");
@@ -41,9 +48,10 @@ class AiForm {
 	}
 
 	UIElement form() {
+		if (view.editable()) EditorClient.askAiNames(mobs());
 		UIElement form = new UIElement().layout(l -> l.gapAll(4).paddingVertical(2));
 		form.addChild(Header.row("ai", "entities", header.entities(values.get("entities"))));
-		form.addChild(Header.row("ai", "remove", names("remove", values.get("remove"), "ucm.editor.ai.remove.add", list -> setList("remove", list))));
+		form.addChild(Header.row("ai", "remove", names("remove", values.get("remove"), "ucm.editor.ai.remove.add", AiNames::goals, list -> setList("remove", list))));
 		form.addChild(Header.row("ai", "set_priority", priorities(values.get("set_priority"))));
 		form.addChild(Header.row("ai", "path_malus", maluses(values.get("path_malus"))));
 		for (String key : List.of("can_open_doors", "can_pass_doors", "can_float")) {
@@ -54,6 +62,13 @@ class AiForm {
 		}
 		form.addChild(Header.row("ai", "brain", brain(values.get("brain"))));
 		return form;
+	}
+
+	private List<String> mobs() {
+		JsonElement value = values.get("entities");
+		Stream<JsonElement> all = value instanceof JsonArray array ? array.asList().stream() : Stream.ofNullable(value);
+		return all.filter(JsonPrimitive.class::isInstance).map(JsonElement::getAsString).filter(id -> id.length() <= EditorFiles.MAX_ID)
+			.limit(EditorAskAiNamesPayload.MAX_ENTITIES).toList();
 	}
 
 	private void setList(String key, List<String> list) {
@@ -74,7 +89,7 @@ class AiForm {
 		else view.file.setHeader(key, object);
 	}
 
-	private UIElement names(String path, @Nullable JsonElement value, String hint, Consumer<List<String>> write) {
+	private UIElement names(String path, @Nullable JsonElement value, String hint, Function<AiNames, List<String>> known, Consumer<List<String>> write) {
 		List<String> names = new ArrayList<>();
 		if (value instanceof JsonArray array) {
 			for (JsonElement item : array) {
@@ -95,7 +110,12 @@ class AiForm {
 			}));
 		}
 		if (!names.isEmpty()) column.addChild(chips);
-		if (view.editable()) column.addChild(adder(path, hint, typed -> {
+		if (!view.editable()) return column;
+		SuggestField field = new SuggestField(typed -> SuggestField.matching(known.apply(EditorClient.aiNames.names()).stream()
+			.filter(name -> !names.contains(name))
+			.map(name -> new Completion(name, name, Component.literal(name), "", false, null, null))
+			.toList(), typed), view::flush);
+		column.addChild(adder(field, path, hint, typed -> {
 			List<String> added = new ArrayList<>(names);
 			added.add(typed);
 			write.accept(added);
@@ -115,8 +135,7 @@ class AiForm {
 		if (view.editable()) row.addChild(view.button(Themes.REMOVE, tooltip, () -> view.remove(path)));
 	}
 
-	private UIElement adder(String path, String hint, Consumer<String> add) {
-		TextField field = new TextField();
+	private UIElement adder(TextField field, String path, String hint, Consumer<String> add) {
 		field.textFieldStyle(s -> s.placeholder(Component.translatable(hint)));
 		view.commitOn(field, "", typed -> {
 			if (typed.isBlank()) return;
@@ -133,7 +152,7 @@ class AiForm {
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
 		if (value != null) value.getAsJsonObject().entrySet().forEach(entry ->
 			column.addChild(number("set_priority", entry.getKey(), Component.literal(entry.getKey()), entry.getValue(), "-?[0-9]*")));
-		if (view.editable()) column.addChild(adder("set_priority", "ucm.editor.ai.set_priority.add", name -> change("set_priority", map -> {
+		if (view.editable()) column.addChild(adder(new TextField(), "set_priority", "ucm.editor.ai.set_priority.add", name -> change("set_priority", map -> {
 			if (!map.has(name)) map.addProperty(name, 0);
 		})));
 		return column;
@@ -204,7 +223,7 @@ class AiForm {
 		JsonObject brain = value == null ? new JsonObject() : value.getAsJsonObject();
 		UIElement column = new UIElement().layout(l -> l.gapAll(3));
 		column.addChild(BlockView.plain(Component.translatable("ucm.editor.ai.brain.remove")));
-		column.addChild(names("brain.remove", brain.get("remove"), "ucm.editor.ai.brain.remove.add", list -> change("brain", map -> {
+		column.addChild(names("brain.remove", brain.get("remove"), "ucm.editor.ai.brain.remove.add", AiNames::behaviors, list -> change("brain", map -> {
 			if (list.isEmpty()) map.remove("remove");
 			else map.add("remove", array(list));
 		})));

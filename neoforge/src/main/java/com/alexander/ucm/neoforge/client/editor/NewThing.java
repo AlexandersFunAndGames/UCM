@@ -33,7 +33,7 @@ class NewThing extends Dialog {
 		file.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.widthPercent(100));
 		Runnable done = () -> {
 			close();
-			onCreate.accept(EditorPacks.folder(typed.getValue()));
+			onCreate.accept(name(typed.getValue()));
 		};
 		typed.addEventListener(UIEvents.KEY_DOWN, e -> {
 			if (e.keyCode == GLFW.GLFW_KEY_ENTER && create.isActive()) done.run();
@@ -54,8 +54,12 @@ class NewThing extends Dialog {
 		return create.isActive();
 	}
 
+	String name(String typed) {
+		return EditorPacks.folder(typed);
+	}
+
 	void check() {
-		String name = EditorPacks.folder(typed.getValue());
+		String name = name(typed.getValue());
 		Component why = typed.getValue().isBlank() ? Component.empty() : name.isEmpty() ? Component.translatable("ucm.editor.pack.bad_name") : refused.apply(name);
 		file.setText(why != null ? why : Component.translatable("ucm.editor.new.saved_as", name));
 		create.setActive(why == null);

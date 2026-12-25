@@ -1,6 +1,7 @@
 package com.alexander.ucm.editor.model;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.editor.TagFiles;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.move.Move;
@@ -116,6 +117,9 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		required("name", Simple.STRING),
 		field("default", Simple.STRING));
 
+	private static final Obj ENTITY_TAG = tag(IdKind.ENTITIES);
+	private static final Obj ITEM_TAG = tag(IdKind.ITEM);
+
 	public Schema(ResourceLocation file, IdSource ids) {
 		this(file, ids, Map.of());
 	}
@@ -184,6 +188,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case "ai" -> AI;
 			case "rows" -> ROW;
 			case "keys" -> KEY;
+			case "tags" -> file.getPath().startsWith(TagFiles.ITEMS) ? ITEM_TAG : ENTITY_TAG;
 			default -> null;
 		};
 	}
@@ -586,6 +591,12 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		Map<String, Field> map = new LinkedHashMap<>();
 		for (Field field : fields) map.put(field.name(), field);
 		return new Obj(map);
+	}
+
+	private static Obj tag(IdKind kind) {
+		return object(
+			required("values", new ListOf(new Ids(kind))),
+			field("replace", Simple.BOOLEAN, "false"));
 	}
 
 	private static Field field(String name, Shape shape) {

@@ -47,16 +47,19 @@ class TableForm {
 		EditorFiles.File listed = listed(id);
 		merged = listed == null ? Map.of() : listed.params();
 		shared = listed != null && listed.packs().keySet().stream().anyMatch(pack -> !pack.equals(EditorClient.pack));
-		others = EditorClient.source != null && EditorClient.source.id().equals(id) ? JsonParser.parseString(EditorClient.source.others()).getAsJsonObject() : new JsonObject();
+		others = EditorClient.source != null && EditorClient.source.id().equals(id)
+			? JsonParser.parseString(EditorClient.source.others()).getAsJsonObject()
+			: new JsonObject();
 		keys = used("keys");
 		type = ValueType.parse(used("type"));
 	}
 
 	@Nullable
-	private static EditorFiles.File listed(String id) {
+	static EditorFiles.File listed(String id) {
 		return EditorClient.files.stream().filter(file -> file.id().equals(id)).findFirst().orElse(null);
 	}
 
+	// a copy under a new id cannot inherit keys and type
 	static String whole(String id, String text) {
 		if (!(ScriptFile.read(text) instanceof JsonObject adding)) return text;
 		JsonObject whole = new JsonObject();
@@ -85,11 +88,15 @@ class TableForm {
 		}
 		form.addChild(Header.row("tables", "keys", keys()));
 		form.addChild(Header.row("tables", "type", data.type(given("type") ? used("type") : own("type")).setActive(view.editable() && !given("type"))));
-		Component none = others.has("default") ? Component.translatable("ucm.editor.tables.default.others", shown(others.get("default"))) : Component.translatable("ucm.editor.choice.default.unset");
-		form.addChild(Header.row("tables", "default", data.fallback(type, values.get("default"), none)));
+		Component unset = others.has("default")
+			? Component.translatable("ucm.editor.tables.default.others", shown(others.get("default")))
+			: Component.translatable("ucm.editor.choice.default.unset");
+		form.addChild(Header.row("tables", "default", data.fallback(type, values.get("default"), unset)));
 		if (values.containsKey("replace")) form.addChild(Header.row("tables", "replace", data.flag("replace", false)));
 		if (others.get("entries") instanceof JsonObject entries && !entries.isEmpty()) form.addChild(Header.row("tables", "others", others(entries)));
-		else if (others.get("entries") instanceof JsonPrimitive count) form.addChild(Header.row("tables", "others", BlockView.plain(Component.translatable("ucm.editor.tables.others.many", count.getAsInt()))));
+		else if (others.get("entries") instanceof JsonPrimitive count) {
+			form.addChild(Header.row("tables", "others", BlockView.plain(Component.translatable("ucm.editor.tables.others.many", count.getAsInt()))));
+		}
 		form.addChild(Header.row("tables", "entries", entries(values.get("entries"))));
 		return form;
 	}
@@ -165,7 +172,7 @@ class TableForm {
 		return keys.equals("item") ? IdKind.ITEM : IdKind.ENTITIES;
 	}
 
-	private static boolean isId(String picked) {
+	static boolean isId(String picked) {
 		ResourceLocation id = ResourceLocation.tryParse(picked.startsWith("#") ? picked.substring(1) : picked);
 		return id != null && picked.contains(":") && !id.getPath().isEmpty();
 	}
@@ -186,6 +193,7 @@ class TableForm {
 		return DataForm.parse(type, DataForm.empty(type));
 	}
 
+	// header() returns the file's live json, copy it
 	private JsonObject entries() {
 		return view.file.header().get("entries") instanceof JsonObject object ? object.deepCopy() : new JsonObject();
 	}
@@ -234,7 +242,9 @@ class TableForm {
 	}
 
 	private UIElement value(int index, String path, JsonElement value) {
-		boolean fits = type == ValueType.BOOLEAN ? value instanceof JsonPrimitive p && p.isBoolean() : type != null && DataForm.typable(type, value);
+		boolean fits = type == ValueType.BOOLEAN
+			? value instanceof JsonPrimitive p && p.isBoolean()
+			: type != null && DataForm.typable(type, value);
 		if (!fits) {
 			view.removers.put(path, () -> take(index));
 			UIElement raw = view.raw(path, value);

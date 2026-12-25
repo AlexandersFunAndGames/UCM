@@ -18,6 +18,7 @@ public final class Starters {
 			case "data" -> "{\n\t\"type\": \"number\"\n}";
 			case "tables" -> "{\n\t\"keys\": \"entity\",\n\t\"type\": \"number\",\n\t\"entries\": {}\n}";
 			case "keys" -> "{\n\t\"name\": \"New key\"\n}";
+			case "tags" -> "{\n\t\"values\": []\n}";
 			default -> "{\n}";
 		};
 	}
@@ -40,6 +41,7 @@ public final class Starters {
 			}""".formatted(mob);
 	}
 
+	// a command is the only action that also works for level triggers
 	public static String event(String trigger, String who, String name) {
 		Trigger on = Triggers.REGISTRY.get(Parser.id(trigger));
 		boolean world = on.self() == ValueType.LEVEL;

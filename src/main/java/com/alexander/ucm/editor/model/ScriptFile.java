@@ -45,6 +45,7 @@ public final class ScriptFile {
 		TABLE,
 		AI,
 		KEY,
+		TAG,
 		ROW("actions"),
 		OTHER;
 
@@ -65,6 +66,7 @@ public final class ScriptFile {
 				case "tables" -> TABLE;
 				case "ai" -> AI;
 				case "keys" -> KEY;
+				case "tags" -> TAG;
 				case "rows" -> ROW;
 				default -> OTHER;
 			};

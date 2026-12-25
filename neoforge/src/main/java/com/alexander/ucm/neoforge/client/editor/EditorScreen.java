@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.Starters;
+import com.alexander.ucm.editor.TagFiles;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.Cursor;
@@ -19,7 +20,6 @@ import com.alexander.ucm.neoforge.EditorRenamePayload;
 import com.alexander.ucm.neoforge.EditorSavePayload;
 import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import com.alexander.ucm.script.compile.LoadError;
-import com.alexander.ucm.store.Table;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -389,7 +389,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			if (id != null && !nodes.containsKey(id)) {
 				loading = null;
 				closeFile();
-			} else if (unsaved || id != null && id.contains(":" + Table.TABLES)) load(id); // the pack can have its own copy of a table
+			} else if (unsaved || id != null && EditorFiles.addsUp(ResourceLocation.parse(id))) load(id); // the pack can have its own copy
 			refreshTree();
 			status.setText(message);
 		});
@@ -652,7 +652,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		blockView.show(file, json.schema, editable, selectedPath);
 		palette.update(json.schema, String.join("\n", json.getValue()));
 		workspace.addChild(blockView);
-		if (!Set.of(ScriptFile.Kind.DATA, ScriptFile.Kind.TABLE, ScriptFile.Kind.AI, ScriptFile.Kind.KEY).contains(file.kind())) workspace.addChild(palette);
+		if (!Set.of(ScriptFile.Kind.DATA, ScriptFile.Kind.TABLE, ScriptFile.Kind.AI, ScriptFile.Kind.KEY, ScriptFile.Kind.TAG).contains(file.kind())) workspace.addChild(palette);
 	}
 
 	private void dropErrors() {
@@ -736,7 +736,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			return;
 		}
 		String path = ResourceLocation.parse(from).getPath();
-		String folder = path.substring(0, path.indexOf('/') + 1), old = path.substring(folder.length());
+		String folder = path.substring(0, path.indexOf('/', TagFiles.isTag(path) ? "tags/".length() : 0) + 1), old = path.substring(folder.length());
 		String start = ResourceLocation.parse(from).getNamespace() + ":" + folder;
 		prompt("ucm.editor.rename", old, "[a-z0-9_./-]{0," + (EditorFiles.MAX_ID - start.length()) + "}", name -> {
 			if (name.equals(old)) return;

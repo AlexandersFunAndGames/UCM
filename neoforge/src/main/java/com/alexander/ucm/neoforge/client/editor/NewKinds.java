@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.Starters;
+import com.alexander.ucm.editor.TagFiles;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.neoforge.EditorClient;
@@ -34,11 +35,12 @@ import net.minecraft.world.item.Items;
 import javax.annotation.Nullable;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
 class NewKinds extends Dialog {
-	static final List<String> FOLDERS = List.of("events", "functions", "data", "tables", "goals", "ai", "attacks", "animations", "keys");
+	static final List<String> FOLDERS = List.of("events", "functions", "data", "tables", "goals", "ai", "attacks", "animations", "keys", "tags");
 
 	private final EditorScreen screen;
 	private final Consumer<String> plain;
@@ -69,6 +71,7 @@ class NewKinds extends Dialog {
 			case "goals" -> askBehavior();
 			case "attacks" -> askAttack();
 			case "animations" -> askAnimation();
+			case "tags" -> askTag();
 			default -> screen.show(new NewFile(folder, plain));
 		}
 	}
@@ -157,6 +160,31 @@ class NewKinds extends Dialog {
 		}, EditorScreen.field("ucm.editor.start.attack.item", item));
 		ask.setId("new_attack");
 		show(ask, item, "attacks");
+	}
+
+	private void askTag() {
+		Selector<String> of = new Selector<String>().setCandidates(List.of(TagFiles.ENTITIES, TagFiles.ITEMS)).setSelected(TagFiles.ENTITIES, false);
+		of.setCandidateUIProvider(folder -> new Label().setText(folder.equals(TagFiles.ITEMS) ? "ucm.editor.start.tag.items" : "ucm.editor.start.tag.entities"));
+		NewThing ask = new NewThing("ucm.editor.start.tag", "ucm.editor.start.tag.hint", name -> {
+			boolean taken = EditorClient.files.stream().anyMatch(file -> file.id().equals(tag(of.getValue(), name)) && file.packs().containsKey(EditorClient.pack));
+			return taken ? Component.translatable("ucm.animator.new.taken", name) : null;
+		}, name -> screen.leave(() -> screen.open(tag(of.getValue(), name), Starters.of("tags"))), EditorScreen.field("ucm.editor.start.tag.of", of)) {
+			@Override
+			String name(String typed) {
+				int colon = typed.indexOf(':');
+				String name = EditorFiles.name(typed.substring(colon + 1));
+				if (colon < 0 || name.isEmpty()) return name;
+				String namespace = typed.substring(0, colon).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]+", "");
+				return namespace.matches("\\.*") ? "" : namespace + ":" + name;
+			}
+		};
+		of.setOnValueChanged(picked -> ask.check());
+		ask.setId("new_tag");
+		screen.show(ask);
+	}
+
+	private static String tag(String folder, String name) {
+		return name.contains(":") ? name.replaceFirst(":", ":" + folder) : inPack(folder + name);
 	}
 
 	private void show(NewThing ask, IdSearch search, String folder) {

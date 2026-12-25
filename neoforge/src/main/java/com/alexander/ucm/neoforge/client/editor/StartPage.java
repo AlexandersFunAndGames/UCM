@@ -80,11 +80,11 @@ class StartPage extends ScrollerView {
 
 	private Button recent(EditorFiles.File file) {
 		ResourceLocation id = ResourceLocation.parse(file.id());
-		int slash = id.getPath().indexOf('/');
-		String folder = id.getPath().substring(0, Math.max(slash, 0)), path = id.getPath().substring(slash + 1);
+		String folder = id.getPath().substring(0, Math.max(id.getPath().indexOf('/'), 0));
+		Component path = FileLabels.name(id.getPath());
 		Label name = new Label(), kind = new Label();
 		name.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flex(1));
-		name.setText(file.errors() > 0 ? Component.translatable("ucm.editor.file.errors", path, file.errors()) : Component.literal(path));
+		name.setText(file.errors() > 0 ? Component.translatable("ucm.editor.file.errors", path, file.errors()) : path);
 		kind.textStyle(s -> s.adaptiveWidth(true));
 		kind.setText(Component.translatableWithFallback("ucm.editor.start.kind." + folder, folder).withColor(EditorTheme.current().kinds.of(folder)));
 		Button row = new Button().noText();

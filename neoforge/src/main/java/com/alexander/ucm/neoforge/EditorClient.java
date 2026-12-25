@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.ai.AiNames;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.anim.Draft;
@@ -17,6 +18,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
@@ -38,6 +40,8 @@ public final class EditorClient {
 	public static EditorFiles.Source source;
 	@Nullable
 	public static EditorFiles.Result result;
+	private static final AiNames NO_NAMES = new AiNames(List.of(), List.of());
+	public static EditorAiNamesPayload aiNames = new EditorAiNamesPayload(List.of(), NO_NAMES);
 	@Nullable
 	public static Listener listener;
 	public static List<MobAttack> mobAttacks = List.of();
@@ -155,6 +159,12 @@ public final class EditorClient {
 		if (listener != null) listener.source(source);
 	}
 
+	public static void askAiNames(List<String> entities) {
+		if (entities.equals(aiNames.entities())) return;
+		aiNames = new EditorAiNamesPayload(entities, NO_NAMES);
+		if (!entities.isEmpty()) PacketDistributor.sendToServer(new EditorAskAiNamesPayload(entities));
+	}
+
 	static void result(int batch, EditorFiles.Result result) {
 		EditorClient.result = result;
 		files = result.files();
@@ -176,6 +186,7 @@ public final class EditorClient {
 		Guide.leftWorld();
 		source = null;
 		result = null;
+		aiNames = new EditorAiNamesPayload(List.of(), NO_NAMES);
 	}
 
 	private static void openEditor() {

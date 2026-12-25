@@ -1,5 +1,6 @@
 package com.alexander.ucm.gametest;
 
+import com.alexander.ucm.ai.AiNames;
 import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
@@ -95,6 +96,7 @@ public class AiEditTests {
 		helper.assertTrue(expected.remove("goal 6 net.minecraft.world.entity.ai.goal.MoveThroughVillageGoal"), "plain zombie has no MoveThroughVillageGoal at 6");
 		helper.assertTrue(expected.remove("goal 2 " + attack), "plain zombie has no ZombieAttackGoal at 2");
 		expected.add("goal 3 " + attack);
+		// can_open_doors adds its own door goal
 		expected.add("goal 1 net.minecraft.world.entity.ai.goal.OpenDoorGoal");
 		helper.assertValueEqual(expected.stream().sorted().toList(), goals(edited), "edited goals");
 		helper.succeed();
@@ -217,6 +219,19 @@ public class AiEditTests {
 		helper.succeed();
 	}
 
+	@GameTest(template = "empty")
+	public static void namesForTheEditor(GameTestHelper helper) {
+		AiNames zombie = AiNames.of(helper.getLevel(), List.of("minecraft:zombie"));
+		helper.assertTrue(zombie.goals().containsAll(List.of("ZombieAttackGoal", "NearestAttackableTargetGoal")), "zombie goals " + zombie.goals());
+		List<String> villager = AiNames.of(helper.getLevel(), List.of("minecraft:villager")).behaviors();
+		helper.assertTrue(villager.containsAll(List.of("VillageBoundRandomStroll", "idle/VillageBoundRandomStroll")), "villager behaviors " + villager);
+		// lambda class names change every start
+		helper.assertTrue(villager.stream().noneMatch(name -> name.contains("$$")), "villager behaviors " + villager);
+		helper.assertTrue(AiNames.of(helper.getLevel(), List.of("#minecraft:raiders")).goals().contains("RangedCrossbowAttackGoal"), "a tag's members");
+		helper.assertValueEqual(new AiNames(List.of(), List.of()), AiNames.of(helper.getLevel(), List.of("minecraft:arrow", "minecraft:player", "nope:nope")), "names without a mob");
+		helper.succeed();
+	}
+
 	private static CommandSourceStack capture(GameTestHelper helper, List<TranslatableContents> out) {
 		CommandSource capture = new CommandSource() {
 			@Override
@@ -264,12 +279,14 @@ public class AiEditTests {
 		});
 	}
 
+	// the zombie_doors test ai removes BreakDoorGoal and disables doors for all zombies
 	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void convertedZombieKeepsEdits(GameTestHelper helper) {
 		Husk husk = helper.spawn(EntityType.HUSK, 1, 1, 1);
 		CompoundTag tag = new CompoundTag();
 		tag.putBoolean("CanBreakDoors", true);
 		tag.putInt("DrownedConversionTime", 0);
+		// readAdditionalSaveData clears persistence, the far mock player would despawn it
 		tag.putBoolean("PersistenceRequired", true);
 		husk.readAdditionalSaveData(tag);
 		helper.assertValueEqual(1L, count(husk, BreakDoorGoal.class), "husk break door goal");

@@ -11,6 +11,7 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
@@ -30,6 +31,12 @@ public final class EditorWindow extends OwnWindow {
 	public static void register() {
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> {
 			if (current != null) current.screen.tick();
+		});
+		NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.class, event -> {
+			if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED) {
+				ClientIds.clear();
+				IdSearch.clear();
+			}
 		});
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> shut());
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.Clone.class, event -> {

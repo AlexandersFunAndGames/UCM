@@ -12,6 +12,7 @@ import org.joml.Vector2f;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Function;
 
 class SuggestField extends TextField {
@@ -41,9 +42,10 @@ class SuggestField extends TextField {
 	}
 
 	static List<Completion> matching(List<Completion> completions, String typed) {
+		String word = typed.toLowerCase(Locale.ROOT);
 		List<Completion> found = completions.stream()
-			.filter(c -> c.name().contains(typed))
-			.sorted(Comparator.comparingInt(c -> c.name().equals(typed) ? 0 : c.name().startsWith(typed) ? 1 : 2))
+			.filter(c -> c.name().toLowerCase(Locale.ROOT).contains(word))
+			.sorted(Comparator.comparingInt(c -> c.name().equals(typed) ? 0 : c.name().toLowerCase(Locale.ROOT).startsWith(word) ? 1 : 2))
 			.toList();
 		return found.size() == 1 && found.getFirst().name().equals(typed) ? List.of() : found;
 	}
@@ -103,6 +105,8 @@ class SuggestField extends TextField {
 			return;
 		}
 		popup.fill(found);
+		String typed = getValue();
+		if (typed.isEmpty() || !found.getFirst().name().regionMatches(true, 0, typed, 0, typed.length())) popup.unpick();
 		if (!open()) getModularUI().ui.rootElement.addChild(popup);
 		place();
 	}

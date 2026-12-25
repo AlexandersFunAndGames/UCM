@@ -105,16 +105,16 @@ public final class EditorPacks {
 			for (Path namespace : namespaces) {
 				Path scripts = namespace.resolve(Constants.MOD_ID);
 				if (!isFolder(scripts) || !ResourceLocation.isValidNamespace(namespace.getFileName().toString())) continue;
-				try (Stream<Path> all = Files.find(scripts, Integer.MAX_VALUE, (path, attributes) -> {
-					if (!attributes.isRegularFile() || !path.toString().endsWith(".json")) return false;
-					newest.accumulateAndGet(attributes.lastModifiedTime().toMillis(), Math::max);
-					return true;
-				})) {
+				try (Stream<Path> all = Files.find(scripts, Integer.MAX_VALUE, (path, attributes) -> attributes.isRegularFile() && path.toString().endsWith(".json"))) {
 					files.put(namespace.getFileName().toString(), (int) all.count());
 				}
 			}
 			if (files.isEmpty()) return;
-			try (Stream<Path> all = Files.find(folder, Integer.MAX_VALUE, (path, attributes) -> attributes.isRegularFile())) {
+			try (Stream<Path> all = Files.find(folder, Integer.MAX_VALUE, (path, attributes) -> {
+				if (!attributes.isRegularFile()) return false;
+				newest.accumulateAndGet(attributes.lastModifiedTime().toMillis(), Math::max);
+				return true;
+			})) {
 				count = (int) all.count() - 1;
 			}
 		} catch (IOException | UncheckedIOException e) {

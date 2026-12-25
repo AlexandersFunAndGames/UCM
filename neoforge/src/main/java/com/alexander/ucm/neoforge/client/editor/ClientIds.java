@@ -1,6 +1,8 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.TagFiles;
 import com.alexander.ucm.editor.model.IdSource;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.PackKeys;
@@ -21,6 +23,8 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public final class ClientIds {
@@ -79,8 +83,12 @@ public final class ClientIds {
 		return sorted(registry.keySet().stream());
 	}
 
-	private static List<String> tagged(Registry<?> registry) {
-		return Stream.concat(names(registry).stream(), registry.getTagNames().map(tag -> "#" + tag.location()).sorted()).toList();
+	private static <T> List<String> tagged(Registry<T> registry) {
+		String folder = Registries.tagsDirPath(registry.key()) + "/";
+		Set<String> saved = EditorClient.files.stream().map(EditorFiles.File::id).collect(Collectors.toSet());
+		return Stream.concat(names(registry).stream(), registry.getTags()
+			.filter(tag -> TagFiles.isLive(tag.getFirst(), tag.getSecond()) || saved.contains(tag.getFirst().location().withPrefix(folder).toString()))
+			.map(tag -> "#" + tag.getFirst().location()).sorted()).toList();
 	}
 
 	private static List<String> sorted(Stream<ResourceLocation> ids) {

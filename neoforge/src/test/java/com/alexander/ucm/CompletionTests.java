@@ -258,8 +258,8 @@ class CompletionTests {
 	void everyFieldHasANameAndAText() throws IOException {
 		JsonObject lang = lang();
 		List<String> missing = new ArrayList<>();
-		for (String folder : List.of("events", "functions", "overrides", "goals", "data", "tables", "ai", "phases")) {
-			List<String> keys = folder.equals("phases") ? names("goals/a", "{\"phases\": [{|}]}") : names(folder + "/a", "{|}");
+		for (String folder : List.of("events", "functions", "overrides", "goals", "data", "tables", "tags", "ai", "phases")) {
+			List<String> keys = folder.equals("phases") ? names("goals/a", "{\"phases\": [{|}]}") : names(folder + (folder.equals("tags") ? "/item/a" : "/a"), "{|}");
 			assertFalse(keys.isEmpty(), folder);
 			for (String key : keys) {
 				for (String entry : List.of("ucm.editor." + folder + "." + key, "ucm.editor.field." + folder + "." + key)) {

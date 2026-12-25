@@ -30,6 +30,7 @@ import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.level.DataPackConfig;
@@ -65,7 +66,7 @@ public final class EditorFiles {
 	private static final FileToIdConverter FILES = FileToIdConverter.json(Constants.MOD_ID);
 	private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]+");
 	private static final Pattern PATH = Pattern.compile("[a-z0-9_./-]+");
-	private static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "tables", "goals", "ai", "attacks", "keys");
+	static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "tables", "goals", "ai", "attacks", "keys", "tags");
 	private static final Set<String> ANIMATIONS = Set.of("animations");
 	static boolean saving;
 
@@ -102,7 +103,7 @@ public final class EditorFiles {
 		Map<String, Boolean> editable = new HashMap<>();
 		for (Map.Entry<ResourceLocation, Resource> entry : FILES.listMatchingResources(server.getResourceManager()).entrySet()) {
 			ResourceLocation id = FILES.fileToId(entry.getKey());
-			if (id.toString().length() > MAX_ID || id.getPath().startsWith("moves/")) continue;
+			if (id.toString().length() > MAX_ID || id.getPath().startsWith("moves/") || TagFiles.isTag(id.getPath())) continue;
 			String pack = entry.getValue().sourcePackId();
 			int count = (int) errors.stream().filter(error -> error.file().equals(id)).count();
 			Map<String, Long> packs = new LinkedHashMap<>();
@@ -111,8 +112,34 @@ public final class EditorFiles {
 			}
 			files.add(new File(id.toString(), pack, editable.computeIfAbsent(pack, key -> editable(server, key)), count, lastChanged(server, pack, id), params(id), packs));
 		}
+		for (ResourceLocation id : tags(server)) {
+			LinkedHashMap<String, Long> packs = new LinkedHashMap<>();
+			server.getResourceManager().getResourceStack(location(id)).forEach(copy -> packs.put(copy.sourcePackId(), lastChanged(server, copy.sourcePackId(), id)));
+			String pack = packs.lastEntry().getKey();
+			files.add(new File(id.toString(), pack, editable.computeIfAbsent(pack, key -> editable(server, key)), 0, packs.get(pack), Map.of(), packs));
+		}
 		files.sort((a, b) -> a.id().compareTo(b.id()));
 		return files;
+	}
+
+	private static Set<ResourceLocation> tags(MinecraftServer server) {
+		Set<ResourceLocation> tags = new HashSet<>();
+		server.getResourceManager().listPacks().filter(pack -> pack.packId().startsWith(FOLDER_PACK)).forEach(pack -> {
+			for (String namespace : pack.getNamespaces(PackType.SERVER_DATA)) {
+				for (String folder : List.of(TagFiles.ENTITIES, TagFiles.ITEMS)) {
+					pack.listResources(PackType.SERVER_DATA, namespace, folder.substring(0, folder.length() - 1), (location, stream) -> {
+						if (!location.getPath().endsWith(".json")) return;
+						ResourceLocation id = location.withPath(path -> path.substring(0, path.length() - ".json".length()));
+						if (id.toString().length() <= MAX_ID) tags.add(id);
+					});
+				}
+			}
+		});
+		return tags;
+	}
+
+	public static boolean addsUp(ResourceLocation file) {
+		return file.getPath().startsWith(Table.TABLES) || TagFiles.isTag(file.getPath());
 	}
 
 	private static long lastChanged(MinecraftServer server, String pack, ResourceLocation file) {
@@ -157,16 +184,21 @@ public final class EditorFiles {
 			return null;
 		}
 		String pack = resource.sourcePackId();
-		boolean ours = !file.getPath().startsWith(Table.TABLES) || pack.equals(open);
-		return new Source(id, json, ours && editable(server, pack), errors(file), others(server, file, pack));
+		boolean ours = !addsUp(file) || pack.equals(open);
+		return new Source(id, json, ours && editable(server, pack), TagFiles.isTag(file.getPath()) ? check(server, open, id, json) : errors(file), others(server, file, pack));
 	}
 
 	@Nullable
 	private static Resource edited(MinecraftServer server, String open, ResourceLocation file) {
-		List<Resource> stack = server.getResourceManager().getResourceStack(FILES.idToFile(file));
+		List<Resource> stack = stack(server, file);
 		if (stack.isEmpty()) return null;
-		if (!file.getPath().startsWith(Table.TABLES)) return stack.getLast();
+		if (!addsUp(file)) return stack.getLast();
 		return stack.stream().filter(resource -> resource.sourcePackId().equals(open)).findFirst().orElse(stack.getLast());
+	}
+
+	private static List<Resource> stack(MinecraftServer server, ResourceLocation file) {
+		List<Resource> stack = server.getResourceManager().getResourceStack(location(file));
+		return TagFiles.isTag(file.getPath()) ? stack.stream().filter(resource -> resource.sourcePackId().startsWith(FOLDER_PACK)).toList() : stack;
 	}
 
 	private static String others(MinecraftServer server, ResourceLocation file, String pack) {
@@ -228,11 +260,13 @@ public final class EditorFiles {
 		if (!isObject(json)) return new Written(id, null, "ucm.editor.bad_json");
 		if (saving) return new Written(id, null, "ucm.editor.busy");
 		ResourceLocation file = ResourceLocation.parse(id);
-		Resource resource = edited(server, open, file);
+		boolean fresh = base.equals("null"), tag = TagFiles.isTag(file.getPath());
+		List<LoadError> refused = tag ? TagFiles.check(file, JsonParser.parseString(json)) : List.of();
+		if (!refused.isEmpty()) return new Written(id, null, "ucm.editor.bad_tag", refused);
+		Resource resource = fresh && tag ? null : edited(server, open, file);
 		String packId = packFor(server, file, resource, open);
 		if (packId == null) return new Written(id, null, "ucm.editor.pack.gone");
 		Path pack = packDir(server, packId), path = target(pack, file);
-		boolean fresh = base.equals("null");
 		if (fresh && (resource != null || Files.exists(path))) return new Written(id, null, "ucm.editor.exists");
 		try {
 			Files.createDirectories(path.getParent());
@@ -341,7 +375,10 @@ public final class EditorFiles {
 		String apply(ResourceLocation file, JsonObject source, JsonObject root);
 	}
 
-	private record Written(String id, @Nullable String pack, String message) {
+	private record Written(String id, @Nullable String pack, String message, List<LoadError> refused) {
+		private Written(String id, @Nullable String pack, String message) {
+			this(id, pack, message, List.of());
+		}
 	}
 
 	private static Written change(MinecraftServer server, String open, String id, Set<String> folders, @Nullable JsonObject empty, Change change) {
@@ -372,12 +409,16 @@ public final class EditorFiles {
 
 	@Nullable
 	private static String packFor(MinecraftServer server, ResourceLocation file, @Nullable Resource resource, String open) {
-		if (resource != null && !file.getPath().startsWith(Table.TABLES) && folderPack(server, resource.sourcePackId()) != null) return resource.sourcePackId();
+		if (resource != null && !addsUp(file) && folderPack(server, resource.sourcePackId()) != null) return resource.sourcePackId();
 		return open.equals(PACK) || EditorPacks.exists(server, open) ? open : null;
 	}
 
-	private static Path target(Path pack, ResourceLocation file) {
-		return pack.resolve("data").resolve(file.getNamespace()).resolve(Constants.MOD_ID).resolve(file.getPath() + ".json").normalize();
+	static Path target(Path pack, ResourceLocation file) {
+		return pack.resolve("data").resolve(file.getNamespace()).resolve(location(file).getPath()).normalize();
+	}
+
+	private static ResourceLocation location(ResourceLocation file) {
+		return TagFiles.isTag(file.getPath()) ? file.withSuffix(".json") : FILES.idToFile(file);
 	}
 
 	private static void write(Path pack, Path path, String text) throws IOException {
@@ -403,17 +444,34 @@ public final class EditorFiles {
 	}
 
 	private static boolean loaded(MinecraftServer server, Written file) {
-		return server.getResourceManager().getResourceStack(FILES.idToFile(ResourceLocation.parse(file.id()))).stream()
-			.anyMatch(resource -> resource.sourcePackId().equals(file.pack()));
+		ResourceLocation id = ResourceLocation.parse(file.id());
+		return toReload(id, file.pack()).isEmpty() && stack(server, id).stream().anyMatch(resource -> resource.sourcePackId().equals(file.pack()));
+	}
+
+	private static List<String> toReload(ResourceLocation file, String pack) {
+		return TagFiles.isTag(file.getPath()) ? List.of(pack) : List.of();
 	}
 
 	private static List<Result> results(MinecraftServer server, List<Written> written) {
 		List<File> files = list(server);
 		return written.stream().map(file -> {
-			if (file.pack() == null) return new Result(file.id(), false, file.message(), List.of(), files, List.of());
-			boolean shadowed = !file.id().contains(":" + Table.TABLES) && files.stream().anyMatch(listed -> listed.id().equals(file.id()) && !listed.pack().equals(file.pack()));
-			return new Result(file.id(), true, shadowed ? "ucm.editor.shadowed" : file.message(), errors(ResourceLocation.parse(file.id())), files, List.of());
+			if (file.pack() == null) return new Result(file.id(), false, file.message(), file.refused(), files, List.of());
+			boolean shadowed = !addsUp(ResourceLocation.parse(file.id())) && files.stream().anyMatch(listed -> listed.id().equals(file.id()) && !listed.pack().equals(file.pack()));
+			return live(server, file.pack(), file.id(), shadowed ? "ucm.editor.shadowed" : file.message(), files, List.of());
 		}).toList();
+	}
+
+	private static Result live(MinecraftServer server, String pack, String id, String message, List<File> files, List<String> used) {
+		ResourceLocation file = ResourceLocation.parse(id);
+		if (!TagFiles.isTag(file.getPath())) return new Result(id, true, message, errors(file), files, used);
+		JsonElement json = stack(server, file).stream().filter(copy -> copy.sourcePackId().equals(pack)).findFirst().map(copy -> parse(file, copy)).orElse(null);
+		if (json == null) return new Result(id, false, "ucm.editor.reload_failed", List.of(), files, List.of());
+		return new Result(id, true, message, tagErrors(server, file, json), files, used);
+	}
+
+	private static List<LoadError> tagErrors(MinecraftServer server, ResourceLocation file, JsonElement json) {
+		List<LoadError> errors = TagFiles.check(file, json);
+		return errors.isEmpty() ? TagFiles.missing(server.getResourceManager(), file, json) : errors;
 	}
 
 	private static String read(Resource resource) throws IOException {
@@ -477,7 +535,7 @@ public final class EditorFiles {
 			reply.accept(fail(server, id, "ucm.editor.io_failed"));
 			return;
 		}
-		reload(server, List.of(), () -> reply.accept(new Result(id, true, "ucm.editor.deleted", errors(file), list(server), List.of())),
+		reload(server, toReload(file, packId), () -> reply.accept(new Result(id, true, "ucm.editor.deleted", errors(file), list(server), List.of())),
 			() -> reply.accept(fail(server, id, "ucm.editor.reload_failed")));
 	}
 
@@ -487,7 +545,7 @@ public final class EditorFiles {
 	}
 
 	public static void rename(MinecraftServer server, String from, String to, Consumer<Result> reply) {
-		if (!isSafe(from, FOLDERS) || !isSafe(to, FOLDERS) || !to.startsWith(from.substring(0, from.indexOf('/') + 1))) {
+		if (!isSafe(from, FOLDERS) || !isSafe(to, FOLDERS) || !to.startsWith(from.substring(0, from.indexOf('/') + 1)) || to.contains(":" + TagFiles.ITEMS) != from.contains(":" + TagFiles.ITEMS)) {
 			reply.accept(fail(server, to, "ucm.editor.bad_id"));
 			return;
 		}
@@ -495,27 +553,28 @@ public final class EditorFiles {
 			reply.accept(fail(server, to, "ucm.editor.busy"));
 			return;
 		}
-		Resource resource = server.getResourceManager().getResource(FILES.idToFile(ResourceLocation.parse(from))).orElse(null);
+		List<Resource> stack = stack(server, ResourceLocation.parse(from));
+		Resource resource = stack.isEmpty() ? null : stack.getLast();
 		String refused = move(server, resource, from, to);
 		if (refused != null) {
 			reply.accept(fail(server, to, refused));
 			return;
 		}
-		reload(server, List.of(),
-			() -> reply.accept(new Result(to, true, "ucm.editor.renamed", errors(ResourceLocation.parse(to)), list(server), users(server, from, to))),
+		reload(server, toReload(ResourceLocation.parse(from), resource.sourcePackId()),
+			() -> reply.accept(live(server, resource.sourcePackId(), to, "ucm.editor.renamed", list(server), users(server, from, to))),
 			() -> reply.accept(fail(server, to, "ucm.editor.reload_failed")));
 	}
 
 	@Nullable
 	private static String move(MinecraftServer server, @Nullable Resource resource, String from, String to) {
 		if (resource == null) return "ucm.editor.not_found";
-		if (from.contains(":" + Table.TABLES) && server.getResourceManager().getResourceStack(FILES.idToFile(ResourceLocation.parse(from))).size() > 1) return "ucm.editor.rename.shared";
+		if (addsUp(ResourceLocation.parse(from)) && stack(server, ResourceLocation.parse(from)).size() > 1) return "ucm.editor.rename.shared";
 		Path pack = folderPack(server, resource.sourcePackId());
 		if (pack == null) return "ucm.editor.read_only";
 		ResourceLocation file = ResourceLocation.parse(to);
 		Path source = target(pack, ResourceLocation.parse(from)), path = target(pack, file);
 		if (!Files.exists(source)) return "ucm.editor.not_found";
-		if (server.getResourceManager().getResource(FILES.idToFile(file)).isPresent() || Files.exists(path)) return "ucm.editor.exists";
+		if (!stack(server, file).isEmpty() || Files.exists(path)) return "ucm.editor.exists";
 		try {
 			Files.createDirectories(path.getParent());
 			if (!inside(pack, source) || !inside(pack, path) || Files.isSymbolicLink(source)) return "ucm.editor.bad_id";
@@ -529,6 +588,7 @@ public final class EditorFiles {
 
 	private static List<String> users(MinecraftServer server, String from, String to) {
 		ResourceLocation old = ResourceLocation.parse(from);
+		if (TagFiles.isTag(old.getPath())) return tagUsers(server, old);
 		String[] path = old.getPath().split("/", 2);
 		Set<String> ids = Set.of(from, old.getNamespace() + ":" + path[1]);
 		String field = switch (path[0]) {
@@ -558,13 +618,27 @@ public final class EditorFiles {
 		return users;
 	}
 
+	private static List<String> tagUsers(MinecraftServer server, ResourceLocation old) {
+		String folder = old.getPath().startsWith(TagFiles.ITEMS) ? TagFiles.ITEMS : TagFiles.ENTITIES;
+		Set<String> ids = Set.of("#" + old.getNamespace() + ":" + old.getPath().substring(folder.length()));
+		List<String> users = new ArrayList<>();
+		parsed(server, FOLDERS).forEach((file, json) -> {
+			if (file.toString().length() <= MAX_ID && mentions(json, ids, null, null, JsonNull.INSTANCE)) users.add(file.toString());
+		});
+		for (ResourceLocation tag : tags(server)) {
+			if (tag.getPath().startsWith(folder) && stack(server, tag).stream().anyMatch(copy -> mentions(parse(tag, copy), ids, null, null, JsonNull.INSTANCE))) users.add(tag.toString());
+		}
+		users.sort(null);
+		return users;
+	}
+
 	private static boolean follows(ResourceLocation file, JsonElement json, JsonPrimitive bare) {
 		if (!file.getPath().startsWith("attacks/") || !(json instanceof JsonObject object)) return false;
 		JsonElement after = object.get("after");
 		return bare.equals(after) || after instanceof JsonArray list && list.contains(bare);
 	}
 
-	private static boolean mentions(JsonElement json, Set<String> ids, @Nullable String field, @Nullable IdKind kind, JsonPrimitive bare) {
+	private static boolean mentions(@Nullable JsonElement json, Set<String> ids, @Nullable String field, @Nullable IdKind kind, JsonElement bare) {
 		if (json instanceof JsonObject object) return object.entrySet().stream()
 			.anyMatch(entry -> ids.contains(entry.getKey()) || entry.getKey().equals(field) && entry.getValue().equals(bare) && (kind == null || kind == keyKind(object))
 				|| mentions(entry.getValue(), ids, field, kind, bare));
@@ -600,15 +674,16 @@ public final class EditorFiles {
 	public static List<LoadError> check(MinecraftServer server, String open, String id, String json) {
 		ResourceLocation file = ResourceLocation.tryParse(id);
 		if (file == null || !isSafe(id, FOLDERS)) return List.of();
-		Set<String> folders = new HashSet<>(FOLDERS);
-		folders.remove("tables");
-		Map<ResourceLocation, JsonElement> files = parsed(server, folders);
 		JsonElement typed;
 		try {
 			typed = JsonParser.parseString(json);
 		} catch (JsonParseException e) {
 			return List.of();
 		}
+		if (TagFiles.isTag(file.getPath())) return tagErrors(server, file, typed);
+		Set<String> folders = new HashSet<>(FOLDERS);
+		folders.remove("tables");
+		Map<ResourceLocation, JsonElement> files = parsed(server, folders);
 		files.put(file, typed);
 		Map<ResourceLocation, List<Table.Copy>> tables = file.getPath().startsWith(Table.TABLES) ? Map.of(file, copies(server, open, file, typed)) : Map.of();
 		return Scripts.load(files, tables, Scripts.current(), Side.SERVER, server.registryAccess()).errors().stream().filter(error -> error.file().equals(file)).toList();
@@ -651,13 +726,13 @@ public final class EditorFiles {
 		return typed.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_./-]+", "_").replaceAll("[_.]*/[_./]*", "/").replaceAll("^[_./]+|[_./]+$", "");
 	}
 
-	private static boolean isSafe(String id, Set<String> folders) {
+	static boolean isSafe(String id, Set<String> folders) {
 		int colon = id.indexOf(':');
 		if (colon < 0 || id.length() > MAX_ID) return false;
 		String namespace = id.substring(0, colon), path = id.substring(colon + 1);
 		if (!NAMESPACE.matcher(namespace).matches() || !PATH.matcher(path).matches()) return false;
 		String[] segments = path.split("/", -1);
-		return segments.length > 1 && folders.contains(segments[0])
+		return segments.length > 1 && folders.contains(segments[0]) && (!segments[0].equals("tags") || TagFiles.isTag(path))
 			&& Stream.concat(Stream.of(namespace), Stream.of(segments)).noneMatch(part -> part.isEmpty() || part.equals(".") || part.equals(".."));
 	}
 

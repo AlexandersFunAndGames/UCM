@@ -44,6 +44,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -65,8 +66,9 @@ public final class AiEdit {
 	private final Map<EntityType<?>, Set<String>> warned = new IdentityHashMap<>();
 	private final List<LoadError> warnings;
 
-	public AiEdit(ResourceLocation file, EntityFilter filter, List<String> remove, List<String> brain, Map<Activity, Activities.Edit> activities, Map<String, Integer> priorities,
-			Map<PathType, Float> malus, @Nullable Boolean openDoors, @Nullable Boolean passDoors, @Nullable Boolean canFloat, List<LoadError> warnings) {
+	public AiEdit(ResourceLocation file, EntityFilter filter, List<String> remove, List<String> brain,
+			Map<Activity, Activities.Edit> activities, Map<String, Integer> priorities, Map<PathType, Float> malus,
+				@Nullable Boolean openDoors, @Nullable Boolean passDoors, @Nullable Boolean canFloat, List<LoadError> warnings) {
 		this.file = file;
 		this.filter = filter;
 		this.remove = remove;
@@ -104,10 +106,10 @@ public final class AiEdit {
 
 	@SuppressWarnings("unchecked")
 	private static void editBrain(Mob mob, Originals originals) {
-		Set<String> hit = originals.match(mob.getBrain());
+		Set<String> matched = originals.match(mob.getBrain());
 		for (AiEdit edit : originals.edits) {
 			for (String name : edit.brain) {
-				if (!hit.contains(name)) edit.warn(mob, name, "found no brain behavior named {} on {} right now");
+				if (!matched.contains(name)) edit.warn(mob, name, "found no brain behavior named {} on {} right now");
 			}
 		}
 		originals.unsupported.forEach((name, edit) -> edit.warn(mob, name, "can't remove {} on {}, that behavior doesn't go through the usual start path"));
@@ -125,10 +127,34 @@ public final class AiEdit {
 		return originals.blocked.contains(behavior);
 	}
 
+	public static String name(Goal goal) {
+		if (goal instanceof ScriptGoal script) return script.script().file().toString();
+		return goal.getClass().getSimpleName().isEmpty() ? goal.getClass().getName() : goal.getClass().getSimpleName();
+	}
+
 	public static String name(BehaviorControl<?> behavior) {
 		if (behavior instanceof ScriptBehavior script) return script.file().toString();
 		Class<?> type = type(behavior);
 		return type.getSimpleName().isEmpty() ? type.getName() : type.getSimpleName();
+	}
+
+	public record Listed(Activity activity, int priority, BehaviorControl<?> behavior, String shown) {
+	}
+
+	public static List<Listed> behaviors(Mob mob) {
+		Map<Activity, List<Listed>> byActivity = new LinkedHashMap<>();
+		var byPriority = ((BrainAccessor) mob.getBrain()).ucm$behaviors();
+		byPriority.forEach((priority, activities) -> activities.forEach((activity, behaviors) -> {
+			List<Listed> section = byActivity.computeIfAbsent(activity, key -> new ArrayList<>());
+			behaviors.forEach(behavior -> list(section, activity, priority, behavior, ""));
+		}));
+		return byActivity.values().stream().flatMap(List::stream).toList();
+	}
+
+	private static void list(List<Listed> section, Activity activity, int priority, BehaviorControl<?> behavior, String parent) {
+		String shown = parent + name(behavior);
+		section.add(new Listed(activity, priority, behavior, shown));
+		for (BehaviorControl<?> child : children(behavior)) list(section, activity, priority, child, shown + " > ");
 	}
 
 	public static Iterable<BehaviorControl<?>> children(BehaviorControl<?> behavior) {
@@ -142,6 +168,7 @@ public final class AiEdit {
 	}
 
 	private static boolean named(BehaviorControl<?> behavior, Activity activity, String name) {
+		// file ids contain slashes too, try the whole name first
 		if (behavior instanceof ScriptBehavior script && name.equals(script.file().toString())) return true;
 		int slash = name.indexOf('/');
 		if (slash >= 0) {
@@ -155,6 +182,7 @@ public final class AiEdit {
 		return type.getSimpleName().equals(name) || type.getName().equals(name);
 	}
 
+	// skeletons and converted zombies redo goals or door flags
 	public static void reapply(Mob mob) {
 		Originals originals = ((AiMob) mob).ucm$aiOriginals();
 		if (originals == null) return;
@@ -203,29 +231,30 @@ public final class AiEdit {
 	private List<String> editGoals(Mob mob, Originals originals, Map<Goal, Integer> wanted) {
 		List<String> missed = new ArrayList<>();
 		for (String name : remove) {
-			boolean hit = originals.removed.stream().anyMatch(saved -> named(saved.goal(), name));
+			boolean found = originals.removed.stream().anyMatch(saved -> named(saved.goal(), name));
 			for (GoalSelector selector : List.of(mob.goalSelector, mob.targetSelector)) {
 				for (WrappedGoal wrapped : matching(selector, name)) {
-					hit = true;
+					found = true;
 					save(originals.removed, selector, wrapped);
 					selector.removeGoal(wrapped.getGoal());
 				}
 			}
-			if (!hit) missed.add(name);
+			if (!found) missed.add(name);
 		}
 		for (Map.Entry<String, Integer> entry : priorities.entrySet()) {
-			boolean hit = originals.removed.stream().anyMatch(saved -> named(saved.goal(), entry.getKey()));
+			boolean found = originals.removed.stream().anyMatch(saved -> named(saved.goal(), entry.getKey()));
 			for (GoalSelector selector : List.of(mob.goalSelector, mob.targetSelector)) {
 				for (WrappedGoal wrapped : matching(selector, entry.getKey())) {
-					hit = true;
+					found = true;
 					wanted.put(wrapped.getGoal(), entry.getValue());
 				}
 			}
-			if (!hit) missed.add(entry.getKey());
+			if (!found) missed.add(entry.getKey());
 		}
 		return missed;
 	}
 
+	// moving a running goal stops it, only move when the priority really changes
 	private static void move(Mob mob, Originals originals, Map<Goal, Integer> priorities) {
 		for (GoalSelector selector : List.of(mob.goalSelector, mob.targetSelector)) {
 			for (WrappedGoal wrapped : List.copyOf(selector.getAvailableGoals())) {
@@ -274,6 +303,7 @@ public final class AiEdit {
 		}
 	}
 
+	// the door flag only changes pathfinding, a goal has to open it
 	private static void addDoorGoal(Mob mob, Originals originals) {
 		if (originals.doorGoal != null || !GoalUtils.hasGroundPathNavigation(mob) || mob instanceof Vindicator) return;
 		Boolean open = null;
@@ -288,7 +318,9 @@ public final class AiEdit {
 
 	// drowned swap between these two as they swim
 	private static List<PathNavigation> navigations(Mob mob) {
-		if (mob instanceof Drowned drowned) return List.of(((DrownedAccessor) drowned).ucm$groundNavigation(), ((DrownedAccessor) drowned).ucm$waterNavigation());
+		if (mob instanceof Drowned drowned) {
+			return List.of(((DrownedAccessor) drowned).ucm$groundNavigation(), ((DrownedAccessor) drowned).ucm$waterNavigation());
+		}
 		return List.of(mob.getNavigation());
 	}
 
@@ -308,6 +340,7 @@ public final class AiEdit {
 	public record Saved(GoalSelector selector, Goal goal, int priority) {
 	}
 
+	// never saved, a loaded mob gets the edits again on join
 	private static final class Nav {
 		final PathNavigation navigation;
 		@Nullable
@@ -349,26 +382,28 @@ public final class AiEdit {
 			brain = current;
 			blocked.clear();
 			unsupported.clear();
-			Set<String> hit = new HashSet<>();
+			Set<String> matched = new HashSet<>();
 			for (Map<Activity, Set<BehaviorControl<?>>> activities : ((BrainAccessor) current).ucm$behaviors().values()) {
-				activities.forEach((activity, behaviors) -> behaviors.forEach(behavior -> match(behavior, activity, hit)));
+				activities.forEach((activity, behaviors) -> behaviors.forEach(behavior -> match(behavior, activity, matched)));
 			}
-			return hit;
+			return matched;
 		}
 
-		private void match(BehaviorControl<?> behavior, Activity activity, Set<String> hit) {
+		private void match(BehaviorControl<?> behavior, Activity activity, Set<String> matched) {
 			for (AiEdit edit : edits) {
 				for (String name : edit.brain) {
 					if (!named(behavior, activity, name)) continue;
-					if (!(behavior instanceof Behavior<?> || behavior instanceof OneShot<?> || behavior instanceof GateBehavior<?> || behavior instanceof DoNothing || behavior instanceof ScriptBehavior)) {
+					boolean usual = behavior instanceof Behavior<?> || behavior instanceof OneShot<?> || behavior instanceof GateBehavior<?>
+						|| behavior instanceof DoNothing || behavior instanceof ScriptBehavior;
+					if (!usual) {
 						unsupported.put(name, edit);
 						continue;
 					}
 					blocked.add(behavior);
-					hit.add(name);
+					matched.add(name);
 				}
 			}
-			for (BehaviorControl<?> child : children(behavior)) match(child, activity, hit);
+			for (BehaviorControl<?> child : children(behavior)) match(child, activity, matched);
 		}
 
 		public List<Saved> removed() {
