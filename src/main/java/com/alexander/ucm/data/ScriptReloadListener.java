@@ -63,10 +63,11 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 		Scripts scripts = Scripts.load(files, tables(manager), null, Side.SERVER, registries);
 		if (scripts.errors().isEmpty()) return scripts;
 		String list = scripts.errors().stream().map(LoadError::toString).collect(Collectors.joining("\n  ", "\n  ", ""));
-		Constants.LOGGER.warn("{} UCM script errors, broken files were skipped:{}", scripts.errors().size(), list);
+		Constants.LOGGER.warn("{} UCM script errors, a file that fails to load is skipped:{}", scripts.errors().size(), list);
 		return scripts;
 	}
 
+	// tables merge across all packs, everything else only takes the top one
 	private static Map<ResourceLocation, List<Table.Copy>> tables(ResourceManager manager) {
 		Map<ResourceLocation, List<Table.Copy>> tables = new HashMap<>();
 		FileToIdConverter files = FileToIdConverter.json(Constants.MOD_ID + "/tables");
@@ -95,6 +96,7 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 	private static void install(Scripts scripts) {
 		MinecraftServer server = PlatformHelper.getInstance().getCurrentServer();
 		List<Mob> mobs = server == null ? List.of() : ScriptGoal.loadedMobs(server);
+		// old stop actions need the old keys and triggers
 		mobs.forEach(ScriptReloadListener::detach);
 		PlayerAttacks.endAll();
 		scripts.install();
@@ -107,6 +109,7 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 		mobs.forEach(mob -> attach(mob, scripts));
 	}
 
+	// ai files go last so they find the scripted ones
 	public static void attach(Mob mob, Scripts scripts) {
 		ScriptBehavior.add(mob, scripts);
 		ScriptGoal.add(mob, scripts);

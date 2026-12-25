@@ -24,7 +24,7 @@ class KeyForm {
 
 	UIElement form() {
 		UIElement form = new UIElement().layout(l -> l.gapAll(4).paddingVertical(2));
-		form.addChild(Header.row("keys", "name", header.field("name", values.get("name"), ".*")));
+		form.addChild(Header.row("keys", "name", header.field("name", values.get("name"))));
 		form.addChild(Header.row("keys", "default", button(values.get("default"))));
 		return form;
 	}

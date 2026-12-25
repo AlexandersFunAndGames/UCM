@@ -1,5 +1,8 @@
 package com.alexander.ucm.editor.model;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -11,6 +14,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+// when inKey, stack has one more entry than path
 public record Cursor(List<Object> path, List<Tree> stack, boolean inKey, String prefix, String word, int start, int end, boolean colon) {
 	private static final Pattern TOKEN = Pattern.compile("\"(?:[^\"\\\\\n]|\\\\.)*\"?|[{}\\[\\]:,]|[^\\s{}\\[\\]:,\"]+");
 	private static final Pattern STEP = Pattern.compile("[^.\\[\\]]+");
@@ -57,6 +61,7 @@ public record Cursor(List<Object> path, List<Tree> stack, boolean inKey, String 
 		while (tree != null && matcher.find()) {
 			String step = matcher.group();
 			Object key = step.matches("\\d+") ? (Object) Integer.parseInt(step) : step;
+			// a list with one item can be written without []
 			if (key instanceof Integer && !tree.array) continue;
 			steps.add(key);
 			stack.add(tree);
@@ -80,6 +85,12 @@ public record Cursor(List<Object> path, List<Tree> stack, boolean inKey, String 
 
 		private Tree(boolean array) {
 			this.array = array;
+		}
+
+		static Tree of(JsonObject object) {
+			Tree tree = new Tree(false);
+			object.entrySet().forEach(entry -> tree.put(entry.getKey(), entry.getValue() instanceof JsonPrimitive p ? p.getAsString() : null, 0));
+			return tree;
 		}
 
 		public boolean has(Object key) {
@@ -135,6 +146,7 @@ public record Cursor(List<Object> path, List<Tree> stack, boolean inKey, String 
 			return found != null ? found : capture(null, false, false);
 		}
 
+		// a quote typed before another string would pair with its quote
 		private boolean closed(Token token) {
 			return token.closed() && (token.end == text.length() || " \t\r\n:,}]".indexOf(text.charAt(token.end)) >= 0);
 		}
@@ -168,6 +180,7 @@ public record Cursor(List<Object> path, List<Tree> stack, boolean inKey, String 
 		private void open(Token token) {
 			Tree tree = new Tree(token.text.equals("["));
 			Frame parent = frames.peek();
+			// a { where a key should be means the last item is missing its }
 			if (parent != null && !parent.tree.array && parent.key == null && frames.size() > 1) {
 				frames.pop();
 				parent = frames.peek();
@@ -176,6 +189,7 @@ public record Cursor(List<Object> path, List<Tree> stack, boolean inKey, String 
 			if (parent == null) {
 				root = tree;
 			} else {
+				// a stray { in the root still needs a step, path and stack line up
 				step = parent.tree.array ? (Object) parent.tree.children.size() : parent.key == null ? "" : parent.key;
 				parent.tree.put(step, tree, token.start);
 				parent.key = null;
@@ -183,6 +197,7 @@ public record Cursor(List<Object> path, List<Tree> stack, boolean inKey, String 
 			frames.push(new Frame(tree, step));
 		}
 
+		// the root frame stays open, a stray } shouldn't end the file
 		private void close(boolean array) {
 			if (!array && frames.size() == 1) rootClosed = true;
 			if (frames.size() < 2 || frames.stream().limit(frames.size() - 1).noneMatch(f -> f.tree.array == array)) return;

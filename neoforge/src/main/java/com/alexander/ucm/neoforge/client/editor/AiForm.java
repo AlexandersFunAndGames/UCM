@@ -6,6 +6,7 @@ import com.alexander.ucm.editor.model.Completion;
 import com.alexander.ucm.neoforge.EditorAskAiNamesPayload;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.script.IdKind;
+import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -53,11 +54,13 @@ class AiForm {
 		if (view.editable()) EditorClient.askAiNames(mobs());
 		UIElement form = new UIElement().layout(l -> l.gapAll(4).paddingVertical(2));
 		form.addChild(Header.row("ai", "entities", header.entities(values.get("entities"))));
-		form.addChild(Header.row("ai", "remove", names("remove", values.get("remove"), "ucm.editor.ai.remove.add", AiNames::goals, list -> setList("remove", list))));
+		UIElement remove = names("remove", values.get("remove"), "ucm.editor.ai.remove.add", AiNames::goals, list -> setList("remove", list));
+		form.addChild(Header.row("ai", "remove", remove));
 		form.addChild(Header.row("ai", "set_priority", priorities(values.get("set_priority"))));
 		form.addChild(Header.row("ai", "path_malus", maluses(values.get("path_malus"))));
 		for (String key : List.of("can_open_doors", "can_pass_doors", "can_float")) {
-			form.addChild(Header.row("ai", key, header.choice(key, values.get(key), "ucm.editor.choice.flag.", Component.translatable("ucm.editor.choice.flag.unset"), v -> {
+			Component unset = Component.translatable("ucm.editor.choice.flag.unset");
+			form.addChild(Header.row("ai", key, header.choice(key, values.get(key), "ucm.editor.choice.flag.", unset, v -> {
 				if (v == null) view.file.clear(key);
 				else view.file.setHeader(key, new JsonPrimitive(v));
 			})));
@@ -69,6 +72,7 @@ class AiForm {
 	private List<String> mobs() {
 		JsonElement value = values.get("entities");
 		Stream<JsonElement> all = value instanceof JsonArray array ? array.asList().stream() : Stream.ofNullable(value);
+		// hand typed JSON, the packet caps id length
 		return all.filter(JsonPrimitive.class::isInstance).map(JsonElement::getAsString).filter(id -> id.length() <= EditorFiles.MAX_ID)
 			.limit(EditorAskAiNamesPayload.MAX_ENTITIES).toList();
 	}
@@ -84,6 +88,7 @@ class AiForm {
 		return array;
 	}
 
+	// header() returns the file's own json, edit a copy
 	private void change(String key, Consumer<JsonObject> edit) {
 		JsonObject object = view.file.header().get(key) instanceof JsonObject o ? o.deepCopy() : new JsonObject();
 		edit.accept(object);
@@ -91,7 +96,8 @@ class AiForm {
 		else view.file.setHeader(key, object);
 	}
 
-	private UIElement names(String path, @Nullable JsonElement value, String hint, Function<AiNames, List<String>> known, Consumer<List<String>> write) {
+	private UIElement names(String path, @Nullable JsonElement value, String hint, Function<AiNames, List<String>> known,
+			Consumer<List<String>> write) {
 		List<String> names = new ArrayList<>();
 		if (value instanceof JsonArray array) {
 			for (JsonElement item : array) {
@@ -156,11 +162,14 @@ class AiForm {
 		if (value != null && !(value instanceof JsonObject)) return view.raw("set_priority", value);
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
 		if (value != null) value.getAsJsonObject().entrySet().forEach(entry ->
-			column.addChild(number("set_priority", entry.getKey(), Component.literal(entry.getKey()), entry.getValue(), "-?[0-9]*")));
+			column.addChild(number("set_priority", entry.getKey(), Component.literal(entry.getKey()), entry.getValue())));
 		Set<String> taken = value == null ? Set.of() : value.getAsJsonObject().keySet();
-		if (view.editable()) column.addChild(adder(suggesting(AiNames::goals, taken), "set_priority", "ucm.editor.ai.set_priority.add", name -> change("set_priority", map -> {
-			if (!map.has(name)) map.addProperty(name, 0);
-		})));
+		if (view.editable()) {
+			SuggestField field = suggesting(AiNames::goals, taken);
+			column.addChild(adder(field, "set_priority", "ucm.editor.ai.set_priority.add", name -> change("set_priority", map -> {
+				if (!map.has(name)) map.addProperty(name, 0);
+			})));
+		}
 		return column;
 	}
 
@@ -168,30 +177,35 @@ class AiForm {
 		if (value != null && !(value instanceof JsonObject)) return view.raw("path_malus", value);
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
 		Map<String, Component> types = new LinkedHashMap<>();
-		Arrays.stream(PathType.values()).map(t -> t.name().toLowerCase(Locale.ROOT)).forEach(name -> types.put(name, Component.translatable("ucm.editor.path_type." + name)));
+		Arrays.stream(PathType.values()).map(t -> t.name().toLowerCase(Locale.ROOT))
+			.forEach(name -> types.put(name, Component.translatable("ucm.editor.path_type." + name)));
 		if (value != null) value.getAsJsonObject().entrySet().forEach(entry -> {
 			Component type = types.remove(entry.getKey());
-			column.addChild(number("path_malus", entry.getKey(), type == null ? Component.literal(entry.getKey()) : type, entry.getValue(), "-?[0-9.]*"));
+			column.addChild(number("path_malus", entry.getKey(), type == null ? Component.literal(entry.getKey()) : type, entry.getValue()));
 		});
 		if (view.editable()) column.addChild(search("path_malus", types, "ucm.editor.ai.path_malus.add", types::containsKey,
 			type -> change("path_malus", map -> map.addProperty(type, 0))));
 		return column;
 	}
 
-	private UIElement number(String key, String name, Component shown, JsonElement value, String regex) {
+	private UIElement number(String key, String name, Component shown, JsonElement value) {
 		String path = key + "." + name;
 		UIElement row = row();
 		Label label = BlockView.plain(shown);
 		label.layout(l -> l.minWidth(110));
 		row.addChild(label);
 		if (value instanceof JsonPrimitive p && !p.isBoolean()) {
-			TextField field = new TextField().setTextRegexValidator(regex);
+			TextField field = new TextField();
 			field.layout(l -> l.width(40));
 			Consumer<String> commit = typed -> {
 				if (typed.isEmpty()) BlockView.later(view::rebuild);
 				else change(key, map -> map.add(name, BlockView.number(typed)));
 			};
-			view.commitOn(field, p.getAsString(), commit);
+			Predicate<String> fits = typed -> {
+				JsonPrimitive number = BlockView.number(typed);
+				return typed.isEmpty() || (key.equals("set_priority") ? Parser.whole(number) : number.isNumber());
+			};
+			view.commitOn(field, p.getAsString(), fits, commit);
 			if (p.isString()) view.commitUntouched(field, commit);
 			view.fields.put(path, field);
 			row.addChild(field);
@@ -229,14 +243,17 @@ class AiForm {
 		JsonObject brain = value == null ? new JsonObject() : value.getAsJsonObject();
 		UIElement column = new UIElement().layout(l -> l.gapAll(3));
 		column.addChild(BlockView.plain(Component.translatable("ucm.editor.ai.brain.remove")));
-		column.addChild(names("brain.remove", brain.get("remove"), "ucm.editor.ai.brain.remove.add", AiNames::behaviors, list -> change("brain", map -> {
+		Consumer<List<String>> setRemove = list -> change("brain", map -> {
 			if (list.isEmpty()) map.remove("remove");
 			else map.add("remove", array(list));
-		})));
+		});
+		column.addChild(names("brain.remove", brain.get("remove"), "ucm.editor.ai.brain.remove.add", AiNames::behaviors, setRemove));
 
 		column.addChild(BlockView.plain(Component.translatable("ucm.editor.ai.brain.activities")));
 		JsonElement activities = brain.get("activities");
-		if (activities != null && !activities.isJsonObject()) return column.addChild(bad("brain.activities", activities, () -> change("brain", map -> map.remove("activities"))));
+		if (activities != null && !activities.isJsonObject()) {
+			return column.addChild(bad("brain.activities", activities, () -> change("brain", map -> map.remove("activities"))));
+		}
 		Map<String, Component> known = new LinkedHashMap<>(IdSearch.known(IdKind.ACTIVITY));
 		if (activities != null) activities.getAsJsonObject().entrySet().forEach(entry -> {
 			known.remove(entry.getKey());
@@ -296,6 +313,7 @@ class AiForm {
 		toggle.setOnSwitchChanged(on -> {
 			view.flush();
 			changeActivity(id, map -> {
+				// the loader rejects remove next to before, after or requires
 				if (on) List.of("before", "after", "requires").forEach(map::remove);
 				if (on) map.addProperty("remove", true);
 				else map.remove("remove");
@@ -330,6 +348,7 @@ class AiForm {
 				map.remove(side);
 				return;
 			}
+			// even "remove": false clashes with before and after
 			map.remove("remove");
 			map.remove(other);
 			map.addProperty(side, picked);
@@ -344,7 +363,9 @@ class AiForm {
 		String path = "brain.activities." + id + ".requires";
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
 		column.addChild(BlockView.white(Component.translatable("ucm.editor.ai.activity.requires")));
-		if (value != null && !value.isJsonObject()) return column.addChild(bad(path, value, () -> changeActivity(id, map -> map.remove("requires"))));
+		if (value != null && !value.isJsonObject()) {
+			return column.addChild(bad(path, value, () -> changeActivity(id, map -> map.remove("requires"))));
+		}
 		Map<String, Component> known = new LinkedHashMap<>(IdSearch.known(IdKind.MEMORY));
 		if (value != null) value.getAsJsonObject().entrySet().forEach(entry -> {
 			known.remove(entry.getKey());

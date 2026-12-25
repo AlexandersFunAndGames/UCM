@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.model.Slot;
 import com.alexander.ucm.editor.model.Slot.Literal;
+import com.alexander.ucm.editor.model.Slot.Raw;
 import com.alexander.ucm.editor.model.Slot.Var;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NodeType.InputKind;
@@ -15,15 +16,22 @@ final class TypedSlot {
 	static String text(@Nullable Slot slot) {
 		return switch (slot) {
 			case Var var -> "$" + var.name();
-			case Literal literal when literal.value().isString() -> literal.value().getAsString().startsWith("$") ? "$" + literal.value().getAsString() : literal.value().getAsString();
+			case Literal literal when literal.value().isString() -> {
+				String value = literal.value().getAsString();
+				yield value.startsWith("$") ? "$" + value : value;
+			}
 			case Literal literal -> literal.value().toString();
+			case Raw raw when raw.json() instanceof JsonPrimitive p && p.isString() -> p.getAsString();
 			case null, default -> "";
 		};
 	}
 
 	@Nullable
 	static Slot of(NodeType.Input input, String typed) {
-		if (input.kind() == InputKind.NAME || input.kind() == InputKind.ID) return typed.isEmpty() ? null : new Literal(new JsonPrimitive(typed));
+		if (input.kind() == InputKind.NAME || input.kind() == InputKind.ID) {
+			if (typed.isEmpty()) return null;
+			return typed.startsWith("$") ? new Raw(new JsonPrimitive(typed)) : new Literal(new JsonPrimitive(typed));
+		}
 		return parse(typed, input.type());
 	}
 

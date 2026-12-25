@@ -7,6 +7,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.Util;
 import net.minecraft.network.chat.Component;
 
@@ -33,9 +34,10 @@ final class Playback {
 		speeds.setCandidateUIProvider(s -> new Label().setText(Component.translatable("ucm.animator.speed", Clip.text(s == null ? 1 : s))));
 		speeds.setOnValueChanged(s -> speed = s);
 		speeds.layout(l -> l.width(48));
-		UIElement repeats = new Toggle().setText("ucm.animator.repeat").setOn(repeat, false).setOnToggleChanged(on -> repeat = on).layout(l -> l.width(70))
+		UIElement repeats = new Toggle().setText("ucm.animator.repeat").setOn(repeat, false).setOnToggleChanged(on -> repeat = on).layout(l -> l.width(60))
 			.style(s -> s.tooltips(Component.translatable("ucm.animator.repeat.tooltip")));
 		row.addChildren(play, speeds, repeats);
+		row.layout(l -> l.flexWrap(FlexWrap.WRAP).paddingBottom(3));
 	}
 
 	float time() {

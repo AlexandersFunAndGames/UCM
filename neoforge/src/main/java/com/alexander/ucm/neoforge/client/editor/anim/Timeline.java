@@ -42,11 +42,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 final class Timeline extends UIElement {
 	private static final ResourceLocation LOCKED = Constants.id("editor/keyframe_locked");
-	static final VanillaSpriteTexture OPEN = VanillaSpriteTexture.of(Constants.id("editor/arrow_down")), CLOSED = VanillaSpriteTexture.of(Constants.id("editor/arrow_right"));
+	static final VanillaSpriteTexture OPEN = VanillaSpriteTexture.of(Constants.id("editor/arrow_down")),
+		CLOSED = VanillaSpriteTexture.of(Constants.id("editor/arrow_right"));
 	private static final int NAMES = 64, WIDEST = 110;
 	static final int ROW = 11;
 	private static final int MANY = 20;
@@ -58,7 +60,7 @@ final class Timeline extends UIElement {
 	private final Label phaseNames = new Label();
 	private final Phases phases = new Phases();
 	@Nullable
-	private UIElement first;
+	private UIElement firstLane;
 	private float left, width = 1;
 	int names = NAMES;
 	private List<String> bones = List.of();
@@ -66,7 +68,7 @@ final class Timeline extends UIElement {
 	private Set<String> folders = Set.of();
 	@Nullable
 	private Clip sorted;
-	private final Map<EntityType<?>, Set<String>> opened = new HashMap<>();
+	private final Map<EntityType<?>, Set<String>> openedByMob = new HashMap<>();
 	private Set<String> open = Set.of();
 	private String shown = "";
 	@Nullable
@@ -91,7 +93,7 @@ final class Timeline extends UIElement {
 		float scrolled = rows.verticalScroller.getNormalizedValue() * Math.max(0, rows.getContainerHeight() - rows.viewPort.getContentHeight());
 		rows.clearAllScrollViewChildren();
 		if (menu != null) menu.close();
-		first = null;
+		firstLane = null;
 		target = null;
 		lanes.clear();
 		rowLanes.clear();
@@ -109,6 +111,7 @@ final class Timeline extends UIElement {
 			if (moved) target = row;
 			for (Kind kind : Kind.values()) row(bone, kind);
 		}
+		// the scroller stores a percentage, restore pixels
 		float hidden = rows.viewContainer.getChildren().size() * ROW - rows.viewPort.getContentHeight();
 		rows.verticalScroller.setNormalizedValue(hidden <= 0 ? 0 : Math.min(1, scrolled / hidden));
 	}
@@ -121,7 +124,8 @@ final class Timeline extends UIElement {
 		parents = new HashMap<>(screen.preview().parents());
 		parents.keySet().removeAll(ModelAnimator.ITEMS);
 		folders = new HashSet<>(parents.values());
-		List<String> order = screen.mob() == null ? all : all.stream().sorted(Comparator.comparing(bone -> keyed.stream().noneMatch(key -> key.equals(bone) || MobPose.under(parents, key, bone)))).toList();
+		Predicate<String> still = bone -> keyed.stream().noneMatch(key -> key.equals(bone) || MobPose.under(parents, key, bone));
+		List<String> order = screen.mob() == null ? all : all.stream().sorted(Comparator.comparing(still::test)).toList();
 		bones = new ArrayList<>();
 		nest(null, order);
 	}
@@ -130,7 +134,8 @@ final class Timeline extends UIElement {
 		int widest = rowLanes.widest();
 		if (screen.mob() != null && !folders.isEmpty()) {
 			Minecraft mc = Minecraft.getInstance();
-			widest = Math.max(widest, bones.stream().mapToInt(bone -> indent(bone) + mc.font.width(text(Preview.name(bone).copy())) + 3).max().orElse(0));
+			widest = Math.max(widest, bones.stream().mapToInt(bone -> indent(bone) + mc.font.width(text(Preview.name(bone).copy())) + 3)
+				.max().orElse(0));
 		}
 		names = Mth.clamp(widest, NAMES, Math.max(NAMES, Math.min(WIDEST, screen.width / 4)));
 		phaseNames.layout(l -> l.width(names));
@@ -147,7 +152,7 @@ final class Timeline extends UIElement {
 	private boolean reveal() {
 		Set<String> before = open;
 		List<String> roots = bones.stream().filter(bone -> !parents.containsKey(bone)).toList();
-		open = opened.computeIfAbsent(screen.mob(), mob -> new HashSet<>(bones.size() <= MANY ? folders : roots.size() == 1 ? roots : List.of()));
+		open = openedByMob.computeIfAbsent(screen.mob(), mob -> new HashSet<>(bones.size() <= MANY ? folders : roots.size() == 1 ? roots : List.of()));
 		if (open == before && shown.equals(screen.bone())) return false;
 		shown = screen.bone();
 		for (String at = parents.get(shown); at != null; at = parents.get(at)) open.add(at);
@@ -176,9 +181,11 @@ final class Timeline extends UIElement {
 	}
 
 	private UIElement row(@Nullable String bone, @Nullable Kind kind) {
-		Component name = bone != null && kind == null ? Preview.name(bone) : Component.translatable(bone == null ? "ucm.animator.all" : "ucm.animator." + kind.key());
+		Component name = bone != null && kind == null ? Preview.name(bone)
+			: Component.translatable(bone == null ? "ucm.animator.all" : "ucm.animator." + kind.key());
 		Label label = new Label();
-		label.setText(kind == null && screen.bone().equals(bone) ? name.copy().withStyle(s -> s.withColor(EditorTheme.current().selected & 0xFFFFFF)) : name);
+		label.setText(kind == null && screen.bone().equals(bone)
+			? name.copy().withStyle(s -> s.withColor(EditorTheme.current().selected & 0xFFFFFF)) : name);
 		int indent = bone == null ? 2 : indent(bone);
 		label.layout(l -> l.width(names).paddingLeft(kind == null ? indent : Math.min(indent + 8, 30)));
 		if (bone != null && kind == null && folders.contains(bone)) label.addChild(arrow(bone, indent - 8));
@@ -192,14 +199,15 @@ final class Timeline extends UIElement {
 		});
 		Lane lane = new Lane(bone, kind);
 		lanes.add(lane);
-		if (first == null) first = lane;
+		if (firstLane == null) firstLane = lane;
 		UIElement row = line(label, lane);
 		rows.addScrollViewChild(row);
 		return row;
 	}
 
 	static Component[] pickingHelp() {
-		return Stream.of("click", "box", "stretch", "copy", "menu").map(line -> Component.translatable("ucm.animator.keys.help." + line)).toArray(Component[]::new);
+		return Stream.of("click", "box", "stretch", "copy", "menu").map(line -> Component.translatable("ucm.animator.keys.help." + line))
+			.toArray(Component[]::new);
 	}
 
 	private int indent(String bone) {
@@ -222,7 +230,8 @@ final class Timeline extends UIElement {
 
 	static UIElement line(UIElement label, UIElement lane) {
 		lane.layout(l -> l.flex(1).height(ROW));
-		return new UIElement().layout(l -> l.widthPercent(100).height(ROW).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER)).addChildren(label, lane);
+		return new UIElement().layout(l -> l.widthPercent(100).height(ROW).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER))
+			.addChildren(label, lane);
 	}
 
 	float x(float time) {
@@ -231,9 +240,9 @@ final class Timeline extends UIElement {
 	}
 
 	private void measure() {
-		if (first == null || first.getContentWidth() <= 0) return;
-		left = first.getContentX() + INSET;
-		width = first.getContentWidth() - INSET * 2;
+		if (firstLane == null || firstLane.getContentWidth() <= 0) return;
+		left = firstLane.getContentX() + INSET;
+		width = firstLane.getContentWidth() - INSET * 2;
 	}
 
 	float at(float x) {
@@ -263,10 +272,28 @@ final class Timeline extends UIElement {
 
 	void open(KeyMenu items, UIEvent event) {
 		if (items.isEmpty()) return;
-		UIElement root = getModularUI().ui.rootElement;
-		Vector2f at = root.worldToLocalLayoutOffset(new Vector2f(event.x, event.y));
+		Vector2f at = getModularUI().ui.rootElement.worldToLocalLayoutOffset(new Vector2f(event.x, event.y));
+		open(items, at.x, at.y);
+	}
+
+	private void open(KeyMenu items, float left, float top) {
 		menu = items.build().setOnClose(() -> menu = null);
-		root.addChild(menu.layout(l -> l.left(at.x).top(at.y)));
+		getModularUI().ui.rootElement.addChild(menu.layout(l -> l.left(left).top(top)));
+	}
+
+	void openAt(UIElement button, KeyMenu items) {
+		open(items, 0, 0);
+		menu.addEventListener(UIEvents.LAYOUT_CHANGED, e -> place(e.currentElement, button));
+	}
+
+	private void place(UIElement opened, UIElement button) {
+		UIElement root = getModularUI().ui.rootElement;
+		Vector2f corner = root.worldToLocalLayoutOffset(button.localToWorld(new Vector2f(button.getPositionX(), button.getPositionY())));
+		float wide = opened.getSizeWidth(), high = opened.getSizeHeight(), under = corner.y + button.getSizeHeight();
+		boolean below = under + high <= root.getSizeHeight();
+		boolean beside = !below && corner.y < high;
+		float left = Math.min(beside ? corner.x + button.getSizeWidth() : corner.x, root.getSizeWidth() - wide);
+		opened.layout(l -> l.left(left).top(below ? under : beside ? root.getSizeHeight() - high : corner.y - high));
 	}
 
 	boolean pressed(int key) {
@@ -283,7 +310,7 @@ final class Timeline extends UIElement {
 		Ruler() {
 			setId("ruler").layout(l -> l.widthPercent(100).height(10));
 			addEventListener(UIEvents.MOUSE_DOWN, e -> {
-				if (e.button != 0 || first == null) return;
+				if (e.button != 0 || firstLane == null) return;
 				scrub(this, e);
 				startDrag(this, null);
 			});
@@ -292,7 +319,7 @@ final class Timeline extends UIElement {
 
 		@Override
 		public void drawBackgroundAdditional(GUIContext context) {
-			if (first == null) return;
+			if (firstLane == null) return;
 			GuiGraphics graphics = context.graphics;
 			Font font = context.mc.font;
 			float step = 0.05F;
@@ -300,9 +327,11 @@ final class Timeline extends UIElement {
 			for (int i = 0; i * step <= screen.length() + 0.001F; i++) {
 				int x = Math.round(x(i * step));
 				Component text = text(Component.literal(Clip.text(i * step)));
-				graphics.drawString(font, text, Math.min(x - font.width(text) / 2, (int) (getPositionX() + getSizeWidth()) - font.width(text)), (int) getPositionY() + 1, EditorTheme.current().text, false);
+				graphics.drawString(font, text, Math.min(x - font.width(text) / 2, (int) (getPositionX() + getSizeWidth()) - font.width(text)),
+					(int) getPositionY() + 1, EditorTheme.current().text, false);
 			}
-			graphics.drawString(font, text(Component.translatable("ucm.animator.clock", Clip.text(screen.time()))), (int) getPositionX() + 2, (int) getPositionY() + 1, EditorTheme.current().selected, false);
+			graphics.drawString(font, text(Component.translatable("ucm.animator.clock", Clip.text(screen.time()))),
+				(int) getPositionX() + 2, (int) getPositionY() + 1, EditorTheme.current().selected, false);
 			playhead(context, this);
 		}
 	}
@@ -312,7 +341,7 @@ final class Timeline extends UIElement {
 			layout(l -> l.widthPercent(100).height(10));
 			addChild(phaseNames.setText("ucm.animator.phases").layout(l -> l.width(NAMES).paddingLeft(2)));
 			addEventListener(UIEvents.MOUSE_DOWN, e -> {
-				if (e.button != 0 || first == null) return;
+				if (e.button != 0 || firstLane == null) return;
 				float at = time(getLocalMouse(e.x, e.y).x, true);
 				screen.bands().stream().filter(band -> band.at(at)).findFirst().ifPresent(screen::show);
 			});
@@ -320,13 +349,15 @@ final class Timeline extends UIElement {
 
 		@Override
 		public void drawBackgroundAdditional(GUIContext context) {
-			if (first == null) return;
+			if (firstLane == null) return;
 			Font font = context.mc.font;
 			for (Band band : screen.bands()) {
 				if (band.from() >= screen.length()) break;
 				int from = Math.round(x(band.from())), to = Math.round(x(Math.min(band.to(), screen.length())));
 				DrawerHelper.drawSolidRect(context.graphics, from, getPositionY(), to - from - 1, getSizeHeight() - 1, EditorTheme.current().phase);
-				Component name = text(Component.literal(band.name())), full = band.full() == Float.POSITIVE_INFINITY ? name : text(Component.translatable("ucm.animator.phase", band.name(), Math.round((band.to() - band.from()) * 20)));
+				Component name = text(Component.literal(band.name())),
+					full = band.full() == Float.POSITIVE_INFINITY ? name
+						: text(Component.translatable("ucm.animator.phase", band.name(), Math.round((band.to() - band.from()) * 20)));
 				if (font.width(full) < to - from - 4) name = full;
 				if (font.width(name) < to - from - 4) context.graphics.drawString(font, name, from + 2, (int) getPositionY() + 1, 0xFFFFFFFF, false);
 			}
@@ -363,7 +394,8 @@ final class Timeline extends UIElement {
 
 		private void draw(GUIContext context) {
 			float above = rows.viewContainer.getPositionY(), port = rows.viewPort.getPositionY();
-			float left = Math.max(Math.min(x, toX), first.getPositionX()), right = Math.min(Math.max(x, toX), first.getPositionX() + first.getSizeWidth());
+			float left = Math.max(Math.min(x, toX), firstLane.getPositionX()),
+				right = Math.min(Math.max(x, toX), firstLane.getPositionX() + firstLane.getSizeWidth());
 			float top = Math.max(Math.min(y, toY) + above, port), bottom = Math.min(Math.max(y, toY) + above, port + rows.viewPort.getSizeHeight());
 			if (right - left < 1 || bottom - top < 1) return;
 			int color = EditorTheme.current().selected;
@@ -373,6 +405,11 @@ final class Timeline extends UIElement {
 			DrawerHelper.drawSolidRect(context.graphics, left, top, 1, bottom - top, color);
 			DrawerHelper.drawSolidRect(context.graphics, right - 1, top, 1, bottom - top, color);
 		}
+	}
+
+	@Override
+	public void drawBackgroundAdditional(GUIContext context) {
+		if (firstLane != null) playhead(context, rows);
 	}
 
 	@Override
@@ -387,11 +424,11 @@ final class Timeline extends UIElement {
 		@Nullable
 		private final Kind kind;
 		private List<Marker> markers = List.of();
-		private int read;
+		private int readChange;
 		@Nullable
 		private Marker clicked;
 		@Nullable
-		private Marker off;
+		private Marker unpick;
 
 		private record Marker(float time, List<Clip.Key> keys, KeyIcon icon) {
 		}
@@ -411,14 +448,14 @@ final class Timeline extends UIElement {
 			Marker near = near(mouse.x);
 			BoneKeys keys = screen.boneKeys();
 			clicked = null;
-			off = null;
+			unpick = null;
 			if (near == null) {
 				box = new Box(event.isShiftDown() || event.isCtrlDown() ? Set.copyOf(keys.picked()) : Set.of(), mouse);
 				startDrag(box, null);
 				return;
 			}
 			if (event.isCtrlDown() && isPicked(near)) {
-				off = near;
+				unpick = near;
 				startDrag(keys.new Drag(keys.picked(), near.time), null);
 				return;
 			}
@@ -463,7 +500,7 @@ final class Timeline extends UIElement {
 				case BoneKeys.Drag drag -> {
 					if (!drag.moved() && Math.abs(event.x - event.dragStartX) < 3) return;
 					clicked = null;
-					off = null;
+					unpick = null;
 					float to = time(mouse.x, event.isShiftDown());
 					if (event.isCtrlDown()) drag.stretch(to);
 					else drag.move(to);
@@ -480,14 +517,15 @@ final class Timeline extends UIElement {
 			}
 			box = null;
 			if (clicked != null) pick(clicked);
-			if (off != null) screen.boneKeys().toggle(off.keys);
+			if (unpick != null) screen.boneKeys().toggle(unpick.keys);
 			clicked = null;
-			off = null;
+			unpick = null;
 		}
 
 		@Nullable
 		private Marker near(float mouse) {
-			return markers().stream().min(Comparator.comparingDouble(marker -> Math.abs(x(marker.time) - mouse))).filter(marker -> Math.abs(x(marker.time) - mouse) < 5).orElse(null);
+			return markers().stream().min(Comparator.comparingDouble(marker -> Math.abs(x(marker.time) - mouse)))
+				.filter(marker -> Math.abs(x(marker.time) - mouse) < 5).orElse(null);
 		}
 
 		private boolean isPicked(Marker marker) {
@@ -496,14 +534,15 @@ final class Timeline extends UIElement {
 
 		private List<Marker> markers() {
 			Clip clip = screen.clip();
-			if (clip == null || read == clip.changed()) return markers;
-			read = clip.changed();
+			if (clip == null || readChange == clip.changed()) return markers;
+			readChange = clip.changed();
 			TreeMap<Float, List<Clip.Key>> times = new TreeMap<>();
 			for (Clip.Track track : clip.tracks()) {
 				if (bone != null && !track.bone().equals(bone) || kind != null && track.kind() != kind) continue;
 				for (float time : clip.times(track.bone(), track.kind())) {
 					Float before = times.floorKey(time);
-					List<Clip.Key> keys = times.computeIfAbsent(before != null && time - before < Clip.SAME_TIME ? before : time, at -> new ArrayList<>());
+					List<Clip.Key> keys = times.computeIfAbsent(before != null && time - before < Clip.SAME_TIME ? before : time,
+						at -> new ArrayList<>());
 					keys.add(new Clip.Key(track, time));
 				}
 			}
@@ -517,15 +556,18 @@ final class Timeline extends UIElement {
 
 		private KeyIcon icon(Clip.Key key) {
 			Clip.Track track = key.track();
-			return screen.clip().holds(track.bone(), track.kind(), key.time()) ? KeyIcon.STEP : KeyIcon.of(screen.clip().easing(track.bone(), track.kind(), key.time()));
+			return screen.clip().holds(track.bone(), track.kind(), key.time()) ? KeyIcon.STEP
+				: KeyIcon.of(screen.clip().easing(track.bone(), track.kind(), key.time()));
 		}
 
 		@Override
 		public void drawBackgroundAdditional(GUIContext context) {
 			boolean picked = screen.bone().equals(bone) && (kind == null || kind == screen.kind());
-			DrawerHelper.drawSolidRect(context.graphics, getPositionX(), getPositionY(), getSizeWidth(), getSizeHeight() - 1, picked ? EditorTheme.current().pickedLane : EditorTheme.current().lane);
+			DrawerHelper.drawSolidRect(context.graphics, getPositionX(), getPositionY(), getSizeWidth(), getSizeHeight() - 1,
+				picked ? EditorTheme.current().pickedLane : EditorTheme.current().lane);
 			if (screen.clip() == null) return;
 			playhead(context, this);
+			// flush or the rects draw on top of the sprites
 			context.graphics.flush();
 			if (bone != null && kind == null && folders.contains(bone) && !open.contains(bone)) drawInside(context.graphics);
 			for (Marker marker : markers()) {
@@ -537,7 +579,8 @@ final class Timeline extends UIElement {
 		private void drawInside(GuiGraphics graphics) {
 			RenderSystem.enableBlend();
 			graphics.setColor(1, 1, 1, 0.4F);
-			screen.clip().tracks().stream().filter(track -> MobPose.under(parents, track.bone(), bone)).flatMap(track -> screen.clip().times(track.bone(), track.kind()).stream()).distinct()
+			screen.clip().tracks().stream().filter(track -> MobPose.under(parents, track.bone(), bone))
+				.flatMap(track -> screen.clip().times(track.bone(), track.kind()).stream()).distinct()
 				.forEach(key -> graphics.blitSprite(KeyIcon.LINEAR.sprite, Math.round(x(key)) - 3, (int) getPositionY() + 1, 7, 7));
 			graphics.setColor(1, 1, 1, 1);
 		}

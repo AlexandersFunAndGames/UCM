@@ -11,12 +11,19 @@ import com.alexander.ucm.script.Property;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.script.compile.Overrides;
 import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.store.DataKey;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.pathfinder.PathType;
+import org.apache.commons.lang3.StringUtils;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -39,7 +46,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	private static final Obj EVENT = object(
 		required("trigger", Simple.TRIGGER),
 		field("entities", ENTITIES),
-		field("priority", Simple.NUMBER, "0"),
+		field("priority", Simple.WHOLE, "0"),
 		field("key", new Ids(IdKind.DATA_KEY)),
 		required("actions", Simple.ACTIONS));
 	private static final Obj FUNCTION = object(
@@ -52,7 +59,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		required("target", Simple.STRING),
 		field("path", Simple.STRING),
 		required("replace", Simple.EXPR),
-		field("priority", Simple.NUMBER, "0"));
+		field("priority", Simple.WHOLE, "0"));
 	private static final Obj PHASE = object(
 		required("name", Simple.STRING),
 		field("duration", Simple.NUMBER),
@@ -64,7 +71,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		required("entities", ENTITIES),
 		field("selector", words("goal", "target", "brain"), "goal"),
 		field("activity", new Ids(IdKind.ACTIVITY)),
-		required("priority", Simple.NUMBER),
+		required("priority", Simple.WHOLE),
 		field("flags", new ListOf(words("move", "look", "jump", "target"))),
 		field("replaceable", Simple.BOOLEAN, "true"),
 		field("pause_brain", Simple.BOOLEAN),
@@ -77,15 +84,15 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("stop", Simple.ACTIONS),
 		field("phases", new ListOf(PHASE)));
 	private static final Obj ATTACK = object(
-		field("name", Simple.STRING),
+		field("name", Simple.TEXT),
 		field("input", new WordsOr(Move.Trigger.BUILT_IN.stream().map(Move.Trigger::name).toList(), IdKind.KEY)),
 		field("holding", new ListOf(new Ids(IdKind.ITEM))),
 		field("offhand", new ListOf(new Ids(IdKind.ITEM))),
 		field("after", new ListOf(new Ids(IdKind.ATTACK))),
 		field("can_start", CONDITION),
 		required("start", Simple.ACTIONS),
-		field("priority", Simple.NUMBER, "0"),
-		field("cooldown", Simple.NUMBER, "0"));
+		field("priority", Simple.WHOLE, "0"),
+		field("cooldown", Simple.WHOLE, "0"));
 	private static final Obj ROW = object(
 		required("actions", Simple.ACTIONS));
 	private static final Obj DATA = object(
@@ -109,13 +116,14 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		required("entities", ENTITIES),
 		field("remove", new ListOf(Simple.STRING)),
 		field("brain", object(field("remove", new ListOf(Simple.STRING)), field("activities", new Dict(new Ids(IdKind.ACTIVITY), ACTIVITY)))),
-		field("set_priority", new Dict(null, Simple.NUMBER)),
-		field("path_malus", new Dict(words(Arrays.stream(PathType.values()).map(t -> t.name().toLowerCase(Locale.ROOT)).toArray(String[]::new)), Simple.NUMBER)),
+		field("set_priority", new Dict(null, Simple.WHOLE)),
+		field("path_malus", new Dict(
+			words(Arrays.stream(PathType.values()).map(t -> t.name().toLowerCase(Locale.ROOT)).toArray(String[]::new)), Simple.NUMBER)),
 		field("can_open_doors", Simple.BOOLEAN),
 		field("can_pass_doors", Simple.BOOLEAN),
 		field("can_float", Simple.BOOLEAN));
 	private static final Obj KEY = object(
-		required("name", Simple.STRING),
+		required("name", Simple.TEXT),
 		field("default", Simple.STRING));
 
 	private static final Obj ENTITY_TAG = tag(IdKind.ENTITIES);
@@ -158,6 +166,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		if (cursor.inKey()) return find(keys(cursor, shape(cursor, cursor.path().size()), cursor.stack().getLast()), cursor.word());
 		Completion value = find(values(cursor, shape(cursor, cursor.path().size())), cursor.word());
 		if (value != null) return value;
+		// can_start doesn't suggest some types, but one can still be there
 		if (!cursor.path().isEmpty() && cursor.path().getLast().equals("type")) {
 			NodeType type = nodeType(cursor.stack().getLast());
 			if (type != null && !allows(cursor.path().getFirst().toString(), type)) return node(type, CONDITION, false);
@@ -171,6 +180,74 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	@Nullable
 	private static Completion find(List<Completion> completions, String name) {
 		return completions.stream().filter(c -> c.name().equals(name)).findFirst().orElse(null);
+	}
+
+	public List<LoadError> check(JsonElement json) {
+		List<LoadError> errors = new ArrayList<>();
+		check(top(), json, "", errors);
+		return errors;
+	}
+
+	private void check(@Nullable Shape shape, JsonElement json, String path, List<LoadError> errors) {
+		if (shape == null || json.isJsonNull()) return;
+		if (ScriptFile.Kind.of(file) == ScriptFile.Kind.OVERRIDE && json.equals(Overrides.ORIGINAL)) return;
+		String wanted = wanted(shape, json);
+		if (wanted != null) {
+			String given = json.isJsonArray() ? "a list" : json.isJsonObject() ? "an object"
+				: json.getAsJsonPrimitive().isString() ? "text" : json.getAsJsonPrimitive().isNumber() ? "a number" : "true or false";
+			errors.add(new LoadError(file, path, "needs " + wanted + ", but " + StringUtils.abbreviate(json.toString(), 40) + " is " + given));
+			return;
+		}
+		if (shape instanceof Stored) return;
+		if (json instanceof JsonArray list) {
+			for (int i = 0; i < list.size(); i++) check(child(shape, null, i), list.get(i), path + "[" + i + "]", errors);
+		} else if (json instanceof JsonObject object) {
+			Cursor.Tree tree = Cursor.Tree.of(object);
+			object.entrySet().forEach(entry -> {
+				String inside = path.isEmpty() ? entry.getKey() : path + "." + entry.getKey();
+				check(child(shape, tree, entry.getKey()), entry.getValue(), inside, errors);
+			});
+		}
+	}
+
+	@Nullable
+	private static String wanted(Shape shape, JsonElement json) {
+		JsonPrimitive p = json instanceof JsonPrimitive primitive ? primitive : null;
+		boolean text = p != null && p.isString();
+		return switch (shape) {
+			case Obj object -> json.isJsonObject() ? null : "an object";
+			case Dict dict -> json.isJsonObject() ? null : "an object";
+			case ListOf list -> p == null ? null : wanted(list.item(), json);
+			case Words words -> text ? null : "text";
+			case WordsOr or -> text ? null : "text";
+			// tag entries can be objects
+			case Ids ids -> p == null || text ? null : "an id";
+			case Stored stored -> stored.type() == ValueType.ANY || DataKey.accepts(stored.type(), json) ? null : stored.type().words();
+			case Value value -> takes(value, json) ? null : value.type().words();
+			case Simple simple -> switch (simple) {
+				case BOOLEAN -> p != null && p.isBoolean() ? null : "true or false";
+				case NUMBER -> p != null && p.isNumber() ? null : "a number";
+				case WHOLE -> p != null && Parser.whole(p) ? null : "a whole number";
+				case STRING -> text ? null : "text";
+				case TEXT -> p == null || text ? null : "text";
+				case TRIGGER -> text ? null : "a trigger";
+				case ACTIONS -> p == null ? null : "an action";
+				case EXPR -> null;
+			};
+		};
+	}
+
+	private static boolean takes(Value value, JsonElement json) {
+		ValueType type = value.type();
+		if (json instanceof JsonArray) return type == ValueType.ANY || type.isList();
+		if (json instanceof JsonObject object) {
+			NodeType node = nodeType(Cursor.Tree.of(object));
+			return node == null || fits(value, node);
+		}
+		JsonPrimitive p = json.getAsJsonPrimitive();
+		if (type == ValueType.ANY || p.isString() && p.getAsString().startsWith("$") && !p.getAsString().startsWith("$$")) return true;
+		if (p.isNumber()) return type == ValueType.NUMBER;
+		return p.isBoolean() ? type == ValueType.BOOLEAN : type == ValueType.STRING || type == ValueType.TEXT;
 	}
 
 	private String folder() {
@@ -206,7 +283,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	}
 
 	@Nullable
-	private static Shape child(Shape shape, Cursor.Tree tree, Object step) {
+	private static Shape child(Shape shape, @Nullable Cursor.Tree tree, Object step) {
 		if (!(step instanceof String key)) {
 			return switch (shape) {
 				case ListOf list -> list.item();
@@ -223,10 +300,10 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			Trigger trigger = trigger(tree);
 			if (trigger != null && trigger.key() != null) return new Ids(trigger.key());
 		}
-		if ((shape == DATA || shape == TABLE) && key.equals("default") && "boolean".equals(tree.string("type"))) return Simple.BOOLEAN;
+		if ((shape == DATA || shape == TABLE) && key.equals("default")) return stored(tree);
 		if (shape == TABLE && key.equals("entries")) {
-			if ("entity".equals(tree.string("keys"))) return new Dict(ENTITIES, Simple.STRING);
-			if ("item".equals(tree.string("keys"))) return new Dict(new Ids(IdKind.ITEM), Simple.STRING);
+			String keys = tree.string("keys");
+			return new Dict("entity".equals(keys) ? ENTITIES : "item".equals(keys) ? new Ids(IdKind.ITEM) : null, stored(tree));
 		}
 		return switch (shape) {
 			case Obj object -> object.fields().containsKey(key) ? object.fields().get(key).shape() : null;
@@ -237,12 +314,19 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		};
 	}
 
+	// a table file can leave its type to another pack
+	private static Shape stored(Cursor.Tree tree) {
+		String name = tree.string("type");
+		return new Stored(name != null && DataKey.TYPES.contains(name) ? ValueType.parse(name) : ValueType.ANY);
+	}
+
 	@Nullable
 	private static Shape nodeInput(Cursor.Tree tree, String key) {
 		NodeType type = nodeType(tree);
-		if (type == null) return key.equals("type") ? Simple.STRING : ANY;
+		// the loader already reports a non-string type
+		if (type == null) return key.equals("type") ? null : ANY;
 		NodeType.Input input = type.input(key);
-		if (input == null) return Simple.STRING;
+		if (input == null) return key.equals("meta") ? null : Simple.STRING;
 		return switch (input.kind()) {
 			case ACTIONS -> Simple.ACTIONS;
 			case NAME -> Simple.STRING;
@@ -310,7 +394,8 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		return switch (shape) {
 			case Obj object -> object.fields().values().stream().map(f -> {
 				Component desc = object == top() ? Component.translatable("ucm.editor.field." + folder() + "." + f.name()) : null;
-				String type = (object == DATA || object == TABLE) && f.name().equals("default") && tree.string("type") != null ? tree.string("type") : f.shape().label();
+				boolean typed = (object == DATA || object == TABLE) && f.name().equals("default") && tree.string("type") != null;
+				String type = typed ? tree.string("type") : f.shape().label();
 				return key(cursor, f.name(), Component.literal(f.name()), type, f.required() || needed(object, f.name(), tree), f.fallback(), desc);
 			}).toList();
 			case Dict dict when dict.keys() != null -> (dict.keys() instanceof Words words ? words.words() : ids.ids(((Ids) dict.keys()).kind())).stream()
@@ -338,6 +423,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		return keys;
 	}
 
+	// many inputs have a blank lang entry to hide the label on blocks
 	private static Component inputName(ResourceLocation type, String input) {
 		String key = "ucm.node." + type.getNamespace() + "." + type.getPath() + "." + input;
 		return Language.getInstance().getOrDefault(key, input).isEmpty() ? Component.literal(input) : Component.translatableWithFallback(key, input);
@@ -349,15 +435,17 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	}
 
 	private List<Completion> values(Cursor cursor, @Nullable Shape shape) {
-		if (cursor.path().isEmpty() || shape == null) return List.of();
+		if (cursor.path().isEmpty()) return List.of();
 		if ("type".equals(cursor.path().getLast())) {
 			Shape node = shape(cursor, cursor.path().size() - 1);
 			if (node instanceof Value || node == Simple.ACTIONS || node == Simple.EXPR) return nodes(cursor, node, false);
 		}
+		if (shape == null) return List.of();
 		return switch (shape) {
 			case Words words -> words.words().stream().map(word -> word(quote(word), word, "string")).toList();
 			case WordsOr or -> Stream.concat(values(cursor, new Words(or.words())).stream(), ids(or.kind()).stream()).toList();
 			case Ids idShape -> ids(idShape.kind());
+			case Stored stored -> stored.type() == ValueType.BOOLEAN ? booleans() : List.of();
 			case Value value -> {
 				List<Completion> list = new ArrayList<>(variables(cursor, value.type()));
 				if (value.type() == ValueType.BOOLEAN || value.type() == ValueType.ANY) list.addAll(booleans());
@@ -370,7 +458,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				case TRIGGER -> Triggers.REGISTRY.keySet().stream().map(Schema::triggerValue).sorted(Comparator.comparing(Completion::name)).toList();
 				case ACTIONS -> nodes(cursor, simple, true);
 				case EXPR -> Stream.concat(variables(cursor, ValueType.ANY).stream(), nodes(cursor, simple, true).stream()).toList();
-				case NUMBER, STRING -> List.of();
+				case NUMBER, WHOLE, STRING, TEXT -> List.of();
 			};
 			default -> List.of();
 		};
@@ -418,6 +506,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			false, null, Component.translatable(key + ".desc"));
 	}
 
+	// can_start also runs on the client, which has no stored data or functions
 	public boolean allows(String path, NodeType type) {
 		return !inCanStart(path) || type.side() == Side.COMMON && type != ScriptRegistries.NODE_TYPES.get(Constants.id("call"));
 	}
@@ -444,6 +533,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		if (type.isAction()) return false;
 		ValueType expected = ((Value) shape).type();
 		ValueType output = type.declaredOutput();
+		// "any" outputs depend on their inputs, so they might fit
 		if (output == ValueType.ANY || expected.accepts(output)) return true;
 		return expected.isList() && output.isList() && output.element() == ValueType.ANY;
 	}
@@ -627,7 +717,8 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				case WordsOr or -> "string";
 				case Ids i -> "id";
 				case Value value -> value.type().toString();
-				case Simple simple -> simple.name().toLowerCase(Locale.ROOT);
+				case Stored stored -> stored.type().toString();
+				case Simple simple -> simple == Simple.WHOLE ? "whole number" : simple.name().toLowerCase(Locale.ROOT);
 			};
 		}
 	}
@@ -635,7 +726,9 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	private enum Simple implements Shape {
 		BOOLEAN,
 		NUMBER,
+		WHOLE,
 		STRING,
+		TEXT,
 		TRIGGER,
 		ACTIONS,
 		EXPR
@@ -660,5 +753,8 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	}
 
 	private record Value(ValueType type, @Nullable Shape hints) implements Shape {
+	}
+
+	private record Stored(ValueType type) implements Shape {
 	}
 }

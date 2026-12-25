@@ -31,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -56,15 +57,15 @@ class Header {
 				ResourceLocation triggerId = Parser.id(trigger);
 				Trigger picked = triggerId == null ? null : Triggers.REGISTRY.get(triggerId);
 				if (picked == null || picked.self() != ValueType.LEVEL || header.containsKey("entities")) form.addChild(setting("events", "entities", entities(header.get("entities"))));
-				form.addChild(setting("events", "priority", field("priority", header.get("priority"), "-?[0-9]*"), new JsonPrimitive(0)));
+				form.addChild(setting("events", "priority", field("priority", header.get("priority")), new JsonPrimitive(0)));
 				if (picked != null && picked.key() != null || header.containsKey("key")) {
 					boolean pack = picked != null && picked.key() == IdKind.KEY;
-					form.addChild(setting("events", "key", pack ? packKey(header.get("key")) : field("key", header.get("key"), ".*")));
+					form.addChild(setting("events", "key", pack ? packKey(header.get("key")) : field("key", header.get("key"))));
 				}
 			}
 			case GOAL -> {
 				form.addChild(setting("goals", "entities", entities(header.get("entities"))));
-				form.addChild(setting("goals", "priority", field("priority", header.get("priority"), "-?[0-9]*")));
+				form.addChild(setting("goals", "priority", field("priority", header.get("priority"))));
 				form.addChild(setting("goals", "state", types("state", header.get("state"))));
 				form.addChild(fold());
 				if (view.advanced) advanced(form, header);
@@ -74,9 +75,9 @@ class Header {
 				form.addChild(setting("functions", "returns", returns(header.get("returns"))));
 			}
 			case OVERRIDE -> {
-				form.addChild(row("overrides", "target", field("target", header.get("target"), ".*")));
-				form.addChild(row("overrides", "path", field("path", header.get("path"), ".*")));
-				form.addChild(row("overrides", "priority", field("priority", header.get("priority"), "-?[0-9]*")));
+				form.addChild(row("overrides", "target", field("target", header.get("target"))));
+				form.addChild(row("overrides", "path", field("path", header.get("path"))));
+				form.addChild(row("overrides", "priority", field("priority", header.get("priority"))));
 			}
 		}
 		return form;
@@ -101,7 +102,7 @@ class Header {
 		form.addChild(setting("goals", "selector", selector, new JsonPrimitive("goal")));
 		boolean brain = header.get("selector") instanceof JsonPrimitive p && p.getAsString().equals("brain");
 		if (brain || header.containsKey("activity")) {
-			UIElement activity = field("activity", header.get("activity"), "[a-z0-9_.:/-]*");
+			UIElement activity = field("activity", header.get("activity"));
 			activity.setId("activity");
 			form.addChild(setting("goals", "activity", activity));
 		}
@@ -159,12 +160,13 @@ class Header {
 		return search;
 	}
 
-	UIElement field(String key, @Nullable JsonElement value, String regex) {
+	UIElement field(String key, @Nullable JsonElement value) {
 		if (value != null && !(value instanceof JsonPrimitive)) return view.raw(key, value);
 		boolean numeric = key.equals("priority");
-		TextField field = new TextField().setTextRegexValidator(regex);
+		TextField field = new TextField();
 		if (numeric && file.kind() != ScriptFile.Kind.GOAL) field.textFieldStyle(s -> s.placeholder(Component.literal("0")));
-		view.commitOn(field, value == null ? "" : value.getAsString(), text -> {
+		Predicate<String> fits = text -> !numeric || text.isBlank() || Parser.whole(BlockView.number(text));
+		view.commitOn(field, value == null ? "" : value.getAsString(), fits, text -> {
 			if (text.isBlank()) file.clear(key);
 			else file.setHeader(key, numeric ? BlockView.number(text) : new JsonPrimitive(text));
 		});
@@ -366,11 +368,11 @@ class Header {
 		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3)).setId(key + "_row");
 		TextField field = new TextField();
 		field.layout(l -> l.width(70));
-		view.commitOn(field, name, text -> {
+		view.commitOn(field, name, typed -> typed.isBlank() || Parser.isName(typed.trim()), text -> {
 			JsonObject types = file.header().get(key).getAsJsonObject();
 			String old = new ArrayList<>(types.keySet()).get(index), next = text.trim();
 			if (next.equals(old)) return;
-			if (!Parser.isName(next) || types.has(next)) {
+			if (next.isEmpty() || types.has(next)) {
 				field.setText(old, false);
 				return;
 			}

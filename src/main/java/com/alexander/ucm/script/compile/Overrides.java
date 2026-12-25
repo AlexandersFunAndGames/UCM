@@ -26,7 +26,7 @@ import java.util.stream.Stream;
 public final class Overrides {
 	private static final Set<String> KEYS = Set.of("target", "path", "priority", "replace");
 	private static final Pattern PATH = Pattern.compile("[^.\\[\\]]+(\\[\\d{1,9}])*+(\\.[^.\\[\\]]+(\\[\\d{1,9}])*+)*+");
-	private static final JsonPrimitive ORIGINAL = new JsonPrimitive("$original");
+	public static final JsonPrimitive ORIGINAL = new JsonPrimitive("$original");
 
 	private final Map<ResourceLocation, JsonElement> files;
 	private final Map<ResourceLocation, Target> targets = new HashMap<>();
@@ -47,7 +47,8 @@ public final class Overrides {
 				disabled.add(patch.target());
 				blameBroken(patch.target(), errors, firstError);
 			} else {
-				Spot spot = find(patch, targets.computeIfAbsent(patch.target(), target -> new Target(files.get(target).deepCopy(), new IdentityHashMap<>(), new HashMap<>())).json(), parser);
+				Spot spot = find(patch, targets.computeIfAbsent(patch.target(),
+					target -> new Target(files.get(target).deepCopy(), new IdentityHashMap<>(), new HashMap<>())).json(), parser);
 				if (spot != null) spots.put(patch, spot);
 			}
 		});
@@ -80,6 +81,7 @@ public final class Overrides {
 		changed.forEach(override -> errors.add(new LoadError(override, "", file + " didn't load with this override in place")));
 	}
 
+	// replacements parse inside their target, so errors disable it too
 	private static boolean blameBroken(ResourceLocation file, List<LoadError> errors, int from) {
 		List<ResourceLocation> broken = errors.subList(from, errors.size()).stream().map(LoadError::file).filter(f -> !f.equals(file)).distinct().toList();
 		broken.forEach(override -> errors.add(new LoadError(file, "", "disabled because override " + override + " failed")));
@@ -96,8 +98,10 @@ public final class Overrides {
 		int hash = text.indexOf('#');
 		String node = hash < 0 ? null : text.substring(hash + 1);
 		ResourceLocation target = Parser.id(hash < 0 ? text : text.substring(0, hash));
-		if (target == null || target.getPath().isEmpty() || "".equals(node)) return parser.fail("target", "expected a target like \"namespace:events/file\" or \"namespace:events/file#node_id\"");
-		if (Stream.of(Scripts.EVENTS, Scripts.FUNCTIONS, Scripts.GOALS).noneMatch(target.getPath()::startsWith)) return parser.fail("target", "only events, functions and goals can be overridden");
+		if (target == null || target.getPath().isEmpty() || "".equals(node))
+			return parser.fail("target", "expected a target like \"namespace:events/file\" or \"namespace:events/file#node_id\"");
+		if (Stream.of(Scripts.EVENTS, Scripts.FUNCTIONS, Scripts.GOALS).noneMatch(target.getPath()::startsWith))
+			return parser.fail("target", "only events, functions and goals can be overridden");
 
 		String path = null;
 		if (object.has("path")) {

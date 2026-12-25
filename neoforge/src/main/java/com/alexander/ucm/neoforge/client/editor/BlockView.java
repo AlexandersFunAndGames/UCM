@@ -60,6 +60,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 class BlockView extends ScrollerView {
@@ -321,8 +322,8 @@ class BlockView extends ScrollerView {
 		elements.put(path, frame);
 
 		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
-		row.addChildren(stepName(path, "name"), phaseField(path, "name", phase.entries().get("name"), ".*"));
-		row.addChildren(stepName(path, "duration"), phaseField(path, "duration", phase.entries().get("duration"), "[0-9.]*"));
+		row.addChildren(stepName(path, "name"), phaseField(path, "name", phase.entries().get("name")));
+		row.addChildren(stepName(path, "duration"), phaseField(path, "duration", phase.entries().get("duration")));
 		Switch windup = new Switch().setOn(phase.entries().get("windup") instanceof Raw raw && raw.encode().equals(new JsonPrimitive(true)), false);
 		windup.setOnSwitchChanged(on -> {
 			flush();
@@ -352,14 +353,15 @@ class BlockView extends ScrollerView {
 		return label;
 	}
 
-	private UIElement phaseField(String phasePath, String key, @Nullable Slot slot, String regex) {
+	private UIElement phaseField(String phasePath, String key, @Nullable Slot slot) {
 		String path = phasePath + "." + key;
 		JsonElement value = slot == null ? null : slot.encode();
 		if (value != null && !(value instanceof JsonPrimitive)) return raw(path, value);
 		boolean numeric = key.equals("duration");
-		TextField field = new TextField().setTextRegexValidator(regex);
+		TextField field = new TextField();
 		field.layout(l -> l.width(56));
-		commitOn(field, value == null ? "" : value.getAsString(), text -> file.set(path, text.isEmpty() ? null : new Raw(numeric ? number(text) : new JsonPrimitive(text))));
+		Predicate<String> fits = text -> !numeric || text.isEmpty() || number(text).isNumber();
+		commitOn(field, value == null ? "" : value.getAsString(), fits, text -> file.set(path, text.isEmpty() ? null : new Raw(numeric ? number(text) : new JsonPrimitive(text))));
 		overrides.spot(field, path, null);
 		return field;
 	}
@@ -626,8 +628,9 @@ class BlockView extends ScrollerView {
 
 	private UIElement value(String path, @Nullable Slot slot, NodeType.Input input) {
 		UIElement holder;
+		boolean named = input.kind() == InputKind.NAME || input.kind() == InputKind.ID;
 		if (slot instanceof Block block) holder = block(path, block);
-		else if (slot instanceof Raw raw) holder = raw(path, raw.json());
+		else if (slot instanceof Raw raw) holder = named && raw.json() instanceof JsonPrimitive p && p.isString() ? literal(path, slot, input) : raw(path, raw.json());
 		else if (slot instanceof ListOf list) holder = list(path, list);
 		else if (slot instanceof MapOf || input.kind() == InputKind.ARGS) holder = args(path, (MapOf) slot);
 		else if (slot instanceof Literal literal && literal.value().isBoolean()) holder = toggle(path, literal.value().getAsBoolean());
@@ -645,10 +648,7 @@ class BlockView extends ScrollerView {
 	}
 
 	private UIElement literal(String path, @Nullable Slot slot, NodeType.Input input) {
-		boolean plain = input.kind() == InputKind.NAME || input.kind() == InputKind.ID;
 		TextField field = variables.field(path, input);
-		if (plain) field.setTextRegexValidator("(?!\\$).*");
-		else if (input.type() == ValueType.NUMBER) field.setTextRegexValidator("-?[0-9.]*|\\$.*");
 		field.textFieldStyle(s -> s.placeholder(placeholder(input)));
 		field.layout(l -> l.width(56));
 		if (file.kind() == ScriptFile.Kind.OVERRIDE && path.equals("replace")) field.layout(l -> l.widthPercent(100));
@@ -656,7 +656,13 @@ class BlockView extends ScrollerView {
 			Component variable = field.getValue().startsWith("$") ? host.palette().describe(field.getValue()) : null;
 			return variable == null ? List.of() : List.of(variable);
 		});
-		commitOn(field, TypedSlot.text(slot), typed -> {
+		Predicate<String> fits = switch (input.kind()) {
+			case NAME -> typed -> typed.isEmpty() || Parser.isName(typed);
+			case ID -> typed -> !typed.startsWith("$");
+			default -> input.type() != ValueType.NUMBER ? typed -> true
+				: typed -> typed.isEmpty() || typed.startsWith("$") && !typed.startsWith("$$") || number(typed).isNumber();
+		};
+		commitOn(field, TypedSlot.text(slot), fits, typed -> {
 			Slot parsed = TypedSlot.of(input, typed);
 			file.set(path, parsed);
 			if (parsed == null) later(this::rebuild);
@@ -759,10 +765,10 @@ class BlockView extends ScrollerView {
 		UIElement column = new UIElement().layout(l -> l.gapAll(2)).setId(path);
 		if (map != null) map.entries().forEach((key, slot) -> {
 			UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
-			TextField name = new TextField().setTextRegexValidator("[a-z0-9_]*");
+			TextField name = new TextField();
 			name.layout(l -> l.width(50));
-			commitOn(name, key, typed -> {
-				if (Parser.isName(typed) && file.get(path) instanceof MapOf current && !current.entries().containsKey(typed)) {
+			commitOn(name, key, typed -> typed.isEmpty() || Parser.isName(typed), typed -> {
+				if (!typed.isEmpty() && !typed.contains(".") && !typed.contains("[") && file.get(path) instanceof MapOf current && !current.entries().containsKey(typed)) {
 					file.edit(() -> rename(current.entries(), key, typed));
 				}
 				later(this::rebuild);
@@ -809,11 +815,15 @@ class BlockView extends ScrollerView {
 	}
 
 	void commitOn(TextField field, String text, Consumer<String> commit) {
+		commitOn(field, text, typed -> true, commit);
+	}
+
+	void commitOn(TextField field, String text, Predicate<String> fits, Consumer<String> commit) {
 		field.setText(text, false);
 		field.setActive(editable);
-		tint(field, text);
+		tint(field, text, fits);
 		field.setTextResponder(typed -> {
-			tint(field, typed);
+			tint(field, typed, fits);
 			pend(typed, commit);
 		});
 		field.addEventListener(UIEvents.BLUR, e -> {
@@ -824,9 +834,10 @@ class BlockView extends ScrollerView {
 		});
 	}
 
-	private static void tint(TextField field, String text) {
+	private static void tint(TextField field, String text, Predicate<String> fits) {
 		EditorTheme theme = EditorTheme.current();
-		field.textFieldStyle(s -> s.textColor(text.startsWith("$") ? 0xFF000000 | theme.syntax.variable() : theme.text));
+		int color = !fits.test(text) ? 0xFF000000 | theme.errorText() : text.startsWith("$") ? 0xFF000000 | theme.syntax.variable() : theme.text;
+		field.textFieldStyle(s -> s.textColor(color));
 	}
 
 	void commitUntouched(TextField field, Consumer<String> commit) {

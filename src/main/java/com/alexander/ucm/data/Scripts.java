@@ -19,6 +19,8 @@ import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.attack.Attacks;
+import com.alexander.ucm.editor.model.IdSource;
+import com.alexander.ucm.editor.model.Schema;
 import com.alexander.ucm.event.EntityFilter;
 import com.alexander.ucm.event.EventIndex;
 import com.alexander.ucm.event.ScriptEvent;
@@ -100,8 +102,10 @@ public final class Scripts {
 	public static final int MAX_SECONDS = 86400;
 	private static final Set<String> AI_KEYS = Set.of("entities", "remove", "brain", "set_priority", "path_malus", "can_open_doors", "can_pass_doors", "can_float");
 	private static final Set<String> ACTIVITY_KEYS = Set.of("remove", "before", "after", "requires");
-	private static final Map<String, MemoryStatus> MEMORY_STATUSES = Map.of("present", MemoryStatus.VALUE_PRESENT, "absent", MemoryStatus.VALUE_ABSENT, "registered", MemoryStatus.REGISTERED);
-	private static final Map<String, PathType> PATH_TYPES = Arrays.stream(PathType.values()).collect(Collectors.toMap(type -> type.name().toLowerCase(Locale.ROOT), Function.identity()));
+	private static final Map<String, MemoryStatus> MEMORY_STATUSES = Map.of("present", MemoryStatus.VALUE_PRESENT,
+		"absent", MemoryStatus.VALUE_ABSENT, "registered", MemoryStatus.REGISTERED);
+	private static final Map<String, PathType> PATH_TYPES = Arrays.stream(PathType.values())
+		.collect(Collectors.toMap(type -> type.name().toLowerCase(Locale.ROOT), Function.identity()));
 	private static final Set<String> GOAL_CONTEXT = Set.of("this", "level", "target", "time", "phase", "interrupted");
 	private static Scripts current;
 
@@ -132,11 +136,15 @@ public final class Scripts {
 	private final List<LoadError> errors;
 	private final List<LoadError> warnings;
 
-	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ScriptFunction> declared, Map<Trigger, EventIndex> events, Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables, Map<ResourceLocation, PackKey> packKeys, List<GoalScript> goals, List<AiEdit> ai,
-		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents, Map<ResourceLocation, List<AnimationTicks>> animationTicks,
-		Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes, Map<ResourceLocation, List<AnimationMovement>> animationMovements, Map<ResourceLocation, List<AnimationWindow>> animationWindows,
-		Map<ResourceLocation, List<AnimationStop>> animationStops, Map<ResourceLocation, List<AnimationSkip>> animationSkips, Map<ResourceLocation, List<AnimationCarry>> animationCarries,
-		Map<ResourceLocation, AnimationValues> animationValues, Map<ResourceLocation, PlayRows.Script> playRows, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, Attacks attacks, List<LoadError> errors, List<LoadError> warnings) {
+	private Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ScriptFunction> declared, Map<Trigger, EventIndex> events,
+		Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables, Map<ResourceLocation, PackKey> packKeys, List<GoalScript> goals,
+		List<AiEdit> ai, Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents,
+		Map<ResourceLocation, List<AnimationTicks>> animationTicks, Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes,
+		Map<ResourceLocation, List<AnimationMovement>> animationMovements, Map<ResourceLocation, List<AnimationWindow>> animationWindows,
+		Map<ResourceLocation, List<AnimationStop>> animationStops, Map<ResourceLocation, List<AnimationSkip>> animationSkips,
+		Map<ResourceLocation, List<AnimationCarry>> animationCarries, Map<ResourceLocation, AnimationValues> animationValues,
+		Map<ResourceLocation, PlayRows.Script> playRows, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, Attacks attacks,
+		List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
 		this.declared = declared;
 		this.events = events;
@@ -283,7 +291,8 @@ public final class Scripts {
 		return load(files, Map.of(), null, side, registries);
 	}
 
-	public static Scripts load(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, List<Table.Copy>> copies, @Nullable Scripts loaded, Side side, @Nullable HolderLookup.Provider registries) {
+	public static Scripts load(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, List<Table.Copy>> copies,
+		@Nullable Scripts loaded, Side side, @Nullable HolderLookup.Provider registries) {
 		List<LoadError> errors = new ArrayList<>();
 		List<LoadError> warnings = new ArrayList<>();
 		Map<ResourceLocation, Source> sources = new TreeMap<>();
@@ -330,7 +339,9 @@ public final class Scripts {
 				PackKey key = PackKey.parse(file, json, errors);
 				if (key != null) packKeys.put(key.id(), key);
 			} else if (!file.getPath().startsWith(OVERRIDES) && !file.getPath().startsWith("moves/")) {
-				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/ or ucm/keys/"));
+				// old move files are ignored on purpose
+				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, "
+					+ "ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/ or ucm/keys/"));
 			}
 		});
 		Map<ResourceLocation, Table> tables = loaded == null ? new HashMap<>() : new HashMap<>(loaded.tables);
@@ -419,7 +430,8 @@ public final class Scripts {
 				return;
 			}
 			byTrigger.computeIfAbsent(source.trigger(), t -> new ArrayList<>())
-				.add(new ScriptEvent(file, source.trigger(), source.priority(), source.filter(), source.key(), body, compiler.frameSize(), self, level, keySlot, flagSlot));
+				.add(new ScriptEvent(file, source.trigger(), source.priority(), source.filter(), source.key(), body, compiler.frameSize(),
+					self, level, keySlot, flagSlot));
 		});
 		Map<Trigger, EventIndex> events = new HashMap<>();
 		for (Trigger trigger : Triggers.REGISTRY) {
@@ -449,13 +461,17 @@ public final class Scripts {
 			if (canContinue == null && source.phases().isEmpty()) canContinue = canStart;
 			List<GoalScript.Phase> phases = new ArrayList<>();
 			if (source.phases().isEmpty()) {
-				phases.add(new GoalScript.Phase("", -1, false, null, actions(compiler, parts.get("start")), actions(compiler, parts.get("tick")), played(parts.get("start"), node -> true), playedOnSelf(parts.get("start"))));
+				Expr start = parts.get("start");
+				phases.add(new GoalScript.Phase("", -1, false, null, actions(compiler, start), actions(compiler, parts.get("tick")),
+					played(start, node -> true), playedOnSelf(start)));
 			}
 			for (int p = 0; p < source.phases().size(); p++) {
 				PhaseSource phase = source.phases().get(p);
 				String at = "phases[" + p + "].";
 				BoolNode until = parts.containsKey(at + "until") ? (BoolNode) compiler.value(parts.get(at + "until"), ValueType.BOOLEAN) : null;
-				phases.add(new GoalScript.Phase(phase.name(), phase.duration(), phase.windup(), until, actions(compiler, parts.get(at + "start")), actions(compiler, parts.get(at + "tick")), played(parts.get(at + "start"), node -> true), playedOnSelf(parts.get(at + "start"))));
+				Expr start = parts.get(at + "start");
+				phases.add(new GoalScript.Phase(phase.name(), phase.duration(), phase.windup(), until, actions(compiler, start),
+					actions(compiler, parts.get(at + "tick")), played(start, node -> true), playedOnSelf(start)));
 			}
 			ActionNode stop = actions(compiler, parts.get("stop"));
 			if (compiler.failed()) {
@@ -468,8 +484,9 @@ public final class Scripts {
 				overrides.blame(file, errors, firstError);
 				return;
 			}
-			goals.add(new GoalScript(file, overrides.files().get(file), source.filter(), source.target(), source.activity(), source.priority(), source.flags(), source.replaceable(), source.pauseBrain(), source.cooldown(), cooldownBlock,
-				compiler.frameSize(), self, level, target, time, phaseName, interrupted, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop, warnings));
+			goals.add(new GoalScript(file, overrides.files().get(file), source.filter(), source.target(), source.activity(), source.priority(),
+				source.flags(), source.replaceable(), source.pauseBrain(), source.cooldown(), cooldownBlock, compiler.frameSize(), self, level,
+				target, time, phaseName, interrupted, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop, warnings));
 		});
 
 		Map<Where, Animation> spots = new HashMap<>();
@@ -482,7 +499,9 @@ public final class Scripts {
 			int level = compiler.declareContext("level", ValueType.LEVEL);
 			Map<String, Integer> values = rows.values().getOrDefault(source.animation(), AnimationValues.NONE).declare(compiler);
 			ActionNode body = rowActions(compiler, source.actions(), source.where(), failed, errors);
-			if (body != null) animationEvents.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationEvent(source, body, compiler.frameSize(), self, level, values));
+			if (body == null) continue;
+			animationEvents.computeIfAbsent(source.animation(), id -> new ArrayList<>())
+				.add(new AnimationEvent(source, body, compiler.frameSize(), self, level, values));
 		}
 		Map<ResourceLocation, List<AnimationTicks>> animationTicks = new HashMap<>();
 		for (AnimationTicks.Source source : rows.ticks()) {
@@ -491,7 +510,9 @@ public final class Scripts {
 			int level = compiler.declareContext("level", ValueType.LEVEL);
 			Map<String, Integer> values = rows.values().getOrDefault(source.animation(), AnimationValues.NONE).declare(compiler);
 			ActionNode body = rowActions(compiler, source.actions(), source.where(), failed, errors);
-			if (body != null) animationTicks.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationTicks(source, body, compiler.frameSize(), self, level, values));
+			if (body == null) continue;
+			animationTicks.computeIfAbsent(source.animation(), id -> new ArrayList<>())
+				.add(new AnimationTicks(source, body, compiler.frameSize(), self, level, values));
 		}
 		Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes = new HashMap<>();
 		for (AnimationHitbox.Source source : rows.hitboxes()) {
@@ -501,7 +522,9 @@ public final class Scripts {
 			int target = compiler.declareContext(source.target(), ValueType.LIVING);
 			Map<String, Integer> values = rows.values().getOrDefault(source.animation(), AnimationValues.NONE).declare(compiler);
 			ActionNode body = rowActions(compiler, source.actions(), source.where(), failed, errors);
-			if (body != null) animationHitboxes.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationHitbox(source, body, compiler.frameSize(), self, level, target, values));
+			if (body == null) continue;
+			animationHitboxes.computeIfAbsent(source.animation(), id -> new ArrayList<>())
+				.add(new AnimationHitbox(source, body, compiler.frameSize(), self, level, target, values));
 		}
 
 		Map<ResourceLocation, PlayRows.Script> playRows = new HashMap<>();
@@ -534,26 +557,33 @@ public final class Scripts {
 		failed.forEach(function -> functions.remove(function.id()));
 		Moves moves = Moves.load(weaponFiles,
 			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
-		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(keys), Map.copyOf(tables), Map.copyOf(packKeys), List.copyOf(goals), List.copyOf(ai.values()),
-			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationTicks), Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()),
-			Map.copyOf(rows.stops()), Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(playRows), Map.copyOf(animationFiles), moves, attacks, List.copyOf(errors), warnings);
+		files.forEach((file, json) -> new Schema(file, IdSource.COMMON).check(json).stream()
+			.filter(error -> errors.stream().noneMatch(known -> known.file().equals(file) && known.path().equals(error.path()))).forEach(errors::add));
+		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(keys), Map.copyOf(tables), Map.copyOf(packKeys),
+			List.copyOf(goals), List.copyOf(ai.values()), Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationTicks),
+			Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()), Map.copyOf(rows.stops()),
+			Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(playRows), Map.copyOf(animationFiles),
+			moves, attacks, List.copyOf(errors), warnings);
 	}
 
 	public List<LoadError> checkRow(ResourceLocation file, JsonElement actions, Map<String, ValueType> variables, HolderLookup.Provider registries) {
 		return check(file, actions, "actions", variables, registries, Compiler::actions);
 	}
 
-	public List<LoadError> checkField(ResourceLocation file, JsonElement value, ValueType type, Map<String, ValueType> variables, HolderLookup.Provider registries) {
+	public List<LoadError> checkField(ResourceLocation file, JsonElement value, ValueType type,
+		Map<String, ValueType> variables, HolderLookup.Provider registries) {
 		return check(file, value, "value", variables, registries, (compiler, parsed) -> compiler.value(parsed, type));
 	}
 
-	private List<LoadError> check(ResourceLocation file, JsonElement json, String at, Map<String, ValueType> variables, HolderLookup.Provider registries, BiConsumer<Compiler, Expr> compile) {
+	private List<LoadError> check(ResourceLocation file, JsonElement json, String at, Map<String, ValueType> variables,
+		HolderLookup.Provider registries, BiConsumer<Compiler, Expr> compile) {
 		List<LoadError> errors = new ArrayList<>();
 		Where where = new Where(file, at);
 		Expr parsed = new Parser(file, errors).expr(json, where);
 		if (!errors.isEmpty()) return errors;
 		Compiler compiler = new Compiler(file, Side.SERVER, registries, declared, keys, tables, packKeys.keySet(), errors);
 		variables.forEach((name, type) -> {
+			// ANY was already reported by the load
 			if (type == ValueType.ANY) compiler.broken(name);
 			else compiler.declareContext(name, type);
 		});
@@ -639,8 +669,11 @@ public final class Scripts {
 			parser.fail("path_malus", "expected an object like {\"water\": 8}");
 		}
 
-		Boolean openDoors = flag(object, "can_open_doors", parser), passDoors = flag(object, "can_pass_doors", parser), canFloat = flag(object, "can_float", parser);
-		return parser.failed() ? null : new AiEdit(file, filter, List.copyOf(remove), List.copyOf(brain), activities, priorities, malus, openDoors, passDoors, canFloat, warnings);
+		Boolean openDoors = flag(object, "can_open_doors", parser);
+		Boolean passDoors = flag(object, "can_pass_doors", parser);
+		Boolean canFloat = flag(object, "can_float", parser);
+		return parser.failed() ? null : new AiEdit(file, filter, List.copyOf(remove), List.copyOf(brain), activities,
+			priorities, malus, openDoors, passDoors, canFloat, warnings);
 	}
 
 	private static void activityEdit(String key, JsonElement json, Parser parser, Map<Activity, Activities.Edit> activities) {
@@ -711,7 +744,8 @@ public final class Scripts {
 		List<ResourceLocation> played = new ArrayList<>();
 		if (start == null) return played;
 		start.map(expr -> {
-			if (expr instanceof NodeSpec node && node.type().equals(PLAY_ANIMATION) && node.args().get("animation") instanceof Expr.Literal name && counts.test(node)) {
+			if (expr instanceof NodeSpec node && node.type().equals(PLAY_ANIMATION)
+				&& node.args().get("animation") instanceof Expr.Literal name && counts.test(node)) {
 				ResourceLocation id = Parser.id(name.value().getAsString());
 				if (id != null && !played.contains(id)) played.add(id);
 			}
@@ -785,11 +819,13 @@ public final class Scripts {
 			if (trigger == null) parser.fail("trigger", object.has("trigger") ? "unknown trigger " + object.get("trigger") : "missing \"trigger\"");
 
 			int priority = 0;
-			if (object.get("priority") instanceof JsonPrimitive p && p.isNumber()) priority = p.getAsInt();
-			else if (object.has("priority")) parser.fail("priority", "expected a number");
+			if (object.get("priority") instanceof JsonPrimitive p && Parser.whole(p)) priority = p.getAsInt();
+			else if (object.has("priority")) parser.fail("priority", "expected a whole number");
 
 			EntityFilter filter = object.has("entities") ? filter(object.get("entities"), parser) : null;
-			if (filter != null && trigger != null && trigger.self() == ValueType.LEVEL) parser.fail("entities", "this trigger runs on the world, not on entities");
+			if (filter != null && trigger != null && trigger.self() == ValueType.LEVEL) {
+				parser.fail("entities", "this trigger runs on the world, not on entities");
+			}
 
 			ResourceLocation key = null;
 			if (object.has("key")) {
@@ -815,8 +851,9 @@ public final class Scripts {
 				String name = entry instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
 				boolean tag = name.startsWith("#");
 				ResourceLocation id = ResourceLocation.tryParse(tag ? name.substring(1) : name);
-				if (id == null || id.getPath().isEmpty()) parser.fail(path, "expected an entity id or tag, like \"minecraft:zombie\" or \"#minecraft:undead\"");
-				else if (tag) tags.add(TagKey.create(Registries.ENTITY_TYPE, id));
+				if (id == null || id.getPath().isEmpty()) {
+					parser.fail(path, "expected an entity id or tag, like \"minecraft:zombie\" or \"#minecraft:undead\"");
+				} else if (tag) tags.add(TagKey.create(Registries.ENTITY_TYPE, id));
 				else if (BuiltInRegistries.ENTITY_TYPE.containsKey(id)) types.add(BuiltInRegistries.ENTITY_TYPE.get(id));
 				else parser.fail(path, "unknown entity '" + id + "'");
 			}
@@ -827,8 +864,8 @@ public final class Scripts {
 	private record PhaseSource(String name, int duration, boolean windup) {
 	}
 
-	private record GoalSource(EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean replaceable, boolean pauseBrain, int cooldown,
-			Map<String, ValueType> state, List<PhaseSource> phases, Map<String, Expr> roots) {
+	private record GoalSource(EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean replaceable,
+		boolean pauseBrain, int cooldown, Map<String, ValueType> state, List<PhaseSource> phases, Map<String, Expr> roots) {
 		@Nullable
 		static GoalSource parse(ResourceLocation file, JsonElement json, Parser parser) {
 			if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
@@ -886,17 +923,22 @@ public final class Scripts {
 			int cooldown = 0;
 			JsonElement wait = object.get("cooldown");
 			boolean variable = wait instanceof JsonPrimitive p && p.getAsString().startsWith("$");
-			if (wait instanceof JsonPrimitive p && p.isNumber() && p.getAsDouble() >= 0 && p.getAsDouble() <= MAX_SECONDS) cooldown = (int) Math.round(p.getAsDouble() * 20);
-			else if (wait instanceof JsonObject || variable) roots.put("cooldown", parser.expr(wait, "cooldown"));
-			else if (wait != null) parser.fail("cooldown", "expected seconds, 0 to " + MAX_SECONDS + ", or a block that gives a number");
+			if (wait instanceof JsonPrimitive p && p.isNumber() && p.getAsDouble() >= 0 && p.getAsDouble() <= MAX_SECONDS) {
+				cooldown = (int) Math.round(p.getAsDouble() * 20);
+			} else if (wait instanceof JsonObject || variable) {
+				roots.put("cooldown", parser.expr(wait, "cooldown"));
+			} else if (wait != null) {
+				parser.fail("cooldown", "expected seconds, 0 to " + MAX_SECONDS + ", or a block that gives a number");
+			}
 
 			Map<String, ValueType> state = new LinkedHashMap<>();
 			if (object.get("state") instanceof JsonObject declared) {
 				declared.entrySet().forEach(entry -> {
 					ValueType type = Source.type(entry.getValue());
 					if (!Parser.isName(entry.getKey())) parser.fail("state." + entry.getKey(), "expected a name like \"my_var\"");
-					else if (GOAL_CONTEXT.contains(entry.getKey())) parser.fail("state." + entry.getKey(), "$" + entry.getKey() + " is already given to every goal");
-					else if (type == null) parser.fail("state." + entry.getKey(), "unknown type " + entry.getValue());
+					else if (GOAL_CONTEXT.contains(entry.getKey())) {
+						parser.fail("state." + entry.getKey(), "$" + entry.getKey() + " is already given to every goal");
+					} else if (type == null) parser.fail("state." + entry.getKey(), "unknown type " + entry.getValue());
 					else state.put(entry.getKey(), type);
 				});
 			} else if (object.has("state")) {
@@ -921,7 +963,8 @@ public final class Scripts {
 			} else if (object.has("phases")) {
 				parser.fail("phases", "expected a list of phases");
 			}
-			return parser.failed() ? null : new GoalSource(filter, target, activity, priority, flags, replaceable, pauseBrain, cooldown, state, phases, roots);
+			return parser.failed() ? null : new GoalSource(filter, target, activity, priority,
+				flags, replaceable, pauseBrain, cooldown, state, phases, roots);
 		}
 
 		@Nullable
@@ -935,9 +978,14 @@ public final class Scripts {
 			else if (!names.add(name)) parser.fail(path + ".name", "there's already a phase named '" + name + "'");
 
 			int duration = -1;
-			if (object.get("duration") instanceof JsonPrimitive p && p.isNumber() && p.getAsDouble() > 0 && p.getAsDouble() <= MAX_SECONDS) duration = Math.max(1, (int) Math.round(p.getAsDouble() * 20));
-			else if (object.has("duration")) parser.fail(path + ".duration", "expected seconds, more than 0 and up to " + MAX_SECONDS);
-			if (!object.has("duration") && !object.has("until") && !last) parser.fail(path, "needs a \"duration\" or \"until\", only the last phase can run open ended");
+			if (object.get("duration") instanceof JsonPrimitive p && p.isNumber() && p.getAsDouble() > 0 && p.getAsDouble() <= MAX_SECONDS) {
+				duration = Math.max(1, (int) Math.round(p.getAsDouble() * 20));
+			} else if (object.has("duration")) {
+				parser.fail(path + ".duration", "expected seconds, more than 0 and up to " + MAX_SECONDS);
+			}
+			if (!object.has("duration") && !object.has("until") && !last) {
+				parser.fail(path, "needs a \"duration\" or \"until\", only the last phase can run open ended");
+			}
 
 			boolean windup = false;
 			if (object.get("windup") instanceof JsonPrimitive p && p.isBoolean()) windup = p.getAsBoolean();

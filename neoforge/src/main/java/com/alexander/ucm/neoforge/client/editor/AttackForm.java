@@ -48,7 +48,7 @@ class AttackForm {
 
 	UIElement form() {
 		UIElement form = new UIElement().layout(l -> l.gapAll(4).paddingVertical(2));
-		form.addChild(Header.row("attacks", "name", header.field("name", values.get("name"), ".*")));
+		form.addChild(Header.row("attacks", "name", header.field("name", values.get("name"))));
 		form.addChild(Header.row("attacks", "input", input(values.get("input"))));
 		form.addChild(Header.row("attacks", "holding", items("holding")));
 		form.addChild(Header.row("attacks", "offhand", items("offhand")));
@@ -64,6 +64,7 @@ class AttackForm {
 	}
 
 	private UIElement unknown(String key, JsonElement value) {
+		// clearHeader would read a dot in the key as a path
 		view.removers.put(key, () -> view.file.clearHeader(key));
 		Label label = BlockView.plain(Component.literal(key));
 		label.layout(l -> l.minWidth(84));
@@ -107,7 +108,8 @@ class AttackForm {
 
 		Map<String, Component> known = new LinkedHashMap<>(IdSearch.known(IdKind.ITEM));
 		known.keySet().removeIf(id -> entries.contains(new JsonPrimitive(id)));
-		IdSearch search = search(known, "ucm.editor.attacks.items.add", id -> ResourceLocation.tryParse(id.startsWith("#") ? id.substring(1) : id), picked -> change(key, list -> {
+		Function<String, ResourceLocation> parse = id -> ResourceLocation.tryParse(id.startsWith("#") ? id.substring(1) : id);
+		IdSearch search = search(known, "ucm.editor.attacks.items.add", parse, picked -> change(key, list -> {
 			if (!entries.contains(new JsonPrimitive(picked))) list.add(picked);
 		}));
 		view.fields.put(key, search);
@@ -129,6 +131,7 @@ class AttackForm {
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
 		for (int i = 0; i < entries.size(); i++) {
 			int index = i;
+			// a single after entry without [] has no index in error paths
 			String path = value instanceof JsonArray ? "after[" + i + "]" : "after";
 			view.removers.put(path, () -> change("after", list -> list.remove(index)));
 			column.addChild(follow(path, i, entries.get(i)));
@@ -177,13 +180,11 @@ class AttackForm {
 			view.fields.put(path, selector);
 			return selector;
 		}
-		TextField field = new TextField().setTextRegexValidator("[a-z0-9_]*");
+		TextField field = new TextField();
 		field.textFieldStyle(s -> s.placeholder(Component.literal(COMBO)));
 		field.layout(l -> l.width(90));
-		view.commitOn(field, value == null ? "" : current, typed -> {
-			if (typed.isEmpty() || Parser.isName(typed)) setWindow(index, typed.isEmpty() ? COMBO : typed);
-			else BlockView.later(view::rebuild);
-		});
+		view.commitOn(field, value == null ? "" : current, typed -> typed.isEmpty() || Parser.isName(typed),
+			typed -> setWindow(index, typed.isEmpty() ? COMBO : typed));
 		view.fields.put(path, field);
 		return field;
 	}
@@ -192,14 +193,16 @@ class AttackForm {
 		ResourceLocation id = Parser.id(attack);
 		Attack known = id == null ? null : ClientAttacks.attacks().attacks().get(id);
 		List<String> windows = new ArrayList<>();
-		if (known != null && known.animation() != null) ClientAnimations.windows(known.animation().animation()).stream().map(AnimationWindow::name).forEach(windows::add);
+		if (known != null && known.animation() != null) {
+			ClientAnimations.windows(known.animation().animation()).stream().map(AnimationWindow::name).forEach(windows::add);
+		}
 		return windows;
 	}
 
 	private static void fitWindow(JsonArray list, int index, String attack) {
 		List<String> windows = windows(attack);
-		JsonElement now = list.get(index) instanceof JsonObject o && o.has("window") ? o.get("window") : new JsonPrimitive(COMBO);
-		if (windows.isEmpty() || now instanceof JsonPrimitive p && windows.contains(p.getAsString())) return;
+		JsonElement current = list.get(index) instanceof JsonObject o && o.has("window") ? o.get("window") : new JsonPrimitive(COMBO);
+		if (windows.isEmpty() || current instanceof JsonPrimitive p && windows.contains(p.getAsString())) return;
 		setWindow(list, index, windows.contains(COMBO) ? COMBO : windows.getFirst());
 	}
 
@@ -215,11 +218,12 @@ class AttackForm {
 		list.set(index, entry.size() == 1 ? entry.get("attack") : entry);
 	}
 
+	// header() returns the file's own json, edit a copy
 	private void change(String key, Consumer<JsonArray> edit) {
-		JsonElement now = view.file.header().get(key);
+		JsonElement current = view.file.header().get(key);
 		JsonArray list = new JsonArray();
-		if (now instanceof JsonArray old) list.addAll(old.deepCopy());
-		else if (now != null) list.add(now.deepCopy());
+		if (current instanceof JsonArray old) list.addAll(old.deepCopy());
+		else if (current != null) list.add(current.deepCopy());
 		JsonArray before = list.deepCopy();
 		edit.accept(list);
 		if (list.equals(before)) return;
@@ -250,18 +254,21 @@ class AttackForm {
 
 	private UIElement number(String key, int min, int max) {
 		JsonElement value = values.get(key);
-		if (value != null && !(value instanceof JsonPrimitive p && p.isNumber())) return view.raw(key, value);
-		TextField field = new TextField().setTextRegexValidator(min < 0 ? "-?[0-9]*" : "[0-9]*");
+		if (value != null && !(value instanceof JsonPrimitive p && !p.isBoolean())) return view.raw(key, value);
+		TextField field = new TextField();
 		field.textFieldStyle(s -> s.placeholder(Component.literal("0")));
-		view.commitOn(field, value == null ? "" : value.getAsString(), typed -> {
-			if (typed.isEmpty() || typed.equals("-")) {
+		Consumer<String> commit = typed -> {
+			if (typed.isEmpty()) {
 				view.file.clear(key);
 				return;
 			}
-			int number = (int) Math.clamp(Double.parseDouble(typed), min, max);
-			view.file.setHeader(key, new JsonPrimitive(number));
-			if (!typed.equals(String.valueOf(number))) BlockView.later(view::rebuild);
-		});
+			JsonPrimitive number = BlockView.number(typed);
+			if (Parser.whole(number)) number = new JsonPrimitive(Math.clamp(number.getAsInt(), min, max));
+			view.file.setHeader(key, number);
+			if (!typed.equals(number.getAsString())) BlockView.later(view::rebuild);
+		};
+		view.commitOn(field, value == null ? "" : value.getAsString(), typed -> typed.isEmpty() || Parser.whole(BlockView.number(typed)), commit);
+		if (value instanceof JsonPrimitive p && p.isString()) view.commitUntouched(field, commit);
 		view.fields.put(key, field);
 		return field;
 	}

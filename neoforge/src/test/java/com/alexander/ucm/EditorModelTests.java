@@ -14,6 +14,7 @@ import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
@@ -26,6 +27,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -504,6 +507,7 @@ class EditorModelTests {
 		file.insert("start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));
 		assertEquals(JsonParser.parseString(json.replace("click", "hold").replace("\"b\": 5", "\"b\": 9").replace("slash\"}]}", "slash\"}, {\"type\": \"swing\", \"of\": \"$this\"}]}")), file.encode());
 
+		// a single start block becomes a list on its first edit
 		for (String id : List.of("attacks/slash", "goals/slash")) {
 			String one = "{\"start\": {\"type\": \"swing\", \"of\": \"$this\"}, \"priority\": 1}";
 			ScriptFile single = decode(id, one);
@@ -584,5 +588,42 @@ class EditorModelTests {
 		Schema schema = new Schema(id("rows/animations/slam"), IdSource.COMMON, rows.variables(new Rows.Spot(Rows.Kind.HITBOXES, "0")));
 		String typed = "{\"actions\": [{\"type\": \"attack\", \"attacker\": ";
 		assertEquals(List.of("$this", "$boss"), schema.complete(Cursor.at(typed + "}]}", typed.length())).stream().map(Completion::name).filter(name -> name.startsWith("$")).toList());
+	}
+
+	private static Map<String, String> errors(String path, String json) {
+		return Scripts.load(Map.of(id(path), JsonParser.parseString(json)), Side.SERVER, null).errors().stream().collect(Collectors.toMap(LoadError::path, LoadError::message));
+	}
+
+	@Test
+	void wrongValuesNameTheirField() {
+		String attack = """
+			{"priority": %s, "start": [{"type": "play_animation", "of": "$this", "animation": "$id", "speed": {"type": "add", "a": 1, "b": 2}, "fade_in": "t", "lean": "yes", "fade_out": 2.5}]}""";
+		// one wrong value must not hide the other errors
+		assertTrue(errors("attacks/slam", attack.formatted(1)).keySet().containsAll(Set.of("start[0].fade_in", "start[0].lean")));
+		Map<String, String> found = errors("attacks/slam", attack.formatted("\"high\""));
+		assertEquals(Set.of("priority", "start[0].fade_in", "start[0].lean"), found.keySet());
+		assertEquals("needs a number, but \"t\" is text", found.get("start[0].fade_in"));
+		assertEquals(Set.of("priority"), errors("events/a", "{\"trigger\": \"entity_tick\", \"priority\": 2.5, \"actions\": []}").keySet());
+	}
+
+	@Test
+	void badNamesAreErrors() {
+		String message = "expected a name like \"my_var\"";
+		assertEquals(Map.of("params.My Target", message), errors("functions/a", "{\"params\": {\"My Target\": \"any\", \"who\": \"any\"}, \"body\": []}"));
+		assertEquals(message, errors("goals/a", "{\"entities\": \"minecraft:husk\", \"priority\": 2, \"state\": {\"My Target\": \"boolean\"}, \"can_start\": true}").get("state.My Target"));
+	}
+
+	@Test
+	void rightValuesHaveNoErrors() throws IOException {
+		try (Stream<Path> files = Files.walk(RESOURCES)) {
+			for (Path file : files.filter(path -> path.toString().endsWith(".json")).toList()) {
+				String path = RESOURCES.relativize(file).toString().replace(".json", "");
+				assertEquals(List.of(), new Schema(id(path), IdSource.COMMON).check(JsonParser.parseString(Files.readString(file))), path);
+			}
+		}
+		// overrides apply before the file is checked
+		String override = """
+			{"target": "x:events/a", "path": "actions", "replace": [{"type": "if", "condition": true, "then": ["$original"]}]}""";
+		assertEquals(List.of(), new Schema(id("overrides/a"), IdSource.COMMON).check(JsonParser.parseString(override)));
 	}
 }

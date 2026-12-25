@@ -18,7 +18,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
+import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -38,11 +40,13 @@ final class RowLanes {
 
 	private final AnimationScreen screen;
 	private final Timeline timeline;
+	private final Button open = new Button();
+	private final UIElement buttons = new UIElement();
 	private final Map<Line, Label> built = new LinkedHashMap<>();
 	@Nullable
 	private Rows.Row marked;
-	private int values;
-	private List<LoadError> others = List.of();
+	private int shownValues;
+	private List<LoadError> shownErrors = List.of();
 
 	private record Line(Rows.Kind kind, @Nullable Rows.Spot spot, Component name) {
 		private boolean has(Rows.Row row) {
@@ -53,6 +57,13 @@ final class RowLanes {
 	RowLanes(AnimationScreen screen, Timeline timeline) {
 		this.screen = screen;
 		this.timeline = timeline;
+		Button add = new Button();
+		add.setText(ADD).setOnClick(e -> timeline.openAt(add, new KeyMenu(screen).kinds())).setId("row_add");
+		add.style(s -> s.tooltips(Component.translatable("ucm.animator.rows.add.tooltip")));
+		open.setOnClick(e -> screen.show(new ValuesDialog(screen))).setId("row_values");
+		open.style(s -> s.tooltips(Component.translatable("ucm.animator.rows.values.tooltip")));
+		buttons.layout(l -> l.flexGrow(1).flexDirection(FlexDirection.ROW).justifyContent(AlignContent.FLEX_END).gapAll(4)).addChildren(add, open);
+		screen.playback.row.addChild(buttons);
 	}
 
 	private static String key(Rows.Kind kind) {
@@ -76,13 +87,16 @@ final class RowLanes {
 			case EVENTS, MOVEMENT, CAMERA -> Component.translatable(key(kind));
 			case TICKS, HITBOXES -> Component.translatable(key(kind), Integer.parseInt(at) + 1);
 			case WINDOWS -> Component.translatable(key(kind), at);
-			case STOPS -> Component.translatable(key(kind), Component.translatableWithFallback("ucm.animator.rows.input_key." + row.name(), PackKeys.name(row.name())));
-			case SKIPS, CARRY -> screen.rows.all().stream().filter(other -> other.spot().kind() == kind).count() > 1 ? Component.translatable(key(kind) + ".several", Integer.parseInt(at) + 1) : Component.translatable(key(kind));
+			case STOPS -> Component.translatable(key(kind),
+				Component.translatableWithFallback("ucm.animator.rows.input_key." + row.name(), PackKeys.name(row.name())));
+			case SKIPS, CARRY -> screen.rows.all().stream().filter(other -> other.spot().kind() == kind).count() > 1
+				? Component.translatable(key(kind) + ".several", Integer.parseInt(at) + 1)
+				: Component.translatable(key(kind));
 		};
 	}
 
 	int widest() {
-		return Math.max(wide(ADD) + wide(valuesName()), lines().stream().mapToInt(line -> wide(line.name) - 3).max().orElse(0));
+		return lines().stream().mapToInt(line -> wide(line.name) - 3).max().orElse(0);
 	}
 
 	private static int wide(Component text) {
@@ -100,36 +114,30 @@ final class RowLanes {
 	void clear() {
 		built.clear();
 		marked = null;
-		values = 0;
-		others = List.of();
+		shownValues = 0;
+		shownErrors = List.of();
+		buttons.setDisplay(false);
 	}
 
 	boolean outdated() {
-		return values != count() || !others.equals(screen.rows.others()) || !lines().equals(List.copyOf(built.keySet()));
+		return shownValues != count() || !shownErrors.equals(screen.rows.others()) || !lines().equals(List.copyOf(built.keySet()));
 	}
 
 	void build(ScrollerView rows) {
 		if (screen.rows.get() == null) return;
-		Button add = new Button();
-		add.setText(ADD).setOnClick(e -> timeline.open(new KeyMenu(screen).kinds(), e)).setId("row_add");
-		add.style(s -> s.tooltips(Component.translatable("ucm.animator.rows.add.tooltip")));
-		add.layout(l -> l.flex(1).height(Timeline.ROW).paddingTop(2).paddingBottom(0));
-		Button open = new Button();
-		open.setText(valuesName()).setOnClick(e -> screen.show(new ValuesDialog(screen))).setId("row_values");
-		open.style(s -> s.tooltips(Component.translatable("ucm.animator.rows.values.tooltip")));
-		open.layout(l -> l.width(wide(valuesName())).height(Timeline.ROW).paddingTop(2).paddingBottom(0));
-		UIElement buttons = new UIElement().layout(l -> l.width(timeline.names).flexDirection(FlexDirection.ROW)).addChildren(add, open);
-		rows.addScrollViewChild(Timeline.line(buttons, new UIElement()));
-		values = count();
-		others = screen.rows.others();
-		if (!others.isEmpty()) rows.addScrollViewChild(mistakes());
+		buttons.setDisplay(true);
+		open.setText(valuesName());
+		shownValues = count();
+		shownErrors = screen.rows.others();
+		if (!shownErrors.isEmpty()) rows.addScrollViewChild(mistakes());
 		for (Line line : lines()) {
 			Label label = new Label();
 			label.setText(line.name).layout(l -> l.width(timeline.names).paddingLeft(2));
 			label.textStyle(s -> s.textWrap(TextWrap.HIDE));
 			label.style(s -> s.tooltips(Component.translatable(key(line.kind) + ".tooltip", line.spot == null ? "" : line.spot.at())));
 			label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-				screen.rows.all().stream().filter(line::has).min(Comparator.comparingDouble(row -> Math.abs(row.from() - screen.time()))).ifPresent(row -> screen.rows.pick(row.spot()));
+				screen.rows.all().stream().filter(line::has).min(Comparator.comparingDouble(row -> Math.abs(row.from() - screen.time())))
+					.ifPresent(row -> screen.rows.pick(row.spot()));
 			});
 			built.put(line, label);
 			UIElement row = Timeline.line(label, new Lane(line));
@@ -140,10 +148,19 @@ final class RowLanes {
 
 	private UIElement mistakes() {
 		Label label = new Label();
-		label.setText(others.size() == 1 ? Component.translatable("ucm.animator.rows.errors.one") : Component.translatable("ucm.animator.rows.errors", others.size()));
+		label.setText(shownErrors.size() == 1
+			? Component.translatable("ucm.animator.rows.errors.one")
+			: Component.translatable("ucm.animator.rows.errors", shownErrors.size()));
 		label.layout(l -> l.widthPercent(100).height(Timeline.ROW - 1).paddingLeft(2));
-		label.style(s -> s.backgroundTexture(new ColorRectTexture(0xFF000000 | EditorTheme.ERROR)).tooltips(red(others)));
-		return label.setId("row_errors");
+		label.style(s -> s.backgroundTexture(new ColorRectTexture(0xFF000000 | EditorTheme.ERROR)).tooltips(red(shownErrors)));
+		UIElement line = new UIElement() {
+			@Override
+			public void drawBackgroundAdditional(GUIContext context) {
+				timeline.playhead(context, this);
+			}
+		};
+		line.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(0).top(0).widthPercent(100).heightPercent(100)).setAllowHitTest(false);
+		return label.addChild(line).setId("row_errors");
 	}
 
 	private static Component[] red(List<LoadError> errors) {
@@ -154,7 +171,8 @@ final class RowLanes {
 		Rows.Row picked = screen.rows.picked();
 		if (Objects.equals(picked, marked)) return;
 		marked = picked;
-		built.forEach((line, label) -> label.setText(picked != null && line.has(picked) ? line.name.copy().withStyle(s -> s.withColor(EditorTheme.current().selected & 0xFFFFFF)) : line.name));
+		built.forEach((line, label) ->
+			label.setText(picked != null && line.has(picked) ? line.name.copy().withStyle(s -> s.withColor(EditorTheme.current().selected & 0xFFFFFF)) : line.name));
 	}
 
 	private enum Part {
@@ -173,7 +191,8 @@ final class RowLanes {
 			addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::dragged);
 			addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
 				Rows.Row row = under(getLocalMouse(getModularUI().getLastMouseX(), getModularUI().getLastMouseY()).x);
-				if (row != null && !screen.rows.errors(row).isEmpty()) e.hoverTooltips = new HoverTooltips(List.of(red(screen.rows.errors(row))), null, null, null);
+				if (row != null && !screen.rows.errors(row).isEmpty())
+					e.hoverTooltips = new HoverTooltips(List.of(red(screen.rows.errors(row))), null, null, null);
 			});
 		}
 
@@ -201,12 +220,14 @@ final class RowLanes {
 
 		@Nullable
 		private Rows.Row under(float mouse) {
-			return screen.rows.all().stream().filter(line::has).min(Comparator.comparingDouble(row -> distance(row, mouse))).filter(row -> distance(row, mouse) < (row.point() ? 5 : 4)).orElse(null);
+			Rows.Row closest = screen.rows.all().stream().filter(line::has).min(Comparator.comparingDouble(row -> distance(row, mouse))).orElse(null);
+			return closest != null && distance(closest, mouse) < (closest.point() ? 5 : 4) ? closest : null;
 		}
 
 		@Nullable
 		private Float key(Rows.Row row, float mouse) {
-			return row.keys().stream().filter(at -> at <= screen.length() + 0.0005F && Math.abs(timeline.x(at) - mouse) < 5).min(Comparator.comparingDouble(at -> Math.abs(timeline.x(at) - mouse))).orElse(null);
+			return row.keys().stream().filter(at -> at <= screen.length() + 0.0005F && Math.abs(timeline.x(at) - mouse) < 5)
+				.min(Comparator.comparingDouble(at -> Math.abs(timeline.x(at) - mouse))).orElse(null);
 		}
 
 		private float distance(Rows.Row row, float mouse) {
@@ -237,9 +258,9 @@ final class RowLanes {
 					return;
 				}
 			}
-			Rows.Row now = screen.rows.picked();
-			if (grab.part == Part.MIDDLE && !now.point()) timeline.scrub(this, event);
-			else screen.scrub(grab.part == Part.END ? now.to() : now.from());
+			Rows.Row row = screen.rows.picked();
+			if (grab.part == Part.MIDDLE && !row.point()) timeline.scrub(this, event);
+			else screen.scrub(grab.part == Part.END ? row.to() : row.from());
 		}
 
 		@Override
@@ -250,22 +271,29 @@ final class RowLanes {
 			for (Rows.Row row : screen.rows.all()) {
 				if (!line.has(row) || row.from() >= screen.length() && !row.point()) continue;
 				if (!row.point()) bar(context.graphics, row, row.equals(picked));
-				else if (!screen.rows.errors(row).isEmpty()) DrawerHelper.drawSolidRect(context.graphics, Math.round(timeline.x(row.from())) - 5, getPositionY(), 11, getSizeHeight() - 1, 0xFF000000 | EditorTheme.ERROR);
+				else if (!screen.rows.errors(row).isEmpty())
+					DrawerHelper.drawSolidRect(context.graphics, Math.round(timeline.x(row.from())) - 5, getPositionY(), 11, getSizeHeight() - 1,
+						0xFF000000 | EditorTheme.ERROR);
 			}
 			timeline.playhead(context, this);
+			// flush or the rects draw on top of the sprites
 			context.graphics.flush();
 			for (Rows.Row row : screen.rows.all()) {
 				if (!line.has(row)) continue;
-				if (row.point()) key(context.graphics, line.kind == Rows.Kind.CAMERA ? icon(screen.rows.get().get(row.spot(), "easing")) : KeyIcon.LINEAR, row.from(), row.equals(picked));
+				if (row.point()) key(context.graphics, line.kind == Rows.Kind.CAMERA ?
+					icon(screen.rows.get().get(row.spot(), "easing")) : KeyIcon.LINEAR, row.from(), row.equals(picked));
 				for (float at : row.keys()) key(context.graphics, icon(row, at), at, row.equals(picked) && Math.abs(at - screen.time()) < 0.0005F);
 			}
 		}
 
 		private void bar(GuiGraphics graphics, Rows.Row row, boolean picked) {
 			EditorTheme theme = EditorTheme.current();
-			int from = Math.round(timeline.x(row.from())), wide = Math.max(2, Math.round(timeline.x(Math.min(row.to(), screen.length()))) - from - 1);
+			int from = Math.round(timeline.x(row.from()));
+			int wide = Math.max(2, Math.round(timeline.x(Math.min(row.to(), screen.length()))) - from - 1);
 			float top = getPositionY(), high = getSizeHeight() - 1;
-			DrawerHelper.drawSolidRect(graphics, from, top, wide, high, !screen.rows.errors(row).isEmpty() ? 0xFF000000 | EditorTheme.ERROR : line.kind == Rows.Kind.HITBOXES ? theme.hitPhase : theme.phase);
+			int color = line.kind == Rows.Kind.HITBOXES ? theme.hitPhase : theme.phase;
+			if (!screen.rows.errors(row).isEmpty()) color = 0xFF000000 | EditorTheme.ERROR;
+			DrawerHelper.drawSolidRect(graphics, from, top, wide, high, color);
 			if (!picked) return;
 			DrawerHelper.drawSolidRect(graphics, from, top, wide, 1, theme.selected);
 			DrawerHelper.drawSolidRect(graphics, from, top + high - 1, wide, 1, theme.selected);
@@ -283,7 +311,8 @@ final class RowLanes {
 		}
 
 		private void key(GuiGraphics graphics, KeyIcon icon, float time, boolean picked) {
-			if (time <= screen.length() + 0.0005F) graphics.blitSprite(picked ? icon.picked : icon.sprite, Math.round(timeline.x(time)) - 3, (int) getPositionY() + 1, 7, 7);
+			if (time <= screen.length() + 0.0005F)
+				graphics.blitSprite(picked ? icon.picked : icon.sprite, Math.round(timeline.x(time)) - 3, (int) getPositionY() + 1, 7, 7);
 		}
 	}
 }

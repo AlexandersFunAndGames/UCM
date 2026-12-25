@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 class DataForm {
 	private static final List<String> SYNC = List.of("none", "self", "all");
@@ -84,22 +85,10 @@ class DataForm {
 	TextField field(@Nullable ValueType type, @Nullable JsonElement value, Component empty, Consumer<JsonElement> write) {
 		TextField field = new TextField();
 		field.textFieldStyle(s -> s.placeholder(empty));
-		field.setTextValidator(typed -> typed.isEmpty() || parse(type, typed) != null);
-		Consumer<String> commit = typed -> {
-			if (field.getRawText().isEmpty()) write.accept(null);
-			else if (parse(type, field.getRawText()) instanceof JsonElement fits) write.accept(fits);
-			else {
-				int caret = field.getCursorPos();
-				field.setText(field.getRawText(), false);
-				field.setCursor(caret);
-				field.insertText("");
-			}
-		};
-		view.commitOn(field, value == null ? "" : value.isJsonPrimitive() ? value.getAsString() : value.toString(), commit);
-		if (value != null && (type == null || !DataKey.accepts(type, value))) {
-			view.commitUntouched(field, commit);
-			field.insertText("");
-		}
+		Consumer<String> commit = typed -> write.accept(typed.isEmpty() ? null : parse(type, typed));
+		Predicate<String> fits = typed -> typed.isEmpty() || type == null || DataKey.accepts(type, parse(type, typed));
+		view.commitOn(field, value == null ? "" : value.isJsonPrimitive() ? value.getAsString() : value.toString(), fits, commit);
+		if (value != null && type != null && !DataKey.accepts(type, value)) view.commitUntouched(field, commit);
 		return field;
 	}
 
@@ -112,20 +101,14 @@ class DataForm {
 		return type == ValueType.NBT ? "{}" : "";
 	}
 
-	@Nullable
 	static JsonElement parse(@Nullable ValueType type, String typed) {
-		if (type == null) return null;
-		JsonElement value;
-		if (type == ValueType.STRING || type == ValueType.TEXT) value = new JsonPrimitive(typed);
-		else if (type == ValueType.NUMBER) value = BlockView.number(typed);
-		else {
-			try {
-				value = JsonParser.parseString(typed);
-			} catch (JsonParseException e) {
-				return null;
-			}
+		if (type == ValueType.STRING || type == ValueType.TEXT) return new JsonPrimitive(typed);
+		if (type == ValueType.NUMBER) return BlockView.number(typed);
+		try {
+			return JsonParser.parseString(typed);
+		} catch (JsonParseException e) {
+			return new JsonPrimitive(typed);
 		}
-		return DataKey.accepts(type, value) ? value : null;
 	}
 
 	UIElement flag(String key, boolean fallback) {
