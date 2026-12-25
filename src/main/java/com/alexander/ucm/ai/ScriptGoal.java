@@ -12,6 +12,7 @@ import com.alexander.ucm.script.ValueType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -46,8 +47,8 @@ public class ScriptGoal extends Goal {
 		this.script = script;
 		frame = new Frame(script.frameSize);
 		setFlags(script.flags);
-		AiMob.Cooldown left = ((AiMob) mob).ucm$cooldowns().get(script.file);
-		if (left != null && left.file().equals(script.json)) cooldownEnd = left.end();
+		AiMob.Cooldown saved = ((AiMob) mob).ucm$cooldowns().get(script.file);
+		if (saved != null && saved.file().equals(script.json)) cooldownEnd = saved.end();
 	}
 
 	public GoalScript script() {
@@ -79,7 +80,8 @@ public class ScriptGoal extends Goal {
 	public WrappedGoal blocker() {
 		if (script.activity != null) return null;
 		Set<WrappedGoal> goals = (script.target ? mob.targetSelector : mob.goalSelector).getAvailableGoals();
-		int priority = goals.stream().filter(own -> own.getGoal() == this).findFirst().orElseThrow().getPriority();
+		// read from the selector, set_priority can change it
+		int priority = goals.stream().filter(wrapped -> wrapped.getGoal() == this).findFirst().orElseThrow().getPriority();
 		for (WrappedGoal other : goals) {
 			if (!other.isRunning() || other.getGoal() == this || Collections.disjoint(other.getFlags(), getFlags())) continue;
 			if (!other.isInterruptable() || other.getPriority() <= priority) return other;
@@ -110,6 +112,7 @@ public class ScriptGoal extends Goal {
 		}
 	}
 
+	// runs before the stop actions, those might play a flinch
 	private void cut() {
 		interrupted = true;
 		for (int i = 0; i <= phase; i++) {
@@ -150,6 +153,7 @@ public class ScriptGoal extends Goal {
 
 	@Override
 	public boolean canUse() {
+		// stopping early on these poses discards the warden or cuts dig/emerge
 		if (script.pauseBrain && (mob.hasPose(Pose.DIGGING) || mob.hasPose(Pose.EMERGING))) return false;
 		if (mob.level().getGameTime() < cooldownEnd) return false;
 		refused = !check(script.canStart);
@@ -202,13 +206,23 @@ public class ScriptGoal extends Goal {
 	@Override
 	public void stop() {
 		done = true;
-		cooldownEnd = mob.level().getGameTime() + script.cooldown;
+		cooldownEnd = mob.level().getGameTime() + (script.cooldownBlock == null ? script.cooldown : cooldownTicks());
 		((AiMob) mob).ucm$cooldowns().put(script.file, new AiMob.Cooldown(script.json, cooldownEnd));
 		if (script.pauseBrain) ((AiMob) mob).ucm$changeBrainPauses(-1);
 		run(script.stop);
 		interrupted = false;
 		phase = 0;
 		ticks = 0;
+	}
+
+	private int cooldownTicks() {
+		try {
+			return (int) Math.round(Mth.clamp(script.cooldownBlock.eval(ctx()), 0, Scripts.MAX_SECONDS) * 20);
+		} catch (ScriptException e) {
+			script.fail(e.getMessage());
+			// without a delay a goal that keeps failing here restarts every other tick
+			return 20;
+		}
 	}
 
 	private void enter(int index) {

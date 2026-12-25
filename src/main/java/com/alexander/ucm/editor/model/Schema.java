@@ -68,7 +68,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("flags", new ListOf(words("move", "look", "jump", "target"))),
 		field("replaceable", Simple.BOOLEAN, "true"),
 		field("pause_brain", Simple.BOOLEAN),
-		field("cooldown", Simple.NUMBER, "0"),
+		field("cooldown", new Value(ValueType.NUMBER, null), "0"),
 		field("state", new Dict(null, TYPES)),
 		required("can_start", CONDITION),
 		field("can_continue", CONDITION),

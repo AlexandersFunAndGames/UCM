@@ -1922,6 +1922,7 @@
 	"ucm.editor.start.kind.sounds": "Sound",
 	"ucm.editor.start.kind.lang": "Language",
 	"ucm.editor.folder.lang": "languages",
+	"ucm.editor.folder.others": "Other Packs",
 	"ucm.editor.new.exists": "%s already exists, so it was opened instead",
 	"ucm.editor.save": "Save",
 	"ucm.editor.save.tooltip": "Ctrl+S",

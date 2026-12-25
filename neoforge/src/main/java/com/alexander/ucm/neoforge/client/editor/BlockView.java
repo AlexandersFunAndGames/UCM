@@ -279,6 +279,10 @@ class BlockView extends ScrollerView {
 			addScrollViewChild(section(name));
 			addScrollViewChild(value(name, roots.get(name), condition(name)));
 		}
+		Label cooldown = section("cooldown");
+		overrides.spot(cooldown, "cooldown", new JsonPrimitive(0));
+		addScrollViewChild(cooldown);
+		addScrollViewChild(value("cooldown", roots.get("cooldown"), new NodeType.Input("cooldown", InputKind.VALUE, ValueType.NUMBER, false, new JsonPrimitive(0), null)));
 		Slot phases = roots.get("phases");
 		for (String name : List.of("start", "tick", "stop")) {
 			if (phases != null && !name.equals("stop") && !roots.containsKey(name)) continue;
@@ -516,10 +520,8 @@ class BlockView extends ScrollerView {
 			gap.addChild(hint);
 		}
 		if (index == size) gap.setId(listPath + "_end");
-		drops.target(gap, listPath, drag -> {
-			if (list == null) drops.transfer(drag, new ListOf(new ArrayList<>(List.of(drag.slot()))), listPath, false);
-			else drops.transfer(drag, drag.slot(), listPath + "[" + index + "]", true);
-		});
+		if (list == null) drops.target(gap, listPath, false, drag -> new ListOf(new ArrayList<>(List.of(drag.slot()))));
+		else drops.target(gap, listPath + "[" + index + "]", true, Drag::slot);
 		return gap;
 	}
 
@@ -595,7 +597,7 @@ class BlockView extends ScrollerView {
 			flush();
 			pick(path);
 			if (e.button == 1) new BlockMenu(this).open(e, path, block);
-			else if (e.button == 0 && editable && !isRoot(path)) {
+			else if (e.button == 0 && editable) {
 				body.startDrag(new Drag(block, path), dragTexture(block)).setDragTexture(4, 4, 90, 14);
 			}
 		});
@@ -633,11 +635,11 @@ class BlockView extends ScrollerView {
 		else if (input.ids() != null) holder = ids(path, slot, input);
 		else holder = literal(path, slot, input);
 		overrides.spot(holder, path, input.fallback());
-		if (input.kind() == InputKind.VALUE) drops.target(holder, path, drag -> {
+		if (input.kind() == InputKind.VALUE) drops.target(holder, path, false, drag -> {
 			Slot now = file.find(path);
 			boolean keeps = drag.from() == null && drag.slot() instanceof Block && (now instanceof Block || now instanceof Var);
 			Block around = keeps ? Block.around((Block) drag.slot(), now, host.palette()::type) : null;
-			drops.transfer(drag, around == null ? drag.slot() : around, path, false);
+			return around == null ? drag.slot() : around;
 		});
 		return holder;
 	}
@@ -724,9 +726,8 @@ class BlockView extends ScrollerView {
 		elements.put(path, row);
 		int size = list.items().size();
 		for (int i = 0; i <= size; i++) {
-			int index = i;
 			UIElement gap = new UIElement().layout(l -> l.width(3).height(14));
-			drops.target(gap, path, drag -> drops.transfer(drag, drag.slot(), path + "[" + index + "]", true));
+			drops.target(gap, path + "[" + i + "]", true, Drag::slot);
 			row.addChild(gap);
 			if (i == size) break;
 			String at = path + "[" + i + "]";

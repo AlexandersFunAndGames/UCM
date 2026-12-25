@@ -80,6 +80,10 @@ public enum EditorTheme {
 		return axes[0];
 	}
 
+	public int fadedOnList() {
+		return this == MINECRAFT ? 0xD0D0D0 : faded;
+	}
+
 	EditorTheme next() {
 		return values()[(ordinal() + 1) % values().length];
 	}

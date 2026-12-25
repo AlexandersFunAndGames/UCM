@@ -39,7 +39,7 @@ public final class ScriptFile {
 		EVENT("actions"),
 		FUNCTION("body", "result", "value"),
 		OVERRIDE("replace"),
-		GOAL("can_start", "can_continue", "start", "tick", "stop", "phases"),
+		GOAL("can_start", "can_continue", "cooldown", "start", "tick", "stop", "phases"),
 		ATTACK("can_start", "start"),
 		DATA,
 		TABLE,
@@ -49,6 +49,7 @@ public final class ScriptFile {
 		TEXTURE,
 		SOUND,
 		LANG,
+		// rows/ isn't a real pack folder
 		ROW("actions", "value"),
 		OTHER;
 
@@ -91,6 +92,7 @@ public final class ScriptFile {
 		this.kind = kind;
 	}
 
+	// decoding recurses, too deep overflows the stack
 	public static JsonElement read(String text) {
 		int depth = 0;
 		boolean quoted = false;
@@ -142,6 +144,7 @@ public final class ScriptFile {
 		return object;
 	}
 
+	// the loader calls a single block "start.animation", here it is "start[0].animation"
 	public String path(String loaded) {
 		Matcher root = ROOT.matcher(loaded);
 		if (!root.lookingAt() || loaded.startsWith("[", root.end())) return loaded;
@@ -260,9 +263,12 @@ public final class ScriptFile {
 	}
 
 	public boolean listsActions(String root) {
-		return ACTION_ROOTS.contains(root) || kind == Kind.OVERRIDE && fields.get(root) instanceof ListOf list && !list.items().isEmpty() && list.items().getFirst() instanceof Block block && block.nodeType().acts();
+		if (ACTION_ROOTS.contains(root)) return true;
+		return kind == Kind.OVERRIDE && fields.get(root) instanceof ListOf list && !list.items().isEmpty()
+			&& list.items().getFirst() instanceof Block block && block.nodeType().acts();
 	}
 
+	// to is the index after the item is taken out
 	public void move(String listPath, int from, int to) {
 		ListOf list = list(listPath);
 		edit(() -> list.items().add(to, list.items().remove(from)));
@@ -273,6 +279,7 @@ public final class ScriptFile {
 		edit(() -> list.items().remove(index));
 	}
 
+	// the loader won't allow phases next to start/tick, the first phase takes them
 	public void addPhase(String name) {
 		MapOf phase = new MapOf(new LinkedHashMap<>(Map.of("name", new Raw(new JsonPrimitive(name)))));
 		edit(() -> {
@@ -291,6 +298,7 @@ public final class ScriptFile {
 		});
 	}
 
+	// changes to a block's id or meta go through here to get into undo
 	public void edit(Runnable change) {
 		JsonElement before = encode().deepCopy();
 		change.run();
@@ -352,7 +360,10 @@ public final class ScriptFile {
 			notAnObject = json;
 			return;
 		}
-		object.entrySet().forEach(entry -> fields.put(entry.getKey(), kind.roots.contains(entry.getKey()) ? root(entry.getKey(), entry.getValue()) : new Raw(entry.getValue())));
+		object.entrySet().forEach(entry -> {
+			String key = entry.getKey();
+			fields.put(key, kind.roots.contains(key) ? root(key, entry.getValue()) : new Raw(entry.getValue()));
+		});
 	}
 
 	private Slot root(String key, JsonElement json) {
@@ -364,7 +375,10 @@ public final class ScriptFile {
 
 	private static Slot phase(JsonObject object) {
 		Map<String, Slot> entries = new LinkedHashMap<>();
-		object.entrySet().forEach(entry -> entries.put(entry.getKey(), PHASE_ROOTS.contains(entry.getKey()) ? blocks(entry.getKey(), entry.getValue()) : new Raw(entry.getValue())));
+		object.entrySet().forEach(entry -> {
+			String key = entry.getKey();
+			entries.put(key, PHASE_ROOTS.contains(key) ? blocks(key, entry.getValue()) : new Raw(entry.getValue()));
+		});
 		return new MapOf(entries);
 	}
 
@@ -404,17 +418,23 @@ public final class ScriptFile {
 		}
 
 		String name = path.substring(dot + 1);
+		Map<String, Slot> in = entries(path);
+		edit(() -> {
+			if (slot == null) in.remove(name);
+			else in.put(name, slot);
+		});
+	}
+
+	public Map<String, Slot> entries(String path) {
+		int dot = path.lastIndexOf('.');
 		Slot parent = dot < 0 ? null : find(path.substring(0, dot));
-		Map<String, Slot> entries = switch (parent) {
+		Map<String, Slot> in = switch (parent) {
 			case null -> dot < 0 ? fields : null;
 			case Block block -> block.inputs();
 			case MapOf map -> map.entries();
 			default -> null;
 		};
-		if (entries == null) throw new IllegalArgumentException("No slot parent at " + path);
-		edit(() -> {
-			if (slot == null) entries.remove(name);
-			else entries.put(name, slot);
-		});
+		if (in == null) throw new IllegalArgumentException("No slot parent at " + path);
+		return in;
 	}
 }

@@ -69,6 +69,10 @@ public class PackPicker extends Selector<String> {
 		return ChatFormatting.stripFormatting(name).replaceAll("\\s+", " ").trim();
 	}
 
+	static boolean isListed(String pack) {
+		return EditorClient.packs.stream().anyMatch(listed -> listed.id().equals(pack));
+	}
+
 	public static Component message(String key) {
 		if (!EditorClient.packGone || !key.equals("ucm.editor.saved") && !key.equals("ucm.editor.pack.gone")) return Component.translatable(key);
 		EditorClient.packGone = false;

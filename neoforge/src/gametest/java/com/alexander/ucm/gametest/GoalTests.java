@@ -80,6 +80,7 @@ public class GoalTests {
 		return "{\"type\": \"store\", \"key\": \"" + key + "\", \"of\": \"$this\", \"value\": {\"type\": \"add\", \"a\": {\"type\": \"data\", \"key\": \"" + key + "\", \"of\": \"$this\"}, \"b\": 1}}";
 	}
 
+	// husks so the zombie_jump event doesn't bounce them off the ground
 	@GameTest(template = "empty", timeoutTicks = 200)
 	public static void lunge(GameTestHelper helper) {
 		Husk husk = helper.spawn(EntityType.HUSK, 1, 1, 2);
@@ -98,6 +99,7 @@ public class GoalTests {
 			Vec3 toPig = pig.position().subtract(husk.position());
 			if (since <= 20 && !husk.onGround() && motion.x * toPig.x + motion.z * toPig.z > 0) leapt[0] = true;
 			helper.assertValueEqual(1.0, count(husk, "lunge_starts"), "lunge starts " + since + " ticks after the first");
+			// keep the pig in lunge range so only the cooldown can stop a second lunge
 			if (count(husk, "lunge_hits") > 0 && husk.onGround() && husk.distanceTo(pig) < 3.5) {
 				pig.teleportTo(husk.getX() + (husk.getX() < helper.absoluteVec(new Vec3(4.5, 0, 0)).x ? 4 : -4), husk.getY(), husk.getZ());
 			}
@@ -257,6 +259,25 @@ public class GoalTests {
 		});
 	}
 
+	// $wait is still 0 at the start, a cooldown of 2 means it was read at the stop
+	@GameTest(template = "empty", timeoutTicks = 80)
+	public static void cooldownFromABlock(GameTestHelper helper) {
+		Scripts scripts = load(helper, "goals/once", """
+			{"entities": "minecraft:pig", "priority": 0, "cooldown": {"type": "add", "a": "$wait", "b": 1}, "state": {"wait": "number"}, "can_start": true, "can_continue": false,
+			"start": [%s, {"type": "set_var", "name": "wait", "value": 1}], "stop": [%s]}""".formatted(counter("goal_starts"), counter("goal_stops")));
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
+		replace(pig, scripts);
+		long[] stopped = {-1};
+		helper.onEachTick(() -> {
+			if (stopped[0] < 0 && count(pig, "goal_stops") > 0) stopped[0] = helper.getTick();
+			if (count(pig, "goal_starts") < 2) return;
+			long since = helper.getTick() - stopped[0];
+			helper.assertTrue(since >= 40 && since < 50, "started again after " + since + " ticks");
+			helper.succeed();
+		});
+	}
+
 	@GameTest(template = "empty", timeoutTicks = 60)
 	public static void reapplyKeepsGoalRunning(GameTestHelper helper) {
 		String priority = "{\"entities\": \"minecraft:pig\", \"set_priority\": {\"ucmgametest:goals/hold\": %d}}";
@@ -330,12 +351,13 @@ public class GoalTests {
 	@GameTest(template = "empty")
 	public static void goalErrors(GameTestHelper helper) {
 		Scripts scripts = load(helper, "goals/bad_flag", """
-			{"entities": "minecraft:pig", "priority": 0, "flags": ["move", "fly"], "can_start": true}""", "goals/no_start", """
+			{"entities": "minecraft:pig", "priority": 0, "flags": ["move", "fly"], "can_start": true}""", "goals/bad_cooldown", """
+			{"entities": "minecraft:pig", "priority": 0, "cooldown": {"type": "exists", "value": "$target"}, "can_start": true}""", "goals/no_start", """
 			{"entities": "minecraft:pig", "priority": 0}""", "goals/bad_phase", """
 			{"entities": "minecraft:pig", "priority": 0, "can_start": true, "phases": [{"name": "a"}, {"name": "b", "duration": 1}]}""", "goals/good", """
 			{"entities": "minecraft:pig", "priority": 0, "can_start": true, "phases": [{"name": "a", "duration": 1}, {"name": "b"}]}""");
 		List<String> errors = scripts.errors().stream().map(e -> e.file().getPath() + " " + e.path()).sorted().toList();
-		helper.assertValueEqual(List.of("goals/bad_flag flags[1]", "goals/bad_phase phases[0]", "goals/no_start can_start"), errors, "errors " + scripts.errors());
+		helper.assertValueEqual(List.of("goals/bad_cooldown cooldown", "goals/bad_flag flags[1]", "goals/bad_phase phases[0]", "goals/no_start can_start"), errors, "errors " + scripts.errors());
 		helper.assertValueEqual(List.of(id("goals/good")), scripts.goals().stream().map(GoalScript::file).toList(), "loaded goals");
 		helper.succeed();
 	}

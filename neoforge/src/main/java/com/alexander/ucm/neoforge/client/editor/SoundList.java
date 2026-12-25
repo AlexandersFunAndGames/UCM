@@ -67,6 +67,7 @@ class SoundList extends Dialog {
 		filter();
 	}
 
+	// also runs on screen close, a music disc would keep playing
 	@Override
 	protected void onRemoved() {
 		super.onRemoved();
@@ -90,8 +91,7 @@ class SoundList extends Dialog {
 
 	private Label row(String id) {
 		MutableComponent name = known.get(id).copy();
-		int faded = EditorTheme.current() == EditorTheme.MINECRAFT ? 0xD0D0D0 : EditorTheme.current().faded;
-		name.append("  ").append(subtitle(id).copy().withColor(faded));
+		name.append("  ").append(subtitle(id).copy().withColor(EditorTheme.current().fadedOnList()));
 		Label row = new Label();
 		row.setText(name);
 		row.textStyle(s -> s.textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HOVER_ROLL));

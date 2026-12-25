@@ -392,12 +392,12 @@ class EditorModelTests {
 			{"entities": "minecraft:piglin", "selector": "brain", "activity": "example:berserk", "priority": 0, "cooldown": 1,
 				"can_start": true, "tick": [{"type": "swing", "of": "$this"}]}""";
 		assertRoundTrip("goals/berserk", berserk);
-		assertEquals(List.of("entities", "selector", "activity", "priority", "cooldown"), List.copyOf(decode("goals/berserk", berserk).header().keySet()));
+		assertEquals(List.of("entities", "selector", "activity", "priority"), List.copyOf(decode("goals/berserk", berserk).header().keySet()));
 
 		ScriptFile file = decode("goals/husk_lunge", lunge);
 		assertEquals(ScriptFile.Kind.GOAL, file.kind());
-		assertEquals(List.of("entities", "priority", "flags", "cooldown", "state"), List.copyOf(file.header().keySet()));
-		assertEquals(List.of("can_start", "phases"), List.copyOf(file.roots().keySet()));
+		assertEquals(List.of("entities", "priority", "flags", "state"), List.copyOf(file.header().keySet()));
+		assertEquals(List.of("cooldown", "can_start", "phases"), List.copyOf(file.roots().keySet()));
 		assertEquals("and", ((Block) file.get("can_start")).type());
 		assertEquals("melee_attack", ((Block) file.get("phases[1].tick[0].then[0]")).type());
 		assertInstanceOf(Block.class, file.get("phases[1].tick[0]"));

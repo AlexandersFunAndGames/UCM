@@ -30,13 +30,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 class Header {
-	private static final Set<String> NUMBERS = Set.of("priority", "cooldown");
 	private static final List<String> SELECTORS = List.of("goal", "target", "brain");
 	private static final List<String> FLAGS = List.of("move", "look", "jump", "target");
 
@@ -67,7 +65,6 @@ class Header {
 			case GOAL -> {
 				form.addChild(setting("goals", "entities", entities(header.get("entities"))));
 				form.addChild(setting("goals", "priority", field("priority", header.get("priority"), "-?[0-9]*")));
-				form.addChild(setting("goals", "cooldown", field("cooldown", header.get("cooldown"), "[0-9.]*"), new JsonPrimitive(0)));
 				form.addChild(setting("goals", "state", types("state", header.get("state"))));
 				form.addChild(fold());
 				if (view.advanced) advanced(form, header);
@@ -164,9 +161,9 @@ class Header {
 
 	UIElement field(String key, @Nullable JsonElement value, String regex) {
 		if (value != null && !(value instanceof JsonPrimitive)) return view.raw(key, value);
-		boolean numeric = NUMBERS.contains(key);
+		boolean numeric = key.equals("priority");
 		TextField field = new TextField().setTextRegexValidator(regex);
-		if (numeric && !(file.kind() == ScriptFile.Kind.GOAL && key.equals("priority"))) field.textFieldStyle(s -> s.placeholder(Component.literal("0")));
+		if (numeric && file.kind() != ScriptFile.Kind.GOAL) field.textFieldStyle(s -> s.placeholder(Component.literal("0")));
 		view.commitOn(field, value == null ? "" : value.getAsString(), text -> {
 			if (text.isBlank()) file.clear(key);
 			else file.setHeader(key, numeric ? BlockView.number(text) : new JsonPrimitive(text));

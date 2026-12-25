@@ -33,6 +33,7 @@ import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.Node;
 import com.alexander.ucm.script.NodeSpec;
+import com.alexander.ucm.script.NumberNode;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
@@ -96,7 +97,7 @@ public final class Scripts {
 		"can_start", "can_continue", "phases", "start", "tick", "stop");
 	private static final Set<String> PHASE_KEYS = Set.of("name", "duration", "windup", "until", "start", "tick");
 	private static final Map<String, Goal.Flag> FLAGS = Map.of("move", Goal.Flag.MOVE, "look", Goal.Flag.LOOK, "jump", Goal.Flag.JUMP, "target", Goal.Flag.TARGET);
-	private static final int MAX_SECONDS = 86400;
+	public static final int MAX_SECONDS = 86400;
 	private static final Set<String> AI_KEYS = Set.of("entities", "remove", "brain", "set_priority", "path_malus", "can_open_doors", "can_pass_doors", "can_float");
 	private static final Set<String> ACTIVITY_KEYS = Set.of("remove", "before", "after", "requires");
 	private static final Map<String, MemoryStatus> MEMORY_STATUSES = Map.of("present", MemoryStatus.VALUE_PRESENT, "absent", MemoryStatus.VALUE_ABSENT, "registered", MemoryStatus.REGISTERED);
@@ -444,6 +445,7 @@ public final class Scripts {
 			Map<String, Expr> parts = source.roots();
 			BoolNode canStart = (BoolNode) compiler.value(parts.get("can_start"), ValueType.BOOLEAN);
 			BoolNode canContinue = parts.containsKey("can_continue") ? (BoolNode) compiler.value(parts.get("can_continue"), ValueType.BOOLEAN) : null;
+			NumberNode cooldownBlock = parts.containsKey("cooldown") ? (NumberNode) compiler.value(parts.get("cooldown"), ValueType.NUMBER) : null;
 			if (canContinue == null && source.phases().isEmpty()) canContinue = canStart;
 			List<GoalScript.Phase> phases = new ArrayList<>();
 			if (source.phases().isEmpty()) {
@@ -466,7 +468,7 @@ public final class Scripts {
 				overrides.blame(file, errors, firstError);
 				return;
 			}
-			goals.add(new GoalScript(file, overrides.files().get(file), source.filter(), source.target(), source.activity(), source.priority(), source.flags(), source.replaceable(), source.pauseBrain(), source.cooldown(),
+			goals.add(new GoalScript(file, overrides.files().get(file), source.filter(), source.target(), source.activity(), source.priority(), source.flags(), source.replaceable(), source.pauseBrain(), source.cooldown(), cooldownBlock,
 				compiler.frameSize(), self, level, target, time, phaseName, interrupted, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop, warnings));
 		});
 
@@ -880,9 +882,13 @@ public final class Scripts {
 			if (object.get("pause_brain") instanceof JsonPrimitive p && p.isBoolean()) pauseBrain = p.getAsBoolean();
 			else if (object.has("pause_brain")) parser.fail("pause_brain", "expected true or false");
 
+			Map<String, Expr> roots = new LinkedHashMap<>();
 			int cooldown = 0;
-			if (object.get("cooldown") instanceof JsonPrimitive p && p.isNumber() && p.getAsDouble() >= 0 && p.getAsDouble() <= MAX_SECONDS) cooldown = (int) Math.round(p.getAsDouble() * 20);
-			else if (object.has("cooldown")) parser.fail("cooldown", "expected seconds, 0 to " + MAX_SECONDS);
+			JsonElement wait = object.get("cooldown");
+			boolean variable = wait instanceof JsonPrimitive p && p.getAsString().startsWith("$");
+			if (wait instanceof JsonPrimitive p && p.isNumber() && p.getAsDouble() >= 0 && p.getAsDouble() <= MAX_SECONDS) cooldown = (int) Math.round(p.getAsDouble() * 20);
+			else if (wait instanceof JsonObject || variable) roots.put("cooldown", parser.expr(wait, "cooldown"));
+			else if (wait != null) parser.fail("cooldown", "expected seconds, 0 to " + MAX_SECONDS + ", or a block that gives a number");
 
 			Map<String, ValueType> state = new LinkedHashMap<>();
 			if (object.get("state") instanceof JsonObject declared) {
@@ -897,7 +903,6 @@ public final class Scripts {
 				parser.fail("state", "expected an object like {\"hit\": \"boolean\"}");
 			}
 
-			Map<String, Expr> roots = new LinkedHashMap<>();
 			if (object.has("can_start")) roots.put("can_start", parser.expr(object.get("can_start"), "can_start"));
 			else parser.fail("can_start", "missing \"can_start\"");
 			for (String key : List.of("can_continue", "start", "tick", "stop")) {
