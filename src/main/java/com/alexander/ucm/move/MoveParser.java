@@ -2,6 +2,7 @@ package com.alexander.ucm.move;
 
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.Easing;
+import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -62,7 +63,7 @@ public final class MoveParser {
 	private static void spot(String name, JsonElement json, float start, float end, String times, List<Move.Spot> keys, String path, Parser parser) {
 		float time = Animations.isNumber(name) ? (Float.parseFloat(name) - start) / (end - start) : 0;
 		if (time <= 0 || time > 1) {
-			parser.fail(path, "expected " + times);
+			parser.fail(path, name.startsWith("$") ? PlayRows.FIXED_TIME : "expected " + times);
 			return;
 		}
 		if (keys.stream().anyMatch(key -> key.at() == time)) {
@@ -128,7 +129,7 @@ public final class MoveParser {
 				String path = at + "keyframes." + entry.getKey();
 				float time = Animations.isNumber(entry.getKey()) ? (Float.parseFloat(entry.getKey()) - start) / (end - start) : -1;
 				if (time < 0 || time > 1) {
-					parser.fail(path, "expected " + times);
+					parser.fail(path, entry.getKey().startsWith("$") ? PlayRows.FIXED_TIME : "expected " + times);
 				} else if (keys.stream().anyMatch(key -> key.at() == time)) {
 					parser.fail(path, "there's already a keyframe at that time");
 				} else if (entry.getValue() instanceof JsonObject key) {

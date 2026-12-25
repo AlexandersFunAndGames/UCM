@@ -694,7 +694,7 @@ class CoreTests {
 		JsonElement file = JsonParser.parseString("""
 			{%s, "ucm": {
 				"animation.slam": {
-					"values": {"damage": 2},
+					"values": {"damage": 2, "word": "hey", "list": [1]},
 					"events": {"0.5": [{"type": "stop_animation", "of": "$this"}]},
 					"hitboxes": [{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}}, "target": "victim", "actions": [{"type": "stop_animation", "of": "$victim"}]},
 						{"from": 0.5, "to": 0.6, "shape": "sphere", "range": 2, "action": [{"type": "stop_animation", "of": "$target"}]},
@@ -711,6 +711,7 @@ class CoreTests {
 		JsonElement expected = JsonParser.parseString("""
 			{%s, "ucm": {
 				"animation.slam": {
+					"values": {"damage": 2},
 					"hitboxes": [{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}}},
 						{}, {}],
 					"movement": [{"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}}, {}],

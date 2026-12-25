@@ -13,8 +13,9 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
-public record EditorRowCheckPayload(int edit, String id, String json, Map<String, ValueType> variables) implements CustomPacketPayload {
+public record EditorRowCheckPayload(int edit, String id, String json, Optional<ValueType> takes, Map<String, ValueType> variables) implements CustomPacketPayload {
 	public static final Type<EditorRowCheckPayload> TYPE = new Type<>(Constants.id("editor_row_check"));
 	public static final int MAX_VARIABLES = 1024;
 	private static final StreamCodec<ByteBuf, ValueType> VALUE_TYPE = ByteBufCodecs.stringUtf8(64).map(EditorRowCheckPayload::valueType, ValueType::toString);
@@ -22,6 +23,7 @@ public record EditorRowCheckPayload(int edit, String id, String json, Map<String
 		ByteBufCodecs.VAR_INT, EditorRowCheckPayload::edit,
 		ByteBufCodecs.stringUtf8(EditorFiles.MAX_ID), EditorRowCheckPayload::id,
 		ByteBufCodecs.stringUtf8(EditorFiles.MAX_JSON), EditorRowCheckPayload::json,
+		ByteBufCodecs.optional(VALUE_TYPE), EditorRowCheckPayload::takes,
 		ByteBufCodecs.map(HashMap::new, ByteBufCodecs.stringUtf8(EditorFiles.MAX_ID), VALUE_TYPE, MAX_VARIABLES), EditorRowCheckPayload::variables,
 		EditorRowCheckPayload::new);
 
@@ -33,7 +35,7 @@ public record EditorRowCheckPayload(int edit, String id, String json, Map<String
 
 	public void handle(IPayloadContext context) {
 		ServerPlayer player = (ServerPlayer) context.player();
-		if (EditorFiles.allowed(player)) context.reply(new EditorErrorsPayload(edit, id, EditorFiles.checkRow(player.server, id, json, variables)));
+		if (EditorFiles.allowed(player)) context.reply(new EditorErrorsPayload(edit, id, EditorFiles.checkRow(player.server, id, json, takes, variables)));
 	}
 
 	@Override

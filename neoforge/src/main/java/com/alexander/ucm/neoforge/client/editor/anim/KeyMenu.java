@@ -20,6 +20,8 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 final class KeyMenu {
+	private static final String FIELD = "ucm.animator.rows.field.";
+
 	private final AnimationScreen screen;
 	private final TreeBuilder.Menu items = TreeBuilder.Menu.start();
 
@@ -67,28 +69,37 @@ final class KeyMenu {
 		return this;
 	}
 
+	KeyMenu field(HeldField field) {
+		List<String> values = field.values();
+		if (values.isEmpty()) items.leaf(FIELD + "value", () -> screen.say(Component.translatable(FIELD + "value.none." + field.kind())));
+		else items.branch(FIELD + "value", menu -> values.forEach(name -> menu.leaf(Component.literal(name), () -> field.use(name))));
+		items.leaf(FIELD + (field.hasBlock() ? "block.edit" : "block"), field::editBlock);
+		if (field.isHeld()) items.crossLine().leaf(FIELD + "back." + field.kind(), field::back);
+		return this;
+	}
+
 	KeyMenu kinds() {
 		for (Rows.Kind kind : Rows.Kind.values()) items.leaf("ucm.animator.rows.add." + kind.name().toLowerCase(Locale.ROOT), () -> screen.rows.add(kind));
 		return this;
 	}
 
-	private void easing(@Nullable Easing now, List<Easing> choices, Consumer<Easing> pick) {
-		items.branch(now == null ? IGuiTexture.EMPTY : VanillaSpriteTexture.of(KeyIcon.of(now).sprite), "ucm.animator.easing", menu -> {
-			choices.stream().filter(easing -> !KeyIcon.of(easing).isCurve()).forEach(easing -> easing(menu, easing, now, pick));
+	private void easing(@Nullable Easing current, List<Easing> choices, Consumer<Easing> pick) {
+		items.branch(current == null ? IGuiTexture.EMPTY : VanillaSpriteTexture.of(KeyIcon.of(current).sprite), "ucm.animator.easing", menu -> {
+			choices.stream().filter(easing -> !KeyIcon.of(easing).isCurve()).forEach(easing -> easing(menu, easing, current, pick));
 			for (KeyIcon icon : KeyIcon.values()) {
 				if (!icon.isCurve()) continue;
-				menu.branch(icon(icon, now != null && KeyIcon.of(now) == icon), "ucm.animator.easing." + icon.name().toLowerCase(Locale.ROOT),
-					curves -> choices.stream().filter(easing -> KeyIcon.of(easing) == icon).forEach(easing -> easing(curves, easing, now, pick)));
+				menu.branch(icon(icon, current != null && KeyIcon.of(current) == icon), "ucm.animator.easing." + icon.name().toLowerCase(Locale.ROOT),
+					curves -> choices.stream().filter(easing -> KeyIcon.of(easing) == icon).forEach(easing -> easing(curves, easing, current, pick)));
 			}
 		});
 	}
 
-	private static void easing(TreeBuilder.Menu menu, Easing easing, @Nullable Easing now, Consumer<Easing> pick) {
-		menu.leaf(icon(KeyIcon.of(easing), easing == now), KeyIcon.label(easing), () -> pick.accept(easing));
+	private static void easing(TreeBuilder.Menu menu, Easing easing, @Nullable Easing current, Consumer<Easing> pick) {
+		menu.leaf(icon(KeyIcon.of(easing), easing == current), KeyIcon.label(easing), () -> pick.accept(easing));
 	}
 
-	private static IGuiTexture icon(KeyIcon icon, boolean now) {
-		return VanillaSpriteTexture.of(now ? icon.picked : icon.sprite);
+	private static IGuiTexture icon(KeyIcon icon, boolean current) {
+		return VanillaSpriteTexture.of(current ? icon.picked : icon.sprite);
 	}
 
 	boolean isEmpty() {
@@ -101,6 +112,7 @@ final class KeyMenu {
 		return menu;
 	}
 
+	// ldlib stretches menu icons to 10 pixels, ours are 7
 	private static UIElement item(Tuple<IGuiTexture, Component> key) {
 		UIElement item = TreeBuilder.Menu.uiProvider(key);
 		if (key.getA() != IGuiTexture.EMPTY) item.getChildren().getFirst().layout(l -> l.marginLeft(3).marginRight(2).width(7).height(7));

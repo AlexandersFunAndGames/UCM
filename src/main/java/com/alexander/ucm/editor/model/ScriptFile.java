@@ -46,7 +46,7 @@ public final class ScriptFile {
 		AI,
 		KEY,
 		TAG,
-		ROW("actions"),
+		ROW("actions", "value"),
 		OTHER;
 
 		private final Set<String> roots;

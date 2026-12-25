@@ -41,6 +41,7 @@ import java.util.stream.Stream;
 
 final class PreviewMob implements Preview {
 	private final EntityType<?> type;
+	private final Drafts drafts;
 	@Nullable
 	private final Entity entity;
 	private final Map<String, Posed> posed = new HashMap<>(), items = new HashMap<>();
@@ -53,8 +54,9 @@ final class PreviewMob implements Preview {
 	@Nullable
 	private Map<Animation.Original, Supplier<JsonObject>> originals;
 
-	PreviewMob(EntityType<?> type, Level level) {
+	PreviewMob(EntityType<?> type, Level level, Drafts drafts) {
 		this.type = type;
+		this.drafts = drafts;
 		entity = create(level);
 		if (entity == null) {
 			problem = Component.translatable("ucm.animator.mob.missing", type.getDescription());
@@ -146,7 +148,8 @@ final class PreviewMob implements Preview {
 		}
 	}
 
-	private void draw(Animation animation, Animation held, Playing playing, float partialTick, PoseStack pose, MultiBufferSource buffers) {
+	private void draw(Animation animation, Animation held, Playing bare, float partialTick, PoseStack pose, MultiBufferSource buffers) {
+		Playing playing = bare.with(null, drafts.values(animation.id()));
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		dispatcher.setRenderShadow(false);
 		try {

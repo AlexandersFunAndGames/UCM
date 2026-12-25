@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class BladeSampler {
+	// same transform as LivingEntityRenderer and PlayerRenderer.scale
 	public static final Matrix4f ROOT = new Matrix4f().rotateY(Mth.PI).scale(-0.9375F, -0.9375F, 0.9375F).translate(0, -1.501F, 0);
 	private static final FirstPerson.Hand RIGHT = new FirstPerson.Hand(), LEFT = new FirstPerson.Hand();
 	private static final Shape[] SHAPES = new Shape[2];
@@ -40,23 +41,28 @@ public final class BladeSampler {
 	private record Shape(BakedModel model, List<Vector3f> corners) {
 	}
 
-	public static List<Blade> sample(AbstractClientPlayer player, InteractionHand hand, Animation animation, float from, float to, int steps) {
+	public static List<Blade> sample(AbstractClientPlayer player, InteractionHand hand, Animation animation, Map<String, Float> values,
+									 float from, float to, int steps) {
 		float start = animation.wrap(from);
 		List<Float> times = new ArrayList<>();
 		for (int i = 0; i <= steps; i++) times.add(start + (to - from) * i / steps);
-		return sample(player, hand, animation, times);
+		return sample(player, hand, animation, values, times);
 	}
 
-	public static List<Blade> tick(AbstractClientPlayer player, InteractionHand hand, @Nullable Animation animation, int since) {
+	public static List<Blade> tick(AbstractClientPlayer player, InteractionHand hand, @Nullable Animation animation,
+								   Map<String, Float> values, int since) {
 		float from = since / 20F;
 		if (animation == null || animation.loop() == Animation.Loop.ONCE && from >= animation.length()) return List.of();
-		return sample(player, hand, animation, from, from + 0.05F, 8);
+		return sample(player, hand, animation, values, from, from + 0.05F, 8);
 	}
 
-	public static List<Blade> sample(AbstractClientPlayer player, InteractionHand hand, Animation animation, List<Float> times) {
-		PlayerModel<AbstractClientPlayer> model = ((PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().<AbstractClientPlayer>getRenderer(player)).getModel();
+	public static List<Blade> sample(AbstractClientPlayer player, InteractionHand hand, Animation animation, Map<String, Float> values,
+									 List<Float> times) {
+		var renderer = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().<AbstractClientPlayer>getRenderer(player);
+		PlayerModel<AbstractClientPlayer> model = renderer.getModel();
 		boolean main = hand == InteractionHand.MAIN_HAND, right = main == (player.getMainArm() == HumanoidArm.RIGHT);
 		ItemStack item = player.getItemInHand(hand), other = main ? player.getOffhandItem() : player.getMainHandItem();
+		// safe to overwrite, the renderer sets all of these again before drawing
 		model.attackTime = 0;
 		model.riding = false;
 		model.crouching = false;
@@ -65,7 +71,7 @@ public final class BladeSampler {
 		model.leftArmPose = armPose(right ? other : item);
 		Matrix4f inHand = item.isEmpty() || item.getItem() instanceof BlockItem ? null : inHand(player, item, right);
 		Animation held = animation.hold();
-		List<Playing> playing = List.of(new Playing(held, 0, 1, 0, 0));
+		List<Playing> playing = List.of(new Playing(held, 0, 1, 0, 0).with(null, values));
 		List<Blade> swing = new ArrayList<>();
 		for (float time : times) swing.add(blade(player, model, playing, time * 20, right, inHand));
 		return swing;
@@ -75,6 +81,7 @@ public final class BladeSampler {
 		return held.isEmpty() ? HumanoidModel.ArmPose.EMPTY : HumanoidModel.ArmPose.ITEM;
 	}
 
+	// ItemInHandLayer turns the item before the model's own display transform
 	private static Matrix4f inHand(LivingEntity player, ItemStack item, boolean right) {
 		PoseStack pose = new PoseStack();
 		pose.mulPose(Axis.XP.rotationDegrees(-90));
@@ -85,6 +92,7 @@ public final class BladeSampler {
 		return pose.last().pose();
 	}
 
+	// same list instance while the model stays the same
 	public static List<Vector3f> corners(LivingEntity holder, ItemStack held, boolean right) {
 		if (held.isEmpty()) return new ArrayList<>();
 		ItemRenderer renderer = Minecraft.getInstance().getItemRenderer();
@@ -94,8 +102,11 @@ public final class BladeSampler {
 		ItemDisplayContext hand = right ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
 		List<Vector3f> drawn = new ArrayList<>();
 		PoseStack turned = new PoseStack(), back = new PoseStack();
+		// applyTransform can swap in a different model for the hand
 		boolean sprite = !model.applyTransform(hand, turned, !right).isGui3d();
+		// render() applies the hand transform again, cancel it out first
 		back.mulPose(turned.last().pose().invert());
+		// no glint, its wrapped buffer would hide the quads from Corners
 		ItemStack plain = held.copy();
 		plain.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false);
 		renderer.render(plain, hand, !right, back, layer -> new Corners(drawn, sprite), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, model);
@@ -109,7 +120,8 @@ public final class BladeSampler {
 		return new Matrix4f().translate((right ? 1 : -1) / 16F, -0.625F, 0.125F).mul(inHand(holder, held, right));
 	}
 
-	private static Blade blade(AbstractClientPlayer player, PlayerModel<AbstractClientPlayer> model, List<Playing> playing, float ticks, boolean right, Matrix4f inHand) {
+	private static Blade blade(AbstractClientPlayer player, PlayerModel<AbstractClientPlayer> model, List<Playing> playing, float ticks,
+							   boolean right, Matrix4f inHand) {
 		model.setupAnim(player, 0, 0, 0, 0, 0);
 		List<Bone> touched = ModelAnimator.pose(model, player, playing, ticks, 0, new ArrayList<>());
 		PoseStack pose = new PoseStack();
@@ -126,7 +138,8 @@ public final class BladeSampler {
 	}
 
 	private static Vec3 point(AbstractClientPlayer player, PoseStack pose, float x, float y, float z) {
-		return new Vec3(pose.last().pose().transformPosition(new Vector3f(x, y, z))).subtract(0, player.getDefaultDimensions(Pose.STANDING).eyeHeight(), 0);
+		Vec3 point = new Vec3(pose.last().pose().transformPosition(new Vector3f(x, y, z)));
+		return point.subtract(0, player.getDefaultDimensions(Pose.STANDING).eyeHeight(), 0);
 	}
 
 	private BladeSampler() {

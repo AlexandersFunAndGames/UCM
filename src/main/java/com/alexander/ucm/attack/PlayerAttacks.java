@@ -25,6 +25,7 @@ public final class PlayerAttacks {
 	private static final Map<Player, State> STATES = new HashMap<>();
 	private static final int LOOKBACK = 20;
 	public static final int FADE = 3;
+	// ticks, packets arrive a bit off the client timeline
 	public static final int SLACK = 2;
 	private static final int MAX_SLACK = 5;
 
@@ -34,6 +35,7 @@ public final class PlayerAttacks {
 		@Nullable
 		private Playing playing;
 		private long landedAt = -1;
+		// a request for the first close hit can arrive after a later one
 		private long landedFrom = -1;
 
 		private Run(Attack attack, int sequence) {
@@ -89,7 +91,8 @@ public final class PlayerAttacks {
 
 		private boolean almostOver() {
 			Animation animation = running.playing.animation();
-			return animation.loop() != Animation.Loop.LOOP && Animator.seconds(running.playing, player.level().getGameTime() + slack(player)) >= animation.length();
+			return animation.loop() != Animation.Loop.LOOP
+				&& Animator.seconds(running.playing, player.level().getGameTime() + slack(player)) >= animation.length();
 		}
 
 		@Override
@@ -120,6 +123,7 @@ public final class PlayerAttacks {
 		}
 	}
 
+	// the client hears of the hit late, the window may have closed
 	private record SinceHit(State state) implements Chain {
 		@Override
 		@Nullable
@@ -159,6 +163,7 @@ public final class PlayerAttacks {
 		return Math.min(SLACK + latency(player) / 100, MAX_SLACK);
 	}
 
+	// server starts are negative and reach the client a round trip late
 	public static int lateSlack(Player player, Playing playing) {
 		return slack(player) + (playing.number() < 0 ? roundTrip(player) : 0);
 	}
@@ -175,6 +180,7 @@ public final class PlayerAttacks {
 		}
 		state.sequence = sequence;
 		refuseWaiting(state);
+		// a script attack the client hasn't seen is about to replace this
 		if (played < state.told) {
 			refuse(state, id, sequence);
 			return;
@@ -193,9 +199,11 @@ public final class PlayerAttacks {
 		Request request = state.waiting;
 		Attack attack = request.attack;
 		boolean onHit = attack.input().equals(Move.Trigger.HIT);
-		boolean may = !ThrownRow.threw(player) && player.isAlive() && !player.isSpectator() && !Hits.stunned(player) && attack.fits(player) && attack.ready(onHit ? new SinceHit(state) : state);
+		boolean may = !ThrownRow.threw(player) && player.isAlive() && !player.isSpectator() && !Hits.stunned(player)
+			&& attack.fits(player) && attack.ready(onHit ? new SinceHit(state) : state);
 		if (may && onHit) may = state.run().landedAt >= 0;
 		if (may && (attack.input().equals(Move.Trigger.LAND) && !grounded(player) || !attack.canStart(player, request.held))) {
+			// sprinting and on ground reach the server late
 			if (player.level().getGameTime() < request.until) return;
 			may = false;
 		}
@@ -204,6 +212,7 @@ public final class PlayerAttacks {
 		else deny(state, attack.id(), request.sequence);
 	}
 
+	// the client already stopped its old attack. not stop(), late hits still count
 	private static void deny(State state, ResourceLocation attack, int sequence) {
 		refuse(state, attack, sequence);
 		if (state.running != null) cancel(state.player, state);
@@ -221,6 +230,7 @@ public final class PlayerAttacks {
 		if (state.running != null && state.running.sequence == sequence) {
 			state.told = state.played;
 			if (player instanceof ServerPlayer serverPlayer) PlatformHelper.getInstance().playAttack(serverPlayer, attack.id(), sequence);
+			tellValues(player, state.running.playing);
 			if (state.running.landedAt >= 0) tellLanded(player, state.running);
 		} else if (replaced != null) {
 			refuse(state, replaced.attack.id(), replaced.sequence);
@@ -252,6 +262,7 @@ public final class PlayerAttacks {
 			attack.start().run(player, attack.animation() == null ? null : run);
 			if (state.running == run && run.playing == null) {
 				close(player, state);
+				// the play block failed here but not on the client, cancel it there
 				if (attack.animation() != null) refuse(state, attack.id(), sequence);
 			}
 		} finally {
@@ -268,9 +279,12 @@ public final class PlayerAttacks {
 		if (state.running != null) cancel(player, state);
 	}
 
+	// the client already stopped the row, so timing doesn't matter
 	public static void stopRow(Player player, ResourceLocation id, int number, int index) {
 		State state = STATES.get(player);
-		if (state == null || !player.isAlive() || Scripts.current().animationStops().getOrDefault(id, List.of()).stream().noneMatch(row -> row.index() == index)) return;
+		if (state == null || !player.isAlive() || Scripts.current().animationStops().getOrDefault(id, List.of()).stream().noneMatch(row -> row.index() == index)) {
+			return;
+		}
 		Request waiting = state.waiting;
 		if (waiting != null && waiting.sequence == number) {
 			Attack.Play play = waiting.attack.animation();
@@ -279,6 +293,7 @@ public final class PlayerAttacks {
 			if (state.running != null) end(player, state);
 		} else if (state.running != null && state.running.sequence == number && state.running.playing.animation().id().equals(id)) {
 			Playing playing = close(player, state).playing;
+			// hits from before the stop can still arrive
 			if (Animator.has(player, playing)) Animator.endToOthers(player, id, FADE);
 		}
 	}
@@ -298,6 +313,7 @@ public final class PlayerAttacks {
 		return state != null && state.running != null && state.running.playing != null && state.almostOver();
 	}
 
+	// get this before the hit, its triggers can start another attack
 	@Nullable
 	public static Run current(Player player) {
 		State state = STATES.get(player);
@@ -331,13 +347,24 @@ public final class PlayerAttacks {
 		if (state == null || state.running == null || state.running.playing == null) return false;
 		Playing playing = state.running.playing;
 		long now = player.level().getGameTime();
-		return AnimationSkip.landing(Scripts.current().animationSkips().getOrDefault(playing.animation().id(), List.of()), playing, now - lateSlack(player, playing), now + slack(player));
+		var skips = Scripts.current().animationSkips().getOrDefault(playing.animation().id(), List.of());
+		return AnimationSkip.landing(skips, playing, now - lateSlack(player, playing), now + slack(player));
 	}
 
 	public static void playOwn(Player player, Run run, Playing playing, Map<String, Object> values) {
-		if (STATES.get(player).running != run) return;
-		run.playing = playing;
-		Animator.playToOthers(player, playing, values, run.attack);
+		Playing own = Animator.workOut(player, playing, values);
+		State state = STATES.get(player);
+		// working out the values can have stopped the attack
+		if (state.running != run) return;
+		run.playing = own;
+		Animator.playToOthers(player, own, values, run.attack);
+		if (-run.sequence <= state.told) tellValues(player, own);
+	}
+
+	private static void tellValues(Player player, Playing playing) {
+		if (player instanceof ServerPlayer serverPlayer && (playing.rows() != null || !playing.values().isEmpty())) {
+			PlatformHelper.getInstance().attackValues(serverPlayer, playing);
+		}
 	}
 
 	public static void jumped(Player player, Playing from, Playing to) {
@@ -346,6 +373,7 @@ public final class PlayerAttacks {
 	}
 
 	public static void tick(Player player) {
+		// here since a thrown weapon can be in a chunk that doesn't tick
 		ThrownRow.out(player);
 		State state = STATES.get(player);
 		if (state == null) return;
@@ -362,6 +390,7 @@ public final class PlayerAttacks {
 			cancel(player, state);
 		} else if (animation.loop() != Animation.Loop.LOOP && Animator.seconds(playing, player.level().getGameTime()) >= animation.length()) {
 			state.ended = close(player, state);
+			// nothing else would ever end a HOLD animation
 			if (animation.loop() == Animation.Loop.HOLD) Animator.endToOthers(player, animation.id(), playing.fadeOut());
 			else Animator.end(player, animation.id());
 		}

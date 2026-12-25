@@ -33,6 +33,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+// edits go into the json and leave unknown fields alone
 public final class Clip extends Draft {
 	public static final float SAME_TIME = 0.0005F;
 
@@ -51,6 +52,7 @@ public final class Clip extends Draft {
 	private EditorFiles.Edit goal;
 	@Nullable
 	private Supplier<Entity> viewer;
+	private Supplier<Map<String, Float>> values = Map::of;
 
 	public Clip(ResourceLocation file, String name, JsonObject json) {
 		super(file, json);
@@ -86,6 +88,7 @@ public final class Clip extends Draft {
 		return empty(file, name, new JsonObject());
 	}
 
+	// mobs hold their arms up, so override that or keys add on top
 	public static Clip emptyForMob(ResourceLocation file, String name) {
 		JsonObject json = new JsonObject();
 		json.addProperty("override_previous_animation", true);
@@ -100,8 +103,9 @@ public final class Clip extends Draft {
 		return made;
 	}
 
-	public void viewer(@Nullable Supplier<Entity> viewer) {
+	public void viewer(@Nullable Supplier<Entity> viewer, Supplier<Map<String, Float>> values) {
 		this.viewer = viewer;
+		this.values = values;
 	}
 
 	public Animation animation() {
@@ -142,6 +146,8 @@ public final class Clip extends Draft {
 		if (channel == null || entity == null && hasFormula(bone, kind)) return new float[] {rest, rest, rest};
 		MolangContext context = new MolangContext();
 		context.entity = entity;
+		context.values = values.get();
+		// match the preview clock, recorded poses use 0
 		context.partialTick = animation.copyOf() != null && animation.copyOf().recorded() ? 0 : time * 20;
 		Vector3f out = new Vector3f();
 		channel.sample(time, context, out);
@@ -187,11 +193,13 @@ public final class Clip extends Draft {
 		set(bone, kind, time, vector);
 	}
 
+	// drags send all three axes, unmoved formula axes stay formulas
 	private void keepFormulas(String bone, Kind kind, float time, JsonArray vector) {
 		float at = keyAt(bone, kind, time);
 		if (Float.isNaN(at)) return;
 		JsonElement key = keys(bone, kind).get(at);
 		float[] now = value(bone, kind, time);
+		// the preview handles round this much
 		float slack = kind == Kind.SCALE ? 0.006F : 0.06F;
 		for (int i = 0; i < 3; i++) {
 			JsonElement was = axis(key, i);
@@ -199,6 +207,7 @@ public final class Clip extends Draft {
 		}
 	}
 
+	// scale can be a single value, and some keys are wrapped in an object
 	private static JsonElement axis(JsonElement value, int axis) {
 		if (value instanceof JsonArray array) return array.get(axis);
 		if (value instanceof JsonObject key) return axis(key.get(key.has("vector") ? "vector" : key.has("post") ? "post" : "pre"), axis);
@@ -220,6 +229,7 @@ public final class Clip extends Draft {
 		});
 	}
 
+	// every edit reparses the animation, so many keys go in one
 	public void set(Map<Key, Vector3f> values) {
 		change(List.copyOf(values.keySet()), (all, key) -> {
 			float there = near(all.keySet(), key.time);
@@ -233,6 +243,7 @@ public final class Clip extends Draft {
 		else keys.put(at, vector);
 	}
 
+	// writes each channel once, so hundreds of keys stay fast
 	private void change(List<Key> keys, BiConsumer<TreeMap<Float, JsonElement>, Key> change) {
 		Map<Track, List<Key>> tracks = keys.stream().sorted(Comparator.comparing(Key::time)).collect(Collectors.groupingBy(Key::track));
 		if (tracks.isEmpty()) return;
@@ -256,9 +267,11 @@ public final class Clip extends Draft {
 		change(keys, (all, key) -> all.remove(key.time));
 	}
 
+	// empty when an unmoved key is in the way, nothing moves
 	public List<Key> move(List<Key> keys, List<Float> to) {
 		Map<Track, TreeMap<Float, JsonElement>> tracks = new HashMap<>();
 		List<JsonElement> values = new ArrayList<>();
+		// remove all first, one can land where another was
 		for (Key key : keys) {
 			JsonElement value = tracks.computeIfAbsent(key.track, track -> keys(track.bone, track.kind)).remove(key.time);
 			if (value == null) return List.of();
@@ -276,10 +289,14 @@ public final class Clip extends Draft {
 		return moved;
 	}
 
+	// copied times are relative to the first key
 	public Map<Key, JsonObject> copyKeys(List<Key> keys) {
 		float first = keys.stream().map(Key::time).min(Comparator.naturalOrder()).orElse(0F);
 		Map<Key, JsonObject> copied = new LinkedHashMap<>();
-		for (Key key : keys) copied.put(new Key(key.track, key.time - first), wholeKey(key.track, key.time, keys(key.track.bone, key.track.kind).get(key.time)));
+		for (Key key : keys) {
+			JsonElement value = keys(key.track.bone, key.track.kind).get(key.time);
+			copied.put(new Key(key.track, key.time - first), wholeKey(key.track, key.time, value));
+		}
 		return copied;
 	}
 
@@ -311,7 +328,8 @@ public final class Clip extends Draft {
 	}
 
 	public float easingArg(String bone, Kind kind, float time) {
-		if (!(keys(bone, kind).get(keyAt(bone, kind, time)) instanceof JsonObject key) || !(key.get("easingArgs") instanceof JsonArray args) || args.isEmpty()) return Float.NaN;
+		JsonElement value = keys(bone, kind).get(keyAt(bone, kind, time));
+		if (!(value instanceof JsonObject key) || !(key.get("easingArgs") instanceof JsonArray args) || args.isEmpty()) return Float.NaN;
 		return args.get(0).getAsFloat();
 	}
 
@@ -344,6 +362,7 @@ public final class Clip extends Draft {
 		});
 	}
 
+	// lerp_mode smooths both sides but easing only the way in
 	private static void unsmooth(TreeMap<Float, JsonElement> keys, float at) {
 		Float before = keys.lowerKey(at), after = keys.higherKey(at);
 		if (isSmooth(keys.get(at)) && after != null) smoothIn(keys, after);
@@ -354,6 +373,7 @@ public final class Clip extends Draft {
 		if (isSmooth(keys.get(at))) keys.get(at).getAsJsonObject().remove("lerp_mode");
 	}
 
+	// a key can't have both, its own easing wins
 	private static void smoothIn(TreeMap<Float, JsonElement> keys, float at) {
 		JsonObject key = object(keys.get(at));
 		if (key.has("easing") && Easing.byName(key.get("easing").getAsString()) != Easing.LINEAR) return;
@@ -389,6 +409,7 @@ public final class Clip extends Draft {
 
 	private JsonObject wholeKey(Track track, float time, JsonElement key) {
 		JsonObject whole = object(key.deepCopy());
+		// can be smooth only through the previous key, which isn't copied
 		if (!isSmooth(whole) && easing(track.bone, track.kind, time) == Easing.CATMULLROM) whole.addProperty("easing", name(Easing.CATMULLROM));
 		return whole;
 	}
@@ -452,6 +473,7 @@ public final class Clip extends Draft {
 	@Override
 	protected void edit(Runnable change) {
 		super.edit(() -> {
+			// moving the last key would change the length, so write it down first
 			if (!json.has("animation_length") && animation.length() > 0) json.add("animation_length", number(animation.length(), 4));
 			change.run();
 		});

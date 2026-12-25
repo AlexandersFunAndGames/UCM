@@ -9,8 +9,10 @@ import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -33,11 +35,30 @@ public record AnimationValues(Map<String, Object> defaults, Set<String> broken) 
 			if (!Parser.isName(name)) parser.fail(where, "'" + name + "' can't be a name, use one like \"damage\"");
 			else if (taken.contains(name)) parser.fail(where, "$" + name + " is already something else here");
 			else if (name.equals("type")) parser.fail(where, "a value can't be called type, a play block couldn't pass it");
-			else if (entry.getValue() instanceof JsonPrimitive p && parser.expr(p, where) instanceof Expr.Literal literal) defaults.put(name, plain(literal.value()));
+			else if (entry.getValue() instanceof JsonPrimitive p && parser.expr(p, where) instanceof Expr.Literal literal)
+				defaults.put(name, plain(literal.value()));
 			else parser.fail(where, "expected a number, a text or true or false");
 			if (!defaults.containsKey(name)) broken.add(name);
 		});
 		return new AnimationValues(defaults, broken);
+	}
+
+	public static Map<ResourceLocation, Map<String, Float>> load(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots) {
+		Map<ResourceLocation, Map<String, Float>> values = new HashMap<>();
+		AnimationRows.entries(files, spots, (animation, entry, where) -> {
+			if (entry.has("values")) values.put(animation.id(),
+				numbers(parse(entry.get("values"), where.child("values"), Set.of(), new Parser(where.file(), new ArrayList<>())).defaults));
+		});
+		return values;
+	}
+
+	public static Map<String, Float> numbers(Map<String, Object> values) {
+		Map<String, Float> numbers = new LinkedHashMap<>();
+		values.forEach((name, value) -> {
+			if (value instanceof Number number) numbers.put(name, number.floatValue());
+			else if (value instanceof Boolean flag) numbers.put(name, flag ? 1F : 0F);
+		});
+		return numbers;
 	}
 
 	private static Object plain(JsonPrimitive p) {

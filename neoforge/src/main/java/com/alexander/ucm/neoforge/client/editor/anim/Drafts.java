@@ -111,7 +111,8 @@ final class Drafts {
 		Set<ResourceLocation> fitting = new TreeSet<>();
 		sources.forEach((id, source) -> {
 			Set<String> keyed = source.animation.bones().keySet();
-			if (source.file.equals(imported) || isTheirs(source.animation) || bones.containsAll(keyed) && (own == null || isFor(source.file, own) || !keyed.isEmpty())) fitting.add(id);
+			boolean bonesFit = bones.containsAll(keyed) && (own == null || isFor(source.file, own) || !keyed.isEmpty());
+			if (source.file.equals(imported) || isTheirs(source.animation) || bonesFit) fitting.add(id);
 		});
 		clips.forEach((id, open) -> {
 			Set<String> keyed = open.animation().bones().keySet();
@@ -128,6 +129,7 @@ final class Drafts {
 		imported = file;
 		JsonObject section = converted.get("ucm") instanceof JsonObject object ? object : new JsonObject();
 		List<Draft> made = new ArrayList<>();
+		// the server refuses a file over MAX_JSON
 		JsonObject written = new JsonObject(), fitting = new JsonObject();
 		written.addProperty("format_version", "1.8.0");
 		written.add("animations", fitting);
@@ -165,6 +167,7 @@ final class Drafts {
 	}
 
 	private boolean isTaken(ResourceLocation animation) {
+		// canOpen also covers animations the loader skipped
 		return ClientAnimations.ids().contains(animation) || canOpen(animation);
 	}
 
@@ -177,6 +180,7 @@ final class Drafts {
 		return own != null && own.getPath().equals(file.getPath());
 	}
 
+	// geckolib ignores missing bones
 	private boolean isTheirs(Animation animation) {
 		return animation.copyOf() != null && originals.values().stream().anyMatch(original -> original.file().equals(animation.copyOf().file()));
 	}
@@ -202,7 +206,8 @@ final class Drafts {
 
 	boolean hasOwn(EntityType<?> mob) {
 		String path = "animations/" + EntityType.getKey(mob).getPath();
-		return Stream.concat(sources.values().stream().map(Source::file), clips.values().stream().map(Draft::file)).anyMatch(file -> file.getPath().equals(path));
+		return Stream.concat(sources.values().stream().map(Source::file), clips.values().stream().map(Draft::file))
+			.anyMatch(file -> file.getPath().equals(path));
 	}
 
 	@Nullable
@@ -243,6 +248,11 @@ final class Drafts {
 		return clips.get(id) == open ? rows.get(id) : null;
 	}
 
+	Map<String, Float> values(ResourceLocation id) {
+		Rows open = rows.get(id);
+		return open == null ? ClientAnimations.values(id) : open.defaults();
+	}
+
 	void openRows(Clip open) {
 		ResourceLocation id = open.animation().id();
 		if (clips.get(id) != open || waiting.containsKey(open)) return;
@@ -264,8 +274,11 @@ final class Drafts {
 		return sections.containsKey(file) && sections.get(file).get(name) instanceof JsonObject entry ? entry : new JsonObject();
 	}
 
+	// only with a dirty clip, the server refuses rows alone
 	void fileGone(ResourceLocation file) {
-		rows.values().stream().filter(open -> open.file().equals(file) && clips.containsKey(open.animation()) && clips.get(open.animation()).dirty()).forEach(open -> open.saved(new JsonObject()));
+		rows.values().stream()
+			.filter(open -> open.file().equals(file) && clips.containsKey(open.animation()) && clips.get(open.animation()).dirty())
+			.forEach(open -> open.saved(new JsonObject()));
 	}
 
 	private boolean canDrop(Rows open) {
@@ -279,6 +292,7 @@ final class Drafts {
 	boolean arrived(EditorSectionPayload answer) {
 		ResourceLocation file = ResourceLocation.parse(answer.id());
 		if (!asked.contains(file)) return false;
+		// stays in asked so a refused file isn't requested again
 		if (!answer.refused().isEmpty()) return true;
 		asked.remove(file);
 		sections.put(file, JsonParser.parseString(answer.json()).getAsJsonObject());
@@ -332,7 +346,8 @@ final class Drafts {
 	@Nullable
 	ResourceLocation rival(Animation copy) {
 		return Stream.concat(sources.values().stream().map(Source::animation), clips.values().stream().map(Clip::animation))
-			.filter(other -> other.replaces() && other.copyOf().equals(copy.copyOf()) && !other.id().equals(copy.id())).map(Animation::id).findFirst().orElse(null);
+			.filter(other -> other.replaces() && other.copyOf().equals(copy.copyOf()) && !other.id().equals(copy.id()))
+			.map(Animation::id).findFirst().orElse(null);
 	}
 
 	boolean canRemove(@Nullable Clip open, @Nullable ResourceLocation file) {
@@ -382,7 +397,9 @@ final class Drafts {
 	}
 
 	boolean unsaved(Entry entry) {
-		if (entry.goal() != null && entry.phase() == null) return entry.goal().phases().stream().flatMap(phase -> phase.animations().stream()).anyMatch(this::dirty);
+		if (entry.goal() != null && entry.phase() == null) {
+			return entry.goal().phases().stream().flatMap(phase -> phase.animations().stream()).anyMatch(this::dirty);
+		}
 		return dirty(entry.id());
 	}
 
@@ -394,6 +411,7 @@ final class Drafts {
 		return Stream.concat(clips.keySet().stream(), rows.keySet().stream()).distinct();
 	}
 
+	// clip before rows, rows need the animation in the file
 	private Stream<Draft> changes(ResourceLocation id) {
 		return Stream.of(clips.get(id), rows.get(id)).filter(draft -> draft != null && draft.dirty());
 	}
@@ -411,7 +429,9 @@ final class Drafts {
 	}
 
 	List<String> unsavedNames() {
-		return unsaved().stream().map(draft -> draft instanceof Clip open ? open.animation().id().getPath() : ((Rows) draft).animation().getPath()).distinct().toList();
+		return unsaved().stream()
+			.map(draft -> draft instanceof Clip open ? open.animation().id().getPath() : ((Rows) draft).animation().getPath())
+			.distinct().toList();
 	}
 
 	List<Draft> toSave(@Nullable Clip clip) {

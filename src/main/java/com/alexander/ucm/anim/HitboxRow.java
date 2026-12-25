@@ -27,15 +27,17 @@ public record HitboxRow(Where where, int index, float from, float to, Move.Hit h
 	static final Set<String> KEYS = Set.of("from", "to", "shape", "range", "angle", "size", "offset", "yaw", "keyframes", "hand", "part", "speed", "width", "pierce", "returns", "recall", "spin", "tilt", "allies", "through_walls", "target", "actions");
 
 	public static Map<ResourceLocation, List<HitboxRow>> load(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots) {
-		return AnimationRows.load(files, spots, "hitboxes", (animation, json, at, parser, errors) -> {
-			List<HitboxRow> rows = new ArrayList<>();
-			List<JsonElement> list = list(json);
-			for (int i = 0; i < list.size(); i++) {
-				HitboxRow row = parse(animation, list.get(i), i, at.index(i), parser, errors);
-				if (row != null) rows.add(row);
-			}
-			return List.copyOf(rows);
-		});
+		return AnimationRows.load(files, spots, "hitboxes", HitboxRow::parseAll);
+	}
+
+	static List<HitboxRow> parseAll(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors) {
+		List<HitboxRow> rows = new ArrayList<>();
+		List<JsonElement> list = list(json);
+		for (int i = 0; i < list.size(); i++) {
+			HitboxRow row = parse(animation, list.get(i), i, json instanceof JsonArray ? at.index(i) : at, parser, errors);
+			if (row != null) rows.add(row);
+		}
+		return List.copyOf(rows);
 	}
 
 	static List<JsonElement> list(JsonElement json) {

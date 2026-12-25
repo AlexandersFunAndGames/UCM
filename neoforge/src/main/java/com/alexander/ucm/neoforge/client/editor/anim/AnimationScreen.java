@@ -67,7 +67,7 @@ public class AnimationScreen extends FittedScreen {
 	final Press press = new Press(this, stage);
 	private final CopyPanel copyPanel;
 	private final Inspector inspector;
-	private final Timeline timeline;
+	final Timeline timeline;
 
 	private final Saving saving = drafts.saving;
 	@Nullable
@@ -261,7 +261,7 @@ public class AnimationScreen extends FittedScreen {
 			return;
 		}
 		clip = opened;
-		if (clip != null) clip.viewer(() -> preview().entity());
+		if (clip != null) clip.viewer(() -> preview().entity(), () -> drafts.values(opened.animation().id()));
 		boneKeys.clear();
 		if (!saving.busy()) message = null;
 		refresh();
@@ -645,7 +645,7 @@ public class AnimationScreen extends FittedScreen {
 		if (!discarded) EditorClient.DRAFTS.addAll(drafts.unsaved());
 		EditorClient.HISTORY.addAll(drafts.history(discarded));
 		for (Draft draft : Iterables.concat(EditorClient.DRAFTS, EditorClient.HISTORY)) {
-			if (draft instanceof Clip kept) kept.viewer(null);
+			if (draft instanceof Clip kept) kept.viewer(null, Map::of);
 		}
 		stage.closeWindow();
 	}

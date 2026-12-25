@@ -17,13 +17,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+// a thrown weapon can outlive the animation
 public final class ThrownRow implements ThrownWeapon.Thrower {
 	private static final Map<Player, ThrownRow> OUT = new HashMap<>();
 	private final Player owner;
 	private final ThrownWeapon weapon;
+	// a reload makes new rows, so keep the id and index
 	private final ResourceLocation animation;
 	private final int index;
-	private final int number;
+	private final Playing playing;
 	private final long pass;
 	private final Map<String, Object> given;
 
@@ -32,7 +34,7 @@ public final class ThrownRow implements ThrownWeapon.Thrower {
 		this.pass = pass;
 		this.given = given;
 		animation = playing.animation().id();
-		number = playing.number();
+		this.playing = playing;
 		index = row.index();
 		weapon = new ThrownWeapon(owner, row.hit(), this);
 	}
@@ -65,7 +67,9 @@ public final class ThrownRow implements ThrownWeapon.Thrower {
 	@Nullable
 	private AnimationHitbox hitbox() {
 		AnimationHitbox hitbox = Animator.hitbox(animation, index);
-		return hitbox == null || hitbox.row().hit().thrown() == null ? null : hitbox;
+		if (hitbox == null) return null;
+		HitboxRow row = playing.row(hitbox);
+		return row == null || row.hit().thrown() == null ? null : hitbox;
 	}
 
 	@Override
@@ -75,7 +79,7 @@ public final class ThrownRow implements ThrownWeapon.Thrower {
 
 	@Override
 	public boolean canHit(LivingEntity target, Vec3 from) {
-		HitboxRow row = hitbox().row();
+		HitboxRow row = playing.row(hitbox());
 		return row.canTarget(owner, target) && (row.throughWalls() || Hits.seen(owner, from, target.getBoundingBox()));
 	}
 
@@ -85,9 +89,10 @@ public final class ThrownRow implements ThrownWeapon.Thrower {
 		AnimationHitbox hitbox = hitbox();
 		Map<String, Object> values = Scripts.current().animationValues().getOrDefault(animation, AnimationValues.NONE).with(given);
 		for (LivingEntity target : targets) {
+			// earlier actions can kill the thrower or remove the weapon
 			if (!flying(weapon)) return;
-			if (!hitbox.row().canTarget(owner, target) || !struck.add(target.getId())) continue;
-			Animator.take(owner, animation, number, pass, target);
+			if (!playing.row(hitbox).canTarget(owner, target) || !struck.add(target.getId())) continue;
+			Animator.take(owner, animation, playing.number(), pass, target);
 			hitbox.run(owner, target, struck.size() == 1, way, values, PlatformHelper.getInstance().stepBudget());
 		}
 	}

@@ -10,10 +10,11 @@ import org.joml.Vector3f;
 
 import java.util.List;
 
+// not mirrored for left handers, the animations aren't either
 public final class CameraRows {
 	private static final float EASE = 3;
 	private static final Vector3f last = new Vector3f(), rest = new Vector3f();
-	private static long set;
+	private static long playingKey;
 	private static double drawn, changed;
 
 	public static void camera(ViewportEvent.ComputeCameraAngles event) {
@@ -27,9 +28,9 @@ public final class CameraRows {
 			return;
 		}
 		Vector3f angles = new Vector3f();
-		long playing = angles(mc.player.getId(), now, angles);
-		if (playing != set) {
-			set = playing;
+		long key = angles(mc.player.getId(), now, angles);
+		if (key != playingKey) {
+			playingKey = key;
 			last.sub(angles, rest);
 			changed = now;
 		}
@@ -44,16 +45,18 @@ public final class CameraRows {
 		long key = 0;
 		if (playing == null) return key;
 		for (Playing p : playing) {
-			List<AnimationCamera> keys = ClientAnimations.cameras(p.animation().id());
+			List<AnimationCamera> keys = ClientAnimations.cameras(p);
 			if (keys.isEmpty() || p.over(now)) continue;
 			sum.add(AnimationCamera.at(keys, p.seconds(now)));
 			key = 31 * (31 * key + p.start() + 1) + p.lap(now);
+			// rows still coming from the server, the hash has to change when they arrive
+			if (ClientAnimations.waits(p)) key = ~key;
 		}
 		return key;
 	}
 
 	static void reset() {
-		set = 0;
+		playingKey = 0;
 		drawn = changed = 0;
 		last.zero();
 		rest.zero();

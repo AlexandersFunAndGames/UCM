@@ -17,6 +17,7 @@ import com.alexander.ucm.script.Where;
 import com.alexander.ucm.neoforge.AttackCancelPayload;
 import com.alexander.ucm.neoforge.AttackLandedPayload;
 import com.alexander.ucm.neoforge.AttackPlayPayload;
+import com.alexander.ucm.neoforge.AttackValuesPayload;
 import com.alexander.ucm.neoforge.StunPayload;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
@@ -49,6 +50,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+// the pack's slash is 20 ticks with a combo window from tick 10, poke is 4 ticks
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
 public class AttackFileTests {
@@ -64,7 +66,7 @@ public class AttackFileTests {
 
 	static ServerPlayer player(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(), ConnectionProtocol.PLAY).addAll(List.of(AttackCancelPayload.TYPE.id(), AttackPlayPayload.TYPE.id(), AttackLandedPayload.TYPE.id(), StunPayload.TYPE.id()));
+		ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(), ConnectionProtocol.PLAY).addAll(List.of(AttackCancelPayload.TYPE.id(), AttackPlayPayload.TYPE.id(), AttackLandedPayload.TYPE.id(), AttackValuesPayload.TYPE.id(), StunPayload.TYPE.id()));
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD));
 		return player;
 	}
@@ -73,6 +75,7 @@ public class AttackFileTests {
 		PlayerAttacks.request(player, id(attack), sequence, 0, 0);
 	}
 
+	// nobody ticks a mock player, each step runs right after its tick and the last step ends the test
 	static void steps(GameTestHelper helper, ServerPlayer player, Map<Integer, Runnable> steps) {
 		int last = steps.keySet().stream().mapToInt(Integer::intValue).max().orElseThrow();
 		for (int i = 1; i <= last; i++) {
@@ -291,6 +294,7 @@ public class AttackFileTests {
 		}));
 	}
 
+	// the client's copy of the attack has ended by then
 	@GameTest(template = "empty")
 	public static void theNextOneCanComeATickEarly(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
@@ -303,6 +307,7 @@ public class AttackFileTests {
 		}));
 	}
 
+	// a reload reaches every other test too, so this runs in the editor batch
 	@GameTest(template = "empty", batch = "ucm_editor")
 	public static void aReloadEndsAttacks(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
@@ -361,6 +366,7 @@ public class AttackFileTests {
 		}, 2, () -> {
 			helper.assertValueEqual("[]", playing(player), "playing with a stick");
 			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD));
+			// an attack that is still running would refuse this request
 			request(player, "slash_1", 2);
 			Hits.stun(player, 1);
 			helper.assertValueEqual("[]", playing(player), "playing while stunned");
@@ -372,6 +378,7 @@ public class AttackFileTests {
 		}, 5, () -> helper.assertValueEqual("[]", playing(player), "playing while dead")));
 	}
 
+	// the breeze rod's swing hits all around and can chain the whole time, swing_hit and swing_land follow it
 	@GameTest(template = "empty")
 	public static void aHitAttackNeedsALandedHit(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
@@ -401,6 +408,7 @@ public class AttackFileTests {
 		}));
 	}
 
+	// stab hits for its whole 20 ticks but its window closes after 6
 	@GameTest(template = "empty")
 	public static void aWindowThatClosedAfterTheHitStillCounts(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
@@ -448,6 +456,25 @@ public class AttackFileTests {
 		}));
 	}
 
+	// reach computes its range after the client already knows the play number
+	@GameTest(template = "empty")
+	public static void anAttackGetsItsResults(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		steps(helper, player, Map.of(2, () -> {
+			helper.assertTrue(PlayerAttacks.play(player, Scripts.current().attacks().attack(id("reach")), false), "reach didn't start");
+			EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+			channel.flushOutbound();
+			List<String> told = new ArrayList<>();
+			for (Object message : channel.outboundMessages()) {
+				if (!(message instanceof ClientboundCustomPayloadPacket packet)) continue;
+				if (packet.payload() instanceof AttackPlayPayload play) told.add("play " + play.sequence());
+				if (packet.payload() instanceof AttackValuesPayload own) told.add(own.animation().getPath() + " " + own.sequence() + " " + own.results() + " " + own.values());
+			}
+			helper.assertValueEqual(List.of("play -1", "values.reach -1 [4.0] {reach=3.0}"), told, "what the client heard");
+		}));
+	}
+
+	// guard's second stops row is ticks 8 to 12 which the server doesn't check, its cooldown is 20
 	@GameTest(template = "empty")
 	public static void aStopsRowEndsTheAttack(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
@@ -459,6 +486,7 @@ public class AttackFileTests {
 			PlayerAttacks.stopRow(player, id("attack.heavy"), 1, 0);
 		}, 4, () -> {
 			helper.assertTrue(PlayerAttacks.playing(player, id("guard")), "a wrong row, play or animation stopped it");
+			// the client goes by its own time and stopped already
 			PlayerAttacks.stopRow(player, id("attack.guard"), 1, 1);
 			helper.assertValueEqual("[]", playing(player), "playing after the request");
 			helper.assertFalse(PlayerAttacks.playing(player, null), "guard still runs");
@@ -469,6 +497,7 @@ public class AttackFileTests {
 			request(player, "heavy", 3);
 		}, 14, () -> {
 			PlayerAttacks.stopRow(player, id("attack.heavy"), 3, 0);
+			// the same press can start the next attack right away
 			request(player, "heavy", 4);
 			helper.assertValueEqual("[attack.heavy 4]", playing(player), "playing heavy again");
 			helper.assertValueEqual(List.of(2), refused(player), "refused right after a stop");
@@ -498,6 +527,7 @@ public class AttackFileTests {
 		}));
 	}
 
+	// heavy's skips row goes to 0.3 seconds, its windup window is 0.2 to 0.4
 	@GameTest(template = "empty")
 	public static void anAttackGoesOnAfterASkip(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
@@ -541,6 +571,7 @@ public class AttackFileTests {
 		}));
 	}
 
+	// heavy winds up from tick 4 to 8, spawn protection runs out at 60 ticks
 	@GameTest(template = "empty", timeoutTicks = 120)
 	public static void aWindupWindowCanBeInterrupted(GameTestHelper helper) {
 		Scripts scripts = load(helper, "functions/winding", """

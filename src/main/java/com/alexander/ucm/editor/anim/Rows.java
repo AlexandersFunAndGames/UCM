@@ -7,6 +7,7 @@ import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.HitboxRow;
+import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.script.NodeType;
@@ -93,6 +94,10 @@ public final class Rows extends Draft {
 	private List<AnimationCamera> cameras;
 	@Nullable
 	private Walk walk;
+	@Nullable
+	private Map<String, Float> defaults;
+	@Nullable
+	private JsonObject preview;
 	private final RowKeys keys = new RowKeys(this);
 
 	public Rows(ResourceLocation file, String name, JsonObject json, float length) {
@@ -133,6 +138,8 @@ public final class Rows extends Draft {
 		movements = null;
 		cameras = null;
 		walk = null;
+		defaults = null;
+		preview = null;
 		rows = new ArrayList<>();
 		for (Kind kind : Kind.values()) {
 			entries(json, kind).forEach((at, entry) -> {
@@ -155,7 +162,7 @@ public final class Rows extends Draft {
 		if (hitboxes != null) return hitboxes;
 		hitboxes = new LinkedHashMap<>();
 		List<LoadError> errors = new ArrayList<>();
-		entries(json, Kind.HITBOXES).forEach((at, entry) -> {
+		entries(preview(), Kind.HITBOXES).forEach((at, entry) -> {
 			Spot spot = new Spot(Kind.HITBOXES, at);
 			HitboxRow row = HitboxRow.parse(timed(), entry, Integer.parseInt(at), where(spot), new Parser(file(), errors), errors);
 			if (row != null) hitboxes.put(spot, row);
@@ -171,7 +178,7 @@ public final class Rows extends Draft {
 	private List<AnimationMovement> movements() {
 		if (movements != null) return movements;
 		List<LoadError> errors = new ArrayList<>();
-		JsonElement all = json.get(Kind.MOVEMENT.key);
+		JsonElement all = preview().get(Kind.MOVEMENT.key);
 		movements = all == null ? List.of() : AnimationMovement.parse(timed(), all, where(Kind.MOVEMENT), new Parser(file(), errors), errors);
 		return movements;
 	}
@@ -179,7 +186,7 @@ public final class Rows extends Draft {
 	public List<AnimationCamera> cameras() {
 		if (cameras != null) return cameras;
 		List<LoadError> errors = new ArrayList<>();
-		JsonElement all = json.get(Kind.CAMERA.key);
+		JsonElement all = preview().get(Kind.CAMERA.key);
 		cameras = all == null ? List.of() : AnimationCamera.parse(timed(), all, where(Kind.CAMERA), new Parser(file(), errors), errors);
 		return cameras;
 	}
@@ -458,6 +465,24 @@ public final class Rows extends Draft {
 		return entries(json, spot.kind).get(spot.at).getAsJsonObject().deepCopy();
 	}
 
+	private JsonObject preview() {
+		if (preview == null) preview = PlayRows.preview(json, defaults());
+		return preview;
+	}
+
+	public JsonObject preview(Spot spot) {
+		return entries(preview(), spot.kind).get(spot.at).getAsJsonObject().deepCopy();
+	}
+
+	@Nullable
+	public static JsonElement keep(@Nullable JsonElement was, @Nullable JsonElement now) {
+		if (PlayRows.worksOut(was)) return now instanceof JsonArray ? now : was;
+		if (!(was instanceof JsonArray old && now instanceof JsonArray list) || old.size() != list.size()) return now;
+		JsonArray kept = new JsonArray();
+		for (int i = 0; i < list.size(); i++) kept.add(PlayRows.worksOut(old.get(i)) ? old.get(i) : list.get(i));
+		return kept;
+	}
+
 	@Nullable
 	public static At at(String animation, String path) {
 		String entry = "ucm." + animation;
@@ -594,6 +619,11 @@ public final class Rows extends Draft {
 		taken.addAll(List.of("this", "level"));
 		entries(json, Kind.HITBOXES).keySet().forEach(at -> taken.add(target(new Spot(Kind.HITBOXES, at))));
 		return AnimationValues.parse(values, new Where(file(), "values"), taken, new Parser(file(), errors));
+	}
+
+	public Map<String, Float> defaults() {
+		if (defaults == null) defaults = json.has("values") ? AnimationValues.numbers(parsed(json.get("values"), Set.of(), new ArrayList<>()).defaults()) : Map.of();
+		return defaults;
 	}
 
 	public Map<String, JsonElement> values() {

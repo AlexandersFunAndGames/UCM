@@ -25,15 +25,19 @@ import org.lwjgl.glfw.GLFW;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 public final class ActionsWindow extends Dialog implements BlockHost {
+	// static, or a late check answer could match a newer window
 	private static int edits;
 
 	private final Component title;
 	private final ResourceLocation animations;
 	private final Predicate<JsonElement> write;
+	@Nullable
+	private final ValueType fieldType;
 	private final BlockView blockView = new BlockView(this);
 	private final Palette palette = new Palette(blockView);
 	private final Label status = new Label();
@@ -46,23 +50,28 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 	private int checkIn = 1;
 	private List<LoadError> errors = List.of();
 
-	public ActionsWindow(Component title, ResourceLocation animations, JsonElement actions, Map<String, ValueType> variables, List<LoadError> errors, Predicate<JsonElement> write) {
+	public ActionsWindow(Component title, ResourceLocation animations, @Nullable ValueType fieldType, JsonElement written,
+			Map<String, ValueType> variables, List<LoadError> errors, Predicate<JsonElement> write) {
 		this.title = title;
 		this.animations = animations;
 		this.write = write;
+		this.fieldType = fieldType;
 		JsonObject json = new JsonObject();
-		json.add("actions", actions.deepCopy());
+		json.add(root(), written.deepCopy());
 		ResourceLocation id = animations.withPrefix("rows/");
 		file = ScriptFile.decode(id, json);
 		schema = new Schema(id, ClientIds.SOURCE, variables);
 		before = file.encode().deepCopy();
+		// cached ids go stale on reload
 		ClientIds.clear();
 		IdSearch.clear();
 
+		// auto close fires whenever a dropdown or menu takes focus
 		setAutoClose(false);
 		overlay.layout(l -> l.widthPercent(94).heightPercent(94));
 		titleBar.addChild(BlockView.plain(title));
-		UIElement blocks = new UIElement().layout(l -> l.widthPercent(100).flex(1).flexDirection(FlexDirection.ROW).gapAll(4)).addChildren(blockView, palette);
+		UIElement blocks = new UIElement().layout(l -> l.widthPercent(100).flex(1).flexDirection(FlexDirection.ROW).gapAll(4))
+			.addChildren(blockView, palette);
 		status.setText(Component.empty());
 		status.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100));
 		contentContainer.layout(l -> l.flex(1));
@@ -77,18 +86,24 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 		mark(errors);
 	}
 
-	private JsonElement actions() {
-		return file.encode().getAsJsonObject().get("actions");
+	private String root() {
+		return fieldType == null ? "actions" : "value";
+	}
+
+	@Nullable
+	private JsonElement written() {
+		return file.encode().getAsJsonObject().get(root());
 	}
 
 	public String text() {
 		String typed = getModularUI().getFocusedElement() instanceof TextField field ? new JsonPrimitive(field.getValue()).toString() : "";
-		return actions() + typed;
+		return written() + typed;
 	}
 
 	private void done() {
 		blockView.flush();
-		if (!edited() || write.test(actions())) super.close();
+		if (written() == null) status.setText(Component.translatable("ucm.animator.rows.block.empty"));
+		else if (!edited() || write.test(written())) super.close();
 		else status.setText(Component.translatable("ucm.animator.rows.actions.gone"));
 	}
 
@@ -96,6 +111,7 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 		return !file.encode().equals(before);
 	}
 
+	// Esc lands here too
 	@Override
 	public void close() {
 		if (isAsking()) {
@@ -122,6 +138,7 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 		UIElement focused = getModularUI().getFocusedElement();
 		if (key == GLFW.GLFW_KEY_ESCAPE && focused instanceof Menu<?, ?> menu && menu.getParent() != null) {
 			menu.close();
+			// a closed menu keeps focus and would eat the next Esc
 			focus();
 			return true;
 		}
@@ -150,12 +167,20 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 	public void screenTick() {
 		super.screenTick();
 		if (checkIn == 0 || --checkIn > 0) return;
-		String text = actions().toString();
-		if (text.length() <= EditorFiles.MAX_JSON && fits(schema.given())) PacketDistributor.sendToServer(new EditorRowCheckPayload(edit, animations.toString(), text, schema.given()));
+		if (written() == null) {
+			mark(List.of());
+			return;
+		}
+		String text = written().toString();
+		if (text.length() <= EditorFiles.MAX_JSON && fits(schema.given())) {
+			var check = new EditorRowCheckPayload(edit, animations.toString(), text, Optional.ofNullable(fieldType), schema.given());
+			PacketDistributor.sendToServer(check);
+		}
 	}
 
 	private static boolean fits(Map<String, ValueType> variables) {
-		return variables.size() <= EditorRowCheckPayload.MAX_VARIABLES && variables.keySet().stream().allMatch(name -> name.length() <= EditorFiles.MAX_ID);
+		return variables.size() <= EditorRowCheckPayload.MAX_VARIABLES
+			&& variables.keySet().stream().allMatch(name -> name.length() <= EditorFiles.MAX_ID);
 	}
 
 	void checked(int edit, String id, List<LoadError> found) {
@@ -166,10 +191,19 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 		if (found.isEmpty() && errors.isEmpty()) return;
 		errors = found;
 		blockView.mark(found);
-		List<Component> lines = found.stream().<Component>map(error -> error.path().equals("actions") ? Component.literal(error.message()) : Component.translatable("ucm.editor.error", blockView.where(error.path()), error.message())).toList();
-		Component first = lines.isEmpty() ? Component.empty() : lines.size() == 1 ? lines.getFirst() : Component.translatable("ucm.animator.rows.actions.errors", lines.getFirst(), lines.size() - 1);
+		List<Component> lines = found.stream().<Component>map(error -> error.path().equals(root()) ? Component.literal(error.message())
+			: Component.translatable("ucm.editor.error", blockView.where(error.path()), error.message())).toList();
+		Component first = Component.empty();
+		if (lines.size() == 1) first = lines.getFirst();
+		else if (lines.size() > 1) first = Component.translatable("ucm.animator.rows.actions.errors", lines.getFirst(), lines.size() - 1);
 		status.setText(first.copy().withStyle(s -> s.withColor(EditorTheme.current().errorText())));
 		status.style(s -> s.tooltips(lines.toArray(Component[]::new)));
+	}
+
+	@Nullable
+	@Override
+	public ValueType fieldType() {
+		return fieldType;
 	}
 
 	@Override

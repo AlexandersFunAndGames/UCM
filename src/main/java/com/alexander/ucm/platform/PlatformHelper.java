@@ -89,6 +89,8 @@ public interface PlatformHelper {
 
 	void attackLanded(ServerPlayer player, int sequence, double seconds);
 
+	void attackValues(ServerPlayer player, Playing playing);
+
 	void carry(ServerPlayer player, int sequence, int target);
 
 	void hitFeedback(ServerPlayer player, int freeze, float shake);

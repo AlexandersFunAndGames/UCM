@@ -16,6 +16,8 @@ public final class MolangContext {
 	public float partialTick;
 	public float animTime;
 	public float deltaTime;
+	// what the play passed, v. reads these before the entity's variables
+	public Map<String, Float> values = Map.of();
 	private float[] variables = new float[8];
 	private float[] globals = NONE;
 

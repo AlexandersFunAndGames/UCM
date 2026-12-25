@@ -690,6 +690,27 @@ public class AnimationTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void aBlockSetsTheRange(GameTestHelper helper) {
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+		Pig near = helper.spawnWithNoFreeWill(EntityType.PIG, 4, 1, 1), far = helper.spawnWithNoFreeWill(EntityType.PIG, 7, 1, 1);
+		play(helper, zombie, "values.reach", """
+			, "values": {"reach": 3}""");
+		AnimationPlayPayload sent = AnimationPlayPayload.of(zombie, Animator.active(zombie).getFirst());
+		helper.assertValueEqual("[4.0] {reach=3.0}", sent.results() + " " + sent.values(), "what clients get");
+		try {
+			play(helper, far, "values.reach", """
+				, "values": {"reach": 100}""");
+			helper.fail("played with a range of 101");
+		} catch (ScriptException e) {
+			helper.assertTrue(e.getMessage().contains("hitboxes.range") && Animator.active(far).isEmpty(), "error names the field and nothing plays: " + e.getMessage());
+		}
+		helper.runAfterDelay(10, () -> {
+			helper.assertValueEqual("1 0", count(near, "row_hits") + " " + count(far, "row_hits"), "hits within 4 blocks and beyond");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
 	public static void swingTime(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(2);

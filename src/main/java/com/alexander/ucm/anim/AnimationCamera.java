@@ -20,19 +20,21 @@ public record AnimationCamera(float time, float roll, float yaw, float pitch, Ea
 	static final Set<String> KEYS = Set.of("time", "roll", "yaw", "pitch", "easing");
 
 	public static Map<ResourceLocation, List<AnimationCamera>> load(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots) {
-		return AnimationRows.load(files, spots, "camera", AnimationCamera::parse);
+		return AnimationRows.load(files, spots, "camera", (animation, json, at, parser, errors) -> parse(animation, PlayRows.ready(json), at, parser, errors));
 	}
 
 	public static List<AnimationCamera> parse(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors) {
 		int before = errors.size();
 		Set<Float> times = new HashSet<>();
-		List<AnimationCamera> keys = new ArrayList<>(AnimationRows.rows(json, at, KEYS, "{\"time\": 0.2, \"roll\": 5}", parser, errors, (object, index, where) -> {
+		List<AnimationCamera> keys = new ArrayList<>(AnimationRows.rows(json, at, KEYS, "{\"time\": 0.2, \"roll\": 5}", parser, errors,
+			(object, index, where) -> {
 			float time = AnimationRows.time(object, "time", animation, where, parser);
 			if (!Float.isNaN(time) && !times.add(time)) parser.fail(where.child("time"), "there's already a key at that time");
 			float roll = angle(object, "roll", where, parser), yaw = angle(object, "yaw", where, parser), pitch = angle(object, "pitch", where, parser);
 			Easing easing = Easing.LINEAR;
 			if (object.has("easing")) easing = object.get("easing") instanceof JsonPrimitive p && p.isString() ? Easing.byName(p.getAsString()) : null;
-			if (easing == null || easing == Easing.STEP || easing == Easing.CATMULLROM) parser.fail(where.child("easing"), "expected an easing like \"easeOutQuad\"");
+			if (easing == null || easing == Easing.STEP || easing == Easing.CATMULLROM)
+				parser.fail(where.child("easing"), "expected an easing like \"easeOutQuad\"");
 			return new AnimationCamera(time, roll, yaw, pitch, easing);
 		}));
 		if (errors.size() != before) return List.of();
@@ -51,6 +53,7 @@ public record AnimationCamera(float time, float roll, float yaw, float pitch, Ea
 	public static Vector3f at(List<AnimationCamera> keys, float seconds) {
 		Vector3f from = new Vector3f();
 		float start = 0;
+		// negative after a server clock rollback, then a 0 key divides by 0
 		seconds = Math.max(0, seconds);
 		for (AnimationCamera key : keys) {
 			Vector3f to = new Vector3f(key.pitch, key.yaw, key.roll);

@@ -7,11 +7,14 @@ import com.alexander.ucm.anim.AnimationCarry;
 import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationSkip;
 import com.alexander.ucm.anim.AnimationStop;
+import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.HitboxRow;
+import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
+import com.alexander.ucm.neoforge.AttackValuesPayload;
 import com.alexander.ucm.script.Where;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -35,11 +38,14 @@ public final class ClientAnimations {
 	private static Map<ResourceLocation, Animation> animations = Map.of();
 	private static Map<ResourceLocation, List<AnimationMovement>> movements = Map.of();
 	private static Map<ResourceLocation, List<HitboxRow>> hitboxes = Map.of();
+	private static Map<ResourceLocation, List<HitboxRow>> guessedHitboxes = Map.of();
 	private static Map<ResourceLocation, List<AnimationWindow>> windows = Map.of();
 	private static Map<ResourceLocation, List<AnimationStop>> stops = Map.of();
 	private static Map<ResourceLocation, List<AnimationSkip>> skips = Map.of();
 	private static Map<ResourceLocation, List<AnimationCarry>> carries = Map.of();
 	private static Map<ResourceLocation, List<AnimationCamera>> cameras = Map.of();
+	private static Map<ResourceLocation, PlayRows.Source> playRows = Map.of();
+	private static Map<ResourceLocation, Map<String, Float>> values = Map.of();
 	@Nullable
 	private static Animation edited;
 
@@ -57,6 +63,10 @@ public final class ClientAnimations {
 		skips = AnimationSkip.load(json, spots);
 		carries = AnimationCarry.load(json, spots);
 		cameras = AnimationCamera.load(json, spots);
+		playRows = PlayRows.load(json, spots);
+		guessedHitboxes = new HashMap<>(hitboxes);
+		playRows.forEach((id, source) -> guessedHitboxes.put(id, source.guessHitboxes()));
+		values = AnimationValues.load(json, spots);
 		replacing.keySet().removeIf(Original::recorded);
 		replace(replacing);
 		RecordedCopies.replace(animations.values());
@@ -79,12 +89,16 @@ public final class ClientAnimations {
 		return edited != null && edited.id().equals(id) ? edited : animations.get(id);
 	}
 
-	public static List<AnimationMovement> movements(ResourceLocation id) {
-		return movements.getOrDefault(id, List.of());
+	public static List<AnimationMovement> movements(Playing playing) {
+		return playing.rows() == null ? movements.getOrDefault(playing.animation().id(), List.of()) : playing.rows().movements();
 	}
 
-	public static List<HitboxRow> hitboxes(ResourceLocation id) {
-		return hitboxes.getOrDefault(id, List.of());
+	public static List<HitboxRow> hitboxes(Playing playing) {
+		return playing.rows() == null ? hitboxes.getOrDefault(playing.animation().id(), List.of()) : playing.rows().hitboxes();
+	}
+
+	public static List<HitboxRow> guessedHitboxes(ResourceLocation id) {
+		return guessedHitboxes.getOrDefault(id, List.of());
 	}
 
 	public static List<AnimationWindow> windows(ResourceLocation id) {
@@ -103,8 +117,16 @@ public final class ClientAnimations {
 		return carries.getOrDefault(id, List.of());
 	}
 
-	public static List<AnimationCamera> cameras(ResourceLocation id) {
-		return cameras.getOrDefault(id, List.of());
+	public static List<AnimationCamera> cameras(Playing playing) {
+		return playing.rows() == null ? cameras.getOrDefault(playing.animation().id(), List.of()) : playing.rows().cameras();
+	}
+
+	public static Map<String, Float> values(ResourceLocation id) {
+		return values.getOrDefault(id, Map.of());
+	}
+
+	public static boolean waits(Playing playing) {
+		return playing.rows() == null && playRows.containsKey(playing.animation().id());
 	}
 
 	public static boolean previews() {
@@ -134,7 +156,20 @@ public final class ClientAnimations {
 		long now = level.getGameTime(), start = now - payload.elapsed();
 		list.removeIf(playing -> playing.done(now));
 		list.replaceAll(playing -> payload.move() && playing.move() || playing.animation().id().equals(animation.id()) ? playing.stop(start, payload.fadeIn()) : playing);
-		list.add(new Playing(animation, start, payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null), payload.model(), payload.move(), payload.lean(), payload.number()));
+		list.add(new Playing(animation, start, payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null), payload.model(), payload.move(), payload.lean(), payload.number())
+			.with(rows(animation.id(), payload.results()), payload.values()));
+	}
+
+	@Nullable
+	private static PlayRows rows(ResourceLocation id, List<Double> results) {
+		PlayRows.Source source = playRows.get(id);
+		return source == null || source.count() != results.size() ? null : source.rows(results, new ArrayList<>());
+	}
+
+	public static void workedOut(int player, AttackValuesPayload payload) {
+		List<Playing> list = PLAYING.get(player);
+		if (list == null) return;
+		list.replaceAll(playing -> playing.number() == payload.sequence() && playing.animation().id().equals(payload.animation()) ? playing.with(rows(payload.animation(), payload.results()), payload.values()) : playing);
 	}
 
 	public static void stop(long now, int entity, @Nullable ResourceLocation id, int fade) {
@@ -185,11 +220,14 @@ public final class ClientAnimations {
 		animations = Map.of();
 		movements = Map.of();
 		hitboxes = Map.of();
+		guessedHitboxes = Map.of();
 		windows = Map.of();
 		stops = Map.of();
 		skips = Map.of();
 		carries = Map.of();
 		cameras = Map.of();
+		playRows = Map.of();
+		values = Map.of();
 		replace(Map.of());
 		RecordedCopies.replace(List.of());
 	}

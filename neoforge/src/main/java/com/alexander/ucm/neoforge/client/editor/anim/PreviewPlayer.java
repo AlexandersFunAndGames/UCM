@@ -71,7 +71,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	record Moment(float time, Blade blade) {
 	}
 
-	private record Swing(Animation animation, ItemStack item, @Nullable HitboxRow cut, List<Moment> path, List<Moment> keys) {
+	private record Swing(Animation animation, Map<String, Float> values, ItemStack item, @Nullable HitboxRow cut, List<Moment> path, List<Moment> keys) {
 	}
 
 	PreviewPlayer(LocalPlayer self, Drafts drafts) {
@@ -118,7 +118,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	void draw(Animation animation, float seconds, boolean firstPerson, PoseStack pose, MultiBufferSource buffers) {
 		float ticks = seconds * 20;
 		Animation held = animation.hold();
-		Playing playing = new Playing(held, level().getGameTime(), 1, 0, 20, null, firstPerson, false, true, 0);
+		Playing playing = new Playing(held, level().getGameTime(), 1, 0, 20, null, firstPerson, false, true, 0).with(null, drafts.values(animation.id()));
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		ClientAnimations.preview(held, getId(), playing, () -> {
 			dispatcher.setRenderShadow(false);
@@ -147,12 +147,13 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	private Swing sampled(InteractionHand hand) {
 		ItemStack item = getItemInHand(hand);
 		Swing last = swings.get(hand);
-		if (last != null && last.animation == drawn && last.cut == cut && ItemStack.isSameItemSameComponents(item, last.item)) return last;
+		Map<String, Float> values = drafts.values(drawn.id());
+		if (last != null && last.animation == drawn && last.values.equals(values) && last.cut == cut && ItemStack.isSameItemSameComponents(item, last.item)) return last;
 		Stream<Float> times = steps(0, drawn.length());
 		if (cut != null) times = Stream.concat(times, steps(cut.from(), cut.to())).distinct().sorted();
 		List<Moment> path = moments(hand, times.toList());
 		String side = right(hand) ? "right" : "left";
-		Swing swing = new Swing(drawn, item.copy(), cut, path, moments(hand, Stream.of(side + "_arm", side + "_item").flatMap(this::turns).distinct().sorted().toList()));
+		Swing swing = new Swing(drawn, values, item.copy(), cut, path, moments(hand, Stream.of(side + "_arm", side + "_item").flatMap(this::turns).distinct().sorted().toList()));
 		swings.put(hand, swing);
 		return swing;
 	}
@@ -172,7 +173,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	}
 
 	private List<Moment> moments(InteractionHand hand, List<Float> times) {
-		List<Blade> blades = BladeSampler.sample(this, hand, drawn, times);
+		List<Blade> blades = BladeSampler.sample(this, hand, drawn, drafts.values(drawn.id()), times);
 		return IntStream.range(0, times.size()).mapToObj(i -> new Moment(times.get(i), blades.get(i))).toList();
 	}
 

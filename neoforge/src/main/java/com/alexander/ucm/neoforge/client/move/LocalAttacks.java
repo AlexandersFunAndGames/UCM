@@ -45,7 +45,9 @@ public final class LocalAttacks {
 	private static boolean running;
 	private static boolean ended;
 	private static long endedAt;
+	// never restarts, the server wants each one higher than the last
 	private static int sequence;
+	// script starts received so far, the server numbers them -1, -2 and down
 	private static int played;
 	@Nullable
 	private static Early early;
@@ -98,15 +100,18 @@ public final class LocalAttacks {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
 		if (player == null || mc.isPaused()) return;
+		// vanilla sends the slot change later in the tick, a click right after it would use the old item
 		((MultiPlayerGameModeAccessor) mc.gameMode).ucm$ensureHasSentCarriedItem();
 		boolean down = mc.options.keyAttack.isDown();
 		int released = down ? 0 : held;
 		held = down ? held + 1 : 0;
+		// check first, a thrown row can empty the hand
 		if (running) check(player);
 		boolean free = free(player);
 		Item inHand = player.getMainHandItem().getItem();
 		if (held == 1) {
 			holdUsed = false;
+			// creative never reports isDestroying
 			spent = !LocalMoves.swings(mc, () -> enemyNear(player, Move.Trigger.CLICK, 0) || enemyNear(player, Move.Trigger.HOLD, held));
 			slot = player.getInventory().selected;
 			item = inHand;
@@ -129,7 +134,8 @@ public final class LocalAttacks {
 			last.landed = Double.POSITIVE_INFINITY;
 			if (!player.isUsingItem()) press(player, Move.Trigger.HIT, 0, since);
 		}
-		if (CHAIN.current() != null && !player.isUsingItem() && (player.onGround() || player.isInLiquid()) && ClientAttacks.attacks().fits(player, Move.Trigger.LAND)) press(player, Move.Trigger.LAND, 0);
+		if (CHAIN.current() != null && !player.isUsingItem() && (player.onGround() || player.isInLiquid())
+			&& ClientAttacks.attacks().fits(player, Move.Trigger.LAND)) press(player, Move.Trigger.LAND, 0);
 		for (int i = 0; i < LocalMoves.KEYS.length; i++) {
 			Move.Trigger input = Move.Trigger.BUILT_IN.get(Move.Trigger.BUILT_IN.indexOf(Move.Trigger.KEY_1) + i);
 			if (!ClientAttacks.attacks().fits(player, input) && stops(input) == null) continue;
@@ -140,6 +146,7 @@ public final class LocalAttacks {
 		for (Move.Trigger input : PackKeys.clicked()) {
 			if (!player.isUsingItem()) pressed(player, input);
 		}
+		// handles() searches for enemies, only call it with a click waiting
 		if (!player.isUsingItem() && ((KeyMappingAccessor) mc.options.keyAttack).ucm$getClickCount() > 0) {
 			if (handles(mc)) {
 				while (mc.options.keyAttack.consumeClick()) pressed(player, Move.Trigger.CLICK);
@@ -149,6 +156,7 @@ public final class LocalAttacks {
 		}
 		if (held > 0 && !holdUsed && !spent && swings(mc, Move.Trigger.HOLD, held)) holdUsed = press(player, Move.Trigger.HOLD, held);
 		if (released > 0 && !spent) press(player, Move.Trigger.RELEASE, released);
+		// if no attack starts vanilla gets the use, so a shield still comes up
 		if (usePressed && pressed(player, Move.Trigger.USE)) useTaken = true;
 	}
 
@@ -181,7 +189,7 @@ public final class LocalAttacks {
 		if (next == null) next = running ? last.attack : ClientAttacks.attacks().fitting(player, input).stream().findFirst().orElse(null);
 		if (next == null || next.animation() == null) return false;
 		Weapon weapon = ClientMoves.moves().weapon(player);
-		for (HitboxRow row : ClientAnimations.hitboxes(next.animation().animation())) {
+		for (HitboxRow row : ClientAnimations.guessedHitboxes(next.animation().animation())) {
 			if (!Hits.targets(player, LocalMoves.near(player, weapon, row.hit()), e -> Hits.targetable(player, e) && row.canHit(player, e)).isEmpty()) return true;
 		}
 		return false;
@@ -258,6 +266,7 @@ public final class LocalAttacks {
 		return Minecraft.getInstance().player.level().getGameTime();
 	}
 
+	// freezes don't count, the server knows nothing about them
 	private static double seconds() {
 		return Animator.seconds(last.playing, now());
 	}
@@ -285,7 +294,7 @@ public final class LocalAttacks {
 		if (animation != null) {
 			double speed = play.swingTime() ? play.speed() * Effects.swingSpeed(player, play.hand(), animation) : play.speed();
 			ClientAnimations.play(player.level(), new AnimationPlayPayload(player.getId(), animation.id(), 0, (float) speed, play.fadeIn(), play.fadeOut(),
-				Optional.ofNullable(play.firstPerson().animation()), play.firstPerson().model(), true, play.lean(), number));
+				Optional.ofNullable(play.firstPerson().animation()), play.firstPerson().model(), true, play.lean(), number, List.of(), ClientAnimations.values(animation.id())));
 			last.playing = playing(player);
 			boolean seen = play.firstPerson().model() ? UCMClientConfig.FIRST_PERSON_MODEL.get() && FirstPerson.allowed(player) : play.firstPerson().animation() != null;
 			if (!seen) LocalMoves.swingArm(player, play.hand());
@@ -312,6 +321,7 @@ public final class LocalAttacks {
 		if (!player.isAlive() || last.playing.stoppedAt() != Double.POSITIVE_INFINITY || !last.attack.fits(player)) {
 			forget(player);
 		} else if (animation.loop() != Animation.Loop.LOOP && seconds() >= animation.length()) {
+			// report before anything else starts, the server drops this attack then
 			LocalRows.report(player, animation.id());
 			if (animation.loop() == Animation.Loop.HOLD) ClientAnimations.stop(now(), player.getId(), animation.id(), last.playing.fadeOut());
 			close();
@@ -330,6 +340,7 @@ public final class LocalAttacks {
 		last.jumped = seconds();
 	}
 
+	// forget it, or the server's cancel would restart the cooldown
 	private static void forget(LocalPlayer player) {
 		stop(player);
 		last = null;

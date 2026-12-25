@@ -16,6 +16,7 @@ import com.alexander.ucm.anim.AnimationTicks;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.attack.Attacks;
 import com.alexander.ucm.event.EntityFilter;
@@ -75,6 +76,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -122,6 +124,7 @@ public final class Scripts {
 	private final Map<ResourceLocation, List<AnimationSkip>> animationSkips;
 	private final Map<ResourceLocation, List<AnimationCarry>> animationCarries;
 	private final Map<ResourceLocation, AnimationValues> animationValues;
+	private final Map<ResourceLocation, PlayRows.Script> playRows;
 	private final Map<ResourceLocation, JsonElement> animationFiles;
 	private final Moves moves;
 	private final Attacks attacks;
@@ -132,7 +135,7 @@ public final class Scripts {
 		Map<ResourceLocation, Animation> animations, Map<ResourceLocation, List<AnimationEvent>> animationEvents, Map<ResourceLocation, List<AnimationTicks>> animationTicks,
 		Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes, Map<ResourceLocation, List<AnimationMovement>> animationMovements, Map<ResourceLocation, List<AnimationWindow>> animationWindows,
 		Map<ResourceLocation, List<AnimationStop>> animationStops, Map<ResourceLocation, List<AnimationSkip>> animationSkips, Map<ResourceLocation, List<AnimationCarry>> animationCarries,
-		Map<ResourceLocation, AnimationValues> animationValues, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, Attacks attacks, List<LoadError> errors, List<LoadError> warnings) {
+		Map<ResourceLocation, AnimationValues> animationValues, Map<ResourceLocation, PlayRows.Script> playRows, Map<ResourceLocation, JsonElement> animationFiles, Moves moves, Attacks attacks, List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
 		this.declared = declared;
 		this.events = events;
@@ -151,6 +154,7 @@ public final class Scripts {
 		this.animationSkips = animationSkips;
 		this.animationCarries = animationCarries;
 		this.animationValues = animationValues;
+		this.playRows = playRows;
 		this.animationFiles = animationFiles;
 		this.moves = moves;
 		this.attacks = attacks;
@@ -244,6 +248,10 @@ public final class Scripts {
 
 	public Map<ResourceLocation, AnimationValues> animationValues() {
 		return animationValues;
+	}
+
+	public Map<ResourceLocation, PlayRows.Script> playRows() {
+		return playRows;
 	}
 
 	public Map<ResourceLocation, JsonElement> animationFiles() {
@@ -494,6 +502,21 @@ public final class Scripts {
 			if (body != null) animationHitboxes.computeIfAbsent(source.animation(), id -> new ArrayList<>()).add(new AnimationHitbox(source, body, compiler.frameSize(), self, level, target, values));
 		}
 
+		Map<ResourceLocation, PlayRows.Script> playRows = new HashMap<>();
+		rows.perPlay().forEach((id, source) -> {
+			Compiler compiler = new Compiler(source.where().file(), side, registries, functions, keys, tables, packKeys.keySet(), errors);
+			int self = compiler.declareContext("this", ValueType.LIVING);
+			int level = compiler.declareContext("level", ValueType.LEVEL);
+			Map<String, Integer> values = rows.values().getOrDefault(id, AnimationValues.NONE).declare(compiler);
+			List<Node> fields = source.compile(compiler, errors);
+			ScriptFunction callee = brokenCallee(compiler.calls(), failed);
+			if (callee != null) {
+				errors.add(new LoadError(source.where(), "calls " + callee.id() + ", which failed to load"));
+				fields = List.of();
+			}
+			playRows.put(id, new PlayRows.Script(source, fields, compiler.frameSize(), self, level, values));
+		});
+
 		Map<ResourceLocation, List<AnimationWindow>> attackWindows = new HashMap<>();
 		if (loaded != null) attackWindows.putAll(loaded.animationWindows);
 		attackWindows.putAll(rows.windows());
@@ -511,13 +534,21 @@ public final class Scripts {
 			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
 		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(keys), Map.copyOf(tables), Map.copyOf(packKeys), List.copyOf(goals), List.copyOf(ai.values()),
 			Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationTicks), Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()),
-			Map.copyOf(rows.stops()), Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(animationFiles), moves, attacks, List.copyOf(errors), warnings);
+			Map.copyOf(rows.stops()), Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(playRows), Map.copyOf(animationFiles), moves, attacks, List.copyOf(errors), warnings);
 	}
 
 	public List<LoadError> checkRow(ResourceLocation file, JsonElement actions, Map<String, ValueType> variables, HolderLookup.Provider registries) {
+		return check(file, actions, "actions", variables, registries, Compiler::actions);
+	}
+
+	public List<LoadError> checkField(ResourceLocation file, JsonElement value, ValueType type, Map<String, ValueType> variables, HolderLookup.Provider registries) {
+		return check(file, value, "value", variables, registries, (compiler, parsed) -> compiler.value(parsed, type));
+	}
+
+	private List<LoadError> check(ResourceLocation file, JsonElement json, String at, Map<String, ValueType> variables, HolderLookup.Provider registries, BiConsumer<Compiler, Expr> compile) {
 		List<LoadError> errors = new ArrayList<>();
-		Where where = new Where(file, "actions");
-		Expr parsed = new Parser(file, errors).expr(actions, where);
+		Where where = new Where(file, at);
+		Expr parsed = new Parser(file, errors).expr(json, where);
 		if (!errors.isEmpty()) return errors;
 		Compiler compiler = new Compiler(file, Side.SERVER, registries, declared, keys, tables, packKeys.keySet(), errors);
 		variables.forEach((name, type) -> {
@@ -526,7 +557,9 @@ public final class Scripts {
 		});
 		Set<ScriptFunction> failed = new HashSet<>(declared.values());
 		failed.removeAll(functions.values());
-		rowActions(compiler, parsed, where, failed, errors);
+		compile.accept(compiler, parsed);
+		ScriptFunction callee = compiler.failed() ? null : brokenCallee(compiler.calls(), failed);
+		if (callee != null) errors.add(new LoadError(where, "calls " + callee.id() + ", which failed to load"));
 		return errors;
 	}
 

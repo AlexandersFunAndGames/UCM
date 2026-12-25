@@ -26,6 +26,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 final class Inspector extends UIElement {
@@ -46,6 +48,7 @@ final class Inspector extends UIElement {
 	private final Toggle override = new Toggle();
 	private final float[] shown = new float[3];
 	private boolean hasKey;
+	private Set<String> readable = Set.of();
 	@Nullable
 	private Object refusedOn;
 	private int numberStep;
@@ -77,7 +80,7 @@ final class Inspector extends UIElement {
 		axes[0].setId("axis_x");
 		formula.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		formula.setText("ucm.animator.formula").layout(l -> l.widthPercent(100));
-		formula.style(s -> s.tooltips(Stream.of("", ".time", ".movement", ".state", ".health", ".still", ".math").map(line -> Component.translatable("ucm.animator.formula.reads" + line)).toArray(Component[]::new)));
+		formulaHelp();
 		refused.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true).textColor(0xFF000000 | EditorTheme.current().errorText()).textShadow(false));
 		refused.layout(l -> l.widthPercent(100));
 		easing.setCandidates(List.of(Easing.values()));
@@ -129,6 +132,12 @@ final class Inspector extends UIElement {
 			row().addChildren(name("pose"), pose("copy", screen.boneKeys()::copyPose), pose("paste", () -> screen.boneKeys().paste(screen.bone())), pose("key", screen::keyPose)),
 			blade, hinge,
 			animation, row().addChildren(name("length"), length, loop), override);
+	}
+
+	private void formulaHelp() {
+		List<Component> lines = Stream.of("", ".time", ".movement", ".state", ".health", ".still", ".math").map(line -> Component.translatable("ucm.animator.formula.reads" + line)).collect(Collectors.toList());
+		if (!readable.isEmpty()) lines.add(1, Component.translatable("ucm.animator.formula.reads.values", readable.stream().map(name -> "v." + name).collect(Collectors.joining(", "))));
+		formula.style(s -> s.tooltips(lines.toArray(Component[]::new)));
 	}
 
 	private static UIElement row() {
@@ -211,6 +220,11 @@ final class Inspector extends UIElement {
 			axes[i].show(values[i], kind == Kind.SCALE ? 0 : -range, range, kind == Kind.ROTATION ? 0.5F : 0.05F, editable);
 		}
 		formula.setDisplay(clip != null);
+		Set<String> named = screen.rows.get() == null ? Set.of() : screen.rows.get().defaults().keySet();
+		if (!named.equals(readable)) {
+			readable = named;
+			formulaHelp();
+		}
 		refused.setDisplay(picked().equals(refusedOn));
 		BoneKeys keys = screen.boneKeys();
 		boolean more = keys.several();

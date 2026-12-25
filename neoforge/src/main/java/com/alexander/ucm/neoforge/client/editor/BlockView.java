@@ -174,7 +174,10 @@ class BlockView extends ScrollerView {
 		Map<String, Slot> roots = file.roots();
 		if (file.kind() == ScriptFile.Kind.GOAL) goal(roots);
 		else if (file.kind() == ScriptFile.Kind.ATTACK) attack(roots);
-		else roots.forEach((name, slot) -> {
+		else if (host.fieldType() != null) {
+			addScrollViewChild(plain(Component.translatable("ucm.animator.rows.block.hint")));
+			addScrollViewChild(value("value", roots.get("value"), new NodeType.Input("value", InputKind.VALUE, host.fieldType(), false, null, null)));
+		} else roots.forEach((name, slot) -> {
 			if (file.kind() != ScriptFile.Kind.ROW) addScrollViewChild(section(name));
 			if (file.listsActions(name)) addScrollViewChild(actions(name, slot instanceof ListOf list ? list : null));
 			else addScrollViewChild(value(name, slot, input(name)));

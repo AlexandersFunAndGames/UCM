@@ -51,6 +51,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
@@ -713,10 +714,13 @@ public final class EditorFiles {
 		}
 	}
 
-	public static List<LoadError> checkRow(MinecraftServer server, String id, String actions, Map<String, ValueType> variables) {
+	public static List<LoadError> checkRow(MinecraftServer server, String id, String json, Optional<ValueType> type, Map<String, ValueType> variables) {
 		if (!isSafe(id, ANIMATIONS)) return List.of();
+		ResourceLocation file = ResourceLocation.parse(id);
 		try {
-			return Scripts.current().checkRow(ResourceLocation.parse(id), JsonParser.parseString(actions), variables, server.registryAccess());
+			JsonElement parsed = JsonParser.parseString(json);
+			return type.isEmpty() ? Scripts.current().checkRow(file, parsed, variables, server.registryAccess())
+				: Scripts.current().checkField(file, parsed, type.get(), variables, server.registryAccess());
 		} catch (JsonParseException e) {
 			return List.of();
 		}

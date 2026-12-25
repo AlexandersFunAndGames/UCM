@@ -7,6 +7,7 @@ import com.alexander.ucm.editor.anim.Rows.Kind;
 import com.alexander.ucm.editor.anim.Rows.Spot;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -395,6 +396,24 @@ class RowsTests {
 		assertEquals(renamed, rows.json());
 		assertLoads(rows, "renamed");
 		assertFalse(rows.target(hitbox, "target"), "a block has it");
+	}
+
+	@Test
+	void editsKeepValuesAndBlocks() {
+		Rows rows = open("""
+			{"values": {"reach": 4, "side": 2}, "hitboxes": [{"from": 0.2, "to": 0.4, "shape": "arc", "range": "$reach", "angle": {"type": "random", "min": 40, "max": 80}, "offset": [0, "$side", 1], "actions": []}]}""");
+		Spot hitbox = new Spot(Kind.HITBOXES, "0");
+		assertEquals(4, rows.hitbox(hitbox).hit().area().range(), "the default");
+		assertEquals(90, rows.keys().area(hitbox, 0.3F).angle(), "nobody knows what a block gives");
+		assertEquals(JsonParser.parseString("[3, \"$side\", 3]"), Rows.keep(rows.get(hitbox, "offset"), JsonParser.parseString("[3, 3, 3]")));
+		rows.keys().add(hitbox, 0.3F);
+		assertEquals("$reach", rows.keys().written(hitbox, 0.3F, "range").getAsString(), "the first keyframe takes over");
+		assertEquals(rows.get(hitbox, "angle"), rows.keys().written(hitbox, 0.3F, "angle"));
+		assertEquals(JsonParser.parseString("[0, \"$side\", 1]"), rows.keys().written(hitbox, 0.3F, "offset"));
+		assertLoads(rows, "worked out");
+		JsonElement angle = rows.get(hitbox, "angle");
+		assertEquals(List.of(), load(rows).checkField(FILE, angle, ValueType.NUMBER, rows.variables(hitbox), null));
+		assertEquals("value", load(rows).checkField(FILE, angle, ValueType.BOOLEAN, rows.variables(hitbox), null).getFirst().path());
 	}
 
 	@Test

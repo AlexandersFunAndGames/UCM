@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.editor.anim.Clip;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Slider;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
@@ -52,6 +53,10 @@ final class NumberRow extends UIElement {
 	NumberRow zero(Component word) {
 		field.setFormatter(text -> text.equals("0") ? word : Component.literal(text));
 		return this;
+	}
+
+	void rollName() {
+		name.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false);
 	}
 
 	NumberRow formulas(Runnable settled, Consumer<String> typed) {
@@ -109,6 +114,10 @@ final class NumberRow extends UIElement {
 		field.setText(shownText(), false);
 		written = field.getRawText();
 		if (formula != null) field.setCursor(0);
+	}
+
+	float shown() {
+		return shown;
 	}
 
 	void name(Component text) {

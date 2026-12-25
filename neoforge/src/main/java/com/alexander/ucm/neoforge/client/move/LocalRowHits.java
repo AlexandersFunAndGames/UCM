@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
+// the server only runs a player's hitbox rows for hits reported from here, thrown ones it does alone
 final class LocalRowHits {
 	record Struck(int row, long pass) {
 	}
@@ -31,7 +32,7 @@ final class LocalRowHits {
 		Animation animation = playing.animation();
 		struck.keySet().removeIf(old -> old.pass() < passes.getFirst().index());
 		for (Pass pass : passes) {
-			for (HitboxRow row : ClientAnimations.hitboxes(animation.id())) {
+			for (HitboxRow row : ClientAnimations.hitboxes(playing)) {
 				if (!row.out(pass)) continue;
 				Struck key = new Struck(row.index(), pass.index());
 				IntSet done = struck.getOrDefault(key, IntSet.of());
@@ -48,7 +49,7 @@ final class LocalRowHits {
 	static void release(LocalPlayer player, Playing playing, List<Pass> passes) {
 		if (player.isSpectator() || player.getMainHandItem().isEmpty() || EmptyHands.has(player)) return;
 		for (Pass pass : passes) {
-			for (HitboxRow row : ClientAnimations.hitboxes(playing.animation().id())) {
+			for (HitboxRow row : ClientAnimations.hitboxes(playing)) {
 				if (row.leaves(pass)) EmptyHands.threw(player);
 			}
 		}
@@ -58,7 +59,7 @@ final class LocalRowHits {
 		Move.Hit hit = row.hit();
 		float from = (float) Math.max(pass.from(), row.from()), to = (float) Math.min(pass.to(), row.to());
 		InteractionHand hand = Hits.hand(player, hit.hand());
-		List<Blade> swing = BladeSampler.sample(player, hand, playing.animation(), from, to, Math.max(1, Mth.ceil((to - from) * 160)));
+		List<Blade> swing = BladeSampler.sample(player, hand, playing.animation(), playing.values(), from, to, Math.max(1, Mth.ceil((to - from) * 160)));
 		return LocalMoves.bladed(player, playing.tilt(player.getXRot()), hit, Hits.reach(player, ClientMoves.moves().weapon(player), hit), swing, wanted);
 	}
 

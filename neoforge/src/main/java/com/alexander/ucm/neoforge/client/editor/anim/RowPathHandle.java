@@ -47,7 +47,7 @@ final class RowPathHandle extends MoveHandle {
 		screen.play(false);
 		if (pushes()) {
 			Vec3 push = screen.rows.get().pushTo(spot(), way(to));
-			if (push.distanceTo(row().movement().impulse()) >= 0.001) screen.rowPanel.write("impulse", Rows.vector(push));
+			if (push.distanceTo(row().movement().impulse()) >= 0.001) screen.rowPanel.write("impulse", (rows, spot) -> Rows.vector(push));
 			return;
 		}
 		double low = Math.min(0, position().y);

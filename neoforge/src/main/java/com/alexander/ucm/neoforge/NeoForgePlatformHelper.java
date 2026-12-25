@@ -164,7 +164,8 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	public void openAnimationEditor(ServerPlayer player) {
 		EditorPacksPayload.send(player);
 		boolean allowed = EditorFiles.allowed(player);
-		PacketDistributor.sendToPlayer(player, new AnimationEditorPayload(allowed ? MobAttack.of(Scripts.current()) : List.of(), allowed ? EditorFiles.list(player.server) : List.of()));
+		PacketDistributor.sendToPlayer(player, new AnimationEditorPayload(allowed ? MobAttack.of(Scripts.current()) : List.of(),
+			allowed ? EditorFiles.list(player.server) : List.of()));
 	}
 
 	@Override
@@ -220,6 +221,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void attackLanded(ServerPlayer player, int sequence, double seconds) {
 		UCMNeoForge.sendIfListening(player, new AttackLandedPayload(sequence, seconds));
+	}
+
+	@Override
+	public void attackValues(ServerPlayer player, Playing playing) {
+		UCMNeoForge.sendIfListening(player, new AttackValuesPayload(playing.animation().id(), playing.number(), playing.results(), playing.values()));
 	}
 
 	@Override

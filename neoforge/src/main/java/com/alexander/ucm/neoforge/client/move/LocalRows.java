@@ -31,6 +31,7 @@ import java.util.Set;
 
 public final class LocalRows {
 	private static final Map<Key, Run> RUNS = new HashMap<>();
+	// rows that just started, their reset and impulse go in after this tick's movement
 	private static final List<Started> STARTED = new ArrayList<>();
 	static boolean out;
 	static boolean following;
@@ -41,6 +42,7 @@ public final class LocalRows {
 	private static boolean floats;
 	private static Vec3 way = Vec3.ZERO;
 
+	// a freeze or stop makes a new Playing with the same key, a jump moves the run to a new key
 	private record Key(ResourceLocation animation, long start, int number) {
 	}
 
@@ -61,6 +63,7 @@ public final class LocalRows {
 		private final RowCarry carry = new RowCarry();
 		private final List<Pass> moved = new ArrayList<>();
 		private boolean over;
+		private boolean answered;
 
 		private List<AnimationCarry> carries() {
 			return ClientAnimations.carries(playing.animation().id());
@@ -89,28 +92,31 @@ public final class LocalRows {
 		else start(player);
 		out = locked = floats = false;
 		way = Vec3.ZERO;
-		Set<Key> there = new HashSet<>();
+		Set<Key> live = new HashSet<>();
 		List<Playing> list = ClientAnimations.playing(player.getId(), now);
 		if (list != null) {
+			// skip() changes the list
 			for (Playing playing : List.copyOf(list)) {
 				ResourceLocation id = playing.animation().id();
-				if (playing.stoppedAt() != Double.POSITIVE_INFINITY || ClientAnimations.movements(id).isEmpty() && ClientAnimations.hitboxes(id).isEmpty() && ClientAnimations.skips(id).isEmpty()) continue;
+				if (playing.stoppedAt() != Double.POSITIVE_INFINITY || !ClientAnimations.waits(playing) && ClientAnimations.movements(playing).isEmpty()
+					&& ClientAnimations.hitboxes(playing).isEmpty() && ClientAnimations.skips(id).isEmpty()) continue;
 				Key key = new Key(id, playing.start(), playing.number());
 				Run run = RUNS.computeIfAbsent(key, k -> new Run());
+				run.answered = run.playing != null && run.playing.rows() != playing.rows();
 				run.playing = playing;
 				if (skip(player, run, now)) {
 					RUNS.remove(key);
 					key = new Key(id, run.playing.start(), playing.number());
 					RUNS.put(key, run);
 				}
-				there.add(key);
+				live.add(key);
 			}
 		}
 		var runs = RUNS.entrySet().iterator();
 		while (runs.hasNext()) {
 			var entry = runs.next();
 			Run run = entry.getValue();
-			boolean gone = !there.contains(entry.getKey());
+			boolean gone = !live.contains(entry.getKey());
 			boolean over = gone && ranOut(run.playing, now);
 			if (!gone || over) advance(player, run, now, stunned);
 			run.over = over;
@@ -146,6 +152,7 @@ public final class LocalRows {
 		Animation animation = playing.animation();
 		double at = seconds(playing, now);
 		Pass pass = Pass.between(animation, at, at).getFirst();
+		// a landing skip would never happen while flying
 		if (playing.move() && player.getAbilities().flying && ClientAnimations.skips(animation.id()).stream().anyMatch(skip -> skip.holds(pass))) {
 			player.getAbilities().flying = false;
 			player.onUpdateAbilities();
@@ -156,6 +163,7 @@ public final class LocalRows {
 		if (run.checked < before) {
 			List<Pass> passes = Pass.between(animation, run.checked, before);
 			LocalRowHits.release(player, playing, passes);
+			// report before the jump, the server checks against where it is when the hits arrive
 			LocalRowHits.check(player, playing, passes, run.struck);
 		}
 		if (run.reached < before) move(player, run, before, false);
@@ -172,15 +180,18 @@ public final class LocalRows {
 		if (!player.onGround() && !player.isInLiquid() || Hits.stunned(player)) return null;
 		Animation animation = run.playing.animation();
 		for (AnimationSkip row : ClientAnimations.skips(animation.id())) {
+			// the clock can go backwards into a row we already left
 			if (row.holds(pass) && run.checked < row.target(animation, pass) - Animator.JUST_BEFORE) return row;
 		}
 		return null;
 	}
 
+	// LocalAttacks calls this before it looks at the hand, tick() runs too late
 	static void release(LocalPlayer player, Playing playing) {
 		long now = player.level().getGameTime();
 		for (Run run : RUNS.values()) {
-			if (run.playing.move() && run.playing.number() == playing.number() && run.playing.animation().id().equals(playing.animation().id())) release(player, run, now);
+			if (run.playing.move() && run.playing.number() == playing.number()
+				&& run.playing.animation().id().equals(playing.animation().id())) release(player, run, now);
 		}
 	}
 
@@ -193,7 +204,9 @@ public final class LocalRows {
 		LocalRowHits.release(player, run.playing, Pass.between(animation, run.checked, to));
 	}
 
+	// run before new rows start, or it wipes their impulse
 	private static void settle(LocalPlayer player) {
+		// a stun keeps the velocity, the knockback is in it
 		if (following && !Hits.stunned(player)) LocalMoves.settle(player, floats);
 		following = false;
 	}
@@ -216,6 +229,7 @@ public final class LocalRows {
 		}
 	}
 
+	// hits ignore freezes since the server doesn't know about them, rows would arrive too late
 	private static void hits(LocalPlayer player, Run run, long now) {
 		release(player, run, now);
 		Playing playing = run.playing;
@@ -230,6 +244,7 @@ public final class LocalRows {
 
 	private static void advance(LocalPlayer player, Run run, long now, boolean stunned) {
 		hits(player, run, now);
+		// the clock can go back a tick
 		move(player, run, Math.max(run.reached, seconds(run.playing, run.playing.shown(now))), stunned);
 	}
 
@@ -240,10 +255,11 @@ public final class LocalRows {
 		List<Pass> passes = Pass.between(animation, from, to);
 		run.moved.addAll(passes);
 		for (Pass pass : passes) {
-			for (AnimationMovement row : ClientAnimations.movements(animation.id())) {
+			for (AnimationMovement row : ClientAnimations.movements(run.playing)) {
 				if (pass.to() < row.from() || pass.from() >= row.to()) continue;
 				Move.Movement movement = row.movement();
-				boolean starts = pass.from() < row.from();
+				boolean starts = pass.from() < row.from() || run.answered && !row.where().equals(run.row);
+				// a reload can bring in a row that's already halfway through
 				if (starts || !row.where().equals(run.row)) {
 					run.row = row.where();
 					run.heading = LocalMoves.heading(player, movement);

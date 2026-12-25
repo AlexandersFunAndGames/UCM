@@ -48,9 +48,13 @@ public final class RowKeys {
 		return way(spot, time) == null ? Place.BROKEN : Place.FREE;
 	}
 
+	public boolean isStill(Spot spot) {
+		return spot.kind() == Kind.HITBOXES && rows.row(spot).keys().isEmpty();
+	}
+
 	public boolean canChange(Spot spot, float time) {
 		Place place = place(spot, time);
-		return place == Place.ON || place == Place.FREE || spot.kind() == Kind.HITBOXES && rows.row(spot).keys().isEmpty();
+		return place == Place.ON || place == Place.FREE || isStill(spot);
 	}
 
 	@Nullable
@@ -71,6 +75,11 @@ public final class RowKeys {
 		JsonElement key = rows.get(spot, "keyframes").getAsJsonObject().get(at);
 		if (key instanceof JsonObject object) return object.get(field);
 		return field.equals("to") ? key : null;
+	}
+
+	@Nullable
+	public JsonElement written(Spot spot, float time, String field) {
+		return isStill(spot) ? rows.get(spot, field) : get(spot, time, field);
 	}
 
 	public boolean set(Spot spot, float time, String field, @Nullable JsonElement value) {
@@ -97,15 +106,15 @@ public final class RowKeys {
 		Move.Shape shape = Fields.enumOf(Move.Shape.class, row.name());
 		if (shape == null) return null;
 		Parser parser = new Parser(rows.file(), new ArrayList<>());
-		Move.Area area = MoveParser.area(rows.copy(hitbox), shape, "", parser);
-		return row.point() ? area : new Move.Sweep(area, MoveParser.keys(rows.copy(hitbox), area, row.from(), row.to(), "", "", parser)).at(progress(row, time));
+		Move.Area area = MoveParser.area(rows.preview(hitbox), shape, "", parser);
+		return row.point() ? area : new Move.Sweep(area, MoveParser.keys(rows.preview(hitbox), area, row.from(), row.to(), "", "", parser)).at(progress(row, time));
 	}
 
 	@Nullable
 	public Vec3 way(Spot movement, float time) {
 		Row row = rows.row(movement);
 		AnimationMovement kept = rows.movement(movement);
-		Move.Movement read = kept != null ? kept.movement() : MoveParser.movement(rows.copy(movement), row.from(), row.to(), "", "", new Parser(rows.file(), new ArrayList<>()));
+		Move.Movement read = kept != null ? kept.movement() : MoveParser.movement(rows.preview(movement), row.from(), row.to(), "", "", new Parser(rows.file(), new ArrayList<>()));
 		if (read.keys().stream().anyMatch(key -> key.easing() == null)) return null;
 		float progress = progress(row, time);
 		// some easings don't start at 0
@@ -122,7 +131,7 @@ public final class RowKeys {
 		JsonElement key = null;
 		if (spot.kind() == Kind.HITBOXES) {
 			Move.Area area = area(spot, time);
-			if (area != null && Rows.uses(area.shape()).contains("keyframes")) key = full(area);
+			if (area != null && Rows.uses(area.shape()).contains("keyframes")) key = full(spot, time, area);
 		} else if (spot.kind() == Kind.MOVEMENT && rows.get(spot, "impulse") == null) {
 			key = Rows.vector(way(spot, time));
 		}
@@ -134,7 +143,15 @@ public final class RowKeys {
 		return at;
 	}
 
-	private static JsonObject full(Move.Area area) {
+	private JsonObject full(Spot spot, float time, Move.Area area) {
+		JsonObject key = numbers(area);
+		float before = rows.row(spot).keys().stream().filter(at -> at < time).max(Comparator.naturalOrder()).orElse(time);
+		JsonObject last = numbers(area(spot, before));
+		key.asMap().replaceAll((field, number) -> number.equals(last.get(field)) ? Rows.keep(written(spot, before, field), number) : number);
+		return key;
+	}
+
+	private static JsonObject numbers(Move.Area area) {
 		JsonObject key = new JsonObject();
 		// rounding must not end at 0, that doesn't load
 		if (area.shape() == Move.Shape.BOX) key.add("size", Rows.vector(new Vec3(Math.max(area.size().x, 0.001), Math.max(area.size().y, 0.001), Math.max(area.size().z, 0.001))));

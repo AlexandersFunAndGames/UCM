@@ -86,6 +86,7 @@ public final class ModelAnimator {
 			float seconds = p.seconds(animation, now);
 			float weight = p.weight(now);
 			if (p.move() && p.lean()) lean = Math.max(lean, weight);
+			MOLANG.values = p.values();
 			add(model, entity, animation, seconds, weight, touched);
 		}
 		Map<String, Bone> bones = bones(model);
@@ -261,6 +262,7 @@ public final class ModelAnimator {
 				bone.save();
 				molang(drawing.entity(), drawing.partialTick());
 			}
+			MOLANG.values = p.values();
 			apply(bone, keys, p.seconds(drawing.at()), p.weight(drawing.at()), p.animation().override());
 		}
 		MOLANG.entity = null;
@@ -281,6 +283,7 @@ public final class ModelAnimator {
 			if (animation == null) continue;
 			float seconds = p.seconds(animation, now);
 			float weight = p.weight(now);
+			MOLANG.values = p.values();
 			animation.bones().forEach((name, keys) -> {
 				Bone hand = hands.get(name);
 				if (hand == null) return;
@@ -308,6 +311,7 @@ public final class ModelAnimator {
 	static void molang(Entity entity, float partialTick) {
 		MOLANG.entity = entity;
 		MOLANG.partialTick = partialTick;
+		MOLANG.values = Map.of();
 		MOLANG.deltaTime = Minecraft.getInstance().getTimer().getRealtimeDeltaTicks() / 20;
 	}
 

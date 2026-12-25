@@ -140,7 +140,7 @@ final class TargetPreview {
 				return;
 			}
 			touches.put(spot, dummy.touched(row, row.blade() ? player.reach(row.hit()) : 0,
-				tick -> Hits.scaled(player, BladeSampler.tick(player, Hits.hand(player, row.hit().hand()), animation, tick))));
+				tick -> Hits.scaled(player, BladeSampler.tick(player, Hits.hand(player, row.hit().hand()), animation, rows.defaults(), tick))));
 		});
 	}
 

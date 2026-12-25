@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+// linger is in ticks
 public record AnimationWindow(String name, float from, float to, int linger, boolean early) {
 	static final Set<String> KEYS = Set.of("from", "to", "linger", "early");
 
@@ -40,13 +41,19 @@ public record AnimationWindow(String name, float from, float to, int linger, boo
 		}
 		String at = where.path() + ".";
 		Fields.unknownKeys(object, KEYS, at, parser);
-		float from = AnimationRows.time(object, "from", animation, where, parser), to = object.has("to") ? AnimationRows.time(object, "to", animation, where, parser) : animation.length();
+		object.entrySet().stream().filter(field -> PlayRows.worksOut(field.getValue()))
+			.forEach(field -> parser.fail(where.child(field.getKey()),
+				"windows take no values or blocks, a client needs them before the server worked anything out"));
+		if (errors.size() != before) return;
+		float from = AnimationRows.time(object, "from", animation, where, parser),
+			to = object.has("to") ? AnimationRows.time(object, "to", animation, where, parser) : animation.length();
 		if (from >= to) {
 			if (object.has("to")) parser.fail(where.child("to"), "has to be above \"from\"");
 			else parser.fail(where.child("from"), "has to be before the animation's end");
 		}
 		int linger = 0;
-		if (object.has("linger") && to < animation.length()) parser.fail(where.child("linger"), "only a window that lasts to the animation's end can linger");
+		if (object.has("linger") && to < animation.length())
+			parser.fail(where.child("linger"), "only a window that lasts to the animation's end can linger");
 		else linger = Fields.whole(object, "linger", name.equals("combo") && to == animation.length() ? 10 : 0, Moves.MAX_TICKS, at, parser);
 		boolean early = Fields.flag(object, "early", false, at, parser);
 		if (errors.size() == before) windows.add(new AnimationWindow(name, from, to, linger, early));

@@ -2,21 +2,27 @@ package com.alexander.ucm.anim.molang;
 
 import com.alexander.ucm.script.Where;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 final class MolangParser {
-	private record Variable(int slot, boolean global) implements Expr {
+	private record Variable(int slot, @Nullable String name) implements Expr {
 		@Override
 		public float eval(MolangContext c) {
-			float value = values(c)[slot];
+			float value = get(c);
 			return Float.isNaN(value) ? 0 : value;
 		}
 
 		boolean assigned(MolangContext c) {
-			return !Float.isNaN(values(c)[slot]);
+			return !Float.isNaN(get(c));
+		}
+
+		private float get(MolangContext c) {
+			Float given = name == null ? null : c.values.get(name);
+			return given == null ? values(c)[slot] : given;
 		}
 
 		void set(MolangContext c, float value) {
@@ -24,7 +30,7 @@ final class MolangParser {
 		}
 
 		private float[] values(MolangContext c) {
-			return global ? c.globals() : c.variables();
+			return name == null ? c.variables() : c.globals();
 		}
 	}
 
@@ -269,10 +275,10 @@ final class MolangParser {
 		boolean temp = prefix.equals("t") || prefix.equals("temp");
 		if (!temp && !prefix.equals("v") && !prefix.equals("variable")) throw error("can't assign to '" + name + "', use t. or v.", start);
 		String key = name.substring(dot + 1);
-		if (temp) return new Variable(slots.computeIfAbsent(key, k -> slots.size()), false);
+		if (temp) return new Variable(slots.computeIfAbsent(key, k -> slots.size()), null);
 		int slot = MolangContext.globalSlot(key);
 		globals = Math.max(globals, slot + 1);
-		return new Variable(slot, true);
+		return new Variable(slot, key);
 	}
 
 	private String identifier() {
@@ -286,7 +292,8 @@ final class MolangParser {
 	private boolean word(String word) {
 		skip();
 		int after = pos + word.length();
-		if (!text.startsWith(word, pos) || after < text.length() && (Character.isLetterOrDigit(text.charAt(after)) || text.charAt(after) == '_' || text.charAt(after) == '.')) return false;
+		if (!text.startsWith(word, pos) || after < text.length()
+			&& (Character.isLetterOrDigit(text.charAt(after)) || text.charAt(after) == '_' || text.charAt(after) == '.')) return false;
 		pos = after;
 		return true;
 	}

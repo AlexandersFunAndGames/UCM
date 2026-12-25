@@ -46,6 +46,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -992,7 +993,7 @@ public class EditorTests {
 
 	private static List<LoadError> rowErrors(ServerPlayer player, String actions) {
 		Map<String, ValueType> variables = Map.of("this", ValueType.LIVING, "level", ValueType.LEVEL, "victim", ValueType.LIVING, "power", ValueType.NUMBER);
-		return ((EditorErrorsPayload) answers(player, new EditorRowCheckPayload(3, SWINGS, actions, variables)::handle).getFirst()).errors();
+		return ((EditorErrorsPayload) answers(player, new EditorRowCheckPayload(3, SWINGS, actions, Optional.empty(), variables)::handle).getFirst()).errors();
 	}
 
 	@GameTest(template = "empty", batch = "ucm_editor")
@@ -1001,7 +1002,7 @@ public class EditorTests {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		String good = """
 			[{"type": "attack", "attacker": "$this", "target": "$victim", "damage": "$power"}, {"type": "call", "function": "ucmgametest:quit", "args": {"this": {"type": "as_player", "entity": "$this"}}}]""";
-		helper.assertTrue(answers(player, new EditorRowCheckPayload(1, SWINGS, good, Map.of())::handle).isEmpty(), "answered someone without rights");
+		helper.assertTrue(answers(player, new EditorRowCheckPayload(1, SWINGS, good, Optional.empty(), Map.of())::handle).isEmpty(), "answered someone without rights");
 		ops.add(new ServerOpListEntry(player.getGameProfile(), 2, false));
 		try {
 			helper.assertValueEqual(List.of(), rowErrors(player, good), "errors of a fine row");

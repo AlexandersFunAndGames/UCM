@@ -5,6 +5,7 @@ import com.alexander.ucm.editor.anim.RowKeys.Place;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.EditorSectionPayload;
 import com.alexander.ucm.neoforge.client.editor.ActionsWindow;
+import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
@@ -18,13 +19,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 final class OpenRows {
 	private final AnimationScreen screen;
 	@Nullable
 	private Rows.Spot picked;
-	private int among;
+	private int rowCount;
 	private final Map<Rows.Spot, List<LoadError>> errors = new HashMap<>();
 	private List<LoadError> others = List.of();
 
@@ -64,7 +66,7 @@ final class OpenRows {
 
 	@Nullable
 	Rows.Row picked() {
-		return picked == null || all().size() != among ? null : get().row(picked);
+		return picked == null || all().size() != rowCount ? null : get().row(picked);
 	}
 
 	void pick(@Nullable Rows.Spot spot) {
@@ -75,7 +77,7 @@ final class OpenRows {
 
 	private void take(@Nullable Rows.Spot spot) {
 		picked = spot;
-		among = all().size();
+		rowCount = all().size();
 	}
 
 	void unpick() {
@@ -155,7 +157,8 @@ final class OpenRows {
 
 	void target(String name) {
 		changed(() -> get().target(picked, name));
-		if (!get().target(picked).equals(name)) screen.say(Component.translatable("ucm.animator.rows." + (Parser.isName(name) ? "target.taken" : "name.refused"), name));
+		if (get().target(picked).equals(name)) return;
+		screen.say(Component.translatable("ucm.animator.rows." + (Parser.isName(name) ? "target.taken" : "name.refused"), name));
 	}
 
 	void editActions() {
@@ -165,12 +168,33 @@ final class OpenRows {
 		Rows rows = get();
 		Rows.Spot spot = row.spot();
 		JsonElement before = rows.actions(spot);
-		Component title = row.spot().kind() == Rows.Kind.EVENTS ? Component.translatable("ucm.animator.rows.actions.event", Clip.text(row.from())) : RowLanes.name(screen, row);
-		screen.show(new ActionsWindow(title, rows.file(), before == null ? new JsonArray() : before, rows.variables(spot), errors(row).stream().filter(error -> error.path().startsWith("actions")).toList(), actions -> {
+		Component title = row.spot().kind() == Rows.Kind.EVENTS
+			? Component.translatable("ucm.animator.rows.actions.event", Clip.text(row.from()))
+			: RowLanes.name(screen, row);
+		JsonElement shown = before == null ? new JsonArray() : before;
+		List<LoadError> broken = errors(row).stream().filter(error -> error.path().startsWith("actions")).toList();
+		screen.show(new ActionsWindow(title, rows.file(), null, shown, rows.variables(spot), broken, actions -> {
 			if (get() != rows) return false;
 			changed(() -> rows.actions(spot, actions));
 			return true;
 		}));
+	}
+
+	void editBlock(Component field, ValueType type, JsonElement now, Consumer<JsonElement> done) {
+		Rows rows = get();
+		Rows.Row row = picked();
+		Component title = Component.translatable("ucm.animator.rows.block.title", RowLanes.name(screen, row), field);
+		screen.show(new ActionsWindow(title, rows.file(), type, now, variables(), List.of(), written -> {
+			if (get() != rows) return false;
+			done.accept(written);
+			return true;
+		}));
+	}
+
+	Map<String, ValueType> variables() {
+		Map<String, ValueType> variables = get().variables(picked);
+		if (picked.kind() == Rows.Kind.HITBOXES) variables.remove(get().target(picked));
+		return variables;
 	}
 
 	Component value(String name, JsonPrimitive value) {
@@ -184,6 +208,7 @@ final class OpenRows {
 	void arrived(EditorSectionPayload answer) {
 		Rows before = get();
 		if (!screen.drafts.arrived(answer)) return;
+		// new rows object, the old spot may point elsewhere
 		if (get() != before) unpick();
 		if (!answer.refused().isEmpty()) {
 			screen.say(Component.translatable(answer.refused()));

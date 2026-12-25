@@ -7,6 +7,8 @@ import com.alexander.ucm.script.compile.CompileException;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -38,6 +40,16 @@ class MolangTests {
 		assertEval(2, "- -2");
 		assertEval(0.5f, ".5");
 		assertEval(0, "1 / 0");
+	}
+
+	@Test
+	void valuesOfThePlayComeFirst() {
+		MolangContext context = new MolangContext();
+		Molang molang = Molang.compile("v.reach = 3; return v.reach * 10 + (variable.reach ?? 7)", WHERE);
+		context.values = Map.of("reach", 5F, "other", 1F);
+		assertEquals(55, molang.eval(context));
+		context.values = Map.of("other", 1F);
+		assertEquals(33, molang.eval(context), "the entity's own");
 	}
 
 	@Test
