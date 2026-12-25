@@ -47,7 +47,7 @@ class AiForm {
 		form.addChild(Header.row("ai", "set_priority", priorities(values.get("set_priority"))));
 		form.addChild(Header.row("ai", "path_malus", maluses(values.get("path_malus"))));
 		for (String key : List.of("can_open_doors", "can_pass_doors", "can_float")) {
-			form.addChild(Header.row("ai", key, header.choice(key, values.get(key), "ucm.editor.choice.flag.", v -> {
+			form.addChild(Header.row("ai", key, header.choice(key, values.get(key), "ucm.editor.choice.flag.", Component.translatable("ucm.editor.choice.flag.unset"), v -> {
 				if (v == null) view.file.clear(key);
 				else view.file.setHeader(key, new JsonPrimitive(v));
 			})));

@@ -4,8 +4,11 @@ import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.anim.Easing;
+import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.anim.molang.MolangContext;
+import com.alexander.ucm.anim.molang.MolangException;
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.script.Where;
 import com.google.common.base.CaseFormat;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -13,6 +16,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
@@ -26,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 public final class Clip extends Draft {
@@ -44,6 +49,8 @@ public final class Clip extends Draft {
 	private Animation animation;
 	@Nullable
 	private EditorFiles.Edit goal;
+	@Nullable
+	private Supplier<Entity> viewer;
 
 	public Clip(ResourceLocation file, String name, JsonObject json) {
 		super(file, json);
@@ -93,6 +100,10 @@ public final class Clip extends Draft {
 		return made;
 	}
 
+	public void viewer(@Nullable Supplier<Entity> viewer) {
+		this.viewer = viewer;
+	}
+
 	public Animation animation() {
 		return animation;
 	}
@@ -115,26 +126,83 @@ public final class Clip extends Draft {
 	}
 
 	public List<Key> keys() {
-		return tracks().stream().filter(track -> editable(track.bone, track.kind)).flatMap(track -> times(track.bone, track.kind).stream().map(time -> new Key(track, time))).toList();
+		return tracks().stream().flatMap(track -> times(track.bone, track.kind).stream().map(time -> new Key(track, time))).toList();
 	}
 
-	public boolean editable(String bone, Kind kind) {
+	public boolean hasFormula(String bone, Kind kind) {
 		JsonElement channel = channel(bone, kind);
-		return channel == null || !hasMolang(channel);
+		return channel != null && hasMolang(channel);
 	}
 
 	public float[] value(String bone, Kind kind, float time) {
 		Animation.Bone keys = animation.bones().get(bone);
 		Animation.Channel channel = keys == null ? null : kind.of(keys);
 		float rest = kind == Kind.SCALE ? 1 : 0;
-		if (channel == null || !editable(bone, kind)) return new float[] {rest, rest, rest};
+		Entity entity = viewer == null ? null : viewer.get();
+		if (channel == null || entity == null && hasFormula(bone, kind)) return new float[] {rest, rest, rest};
+		MolangContext context = new MolangContext();
+		context.entity = entity;
+		context.partialTick = animation.copyOf() != null && animation.copyOf().recorded() ? 0 : time * 20;
 		Vector3f out = new Vector3f();
-		channel.sample(time, new MolangContext(), out);
+		channel.sample(time, context, out);
 		return new float[] {out.x / kind.factor(0), out.y / kind.factor(1), out.z / kind.factor(2)};
 	}
 
-	public boolean set(String bone, Kind kind, float time, float x, float y, float z) {
-		return set(bone, kind, time, vector(x, y, z));
+	public String[] formulas(String bone, Kind kind, float time) {
+		String[] formulas = new String[3];
+		TreeMap<Float, JsonElement> keys = keys(bone, kind);
+		JsonElement key = keys.get(near(keys.keySet(), time));
+		if (key == null) return formulas;
+		for (int i = 0; i < 3; i++) {
+			if (isFormula(axis(key, i))) formulas[i] = axis(key, i).getAsString();
+		}
+		return formulas;
+	}
+
+	@Nullable
+	public String type(String bone, Kind kind, float time, int axis, String text) {
+		String typed = text.trim();
+		boolean number = Animations.isNumber(typed);
+		if (!number) {
+			try {
+				Molang.compile(typed, new Where(file(), name));
+			} catch (MolangException e) {
+				return e.reason();
+			}
+		}
+		float at = keyAt(bone, kind, time);
+		JsonArray vector = vector(value(bone, kind, time));
+		if (!Float.isNaN(at)) {
+			JsonElement key = keys(bone, kind).get(at);
+			for (int i = 0; i < 3; i++) vector.set(i, axis(key, i));
+		}
+		vector.set(axis, number ? number(Float.parseFloat(typed), 3) : new JsonPrimitive(typed));
+		set(bone, kind, time, vector);
+		return null;
+	}
+
+	public void set(String bone, Kind kind, float time, float x, float y, float z) {
+		JsonArray vector = vector(x, y, z);
+		if (hasFormula(bone, kind)) keepFormulas(bone, kind, time, vector);
+		set(bone, kind, time, vector);
+	}
+
+	private void keepFormulas(String bone, Kind kind, float time, JsonArray vector) {
+		float at = keyAt(bone, kind, time);
+		if (Float.isNaN(at)) return;
+		JsonElement key = keys(bone, kind).get(at);
+		float[] now = value(bone, kind, time);
+		float slack = kind == Kind.SCALE ? 0.006F : 0.06F;
+		for (int i = 0; i < 3; i++) {
+			JsonElement was = axis(key, i);
+			if (isFormula(was) && Math.abs(vector.get(i).getAsFloat() - now[i]) < slack) vector.set(i, was);
+		}
+	}
+
+	private static JsonElement axis(JsonElement value, int axis) {
+		if (value instanceof JsonArray array) return array.get(axis);
+		if (value instanceof JsonObject key) return axis(key.get(key.has("vector") ? "vector" : key.has("post") ? "post" : "pre"), axis);
+		return value;
 	}
 
 	private static JsonArray vector(float... values) {
@@ -143,15 +211,13 @@ public final class Clip extends Draft {
 		return vector;
 	}
 
-	private boolean set(String bone, Kind kind, float time, JsonArray vector) {
-		if (!editable(bone, kind)) return false;
+	private void set(String bone, Kind kind, float time, JsonArray vector) {
 		edit(() -> {
 			TreeMap<Float, JsonElement> keys = keys(bone, kind);
 			float at = Float.isNaN(keyAt(bone, kind, time)) ? time : keyAt(bone, kind, time);
 			put(keys, at, vector);
 			write(bone, kind, keys);
 		});
-		return true;
 	}
 
 	public void set(Map<Key, Vector3f> values) {
@@ -168,7 +234,7 @@ public final class Clip extends Draft {
 	}
 
 	private void change(List<Key> keys, BiConsumer<TreeMap<Float, JsonElement>, Key> change) {
-		Map<Track, List<Key>> tracks = keys.stream().filter(key -> editable(key.track.bone, key.track.kind)).sorted(Comparator.comparing(Key::time)).collect(Collectors.groupingBy(Key::track));
+		Map<Track, List<Key>> tracks = keys.stream().sorted(Comparator.comparing(Key::time)).collect(Collectors.groupingBy(Key::track));
 		if (tracks.isEmpty()) return;
 		edit(() -> tracks.forEach((track, picked) -> {
 			TreeMap<Float, JsonElement> all = keys(track.bone, track.kind);
@@ -195,7 +261,7 @@ public final class Clip extends Draft {
 		List<JsonElement> values = new ArrayList<>();
 		for (Key key : keys) {
 			JsonElement value = tracks.computeIfAbsent(key.track, track -> keys(track.bone, track.kind)).remove(key.time);
-			if (value == null || !editable(key.track.bone, key.track.kind)) return List.of();
+			if (value == null) return List.of();
 			values.add(value);
 		}
 		List<Key> moved = new ArrayList<>();
@@ -221,7 +287,7 @@ public final class Clip extends Draft {
 		boolean single = bone != null && copied.keySet().stream().map(key -> key.track.bone).distinct().count() == 1;
 		Map<Key, JsonObject> from = !single ? copied : copied.entrySet().stream()
 			.collect(Collectors.toMap(entry -> new Key(new Track(bone, entry.getKey().track.kind), entry.getKey().time), Map.Entry::getValue));
-		List<Key> fits = from.keySet().stream().filter(key -> editable(key.track.bone, key.track.kind)).sorted(Comparator.comparing(Key::time)).toList(), pasted = new ArrayList<>();
+		List<Key> fits = from.keySet().stream().sorted(Comparator.comparing(Key::time)).toList(), pasted = new ArrayList<>();
 		if (fits.isEmpty()) return fits;
 		edit(() -> {
 			Map<Track, TreeMap<Float, JsonElement>> tracks = new LinkedHashMap<>();
@@ -262,7 +328,7 @@ public final class Clip extends Draft {
 
 	public boolean easing(String bone, Kind kind, float time, Easing easing) {
 		float at = keyAt(bone, kind, time);
-		if (!editable(bone, kind) || Float.isNaN(at)) return false;
+		if (Float.isNaN(at)) return false;
 		easing(List.of(new Key(new Track(bone, kind), at)), easing);
 		return true;
 	}
@@ -315,7 +381,6 @@ public final class Clip extends Draft {
 	public Map<Track, JsonElement> pose(float time) {
 		Map<Track, JsonElement> pose = new LinkedHashMap<>();
 		for (Track track : tracks()) {
-			if (!editable(track.bone, track.kind)) continue;
 			JsonElement key = keys(track.bone, track.kind).get(keyAt(track.bone, track.kind, time));
 			pose.put(track, key == null ? vector(value(track.bone, track.kind, time)) : wholeKey(track, time, key));
 		}
@@ -341,7 +406,6 @@ public final class Clip extends Draft {
 	}
 
 	private void replace(Track track, float time, JsonObject key) {
-		if (!editable(track.bone, track.kind)) return;
 		edit(() -> {
 			TreeMap<Float, JsonElement> keys = keys(track.bone, track.kind);
 			put(keys, time, key);
@@ -459,6 +523,10 @@ public final class Clip extends Draft {
 			fields.removeAll(List.of("lerp_mode", "easing", "easingArgs"));
 			return fields.stream().anyMatch(field -> hasMolang(object.get(field)));
 		}
+		return isFormula(json);
+	}
+
+	private static boolean isFormula(JsonElement json) {
 		return json instanceof JsonPrimitive p && p.isString() && !Animations.isNumber(p.getAsString());
 	}
 

@@ -24,6 +24,7 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -75,8 +76,8 @@ class ClipTests {
 	void settingAValueOnlyTouchesThatChannel() {
 		Clip clip = clip();
 		JsonObject before = clip.json().deepCopy();
-		assertTrue(clip.set("right_arm", Kind.ROTATION, 0.25F, 30, 60, -45));
-		assertTrue(clip.set("right_arm", Kind.ROTATION, 0.5F, -80, 0, 0));
+		clip.set("right_arm", Kind.ROTATION, 0.25F, 30, 60, -45);
+		clip.set("right_arm", Kind.ROTATION, 0.5F, -80, 0, 0);
 		assertEquals(List.of(0F, 0.25F, 0.5F, 1F), clip.times("right_arm", Kind.ROTATION));
 		Vector3f at = sample(loaded(clip).bones().get("right_arm").rotation(), 0.25F);
 		assertEquals(Math.toRadians(30), at.x, 1e-4);
@@ -91,7 +92,7 @@ class ClipTests {
 	@Test
 	void valuesComeBackInFileUnits() {
 		Clip clip = clip();
-		assertTrue(clip.set("left_arm", Kind.POSITION, 0.5F, 1, 2, 3));
+		clip.set("left_arm", Kind.POSITION, 0.5F, 1, 2, 3);
 		assertEquals(-2, sample(loaded(clip).bones().get("left_arm").position(), 0.5F).y, 1e-4);
 		assertArrayEquals(new float[] {1, 2, 3}, clip.value("left_arm", Kind.POSITION, 0.5F), 1e-4F);
 		assertArrayEquals(new float[] {0, 0, 0}, clip.value("right_leg", Kind.ROTATION, 0.5F), 0);
@@ -102,7 +103,7 @@ class ClipTests {
 	@Test
 	void aStaticPoseBecomesKeys() {
 		Clip clip = clip();
-		assertTrue(clip.set("head", Kind.ROTATION, 0.5F, 40, 0, 0));
+		clip.set("head", Kind.ROTATION, 0.5F, 40, 0, 0);
 		Animation.Channel head = loaded(clip).bones().get("head").rotation();
 		assertEquals(Math.toRadians(10), sample(head, 0).x, 1e-4);
 		assertEquals(Math.toRadians(40), sample(head, 0.5F).x, 1e-4);
@@ -111,22 +112,38 @@ class ClipTests {
 	@Test
 	void splitKeysKeepTheirFirstHalf() {
 		Clip clip = clip();
-		assertTrue(clip.set("right_arm", Kind.POSITION, 0.5F, 7, 8, 9));
+		clip.set("right_arm", Kind.POSITION, 0.5F, 7, 8, 9);
 		JsonObject key = bone(clip, "right_arm").getAsJsonObject().getAsJsonObject("position").getAsJsonObject("0.5");
 		assertEquals(JsonParser.parseString("[1, 2, 3]"), key.get("pre"));
 		assertEquals(7, sample(loaded(clip).bones().get("right_arm").position(), 0.5F).x, 1e-4);
 	}
 
 	@Test
-	void molangIsReadOnly() {
+	void aFormulaStaysOnItsAxis() {
 		Clip clip = clip();
+		String formula = "10 * math.sin(q.anim_time * 360)";
+		assertNull(clip.type("right_arm", Kind.ROTATION, 0.5F, 1, formula));
+		JsonObject key = bone(clip, "right_arm").getAsJsonObject().getAsJsonObject("rotation").getAsJsonObject("0.5");
+		assertEquals(JsonParser.parseString("[-90, \"" + formula + "\", 0]"), key.get("vector"));
+		assertEquals(formula, clip.formulas("right_arm", Kind.ROTATION, 0.5F)[1]);
 		JsonObject before = clip.json().deepCopy();
-		assertFalse(clip.editable("body", Kind.ROTATION));
-		assertFalse(clip.set("body", Kind.ROTATION, 0, 1, 2, 3));
-		assertEquals(List.of(), clip.move(List.of(key("body", Kind.ROTATION, 1)), List.of(0.5F)));
-		clip.delete(List.of(key("body", Kind.ROTATION, 1)));
+		assertNotNull(clip.type("right_arm", Kind.ROTATION, 0.5F, 0, "q.nothing"));
 		assertEquals(before, clip.json());
-		assertFalse(clip.canUndo());
+	}
+
+	@Test
+	void sharedAndSplitKeysTakeOneAxis() {
+		Clip clip = new Clip(FILE, "animation.swing", json("""
+			{"animation_length": 1, "bones": {
+				"head": {"scale": "1 + q.anim_time"},
+				"right_arm": {"position": {"0.5": {"pre": [1, 2, 3], "post": ["q.anim_time", 5, 6]}}}
+			}}"""));
+		assertNull(clip.type("head", Kind.SCALE, 0, 1, "2"));
+		assertNull(clip.type("right_arm", Kind.POSITION, 0.5F, 2, "7"));
+		assertEquals(json("""
+			{"scale": {"0": ["1 + q.anim_time", 2, "1 + q.anim_time"]}}"""), bone(clip, "head"));
+		assertEquals(json("""
+			{"position": {"0.5": {"pre": [1, 2, 3], "post": ["q.anim_time", 5, 7]}}}"""), bone(clip, "right_arm"));
 	}
 
 	@Test
@@ -214,6 +231,7 @@ class ClipTests {
 		Random random = new Random(11);
 		for (int i = 0; i < 5000; i++) {
 			Vector3f angles = angles(random, 360);
+			// near 90 degrees of y the other two axes swap
 			if (Math.abs(Math.cos(angles.y)) < 0.17) continue;
 			Quaternionf turned = new Quaternionf().rotationAxis(0.01F, new Vector3f(random.nextFloat() - 0.5F, random.nextFloat() - 0.5F, random.nextFloat() - 0.5F).normalize())
 				.mul(new Quaternionf().rotationZYX(angles.z, angles.y, angles.x));
@@ -296,7 +314,6 @@ class ClipTests {
 		assertEquals(0, sample(source.bones().get("right_arm").rotation(), 0.3F).distance(sample(pasted.bones().get("right_arm").rotation(), 0.7F)), 1e-4);
 		assertEquals(0, sample(source.bones().get("head").rotation(), 0.3F).distance(sample(pasted.bones().get("head").rotation(), 0.7F)), 1e-4);
 		assertEquals(0, sample(pasted.bones().get("left_leg").rotation(), 0.7F).length(), 1e-6);
-		assertFalse(pasted.bones().containsKey("body"));
 		to.undo();
 		assertFalse(to.dirty());
 	}
@@ -324,6 +341,7 @@ class ClipTests {
 		clip.easing("head", Kind.ROTATION, 1, Easing.EASE_IN_QUAD);
 		Animation.Channel after = loaded(clip).bones().get("head").rotation();
 		for (float time = 1; time <= 5; time += 0.05F) assertEquals(0, sample(before, time).distance(sample(after, time)), 1e-5, "at " + time);
+		// 2 is before a catmullrom key, "none" doesn't turn that off
 		assertEquals(Easing.CATMULLROM, clip.easing("head", Kind.ROTATION, 3));
 	}
 
@@ -353,6 +371,7 @@ class ClipTests {
 		assertArrayEquals(new float[] {-90, 10, 0}, clip.value("right_arm", Kind.ROTATION, 1.5F), 0.001F);
 		assertEquals("step", clip.json().getAsJsonObject("bones").getAsJsonObject("head").getAsJsonObject("rotation").getAsJsonObject("1.5").get("lerp_mode").getAsString());
 
+		// a linear paste stays linear, even over an eased key or behind a smooth one
 		clip.paste(clip.pose(0), 0.5F);
 		assertEquals(Easing.LINEAR, clip.easing("right_arm", Kind.ROTATION, 0.5F));
 		clip.paste(clip.pose(0), 1.5F);
@@ -363,6 +382,7 @@ class ClipTests {
 		clip.undo();
 		assertEquals(Easing.byName("easeInBack"), clip.easing("right_arm", Kind.ROTATION, 0.5F));
 
+		// pasting between two keys keeps the easing of the key that's there
 		clip.paste(clip.pose(0.25F), 0.5F);
 		assertEquals(Easing.byName("easeInBack"), clip.easing("right_arm", Kind.ROTATION, 0.5F));
 	}
@@ -390,6 +410,7 @@ class ClipTests {
 		assertEquals(List.of(0F, 1F, 1.5F, 2F), clip.times("head", Kind.ROTATION));
 		assertEquals(10, clip.value("head", Kind.ROTATION, 1)[0], 1e-3);
 		assertEquals(Easing.EASE_OUT_QUAD, clip.easing("head", Kind.ROTATION, 1.5F));
+		// the key that isn't moving is in the way
 		assertEquals(List.of(), clip.move(moved, List.of(1.5F, 2F, 1.75F)));
 		assertEquals(List.of(1.25F), clip.times("body", Kind.POSITION));
 		assertEquals(List.of(), clip.move(List.of(key("head", Kind.ROTATION, 0.7F)), List.of(0.8F)));
@@ -428,7 +449,7 @@ class ClipTests {
 	@Test
 	void editingSeveralKeysIsOneStep() {
 		Clip clip = clip();
-		assertEquals(7, clip.keys().size());
+		assertEquals(9, clip.keys().size());
 		List<Clip.Key> keys = List.of(key("right_arm", Kind.ROTATION, 1), key("right_arm", Kind.ROTATION, 0.5F), key("right_arm", Kind.POSITION, 0.5F));
 		clip.easing(keys, Easing.STEP);
 		for (Clip.Key key : keys) assertEquals(Easing.STEP, clip.easing("right_arm", key.track().kind(), key.time()));
@@ -467,6 +488,7 @@ class ClipTests {
 		clip.undo();
 		assertEquals(json(SWING), clip.json());
 		assertTrue(clip.dirty());
+		// unsaved work counts as current, saving asks about it
 		assertFalse(clip.outdated(null));
 	}
 }

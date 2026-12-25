@@ -57,7 +57,7 @@ final class ValuesDialog extends Dialog {
 		kind.style(s -> s.tooltips(Component.translatable(LANG + ".kind.tooltip")));
 		add.style(s -> s.tooltips(Component.translatable(LANG + ".add.tooltip")));
 		UIElement adding = AnimationScreen.row().addChildren(name.layout(l -> l.flex(1).height(LINE)).setId("value_name"), kind.layout(l -> l.width(66)).setId("value_kind"), add.setId("value_add"));
-		addContent(lines).addContent(adding).addContent(refused);
+		addContent(Dialogs.text(Component.translatable(LANG + ".tooltip"))).addContent(lines).addContent(adding).addContent(refused);
 		addButton(new Button().setText("ucm.editor.done").setOnClick(e -> close()).setId("values_done"));
 		addExternalElement(kind.dialog);
 		setOnClose(kind::hide);
@@ -90,7 +90,7 @@ final class ValuesDialog extends Dialog {
 		Label label = new Label(), wrong = message();
 		label.setText(Component.literal("$" + name)).layout(l -> l.width(NAMES));
 		label.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false);
-		label.style(s -> s.tooltips(Component.translatable(LANG + ".tooltip"), Component.translatable(LANG + ".tooltip.play")));
+		label.style(s -> s.tooltips(Component.translatable(LANG + ".tooltip.play")));
 		wrong.setText(loaded("values." + name));
 		UIElement field = field(name, value, wrong);
 		field.layout(l -> l.flex(1).height(LINE)).style(s -> s.tooltips(Component.translatable(LANG + ".start"))).setId("value_" + name);

@@ -435,7 +435,6 @@ final class Timeline extends UIElement {
 				scrub(this, event);
 				near = near(x(screen.time()));
 			}
-			if (near != null && near.keys.isEmpty()) return;
 			boolean along = !keys.several() && !screen.bone().equals(bone), picked = near != null && !along && isPicked(near);
 			if (near != null) screen.scrub(near.time);
 			if (!picked) pick(near);
@@ -491,7 +490,7 @@ final class Timeline extends UIElement {
 				for (float time : clip.times(track.bone(), track.kind())) {
 					Float before = times.floorKey(time);
 					List<Clip.Key> keys = times.computeIfAbsent(before != null && time - before < Clip.SAME_TIME ? before : time, at -> new ArrayList<>());
-					if (clip.editable(track.bone(), track.kind())) keys.add(new Clip.Key(track, time));
+					keys.add(new Clip.Key(track, time));
 				}
 			}
 			markers = new ArrayList<>();

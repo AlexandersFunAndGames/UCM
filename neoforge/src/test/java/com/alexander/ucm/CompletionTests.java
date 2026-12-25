@@ -173,6 +173,8 @@ class CompletionTests {
 				"phases": [{"name": "a", "duration": 1, "windup": true, "until": true, "start": [], "tick": []}]}"""),
 			"data", List.of("""
 				{"type": "number", "default": 1, "save": true, "sync": "self", "keep_on_death": true}"""),
+			"tables", List.of("""
+				{"keys": "text", "type": "number", "default": 0, "replace": true, "entries": {"slash": 1}}"""),
 			"ai", List.of("""
 				{"entities": "minecraft:zombie", "remove": ["MeleeAttackGoal"], "brain": {"remove": ["MeleeAttack"], "activities": {"minecraft:rest": {"remove": true},
 				"ucmtest:charge": {"before": "minecraft:fight", "requires": {"minecraft:attack_target": "present"}}, "ucmtest:flee": {"after": "minecraft:fight"}}},
@@ -256,7 +258,7 @@ class CompletionTests {
 	void everyFieldHasANameAndAText() throws IOException {
 		JsonObject lang = lang();
 		List<String> missing = new ArrayList<>();
-		for (String folder : List.of("events", "functions", "overrides", "goals", "data", "ai", "phases")) {
+		for (String folder : List.of("events", "functions", "overrides", "goals", "data", "tables", "ai", "phases")) {
 			List<String> keys = folder.equals("phases") ? names("goals/a", "{\"phases\": [{|}]}") : names(folder + "/a", "{|}");
 			assertFalse(keys.isEmpty(), folder);
 			for (String key : keys) {

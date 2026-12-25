@@ -2,8 +2,8 @@ package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.model.IdSource;
-import com.alexander.ucm.input.PackKey;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.move.ClientAttacks;
 import com.alexander.ucm.script.IdKind;
@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.Collection;
@@ -22,11 +23,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-final class ClientIds {
+public final class ClientIds {
 	private static final Map<IdKind, Collection<String>> CACHE = new EnumMap<>(IdKind.class);
 
-	static Collection<String> ids(IdKind kind) {
-		return CACHE.computeIfAbsent(kind, ClientIds::load);
+	static final IdSource SOURCE = new IdSource() {
+		@Override
+		public Collection<String> ids(IdKind kind) {
+			return ClientIds.ids(kind);
+		}
+
+		@Override
+		public Component label(IdKind kind, String id) {
+			return Component.literal(kind == IdKind.KEY ? PackKeys.name(id) : id);
+		}
+	};
+
+	public static Collection<String> ids(IdKind kind) {
+		return kind == IdKind.KEY ? load(kind) : CACHE.computeIfAbsent(kind, ClientIds::load);
 	}
 
 	static void clear() {
@@ -47,7 +60,7 @@ final class ClientIds {
 			case ENTITIES -> tagged(BuiltInRegistries.ENTITY_TYPE);
 			case FUNCTION -> files("functions/");
 			case ITEM -> tagged(BuiltInRegistries.ITEM);
-			case KEY -> files(PackKey.KEYS);
+			case KEY -> PackKeys.ids();
 			case MEMORY -> names(BuiltInRegistries.MEMORY_MODULE_TYPE);
 			case PARTICLE -> names(BuiltInRegistries.PARTICLE_TYPE);
 			case PARTICLE_SPRITE -> sorted(((TextureAtlas) Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES)).getTextures().keySet().stream()

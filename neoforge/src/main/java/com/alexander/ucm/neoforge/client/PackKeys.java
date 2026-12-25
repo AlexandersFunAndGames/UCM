@@ -58,6 +58,7 @@ public final class PackKeys {
 			return StringUtil.filterText(key.name().getString());
 		}
 
+		// same format as options.txt
 		private String binding() {
 			return getKeyModifier() == KeyModifier.NONE ? saveString() : saveString() + ":" + getKeyModifier();
 		}
@@ -70,6 +71,7 @@ public final class PackKeys {
 
 	public static void load(List<PackKey> keys) {
 		List<Mapping> gone = MAPPINGS.stream().filter(mapping -> !keys.contains(mapping.key)).toList();
+		// release held keys first, one that only got renamed is still known to the server
 		gone.stream().filter(mapping -> mapping.told).forEach(mapping -> mapping.tell(false));
 		remove(gone);
 		List<PackKey> known = MAPPINGS.stream().map(mapping -> mapping.key).toList();
@@ -103,15 +105,28 @@ public final class PackKeys {
 			boolean clicked = false;
 			while (mapping.consumeClick()) clicked = true;
 			if (clicked) CLICKED.add(new Move.Trigger(mapping.key.id()));
+			// a quick tap is already released by now
 			if (!mapping.told && (clicked || mapping.isDown())) mapping.tell(true);
 			if (mapping.told && !mapping.isDown()) mapping.tell(false);
 		}
+	}
+
+	public static String name(String id) {
+		for (Mapping mapping : MAPPINGS) {
+			if (mapping.key.id().toString().equals(id)) return mapping.getName();
+		}
+		return id;
+	}
+
+	public static List<String> ids() {
+		return MAPPINGS.stream().map(mapping -> mapping.key.id().toString()).sorted().toList();
 	}
 
 	public static List<Move.Trigger> clicked() {
 		return CLICKED;
 	}
 
+	// there's no rebind event, and key screens don't all use the same method
 	private static void save() {
 		boolean changed = false;
 		for (Mapping mapping : MAPPINGS) {
@@ -146,7 +161,7 @@ public final class PackKeys {
 		}
 	}
 
-	private static InputConstants.Key button(String name) {
+	public static InputConstants.Key button(String name) {
 		try {
 			return InputConstants.getKey(name);
 		} catch (IllegalArgumentException | StringIndexOutOfBoundsException e) {

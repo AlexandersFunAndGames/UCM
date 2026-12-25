@@ -76,7 +76,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("phases", new ListOf(PHASE)));
 	private static final Obj ATTACK = object(
 		field("name", Simple.STRING),
-		field("input", words(Move.Trigger.BUILT_IN.stream().map(Move.Trigger::name).toArray(String[]::new))),
+		field("input", new WordsOr(Move.Trigger.BUILT_IN.stream().map(Move.Trigger::name).toList(), IdKind.KEY)),
 		field("holding", new ListOf(new Ids(IdKind.ITEM))),
 		field("offhand", new ListOf(new Ids(IdKind.ITEM))),
 		field("after", new ListOf(new Ids(IdKind.ATTACK))),
@@ -92,6 +92,12 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("save", Simple.BOOLEAN, "true"),
 		field("sync", words("none", "self", "all"), "none"),
 		field("keep_on_death", Simple.BOOLEAN, "false"));
+	private static final Obj TABLE = object(
+		field("keys", words("entity", "item", "text")),
+		field("type", new Words(DataKey.TYPES)),
+		field("default", Simple.STRING),
+		field("replace", Simple.BOOLEAN, "false"),
+		field("entries", new Dict(null, Simple.STRING)));
 	private static final Obj ACTIVITY = object(
 		field("remove", Simple.BOOLEAN),
 		field("before", new Ids(IdKind.ACTIVITY)),
@@ -106,6 +112,9 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("can_open_doors", Simple.BOOLEAN),
 		field("can_pass_doors", Simple.BOOLEAN),
 		field("can_float", Simple.BOOLEAN));
+	private static final Obj KEY = object(
+		required("name", Simple.STRING),
+		field("default", Simple.STRING));
 
 	public Schema(ResourceLocation file, IdSource ids) {
 		this(file, ids, Map.of());
@@ -171,8 +180,10 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case "goals" -> GOAL;
 			case "attacks" -> ATTACK;
 			case "data" -> DATA;
+			case "tables" -> TABLE;
 			case "ai" -> AI;
 			case "rows" -> ROW;
+			case "keys" -> KEY;
 			default -> null;
 		};
 	}
@@ -204,7 +215,11 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			Trigger trigger = trigger(tree);
 			if (trigger != null && trigger.key() != null) return new Ids(trigger.key());
 		}
-		if (shape == DATA && key.equals("default") && "boolean".equals(tree.string("type"))) return Simple.BOOLEAN;
+		if ((shape == DATA || shape == TABLE) && key.equals("default") && "boolean".equals(tree.string("type"))) return Simple.BOOLEAN;
+		if (shape == TABLE && key.equals("entries")) {
+			if ("entity".equals(tree.string("keys"))) return new Dict(ENTITIES, Simple.STRING);
+			if ("item".equals(tree.string("keys"))) return new Dict(new Ids(IdKind.ITEM), Simple.STRING);
+		}
 		return switch (shape) {
 			case Obj object -> object.fields().containsKey(key) ? object.fields().get(key).shape() : null;
 			case Dict dict -> dict.value();
@@ -287,7 +302,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		return switch (shape) {
 			case Obj object -> object.fields().values().stream().map(f -> {
 				Component desc = object == top() ? Component.translatable("ucm.editor.field." + folder() + "." + f.name()) : null;
-				String type = object == DATA && f.name().equals("default") && tree.string("type") != null ? tree.string("type") : f.shape().label();
+				String type = (object == DATA || object == TABLE) && f.name().equals("default") && tree.string("type") != null ? tree.string("type") : f.shape().label();
 				return key(cursor, f.name(), Component.literal(f.name()), type, f.required() || needed(object, f.name(), tree), f.fallback(), desc);
 			}).toList();
 			case Dict dict when dict.keys() != null -> (dict.keys() instanceof Words words ? words.words() : ids.ids(((Ids) dict.keys()).kind())).stream()
@@ -333,6 +348,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		}
 		return switch (shape) {
 			case Words words -> words.words().stream().map(word -> word(quote(word), word, "string")).toList();
+			case WordsOr or -> Stream.concat(values(cursor, new Words(or.words())).stream(), ids(or.kind()).stream()).toList();
 			case Ids idShape -> ids(idShape.kind());
 			case Value value -> {
 				List<Completion> list = new ArrayList<>(variables(cursor, value.type()));
@@ -362,7 +378,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 
 	private List<Completion> ids(IdKind kind) {
 		return ids.ids(kind).stream().map(name -> {
-			if (kind != IdKind.PROPERTY) return word(quote(name), name, "id");
+			if (kind != IdKind.PROPERTY) return new Completion(name, quote(name), ids.label(kind, name), "id", false, null, null);
 			ResourceLocation id = Parser.id(name);
 			String key = "ucm.property." + id.getNamespace() + "." + id.getPath();
 			return new Completion(name, quote(name), Component.translatableWithFallback(key, name), ScriptRegistries.PROPERTIES.get(id).type().toString(), false, null,
@@ -493,7 +509,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				vars.put("level", "level");
 			}
 			case ROW -> given.forEach((name, type) -> vars.put(name, type.toString()));
-			case FUNCTION, DATA, AI, OTHER -> {
+			case FUNCTION, DATA, AI, KEY, OTHER -> {
 			}
 		}
 		return vars;
@@ -594,6 +610,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				case Dict d -> "object";
 				case ListOf list -> "list";
 				case Words w -> "string";
+				case WordsOr or -> "string";
 				case Ids i -> "id";
 				case Value value -> value.type().toString();
 				case Simple simple -> simple.name().toLowerCase(Locale.ROOT);
@@ -623,6 +640,9 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	}
 
 	private record Ids(IdKind kind) implements Shape {
+	}
+
+	private record WordsOr(List<String> words, IdKind kind) implements Shape {
 	}
 
 	private record Value(ValueType type, @Nullable Shape hints) implements Shape {

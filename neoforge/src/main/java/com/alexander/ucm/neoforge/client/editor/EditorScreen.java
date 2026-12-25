@@ -9,6 +9,7 @@ import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.Cursor;
 import com.alexander.ucm.editor.model.Schema;
 import com.alexander.ucm.editor.model.ScriptFile;
+import com.alexander.ucm.neoforge.EditorAddPayload;
 import com.alexander.ucm.neoforge.EditorCheckPayload;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorDeletePackPayload;
@@ -18,6 +19,7 @@ import com.alexander.ucm.neoforge.EditorRenamePayload;
 import com.alexander.ucm.neoforge.EditorSavePayload;
 import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.store.Table;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -36,10 +38,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -182,7 +184,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		tree.setFlattenRoot(true);
 		tree.setClickToExpand(true);
 		tree.setSelectableNodeFilter(node -> node.getContent() != null);
-		tree.setNodeUISupplier(node -> TreeList.textTemplate(EditorScreen::colored).apply(node).style(s -> s.tooltips(label(node))));
+		tree.setNodeUISupplier(node -> TreeList.textTemplate(FileLabels::colored).apply(node).style(s -> s.tooltips(FileLabels.label(node))));
 		tree.setOnNodeUICreated((node, row) -> row.addEventListener(UIEvents.MOUSE_DOWN, e -> {
 			if (e.button != 1) return;
 			if (node.getContent() != null) FileMenu.file(this, e, node.getContent());
@@ -287,7 +289,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private void renamed(EditorFiles.Result result) {
 		blockView.flush();
 		id = result.id();
-		json.schema = new Schema(ResourceLocation.parse(id), ClientIds::ids);
+		json.schema = new Schema(ResourceLocation.parse(id), ClientIds.SOURCE);
 		errors = result.errors();
 		kept = null;
 		decode(String.join("\n", json.getValue()));
@@ -387,7 +389,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			if (id != null && !nodes.containsKey(id)) {
 				loading = null;
 				closeFile();
-			} else if (unsaved) load(id);
+			} else if (unsaved || id != null && id.contains(":" + Table.TABLES)) load(id); // the pack can have its own copy of a table
 			refreshTree();
 			status.setText(message);
 		});
@@ -438,7 +440,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		super.tick();
 		if (checkIn == 0 || --checkIn > 0 || file == null) return;
 		String text = String.join("\n", json.getValue());
-		if (text.length() <= EditorFiles.MAX_JSON) PacketDistributor.sendToServer(new EditorCheckPayload(edits, id, text));
+		if (text.length() <= EditorFiles.MAX_JSON) PacketDistributor.sendToServer(new EditorCheckPayload(edits, EditorClient.pack, id, text));
 	}
 
 	private void changed(EditorFiles.Result result) {
@@ -451,11 +453,15 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			else {
 				editable = saved.editable();
 				dirty = edits != savedAt;
-				if (!dirty && result.message().equals("ucm.editor.shadowed")) {
+				boolean other = switch (result.message()) {
+					case "ucm.editor.shadowed" -> !dirty;
+					case "ucm.editor.deleted", "ucm.editor.tables.added" -> true;
+					default -> false;
+				};
+				if (other) {
 					load(id);
 					status.setText(Component.translatable(result.message()));
-				}
-				if (couldEdit != editable) showWorkspace();
+				} else if (couldEdit != editable) showWorkspace();
 			}
 		}
 	}
@@ -503,7 +509,14 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	@Override
+	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		if (blockView.heard(InputConstants.Type.MOUSE.getOrCreate(button))) return true;
+		return super.mouseClicked(mouseX, mouseY, button);
+	}
+
+	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
+		if (blockView.heard(key == GLFW.GLFW_KEY_ESCAPE ? null : InputConstants.getKey(key, scanCode))) return true;
 		boolean ctrl = (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT)) == GLFW.GLFW_MOD_CONTROL;
 		if (key == GLFW.GLFW_KEY_S && ctrl && save.isActive() && !asking()) {
 			if (modularUI.getFocusedElement() instanceof TextField field && field.getParent() instanceof IdSearch) field.blur();
@@ -557,7 +570,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		afterLoad = null;
 		dirty = false;
 		status.setText(Component.empty());
-		PacketDistributor.sendToServer(new EditorLoadPayload(fileId));
+		PacketDistributor.sendToServer(new EditorLoadPayload(EditorClient.pack, fileId));
 	}
 
 	private void show(String fileId, String text, boolean canEdit, List<LoadError> fileErrors) {
@@ -568,7 +581,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		errors = fileErrors;
 		selectedPath = null;
 		checkIn = 0;
-		json.schema = new Schema(ResourceLocation.parse(fileId), ClientIds::ids);
+		json.schema = new Schema(ResourceLocation.parse(fileId), ClientIds.SOURCE);
 		json.hidePopup();
 		json.setValue(text.split("\n", -1), false);
 		json.getHistoryStack().clear();
@@ -620,6 +633,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	private void showWorkspace() {
+		blockView.listening = null;
 		showingBlocks = blockMode && file != null && file.hasBlocks();
 		blocks.setText(showingBlocks ? "ucm.editor.json" : "ucm.editor.blocks");
 		workspace.clearAllChildren();
@@ -638,7 +652,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		blockView.show(file, json.schema, editable, selectedPath);
 		palette.update(json.schema, String.join("\n", json.getValue()));
 		workspace.addChild(blockView);
-		if (file.kind() != ScriptFile.Kind.DATA && file.kind() != ScriptFile.Kind.AI) workspace.addChild(palette);
+		if (!Set.of(ScriptFile.Kind.DATA, ScriptFile.Kind.TABLE, ScriptFile.Kind.AI, ScriptFile.Kind.KEY).contains(file.kind())) workspace.addChild(palette);
 	}
 
 	private void dropErrors() {
@@ -674,6 +688,11 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	public void readOnlyMenu(TreeBuilder.Menu menu, Block block) {
 		if (block.id() != null && file.kind() != ScriptFile.Kind.ATTACK) menu.leaf("ucm.editor.block.override", () -> override(block));
 		menu.leaf(Component.translatable("ucm.editor.copy_to_pack", PackPicker.name(EditorClient.pack, false)), this::copyToPack);
+	}
+
+	@Override
+	public void addEntries() {
+		if (!waiting()) inPack(() -> PacketDistributor.sendToServer(new EditorAddPayload(EditorClient.pack, id)));
 	}
 
 	private void override(Block block) {
@@ -765,7 +784,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		String free = copy;
 		withOpen(fileId, () -> {
 			blockView.flush();
-			String text = String.join("\n", json.getValue());
+			String typed = String.join("\n", json.getValue()), text = file != null && file.kind() == ScriptFile.Kind.TABLE ? TableForm.whole(fileId, typed) : typed;
 			leave(() -> {
 				open(free, text);
 				save();
@@ -807,31 +826,12 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	@Override
 	public void prompt(String title, String value, String regex, Consumer<String> onDone) {
-		show(asksText(title, value, regex, onDone));
+		show(Asks.text(title, value, regex, onDone));
 	}
 
 	@Override
 	public void ask(Dialog dialog) {
 		show(dialog);
-	}
-
-	static Dialog asksText(String title, String value, String regex, Consumer<String> onDone) {
-		return asksText(new TextField(), title, value, regex, onDone);
-	}
-
-	static Dialog asksText(TextField field, String title, String value, String regex, Consumer<String> onDone) {
-		field.setTextRegexValidator(regex);
-		field.setText(value, false);
-		Dialog ask = new Dialog();
-		ask.setTitle(title);
-		ask.overlay.layout(l -> l.width(200));
-		ask.addContent(field.setId("prompt").layout(l -> l.widthPercent(100)));
-		ask.addButton(new Button().setText("ucm.editor.done").setOnClick(e -> {
-			ask.close();
-			Minecraft.getInstance().execute(() -> onDone.accept(field.getValue()));
-		}));
-		ask.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> ask.close()));
-		return ask;
 	}
 
 	static UIElement field(String label, UIElement input) {
@@ -841,20 +841,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	private void confirm(Component message, String action, Runnable onConfirm) {
-		show(asks(message, action, onConfirm));
-	}
-
-	static Dialog asks(Component message, String action, Runnable onConfirm) {
-		Dialog ask = new Dialog();
-		ask.titleBar.setDisplay(false);
-		ask.overlay.layout(l -> l.width(220));
-		ask.addContent(new Label().textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).setText(message).layout(l -> l.widthPercent(100)));
-		ask.addButton(new Button().setText(action).setOnClick(e -> {
-			ask.close();
-			onConfirm.run();
-		}));
-		ask.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> ask.close()));
-		return ask;
+		show(Asks.confirm(message, action, onConfirm));
 	}
 
 	@Override
@@ -870,7 +857,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		TreeNode<String, EditorFiles.File> top = new TreeNode<>("");
 		nodes.clear();
 		String first = PackPicker.namespace() + ":";
-		for (EditorFiles.File entry : EditorClient.files.stream().sorted(Comparator.comparing((EditorFiles.File file) -> !file.id().startsWith(first))).toList()) {
+		for (EditorFiles.File entry : EditorClient.files.stream().map(file -> file.in(EditorClient.pack)).sorted(Comparator.comparing((EditorFiles.File file) -> !file.id().startsWith(first))).toList()) {
 			ResourceLocation fileId = ResourceLocation.parse(entry.id());
 			String path = fileId.getPath();
 			int slash = path.indexOf('/');
@@ -893,21 +880,6 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	private void selectCurrent() {
 		tree.setSelected(id != null && nodes.containsKey(id) ? Set.of(nodes.get(id)) : Set.of(), false);
-	}
-
-	private static Component colored(TreeNode<String, EditorFiles.File> node) {
-		int colon = node.getKey().indexOf(':');
-		if (node.getContent() != null || colon < 0) return label(node);
-		return label(node).copy().withColor(EditorTheme.current().kinds.of(node.getKey().substring(colon + 1)));
-	}
-
-	private static Component label(TreeNode<String, EditorFiles.File> node) {
-		EditorFiles.File entry = node.getContent();
-		if (entry == null) return Component.literal(node.getKey().substring(node.getKey().indexOf(':') + 1));
-		if (!entry.editable() && entry.errors() > 0) return Component.translatable("ucm.editor.file.read_only_errors", node.getKey(), entry.errors());
-		if (!entry.editable()) return Component.translatable("ucm.editor.file.read_only", node.getKey());
-		if (entry.errors() > 0) return Component.translatable("ucm.editor.file.errors", node.getKey(), entry.errors());
-		return Component.literal(node.getKey());
 	}
 
 	private void refresh() {

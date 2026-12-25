@@ -1,7 +1,6 @@
 package com.alexander.ucm.anim.molang;
 
 import com.alexander.ucm.script.Where;
-import com.alexander.ucm.script.compile.CompileException;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -322,7 +321,7 @@ final class MolangParser {
 		return pos + ahead < text.length() ? text.charAt(pos + ahead) : '\0';
 	}
 
-	private CompileException error(String message, int at) {
-		return new CompileException(where, "bad molang \"" + source + "\", " + message + " at character " + (at + 1));
+	private MolangException error(String message, int at) {
+		return new MolangException(where, source, message + " at character " + (at + 1));
 	}
 }

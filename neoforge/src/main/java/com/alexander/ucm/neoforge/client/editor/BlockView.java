@@ -37,6 +37,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
@@ -95,6 +96,8 @@ class BlockView extends ScrollerView {
 	final Map<String, UIElement> elements = new HashMap<>();
 	final Map<String, UIElement> fields = new HashMap<>();
 	final Map<String, Runnable> removers = new HashMap<>();
+	@Nullable
+	Consumer<InputConstants.Key> listening;
 	private final Map<String, Supplier<List<Component>>> infos = new HashMap<>();
 	private final Map<String, List<Component>> shown = new HashMap<>();
 	private List<LoadError> errors = List.of();
@@ -135,7 +138,16 @@ class BlockView extends ScrollerView {
 		return editable;
 	}
 
+	boolean heard(@Nullable InputConstants.Key key) {
+		Consumer<InputConstants.Key> take = listening;
+		if (take == null) return false;
+		listening = null;
+		take.accept(key);
+		return true;
+	}
+
 	void rebuild() {
+		listening = null;
 		clearAllScrollViewChildren();
 		elements.clear();
 		fields.clear();
@@ -151,8 +163,10 @@ class BlockView extends ScrollerView {
 		}
 		if (file.kind() != ScriptFile.Kind.ROW) addScrollViewChild(switch (file.kind()) {
 			case DATA -> new DataForm(this).form();
+			case TABLE -> new TableForm(this).form();
 			case AI -> new AiForm(this).form();
 			case ATTACK -> new AttackForm(this).form();
+			case KEY -> new KeyForm(this).form();
 			default -> new Header(this).form();
 		});
 		Map<String, Slot> roots = file.roots();

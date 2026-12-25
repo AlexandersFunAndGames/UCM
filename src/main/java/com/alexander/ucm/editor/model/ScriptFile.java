@@ -42,7 +42,9 @@ public final class ScriptFile {
 		GOAL("can_start", "can_continue", "start", "tick", "stop", "phases"),
 		ATTACK("can_start", "start"),
 		DATA,
+		TABLE,
 		AI,
+		KEY,
 		ROW("actions"),
 		OTHER;
 
@@ -60,7 +62,9 @@ public final class ScriptFile {
 				case "goals" -> GOAL;
 				case "attacks" -> ATTACK;
 				case "data" -> DATA;
+				case "tables" -> TABLE;
 				case "ai" -> AI;
+				case "keys" -> KEY;
 				case "rows" -> ROW;
 				default -> OTHER;
 			};

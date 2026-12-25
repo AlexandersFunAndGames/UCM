@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
@@ -75,7 +76,7 @@ final class RowLanes {
 			case EVENTS, MOVEMENT, CAMERA -> Component.translatable(key(kind));
 			case TICKS, HITBOXES -> Component.translatable(key(kind), Integer.parseInt(at) + 1);
 			case WINDOWS -> Component.translatable(key(kind), at);
-			case STOPS -> Component.translatable(key(kind), Component.translatableWithFallback("ucm.animator.rows.input_key." + row.name(), row.name()));
+			case STOPS -> Component.translatable(key(kind), Component.translatableWithFallback("ucm.animator.rows.input_key." + row.name(), PackKeys.name(row.name())));
 			case SKIPS, CARRY -> screen.rows.all().stream().filter(other -> other.spot().kind() == kind).count() > 1 ? Component.translatable(key(kind) + ".several", Integer.parseInt(at) + 1) : Component.translatable(key(kind));
 		};
 	}
@@ -115,7 +116,7 @@ final class RowLanes {
 		add.layout(l -> l.flex(1).height(Timeline.ROW).paddingTop(2).paddingBottom(0));
 		Button open = new Button();
 		open.setText(valuesName()).setOnClick(e -> screen.show(new ValuesDialog(screen))).setId("row_values");
-		open.style(s -> s.tooltips(Component.translatable("ucm.animator.rows.values.tooltip"), Component.translatable("ucm.animator.rows.values.tooltip.play")));
+		open.style(s -> s.tooltips(Component.translatable("ucm.animator.rows.values.tooltip")));
 		open.layout(l -> l.width(wide(valuesName())).height(Timeline.ROW).paddingTop(2).paddingBottom(0));
 		UIElement buttons = new UIElement().layout(l -> l.width(timeline.names).flexDirection(FlexDirection.ROW)).addChildren(add, open);
 		rows.addScrollViewChild(Timeline.line(buttons, new UIElement()));

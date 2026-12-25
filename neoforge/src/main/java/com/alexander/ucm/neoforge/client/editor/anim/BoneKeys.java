@@ -101,7 +101,7 @@ final class BoneKeys {
 		String bone = screen.bone();
 		List<Kind> keyed = clip.tracks().stream().filter(track -> track.bone().equals(bone)).map(Clip.Track::kind).toList();
 		return (kind != null ? List.of(kind) : keyed.isEmpty() ? List.of(screen.kind()) : keyed).stream()
-			.filter(of -> clip.editable(bone, of) && Float.isNaN(clip.keyAt(bone, of, screen.time()))).toList();
+			.filter(of -> Float.isNaN(clip.keyAt(bone, of, screen.time()))).toList();
 	}
 
 	void add(@Nullable Kind kind) {
@@ -169,9 +169,7 @@ final class BoneKeys {
 			clear();
 			if (pose != null) screen.clip().paste(pose, screen.time());
 			else {
-				List<Clip.Key> pasted = screen.clip().pasteKeys(copied, bone, screen.time());
-				set(pasted);
-				if (pasted.isEmpty()) screen.say(Component.translatable("ucm.animator.keys.locked"));
+				set(screen.clip().pasteKeys(copied, bone, screen.time()));
 			}
 		});
 	}

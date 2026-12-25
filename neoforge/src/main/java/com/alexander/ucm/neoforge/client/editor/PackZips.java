@@ -171,7 +171,7 @@ public class PackZips {
 
 	boolean unsaved(String pack) {
 		return screen.unsaved().anyMatch(id -> EditorClient.files.stream().filter(listed -> listed.id().equals(id.toString()))
-			.map(EditorFiles.File::pack).findFirst().map(pack::equals).orElse(true));
+			.map(listed -> listed.in(EditorClient.pack).pack()).findFirst().map(pack::equals).orElse(true));
 	}
 
 	private static Label text(Component text) {

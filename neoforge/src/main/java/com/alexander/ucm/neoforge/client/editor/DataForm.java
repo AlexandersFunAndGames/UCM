@@ -37,19 +37,21 @@ class DataForm {
 	UIElement form() {
 		UIElement form = new UIElement().layout(l -> l.gapAll(2).paddingVertical(2));
 		String type = values.get("type") instanceof JsonPrimitive p ? p.getAsString() : "";
+		ValueType parsed = ValueType.parse(type);
 		form.addChild(Header.row("data", "type", type(type)));
-		form.addChild(Header.row("data", "default", fallback(ValueType.parse(type), values.get("default"))));
+		Component none = parsed == ValueType.BOOLEAN ? Component.translatable("ucm.editor.choice.default.unset") : Component.literal(empty(parsed));
+		form.addChild(Header.row("data", "default", fallback(parsed, values.get("default"), none)));
 		form.addChild(Header.row("data", "save", flag("save", true)));
 		form.addChild(Header.row("data", "sync", sync(values.get("sync"))));
 		form.addChild(Header.row("data", "keep_on_death", flag("keep_on_death", false)));
 		return form;
 	}
 
-	private UIElement type(String type) {
+	UIElement type(String type) {
 		List<String> types = new ArrayList<>(DataKey.TYPES);
 		if (!types.contains(type)) types.add(type);
 		Selector<String> selector = new Selector<String>().setCandidates(types).setSelected(type, false);
-		selector.setCandidateUIProvider(id -> new Label().setText(Component.translatableWithFallback("ucm.editor.data.type." + id, id)));
+		selector.setCandidateUIProvider(id -> new Label().setText(id.isEmpty() ? Component.translatable("ucm.editor.not_set") : Component.translatableWithFallback("ucm.editor.data.type." + id, id)));
 		selector.setOnValueChanged(picked -> {
 			if (picked.equals(type)) return;
 			view.flush();
@@ -61,20 +63,31 @@ class DataForm {
 		return selector;
 	}
 
-	private UIElement fallback(@Nullable ValueType type, @Nullable JsonElement value) {
-		if (type == ValueType.BOOLEAN) return header.choice("default", value, "ucm.editor.choice.default.", v -> {
+	UIElement fallback(@Nullable ValueType type, @Nullable JsonElement value, Component empty) {
+		if (type == ValueType.BOOLEAN) return header.choice("default", value, "ucm.editor.choice.default.", empty, v -> {
 			if (v == null) view.file.clear("default");
 			else view.file.setHeader("default", new JsonPrimitive(v));
 		});
-		boolean plain = type == ValueType.NUMBER || type == ValueType.STRING || type == ValueType.TEXT;
-		if (plain && value != null && !value.isJsonPrimitive()) return view.raw("default", value);
+		if (value != null && !typable(type, value)) return view.raw("default", value);
+		TextField field = field(type, value, empty, typed -> {
+			if (typed == null) view.file.clear("default");
+			else view.file.setHeader("default", typed);
+		});
+		view.fields.put("default", field);
+		return field;
+	}
 
+	static boolean typable(@Nullable ValueType type, JsonElement value) {
+		return value.isJsonPrimitive() || type != ValueType.NUMBER && type != ValueType.STRING && type != ValueType.TEXT;
+	}
+
+	TextField field(@Nullable ValueType type, @Nullable JsonElement value, Component empty, Consumer<JsonElement> write) {
 		TextField field = new TextField();
-		field.textFieldStyle(s -> s.placeholder(Component.literal(empty(type))));
+		field.textFieldStyle(s -> s.placeholder(empty));
 		field.setTextValidator(typed -> typed.isEmpty() || parse(type, typed) != null);
 		Consumer<String> commit = typed -> {
-			if (field.getRawText().isEmpty()) view.file.clear("default");
-			else if (parse(type, field.getRawText()) instanceof JsonElement fits) view.file.setHeader("default", fits);
+			if (field.getRawText().isEmpty()) write.accept(null);
+			else if (parse(type, field.getRawText()) instanceof JsonElement fits) write.accept(fits);
 			else {
 				int caret = field.getCursorPos();
 				field.setText(field.getRawText(), false);
@@ -87,20 +100,20 @@ class DataForm {
 			view.commitUntouched(field, commit);
 			field.insertText("");
 		}
-		view.fields.put("default", field);
 		return field;
 	}
 
-	private static String empty(@Nullable ValueType type) {
+	static String empty(@Nullable ValueType type) {
 		if (type == null) return "";
 		if (type.isList()) return "[]";
 		if (type == ValueType.NUMBER) return "0";
+		if (type == ValueType.BOOLEAN) return "false";
 		if (type == ValueType.VEC3) return "[0, 0, 0]";
 		return type == ValueType.NBT ? "{}" : "";
 	}
 
 	@Nullable
-	private static JsonElement parse(@Nullable ValueType type, String typed) {
+	static JsonElement parse(@Nullable ValueType type, String typed) {
 		if (type == null) return null;
 		JsonElement value;
 		if (type == ValueType.STRING || type == ValueType.TEXT) value = new JsonPrimitive(typed);
@@ -115,7 +128,7 @@ class DataForm {
 		return DataKey.accepts(type, value) ? value : null;
 	}
 
-	private UIElement flag(String key, boolean fallback) {
+	UIElement flag(String key, boolean fallback) {
 		JsonElement value = values.get(key);
 		if (value != null && !(value instanceof JsonPrimitive p && p.isBoolean())) return view.raw(key, value);
 		Switch toggle = new Switch().setOn(value == null ? fallback : value.getAsBoolean(), false);

@@ -25,12 +25,13 @@ public record EditorRowsPayload(String id) implements CustomPacketPayload {
 	}
 
 	private EditorSectionPayload answer(MinecraftServer server) {
-		EditorFiles.Source source = EditorFiles.load(server, id);
+		EditorFiles.Source source = EditorFiles.load(server, EditorFiles.PACK, id);
 		if (source == null) return new EditorSectionPayload(id, "{}", "", List.of());
 		try {
 			String json = JsonParser.parseString(source.json()) instanceof JsonObject file && file.get("ucm") instanceof JsonObject section ? section.toString() : "{}";
 			if (json.length() > EditorFiles.MAX_JSON) return new EditorSectionPayload(id, "{}", "ucm.editor.rows_too_large", List.of());
-			return new EditorSectionPayload(id, json, "", source.errors().stream().filter(error -> error.path().equals("ucm") || error.path().startsWith("ucm.")).toList());
+			return new EditorSectionPayload(id, json, "", source.errors().stream()
+				.filter(error -> error.path().equals("ucm") || error.path().startsWith("ucm.")).toList());
 		} catch (JsonParseException e) {
 			return new EditorSectionPayload(id, "{}", "ucm.editor.bad_json", List.of());
 		}

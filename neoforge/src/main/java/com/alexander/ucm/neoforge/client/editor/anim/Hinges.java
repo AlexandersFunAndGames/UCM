@@ -68,7 +68,7 @@ final class Hinges extends MoveHandle {
 	}
 
 	boolean keyable(String bone) {
-		return screen.clip().editable(bone, Kind.ROTATION) && screen.clip().editable(bone, Kind.POSITION);
+		return !screen.clip().hasFormula(bone, Kind.ROTATION) && !screen.clip().hasFormula(bone, Kind.POSITION);
 	}
 
 	boolean isOn() {

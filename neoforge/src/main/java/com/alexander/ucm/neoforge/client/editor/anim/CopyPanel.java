@@ -97,7 +97,7 @@ final class CopyPanel extends UIElement {
 		timing.setDisplay(original == null && !unread && isOtherLength(of));
 		if (clip == checked && clip != null) return;
 		checked = clip;
-		formulas.setDisplay(clip != null && clip.tracks().stream().anyMatch(track -> !clip.editable(track.bone(), track.kind())));
+		formulas.setDisplay(clip != null && clip.tracks().stream().anyMatch(track -> clip.hasFormula(track.bone(), track.kind())));
 		effects.setDisplay(clip != null && Stream.of("sound_effects", "particle_effects", "timeline").anyMatch(clip.json()::has));
 	}
 

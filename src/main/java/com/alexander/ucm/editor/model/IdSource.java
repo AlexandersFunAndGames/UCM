@@ -6,6 +6,7 @@ import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.node.Entities;
 import com.alexander.ucm.store.Behavior;
 import com.alexander.ucm.store.Table;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 
 import java.util.Arrays;
@@ -27,4 +28,8 @@ public interface IdSource {
 	};
 
 	Collection<String> ids(IdKind kind);
+
+	default Component label(IdKind kind, String id) {
+		return Component.literal(id);
+	}
 }

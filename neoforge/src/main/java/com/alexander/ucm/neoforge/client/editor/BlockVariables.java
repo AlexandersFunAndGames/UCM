@@ -39,9 +39,9 @@ record BlockVariables(BlockView view) {
 	}
 
 	void addArg(String path) {
-		List<Completion> missing = missing(path);
+		List<Completion> missing = missingArgs(path);
 		SuggestField field = new SuggestField(typed -> SuggestField.matching(missing, typed));
-		view.host.ask(EditorScreen.asksText(field, "ucm.editor.arg.name", "", "[a-z0-9_]*", name -> {
+		view.host.ask(Asks.text(field, "ucm.editor.arg.name", "", "[a-z0-9_]*", name -> {
 			if (!Parser.isName(name)) return;
 			Slot empty = new Literal(new JsonPrimitive(""));
 			if (view.file.find(path) instanceof MapOf current) {
@@ -52,8 +52,9 @@ record BlockVariables(BlockView view) {
 		}));
 	}
 
-	private List<Completion> missing(String path) {
-		if (!(view.file.find(BlockView.parent(path)) instanceof Block call && call.inputs().get("function") instanceof Literal function)) return List.of();
+	private List<Completion> missingArgs(String path) {
+		if (!(view.file.find(BlockView.parent(path)) instanceof Block call)) return List.of();
+		if (!(call.inputs().get("function") instanceof Literal function)) return List.of();
 		ResourceLocation id = Parser.id(function.value().getAsString());
 		if (id == null) return List.of();
 		String source = id.withPrefix("functions/").toString();

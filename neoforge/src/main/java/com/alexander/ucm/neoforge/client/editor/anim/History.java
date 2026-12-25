@@ -26,9 +26,9 @@ final class History {
 	}
 
 	@Nullable
-	private Draft orRows(@Nullable Draft other, ToIntFunction<Draft> step) {
+	private Draft orRows(@Nullable Draft clip, ToIntFunction<Draft> step) {
 		Rows rows = screen.rows.get();
-		return rows != null && step.applyAsInt(rows) > (other == null ? 0 : step.applyAsInt(other)) ? rows : other;
+		return rows != null && step.applyAsInt(rows) > (clip == null ? 0 : step.applyAsInt(clip)) ? rows : clip;
 	}
 
 	boolean canUndo() {
@@ -41,7 +41,11 @@ final class History {
 
 	void undo() {
 		if (editing() == null) return;
+		int step = editing().undoAt();
 		screen.dropFocus();
+		// dropFocus can undo a refused formula's number by itself
+		if (editing().undoAt() < step) return;
+		// the button click already started a drag step
 		screen.press.endDrags();
 		if (drafts.canRemove(screen.clip(), screen.who.file())) {
 			drafts.remove(screen.clip());

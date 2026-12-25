@@ -20,4 +20,7 @@ interface BlockHost {
 
 	default void readOnlyMenu(TreeBuilder.Menu menu, Block block) {
 	}
+
+	default void addEntries() {
+	}
 }

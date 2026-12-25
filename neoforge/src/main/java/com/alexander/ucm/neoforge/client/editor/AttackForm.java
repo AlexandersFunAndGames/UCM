@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.move.ClientAttacks;
 import com.alexander.ucm.script.IdKind;
@@ -20,6 +21,7 @@ import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,12 +72,20 @@ class AttackForm {
 
 	private UIElement input(@Nullable JsonElement value) {
 		String current = value == null ? SCRIPT : value instanceof JsonPrimitive p ? p.getAsString() : "";
-		if (value != null && (current.equals(SCRIPT) || !INPUTS.contains(current))) return view.raw("input", value);
-		Selector<String> selector = header.picker(INPUTS, current, "ucm.editor.attacks.input.", picked -> {
+		List<String> inputs = new ArrayList<>(INPUTS);
+		Collection<String> keys = ClientIds.ids(IdKind.KEY);
+		inputs.addAll(inputs.indexOf(SCRIPT), keys);
+		if (value != null && (current.equals(SCRIPT) || !inputs.contains(current))) return view.raw("input", value);
+		Selector<String> selector = header.picker(inputs, current, "ucm.editor.attacks.input.", picked -> {
 			if (picked.equals(SCRIPT)) view.file.clear("input");
 			else view.file.setHeader("input", new JsonPrimitive(picked));
 		});
-		selector.selectorStyle(s -> s.maxItemCount(INPUTS.size()));
+		selector.setCandidateUIProvider(id -> {
+			Label label = Header.described(new Label(), "ucm.editor.attacks.input." + id, PackKeys.name(id));
+			if (keys.contains(id)) label.style(s -> s.tooltips(Component.literal(id)));
+			return label;
+		});
+		selector.selectorStyle(s -> s.maxItemCount(Math.min(inputs.size(), 14)));
 		view.fields.put("input", selector);
 		return selector;
 	}

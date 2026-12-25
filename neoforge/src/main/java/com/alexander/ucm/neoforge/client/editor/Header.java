@@ -59,7 +59,10 @@ class Header {
 				Trigger picked = triggerId == null ? null : Triggers.REGISTRY.get(triggerId);
 				if (picked == null || picked.self() != ValueType.LEVEL || header.containsKey("entities")) form.addChild(row("events", "entities", entities(header.get("entities"))));
 				form.addChild(row("events", "priority", field("priority", header.get("priority"), "-?[0-9]*")));
-				if (picked != null && picked.key() != null || header.containsKey("key")) form.addChild(row("events", "key", field("key", header.get("key"), ".*")));
+				if (picked != null && picked.key() != null || header.containsKey("key")) {
+					boolean pack = picked != null && picked.key() == IdKind.KEY;
+					form.addChild(row("events", "key", pack ? packKey(header.get("key")) : field("key", header.get("key"), ".*")));
+				}
 			}
 			case GOAL -> {
 				form.addChild(row("goals", "entities", entities(header.get("entities"))));
@@ -129,11 +132,26 @@ class Header {
 		return selector;
 	}
 
-	private static Label described(Label label, String lang, String fallback) {
+	static Label described(Label label, String lang, String fallback) {
 		label.setText(Component.translatableWithFallback(lang, fallback));
 		label.textStyle(s -> s.textAlignVertical(Vertical.CENTER));
 		if (Language.getInstance().has(lang + ".desc")) label.style(s -> s.tooltips(Component.translatable(lang + ".desc")));
 		return label;
+	}
+
+	private UIElement packKey(@Nullable JsonElement value) {
+		if (value != null && !(value instanceof JsonPrimitive)) return view.raw("key", value);
+		IdSearch search = new IdSearch(IdSearch.known(IdKind.KEY), Component.translatable("ucm.editor.header.key.any"));
+		if (value != null) search.setSelected(value.getAsString(), false);
+		search.setOnValueChanged(picked -> {
+			view.flush();
+			if (picked.isEmpty()) file.clear("key");
+			else file.setHeader("key", new JsonPrimitive(picked));
+			view.edited(false);
+		});
+		search.setActive(view.editable());
+		view.fields.put("key", search);
+		return search;
 	}
 
 	UIElement field(String key, @Nullable JsonElement value, String regex) {
@@ -278,11 +296,16 @@ class Header {
 		return lines.toArray(Component[]::new);
 	}
 
-	UIElement choice(String key, @Nullable JsonElement value, String lang, Consumer<Boolean> write) {
+	UIElement choice(String key, @Nullable JsonElement value, String lang, Component unset, Consumer<Boolean> write) {
 		if (value != null && !(value instanceof JsonPrimitive p && p.isBoolean())) return view.raw(key, value);
 		String current = value == null ? "unset" : value.getAsBoolean() ? "on" : "off";
 		Selector<String> selector = picker(List.of("unset", "on", "off"), current, lang,
 			picked -> write.accept(picked.equals("unset") ? null : picked.equals("on")));
+		selector.setCandidateUIProvider(id -> {
+			Label label = described(new Label(), lang + id, id);
+			if (id.equals("unset")) label.setText(unset);
+			return label;
+		});
 		view.fields.put(key, selector);
 		return selector;
 	}

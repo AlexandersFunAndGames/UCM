@@ -98,7 +98,10 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		new GuideStep("attack", "swing", Need.ATTACK, (start, now) -> now.hasAttack() && now.motion().later() && !now.motion().held(), List.of("ruler", "axis_x")),
 		new GuideStep("attack", "hitbox", Need.HITBOX, (start, now) -> now.hasAttack() && now.motion().hit() >= 0 && now.motion().hit() != start.motion().hit() && !now.motion().held(), List.of("row_hitboxes_0")),
 		new GuideStep("attack", "reach", Need.HITBOX, (start, now) -> now.hasAttack() && now.motion().reach() >= 0 && now.motion().reach() != start.motion().reach() && !now.motion().held(), List.of("field_range", "row_hitboxes_0")),
+		new GuideStep("attack", "add", Need.ATTACK, (start, now) -> false, List.of("row_add")),
 		new GuideStep("attack", "movement", Need.ATTACK, (start, now) -> now.hasAttack() && now.motion().moves(), List.of("row_add")),
+		new GuideStep("attack", "value", Need.ATTACK, (start, now) -> now.hasAttack() && now.motion().damage() > 0 && !now.asking().equals("values"), List.of("value_name", "row_values")),
+		new GuideStep("attack", "use", Need.VALUE, (start, now) -> now.hasAttack() && now.motion().reads(), List.of("actions[0].damage", "actions_done", "field_actions", "values_done", "row_hitboxes_0")),
 		new GuideStep("attack", "play", Need.ATTACK, (start, now) -> now.hasAttack() && now.motion().playing(), List.of("play")),
 		new GuideStep("attack", "save", Need.ATTACK, (start, now) -> now.hasAttack() && now.saved(), List.of("save")),
 		new GuideStep("attack", "watch", Need.SWINGS, (start, now) -> false, List.of("close")),
@@ -124,6 +127,10 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		return name.equals("end");
 	}
 
+	boolean isRead() {
+		return name.equals("add");
+	}
+
 	static List<GuideStep> chapter(String chapter) {
 		return ALL.stream().filter(step -> step.chapter.equals(chapter)).toList();
 	}
@@ -144,6 +151,8 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 
 	List<String> outline(Showing now) {
 		if (name.equals("swing") && now.motion() != null) return List.of(now.motion().time() > 0 ? "axis_x" : "ruler", "close");
+		if (name.equals("value") && now.motion() != null && now.motion().damage() >= 0) return List.of(now.motion().damage() > 0 ? "values_done" : "value_damage", "row_values");
+		if (name.equals("use") && now.text().get().contains("\"$damage\"")) return List.of("actions_done");
 		if (outline.stream().noneMatch(id -> id.startsWith("@"))) return outline;
 		boolean finished = now.chance();
 		return outline.stream().filter(id -> !finished || !id.startsWith("@if.condition")).map(id -> {
@@ -195,7 +204,7 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 	}
 
 	public enum Need {
-		EDITOR, START_PAGE, NEW_BEHAVIOR, GOAL, MADE_GOAL, BLOCKS, NEARBY, START_IF, FLOATS, PLAYS, WORLD, CLOSE, NEW_ANIMATION, ANIMATION, ANIMATOR, NEW_EVENT, EVENT, ACTIONS, ACTIONS_IF, DODGES, DATA, MADE_EVENT, STORES, COUNTS, THIRD, VANISHES, BODY, RINGS, CALLS, AI, CALMS, HIT, HITS, DODGED, CALM, PACK, NEW_ATTACK, ATTACK, HITBOX, SWINGS;
+		EDITOR, START_PAGE, NEW_BEHAVIOR, GOAL, MADE_GOAL, BLOCKS, NEARBY, START_IF, FLOATS, PLAYS, WORLD, CLOSE, NEW_ANIMATION, ANIMATION, ANIMATOR, NEW_EVENT, EVENT, ACTIONS, ACTIONS_IF, DODGES, DATA, MADE_EVENT, STORES, COUNTS, THIRD, VANISHES, BODY, RINGS, CALLS, AI, CALMS, HIT, HITS, DODGED, CALM, PACK, NEW_ATTACK, ATTACK, HITBOX, VALUE, SWINGS;
 
 		public boolean isOutside() {
 			return this == WORLD || this == CLOSE || hits() || this == CALM || this == SWINGS;
@@ -220,8 +229,8 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		@Nullable
 		Back back(Showing now) {
 			if (this == SWINGS) return null;
-			if ((this == ATTACK || this == HITBOX) && !hasMadeAttack() && now.waiting().noneMatch(id -> id.contains(":attacks/"))) return attack(now);
-			boolean animates = this == ANIMATION || this == ANIMATOR || this == ATTACK || this == HITBOX;
+			if ((this == ATTACK || this == HITBOX || this == VALUE) && !hasMadeAttack() && now.waiting().noneMatch(id -> id.contains(":attacks/"))) return attack(now);
+			boolean animates = this == ANIMATION || this == ANIMATOR || this == ATTACK || this == HITBOX || this == VALUE;
 			if (now.script() == animates) return animates ? new Back("animations", List.of("animations")) : Back.ANIMATOR;
 			return switch (this) {
 				case EDITOR, ANIMATOR, SWINGS -> null;
@@ -230,6 +239,10 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 				case HITBOX -> {
 					Back back = ATTACK.back(now);
 					yield back != null || now.motion().hit() >= 0 ? back : new Back("hitbox", List.of("row_add"));
+				}
+				case VALUE -> {
+					Back back = HITBOX.back(now);
+					yield back != null || now.motion().damage() > 0 ? back : new Back("value", List.of("value_damage", "value_name", "row_values"));
 				}
 				case START_PAGE -> page(now);
 				case NEW_BEHAVIOR -> dialog(now, "new_behavior", Back.BEHAVIOR);

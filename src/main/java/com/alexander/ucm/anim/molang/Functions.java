@@ -5,6 +5,9 @@ import net.minecraft.util.Mth;
 import java.util.concurrent.ThreadLocalRandom;
 
 final class Functions {
+	// the count is a formula too and this runs every frame
+	private static final int MAX_ROLLS = 1000;
+
 	static int arity(String name) {
 		return switch (name) {
 			case "pi" -> 0;
@@ -29,12 +32,12 @@ final class Functions {
 			case "cos" -> c -> (float) Math.cos(Math.toRadians(x.eval(c)));
 			case "die_roll" -> c -> {
 				float sum = 0;
-				for (int i = (int) x.eval(c); i > 0; i--) sum += random(y.eval(c), z.eval(c));
+				for (int i = rolls(x.eval(c)); i > 0; i--) sum += random(y.eval(c), z.eval(c));
 				return sum;
 			};
 			case "die_roll_integer" -> c -> {
 				float sum = 0;
-				for (int i = (int) x.eval(c); i > 0; i--) sum += randomInteger(y.eval(c), z.eval(c));
+				for (int i = rolls(x.eval(c)); i > 0; i--) sum += randomInteger(y.eval(c), z.eval(c));
 				return sum;
 			};
 			case "exp" -> c -> (float) Math.exp(x.eval(c));
@@ -67,13 +70,17 @@ final class Functions {
 		};
 	}
 
+	private static int rolls(float count) {
+		return (int) Math.min(count, MAX_ROLLS);
+	}
+
 	private static float random(float low, float high) {
 		return low + ThreadLocalRandom.current().nextFloat() * (high - low);
 	}
 
 	private static float randomInteger(float a, float b) {
 		int low = (int) Math.min(a, b), high = (int) Math.max(a, b);
-		return ThreadLocalRandom.current().nextInt(low, high + 1);
+		return ThreadLocalRandom.current().nextLong(low, high + 1L);
 	}
 
 	private Functions() {

@@ -91,6 +91,7 @@ public class PackTests {
 		ResourceManager resources = server.getResourceManager();
 		String pack = "file/my_zombies", id = "my_zombies:events/groan";
 		make(helper, "My \"Zombies\"", pack);
+		// a copied file keeps its own namespace next to the pack's
 		Path copied = packs(server).resolve("my_zombies/data/addon/ucm/events/copied.json");
 		Files.createDirectories(copied.getParent());
 		Files.writeString(copied, EVENT);
@@ -107,6 +108,7 @@ public class PackTests {
 				helper.assertValueEqual(EVENT, content(packs(server)).get("my_zombies/data/my_zombies/ucm/events/groan.json"), "saved file");
 				helper.assertTrue(loaded(id), "event isn't loaded");
 				helper.assertTrue(server.getPackRepository().getSelectedIds().contains(pack), "pack isn't on");
+				// the list the world loads with next time
 				helper.assertTrue(server.getWorldData().getDataConfiguration().dataPacks().getEnabled().contains(pack), "pack is off after coming back");
 				helper.assertValueEqual(pack, EditorPacks.list(server).getFirst().id(), "pack that changed last");
 				delete(packs(server).resolve("my_zombies"));
@@ -121,7 +123,7 @@ public class PackTests {
 		MinecraftServer server = helper.getLevel().getServer();
 		List<String> before = List.copyOf(server.getPackRepository().getSelectedIds());
 		String open = "file/pack_open", other = "file/pack_other", id = "pack_other:events/first", copied = "ucmgametest:events/join_float";
-		String jar = EditorFiles.load(server, copied).json(), edited = EVENT.replace("sheep", "cow");
+		String jar = EditorFiles.load(server, EditorFiles.PACK, copied).json(), edited = EVENT.replace("sheep", "cow");
 		make(helper, "Pack open", open);
 		make(helper, "Pack other", other);
 		Path openData = packs(server).resolve("pack_open/data"), otherFolder = packs(server).resolve("pack_other");
@@ -178,6 +180,7 @@ public class PackTests {
 		String pack = "file/pack_plain";
 		make(helper, "Pack plain", pack);
 		Path folder = packs(server).resolve("pack_plain");
+		// written by hand, with more fields than the editor writes
 		Files.writeString(folder.resolve("pack.mcmeta"), """
 			{"pack": {"pack_format": 47, "supported_formats": [40, 60], "description": "old"}, "filter": {"block": [{"namespace": "nobody"}]}}""");
 		List<EditorPacks.Made> changed = new ArrayList<>();
@@ -223,6 +226,7 @@ public class PackTests {
 		boolean kept = Files.exists(icon);
 		EditorPacks.change(server, pack, "Pack icon", "", new byte[0], changed::add);
 		boolean removed = !Files.exists(icon);
+		// a non empty folder where pack.png goes, so writing the icon fails
 		Files.createDirectories(icon.resolve("full"));
 		String meta = Files.readString(folder.resolve("pack.mcmeta"));
 		EditorPacks.change(server, pack, "Not this", "", png, changed::add);
@@ -267,6 +271,7 @@ public class PackTests {
 			.thenWaitUntil(() -> helper.assertValueEqual(1, saved.size(), "waiting for the save"))
 			.thenExecute(() -> {
 				helper.assertTrue(loaded(id), "event isn't loaded");
+				// never enabled or disabled by anyone
 				make(helper, "Pack dropped", "file/pack_dropped");
 				all.set(content(packs(server)));
 				inTrash.set(content(folder));
@@ -281,6 +286,7 @@ public class PackTests {
 					deleted.stream().map(EditorPacks.Deleted::message).toList(), "refused");
 				helper.assertValueEqual(all.get(), content(packs(server)), "files after the refusals");
 				deleted.clear();
+				// a read only folder can't be renamed or deleted, but what's in data/pack_trash can
 				folder.toFile().setWritable(false);
 				EditorPacks.delete(server, trash, deleted::add);
 				folder.toFile().setWritable(true);
@@ -311,9 +317,11 @@ public class PackTests {
 				all.get().keySet().removeIf(file -> file.startsWith("pack_trash/"));
 				helper.assertValueEqual(all.get(), content(packs(server)), "the other packs");
 				helper.assertFalse(loaded(id), "its event still runs");
+				// the lists the world loads with next time
 				helper.assertValueEqual(on.get().stream().filter(pack -> !pack.equals(trash)).toList(), server.getWorldData().getDataConfiguration().dataPacks().getEnabled(), "packs that are on");
 				helper.assertValueEqual(off.get(), server.getWorldData().getDataConfiguration().dataPacks().getDisabled(), "packs that are off");
 				trashed(server).forEach(PackTests::delete);
+				// only gets deleted when empty
 				packs(server).resolveSibling("ucm_deleted").toFile().delete();
 				delete(dropped);
 				cleaned.set(select(server, before));
@@ -322,11 +330,13 @@ public class PackTests {
 			.thenSucceed();
 	}
 
+	// without any editor pack the first save still makes the ucm pack
 	@GameTest(template = "empty", batch = "ucm_editor_packs_old", timeoutTicks = 300)
 	public static void oldWorld(GameTestHelper helper) throws IOException {
 		MinecraftServer server = helper.getLevel().getServer();
 		List<String> before = List.copyOf(server.getPackRepository().getSelectedIds());
 		Path folder = packs(server).resolve("ucm"), aside = packs(server).resolveSibling("ucm_aside");
+		// an existing aside folder means the last run stopped halfway, don't overwrite it
 		if (!Files.exists(aside) && Files.exists(folder)) Files.move(folder, aside);
 		delete(folder);
 		String id = "old_world:events/float";

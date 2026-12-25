@@ -11,6 +11,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.util.Tuple;
 
 import javax.annotation.Nullable;
@@ -103,6 +104,9 @@ final class KeyMenu {
 	private static UIElement item(Tuple<IGuiTexture, Component> key) {
 		UIElement item = TreeBuilder.Menu.uiProvider(key);
 		if (key.getA() != IGuiTexture.EMPTY) item.getChildren().getFirst().layout(l -> l.marginLeft(3).marginRight(2).width(7).height(7));
+		if (key.getB().getContents() instanceof TranslatableContents name && name.getKey().startsWith("ucm.animator.rows.add.")) {
+			item.style(s -> s.tooltips(Component.translatable(name.getKey() + ".tooltip")));
+		}
 		return item;
 	}
 }

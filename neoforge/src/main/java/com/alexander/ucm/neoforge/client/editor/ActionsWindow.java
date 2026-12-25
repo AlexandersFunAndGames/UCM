@@ -8,6 +8,7 @@ import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -53,7 +54,7 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 		json.add("actions", actions.deepCopy());
 		ResourceLocation id = animations.withPrefix("rows/");
 		file = ScriptFile.decode(id, json);
-		schema = new Schema(id, ClientIds::ids, variables);
+		schema = new Schema(id, ClientIds.SOURCE, variables);
 		before = file.encode().deepCopy();
 		ClientIds.clear();
 		IdSearch.clear();
@@ -80,6 +81,11 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 		return file.encode().getAsJsonObject().get("actions");
 	}
 
+	public String text() {
+		String typed = getModularUI().getFocusedElement() instanceof TextField field ? new JsonPrimitive(field.getValue()).toString() : "";
+		return actions() + typed;
+	}
+
 	private void done() {
 		blockView.flush();
 		if (!edited() || write.test(actions())) super.close();
@@ -97,7 +103,7 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 			return;
 		}
 		blockView.flush();
-		if (edited()) ask(EditorScreen.asks(Component.translatable("ucm.editor.discard", title), "ucm.editor.discard.confirm", super::close));
+		if (edited()) ask(Asks.confirm(Component.translatable("ucm.editor.discard", title), "ucm.editor.discard.confirm", super::close));
 		else super.close();
 	}
 
@@ -124,7 +130,7 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 
 	@Override
 	public void prompt(String title, String value, String regex, Consumer<String> onDone) {
-		ask(EditorScreen.asksText(title, value, regex, onDone));
+		ask(Asks.text(title, value, regex, onDone));
 	}
 
 	@Override

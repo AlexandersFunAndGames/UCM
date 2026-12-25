@@ -16,6 +16,8 @@ public final class Starters {
 			case "ai" -> "{\n\t\"entities\": \"minecraft:zombie\",\n\t\"remove\": []\n}";
 			case "attacks" -> "{\n\t\"input\": \"click\",\n\t\"start\": [\n\t\t{\"type\": \"play_animation\", \"of\": \"$this\"}\n\t]\n}";
 			case "data" -> "{\n\t\"type\": \"number\"\n}";
+			case "tables" -> "{\n\t\"keys\": \"entity\",\n\t\"type\": \"number\",\n\t\"entries\": {}\n}";
+			case "keys" -> "{\n\t\"name\": \"New key\"\n}";
 			default -> "{\n}";
 		};
 	}

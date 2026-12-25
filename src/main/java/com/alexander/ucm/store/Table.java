@@ -22,7 +22,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-public record Table(ResourceLocation id, Keys keys, ValueType type, @Nullable Object fallback, Map<Object, Object> ids, Map<TagKey<?>, Object> tags) {
+public record Table(ResourceLocation id, Keys keys, ValueType type, @Nullable Object fallback,
+	Map<Object, Object> ids, Map<TagKey<?>, Object> tags, List<String> packs) {
 	public static final String TABLES = "tables/";
 	public static final List<String> COMBINE = List.of("first", "sum", "product", "max", "min");
 	private static final Set<String> FIELDS = Set.of("keys", "type", "default", "replace", "entries");
@@ -30,6 +31,7 @@ public record Table(ResourceLocation id, Keys keys, ValueType type, @Nullable Ob
 	public record Copy(String pack, @Nullable JsonElement json) {
 	}
 
+	// copies are ordered lowest pack first
 	@Nullable
 	public static Table merge(ResourceLocation file, List<Copy> copies, List<LoadError> errors) {
 		Keys keys = null;
@@ -37,12 +39,14 @@ public record Table(ResourceLocation id, Keys keys, ValueType type, @Nullable Ob
 		for (Copy copy : copies) {
 			if (!(copy.json() instanceof JsonObject object)) continue;
 			if (keys == null) keys = Keys.parse(object.get("keys"));
-			if (type == null && object.get("type") instanceof JsonPrimitive p && p.isString() && DataKey.stores(p.getAsString())) type = ValueType.parse(p.getAsString());
+			if (type == null && object.get("type") instanceof JsonPrimitive p && p.isString() && DataKey.stores(p.getAsString())) {
+				type = ValueType.parse(p.getAsString());
+			}
 		}
 
 		Object fallback = null;
 		LinkedHashMap<Object, Object> entries = new LinkedHashMap<>();
-		boolean loaded = false;
+		List<String> loaded = new ArrayList<>();
 		for (Copy copy : copies) {
 			List<LoadError> found = new ArrayList<>();
 			Parser parser = new Parser(file, found);
@@ -51,13 +55,13 @@ public record Table(ResourceLocation id, Keys keys, ValueType type, @Nullable Ob
 				errors.add(copies.size() == 1 ? error : new LoadError(file, error.path(), error.message() + " (in " + copy.pack() + ")"));
 			}
 			if (parser.failed()) continue;
-			loaded = true;
+			loaded.add(copy.pack());
 			JsonObject object = copy.json().getAsJsonObject();
 			if (object.has("default")) fallback = DataKey.read(type, object.get("default"));
 			if (object.has("replace") && object.get("replace").getAsBoolean()) entries.clear();
 			added.forEach(entries::putLast);
 		}
-		if (!loaded) return null;
+		if (loaded.isEmpty()) return null;
 
 		Map<Object, Object> ids = new LinkedHashMap<>();
 		Map<TagKey<?>, Object> tags = new LinkedHashMap<>();
@@ -65,7 +69,7 @@ public record Table(ResourceLocation id, Keys keys, ValueType type, @Nullable Ob
 			if (key instanceof TagKey<?> tag) tags.put(tag, value);
 			else ids.put(key, value);
 		});
-		return new Table(file.withPath(file.getPath().substring(TABLES.length())), keys, type, fallback, ids, tags);
+		return new Table(file.withPath(file.getPath().substring(TABLES.length())), keys, type, fallback, ids, tags, loaded);
 	}
 
 	private static Map<Object, Object> entries(@Nullable JsonElement json, @Nullable Keys keys, @Nullable ValueType type, Parser parser) {
@@ -78,20 +82,22 @@ public record Table(ResourceLocation id, Keys keys, ValueType type, @Nullable Ob
 			if (!FIELDS.contains(field)) parser.fail(field, "unknown key '" + field + "'");
 		}
 		if (object.has("keys")) {
-			Keys own = Keys.parse(object.get("keys"));
-			if (own == null) parser.fail("keys", "expected \"entity\", \"item\" or \"text\"");
-			else if (own != keys) parser.fail("keys", "is " + own + " here, but " + keys + " in another pack");
+			Keys declared = Keys.parse(object.get("keys"));
+			if (declared == null) parser.fail("keys", "expected \"entity\", \"item\" or \"text\"");
+			else if (declared != keys) parser.fail("keys", "is " + declared + " here, but " + keys + " in another pack");
 		} else if (keys == null) {
 			parser.fail("keys", "missing \"keys\"");
 		}
 		if (object.has("type")) {
-			ValueType own = DataKey.type(object.get("type"), parser);
-			if (own != null && !own.equals(type)) parser.fail("type", "is " + own + " here, but " + type + " in another pack");
+			ValueType declared = DataKey.type(object.get("type"), parser);
+			if (declared != null && !declared.equals(type)) parser.fail("type", "is " + declared + " here, but " + type + " in another pack");
 		} else if (type == null) {
 			parser.fail("type", "missing \"type\"");
 		}
 		if (object.has("replace") && !(object.get("replace") instanceof JsonPrimitive p && p.isBoolean())) parser.fail("replace", "expected true or false");
-		if (object.has("entries") && !object.get("entries").isJsonObject()) parser.fail("entries", "expected an object like {\"minecraft:zombie\": 0.5}");
+		if (object.has("entries") && !object.get("entries").isJsonObject()) {
+			parser.fail("entries", "expected an object like {\"minecraft:zombie\": 0.5}");
+		}
 		if (parser.failed()) return entries;
 
 		if (object.has("default") && DataKey.read(type, object.get("default")) == null) parser.fail("default", "expected a " + type + " value");

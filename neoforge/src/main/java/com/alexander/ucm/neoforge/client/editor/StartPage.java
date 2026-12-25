@@ -59,7 +59,7 @@ class StartPage extends ScrollerView {
 
 	void refresh() {
 		boolean none = !EditorClient.isListed(EditorClient.packs);
-		List<EditorFiles.File> files = EditorClient.files.stream().filter(file -> file.pack().equals(EditorClient.pack))
+		List<EditorFiles.File> files = EditorClient.files.stream().map(file -> file.in(EditorClient.pack)).filter(file -> file.pack().equals(EditorClient.pack))
 			.sorted(Comparator.comparingLong(EditorFiles.File::changed).reversed()).toList();
 		pack.setText(none ? Component.translatable("ucm.editor.start.no_pack") : PackPicker.name(EditorClient.pack, false));
 		count.setText(none ? Component.translatable("ucm.editor.start.no_pack.about") : Component.translatable(files.size() == 1 ? "ucm.editor.start.file" : "ucm.editor.start.files", files.size()));

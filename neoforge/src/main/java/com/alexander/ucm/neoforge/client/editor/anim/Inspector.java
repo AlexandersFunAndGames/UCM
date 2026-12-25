@@ -26,13 +26,14 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 
 final class Inspector extends UIElement {
 	private static final String[] AXES = {"X", "Y", "Z"};
 
 	private final AnimationScreen screen;
 	private final Aim aim;
-	private final Label title = new Label(), noHandles = new Label(), formula = new Label(), several = new Label();
+	private final Label title = new Label(), noHandles = new Label(), formula = new Label(), refused = new Label(), several = new Label();
 	private final Map<Kind, Button> kinds = new EnumMap<>(Kind.class);
 	private final NumberRow[] axes = new NumberRow[3];
 	private final EasingPicker easing = new EasingPicker();
@@ -45,6 +46,9 @@ final class Inspector extends UIElement {
 	private final Toggle override = new Toggle();
 	private final float[] shown = new float[3];
 	private boolean hasKey;
+	@Nullable
+	private Object refusedOn;
+	private int numberStep;
 
 	Inspector(AnimationScreen screen, Aim aim) {
 		this.screen = screen;
@@ -66,12 +70,16 @@ final class Inspector extends UIElement {
 			axes[i] = new NumberRow(Component.empty(), 8, -3600, 3600, (value, typed) -> {
 				if (typed) screen.clip().startDrag();
 				set(axis, value);
-			});
+				if (typed) numberStep = screen.clip().undoAt();
+			}).formulas(() -> numberStep = 0, text -> type(axis, text));
 			addChild(axes[i]);
 		}
 		axes[0].setId("axis_x");
 		formula.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		formula.setText("ucm.animator.formula").layout(l -> l.widthPercent(100));
+		formula.style(s -> s.tooltips(Stream.of("", ".time", ".movement", ".state", ".health", ".still", ".math").map(line -> Component.translatable("ucm.animator.formula.reads" + line)).toArray(Component[]::new)));
+		refused.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true).textColor(0xFF000000 | EditorTheme.current().errorText()).textShadow(false));
+		refused.layout(l -> l.widthPercent(100));
 		easing.setCandidates(List.of(Easing.values()));
 		easing.setCandidateUIProvider(Inspector::easing);
 		easing.setOnValueChanged(e -> {
@@ -117,7 +125,7 @@ final class Inspector extends UIElement {
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
 		several.style(s -> s.tooltips(Timeline.pickingHelp()));
 		several.layout(l -> l.widthPercent(100));
-		addChildren(formula, several, row().addChildren(name("easing"), easing, help), row().addChildren(key, reset),
+		addChildren(refused, formula, several, row().addChildren(name("easing"), easing, help), row().addChildren(key, reset),
 			row().addChildren(name("pose"), pose("copy", screen.boneKeys()::copyPose), pose("paste", () -> screen.boneKeys().paste(screen.bone())), pose("key", screen::keyPose)),
 			blade, hinge,
 			animation, row().addChildren(name("length"), length, loop), override);
@@ -153,9 +161,34 @@ final class Inspector extends UIElement {
 	}
 
 	private void set(int axis, float value) {
+		if (!screen.hinges.moves(screen.bone(), new Clip.Track(screen.bone(), screen.kind()))) {
+			screen.type(axis, Clip.text(value));
+			return;
+		}
 		float[] values = shown.clone();
 		values[axis] = value;
 		screen.setValue(screen.kind(), values[0], values[1], values[2]);
+	}
+
+	private void type(int axis, String text) {
+		Clip clip = screen.clip();
+		if (clip == null) return;
+		clip.endDrag();
+		if (clip.undoAt() == numberStep) clip.undo();
+		numberStep = 0;
+		String why = screen.type(axis, text);
+		if (screen.press.isDown()) clip.startDrag();
+		refusedOn = why == null ? null : picked();
+		if (why != null) refused.setText(Component.translatable("ucm.animator.formula.refused", why));
+		refresh();
+	}
+
+	void commit() {
+		for (NumberRow row : axes) row.commit();
+	}
+
+	private Object picked() {
+		return List.of(screen.bone(), screen.kind(), screen.time());
 	}
 
 	void refresh() {
@@ -169,13 +202,16 @@ final class Inspector extends UIElement {
 		kinds.forEach((k, tab) -> Themes.mark(tab, k == kind));
 		hasKey = clip != null && !Float.isNaN(clip.keyAt(screen.bone(), kind, screen.time()));
 		float[] values = clip == null ? new float[3] : clip.value(screen.bone(), kind, screen.time());
+		String[] formulas = clip == null ? new String[3] : clip.formulas(screen.bone(), kind, screen.time());
 		float range = kind == Kind.ROTATION ? 180 : kind == Kind.POSITION ? 16 : 4;
 		for (int i = 0; i < 3; i++) {
 			shown[i] = values[i];
 			axes[i].name(Component.literal(AXES[i]).withColor(EditorTheme.current().axis(i)));
+			axes[i].formula(formulas[i]);
 			axes[i].show(values[i], kind == Kind.SCALE ? 0 : -range, range, kind == Kind.ROTATION ? 0.5F : 0.05F, editable);
 		}
-		formula.setDisplay(clip != null && !editable);
+		formula.setDisplay(clip != null);
+		refused.setDisplay(picked().equals(refusedOn));
 		BoneKeys keys = screen.boneKeys();
 		boolean more = keys.several();
 		several.setDisplay(more);

@@ -7,6 +7,7 @@ import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorSectionPayload;
+import com.alexander.ucm.neoforge.client.editor.ActionsWindow;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.alexander.ucm.neoforge.client.editor.Motion;
@@ -25,6 +26,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
+import com.google.common.collect.Iterables;
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -40,6 +42,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 public class AnimationScreen extends FittedScreen {
@@ -258,6 +261,7 @@ public class AnimationScreen extends FittedScreen {
 			return;
 		}
 		clip = opened;
+		if (clip != null) clip.viewer(() -> preview().entity());
 		boneKeys.clear();
 		if (!saving.busy()) message = null;
 		refresh();
@@ -358,7 +362,7 @@ public class AnimationScreen extends FittedScreen {
 	}
 
 	boolean canEdit() {
-		return clip != null && clip.editable(bone, kind);
+		return clip != null;
 	}
 
 	void select(String picked) {
@@ -400,9 +404,23 @@ public class AnimationScreen extends FittedScreen {
 		changed(() -> hinges.set(of, x, y, z));
 	}
 
+	@Nullable
+	String type(int axis, String text) {
+		if (clip == null || copyPanel.asksFirst()) return null;
+		play(false);
+		boneKeys.clear();
+		String refused = clip.type(bone, kind, time(), axis, text);
+		edited();
+		return refused;
+	}
+
 	void changed(Runnable edit) {
 		if (copyPanel.asksFirst()) return;
 		edit.run();
+		edited();
+	}
+
+	private void edited() {
 		playback.trim();
 		touched();
 		refreshValues();
@@ -438,6 +456,7 @@ public class AnimationScreen extends FittedScreen {
 	}
 
 	void save() {
+		inspector.commit();
 		List<Draft> unsaved = drafts.unsaved();
 		if (!saving.busy() && !unsaved.isEmpty()) say(saving.start(unsaved));
 	}
@@ -468,7 +487,8 @@ public class AnimationScreen extends FittedScreen {
 	@Override
 	protected Showing showing() {
 		Motion motion = clip == null ? null : Motion.of(clip, rows.get(), bone, time(), isPlaying(), press.isDown());
-		return new Showing(false, clip == null ? "" : clip.file().toString(), () -> "", !drafts.toSave(clip).isEmpty(), false,
+		Supplier<String> actions = () -> asking() && dialog instanceof ActionsWindow window ? window.text() : "";
+		return new Showing(false, clip == null ? "" : clip.file().toString(), actions, !drafts.toSave(clip).isEmpty(), false,
 			mob() == null ? List.of() : List.of(EntityType.getKey(mob()).toString()), () -> null, asked(), EditorClient.packs, drafts.unsaved(), motion);
 	}
 
@@ -624,6 +644,9 @@ public class AnimationScreen extends FittedScreen {
 		if (EditorClient.listener == this) EditorClient.listener = null;
 		if (!discarded) EditorClient.DRAFTS.addAll(drafts.unsaved());
 		EditorClient.HISTORY.addAll(drafts.history(discarded));
+		for (Draft draft : Iterables.concat(EditorClient.DRAFTS, EditorClient.HISTORY)) {
+			if (draft instanceof Clip kept) kept.viewer(null);
+		}
 		stage.closeWindow();
 	}
 

@@ -161,11 +161,12 @@ class GuideBox extends UIElement {
 		link.setDisplay(step.link() != null && back == null && !cramped);
 		spawn.setDisplay(step.needs().isOutside() && step.needs().hasMob() && Guide.mob() != null && Minecraft.getInstance().player.hasPermissions(2));
 		spawn.setActive(!taken);
-		skip.setDisplay(!end);
+		skip.setDisplay(!end && !step.isRead());
 		stop.setDisplay(!end);
 		GuideStep after = end ? step.next() : null;
 		if (after != null) next.setText(Component.translatable("ucm.tutorial.next", Component.translatable("ucm.tutorial." + after.chapter())));
-		next.setDisplay(after != null);
+		if (step.isRead()) next.setText("ucm.tutorial.continue");
+		next.setDisplay(after != null || step.isRead());
 		finish.setText(after == null ? "ucm.tutorial.done" : "ucm.tutorial.finish");
 		finish.setDisplay(end);
 		body.setDisplay(!folded);

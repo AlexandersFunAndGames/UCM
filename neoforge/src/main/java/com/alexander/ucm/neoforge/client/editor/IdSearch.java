@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.model.Completion;
+import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.Property;
 import com.alexander.ucm.script.ScriptRegistries;
@@ -142,7 +143,7 @@ class IdSearch extends SearchComponent<String> {
 	}
 
 	static Map<String, Component> known(IdKind kind) {
-		return KNOWN.computeIfAbsent(kind, IdSearch::names);
+		return kind == IdKind.KEY ? names(kind) : KNOWN.computeIfAbsent(kind, IdSearch::names);
 	}
 
 	static void clear() {
@@ -162,6 +163,7 @@ class IdSearch extends SearchComponent<String> {
 				case OPERATION -> Component.translatable("ucm.editor.operation." + id);
 				case COMBINE -> Component.translatable("ucm.editor.combine." + id);
 				case ENTITY_KINDS -> Component.translatable("ucm.editor.kind." + id);
+				case KEY -> Component.literal(PackKeys.name(id));
 				case SOUND_SOURCE -> Component.translatable("soundCategory." + id);
 				default -> Component.literal(shown(id));
 			});

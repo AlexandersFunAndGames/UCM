@@ -7,7 +7,10 @@ import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.move.Fields;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
+import com.alexander.ucm.neoforge.client.PackKeys;
+import com.alexander.ucm.neoforge.client.editor.ClientIds;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
+import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -52,6 +55,7 @@ final class RowPanel extends UIElement {
 	private static final List<String> SPOT = List.of("spot_forward", "spot_up", "spot_right");
 	private static final List<String> PUSH = List.of("push_forward", "push_up", "push_right");
 	private static final Set<String> ON = Set.of("returns", "turn");
+	private static final List<String> INPUTS = List.of("click", "use", "key_1", "key_2", "key_3", "key_4");
 
 	private final AnimationScreen screen;
 	private final TargetPreview dummy;
@@ -123,7 +127,7 @@ final class RowPanel extends UIElement {
 		name = text("name", this, screen.rows::rename);
 		number("linger", 0, 72000, value -> write("linger", Math.round(value), linger(screen.rows.picked())));
 		toggle("early", this);
-		choice("input_key", List.of("click", "use", "key_1", "key_2", "key_3", "key_4"), picked -> write("input", new JsonPrimitive(picked)));
+		choice("input_key", INPUTS, picked -> write("input", new JsonPrimitive(picked)));
 		choice("when", List.of("land"), picked -> write("when", new JsonPrimitive(picked)));
 
 		target = text("target", more, screen.rows::target);
@@ -174,7 +178,11 @@ final class RowPanel extends UIElement {
 	private void choice(String key, List<String> options, Consumer<String> set) {
 		Selector<String> selector = new Selector<>();
 		selector.setCandidates(options);
-		selector.setCandidateUIProvider(option -> new Label().setText(option == null ? Component.empty() : Component.translatableWithFallback(LANG + key + "." + option, option)));
+		selector.setCandidateUIProvider(option -> {
+			UIElement label = new Label().setText(option == null ? Component.empty() : Component.translatableWithFallback(LANG + key + "." + option, PackKeys.name(option)));
+			if (ClientIds.ids(IdKind.KEY).contains(option)) label.style(s -> s.tooltips(Component.literal(option)));
+			return label;
+		});
 		selector.setOnValueChanged(set);
 		choices.put(key, selector);
 		add(key, named(key, selector), this);
@@ -377,7 +385,12 @@ final class RowPanel extends UIElement {
 				if (row.to() >= screen.animation().length()) show("linger", Fields.whole(json, "linger", linger(row), 72000, "", parser), 0, 40, 1);
 				show(json, parser, "early");
 			}
-			case STOPS -> show("input_key", row.name());
+			case STOPS -> {
+				List<String> inputs = new ArrayList<>(INPUTS);
+				inputs.addAll(ClientIds.ids(IdKind.KEY));
+				if (!inputs.equals(choices.get("input_key").getCandidates())) choices.get("input_key").setCandidates(inputs);
+				show("input_key", row.name());
+			}
 			case SKIPS -> show("when", rows.get(row.spot(), "when") instanceof JsonPrimitive p ? p.getAsString() : "");
 			case CARRY -> {
 			}

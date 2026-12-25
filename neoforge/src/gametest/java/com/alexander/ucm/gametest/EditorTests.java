@@ -234,7 +234,7 @@ public class EditorTests {
 				helper.assertFalse(Files.exists(path(server, RENAME_FROM)), "old file is still there");
 				helper.assertTrue(result.files().stream().noneMatch(file -> file.id().equals(RENAME_FROM)), "old id still listed");
 				helper.assertTrue(file(result, RENAME_TO).editable(), "new id isn't editable");
-				helper.assertValueEqual(FUNCTION_JSON, EditorFiles.load(server, RENAME_TO).json(), "content");
+				helper.assertValueEqual(FUNCTION_JSON, EditorFiles.load(server, EditorFiles.PACK, RENAME_TO).json(), "content");
 				List<EditorFiles.Result> late = new ArrayList<>();
 				EditorFiles.save(server, EditorFiles.PACK, RENAME_FROM, "{}", FUNCTION_JSON, late::add);
 				helper.assertValueEqual("ucm.editor.not_found", late.getFirst().message(), "save under the old id");
@@ -248,7 +248,7 @@ public class EditorTests {
 				helper.assertTrue(result.used().isEmpty(), "unused file has users: " + result.used());
 				helper.assertTrue(Files.exists(moved) && !Files.exists(other), "file didn't stay in its pack");
 				helper.assertValueEqual("file/" + EXTRA_PACK, file(result, "ucmgametest:functions/sub/editor_moved").pack(), "pack");
-				String json = EditorFiles.load(server, HIDING).json();
+				String json = EditorFiles.load(server, EditorFiles.PACK, HIDING).json();
 				EditorFiles.save(server, EditorFiles.PACK, HIDING, json, json, a -> {
 					copied.set(a);
 					EditorFiles.rename(server, HIDING, UNHIDING, uncovered::set);
@@ -340,8 +340,8 @@ public class EditorTests {
 		Scripts before = Scripts.current();
 		String id = "ucmgametest:events/unsaved", json = """
 			{"trigger": "entity_tick", "actions": [{"type": "set", "property": "motion", "of": "$this", "value": %s}]}""";
-		helper.assertValueEqual(List.of("actions[0].value"), EditorFiles.check(server, id, json.formatted(5)).stream().map(LoadError::path).toList(), "error paths");
-		helper.assertValueEqual(List.of(), EditorFiles.check(server, id, json.formatted("{\"type\": \"vec3\"}")), "errors of a good script");
+		helper.assertValueEqual(List.of("actions[0].value"), EditorFiles.check(server, EditorFiles.PACK, id, json.formatted(5)).stream().map(LoadError::path).toList(), "error paths");
+		helper.assertValueEqual(List.of(), EditorFiles.check(server, EditorFiles.PACK, id, json.formatted("{\"type\": \"vec3\"}")), "errors of a good script");
 		helper.assertTrue(Scripts.current() == before, "checking swapped the scripts");
 		helper.assertFalse(Files.exists(path(server, id)), "checking wrote the file");
 		helper.succeed();
@@ -414,9 +414,9 @@ public class EditorTests {
 			{"input": "click", "after": {"attack": "ucmgametest:heavy", "window": "%s"}, "can_start": {"type": "and", "a": true, "b": %s},
 				"start": [{"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.heavy", "first_person": "ucmgametest:attack.poke"}]}""";
 		String sprinting = "{\"type\": \"get\", \"property\": \"is_sprinting\", \"of\": \"$this\"}", stored = "{\"type\": \"has_data\", \"key\": \"mana\", \"of\": \"$this\"}";
-		helper.assertValueEqual(List.of(), EditorFiles.check(server, ATTACK, json.formatted("windup", sprinting)), "errors of a good attack");
-		helper.assertValueEqual(List.of("after"), EditorFiles.check(server, ATTACK, json.formatted("combo", sprinting)).stream().map(LoadError::path).toList(), "error paths of a window that isn't there");
-		helper.assertValueEqual(List.of("can_start.b"), EditorFiles.check(server, ATTACK, json.formatted("windup", stored)).stream().map(LoadError::path).toList(), "error paths of a server only block");
+		helper.assertValueEqual(List.of(), EditorFiles.check(server, EditorFiles.PACK, ATTACK, json.formatted("windup", sprinting)), "errors of a good attack");
+		helper.assertValueEqual(List.of("after"), EditorFiles.check(server, EditorFiles.PACK, ATTACK, json.formatted("combo", sprinting)).stream().map(LoadError::path).toList(), "error paths of a window that isn't there");
+		helper.assertValueEqual(List.of("can_start.b"), EditorFiles.check(server, EditorFiles.PACK, ATTACK, json.formatted("windup", stored)).stream().map(LoadError::path).toList(), "error paths of a server only block");
 		Scripts reloaded = Scripts.load(Map.of(ResourceLocation.parse(ATTACK), JsonParser.parseString(json.formatted("windup", sprinting))), Side.SERVER, server.registryAccess());
 		helper.assertTrue(reloaded.errors().stream().anyMatch(error -> error.path().equals("start[0].first_person")), "a deleted animation still counts: " + reloaded.errors());
 		helper.succeed();
@@ -427,7 +427,7 @@ public class EditorTests {
 		// viewed has a first_person
 		String follower = """
 			{"input": "click", "after": {"attack": "ucmgametest:viewed", "window": "windup"}, "start": []}""";
-		helper.assertValueEqual(List.of(), EditorFiles.check(helper.getLevel().getServer(), ATTACK, follower), "errors of an attack after one with a first person");
+		helper.assertValueEqual(List.of(), EditorFiles.check(helper.getLevel().getServer(), EditorFiles.PACK, ATTACK, follower), "errors of an attack after one with a first person");
 		helper.succeed();
 	}
 
@@ -791,7 +791,78 @@ public class EditorTests {
 				helper.assertValueEqual(List.of(1.0), table.matches("slash"), "entry of the lower pack");
 				helper.assertValueEqual(List.of(5.0), table.matches("bash"), "entry both packs have");
 				String function = "{\"returns\": \"number\", \"value\": {\"type\": \"lookup\", \"table\": \"damage\", \"of\": \"slash\"}}";
-				helper.assertValueEqual(List.of(), EditorFiles.check(server, "ucmgametest:functions/editor_table", function), "errors while typing");
+				helper.assertValueEqual(List.of(), EditorFiles.check(server, EditorFiles.PACK, "ucmgametest:functions/editor_table", function), "errors while typing");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_add_entries", timeoutTicks = 300)
+	public static void addEntriesInMyPack(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		String id = "ucmgametest:tables/damage", entries = "{\"entries\": {\"slash\": 7, \"stab\": 3}}";
+		List<EditorFiles.Result> results = new ArrayList<>();
+		EditorFiles.add(server, EditorFiles.PACK, "ucmgametest:functions/quit", results::add);
+		helper.assertFalse(results.removeFirst().ok(), "added to a function, those don't merge");
+		EditorFiles.add(server, EditorFiles.PACK, id, results::add);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertFalse(results.isEmpty(), "waiting for the copy"))
+			.thenExecute(() -> {
+				helper.assertTrue(results.getFirst().ok(), "couldn't add: " + results.getFirst().message());
+				EditorFiles.Source mine = EditorFiles.load(server, EditorFiles.PACK, id);
+				helper.assertValueEqual(JsonParser.parseString("{\"entries\": {}}"), JsonParser.parseString(mine.json()), "new copy");
+				helper.assertTrue(mine.editable() && mine.others().contains("slash"), "the other packs' entries: " + mine.others());
+				EditorFiles.save(server, EditorFiles.PACK, id, entries, mine.json(), results::add);
+				helper.assertValueEqual("ucm.editor.saved", results.getLast().message(), "save");
+				Table table = Scripts.current().tables().get(ResourceLocation.parse("ucmgametest:damage"));
+				helper.assertValueEqual(List.of(3.0), table.matches("stab"), "entry of the editor's pack");
+				helper.assertFalse(table.matches("bash").isEmpty(), "entry of the lower pack is gone");
+				EditorFiles.delete(server, EditorFiles.PACK, id, results::add);
+				helper.assertTrue(results.getLast().ok(), "delete: " + results.getLast().message());
+				table = Scripts.current().tables().get(ResourceLocation.parse("ucmgametest:damage"));
+				helper.assertTrue(table.matches("stab").isEmpty() && !table.matches("bash").isEmpty(), "delete took more than the editor's copy");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_table_below", timeoutTicks = 300)
+	public static void tableBelowAnotherPack(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		String id = "ucmgametest:tables/damage", over = "file/ucm_over", above = "{\"entries\": {\"stab\": 9, \"slash\": 7}}", entries = "{\"entries\": {\"stab\": 3, \"poke\": 4}}";
+		Path overFile = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_over/data/ucmgametest/ucm/tables/damage.json");
+		List<EditorFiles.Result> results = new ArrayList<>();
+		AtomicReference<AtomicReference<Boolean>> ready = new AtomicReference<>();
+		EditorFiles.add(server, EditorFiles.PACK, id, results::add);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertFalse(results.isEmpty(), "waiting for the copy"))
+			.thenExecute(() -> ready.set(addPack(server, "ucm_over", Map.of("data/ucmgametest/ucm/tables/damage.json", above))))
+			.thenWaitUntil(() -> helper.assertTrue(ready.get().get() != null, "waiting for the pack"))
+			.thenExecute(() -> {
+				EditorFiles.Source mine = EditorFiles.load(server, EditorFiles.PACK, id);
+				helper.assertValueEqual(JsonParser.parseString("{\"entries\": {}}"), JsonParser.parseString(mine.json()), "opened copy");
+				List<LoadError> found = EditorFiles.check(server, EditorFiles.PACK, id, "{\"entries\": {\"poke\": \"x\"}}");
+				helper.assertTrue(found.size() == 1 && found.getFirst().message().endsWith("(in file/ucm)"), "errors while typing: " + found);
+				EditorFiles.save(server, EditorFiles.PACK, id, entries, mine.json(), results::add);
+				helper.assertValueEqual("ucm.editor.saved", results.getLast().message(), "save");
+				helper.assertValueEqual(over, file(results.getLast(), id).pack(), "pack on top");
+				helper.assertValueEqual(entries, read(path(server, id)), "saved copy");
+				Table table = Scripts.current().tables().get(ResourceLocation.parse("ucmgametest:damage"));
+				helper.assertValueEqual(List.of(9.0), table.matches("stab"), "entry both have");
+				helper.assertValueEqual(List.of(7.0), table.matches("slash"), "entry the test mod has too");
+				helper.assertValueEqual(List.of(4.0), table.matches("poke"), "entry of the lower one");
+				EditorFiles.rename(server, id, "ucmgametest:tables/moved", results::add);
+				helper.assertValueEqual("ucm.editor.rename.shared", results.getLast().message(), "rename");
+				EditorFiles.delete(server, EditorFiles.PACK, id, results::add);
+				helper.assertTrue(results.getLast().ok() && !Files.exists(path(server, id)), "delete: " + results.getLast().message());
+				helper.assertValueEqual(above, read(overFile), "the other pack's file");
+
+				EditorFiles.Source theirs = EditorFiles.load(server, EditorFiles.PACK, id);
+				helper.assertFalse(theirs.editable() || file(results.getLast(), id).in(EditorFiles.PACK).editable(), "a table only other packs have is editable");
+				EditorFiles.save(server, EditorFiles.PACK, id, entries, theirs.json(), results::add);
+				helper.assertValueEqual("ucm.editor.copied", results.getLast().message(), "copy to the open pack");
+				helper.assertValueEqual(above, read(overFile), "the other pack's file after the copy");
+				EditorFiles.delete(server, EditorFiles.PACK, id, results::add);
+				EditorFiles.delete(server, over, id, results::add);
+				helper.assertTrue(results.getLast().ok() && !Files.exists(overFile), "cleanup: " + results.getLast().message());
 			})
 			.thenSucceed();
 	}

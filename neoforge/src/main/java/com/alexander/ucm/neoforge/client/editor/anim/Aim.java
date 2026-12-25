@@ -50,7 +50,7 @@ final class Aim extends MoveHandle {
 
 	void refresh(Toggle toggle) {
 		Clip clip = screen.clip();
-		formula = clip != null && Stream.of(arm(), item()).anyMatch(bone -> !clip.editable(bone, Kind.ROTATION) || !clip.editable(bone, Kind.POSITION));
+		formula = clip != null && Stream.of(arm(), item()).anyMatch(bone -> clip.hasFormula(bone, Kind.ROTATION) || clip.hasFormula(bone, Kind.POSITION));
 		toggle.setOn(on && !formula, false).setActive(!formula).setDisplay(canShow());
 		toggle.style(s -> s.tooltips(Component.translatable(formula ? "ucm.animator.blade.formula" : "ucm.animator.blade.tooltip")));
 	}
