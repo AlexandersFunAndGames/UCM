@@ -37,7 +37,7 @@ class Assets {
 	@Nullable
 	private String adding;
 	@Nullable
-	private Component said;
+	private Component statusBefore;
 
 	Assets(EditorScreen screen) {
 		this.screen = screen;
@@ -53,7 +53,8 @@ class Assets {
 
 	void choose(String folder) {
 		String type = folder.equals("textures") ? ".png" : ".ogg";
-		screen.zips.pick("ucm.editor.asset.choose." + folder, Dialog.suffixFilter(type), file -> file.getName().toLowerCase(Locale.ROOT).endsWith(type) && file.isFile(),
+		screen.zips.pick("ucm.editor.asset.choose." + folder, Dialog.suffixFilter(type),
+			file -> file.getName().toLowerCase(Locale.ROOT).endsWith(type) && file.isFile(),
 			"ucm.editor.pack.icon.choose", "ucm.editor.asset.limits." + folder, file -> read(folder, type, file));
 	}
 
@@ -77,12 +78,14 @@ class Assets {
 	}
 
 	private void ask(String folder, String type, String fileName, byte[] bytes) {
-		Selector<String> use = new Selector<String>().setCandidates(List.of(PARTICLES, OTHERS)).setSelected(PARTICLES, false);
+		Selector<String> use = new Dropdown<String>().setCandidates(List.of(PARTICLES, OTHERS)).setSelected(PARTICLES, false);
 		use.setCandidateUIProvider(in -> new Label().setText(in.equals(OTHERS) ? "ucm.editor.asset.use.other" : "ucm.editor.asset.use.particle"));
 		UIElement useRow = EditorScreen.field("ucm.editor.asset.use", use);
 		useRow.setDisplay(type.equals(".png"));
 		UnaryOperator<String> id = name -> PackPicker.namespace() + ":" + (type.equals(".png") ? use.getValue() : "sounds/") + name + type;
-		NewThing ask = new NewThing("ucm.editor.asset.new." + folder, "ucm.editor.asset.hint." + folder, name -> taken(id.apply(name)), name -> send(id.apply(name), bytes), useRow, note()) {
+		NewThing ask = new NewThing("ucm.editor.asset.new." + folder, "ucm.editor.asset.hint." + folder, name -> taken(id.apply(name)),
+				name -> send(id.apply(name), bytes), useRow, note()) {
+			// dots in a sound name read as folders in the event id
 			@Override
 			String name(String typed) {
 				return EditorFiles.name(StringUtils.removeEndIgnoreCase(typed.trim(), type)).replace('.', '_');
@@ -106,9 +109,11 @@ class Assets {
 		return PackPicker.namespace() + ":lang/" + code;
 	}
 
+	// lang files merge, only the open pack counts
 	@Nullable
 	private static Component taken(String id) {
-		boolean taken = EditorClient.files.stream().anyMatch(file -> file.id().equals(id) && (file.packs().isEmpty() || file.packs().containsKey(EditorClient.pack)));
+		boolean taken = EditorClient.files.stream()
+			.anyMatch(file -> file.id().equals(id) && (file.packs().isEmpty() || file.packs().containsKey(EditorClient.pack)));
 		return taken ? Component.translatable("ucm.animator.new.taken", id.substring(id.lastIndexOf('/') + 1)) : null;
 	}
 
@@ -127,13 +132,15 @@ class Assets {
 
 	void reloading(EditorFiles.Result result) {
 		if (!result.ok() || !WorldAssets.reloads(result.id())) return;
-		said = screen.status.getText();
-		screen.say(Component.translatable("ucm.editor.asset.reloading", said));
+		statusBefore = screen.status.getText();
+		screen.say(Component.translatable("ucm.editor.asset.reloading", statusBefore));
 	}
 
 	void reloaded() {
-		if (said != null && screen.status.getText().equals(Component.translatable("ucm.editor.asset.reloading", said))) screen.say(said);
-		said = null;
+		if (statusBefore != null && screen.status.getText().equals(Component.translatable("ucm.editor.asset.reloading", statusBefore))) {
+			screen.say(statusBefore);
+		}
+		statusBefore = null;
 	}
 
 	@Nullable

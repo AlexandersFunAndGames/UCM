@@ -9,6 +9,7 @@ import com.alexander.ucm.editor.anim.Target;
 import com.alexander.ucm.editor.anim.Walk;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.neoforge.client.anim.BladeSampler;
+import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -51,7 +52,7 @@ final class TargetPreview {
 	private final PreviewPlayer player;
 	private final ThrownPreview thrown;
 	private final BooleanSupplier inView;
-	final Selector<Who> all = new Selector<>();
+	final Selector<Who> all = new Dropdown<>();
 	final NumberRow distance;
 	@Nullable
 	private Mob mob;
@@ -62,6 +63,7 @@ final class TargetPreview {
 	private Tried tried;
 
 	private record Tried(Walk walk, Animation animation, Entity you, EntityDimensions size, Mob mob, float away, ItemStack main, ItemStack off) {
+		// compare walk by identity, equal steps can have other hitboxes
 		private boolean same(Tried other) {
 			return walk == other.walk && animation == other.animation && you == other.you && size.equals(other.size) && mob == other.mob && away == other.away
 				&& ItemStack.isSameItemSameComponents(main, other.main) && ItemStack.isSameItemSameComponents(off, other.off);
@@ -120,9 +122,9 @@ final class TargetPreview {
 		EntityDimensions size = you.getDimensions(you.getPose());
 		stands = new Vec3(0, 0, (size.width() + size().width()) / 2 + away);
 		Animation animation = screen.pose(false).animation();
-		Tried now = new Tried(rows.walk(), animation, you, size, mob, away, player.getMainHandItem().copy(), player.getOffhandItem().copy());
-		if (tried == null || !now.same(tried)) touch(rows, animation, new Dummy(rows.walk(), size, size(), stands.z));
-		tried = now;
+		Tried current = new Tried(rows.walk(), animation, you, size, mob, away, player.getMainHandItem().copy(), player.getOffhandItem().copy());
+		if (tried == null || !current.same(tried)) touch(rows, animation, new Dummy(rows.walk(), size, size(), stands.z));
+		tried = current;
 		HitboxRow row = screen.rowPreview.hitbox();
 		if (row != null && row.hit().thrown() != null && row.hit().thrown().pierce() == 1) {
 			float at = touches.get(screen.rows.picked().spot()) * 20;

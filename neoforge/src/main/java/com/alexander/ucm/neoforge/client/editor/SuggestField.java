@@ -35,8 +35,9 @@ class SuggestField extends TextField {
 			if (!popup.isSelfOrChildHover()) popup.hide();
 		}, true);
 		popup.addEventListener(UIEvents.MOUSE_DOWN, e -> focus(), true);
+		// a rebuild removes the field without a blur
 		popup.addEventListener(UIEvents.TICK, e -> {
-			if (getModularUI() == null || !isFocused() && !popup.isSelfOrChildHover() || !inSight()) BlockView.later(popup::hide);
+			if (getModularUI() == null || !isFocused() && !popup.isSelfOrChildHover() || !inSight(this)) BlockView.later(popup::hide);
 			else place();
 		});
 	}
@@ -111,12 +112,14 @@ class SuggestField extends TextField {
 		place();
 	}
 
-	private boolean inSight() {
-		ScrollerView view = getFirstAncestorOfType(ScrollerView.class);
+	static boolean inSight(UIElement element) {
+		ScrollerView view = element.getFirstAncestorOfType(ScrollerView.class);
 		if (view == null) return true;
 		UIElement port = view.viewPort;
-		return getPositionY() + getSizeHeight() > port.getContentY() && getPositionY() < port.getContentY() + port.getContentHeight()
-			&& getPositionX() + getSizeWidth() > port.getContentX() && getPositionX() < port.getContentX() + port.getContentWidth();
+		return element.getPositionY() + element.getSizeHeight() > port.getContentY()
+			&& element.getPositionY() < port.getContentY() + port.getContentHeight()
+			&& element.getPositionX() + element.getSizeWidth() > port.getContentX()
+			&& element.getPositionX() < port.getContentX() + port.getContentWidth();
 	}
 
 	private void place() {

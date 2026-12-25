@@ -56,7 +56,8 @@ class Header {
 				form.addChild(setting("events", "trigger", trigger(trigger)));
 				ResourceLocation triggerId = Parser.id(trigger);
 				Trigger picked = triggerId == null ? null : Triggers.REGISTRY.get(triggerId);
-				if (picked == null || picked.self() != ValueType.LEVEL || header.containsKey("entities")) form.addChild(setting("events", "entities", entities(header.get("entities"))));
+				if (picked == null || picked.self() != ValueType.LEVEL || header.containsKey("entities"))
+					form.addChild(setting("events", "entities", entities(header.get("entities"))));
 				form.addChild(setting("events", "priority", field("priority", header.get("priority")), new JsonPrimitive(0)));
 				if (picked != null && picked.key() != null || header.containsKey("key")) {
 					boolean pack = picked != null && picked.key() == IdKind.KEY;
@@ -107,16 +108,21 @@ class Header {
 			form.addChild(setting("goals", "activity", activity));
 		}
 		if (!brain || header.containsKey("flags")) form.addChild(setting("goals", "flags", flags(header.get("flags"))));
-		boolean moves = header.get("flags") instanceof JsonArray flags && Stream.of("move", "look", "jump").anyMatch(flag -> flags.contains(new JsonPrimitive(flag)));
-		if (!brain || header.containsKey("replaceable")) form.addChild(setting("goals", "replaceable", option(header, "replaceable", true), new JsonPrimitive(true)));
-		if (!brain || header.containsKey("pause_brain")) form.addChild(setting("goals", "pause_brain", option(header, "pause_brain", moves), new JsonPrimitive(moves)));
+		boolean moves = header.get("flags") instanceof JsonArray flags
+			&& Stream.of("move", "look", "jump").anyMatch(flag -> flags.contains(new JsonPrimitive(flag)));
+		if (!brain || header.containsKey("replaceable")) {
+			form.addChild(setting("goals", "replaceable", option(header, "replaceable", true), new JsonPrimitive(true)));
+		}
+		if (!brain || header.containsKey("pause_brain")) {
+			form.addChild(setting("goals", "pause_brain", option(header, "pause_brain", moves), new JsonPrimitive(moves)));
+		}
 	}
 
 	static Selector<String> triggers(String trigger) {
 		List<String> triggers = new ArrayList<>();
 		for (Trigger t : Triggers.REGISTRY) triggers.add(Parser.shortId(Triggers.REGISTRY.getKey(t)));
 		if (!triggers.contains(trigger)) triggers.add(trigger);
-		Selector<String> selector = new Selector<String>().setCandidates(triggers).setSelected(trigger, false);
+		Selector<String> selector = new Dropdown<String>().setCandidates(triggers).setSelected(trigger, false);
 		selector.setCandidateUIProvider(id -> {
 			ResourceLocation key = Parser.id(id);
 			String lang = key == null ? "" : "ucm.trigger." + key.getNamespace() + "." + key.getPath();
@@ -164,6 +170,7 @@ class Header {
 		if (value != null && !(value instanceof JsonPrimitive)) return view.raw(key, value);
 		boolean numeric = key.equals("priority");
 		TextField field = new TextField();
+		// goals have no default priority, the loader requires one
 		if (numeric && file.kind() != ScriptFile.Kind.GOAL) field.textFieldStyle(s -> s.placeholder(Component.literal("0")));
 		Predicate<String> fits = text -> !numeric || text.isBlank() || Parser.whole(BlockView.number(text));
 		view.commitOn(field, value == null ? "" : value.getAsString(), fits, text -> {
@@ -178,6 +185,7 @@ class Header {
 		String current = value instanceof JsonPrimitive p ? p.getAsString() : "goal";
 		if (value != null && !SELECTORS.contains(current)) return view.raw("selector", value);
 		return picker(SELECTORS, current, "ucm.editor.goals.selector.", picked -> {
+			// keys the new selector does not allow would fail the load
 			Map<String, JsonElement> header = file.header();
 			for (String key : picked.equals("brain") ? List.of("flags", "replaceable", "pause_brain") : List.of("activity")) {
 				if (header.containsKey(key)) file.clear(key);
@@ -249,9 +257,9 @@ class Header {
 		UIElement chips = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(2));
 		for (String id : ids) {
 			chips.addChild(chip(IdSearch.entityName(id), () -> {
-				List<String> left = new ArrayList<>(ids);
-				left.remove(id);
-				setEntities(left);
+				List<String> remaining = new ArrayList<>(ids);
+				remaining.remove(id);
+				setEntities(remaining);
 			}));
 		}
 		if (!ids.isEmpty()) column.addChild(chips);
@@ -329,7 +337,7 @@ class Header {
 	}
 
 	Selector<String> picker(List<String> options, String current, String lang, Consumer<String> write) {
-		Selector<String> selector = new Selector<String>().setCandidates(options).setSelected(current, false);
+		Selector<String> selector = new Dropdown<String>().setCandidates(options).setSelected(current, false);
 		selector.setCandidateUIProvider(id -> described(new Label(), lang + id, id));
 		selector.setOnValueChanged(picked -> {
 			view.flush();
@@ -353,7 +361,8 @@ class Header {
 	}
 
 	private UIElement types(String key, @Nullable JsonElement value) {
-		if (value != null && !(value instanceof JsonObject object && object.entrySet().stream().allMatch(e -> e.getValue() instanceof JsonPrimitive p && p.isString()))) return view.raw(key, value);
+		if (value != null && !(value instanceof JsonObject object
+			&& object.entrySet().stream().allMatch(e -> e.getValue() instanceof JsonPrimitive p && p.isString()))) return view.raw(key, value);
 		JsonObject types = value == null ? new JsonObject() : value.getAsJsonObject();
 
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
@@ -365,18 +374,21 @@ class Header {
 	}
 
 	private UIElement typed(String key, int index, String name) {
-		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3)).setId(key + "_row");
+		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3))
+			.setId(key + "_row");
 		TextField field = new TextField();
 		field.layout(l -> l.width(70));
 		view.commitOn(field, name, typed -> typed.isBlank() || Parser.isName(typed.trim()), text -> {
 			JsonObject types = file.header().get(key).getAsJsonObject();
-			String old = new ArrayList<>(types.keySet()).get(index), next = text.trim();
+			String old = new ArrayList<>(types.keySet()).get(index);
+			String next = text.trim();
 			if (next.equals(old)) return;
 			if (next.isEmpty() || types.has(next)) {
 				field.setText(old, false);
 				return;
 			}
 			setTyped(key, index, next, types.get(old).getAsString());
+			// no rebuild, it would eat the click that blurred the field
 			view.renamed(key + "." + old, key + "." + next);
 		});
 		view.fields.put(key + "." + name, field);
@@ -457,9 +469,9 @@ class Header {
 		Switch toggle = new Switch().setOn(list, false);
 		toggle.setOnSwitchChanged(on -> {
 			view.flush();
-			String now = type.get();
-			if (on) write.accept("list<" + now + ">");
-			else write.accept(now.substring(5, now.length() - 1));
+			String picked = type.get();
+			if (on) write.accept("list<" + picked + ">");
+			else write.accept(picked.substring(5, picked.length() - 1));
 			view.edited(false);
 		});
 		toggle.setActive(view.editable());

@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -30,7 +31,7 @@ final class Playback {
 		play.setText("ucm.animator.play").setOnClick(e -> play(!playing));
 		play.layout(l -> l.width(36)).setId("play");
 		play.style(s -> s.tooltips(Component.translatable("ucm.animator.play.tooltip")));
-		Selector<Float> speeds = new Selector<Float>().setCandidates(SPEEDS).setSelected(1F, false);
+		Selector<Float> speeds = new Dropdown<Float>().setCandidates(SPEEDS).setSelected(1F, false);
 		speeds.setCandidateUIProvider(s -> new Label().setText(Component.translatable("ucm.animator.speed", Clip.text(s == null ? 1 : s))));
 		speeds.setOnValueChanged(s -> speed = s);
 		speeds.layout(l -> l.width(48));
@@ -56,6 +57,7 @@ final class Playback {
 		return playing;
 	}
 
+	// snap on pause, or edits make near duplicate keys
 	void play(boolean on) {
 		if (playing && !on) time = Math.min(Timeline.snap(time, 0.025F), screen.length());
 		if (on && time >= screen.length()) time = 0;

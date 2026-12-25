@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Scene;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
@@ -40,7 +41,7 @@ final class Ground {
 	private final AnimationScreen screen;
 	private final Scene scene;
 	private final Player player = Minecraft.getInstance().player;
-	final Selector<Kind> kinds = new Selector<>();
+	final Selector<Kind> kinds = new Dropdown<>();
 	private final TrackedDummyWorld world = new TrackedDummyWorld() {
 		@Override
 		public Holder<Biome> getBiome(BlockPos pos) {
@@ -69,14 +70,17 @@ final class Ground {
 
 	void refresh(List<AABB> free, AABB walked, double far) {
 		Kind kind = picked == Kind.HERE && copy.isEmpty() ? Kind.PLAIN : picked;
+		// ldlib never frees compiled buffers, don't rebuild during drags
 		if (kind == Kind.HERE && up == kind && screen.press.isDown()) return;
 		Map<BlockPos, BlockInfo> blocks = switch (kind) {
-			case PLAIN -> floor(Mth.floor(walked.minX), Mth.floor(walked.minZ), Mth.floor(walked.maxX), Math.max(Mth.floor(far) + 1, Mth.floor(walked.maxZ)), Blocks.SMOOTH_STONE);
+			case PLAIN -> floor(Mth.floor(walked.minX), Mth.floor(walked.minZ),
+				Mth.floor(walked.maxX), Math.max(Mth.floor(far) + 1, Mth.floor(walked.maxZ)), Blocks.SMOOTH_STONE);
 			case GRASS -> floor(-8, -8, 7, 24, Blocks.GRASS_BLOCK);
 			case HERE -> new HashMap<>(copy);
 		};
 		blocks.keySet().removeIf(pos -> pos.getY() >= 0 && free.stream().anyMatch(new AABB(pos)::intersects));
 		if (kind == up && blocks.keySet().equals(shown)) return;
+		// createScene and setRenderedCore move the camera
 		Vector3f center = scene.getCenter();
 		if (kind != up) scene.useCacheBuffer(kind != Kind.PLAIN).createScene(world);
 		up = kind;
@@ -94,7 +98,9 @@ final class Ground {
 		Level level = player.level();
 		BlockPos.MutableBlockPos feet = BlockPos.containing(player.getX(), player.getY() + 0.1, player.getZ()).mutable();
 		if (player.onGround()) feet.set(player.getOnPos().atY(feet.getY()));
-		while (feet.getY() > level.getMinBuildHeight() && level.getBlockState(feet.below()).getCollisionShape(level, feet.below()).isEmpty()) feet.move(Direction.DOWN);
+		while (feet.getY() > level.getMinBuildHeight() && level.getBlockState(feet.below()).getCollisionShape(level, feet.below()).isEmpty()) {
+			feet.move(Direction.DOWN);
+		}
 		if (feet.getY() == level.getMinBuildHeight()) return Map.of();
 		Vec3 corner = new Vec3(Math.round(player.getX()), feet.getY(), Math.round(player.getZ()));
 		Direction facing = player.getDirection();

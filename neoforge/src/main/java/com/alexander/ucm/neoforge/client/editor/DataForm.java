@@ -51,8 +51,9 @@ class DataForm {
 	UIElement type(String type) {
 		List<String> types = new ArrayList<>(DataKey.TYPES);
 		if (!types.contains(type)) types.add(type);
-		Selector<String> selector = new Selector<String>().setCandidates(types).setSelected(type, false);
-		selector.setCandidateUIProvider(id -> new Label().setText(id.isEmpty() ? Component.translatable("ucm.editor.not_set") : Component.translatableWithFallback("ucm.editor.data.type." + id, id)));
+		Selector<String> selector = new Dropdown<String>().setCandidates(types).setSelected(type, false);
+		selector.setCandidateUIProvider(id -> new Label().setText(id.isEmpty() ? Component.translatable("ucm.editor.not_set")
+			: Component.translatableWithFallback("ucm.editor.data.type." + id, id)));
 		selector.setOnValueChanged(picked -> {
 			if (picked.equals(type)) return;
 			view.flush();
@@ -64,13 +65,13 @@ class DataForm {
 		return selector;
 	}
 
-	UIElement fallback(@Nullable ValueType type, @Nullable JsonElement value, Component empty) {
-		if (type == ValueType.BOOLEAN) return header.choice("default", value, "ucm.editor.choice.default.", empty, v -> {
+	UIElement fallback(@Nullable ValueType type, @Nullable JsonElement value, Component placeholder) {
+		if (type == ValueType.BOOLEAN) return header.choice("default", value, "ucm.editor.choice.default.", placeholder, v -> {
 			if (v == null) view.file.clear("default");
 			else view.file.setHeader("default", new JsonPrimitive(v));
 		});
 		if (value != null && !typable(type, value)) return view.raw("default", value);
-		TextField field = field(type, value, empty, typed -> {
+		TextField field = field(type, value, placeholder, typed -> {
 			if (typed == null) view.file.clear("default");
 			else view.file.setHeader("default", typed);
 		});
@@ -78,13 +79,14 @@ class DataForm {
 		return field;
 	}
 
+	// a text component stays raw, a box would save a plain string
 	static boolean typable(@Nullable ValueType type, JsonElement value) {
 		return value.isJsonPrimitive() || type != ValueType.NUMBER && type != ValueType.STRING && type != ValueType.TEXT;
 	}
 
-	TextField field(@Nullable ValueType type, @Nullable JsonElement value, Component empty, Consumer<JsonElement> write) {
+	TextField field(@Nullable ValueType type, @Nullable JsonElement value, Component placeholder, Consumer<JsonElement> write) {
 		TextField field = new TextField();
-		field.textFieldStyle(s -> s.placeholder(empty));
+		field.textFieldStyle(s -> s.placeholder(placeholder));
 		Consumer<String> commit = typed -> write.accept(typed.isEmpty() ? null : parse(type, typed));
 		Predicate<String> fits = typed -> typed.isEmpty() || type == null || DataKey.accepts(type, parse(type, typed));
 		view.commitOn(field, value == null ? "" : value.isJsonPrimitive() ? value.getAsString() : value.toString(), fits, commit);

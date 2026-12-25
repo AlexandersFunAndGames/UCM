@@ -29,7 +29,8 @@ final class TargetPanel extends Popup {
 	}
 
 	static int nameWidth() {
-		return Stream.of("ucm.animator.ground", "ucm.animator.target", "ucm.animator.target.distance").mapToInt(key -> Minecraft.getInstance().font.width(Component.translatable(key))).max().orElseThrow() + 4;
+		return Stream.of("ucm.animator.ground", "ucm.animator.target", "ucm.animator.target.distance")
+			.mapToInt(key -> Minecraft.getInstance().font.width(Component.translatable(key))).max().orElseThrow() + 4;
 	}
 
 	private static UIElement row(String name, UIElement field) {
@@ -38,14 +39,15 @@ final class TargetPanel extends Popup {
 	}
 
 	@Override
-	void show() {
+	public void show() {
 		super.show();
 		getModularUI().ui.rootElement.addEventListener(UIEvents.MOUSE_DOWN, outside, true);
 	}
 
 	@Override
 	void clickedElsewhere(@Nullable UIElement on) {
-		if (Stream.concat(Stream.of(button, list, screen.bottom()), selectors.stream().map(selector -> selector.dialog)).noneMatch(part -> part.isAncestorOf(on))) hide();
+		if (Stream.concat(Stream.of(button, list, screen.bottom()), selectors.stream().map(selector -> selector.dialog))
+			.noneMatch(part -> part.isAncestorOf(on))) hide();
 	}
 
 	@Override

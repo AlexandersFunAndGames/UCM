@@ -32,18 +32,33 @@ class BlockDrops {
 		if (!view.editable()) return;
 		targets.add(target);
 		target.addEventListener(UIEvents.DRAG_ENTER, e -> {
-			if (e.dragHandler.draggingObject instanceof Drag drag && nearest(e.target) == target && view.schema.refused(to, drag.slot()) == null && fits(drag, to, insert)) target.style(s -> s.overlay(DROP));
+			if (e.dragHandler.draggingObject instanceof Drag drag && nearest(e.target) == target
+					&& view.schema.refused(to, drag.slot()) == null && fits(drag, to, insert)) {
+				target.style(s -> s.overlay(DROP));
+			}
 		}, true);
 		target.addEventListener(UIEvents.DRAG_LEAVE, e -> {
-			if (e.relatedTarget == null || nearest(e.relatedTarget) != target) target.style(s -> s.overlay(view.overlays.getOrDefault(target, IGuiTexture.EMPTY)));
+			if (e.relatedTarget == null || nearest(e.relatedTarget) != target) {
+				target.style(s -> s.overlay(view.overlays.getOrDefault(target, IGuiTexture.EMPTY)));
+			}
 		}, true);
 		target.addEventListener(UIEvents.DRAG_PERFORM, e -> {
+			// LDLib2 fires drag perform for a plain click too
 			if (Math.abs(e.x - e.dragStartX) < 3 && Math.abs(e.y - e.dragStartY) < 3) return;
-			if (!(e.dragHandler.draggingObject instanceof Drag drag) || nearest(e.target) != target || view.refuse(to, drag.slot()) || !fits(drag, to, insert)) return;
+			if (!(e.dragHandler.draggingObject instanceof Drag drag) || nearest(e.target) != target) return;
+			if (view.refuse(to, drag.slot()) || !fits(drag, to, insert)) return;
 			e.stopPropagation();
 			target.style(s -> s.overlay(view.overlays.getOrDefault(target, IGuiTexture.EMPTY)));
 			transfer(drag.from(), slot.apply(drag), to, insert);
 		});
+	}
+
+	boolean offers(String to, Slot slot) {
+		return view.schema.refused(to, slot) == null && view.file.takes(to, slot);
+	}
+
+	void add(String to, boolean insert, Slot slot) {
+		transfer(null, slot, to, insert);
 	}
 
 	@Nullable
@@ -63,6 +78,7 @@ class BlockDrops {
 		return view.file.takes(to, drag.slot());
 	}
 
+	// look up both places first, removing shifts list indices
 	private void transfer(@Nullable String from, Slot slot, String to, boolean insert) {
 		Place source = from == null ? null : place(from);
 		Place dest = place(to);

@@ -19,24 +19,37 @@ import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Locale;
 
-abstract class SearchList extends Popup {
+public abstract class SearchList extends Popup {
 	protected static final int MOST = 60;
 	protected final TextField search = new TextField();
 	private final ScrollerView rows = new ScrollerView();
 	protected float listWidth = 190;
 	@Nullable
-	private Runnable first;
+	private Runnable firstPick;
 
-	SearchList() {
+	protected SearchList() {
 		AnimationScreen.roll(button);
 		search.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.animator.search")));
 		search.setTextResponder(text -> refill());
 		search.layout(l -> l.widthPercent(100).height(16));
 		rows.layout(l -> l.widthPercent(100).flex(1));
 		list.addChildren(search, rows);
+		// the opener toggles by itself, hiding first would reopen it
 		list.setEnforceFocus(e -> {
-			if (!button.isSelfOrChildHover()) hide();
+			if (!onOpener()) hide();
 		});
+	}
+
+	protected boolean onOpener() {
+		return button.isSelfOrChildHover();
+	}
+
+	protected UIElement anchor() {
+		return this;
+	}
+
+	protected int hover() {
+		return EditorTheme.current().lane;
 	}
 
 	protected abstract void fill();
@@ -46,7 +59,7 @@ abstract class SearchList extends Popup {
 	}
 
 	@Override
-	void show() {
+	public void show() {
 		super.show();
 		search.setText("", false);
 		refill();
@@ -56,28 +69,30 @@ abstract class SearchList extends Popup {
 	@Override
 	protected void place() {
 		UIElement root = getModularUI().ui.rootElement;
-		float y = getPositionY() - root.getPositionY(), below = y + getSizeHeight() + 1, width = Math.min(Math.max(button.getSizeWidth(), listWidth), root.getSizeWidth() - 12);
+		UIElement at = anchor();
+		float y = at.getPositionY() - root.getPositionY(), below = y + at.getSizeHeight() + 1;
+		float width = Math.min(Math.max(button.getSizeWidth(), listWidth), root.getSizeWidth() - 12);
 		boolean up = root.getSizeHeight() - below < 100 && y > root.getSizeHeight() - below;
 		float top = up ? 6 : below, bottom = up ? root.getSizeHeight() - y + 1 : 6;
-		float left = Math.min(getPositionX() - root.getPositionX(), root.getSizeWidth() - width - 6);
+		float left = Math.min(at.getPositionX() - root.getPositionX(), root.getSizeWidth() - width - 6);
 		list.layout(l -> l.left(left).top(top).bottom(bottom).width(width));
 	}
 
 	@Override
-	boolean pressed(int key) {
+	public boolean pressed(int key) {
 		if (key != GLFW.GLFW_KEY_ENTER) return super.pressed(key);
-		if (first != null) {
+		if (firstPick != null) {
 			hide();
-			first.run();
+			firstPick.run();
 		}
 		return true;
 	}
 
 	protected void refill() {
 		rows.clearAllScrollViewChildren();
-		first = null;
+		firstPick = null;
 		fill();
-		if (first == null) note("ucm.animator.search.nothing");
+		if (firstPick == null) note("ucm.animator.search.nothing");
 	}
 
 	protected void note(String text) {
@@ -94,18 +109,18 @@ abstract class SearchList extends Popup {
 	protected void header(Component name) {
 		Label header = new Label();
 		header.setText(name.copy().withStyle(s -> s.withColor(EditorTheme.current().selected & 0xFFFFFF)));
-		rows.addScrollViewChild(header.layout(l -> l.widthPercent(100).height(12).paddingLeft(2).marginTop(first == null ? 0 : 5)));
+		rows.addScrollViewChild(header.layout(l -> l.widthPercent(100).height(12).paddingLeft(2).marginTop(firstPick == null ? 0 : 5)));
 	}
 
 	protected UIElement row(Component name, String id, boolean open, int indent, Runnable pick) {
-		if (first == null) first = pick;
+		if (firstPick == null) firstPick = pick;
 		Label label = new Label();
 		label.setText(name);
 		label.textStyle(s -> s.textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HOVER_ROLL));
 		label.setOverflowVisible(false);
 		label.style(s -> s.backgroundTexture(open ? Themes.picked() : IGuiTexture.EMPTY).tooltips(Component.literal(id)));
 		if (!open) {
-			label.addEventListener(UIEvents.MOUSE_ENTER, e -> label.style(s -> s.backgroundTexture(new ColorRectTexture(EditorTheme.current().lane))));
+			label.addEventListener(UIEvents.MOUSE_ENTER, e -> label.style(s -> s.backgroundTexture(new ColorRectTexture(hover()))));
 			label.addEventListener(UIEvents.MOUSE_LEAVE, e -> label.style(s -> s.backgroundTexture(IGuiTexture.EMPTY)));
 		}
 		label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -113,7 +128,8 @@ abstract class SearchList extends Popup {
 			hide();
 			pick.run();
 		});
-		UIElement row = new UIElement().layout(l -> l.widthPercent(100).height(12).flexDirection(FlexDirection.ROW)).addChildren(label.layout(l -> l.flex(1).heightPercent(100).paddingLeft(indent)));
+		UIElement row = new UIElement().layout(l -> l.widthPercent(100).height(12).flexDirection(FlexDirection.ROW))
+			.addChildren(label.layout(l -> l.flex(1).heightPercent(100).paddingLeft(indent)));
 		rows.addScrollViewChild(row);
 		return row;
 	}

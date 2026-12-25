@@ -7,7 +7,7 @@ import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 
-abstract class Popup extends UIElement {
+public abstract class Popup extends UIElement {
 	@Nullable
 	private static Popup open;
 
@@ -30,11 +30,11 @@ abstract class Popup extends UIElement {
 	}
 
 	@Nullable
-	static Popup open() {
+	public static Popup open() {
 		return open;
 	}
 
-	void show() {
+	public void show() {
 		close();
 		open = this;
 		place();
@@ -49,15 +49,16 @@ abstract class Popup extends UIElement {
 		if (isOpen()) place();
 	}
 
-	static void close() {
+	public static void close() {
 		if (open != null) open.hide();
 	}
 
+	// losing focus doesn't cover clicks in the other window
 	void clickedElsewhere(@Nullable UIElement on) {
 		hide();
 	}
 
-	boolean pressed(int key) {
+	public boolean pressed(int key) {
 		if (key != GLFW.GLFW_KEY_ESCAPE) return false;
 		hide();
 		return true;
@@ -65,7 +66,8 @@ abstract class Popup extends UIElement {
 
 	void hide() {
 		if (!isOpen()) return;
-		if (list.isChildFocused()) getModularUI().clearFocus();
+		// clearing focus can call hide() again
+		if (list.isChildFocused()) list.getModularUI().clearFocus();
 		if (isOpen()) list.getParent().removeChild(list);
 		if (open == this) open = null;
 	}

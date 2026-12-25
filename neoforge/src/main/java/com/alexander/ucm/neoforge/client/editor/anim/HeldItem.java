@@ -64,11 +64,13 @@ final class HeldItem extends SearchList {
 	}
 
 	static List<ItemStack> all() {
-		return BuiltInRegistries.ITEM.stream().filter(item -> item != Items.AIR).map(Item::getDefaultInstance).sorted(Comparator.comparing(stack -> stack.getHoverName().getString())).toList();
+		return BuiltInRegistries.ITEM.stream().filter(item -> item != Items.AIR).map(Item::getDefaultInstance)
+			.sorted(Comparator.comparing(stack -> stack.getHoverName().getString()))
+			.toList();
 	}
 
 	@Override
-	void show() {
+	public void show() {
 		items = all();
 		super.show();
 	}
@@ -78,7 +80,9 @@ final class HeldItem extends SearchList {
 		Inventory inventory = Minecraft.getInstance().player.getInventory();
 		Component own = Component.translatable("ucm.animator.item.own");
 		if (matches(own.getString())) row(own, id(inventory.getSelected()), picked == null && (chosen || screen.mob() == null), 2, () -> pick(null));
-		rows("ucm.animator.item.hotbar", IntStream.range(0, Inventory.getSelectionSize()).mapToObj(inventory::getItem).filter(stack -> !stack.isEmpty()).map(ItemStack::copy));
+		Stream<ItemStack> hotbar = IntStream.range(0, Inventory.getSelectionSize()).mapToObj(inventory::getItem)
+			.filter(stack -> !stack.isEmpty()).map(ItemStack::copy);
+		rows("ucm.animator.item.hotbar", hotbar);
 		if (search.getText().isBlank()) note("ucm.animator.item.type");
 		else rows("ucm.animator.item.all", items.stream());
 	}
@@ -87,7 +91,10 @@ final class HeldItem extends SearchList {
 		List<ItemStack> found = stacks.filter(stack -> matches(stack.getHoverName().getString() + " " + id(stack))).toList();
 		if (found.isEmpty()) return;
 		header(Component.translatable(group));
-		found.stream().limit(MOST).forEach(stack -> row(stack.getHoverName(), id(stack), picked != null && ItemStack.isSameItemSameComponents(picked, stack), 8, () -> pick(stack)));
+		found.stream().limit(MOST).forEach(stack -> {
+			boolean current = picked != null && ItemStack.isSameItemSameComponents(picked, stack);
+			row(stack.getHoverName(), id(stack), current, 8, () -> pick(stack));
+		});
 		if (found.size() > MOST) note("ucm.animator.search.more");
 	}
 

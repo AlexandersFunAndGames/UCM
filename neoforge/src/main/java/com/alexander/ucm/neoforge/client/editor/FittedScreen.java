@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.alexander.ucm.neoforge.client.editor.anim.Popup;
 import com.alexander.ucm.script.compile.LoadError;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -55,9 +56,10 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 
 	@Override
 	public void deleted(EditorPacks.Deleted deleted) {
-		boolean left = deleted.ok() && EditorClient.isListed(EditorClient.packs)
+		boolean lostUnsaved = deleted.ok() && EditorClient.isListed(EditorClient.packs)
 			&& unsaved().anyMatch(id -> EditorClient.files.stream().noneMatch(file -> file.id().equals(id.toString())));
-		say(Component.translatable(deleted.message() + (left ? ".unsaved" : ""), PackPicker.plain(deleted.name()), PackPicker.name(EditorClient.pack, false)));
+		String message = deleted.message() + (lostUnsaved ? ".unsaved" : "");
+		say(Component.translatable(message, PackPicker.plain(deleted.name()), PackPicker.name(EditorClient.pack, false)));
 	}
 
 	@Override
@@ -119,10 +121,10 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 			EditorWindow.raise();
 			return;
 		}
-		boolean own = hosted != null || UCMClientConfig.EDITOR_WINDOW.get() && !(mc.screen instanceof FittedScreen);
+		boolean ownWindow = hosted != null || UCMClientConfig.EDITOR_WINDOW.get() && !(mc.screen instanceof FittedScreen);
 		EditorTheme.take();
 		FittedScreen next = make.get();
-		if (!own || !EditorWindow.show(next)) mc.setScreen(next);
+		if (!ownWindow || !EditorWindow.show(next)) mc.setScreen(next);
 	}
 
 	protected void flipWindow() {
@@ -140,6 +142,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	private void putBack() {
 		moving = true;
 		EditorWindow.shut();
+		// setScreen alone would leave a chest open server side
 		if (minecraft.player.hasContainerOpen()) minecraft.player.closeContainer();
 		minecraft.setScreen(this);
 		moving = false;
@@ -148,14 +151,15 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	@Override
 	public void added() {
 		super.added();
-		int own = UCMClientConfig.EDITOR_GUI_SCALE.get();
-		if (own > 0) scale(own);
+		int ownScale = UCMClientConfig.EDITOR_GUI_SCALE.get();
+		if (ownScale > 0) scale(ownScale);
 	}
 
+	// Minecraft restores its own GUI scale before calling this
 	@Override
 	public void resize(Minecraft mc, int width, int height) {
-		int own = UCMClientConfig.EDITOR_GUI_SCALE.get();
-		if (own > 0) scale(own);
+		int ownScale = UCMClientConfig.EDITOR_GUI_SCALE.get();
+		if (ownScale > 0) scale(ownScale);
 		super.resize(mc, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
 	}
 
@@ -203,6 +207,8 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 			field.hide();
 			return true;
 		}
+		Popup open = Popup.open();
+		if (open != null && open.pressed(key)) return true;
 		return asking() && dialog instanceof ActionsWindow actions && actions.pressed(key, modifiers) || super.keyPressed(key, scanCode, modifiers);
 	}
 
@@ -227,6 +233,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		super.render(graphics, mouseX, mouseY, partialTick);
 	}
 
+	// render() always draws into the game window
 	void renderTo(UISurface surface, GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		frame();
 		renderBackground(graphics, mouseX, mouseY, partialTick);

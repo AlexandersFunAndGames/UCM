@@ -9,6 +9,7 @@ import com.alexander.ucm.editor.model.Slot.Literal;
 import com.alexander.ucm.editor.model.Slot.MapOf;
 import com.alexander.ucm.editor.model.Slot.Raw;
 import com.alexander.ucm.editor.model.Slot.Var;
+import com.alexander.ucm.neoforge.client.editor.anim.Popup;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NodeType.InputKind;
@@ -60,6 +61,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -70,6 +72,7 @@ class BlockView extends ScrollerView {
 	private static final IGuiTexture EMPTY_LIST = sprite(64, 2, 0xE0E0E0);
 	static final String FOLD = "advanced";
 	private static final Set<String> FOLDED = Set.of("selector", "activity", "flags", "replaceable", "pause_brain");
+	// no red here, red marks errors
 	private static final Map<String, Integer> COLORS = Map.ofEntries(
 		Map.entry("logic", 0x5B80A5),
 		Map.entry("math", 0x59A05B),
@@ -92,7 +95,8 @@ class BlockView extends ScrollerView {
 	final BlockHost host;
 	final BlockClipboard clipboard = new BlockClipboard(this);
 	private final BlockVariables variables = new BlockVariables(this);
-	private final BlockDrops drops = new BlockDrops(this);
+	final BlockDrops drops = new BlockDrops(this);
+	private final BlockList blockList = new BlockList(this);
 	final OverrideMenu overrides = new OverrideMenu(this);
 	final Map<String, UIElement> elements = new HashMap<>();
 	final Map<String, UIElement> fields = new HashMap<>();
@@ -100,7 +104,7 @@ class BlockView extends ScrollerView {
 	@Nullable
 	Consumer<InputConstants.Key> listening;
 	private final Map<String, Supplier<List<Component>>> infos = new HashMap<>();
-	private final Map<String, List<Component>> shown = new HashMap<>();
+	private final Map<String, List<Component>> errorLines = new HashMap<>();
 	private List<LoadError> errors = List.of();
 	final Map<UIElement, IGuiTexture> overlays = new HashMap<>();
 	private final Map<UIElement, UIEventListener> tips = new HashMap<>();
@@ -118,6 +122,8 @@ class BlockView extends ScrollerView {
 	BlockView(BlockHost host) {
 		this.host = host;
 		layout(l -> l.flex(1));
+		addChild(blockList);
+		// a search's text field has no layout until focused
 		viewContainer.addEventListener(UIEvents.FOCUS_IN, e -> bringIntoView(e.target.getParent() instanceof IdSearch search ? search : e.target));
 	}
 
@@ -140,14 +146,15 @@ class BlockView extends ScrollerView {
 	}
 
 	boolean heard(@Nullable InputConstants.Key key) {
-		Consumer<InputConstants.Key> take = listening;
-		if (take == null) return false;
+		Consumer<InputConstants.Key> listener = listening;
+		if (listener == null) return false;
 		listening = null;
-		take.accept(key);
+		listener.accept(key);
 		return true;
 	}
 
 	void rebuild() {
+		Popup.close();
 		listening = null;
 		clearAllScrollViewChildren();
 		elements.clear();
@@ -155,6 +162,7 @@ class BlockView extends ScrollerView {
 		removers.clear();
 		infos.clear();
 		drops.clear();
+		blockList.clear();
 		overrides.clear();
 		overlays.clear();
 		tips.clear();
@@ -201,25 +209,30 @@ class BlockView extends ScrollerView {
 	void renamed(String from, String to) {
 		UIElement field = fields.remove(from);
 		fields.put(to, field);
+		// the old tooltip listener still reads the old path
 		field.removeEventListener(UIEvents.HOVER_TOOLTIPS, tips.get(field));
 		watch(to, field);
 	}
 
 	void mark(List<LoadError> errors) {
 		this.errors = errors;
-		shown.clear();
+		errorLines.clear();
 		for (LoadError error : errors) {
 			for (String at = file.path(error.path()); at != null; at = parent(at)) {
 				if (folded(at)) at = FOLD;
 				if (!elements.containsKey(at) && !fields.containsKey(at)) continue;
-				shown.computeIfAbsent(at, key -> new ArrayList<>()).add(Component.literal(error.message()).withStyle(ChatFormatting.RED));
+				errorLines.computeIfAbsent(at, key -> new ArrayList<>()).add(Component.literal(error.message()).withStyle(ChatFormatting.RED));
 				break;
 			}
 		}
 	}
 
 	private void watch(String path, UIElement element) {
-		IGuiTexture overlay = DynamicTexture.of(() -> path.equals(selected) ? shown.containsKey(path) ? ERROR_PICKED : OUTLINE : shown.containsKey(path) ? ERROR : IGuiTexture.EMPTY);
+		IGuiTexture overlay = DynamicTexture.of(() -> {
+			boolean error = errorLines.containsKey(path);
+			if (path.equals(selected)) return error ? ERROR_PICKED : OUTLINE;
+			return error ? ERROR : IGuiTexture.EMPTY;
+		});
 		overlays.put(element, overlay);
 		element.style(s -> s.overlay(overlay));
 		tips.put(element, explain(element, path, infos.getOrDefault(path, List::of)));
@@ -227,7 +240,7 @@ class BlockView extends ScrollerView {
 
 	private UIEventListener explain(UIElement element, String path, Supplier<List<Component>> info) {
 		UIEventListener tip = e -> {
-			List<Component> lines = new ArrayList<>(shown.getOrDefault(path, List.of()));
+			List<Component> lines = new ArrayList<>(errorLines.getOrDefault(path, List.of()));
 			lines.addAll(info.get());
 			if (!lines.isEmpty()) e.hoverTooltips = new HoverTooltips(lines, null, null, null);
 		};
@@ -283,7 +296,8 @@ class BlockView extends ScrollerView {
 		Label cooldown = section("cooldown");
 		overrides.spot(cooldown, "cooldown", new JsonPrimitive(0));
 		addScrollViewChild(cooldown);
-		addScrollViewChild(value("cooldown", roots.get("cooldown"), new NodeType.Input("cooldown", InputKind.VALUE, ValueType.NUMBER, false, new JsonPrimitive(0), null)));
+		var number = new NodeType.Input("cooldown", InputKind.VALUE, ValueType.NUMBER, false, new JsonPrimitive(0), null);
+		addScrollViewChild(value("cooldown", roots.get("cooldown"), number));
 		Slot phases = roots.get("phases");
 		for (String name : List.of("start", "tick", "stop")) {
 			if (phases != null && !name.equals("stop") && !roots.containsKey(name)) continue;
@@ -361,7 +375,8 @@ class BlockView extends ScrollerView {
 		TextField field = new TextField();
 		field.layout(l -> l.width(56));
 		Predicate<String> fits = text -> !numeric || text.isEmpty() || number(text).isNumber();
-		commitOn(field, value == null ? "" : value.getAsString(), fits, text -> file.set(path, text.isEmpty() ? null : new Raw(numeric ? number(text) : new JsonPrimitive(text))));
+		commitOn(field, value == null ? "" : value.getAsString(), fits,
+			text -> file.set(path, text.isEmpty() ? null : new Raw(numeric ? number(text) : new JsonPrimitive(text))));
 		overrides.spot(field, path, null);
 		return field;
 	}
@@ -390,6 +405,7 @@ class BlockView extends ScrollerView {
 			if (field == null && !elements.containsKey(at)) continue;
 			if (field == null) pick(at);
 			scrollTo(field == null ? elements.get(at) : field);
+			// a search opens its dropdown on focus, wait for the scroll
 			if (field instanceof IdSearch search) search.addEventListener(UIEvents.TICK, e -> {
 				search.removeEventListener(UIEvents.TICK, e.currentListener);
 				search.textField.focus();
@@ -470,7 +486,9 @@ class BlockView extends ScrollerView {
 
 	void remove(String path) {
 		flush();
-		if (path.startsWith("phases[") && path.endsWith("]") && file.get("phases") instanceof ListOf phases && phases.items().size() == 1) path = "phases";
+		// an empty phases list fails to load
+		boolean phase = path.startsWith("phases[") && path.endsWith("]");
+		if (phase && file.get("phases") instanceof ListOf phases && phases.items().size() == 1) path = "phases";
 		if (removers.containsKey(path)) removers.get(path).run();
 		else file.clear(path);
 		selected = null;
@@ -514,16 +532,11 @@ class BlockView extends ScrollerView {
 			flush();
 			new BlockMenu(this).openEmpty(e, listPath);
 		});
-		if (box && editable) {
-			Label hint = white(Component.translatable(size == 0 ? "ucm.editor.actions.empty" : "ucm.editor.actions.more"));
-			boolean onWhite = EditorTheme.current() == EditorTheme.LIGHT && !listPath.contains("[");
-			hint.textStyle(s -> s.textColor(onWhite ? EditorTheme.LIGHT.faded : 0xE0E0E0).textShadow(!onWhite));
-			gap.layout(l -> l.paddingLeft(4).paddingTop(3));
-			gap.addChild(hint);
-		}
+		String to = list == null ? listPath : listPath + "[" + index + "]";
+		Function<Slot, Slot> put = list == null ? slot -> new ListOf(new ArrayList<>(List.of(slot))) : Function.identity();
+		if (box && editable) blockList.at(listPath, gap, to, list != null, put);
 		if (index == size) gap.setId(listPath + "_end");
-		if (list == null) drops.target(gap, listPath, false, drag -> new ListOf(new ArrayList<>(List.of(drag.slot()))));
-		else drops.target(gap, listPath + "[" + index + "]", true, Drag::slot);
+		drops.target(gap, to, list != null, drag -> put.apply(drag.slot()));
 		return gap;
 	}
 
@@ -536,11 +549,14 @@ class BlockView extends ScrollerView {
 		ResourceLocation type = block.typeId();
 		UIElement body = new UIElement().layout(l -> l.paddingAll(3).gapAll(2).alignSelf(AlignItems.FLEX_START).maxWidthPercent(100));
 		int color = color(Nodes.category(type));
-		body.style(s -> s.background(sprite(0, 2, shaded(path) ? FastColor.ARGB32.multiply(0xFF000000 | color, 0xFFB8B8B8) : color)));
+		int shade = shaded(path) ? FastColor.ARGB32.multiply(0xFF000000 | color, 0xFFB8B8B8) : color;
+		body.style(s -> s.background(sprite(0, 2, shade)));
 		String key = "ucm.node." + type.getNamespace() + "." + type.getPath();
 		boolean sign = Language.getInstance().has(key + ".sign");
 		Label name = white(sign ? Component.translatable(key + ".sign") : Component.translatableWithFallback(key + ".short", name(type).getString()));
-		explain(name, path, () -> Language.getInstance().has(key + ".desc") ? List.of(name(type), Component.translatable(key + ".desc").withStyle(ChatFormatting.GRAY)) : List.of(name(type)));
+		explain(name, path, () -> Language.getInstance().has(key + ".desc")
+			? List.of(name(type), Component.translatable(key + ".desc").withStyle(ChatFormatting.GRAY))
+			: List.of(name(type)));
 		List<UIElement> rows = new ArrayList<>(List.of(row()));
 		UIElement row = rows.getFirst();
 		List<UIElement> pairs = new ArrayList<>();
@@ -628,9 +644,11 @@ class BlockView extends ScrollerView {
 
 	private UIElement value(String path, @Nullable Slot slot, NodeType.Input input) {
 		UIElement holder;
+		// a $ string in a name or id loads as Raw
 		boolean named = input.kind() == InputKind.NAME || input.kind() == InputKind.ID;
 		if (slot instanceof Block block) holder = block(path, block);
-		else if (slot instanceof Raw raw) holder = named && raw.json() instanceof JsonPrimitive p && p.isString() ? literal(path, slot, input) : raw(path, raw.json());
+		else if (slot instanceof Raw raw) holder = named && raw.json() instanceof JsonPrimitive p && p.isString()
+			? literal(path, slot, input) : raw(path, raw.json());
 		else if (slot instanceof ListOf list) holder = list(path, list);
 		else if (slot instanceof MapOf || input.kind() == InputKind.ARGS) holder = args(path, (MapOf) slot);
 		else if (slot instanceof Literal literal && literal.value().isBoolean()) holder = toggle(path, literal.value().getAsBoolean());
@@ -639,15 +657,17 @@ class BlockView extends ScrollerView {
 		else holder = literal(path, slot, input);
 		overrides.spot(holder, path, input.fallback());
 		if (input.kind() == InputKind.VALUE) drops.target(holder, path, false, drag -> {
-			Slot now = file.find(path);
-			boolean keeps = drag.from() == null && drag.slot() instanceof Block && (now instanceof Block || now instanceof Var);
-			Block around = keeps ? Block.around((Block) drag.slot(), now, host.palette()::type) : null;
+			// only a new block from the palette wraps the old value
+			Slot current = file.find(path);
+			boolean keeps = drag.from() == null && drag.slot() instanceof Block && (current instanceof Block || current instanceof Var);
+			Block around = keeps ? Block.around((Block) drag.slot(), current, host.palette()::type) : null;
 			return around == null ? drag.slot() : around;
 		});
 		return holder;
 	}
 
 	private UIElement literal(String path, @Nullable Slot slot, NodeType.Input input) {
+		// no validator, a refused keystroke would keep the old value
 		TextField field = variables.field(path, input);
 		field.textFieldStyle(s -> s.placeholder(placeholder(input)));
 		field.layout(l -> l.width(56));
@@ -659,8 +679,10 @@ class BlockView extends ScrollerView {
 		Predicate<String> fits = switch (input.kind()) {
 			case NAME -> typed -> typed.isEmpty() || Parser.isName(typed);
 			case ID -> typed -> !typed.startsWith("$");
-			default -> input.type() != ValueType.NUMBER ? typed -> true
-				: typed -> typed.isEmpty() || typed.startsWith("$") && !typed.startsWith("$$") || number(typed).isNumber();
+			default -> {
+				if (input.type() != ValueType.NUMBER) yield typed -> true;
+				yield typed -> typed.isEmpty() || typed.startsWith("$") && !typed.startsWith("$$") || number(typed).isNumber();
+			}
 		};
 		commitOn(field, TypedSlot.text(slot), fits, typed -> {
 			Slot parsed = TypedSlot.of(input, typed);
@@ -674,7 +696,8 @@ class BlockView extends ScrollerView {
 
 	private static Component placeholder(NodeType.Input input) {
 		if (input.fallback() != null) return Component.literal(input.fallback().getAsString());
-		return input.kind() == InputKind.VALUE ? typeName(input.type()) : Component.translatable("ucm.editor.input." + input.kind().name().toLowerCase(Locale.ROOT));
+		if (input.kind() == InputKind.VALUE) return typeName(input.type());
+		return Component.translatable("ucm.editor.input." + input.kind().name().toLowerCase(Locale.ROOT));
 	}
 
 	static Component typeName(ValueType type) {
@@ -704,9 +727,8 @@ class BlockView extends ScrollerView {
 
 	private UIElement ids(String path, @Nullable Slot slot, NodeType.Input input) {
 		Map<String, Component> known = IdSearch.known(input.ids());
-		if (input.kind() == InputKind.VALUE) {
-			known = new LinkedHashMap<>(known);
-		}
+		// copy, offer() adds variables into the map
+		if (input.kind() == InputKind.VALUE) known = new LinkedHashMap<>(known);
 		IdSearch search = new IdSearch(known, input.fallback() == null ? Component.translatable("ucm.editor.id.pick") : placeholder(input),
 			input.ids() == IdKind.PROPERTY ? IdSearch::property : id -> List.of());
 		if (input.kind() == InputKind.VALUE) search.offer(() -> variables.at(path));
@@ -727,7 +749,8 @@ class BlockView extends ScrollerView {
 	}
 
 	private UIElement list(String path, ListOf list) {
-		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(2).paddingAll(2));
+		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP)
+			.alignItems(AlignItems.CENTER).gapAll(2).paddingAll(2));
 		row.style(s -> s.background(sprite(16, 1, 0x404040)));
 		elements.put(path, row);
 		int size = list.items().size();
@@ -768,13 +791,17 @@ class BlockView extends ScrollerView {
 			TextField name = new TextField();
 			name.layout(l -> l.width(50));
 			commitOn(name, key, typed -> typed.isEmpty() || Parser.isName(typed), typed -> {
-				if (!typed.isEmpty() && !typed.contains(".") && !typed.contains("[") && file.get(path) instanceof MapOf current && !current.entries().containsKey(typed)) {
+				// paths can't address keys containing . or [
+				if (!typed.isEmpty() && !typed.contains(".") && !typed.contains("[")
+						&& file.get(path) instanceof MapOf current && !current.entries().containsKey(typed)) {
 					file.edit(() -> rename(current.entries(), key, typed));
 				}
 				later(this::rebuild);
 			});
 			row.addChildren(name, value(path + "." + key, slot, input(key)));
-			if (editable) row.addChild(button(Themes.REMOVE, "ucm.editor.arg.remove", () -> remove(map.entries().size() == 1 ? path : path + "." + key)));
+			if (editable) {
+				row.addChild(button(Themes.REMOVE, "ucm.editor.arg.remove", () -> remove(map.entries().size() == 1 ? path : path + "." + key)));
+			}
 			column.addChild(row);
 		});
 		if (editable) column.addChild(button(Themes.ADD, "ucm.editor.arg.add", () -> variables.addArg(path)));
@@ -802,6 +829,7 @@ class BlockView extends ScrollerView {
 		Component text = Component.translatable("ucm.editor.raw", json.toString()).withStyle(s -> s.withFont(EditorTheme.current().font));
 		Label label = white(text);
 		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveWidth(false));
+		// a wrapping label in a row shrinks to one letter without a width
 		label.layout(l -> l.paddingAll(3).width(Math.min(260, Minecraft.getInstance().font.width(text) + 8)));
 		label.style(s -> s.background(sprite(0, 2, 0x707070)));
 		elements.put(path, label);
@@ -827,6 +855,7 @@ class BlockView extends ScrollerView {
 			pend(typed, commit);
 		});
 		field.addEventListener(UIEvents.BLUR, e -> {
+			// clicking a suggestion blurs the field, don't commit a half typed $
 			if (!(field instanceof SuggestField s && s.onList())) flush();
 		});
 		field.addEventListener(UIEvents.KEY_DOWN, e -> {
@@ -840,6 +869,7 @@ class BlockView extends ScrollerView {
 		field.textFieldStyle(s -> s.textColor(color));
 	}
 
+	// a string "2" looks like a number, focus and leave fixes it
 	void commitUntouched(TextField field, Consumer<String> commit) {
 		if (editable) field.addEventListener(UIEvents.FOCUS, e -> pend(field.getValue(), commit));
 	}
@@ -865,7 +895,10 @@ class BlockView extends ScrollerView {
 	}
 
 	IGuiTexture dragTexture(Slot slot) {
-		if (slot instanceof Block block) return new GuiTextureGroup(sprite(0, 2, color(Nodes.category(block.typeId()))), new TextTexture(name(block.typeId()).getString()));
+		if (slot instanceof Block block) {
+			IGuiTexture back = sprite(0, 2, color(Nodes.category(block.typeId())));
+			return new GuiTextureGroup(back, new TextTexture(name(block.typeId()).getString()));
+		}
 		return new GuiTextureGroup(sprite(0, 2, 0x707070), new TextTexture(slot.encode().toString()));
 	}
 

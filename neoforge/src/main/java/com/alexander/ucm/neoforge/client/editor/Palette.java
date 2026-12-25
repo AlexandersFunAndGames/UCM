@@ -29,9 +29,9 @@ class Palette extends UIElement {
 	private static final String ALL = "all";
 	private static final String VARIABLES = "variables";
 	private final BlockView view;
-	private final Map<String, List<ResourceLocation>> groups = Block.palette();
+	final Map<String, List<ResourceLocation>> groups = Block.palette();
 	private final ScrollerView entries = new ScrollerView();
-	private List<Completion> variables = List.of();
+	List<Completion> variables = List.of();
 	private String category = ALL;
 	private String search = "";
 
@@ -40,7 +40,7 @@ class Palette extends UIElement {
 
 		List<String> names = new ArrayList<>(List.of(ALL, VARIABLES));
 		names.addAll(groups.keySet());
-		Selector<String> categories = new Selector<String>().setCandidates(names).setSelected(category, false);
+		Selector<String> categories = new Dropdown<String>().setCandidates(names).setSelected(category, false);
 		categories.setCandidateUIProvider(UIElementProvider.text(c -> Component.translatableWithFallback("ucm.editor.category." + c, c)));
 		categories.setOnValueChanged(picked -> {
 			category = picked;
@@ -87,7 +87,7 @@ class Palette extends UIElement {
 		boolean all = !search.isEmpty() || category.equals(ALL);
 		if (all || category.equals(VARIABLES)) {
 			for (Completion variable : variables) {
-				if (!variable.name().toLowerCase(Locale.ROOT).contains(search)) continue;
+				if (!matches(variable, search)) continue;
 				Label label = entry(variable.label(), VARIABLES, () -> new Slot.Var(variable.name().substring(1)));
 				entries.addScrollViewChild(label.style(s -> s.tooltips(JsonArea.line(variable))));
 			}
@@ -101,14 +101,25 @@ class Palette extends UIElement {
 		for (Map.Entry<String, List<ResourceLocation>> group : groups.entrySet()) {
 			if (!all && !group.getKey().equals(category)) continue;
 			for (ResourceLocation id : group.getValue()) {
-				Component name = BlockView.name(id);
-				if (!name.getString().toLowerCase(Locale.ROOT).contains(search) && !id.getPath().contains(search)) continue;
-				Label label = entry(name, group.getKey(), () -> Block.create(id));
-				String desc = "ucm.node." + id.getNamespace() + "." + id.getPath() + ".desc";
-				if (Language.getInstance().has(desc)) label.style(s -> s.tooltips(Component.translatable(desc)));
+				if (!matches(id, search)) continue;
+				Label label = entry(BlockView.name(id), group.getKey(), () -> Block.create(id));
+				explain(label, id);
 				entries.addScrollViewChild(label);
 			}
 		}
+	}
+
+	static boolean matches(Completion variable, String search) {
+		return variable.name().toLowerCase(Locale.ROOT).contains(search);
+	}
+
+	static boolean matches(ResourceLocation id, String search) {
+		return BlockView.name(id).getString().toLowerCase(Locale.ROOT).contains(search) || id.getPath().contains(search);
+	}
+
+	static void explain(UIElement entry, ResourceLocation id) {
+		String desc = "ucm.node." + id.getNamespace() + "." + id.getPath() + ".desc";
+		if (Language.getInstance().has(desc)) entry.style(s -> s.tooltips(Component.translatable(desc)));
 	}
 
 	private Label entry(Component name, String group, Supplier<Slot> slot) {

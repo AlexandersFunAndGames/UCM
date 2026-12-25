@@ -9,6 +9,7 @@ import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.editor.ClientIds;
+import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.compile.Parser;
@@ -63,7 +64,8 @@ final class RowPanel extends UIElement {
 
 	private final AnimationScreen screen;
 	private final TargetPreview dummy;
-	private final Label title = new Label(), actions = new Label(), keyframe = new Label(), errors = Dialogs.text(Component.empty()), touched = Dialogs.text(Component.empty());
+	private final Label title = new Label(), actions = new Label(), keyframe = new Label(),
+		errors = Dialogs.text(Component.empty()), touched = Dialogs.text(Component.empty());
 	private final EasingPicker easing = new EasingPicker();
 	private final Button key = new Button();
 	private final Map<String, UIElement> fields = new HashMap<>();
@@ -74,7 +76,7 @@ final class RowPanel extends UIElement {
 	private final TextField name, target;
 	private final UIElement arrow = new UIElement(), more = new UIElement();
 	private final Set<String> used = new HashSet<>();
-	private boolean open;
+	private boolean moreOpen;
 	private String typed = "";
 
 	RowPanel(AnimationScreen screen, TargetPreview dummy) {
@@ -93,7 +95,8 @@ final class RowPanel extends UIElement {
 		fields.put("actions", blocks);
 		addChild(blocks);
 
-		choice("shape", List.of("arc", "box", "sphere", "blade", "thrown"), picked -> attempt((rows, spot) -> rows.shape(spot, Fields.enumOf(Move.Shape.class, picked))));
+		choice("shape", List.of("arc", "box", "sphere", "blade", "thrown"),
+			picked -> attempt((rows, spot) -> rows.shape(spot, Fields.enumOf(Move.Shape.class, picked))));
 		choice("hand", List.of("main", "off"), picked -> write("hand", picked.equals("main") ? null : new JsonPrimitive(picked)));
 		number("part_from", 0, 1, value -> part(0, value));
 		number("part_to", 0, 1, value -> part(1, value));
@@ -103,7 +106,8 @@ final class RowPanel extends UIElement {
 		}));
 		keyframe.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		add("keyframe", keyframe.layout(l -> l.widthPercent(100)), this);
-		number("blade_range", 0, 64, value -> write("range", value < 0.1F ? null : Clip.number(value, 3))).zero(Component.translatable(LANG + "blade_range.weapon"));
+		number("blade_range", 0, 64, value -> write("range", value < 0.1F ? null : Clip.number(value, 3)))
+			.zero(Component.translatable(LANG + "blade_range.weapon"));
 		number("range", 0.1F, 64, value -> shape("range", area -> Clip.number(value, 3)));
 		number("angle", 1, 360, value -> shape("angle", area -> Clip.number(value, 3)));
 		vector(SIZE, 0.1F, 64, (axis, value) -> shape("size", area -> Rows.vector(area.size().with(axis, value))));
@@ -169,19 +173,22 @@ final class RowPanel extends UIElement {
 			case "blade_range", "thrown_range" -> new HeldField.In("range", false, List.of());
 			case "width_thrown" -> new HeldField.In("width", false, List.of());
 			case "camera_roll", "camera_yaw", "camera_pitch" -> new HeldField.In(key.substring("camera_".length()), false, List.of());
-			case "speed", "pierce", "spin", "tilt", "input", "returns", "recall", "allies", "through_walls", "reset", "turn" -> new HeldField.In(key, false, List.of());
+			case "speed", "pierce", "spin", "tilt", "input", "returns", "recall", "allies", "through_walls", "reset", "turn"
+				-> new HeldField.In(key, false, List.of());
 			default -> null;
 		};
 	}
 
 	private static UIElement named(String key, UIElement field) {
-		return line().addChildren(roll(new Label()).setText(LANG + key).layout(l -> l.width(NAMES)), field.layout(l -> l.flex(1).minWidth(0)).setId("field_" + key));
+		return line().addChildren(roll(new Label()).setText(LANG + key).layout(l -> l.width(NAMES)),
+			field.layout(l -> l.flex(1).minWidth(0)).setId("field_" + key));
 	}
 
 	private NumberRow number(String key, float min, float max, NumberRow.Edit edit) {
 		boolean holds = in(key) != null;
 		NumberRow row = new NumberRow(Component.translatable(LANG + key), holds ? HELD_NAMES : NAMES, min, max, (value, byText) -> {
 			if (screen.rows.picked() == null) return;
+			// scrolling changes a slider without a press
 			typing(key);
 			edit.set(value, byText);
 		});
@@ -208,10 +215,11 @@ final class RowPanel extends UIElement {
 	}
 
 	private void choice(String key, List<String> options, Consumer<String> set) {
-		Selector<String> selector = new Selector<>();
+		Selector<String> selector = new Dropdown<>();
 		selector.setCandidates(options);
 		selector.setCandidateUIProvider(option -> {
-			UIElement label = roll(new Label()).setText(option == null ? Component.empty() : Component.translatableWithFallback(LANG + key + "." + option, PackKeys.name(option)));
+			UIElement label = roll(new Label()).setText(option == null ? Component.empty() :
+				Component.translatableWithFallback(LANG + key + "." + option, PackKeys.name(option)));
 			if (ClientIds.ids(IdKind.KEY).contains(option)) label.style(s -> s.tooltips(Component.literal(option)));
 			return label;
 		});
@@ -252,7 +260,9 @@ final class RowPanel extends UIElement {
 				else rows.keys().set(spot, screen.time(), "easing", written);
 			});
 		});
-		add("easing", new UIElement().layout(l -> l.widthPercent(100).gapAll(3)).addChildren(new Label().setText(LANG + "easing"), easing.layout(l -> l.widthPercent(100)).setId("field_easing")), this);
+		add("easing", new UIElement().layout(l -> l.widthPercent(100).gapAll(3))
+			.addChildren(new Label().setText(LANG + "easing"), easing.layout(l -> l.widthPercent(100)).setId("field_easing")),
+			this);
 	}
 
 	private void fold() {
@@ -260,7 +270,7 @@ final class RowPanel extends UIElement {
 		more.layout(l -> l.widthPercent(100).gapAll(3));
 		UIElement header = line().addChildren(arrow, new Label().setText(LANG + "more")).setId("field_more");
 		header.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-			open = !open;
+			moreOpen = !moreOpen;
 			refresh();
 		});
 		add("more", header, this);
@@ -269,6 +279,7 @@ final class RowPanel extends UIElement {
 		toggle("through_walls", more);
 	}
 
+	// start and end redo from the undo step's first state, don't share steps
 	private void typing(String key) {
 		if (!key.equals(typed)) screen.rows.get().endDrag();
 		typed = key;
@@ -308,10 +319,12 @@ final class RowPanel extends UIElement {
 	}
 
 	void overwrite(String key, BiFunction<Rows, Rows.Spot, JsonElement> value) {
+		// while playing, each slider step would add its own keyframe
 		screen.play(false);
 		edit((rows, spot) -> rows.grouped(() -> {
 			if (rows.keys().isStill(spot)) rows.set(spot, key, value.apply(rows, spot));
-			else if (rows.keys().place(spot, screen.time()) == Place.ON || addKey(rows, spot)) rows.keys().set(spot, screen.time(), key, value.apply(rows, spot));
+			else if (rows.keys().place(spot, screen.time()) == Place.ON || addKey(rows, spot))
+				rows.keys().set(spot, screen.time(), key, value.apply(rows, spot));
 		}));
 	}
 
@@ -322,6 +335,7 @@ final class RowPanel extends UIElement {
 		return true;
 	}
 
+	// check before play(false), pausing snaps the time
 	private void key() {
 		Rows.Row row = screen.rows.picked();
 		boolean on = row != null && screen.rows.get().keys().place(row.spot(), screen.time()) == Place.ON;
@@ -335,6 +349,7 @@ final class RowPanel extends UIElement {
 	private void part(int end, float value) {
 		edit((rows, spot) -> {
 			float[] part = part(rows.preview(spot));
+			// an empty part range fails to load
 			part[end] = end == 0 ? Math.max(0, Math.min(value, part[1] - 0.01F)) : Math.min(1, Math.max(value, part[0] + 0.01F));
 			JsonArray written = new JsonArray();
 			for (float each : part) written.add(Clip.number(each, 3));
@@ -382,6 +397,7 @@ final class RowPanel extends UIElement {
 	private void show(String key, String picked) {
 		used.add(key);
 		Selector<String> selector = choices.get(key);
+		// Selector compares with ==
 		selector.setSelected(selector.getCandidates().stream().filter(picked::equals).findFirst().orElse(picked), false);
 	}
 
@@ -398,7 +414,8 @@ final class RowPanel extends UIElement {
 		used.clear();
 		title.setText(RowLanes.name(screen, row).copy().withStyle(ChatFormatting.BOLD));
 		List<Component> wrong = screen.rows.errors(row).stream().map(OpenRows::line).toList();
-		errors.setText(CommonComponents.joinLines(wrong).copy().withStyle(s -> s.withColor(EditorTheme.current().errorText()))).setDisplay(!wrong.isEmpty());
+		errors.setText(CommonComponents.joinLines(wrong).copy().withStyle(s -> s.withColor(EditorTheme.current().errorText())))
+			.setDisplay(!wrong.isEmpty());
 		Component hits = dummy.touched(row.spot());
 		touched.setText(hits == null ? Component.empty() : hits).setDisplay(hits != null);
 		float length = screen.length();
@@ -446,12 +463,13 @@ final class RowPanel extends UIElement {
 		}
 		fields.forEach((key, field) -> field.setDisplay(used.contains(key)));
 		used.stream().filter(held::containsKey).forEach(key -> held.get(key).refresh());
-		arrow.style(s -> s.backgroundTexture((open ? Timeline.OPEN : Timeline.CLOSED).copy().setColor(EditorTheme.current().text)));
-		more.setDisplay(open && used.contains("more"));
+		arrow.style(s -> s.backgroundTexture((moreOpen ? Timeline.OPEN : Timeline.CLOSED).copy().setColor(EditorTheme.current().text)));
+		more.setDisplay(moreOpen && used.contains("more"));
 	}
 
 	private void camera(JsonObject json) {
-		for (String angle : new String[] {"roll", "yaw", "pitch"}) show("camera_" + angle, json.get(angle) instanceof JsonPrimitive p && p.isNumber() ? p.getAsFloat() : 0, -45, 45, 0.5F);
+		for (String angle : new String[] {"roll", "yaw", "pitch"})
+			show("camera_" + angle, json.get(angle) instanceof JsonPrimitive p && p.isNumber() ? p.getAsFloat() : 0, -45, 45, 0.5F);
 		used.add("easing");
 		easing.setActive(true);
 		easing.setSelected(Easing.byName(json.get("easing") instanceof JsonPrimitive p ? p.getAsString() : "linear"), false);
@@ -460,33 +478,39 @@ final class RowPanel extends UIElement {
 	private void actions(Rows rows, Rows.Row row) {
 		used.add("actions");
 		JsonElement written = rows.actions(row.spot());
-		int count = written == null ? 0 : written instanceof JsonArray list ? list.size() : 1;
-		actions.setText(Component.translatable(LANG + "actions" + (count == 0 ? ".none" : count == 1 ? ".one" : ""), count));
-		fields.get("actions").style(s -> s.tooltips(Component.translatable(LANG + "actions." + row.spot().kind().name().toLowerCase(Locale.ROOT) + ".tooltip", rows.target(row.spot()))));
+		int count = switch (written) {
+			case null -> 0;
+			case JsonArray list -> list.size();
+			default -> 1;
+		};
+		String suffix = count == 0 ? ".none" : count == 1 ? ".one" : "";
+		actions.setText(Component.translatable(LANG + "actions" + suffix, count));
+		fields.get("actions").style(s -> s.tooltips(Component.translatable(LANG + "actions." + row.spot().kind().name().toLowerCase(Locale.ROOT) + ".tooltip",
+			rows.target(row.spot()))));
 	}
 
 	private void spot(Rows rows, Rows.Row row) {
-		boolean editable = keyframe(rows, row);
+		boolean editable = showKeyframe(rows, row);
 		Vec3 way = rows.keys().way(row.spot(), screen.time());
 		if (way != null) show(SPOT, way, -10, 10, 0.05F, editable);
 		used.add("easing");
 		easing.setActive(rows.keys().place(row.spot(), screen.time()) == Place.ON);
 		Float next = row.keys().stream().filter(at -> at > screen.time() - 0.0005F).findFirst().orElse(null);
-		String name = next != null && rows.keys().get(row.spot(), next, "easing") instanceof JsonPrimitive p ? p.getAsString() : "linear";
-		easing.setSelected(Easing.byName(name), false);
+		String easingName = next != null && rows.keys().get(row.spot(), next, "easing") instanceof JsonPrimitive p ? p.getAsString() : "linear";
+		easing.setSelected(Easing.byName(easingName), false);
 	}
 
-	private boolean keyframe(Rows rows, Rows.Row row) {
+	private boolean showKeyframe(Rows rows, Rows.Row row) {
 		Place place = rows.keys().place(row.spot(), screen.time());
-		String name = LANG + "keyframe." + place.name().toLowerCase(Locale.ROOT);
-		boolean own = rows.keys().isStill(row.spot()), editable = place == Place.ON || place == Place.FREE;
-		if (!own) used.add("keyframe");
-		keyframe.setText(Component.translatable(name, Clip.text(screen.time())));
-		keyframe.style(s -> s.tooltips(Component.translatable(name + ".tooltip")));
+		String langKey = LANG + "keyframe." + place.name().toLowerCase(Locale.ROOT);
+		boolean editable = place == Place.ON || place == Place.FREE;
+		if (!rows.keys().isStill(row.spot())) used.add("keyframe");
+		keyframe.setText(Component.translatable(langKey, Clip.text(screen.time())));
+		keyframe.style(s -> s.tooltips(Component.translatable(langKey + ".tooltip")));
 		used.add("key");
-		String does = LANG + "key." + (place == Place.ON ? "delete" : "add");
-		key.setText(does).setActive(editable);
-		key.style(s -> s.tooltips(Component.translatable(editable ? does + ".tooltip" : name + ".tooltip")));
+		String action = LANG + "key." + (place == Place.ON ? "delete" : "add");
+		key.setText(action).setActive(editable);
+		key.style(s -> s.tooltips(Component.translatable(editable ? action + ".tooltip" : langKey + ".tooltip")));
 		return rows.keys().canChange(row.spot(), screen.time());
 	}
 
@@ -519,7 +543,7 @@ final class RowPanel extends UIElement {
 			show("tilt", thrown.tilt(), -180, 180, 5);
 			return;
 		}
-		boolean editable = keyframe(rows, row);
+		boolean editable = showKeyframe(rows, row);
 		if (area.shape() == Move.Shape.BOX) show(SIZE, area.size(), 0.1F, 10, 0.1F, editable);
 		else show("range", area.range(), 0.1F, 10, 0.1F, editable);
 		if (area.shape() == Move.Shape.ARC) {

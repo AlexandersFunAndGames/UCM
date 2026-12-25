@@ -43,7 +43,8 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 class NewKinds extends Dialog {
-	static final List<String> FOLDERS = List.of("events", "functions", "data", "tables", "goals", "ai", "attacks", "animations", "keys", "tags", "textures", "sounds", "lang");
+	static final List<String> FOLDERS = List.of("events", "functions", "data", "tables", "goals", "ai", "attacks", "animations",
+		"keys", "tags", "textures", "sounds", "lang");
 
 	private final EditorScreen screen;
 	private final Consumer<String> plain;
@@ -94,10 +95,12 @@ class NewKinds extends Dialog {
 
 	private void askBehavior() {
 		IdSearch mob = mobs();
-		NewThing ask = new NewThing("ucm.editor.start.behavior", "ucm.editor.start.behavior.hint", name -> mob.isKnown() ? taken("goals/" + name) : noMob(), name -> {
+		NewThing ask = new NewThing("ucm.editor.start.behavior", "ucm.editor.start.behavior.hint",
+			name -> mob.isKnown() ? taken("goals/" + name) : noMob(), name -> {
 			screen.leave(() -> {
 				screen.open(inPack("goals/" + name), Starters.goal(mob.getValue()));
-				screen.say(Component.translatable("ucm.editor.start.behavior.next", BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(mob.getValue())).getDescription()));
+				EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(mob.getValue()));
+				screen.say(Component.translatable("ucm.editor.start.behavior.next", type.getDescription()));
 			});
 		}, EditorScreen.field("ucm.editor.start.mob", mob));
 		mob.setId("new_mob");
@@ -112,7 +115,8 @@ class NewKinds extends Dialog {
 		UIElement whoRow = EditorScreen.field("ucm.editor.start.who", who);
 		Selector<String> trigger = Header.triggers("entity_hurt");
 		trigger.setOnValueChanged(picked -> whoRow.setDisplay(!onWorld(picked)));
-		NewThing ask = new NewThing("ucm.editor.start.event", "ucm.editor.new.name_hint", name -> who.getValue().isEmpty() || who.isKnown() ? taken("events/" + name) : noMob(), name -> {
+		NewThing ask = new NewThing("ucm.editor.start.event", "ucm.editor.new.name_hint",
+			name -> who.getValue().isEmpty() || who.isKnown() ? taken("events/" + name) : noMob(), name -> {
 			screen.leave(() -> {
 				screen.open(inPack("events/" + name), Starters.event(trigger.getValue(), onWorld(trigger.getValue()) ? "" : who.getValue(), name));
 				screen.say(Component.translatable("ucm.editor.start.event.next"));
@@ -133,7 +137,8 @@ class NewKinds extends Dialog {
 		Label about = new Label();
 		about.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		about.setText("ucm.editor.start.animation.play").layout(l -> l.flex(1));
-		UIElement playRow = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(play, about);
+		UIElement playRow = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4))
+			.addChildren(play, about);
 		NewThing ask = new NewThing("ucm.editor.start.animation", "ucm.editor.start.animation.hint", name -> {
 			if (!mob.isKnown()) return noMob();
 			ResourceLocation id = ResourceLocation.parse(inPack(name));
@@ -167,7 +172,8 @@ class NewKinds extends Dialog {
 			Component mobs = StartAnimator.mobName(name);
 			return mobs != null ? mobs : taken("attacks/" + name);
 		}, name -> {
-			EditorFiles.Edit attack = new EditorFiles.Edit(inPack("attacks/" + name), "", Starters.attack(item.getValue(), ResourceLocation.parse(inPack(name))), "null");
+			String starter = Starters.attack(item.getValue(), ResourceLocation.parse(inPack(name)));
+			EditorFiles.Edit attack = new EditorFiles.Edit(inPack("attacks/" + name), "", starter, "null");
 			screen.leave(() -> StartAnimator.attack(name, attack));
 		}, EditorScreen.field("ucm.editor.start.attack.item", item));
 		ask.setId("new_attack");
@@ -175,12 +181,15 @@ class NewKinds extends Dialog {
 	}
 
 	private void askTag() {
-		Selector<String> of = new Selector<String>().setCandidates(List.of(TagFiles.ENTITIES, TagFiles.ITEMS)).setSelected(TagFiles.ENTITIES, false);
-		of.setCandidateUIProvider(folder -> new Label().setText(folder.equals(TagFiles.ITEMS) ? "ucm.editor.start.tag.items" : "ucm.editor.start.tag.entities"));
+		Selector<String> tagType = new Dropdown<String>().setCandidates(List.of(TagFiles.ENTITIES, TagFiles.ITEMS)).setSelected(TagFiles.ENTITIES, false);
+		tagType.setCandidateUIProvider(folder -> new Label()
+			.setText(folder.equals(TagFiles.ITEMS) ? "ucm.editor.start.tag.items" : "ucm.editor.start.tag.entities"));
 		NewThing ask = new NewThing("ucm.editor.start.tag", "ucm.editor.start.tag.hint", name -> {
-			boolean taken = EditorClient.files.stream().anyMatch(file -> file.id().equals(tag(of.getValue(), name)) && file.packs().containsKey(EditorClient.pack));
+			boolean taken = EditorClient.files.stream()
+				.anyMatch(file -> file.id().equals(tag(tagType.getValue(), name)) && file.packs().containsKey(EditorClient.pack));
 			return taken ? Component.translatable("ucm.animator.new.taken", name) : null;
-		}, name -> screen.leave(() -> screen.open(tag(of.getValue(), name), Starters.of("tags"))), EditorScreen.field("ucm.editor.start.tag.of", of)) {
+		}, name -> screen.leave(() -> screen.open(tag(tagType.getValue(), name), Starters.of("tags"))),
+			EditorScreen.field("ucm.editor.start.tag.of", tagType)) {
 			@Override
 			String name(String typed) {
 				int colon = typed.indexOf(':');
@@ -190,7 +199,7 @@ class NewKinds extends Dialog {
 				return namespace.matches("\\.*") ? "" : namespace + ":" + name;
 			}
 		};
-		of.setOnValueChanged(picked -> ask.check());
+		tagType.setOnValueChanged(picked -> ask.check());
 		ask.setId("new_tag");
 		screen.show(ask);
 	}
@@ -236,6 +245,7 @@ class NewKinds extends Dialog {
 
 	@SuppressWarnings("unchecked")
 	private static boolean isMob(EntityType<?> type) {
-		return DefaultAttributes.hasSupplier(type) && DefaultAttributes.getSupplier((EntityType<? extends LivingEntity>) type).hasAttribute(Attributes.FOLLOW_RANGE);
+		return DefaultAttributes.hasSupplier(type)
+			&& DefaultAttributes.getSupplier((EntityType<? extends LivingEntity>) type).hasAttribute(Attributes.FOLLOW_RANGE);
 	}
 }

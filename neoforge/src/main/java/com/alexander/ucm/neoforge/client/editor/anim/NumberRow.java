@@ -50,6 +50,7 @@ final class NumberRow extends UIElement {
 		field.setTextResponder(text -> {
 			if (formula != null || !Animations.isNumber(text)) return;
 			float value = clamped(text);
+			// clicking the field rewrites 30 as 30.0, not an edit
 			if (!Clip.text(value).equals(Clip.text(shown))) edit.set(value, true);
 		});
 		field.layout(l -> l.width(FIELD).flexShrink(0));
@@ -149,6 +150,7 @@ final class NumberRow extends UIElement {
 	void show(float value, float low, float high, float by, boolean editable) {
 		shown = value;
 		step = by;
+		// setRange fires an edit if the old value is outside
 		float to = Mth.clamp(value, low, high);
 		slider.setRange(Math.min(low, slider.getValue()), Math.max(high, slider.getValue()));
 		slider.setValue(to == low ? high : low, false);
@@ -176,6 +178,7 @@ final class NumberRow extends UIElement {
 			button.layout(l -> l.width(11).height(11).paddingAll(2));
 			layout(l -> l.flexShrink(0)).addChild(button);
 			list.layout(l -> l.flexDirection(FlexDirection.ROW).width(POPUP));
+			// the button toggles itself, hiding here would reopen it
 			list.setEnforceFocus(e -> {
 				if (!button.isSelfOrChildHover()) hide();
 			});
@@ -191,7 +194,7 @@ final class NumberRow extends UIElement {
 		}
 
 		@Override
-		void show() {
+		public void show() {
 			super.show();
 			list.focus();
 		}

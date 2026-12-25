@@ -17,8 +17,8 @@ import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
-import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
@@ -81,6 +81,7 @@ class IdSearch extends SearchComponent<String> {
 			pick(picked);
 			textField.blur();
 		});
+		// capture phase runs before SearchComponent restores the old value on blur
 		textField.addEventListener(UIEvents.BLUR, e -> {
 			if (e.relatedTarget != null && dialog.isAncestorOf(e.relatedTarget)) return;
 			if (isOpen() && dialog.isMouseOver(getModularUI().getLastMouseDownX(), getModularUI().getLastMouseDownY())) return;
@@ -99,10 +100,7 @@ class IdSearch extends SearchComponent<String> {
 	@Override
 	protected void updateDialogPosition() {
 		super.updateDialogPosition();
-		float height = dialog.getSizeHeight();
-		if (getPositionY() + getSizeHeight() + height <= getModularUI().getScreenHeight() || getPositionY() < height) return;
-		Vector2f above = getModularUI().ui.rootElement.worldToLocalLayoutOffset(localToWorld(new Vector2f(getPositionX(), getPositionY() - height)));
-		dialog.layout(l -> l.top(above.y));
+		Dropdown.fit(dialog, this);
 	}
 
 	@Override
@@ -142,6 +140,7 @@ class IdSearch extends SearchComponent<String> {
 		return id.contains(typed) || name.getString().toLowerCase(Locale.ROOT).contains(typed);
 	}
 
+	// search runs off thread, resolve names up front
 	static Map<String, Component> known(IdKind kind) {
 		return kind == IdKind.KEY ? names(kind) : KNOWN.computeIfAbsent(kind, IdSearch::names);
 	}
@@ -155,17 +154,19 @@ class IdSearch extends SearchComponent<String> {
 		for (String id : ClientIds.ids(kind)) {
 			names.put(id, switch (kind) {
 				case ENTITY, ENTITIES -> entityName(id);
-				case ITEM -> id.startsWith("#") ? Component.literal(id) : Component.translatable("ucm.editor.header.entities.entry", shown(id), itemName(id));
+				case ITEM -> id.startsWith("#") ? Component.literal(id)
+					: Component.translatable("ucm.editor.header.entities.entry", shortName(id), itemName(id));
 				case PROPERTY -> {
 					ResourceLocation key = Parser.id(id);
-					yield key == null ? Component.literal(id) : Component.translatableWithFallback("ucm.property." + key.getNamespace() + "." + key.getPath(), id);
+					yield key == null ? Component.literal(id)
+						: Component.translatableWithFallback("ucm.property." + key.getNamespace() + "." + key.getPath(), id);
 				}
 				case OPERATION -> Component.translatable("ucm.editor.operation." + id);
 				case COMBINE -> Component.translatable("ucm.editor.combine." + id);
 				case ENTITY_KINDS -> Component.translatable("ucm.editor.kind." + id);
 				case KEY -> Component.literal(PackKeys.name(id));
 				case SOUND_SOURCE -> Component.translatable("soundCategory." + id);
-				default -> Component.literal(shown(id));
+				default -> Component.literal(shortName(id));
 			});
 		}
 		return names;
@@ -177,13 +178,14 @@ class IdSearch extends SearchComponent<String> {
 		if (property == null) return List.of();
 		Component type = BlockView.typeName(property.type());
 		Component desc = Component.translatableWithFallback("ucm.property." + key.getNamespace() + "." + key.getPath() + ".desc", id);
-		return List.of(desc, (property.settable() ? type.copy() : Component.translatable("ucm.editor.property.read_only", type)).withStyle(ChatFormatting.GRAY));
+		MutableComponent typeLine = property.settable() ? type.copy() : Component.translatable("ucm.editor.property.read_only", type);
+		return List.of(desc, typeLine.withStyle(ChatFormatting.GRAY));
 	}
 
 	static Component entityName(String id) {
 		ResourceLocation key = ResourceLocation.tryParse(id);
 		if (key == null || !BuiltInRegistries.ENTITY_TYPE.containsKey(key)) return Component.literal(id);
-		return Component.translatable("ucm.editor.header.entities.entry", shown(id), BuiltInRegistries.ENTITY_TYPE.get(key).getDescription());
+		return Component.translatable("ucm.editor.header.entities.entry", shortName(id), BuiltInRegistries.ENTITY_TYPE.get(key).getDescription());
 	}
 
 	static Component itemName(String id) {
@@ -191,7 +193,7 @@ class IdSearch extends SearchComponent<String> {
 		return key == null || !BuiltInRegistries.ITEM.containsKey(key) ? Component.literal(id) : BuiltInRegistries.ITEM.get(key).getDescription();
 	}
 
-	private static String shown(String id) {
+	private static String shortName(String id) {
 		return id.startsWith("minecraft:") ? id.substring("minecraft:".length()) : id;
 	}
 }

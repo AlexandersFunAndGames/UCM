@@ -17,6 +17,7 @@ import com.alexander.ucm.neoforge.EditorLoadPayload;
 import com.alexander.ucm.neoforge.EditorRenamePayload;
 import com.alexander.ucm.neoforge.EditorSavePayload;
 import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
+import com.alexander.ucm.neoforge.client.editor.anim.Popup;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
@@ -65,9 +66,11 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private final Button rename = new Button();
 	private final Button delete = new Button();
 	private final Button blocks = new Button();
-	private final Button window = Themes.windowButton(DynamicTexture.of(() -> EditorWindow.hosts(this) ? Themes.PUT_BACK : Themes.POP_OUT), this::flipWindow);
+	private final Button window = Themes.windowButton(
+		DynamicTexture.of(() -> EditorWindow.hosts(this) ? Themes.PUT_BACK : Themes.POP_OUT), this::flipWindow);
 	private final FileTree tree = new FileTree(this);
-	private final UIElement bar = new UIElement(), workspace = new UIElement();
+	private final UIElement bar = new UIElement();
+	private final UIElement workspace = new UIElement();
 	private final BlockView blockView = new BlockView(this);
 	private final Palette palette = new Palette(blockView);
 	private final JsonArea json = new JsonArea() {
@@ -79,6 +82,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		@Override
 		protected void onExecuteCommand(UIEvent event) {
 			boolean redo = CommandEvents.REDO.equals(event.command);
+			// the text area has no history, use the file's own undo
 			if (file != null && isEditable() && getHistoryStack().getCurrent() == null && (redo || CommandEvents.UNDO.equals(event.command))) {
 				if (redo && file.canRedo()) file.redo();
 				else if (!redo && file.canUndo()) file.undo();
@@ -107,9 +111,10 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	@Nullable
 	private ScriptFile file;
 	@Nullable
-	private ScriptFile kept;
+	private ScriptFile undoFile;
 	private boolean editable;
 	private boolean dirty;
+	// expected text on disk, "null" for a new file, empty to overwrite
 	private String base = "null";
 	@Nullable
 	private String sent;
@@ -151,7 +156,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		pack.textStyle(s -> s.adaptiveWidth(true)).setText("ucm.editor.pack");
 		Button manage = new Button();
 		manage.setText("ucm.editor.pack.manage").setOnClick(e -> PackMenu.open(this, manage)).setId("manage");
-		head.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(6).flexGrow(1).flexShrink(1)).addChildren(pack, packs, manage, title);
+		head.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(6).flexGrow(1).flexShrink(1))
+			.addChildren(pack, packs, manage, title);
 		bar.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(
 			head,
 			new Button().setText("ucm.editor.new").setOnClick(e -> newFile()).setId("new_file"),
@@ -183,6 +189,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		json.setLinesResponder(this::edited);
 		json.moved = this::refreshInfo;
 		json.layout(l -> l.flex(1).widthPercent(100));
+		// this font draws a tab as a gap instead of a missing glyph box
 		json.textAreaStyle(s -> s.font(Constants.id("json")));
 		info.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100).height(10));
 		jsonPane.layout(l -> l.flex(1).gapAll(2)).addChildren(json, info);
@@ -202,6 +209,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		}
 	}
 
+	// keeps EditorScreen out of EditorClient bytecode, or it loads without ldlib2
 	public static void open() {
 		open(EditorScreen.class, EditorScreen::new);
 	}
@@ -237,6 +245,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		} else if (result.id().equals(id)) {
 			if (result.ok() && sent != null) base = sent;
 			if (result.message().equals(EditorFiles.CHANGED)) base = "";
+			// the file is gone from disk, let the next save create it
 			if (result.message().equals("ucm.editor.not_found")) base = "null";
 			sent = null;
 			changed(result);
@@ -264,6 +273,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	private void renamed(EditorFiles.Result result) {
+		// commit text typed while the rename was in flight
 		blockView.flush();
 		if (Assets.is(result.id())) {
 			showAsset(result.id());
@@ -272,7 +282,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		id = result.id();
 		json.schema = new Schema(ResourceLocation.parse(id), ClientIds.SOURCE);
 		errors = result.errors();
-		kept = null;
+		undoFile = null;
 		decode(String.join("\n", json.getValue()));
 		showWorkspace();
 	}
@@ -355,7 +365,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			if (id != null && !tree.has(id)) {
 				loading = null;
 				closeFile();
-			} else if (unsaved || id != null && EditorFiles.addsUp(ResourceLocation.parse(id))) load(id); // the pack can have its own copy
+			} else if (unsaved || id != null && EditorFiles.addsUp(ResourceLocation.parse(id))) load(id);
 			refreshTree();
 			status.setText(message);
 		});
@@ -414,6 +424,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			showAsset(id);
 			return;
 		}
+		// refused saves have no errors and newer edits shift paths
 		if (result.ok() && edits == savedAt) errors = result.errors();
 		else checkIn = 1;
 		if (result.ok()) {
@@ -437,7 +448,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	private void putAway() {
-		if (kept != null && (kept.canUndo() || kept.canRedo())) EditorClient.SCRIPT_HISTORY.put(id, kept);
+		if (undoFile != null && (undoFile.canUndo() || undoFile.canRedo())) EditorClient.SCRIPT_HISTORY.put(id, undoFile);
 	}
 
 	private void showAsset(String fileId) {
@@ -454,7 +465,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		id = null;
 		sent = null;
 		file = null;
-		kept = null;
+		undoFile = null;
 		json.schema = null;
 		json.hidePopup();
 		editable = false;
@@ -491,13 +502,16 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
 		if (blockView.heard(key == GLFW.GLFW_KEY_ESCAPE ? null : InputConstants.getKey(key, scanCode))) return true;
+		// AltGr reports ctrl and alt, it types letters
 		boolean ctrl = (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT)) == GLFW.GLFW_MOD_CONTROL;
 		if (key == GLFW.GLFW_KEY_S && ctrl && save.isActive() && !asking()) {
+			// an IdSearch only commits typed text on blur
 			if (modularUI.getFocusedElement() instanceof TextField field && field.getParent() instanceof IdSearch) field.blur();
 			save();
 			return true;
 		}
 		if (showingBlocks && !asking() && !(modularUI.getFocusedElement() instanceof TextField) && blockView.shortcut(key, modifiers)) return true;
+		// the screen gets Esc before the UI does
 		if (key == GLFW.GLFW_KEY_ESCAPE && modularUI.getFocusedElement() instanceof Menu<?, ?> menu) {
 			menu.close();
 			return true;
@@ -514,7 +528,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		blockView.flush();
 		if (dirty) confirm(Component.translatable("ucm.editor.discard", id), "ucm.editor.discard.confirm", () -> {
 			dirty = false;
-			kept = null;
+			undoFile = null;
 			then.run();
 		});
 		else then.run();
@@ -524,6 +538,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	protected void gone() {
 		if (EditorClient.listener == this) EditorClient.listener = null;
 		icons.clear();
+		Popup.close();
 		blockView.flush();
 		putAway();
 		if (dirty) EditorClient.script = new EditorClient.Script(id, String.join("\n", json.getValue()), base);
@@ -548,7 +563,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		}
 		tree.reveal(id);
 		confirm(Component.translatable("ucm.editor.discard", id), "ucm.editor.discard.confirm", () -> {
-			kept = null;
+			undoFile = null;
 			load(fileId);
 		});
 	}
@@ -577,9 +592,9 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		json.setValue(text.split("\n", -1), false);
 		json.getHistoryStack().clear();
 		ScriptFile past = EditorClient.SCRIPT_HISTORY.remove(fileId);
-		kept = null;
+		undoFile = null;
 		decode(text);
-		if (past != null && file != null && past.holds(file.encode())) file = kept = past;
+		if (past != null && file != null && past.holds(file.encode())) file = undoFile = past;
 		showWorkspace();
 	}
 
@@ -601,9 +616,9 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		syntaxLine = -1;
 		try {
 			JsonElement read = ScriptFile.read(text);
-			if (kept == null) kept = ScriptFile.decode(ResourceLocation.parse(id), read);
-			else kept.retype(read);
-			file = kept;
+			if (undoFile == null) undoFile = ScriptFile.decode(ResourceLocation.parse(id), read);
+			else undoFile.retype(read);
+			file = undoFile;
 		} catch (JsonParseException e) {
 			file = null;
 			String message = (e.getCause() == null ? e : e.getCause()).getMessage();
@@ -627,12 +642,15 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	private void showWorkspace() {
+		// BlockList hangs off the root, clearing the workspace won't remove it
+		Popup.close();
 		blockView.listening = null;
 		showingBlocks = blockMode && file != null && file.hasBlocks();
 		blocks.setText(showingBlocks ? "ucm.editor.json" : "ucm.editor.blocks");
 		workspace.clearAllChildren();
 		errorSection.setDisplay(id != null && !Assets.is(id));
 		if (id == null) {
+			// reused StartPage buttons would keep their hover highlight
 			startPage = new StartPage(this);
 			startPage.refresh();
 			workspace.addChild(startPage);
@@ -646,7 +664,9 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		blockView.mark(errors);
 		palette.update(json.schema, String.join("\n", json.getValue()));
 		workspace.addChild(blockView);
-		if (editable && !Set.of(ScriptFile.Kind.DATA, ScriptFile.Kind.TABLE, ScriptFile.Kind.AI, ScriptFile.Kind.KEY, ScriptFile.Kind.TAG, ScriptFile.Kind.LANG).contains(file.kind())) workspace.addChild(palette);
+		var noBlocks = Set.of(ScriptFile.Kind.DATA, ScriptFile.Kind.TABLE, ScriptFile.Kind.AI, ScriptFile.Kind.KEY, ScriptFile.Kind.TAG,
+			ScriptFile.Kind.LANG);
+		if (editable && !noBlocks.contains(file.kind())) workspace.addChild(palette);
 	}
 
 	private void dropErrors() {
@@ -732,9 +752,11 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			return;
 		}
 		String path = ResourceLocation.parse(from).getPath();
-		String folder = path.substring(0, path.indexOf('/', TagFiles.isTag(path) ? "tags/".length() : 0) + 1), type = Assets.is(from) ? path.substring(path.lastIndexOf('.')) : "";
+		String folder = path.substring(0, path.indexOf('/', TagFiles.isTag(path) ? "tags/".length() : 0) + 1);
+		String type = Assets.is(from) ? path.substring(path.lastIndexOf('.')) : "";
 		String old = path.substring(folder.length(), path.length() - type.length());
 		String start = ResourceLocation.parse(from).getNamespace() + ":" + folder;
+		// the regex cap keeps the id inside the packet limit
 		prompt("ucm.editor.rename", old, "[a-z0-9_./-]{0," + (EditorFiles.MAX_ID - start.length() - type.length()) + "}", name -> {
 			if (name.equals(old)) return;
 			renaming = new EditorRenamePayload(from, start + name + type);
@@ -768,13 +790,16 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	void delete(String fileId) {
 		if (waiting() || !tree.has(fileId)) return;
 		EditorDeletePayload delete = new EditorDeletePayload(tree.file(fileId).pack(), fileId);
-		confirm(Component.translatable("ucm.editor.delete.confirm", fileId, PackPicker.name(delete.pack(), false)), "ucm.editor.delete", () -> PacketDistributor.sendToServer(delete));
+		Component message = Component.translatable("ucm.editor.delete.confirm", fileId, PackPicker.name(delete.pack(), false));
+		confirm(message, "ucm.editor.delete", () -> PacketDistributor.sendToServer(delete));
 	}
 
 	void duplicate(String fileId) {
 		boolean asset = Assets.is(fileId);
 		int end = asset ? fileId.lastIndexOf('.') : fileId.length();
-		String name = fileId.substring(0, end) + "_copy", extension = fileId.substring(end), copy = name + extension;
+		String name = fileId.substring(0, end) + "_copy";
+		String extension = fileId.substring(end);
+		String copy = name + extension;
 		for (int i = 2; tree.has(copy); i++) copy = name + "_" + i + extension;
 		if (copy.length() > EditorFiles.MAX_ID) {
 			status.setText(Component.translatable("ucm.editor.file.duplicate.long"));
@@ -787,7 +812,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		}
 		withOpen(fileId, () -> {
 			blockView.flush();
-			String typed = String.join("\n", json.getValue()), text = file != null && file.kind() == ScriptFile.Kind.TABLE ? TableForm.whole(fileId, typed) : typed;
+			String typed = String.join("\n", json.getValue());
+			String text = file != null && file.kind() == ScriptFile.Kind.TABLE ? TableForm.whole(fileId, typed) : typed;
 			leave(() -> {
 				open(free, text);
 				save();

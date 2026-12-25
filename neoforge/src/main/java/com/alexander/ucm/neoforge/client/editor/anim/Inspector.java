@@ -4,6 +4,7 @@ import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.GuideDialogs;
 import com.alexander.ucm.neoforge.client.editor.Themes;
@@ -47,7 +48,7 @@ final class Inspector extends UIElement {
 	private final UIElement blade;
 	private final HingePanel hinge;
 	private final TextField length = new TextField();
-	private final Selector<Animation.Loop> loop = new Selector<>();
+	private final Selector<Animation.Loop> loop = new Dropdown<>();
 	private final Toggle override = new Toggle();
 	private final float[] shown = new float[3];
 	private boolean hasKey;
@@ -86,7 +87,8 @@ final class Inspector extends UIElement {
 		formula.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		formula.setText("ucm.animator.formula").layout(l -> l.widthPercent(100));
 		formulaHelp();
-		refused.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true).textColor(0xFF000000 | EditorTheme.current().errorText()).textShadow(false));
+		refused.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)
+			.textColor(0xFF000000 | EditorTheme.current().errorText()).textShadow(false));
 		refused.layout(l -> l.widthPercent(100));
 		easing.setCandidates(List.of(Easing.values()));
 		easing.setCandidateUIProvider(Inspector::easing);
@@ -119,7 +121,10 @@ final class Inspector extends UIElement {
 		length.style(s -> s.tooltips(Component.translatable("ucm.animator.length.tooltip")));
 		length.layout(l -> l.width(36));
 		loop.setCandidates(List.of(Animation.Loop.values()));
-		loop.setCandidateUIProvider(l -> roll(new Label()).setText("ucm.animator.loop." + (l == null ? Animation.Loop.ONCE : l).name().toLowerCase(Locale.ROOT)));
+		loop.setCandidateUIProvider(l -> {
+			String mode = (l == null ? Animation.Loop.ONCE : l).name().toLowerCase(Locale.ROOT);
+			return roll(new Label()).setText("ucm.animator.loop." + mode);
+		});
 		loop.setOnValueChanged(l -> {
 			if (screen.clip() != null) screen.changed(() -> screen.clip().loop(l));
 		});
@@ -136,15 +141,23 @@ final class Inspector extends UIElement {
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
 		several.style(s -> s.tooltips(Timeline.pickingHelp()));
 		several.layout(l -> l.widthPercent(100));
+		UIElement pose = row().layout(l -> l.gapAll(2)).addChildren(name("pose").layout(l -> l.width(37)),
+			action("pose.copy", screen.boneKeys()::copyPose),
+			action("pose.paste", () -> screen.boneKeys().paste(screen.bone())),
+			action("pose.key", screen::keyPose));
 		addChildren(refused, formula, several, row().addChildren(name("easing"), easing, help), row().addChildren(key, reset),
-			row().layout(l -> l.gapAll(2)).addChildren(name("pose").layout(l -> l.width(37)), action("pose.copy", screen.boneKeys()::copyPose), action("pose.paste", () -> screen.boneKeys().paste(screen.bone())), action("pose.key", screen::keyPose)),
-			blade, hinge,
+			pose, blade, hinge,
 			animation, row().addChildren(name("length"), length, loop), override);
 	}
 
 	private void formulaHelp() {
-		List<Component> lines = Stream.of("", ".time", ".movement", ".state", ".health", ".still", ".math").map(line -> Component.translatable("ucm.animator.formula.reads" + line)).collect(Collectors.toList());
-		if (!readable.isEmpty()) lines.add(1, Component.translatable("ucm.animator.formula.reads.values", readable.stream().map(name -> "v." + name).collect(Collectors.joining(", "))));
+		List<Component> lines = Stream.of("", ".time", ".movement", ".state", ".health", ".still", ".math")
+			.map(line -> Component.translatable("ucm.animator.formula.reads" + line))
+			.collect(Collectors.toList());
+		if (!readable.isEmpty()) {
+			String names = readable.stream().map(name -> "v." + name).collect(Collectors.joining(", "));
+			lines.add(1, Component.translatable("ucm.animator.formula.reads.values", names));
+		}
 		formula.style(s -> s.tooltips(lines.toArray(Component[]::new)));
 	}
 
@@ -168,6 +181,7 @@ final class Inspector extends UIElement {
 		button.style(s -> s.tooltips(Component.translatable("ucm.animator." + name + ".tooltip")));
 		roll(button);
 		button.text.layout(l -> l.marginHorizontal(0));
+		// flex() ignores flexBasis
 		float wide = Minecraft.getInstance().font.width(button.text.getText()) + 6;
 		button.layout(l -> l.flexGrow(1).flexShrink(1).flexBasis(wide));
 		return button;
@@ -187,11 +201,13 @@ final class Inspector extends UIElement {
 		Clip clip = screen.clip();
 		if (clip == null) return;
 		clip.endDrag();
+		// typing 30*q already applied the 30, undo that first
 		if (clip.undoAt() == numberStep) clip.undo();
 		numberStep = 0;
 		String why = screen.type(axis, text);
+		// endDrag closed the step of a drag started by clicking out
 		if (screen.press.isDown()) clip.startDrag();
-		refusedOn = why == null ? null : picked();
+		refusedOn = why == null ? null : playheadKey();
 		if (why != null) refused.setText(Component.translatable("ucm.animator.formula.refused", why));
 		refresh();
 	}
@@ -200,7 +216,7 @@ final class Inspector extends UIElement {
 		for (NumberRow row : axes) row.commit();
 	}
 
-	private Object picked() {
+	private Object playheadKey() {
 		return List.of(screen.bone(), screen.kind(), screen.time());
 	}
 
@@ -229,18 +245,19 @@ final class Inspector extends UIElement {
 			readable = named;
 			formulaHelp();
 		}
-		refused.setDisplay(picked().equals(refusedOn));
+		refused.setDisplay(playheadKey().equals(refusedOn));
 		BoneKeys keys = screen.boneKeys();
-		boolean more = keys.several(), left = hasKey && keys.picked().isEmpty();
-		several.setDisplay(more);
+		boolean multi = keys.several();
+		boolean leftOut = hasKey && keys.picked().isEmpty();
+		several.setDisplay(multi);
 		several.setText(Component.translatable("ucm.animator.keys.picked", keys.picked().size()));
 		List<Clip.Key> eased = keys.eased();
-		easing.setActive((more || hasKey) && !eased.isEmpty());
+		easing.setActive((multi || hasKey) && !eased.isEmpty());
 		easing.setSelected(keys.easing(eased), false);
-		key.setText(more ? "ucm.animator.keys.delete" : hasKey ? "ucm.animator.key.delete" : "ucm.animator.key.add");
-		key.setActive(more || editable && !left);
-		reset.setText(more ? "ucm.animator.keys.reset" : "ucm.animator.key.reset");
-		reset.setActive(more || hasKey && editable && !left);
+		key.setText(multi ? "ucm.animator.keys.delete" : hasKey ? "ucm.animator.key.delete" : "ucm.animator.key.add");
+		key.setActive(multi || editable && !leftOut);
+		reset.setText(multi ? "ucm.animator.keys.reset" : "ucm.animator.key.reset");
+		reset.setActive(multi || hasKey && editable && !leftOut);
 		hinge.refresh();
 		blade.setDisplay(aim.isOn());
 		if (aim.isOn()) {
