@@ -1,19 +1,29 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.common.TranslatableEnum;
 
 import java.util.List;
+import java.util.Locale;
 
-public enum EditorTheme {
-	MINECRAFT(List.of("ldlib2:lss/mc.lss", "ucm:lss/minecraft.lss"), "minecraft:default", 0xFFFFFFFF, 0xFFFFFF55, 0xFF5A5A5A, 0xFF3A3A3A, 0xFF46627F, 0xFFA63A22, 0xFFFFFFFF, 0x55FFFF, 0xD88CFF, 0x535353,
+// the client config loads this class, no LDLib2 types here
+public enum EditorTheme implements TranslatableEnum {
+	MINECRAFT(List.of("ldlib2:lss/mc.lss", "ucm:lss/minecraft.lss"), "minecraft:default", 0xFFFFFFFF, 0xFFFFFF55, 0xFF5A5A5A, 0xFF3A3A3A,
+		0xFF46627F, 0xFFA63A22, 0xFFFFFFFF, 0x55FFFF, 0xD88CFF, 0x535353,
 		new Syntax(0x55FFFF, 0x55FF55, 0xFFFF55, 0xFF77FF, 0xFF8C1A, 0xAAAAAA), Kinds.ON_DARK, 0xFF000000, 0xAA0000, 0x0A5C0A, 0x2A3FA8),
-	DEEPSLATE(List.of("ldlib2:lss/mc.lss", "ucm:lss/minecraft.lss", "ucm:lss/minecraft_deepslate.lss"), "minecraft:default", 0xFFFFFFFF, 0xFFFFFF55, 0xFF38383E, 0xFF6A6A72, 0xFF46627F, 0xFFA63A22, 0xFFFFFFFF,
-		0x55FFFF, 0xD88CFF, 0xAAAAAA, new Syntax(0x55FFFF, 0x55FF55, 0xFFFF55, 0xFF77FF, 0xFF8C1A, 0xAAAAAA), Kinds.ON_DARK, 0xFF000000, 0xFF8A8A, 0x7CE660, 0x8FB0FF),
-	DARK(List.of("ldlib2:lss/dusk.lss", "ucm:lss/dusk_ucm.lss"), "ldlib2:jetbrains_mono_bold", 0xFFE7EAF2, 0xFFFFC94D, 0xFF222733, 0xFF38415A, 0xFF39465E, 0xFFA63A22, 0xFFFF5C5C, 0x7C9CFF, 0xC79BFF, 0x8A93AA,
+	DEEPSLATE(List.of("ldlib2:lss/mc.lss", "ucm:lss/minecraft.lss", "ucm:lss/minecraft_deepslate.lss"), "minecraft:default",
+		0xFFFFFFFF, 0xFFFFFF55, 0xFF38383E, 0xFF6A6A72, 0xFF46627F, 0xFFA63A22, 0xFFFFFFFF, 0x55FFFF, 0xD88CFF, 0xAAAAAA,
+		new Syntax(0x55FFFF, 0x55FF55, 0xFFFF55, 0xFF77FF, 0xFF8C1A, 0xAAAAAA), Kinds.ON_DARK, 0xFF000000, 0xFF8A8A, 0x7CE660, 0x8FB0FF),
+	DARK(List.of("ldlib2:lss/dusk.lss", "ucm:lss/dusk_ucm.lss"), "ldlib2:jetbrains_mono_bold", 0xFFE7EAF2, 0xFFFFC94D, 0xFF222733, 0xFF38415A,
+		0xFF39465E, 0xFFA63A22, 0xFFFF5C5C, 0x7C9CFF, 0xC79BFF, 0x8A93AA,
 		new Syntax(0x7FB4FF, 0x98D982, 0xF0E070, 0xD49BFF, 0xFF9A4D, 0x8A93AA), Kinds.ON_DARK, 0xFF171A21, 0xFF7070, 0x60E060, 0x86A0FF),
-	LIGHT(List.of("ldlib2:lss/paper.lss"), "ldlib2:jetbrains_mono_bold", 0xFF1B1E24, 0xFF8A4B00, 0xFFD3D8E1, 0xFFB4C3E6, 0xFF4F6079, 0xFFA63A22, 0xFFD01F1F, 0x2F55B8, 0x8A3FD0, 0x5A6270,
+	LIGHT(List.of("ldlib2:lss/paper.lss"), "ldlib2:jetbrains_mono_bold", 0xFF1B1E24, 0xFF8A4B00, 0xFFD3D8E1, 0xFFB4C3E6,
+		0xFF4F6079, 0xFFA63A22, 0xFFD01F1F, 0x2F55B8, 0x8A3FD0, 0x5A6270,
 		new Syntax(0x1F4FB8, 0x1E6E1E, 0x776300, 0x8A2BB0, 0xC04A00, 0x5A6270), Kinds.ON_LIGHT, 0xFFE9ECF1, 0xB02020, 0x1E6E1E, 0x2F55B8);
+
+	private static EditorTheme taken;
 
 	public static final int ERROR = 0xFF3030;
 
@@ -25,7 +35,8 @@ public enum EditorTheme {
 	public final Kinds kinds;
 	private final int[] axes;
 
-	EditorTheme(List<String> sheets, String font, int text, int selected, int lane, int pickedLane, int phase, int hitPhase, int playhead, int trail, int moved, int faded, Syntax syntax, Kinds kinds, int back, int... axes) {
+	EditorTheme(List<String> sheets, String font, int text, int selected, int lane, int pickedLane, int phase, int hitPhase,
+			int playhead, int trail, int moved, int faded, Syntax syntax, Kinds kinds, int back, int... axes) {
 		this.sheets = sheets.stream().map(ResourceLocation::parse).toList();
 		this.font = ResourceLocation.parse(font);
 		this.text = text;
@@ -47,9 +58,12 @@ public enum EditorTheme {
 	public record Syntax(int key, int string, int variable, int number, int keyword, int punctuation) {
 	}
 
-	public record Kinds(int event, int function, int data, int table, int goal, int ai, int attack, int animation, int override, int key, int tag, int texture, int sound, int lang, int other) {
-		static final Kinds ON_DARK = new Kinds(0xFFE566, 0x9FDCFF, 0xA8FF8C, 0xB4C850, 0xFFC27A, 0xFFB3EC, 0xFFABA0, 0xCFC2FF, 0x7FF5D4, 0x8FA0FF, 0xDD85FF, 0xFF8FB8, 0x5FD0E0, 0xB4C0D0, 0xD2B48C),
-			ON_LIGHT = new Kinds(0x7A5C00, 0x1F5FBF, 0x2E7018, 0x5A6600, 0xA04800, 0x9A207A, 0xB02020, 0x5A35C0, 0x006B60, 0x263A9E, 0x8A12B8, 0xB0185A, 0x00667A, 0x4A5568, 0x73533A);
+	public record Kinds(int event, int function, int data, int table, int goal, int ai, int attack, int animation, int override,
+			int key, int tag, int texture, int sound, int lang, int other) {
+		static final Kinds ON_DARK = new Kinds(0xFFE566, 0x9FDCFF, 0xA8FF8C, 0xB4C850, 0xFFC27A, 0xFFB3EC, 0xFFABA0, 0xCFC2FF,
+				0x7FF5D4, 0x8FA0FF, 0xDD85FF, 0xFF8FB8, 0x5FD0E0, 0xB4C0D0, 0xD2B48C),
+			ON_LIGHT = new Kinds(0x7A5C00, 0x1F5FBF, 0x2E7018, 0x5A6600, 0xA04800, 0x9A207A, 0xB02020, 0x5A35C0,
+				0x006B60, 0x263A9E, 0x8A12B8, 0xB0185A, 0x00667A, 0x4A5568, 0x73533A);
 
 		public int of(String folder) {
 			return switch (folder) {
@@ -84,11 +98,17 @@ public enum EditorTheme {
 		return this == MINECRAFT ? 0xD0D0D0 : faded;
 	}
 
-	EditorTheme next() {
-		return values()[(ordinal() + 1) % values().length];
+	@Override
+	public Component getTranslatedName() {
+		return Component.translatable("ucm.editor.theme." + name().toLowerCase(Locale.ROOT));
 	}
 
 	public static EditorTheme current() {
-		return UCMClientConfig.EDITOR_THEME.get();
+		return taken;
+	}
+
+	// read once per editor, or a config change only half applies
+	public static void take() {
+		taken = UCMClientConfig.EDITOR_THEME.get();
 	}
 }

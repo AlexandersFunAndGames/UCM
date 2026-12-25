@@ -8,6 +8,7 @@ import net.minecraft.world.entity.EntityType;
 import javax.annotation.Nullable;
 import java.util.List;
 
+// runs without LDLib2, keep ui classes out
 public final class Guide {
 	private static boolean running;
 	@Nullable
@@ -19,7 +20,7 @@ public final class Guide {
 	}
 
 	@Nullable
-	private static GuideStep kept() {
+	private static GuideStep savedStep() {
 		String id = UCMClientConfig.TUTORIAL_STEP.get();
 		return GuideStep.ALL.stream().filter(step -> step.id().equals(id)).findFirst().orElse(null);
 	}
@@ -34,16 +35,16 @@ public final class Guide {
 		seen();
 		running = true;
 		start = null;
-		if (!isKept(chapter)) keep(GuideStep.chapter(chapter).getFirst().id());
+		if (!isKept(chapter)) saveStep(GuideStep.chapter(chapter).getFirst().id());
 	}
 
 	static void startOver(String chapter) {
-		keep(GuideStep.chapter(chapter).getFirst().id());
+		saveStep(GuideStep.chapter(chapter).getFirst().id());
 		go(chapter);
 	}
 
 	static boolean isKept(String chapter) {
-		GuideStep step = kept();
+		GuideStep step = savedStep();
 		return step != null && step.chapter().equals(chapter);
 	}
 
@@ -57,18 +58,20 @@ public final class Guide {
 	}
 
 	static void skip() {
-		GuideStep step = kept();
+		GuideStep step = savedStep();
 		GuideStep next = step == null ? null : step.next();
 		start = null;
-		if (next == null) running = false;
-		keep(next == null ? "" : next.id());
+		if (next == null) {
+			running = false;
+		}
+		saveStep(next == null ? "" : next.id());
 	}
 
 	static void exported() {
 		if (running && UCMClientConfig.TUTORIAL_STEP.get().equals("share/export")) skip();
 	}
 
-	private static void keep(String id) {
+	private static void saveStep(String id) {
 		UCMClientConfig.TUTORIAL_STEP.set(id);
 		UCMClientConfig.TUTORIAL_STEP.save();
 	}
@@ -77,13 +80,13 @@ public final class Guide {
 	static GuideStep tick(Showing now) {
 		if ((now.goal() || now.event() || now.ai()) && now.saved()) mobs = now.entities();
 		while (running) {
-			GuideStep step = kept();
+			GuideStep step = savedStep();
 			if (step == null) {
 				running = false;
 				return null;
 			}
-			boolean other = start != null && step.needs().compares() && (!start.open().equals(now.open()) || !step.needs().comparable(start));
-			if (start == null || other) start = now;
+			boolean otherFile = start != null && step.needs().compares() && (!start.open().equals(now.open()) || !step.needs().comparable(start));
+			if (start == null || otherFile) start = now;
 			if (!step.done().test(start, now)) return step;
 			skip();
 		}
@@ -92,7 +95,7 @@ public final class Guide {
 
 	@Nullable
 	static GuideStep outside() {
-		GuideStep step = running ? kept() : null;
+		GuideStep step = running ? savedStep() : null;
 		return step != null && step.needs().isOutside() ? step : null;
 	}
 
@@ -106,7 +109,7 @@ public final class Guide {
 	}
 
 	static boolean isTaken() {
-		GuideStep step = kept();
+		GuideStep step = savedStep();
 		if (step != null && !step.needs().hasMob()) return false;
 		EntityType<?> mob = mobs.isEmpty() ? EntityType.ZOMBIE : mob();
 		return mob != null && !mob.getCategory().isFriendly() && Minecraft.getInstance().level.getDifficulty() == Difficulty.PEACEFUL;
@@ -114,7 +117,8 @@ public final class Guide {
 
 	static boolean isWatched(EntityType<?> type) {
 		if (mobs.isEmpty()) return type == EntityType.ZOMBIE;
-		return mobs.stream().anyMatch(name -> name.startsWith("#") ? type.builtInRegistryHolder().tags().anyMatch(tag -> name.equals("#" + tag.location()))
+		return mobs.stream().anyMatch(name -> name.startsWith("#")
+			? type.builtInRegistryHolder().tags().anyMatch(tag -> name.equals("#" + tag.location()))
 			: EntityType.byString(name).filter(type::equals).isPresent());
 	}
 

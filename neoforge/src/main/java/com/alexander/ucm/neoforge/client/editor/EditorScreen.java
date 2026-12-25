@@ -30,7 +30,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.vfyjxf.taffy.style.AlignItems;
@@ -38,6 +37,7 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
@@ -88,7 +88,9 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private StartPage startPage = new StartPage(this);
 	private final Label info = new Label();
 	private final UIElement jsonPane = new UIElement();
-	private final ScrollerView errorList = new ScrollerView();
+	private final ErrorSection errorSection = new ErrorSection(this);
+	private final UIElement treeColumn = new UIElement();
+	private static float treeShare = 0.3F;
 
 	@Nullable
 	private NewPack newPack;
@@ -157,7 +159,6 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			blocks,
 			new Button().setText("ucm.editor.animations").setOnClick(e -> leave(AnimationScreen::open)).setId("animations"),
 			tutorial,
-			theme,
 			window,
 			new Button().setText("ucm.editor.close").setOnClick(e -> {
 				if (id == null) onClose();
@@ -169,7 +170,13 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			}).setId("close"));
 
 		ScrollerView files = new ScrollerView().addScrollViewChild(tree);
-		files.layout(l -> l.widthPercent(30));
+		files.layout(l -> l.widthPercent(100).flex(1));
+		treeColumn.layout(l -> l.minWidth(120).widthPercent(treeShare * 100).heightPercent(100).gapAll(2)).addChildren(files, errorSection);
+		Divider divider = new Divider(true, by -> {
+			float whole = treeColumn.getParent().getSizeWidth();
+			treeShare = Mth.clamp(treeColumn.getSizeWidth() + by, 120, widestTree()) / whole;
+			treeColumn.layout(l -> l.widthPercent(treeShare * 100));
+		});
 
 		json.setLinesResponder(this::edited);
 		json.moved = this::refreshInfo;
@@ -178,11 +185,10 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		info.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100).height(10));
 		jsonPane.layout(l -> l.flex(1).gapAll(2)).addChildren(json, info);
 		workspace.layout(l -> l.flex(1).flexDirection(FlexDirection.ROW).gapAll(4));
-		UIElement middle = new UIElement().layout(l -> l.flex(1).flexDirection(FlexDirection.ROW).gapAll(4)).addChildren(files, workspace);
+		UIElement middle = new UIElement().layout(l -> l.flex(1).flexDirection(FlexDirection.ROW)).addChildren(treeColumn, divider, workspace);
 
 		status.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100));
-		errorList.layout(l -> l.height(52));
-		root.addClasses("panel_bg", "ucm_editor").layout(l -> l.widthPercent(100).heightPercent(100)).addChildren(bar, middle, status, errorList);
+		root.addClasses("panel_bg", "ucm_editor").layout(l -> l.widthPercent(100).heightPercent(100)).addChildren(bar, middle, status);
 
 		status.setText(Component.empty());
 		refreshTree();
@@ -466,13 +472,11 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		boolean narrow = width < 800;
 		bar.layout(l -> l.flexWrap(narrow ? FlexWrap.WRAP : FlexWrap.NO_WRAP));
 		head.layout(l -> l.flexBasisPercent(narrow ? 100 : 0));
+		treeColumn.layout(l -> l.maxWidth(widestTree()));
 	}
 
-	@Override
-	protected void restyled() {
-		json.recolor();
-		if (showingBlocks) blockView.rebuild();
-		refreshTree();
+	private float widestTree() {
+		return Mth.clamp(width - 300, 120, width * 0.6F);
 	}
 
 	@Override
@@ -581,7 +585,10 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		dirty = true;
 		checkIn = 10;
 		decode(String.join("\n", lines));
-		if (file == null) dropErrors();
+		if (file == null) {
+			errors = List.of();
+			showErrors();
+		}
 		blocks.setActive(file != null && file.hasBlocks());
 		refreshTitle();
 	}
@@ -621,7 +628,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		showingBlocks = blockMode && file != null && file.hasBlocks();
 		blocks.setText(showingBlocks ? "ucm.editor.json" : "ucm.editor.blocks");
 		workspace.clearAllChildren();
-		errorList.setDisplay(id != null && !Assets.is(id));
+		errorSection.setDisplay(id != null && !Assets.is(id));
 		if (id == null) {
 			startPage = new StartPage(this);
 			startPage.refresh();
@@ -641,7 +648,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	private void dropErrors() {
 		errors = List.of();
-		showErrors();
+		markErrors();
+		if (showingBlocks) blockView.mark(errors);
 	}
 
 	@Override
@@ -872,19 +880,20 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private void showErrors() {
 		markErrors();
 		if (showingBlocks) blockView.mark(errors);
-		errorList.clearAllScrollViewChildren();
-		if (errors.isEmpty()) errorList.addScrollViewChild(new Label().setText("ucm.editor.errors.none"));
-		for (LoadError error : errors) {
-			Label row = new Label();
-			Component place = showingBlocks ? blockView.where(error.path()) : Component.literal(error.path());
-			row.setText(error.path().isEmpty() ? Component.literal(error.message()) : Component.translatable("ucm.editor.error", place, error.message()));
-			row.addEventListener(UIEvents.CLICK, e -> {
-				selectedPath = error.path();
-				if (showingBlocks) blockView.reveal(error.path());
-				else json.reveal(Cursor.line(String.join("\n", json.getValue()), error.path()) - 1);
-			});
-			errorList.addScrollViewChild(row);
-		}
+		errorSection.show(syntaxError == null ? errors : List.of(new LoadError(ResourceLocation.parse(id), "", syntaxError.getString())));
+	}
+
+	Component describe(LoadError error) {
+		if (error.path().isEmpty()) return Component.literal(error.message());
+		Component place = showingBlocks ? blockView.where(error.path()) : Component.literal(error.path());
+		return Component.translatable("ucm.editor.error", place, error.message());
+	}
+
+	void goTo(LoadError error) {
+		selectedPath = error.path();
+		if (showingBlocks) blockView.reveal(error.path());
+		else if (syntaxError != null) json.reveal(Math.max(syntaxLine, 0));
+		else json.reveal(Cursor.line(String.join("\n", json.getValue()), error.path()) - 1);
 	}
 
 	private void refreshTitle() {

@@ -9,6 +9,7 @@ import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorSectionPayload;
 import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.editor.ActionsWindow;
+import com.alexander.ucm.neoforge.client.editor.Divider;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.alexander.ucm.neoforge.client.editor.Motion;
 import com.alexander.ucm.neoforge.client.editor.PackPicker;
@@ -101,7 +102,7 @@ public class AnimationScreen extends FittedScreen {
 		undo.setText("ucm.animator.undo").setOnClick(e -> undo()).style(s -> s.tooltips(Component.literal("Ctrl+Z")));
 		redo.setText("ucm.animator.redo").setOnClick(e -> redo()).style(s -> s.tooltips(Component.literal("Ctrl+Y")));
 		save.setText("ucm.editor.save").setOnClick(e -> save()).setId("save");
-		top.addChildren(who.setId("who"), picker.setId("picker"), undo, redo, save, tutorial, theme, stage.away, window, new Button().setText("ucm.editor.close").setOnClick(e -> leave(AnimationScreen::openFiles)).setId("close"));
+		top.addChildren(who.setId("who"), picker.setId("picker"), undo, redo, save, tutorial, stage.away, window, new Button().setText("ucm.editor.close").setOnClick(e -> leave(AnimationScreen::openFiles)).setId("close"));
 
 		timeline.layout(l -> l.widthPercent(100));
 		above = new Divider(false, by -> timelineHeight(Math.max(timeline.getSizeHeight() - by, 42)));
@@ -516,11 +517,6 @@ public class AnimationScreen extends FittedScreen {
 		above.setDisplay(!alone);
 		timelineHeight(timelineHeight);
 		stage.refresh();
-	}
-
-	@Override
-	protected void restyled() {
-		refresh();
 	}
 
 	void refresh() {

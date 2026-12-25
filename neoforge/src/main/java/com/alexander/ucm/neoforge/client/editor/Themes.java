@@ -22,8 +22,6 @@ import net.minecraft.util.Tuple;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
-import java.util.Locale;
-import java.util.function.BooleanSupplier;
 
 public final class Themes {
 	private static final IGuiTexture RAISED = VanillaSpriteTexture.of("widget/button");
@@ -57,27 +55,6 @@ public final class Themes {
 			if (e.button == GLFW.GLFW_MOUSE_BUTTON_LEFT) click.run();
 		});
 		return button;
-	}
-
-	public static Button button(BooleanSupplier whole, Runnable changed) {
-		Button button = new Button();
-		label(button, whole.getAsBoolean());
-		button.setOnClick(e -> {
-			UCMClientConfig.EDITOR_THEME.set(EditorTheme.current().next());
-			UCMClientConfig.EDITOR_THEME.save();
-			var styles = button.getModularUI().getStyleEngine();
-			styles.clearAllStylesheets();
-			styles.addStylesheets(sheets());
-			label(button, whole.getAsBoolean());
-			changed.run();
-		});
-		return button;
-	}
-
-	public static void label(Button button, boolean whole) {
-		Component name = Component.translatable("ucm.editor.theme." + EditorTheme.current().name().toLowerCase(Locale.ROOT));
-		Component style = Component.translatable("ucm.editor.theme", name), next = Component.translatable("ucm.editor.theme.tooltip");
-		button.setText(whole ? style : name).style(s -> s.tooltips(whole ? new Component[] {next} : new Component[] {style, next}));
 	}
 
 	public static IGuiTexture picked() {

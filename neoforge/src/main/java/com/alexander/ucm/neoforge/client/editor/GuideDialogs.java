@@ -23,8 +23,8 @@ public final class GuideDialogs {
 		ask.addContent(wrapped(Component.translatable("ucm.tutorial.offer.text")));
 		ask.setAutoClose(false).setOnClose(() -> {
 			UCMClientConfig.TUTORIAL_OFFERED.set(true);
-			UCMClientConfig.TUTORIAL_OFFERED.save();
 			if (!Guide.isRunning()) screen.say(Component.translatable("ucm.tutorial.offer.later"));
+			UCMClientConfig.TUTORIAL_OFFERED.save();
 		});
 		ask.addButton(new Button().setText("ucm.tutorial.offer.start").setOnClick(e -> {
 			Guide.go(GuideStep.CHAPTERS.getFirst());
@@ -56,12 +56,21 @@ public final class GuideDialogs {
 				list.close();
 				Guide.go(chapter);
 			});
-			UIElement row = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChild(pick);
+			UIElement row = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4))
+				.addChild(pick);
 			if (kept) row.addChild(new Button().setText("ucm.tutorial.start_over").setOnClick(e -> {
 				list.close();
 				Guide.startOver(chapter);
 			}));
 			rows.addScrollViewChild(row);
+		}
+		if (UCMClientConfig.TUTORIAL_OFFERED.get() && !Guide.isRunning()) {
+			list.addContent(wrapped(Component.translatable("ucm.tutorial.hide.back")));
+			list.addButton(new Button().setText("ucm.tutorial.hide").setOnClick(e -> {
+				UCMClientConfig.TUTORIAL_BUTTON.set(false);
+				UCMClientConfig.TUTORIAL_BUTTON.save();
+				list.close();
+			}));
 		}
 		list.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> list.close()));
 		screen.show(list);

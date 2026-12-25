@@ -54,9 +54,9 @@ public final class UCMClientConfig {
 		.define("attack_near_enemies", true);
 
 	public static final ModConfigSpec.EnumValue<EditorTheme> EDITOR_THEME = BUILDER
-		.comment("Look of the script and animation editors. Deepslate is a darker Minecraft")
+		.comment("Look of the script and animation editors. Deepslate is a darker Minecraft. It shows the next time the editor opens")
 		.translation("ucm.configuration.editor_theme")
-		.defineEnum("editor_theme", EditorTheme.MINECRAFT);
+		.defineEnum("editor_theme", EditorTheme.DEEPSLATE);
 
 	public static final ModConfigSpec.IntValue EDITOR_GUI_SCALE = BUILDER
 		.comment("GUI scale for the script and animation editors only. 0 uses the one from the video settings")
@@ -92,6 +92,11 @@ public final class UCMClientConfig {
 		.comment("The editors warn once when the GUI scale is on Auto, since they may not fit then")
 		.translation("ucm.configuration.auto_scale_warning")
 		.define("auto_scale_warning", true);
+
+	public static final ModConfigSpec.BooleanValue TUTORIAL_BUTTON = BUILDER
+		.comment("The editors have a Tutorial button in their top row")
+		.translation("ucm.configuration.tutorial_button")
+		.define("tutorial_button", true);
 
 	public static final ModConfigSpec.BooleanValue TUTORIAL_OFFERED = BUILDER
 		.comment("The script editor asked if you want the tutorial. Off asks again")

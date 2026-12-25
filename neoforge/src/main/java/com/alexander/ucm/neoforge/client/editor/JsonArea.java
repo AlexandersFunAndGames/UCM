@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Set;
 
 public class JsonArea extends CodeEditor {
+	// possessive, a huge string would overflow the regex stack
 	private static final String QUOTED = "\"(?:[^\"\\\\]++|\\\\.)*+";
 	private static final TokenType KEY = new TokenType("Key").setPattern(QUOTED + "\"(?=\\s*:)");
 	private static final TokenType VARIABLE = new TokenType("Variable").setPattern("\"\\$(?!\\$)(?:[^\"\\\\]++|\\\\.)*+\"?");
@@ -29,6 +30,7 @@ public class JsonArea extends CodeEditor {
 	private static final TokenType NUMBER = new TokenType("Number").setPattern("-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?");
 	private static final TokenType KEYWORD = new TokenType("Keyword").setPattern("\\b(?:true|false|null)\\b");
 	private static final TokenType PUNCTUATION = new TokenType("Punctuation").setPattern("[{}\\[\\]:,]");
+	// CodeEditor only draws matched text
 	private static final LanguageDefinition JSON = new LanguageDefinition("JSON",
 		List.of(KEY, VARIABLE, STRING, NUMBER, KEYWORD, PUNCTUATION, TokenTypes.WHITESPACE, TokenTypes.OTHER), Set.of("{", "["));
 
@@ -57,7 +59,7 @@ public class JsonArea extends CodeEditor {
 		popup.style(s -> s.zIndex(2));
 	}
 
-	void recolor() {
+	private void recolor() {
 		EditorTheme theme = EditorTheme.current();
 		StyleManager styles = new StyleManager();
 		styles.setDefaultStyle(Style.EMPTY.withColor(theme.text & 0xFFFFFF));
@@ -70,6 +72,7 @@ public class JsonArea extends CodeEditor {
 		setStyleManager(styles);
 		boolean vanilla = theme == EditorTheme.MINECRAFT || theme == EditorTheme.DEEPSLATE;
 		textAreaStyle(s -> s.cursorColor(theme.text).textShadow(vanilla));
+		// makes CodeEditor restyle its lines
 		onRawLinesUpdated();
 	}
 
@@ -89,7 +92,7 @@ public class JsonArea extends CodeEditor {
 			event.stopPropagation();
 			return;
 		}
-		if (event.keyCode == GLFW.GLFW_KEY_SLASH && event.isCtrlDown()) return; // CodeEditor's ctrl+/ writes comments
+		if (event.keyCode == GLFW.GLFW_KEY_SLASH && event.isCtrlDown()) return; // CodeEditor inserts comments on ctrl+/, json has none
 		if (event.keyCode == GLFW.GLFW_KEY_SPACE && (event.modifiers & GLFW.GLFW_MOD_CONTROL) != 0 && isEditable()) {
 			event.stopPropagation();
 			tokenStart = cursor().start();
@@ -220,16 +223,18 @@ public class JsonArea extends CodeEditor {
 	static Component line(Completion completion) {
 		Component head;
 		if (completion.required()) head = Component.translatable("ucm.editor.info.required", completion.label(), completion.type());
-		else if (completion.fallback() != null) head = Component.translatable("ucm.editor.info.default", completion.label(), completion.type(), completion.fallback());
+		else if (completion.fallback() != null) {
+			head = Component.translatable("ucm.editor.info.default", completion.label(), completion.type(), completion.fallback());
+		}
 		else head = Component.translatable("ucm.editor.info", completion.label(), completion.type());
 		return completion.desc() == null ? head : Component.translatable("ucm.editor.info.desc", head, completion.desc());
 	}
 
 	@Nullable
 	private Completion describe() {
-		Completion here = schema.describe(cursor());
+		Completion found = schema.describe(cursor());
 		int offset = offset();
-		return here != null || offset == 0 ? here : schema.describe(Cursor.at(text(), offset - 1));
+		return found != null || offset == 0 ? found : schema.describe(Cursor.at(text(), offset - 1));
 	}
 
 	void mark(Set<Integer> errors, int syntaxLine) {
@@ -251,6 +256,7 @@ public class JsonArea extends CodeEditor {
 	@Override
 	public void drawContentView(GUIContext context) {
 		super.drawContentView(context);
+		// move the popup while drawing, removing it waits for screenTick
 		if (popupOpen() && (getScrollX() != scrollX || getScrollY() != scrollY)) {
 			scrollX = getScrollX();
 			scrollY = getScrollY();
@@ -289,6 +295,7 @@ public class JsonArea extends CodeEditor {
 		return offset;
 	}
 
+	// CodeEditor auto indent drops tabs
 	@Override
 	protected void insertNewLine() {
 		int line = getCursorLine();

@@ -67,6 +67,7 @@ final class StageWindow extends OwnWindow {
 
 	@Override
 	protected void draw(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+		// playback advances on draw, do it here while minimized
 		if (EditorWindow.minimized(screen)) screen.frame();
 		graphics.fill(0, 0, surface().guiScaledWidth(), surface().guiScaledHeight(), EditorTheme.current().back);
 		getModularUI().getWidget().render(graphics, mouseX, mouseY, partialTick, surface());

@@ -1,6 +1,5 @@
-package com.alexander.ucm.neoforge.client.editor.anim;
+package com.alexander.ucm.neoforge.client.editor;
 
-import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
@@ -8,10 +7,10 @@ import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 
 import java.util.function.Consumer;
 
-final class Divider extends UIElement {
+public final class Divider extends UIElement {
 	private final boolean upright;
 
-	Divider(boolean upright, Consumer<Float> moved) {
+	public Divider(boolean upright, Consumer<Float> moved) {
 		this.upright = upright;
 		if (upright) layout(l -> l.width(5).heightPercent(100));
 		else layout(l -> l.height(5).widthPercent(100));
@@ -28,6 +27,9 @@ final class Divider extends UIElement {
 	public void drawBackgroundAdditional(GUIContext context) {
 		int color = isHover() ? EditorTheme.current().selected : EditorTheme.current().pickedLane;
 		if (upright) DrawerHelper.drawSolidRect(context.graphics, (int) getPositionX() + 2, (int) (getPositionY() + getSizeHeight() / 2) - 10, 1, 20, color);
-		else DrawerHelper.drawSolidRect(context.graphics, (int) (getPositionX() + getSizeWidth() / 2) - 10, (int) getPositionY() + 2, 20, 1, color);
+		else {
+			int x = (int) (getPositionX() + getSizeWidth() / 2) - 10;
+			DrawerHelper.drawSolidRect(context.graphics, x, (int) getPositionY() + 2, 20, 1, color);
+		}
 	}
 }

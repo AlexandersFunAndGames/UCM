@@ -51,7 +51,7 @@ class GuideBox extends UIElement {
 	private GuideStep last;
 	private boolean scrolled;
 	private boolean cramped;
-	private float roomX, roomY;
+	private float rootWidth, rootHeight;
 
 	GuideBox(FittedScreen screen) {
 		this.screen = screen;
@@ -74,17 +74,21 @@ class GuideBox extends UIElement {
 			Guide.skip();
 			Guide.stop();
 		});
-		UIElement buttons = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).justifyContent(AlignContent.FLEX_END).gapAll(4))
+		UIElement buttons = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).justifyContent(AlignContent.FLEX_END)
+			.gapAll(4))
 			.addChildren(spawn, skip, stop, next, finish);
 		body.layout(l -> l.widthPercent(100).gapAll(5)).addChildren(title, text, link, well, buttons);
-		addChildren(new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(where, fold, close, goOn), body);
+		UIElement top = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4))
+			.addChildren(where, fold, close, goOn);
+		addChildren(top, body);
 
 		UIElement inner = new UIElement().setAllowHitTest(false).layout(l -> l.widthPercent(100).heightPercent(100));
 		frame.setAllowHitTest(false).style(s -> s.zIndex(40)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).paddingAll(1)).addChild(inner);
 	}
 
 	void tick() {
-		if (!UCMClientConfig.TUTORIAL_OFFERED.get() && !screen.asking() && screen.showing().script()) GuideDialogs.offer(screen);
+		boolean offer = UCMClientConfig.TUTORIAL_BUTTON.get() && !UCMClientConfig.TUTORIAL_OFFERED.get();
+		if (offer && !screen.asking() && screen.showing().script()) GuideDialogs.offer(screen);
 		Showing now = Guide.isRunning() ? screen.showing() : null;
 		GuideStep step = now == null ? null : Guide.tick(now);
 		if (step != null) stopped = false;
@@ -96,6 +100,7 @@ class GuideBox extends UIElement {
 		}
 		UIElement root = screen.getModularUI().ui.rootElement;
 		if (getParent() == null) root.addChild(this);
+		// or a click in the box closes the open dialog
 		if (screen.asking() && screen.dialog != asked) {
 			asked = screen.dialog;
 			asked.addExternalElement(this);
@@ -111,11 +116,12 @@ class GuideBox extends UIElement {
 		}
 		if (frame.getParent() == null) root.addChild(frame);
 		if (step != last) scrolled = false;
-		boolean fresh = step != last || root.getSizeWidth() > roomX || root.getSizeHeight() > roomY;
+		// the box size is stale right after a step change
+		boolean fresh = step != last || root.getSizeWidth() > rootWidth || root.getSizeHeight() > rootHeight;
 		if (fresh) cramped = false;
 		last = step;
-		roomX = root.getSizeWidth();
-		roomY = root.getSizeHeight();
+		rootWidth = root.getSizeWidth();
+		rootHeight = root.getSizeHeight();
 		boolean reading = now.asking().equals("link") || now.asking().equals("sounds");
 		GuideStep.Back back = reading ? null : step.needs().back(now);
 		boolean beside = step.needs().isOutside() && EditorWindow.hosts(screen);
@@ -126,10 +132,11 @@ class GuideBox extends UIElement {
 			scrolled = true;
 			for (String id : outline) root.selectId(id).filter(GuideBox::isShown).findFirst().ifPresent(GuideBox::reveal);
 		}
-		ScreenRectangle target = about == null ? null : seen(about);
+		ScreenRectangle target = about == null ? null : visibleArea(about);
 		frame(target);
 		for (UIElement list : root.getChildren()) {
-			if ((list.hasClass("__selector_dialog__") || list.hasClass("__search-component_dialog__")) && list.getStyle().zIndex() < 40) list.style(s -> s.zIndex(45));
+			boolean dropdown = list.hasClass("__selector_dialog__") || list.hasClass("__search-component_dialog__");
+			if (dropdown && list.getStyle().zIndex() < 40) list.style(s -> s.zIndex(45));
 		}
 		boolean covers = place(root, target, outline);
 		if (!fresh && covers) cramped = true;
@@ -139,7 +146,7 @@ class GuideBox extends UIElement {
 
 	private void dismiss() {
 		stopped = false;
-		screen.say(Component.translatable("ucm.tutorial.offer.later"));
+		if (UCMClientConfig.TUTORIAL_BUTTON.get()) screen.say(Component.translatable("ucm.tutorial.offer.later"));
 	}
 
 	private void say(GuideStep step, @Nullable GuideStep.Back back, String suffix) {
@@ -151,10 +158,14 @@ class GuideBox extends UIElement {
 		boolean end = step.isEnd(), taken = back == null && step.needs().isOutside() && Guide.isTaken();
 		Component name = Component.translatable("ucm.tutorial." + step.chapter());
 		List<GuideStep> steps = GuideStep.chapter(step.chapter());
-		where.setText((end ? name.copy() : Component.translatable("ucm.tutorial.step", name, steps.indexOf(step) + 1, steps.size() - 1)).withColor(theme.faded));
+		MutableComponent progress = end ? name.copy() : Component.translatable("ucm.tutorial.step", name, steps.indexOf(step) + 1, steps.size() - 1);
+		where.setText(progress.withColor(theme.faded));
 		title.setText(Component.translatable(step.lang("title")).withStyle(ChatFormatting.BOLD));
 		text.setText(step.lang("text" + suffix));
-		if (!end) todo.setText((taken ? taken() : Component.translatable(back == null ? step.lang("do" + suffix) : back.lang())).withColor(theme.selected & 0xFFFFFF));
+		if (!end) {
+			MutableComponent task = taken ? taken() : Component.translatable(back == null ? step.lang("do" + suffix) : back.lang());
+			todo.setText(task.withColor(theme.selected & 0xFFFFFF));
+		}
 		text.setDisplay(back == null && !cramped);
 		well.setDisplay(!end);
 		if (step.link() != null) link.setText(step.link().lang());
@@ -174,12 +185,17 @@ class GuideBox extends UIElement {
 
 	private static MutableComponent taken() {
 		EntityType<?> mob = Guide.mob();
-		return mob == null || mob == EntityType.ZOMBIE ? Component.translatable("ucm.tutorial.peaceful") : Component.translatable("ucm.tutorial.peaceful.other", mob.getDescription());
+		return mob == null || mob == EntityType.ZOMBIE
+			? Component.translatable("ucm.tutorial.peaceful")
+			: Component.translatable("ucm.tutorial.peaceful.other", mob.getDescription());
 	}
 
 	private static void spawn() {
 		EntityType<?> mob = Guide.mob();
-		String cap = mob == EntityType.ZOMBIE ? " {ArmorItems:[{},{},{},{id:\"minecraft:leather_helmet\",count:1,components:{\"minecraft:unbreakable\":{}}}]}" : "";
+		String cap = mob == EntityType.ZOMBIE
+			? " {ArmorItems:[{},{},{},{id:\"minecraft:leather_helmet\",count:1,components:{\"minecraft:unbreakable\":{}}}]}"
+			: "";
+		// rotated ~ 0 or it spawns underground when looking down
 		Minecraft.getInstance().player.connection.sendCommand("execute rotated ~ 0 run summon " + EntityType.getKey(mob) + " ^ ^ ^3" + cap);
 	}
 
@@ -201,21 +217,22 @@ class GuideBox extends UIElement {
 	}
 
 	private static void reveal(UIElement element) {
-		ScreenRectangle seen = seen(element);
+		ScreenRectangle visible = visibleArea(element);
 		ScrollerView list = element.getFirstAncestorOfType(ScrollerView.class);
-		if (list == null || seen != null && seen.height() >= (int) element.getSizeHeight()) return;
+		if (list == null || visible != null && visible.height() >= (int) element.getSizeHeight()) return;
+		// scrollToChild only works for direct children
 		float range = list.viewContainer.getSizeHeight() - list.viewPort.getContentHeight();
 		if (range > 0) list.verticalScroller.setValue(Math.clamp((element.getPositionY() - list.viewContainer.getPositionY() - 20) / range, 0, 1), true);
 	}
 
 	@Nullable
-	private static ScreenRectangle seen(UIElement element) {
-		ScreenRectangle seen = area(element);
-		for (UIElement in = element; in != null && seen != null; in = in.getParent()) {
+	private static ScreenRectangle visibleArea(UIElement element) {
+		ScreenRectangle visible = area(element);
+		for (UIElement in = element; in != null && visible != null; in = in.getParent()) {
 			if (!in.isDisplayed()) return null;
-			if (in != element && !in.getStyle().overflowVisible()) seen = seen.intersection(area(in));
+			if (in != element && !in.getStyle().overflowVisible()) visible = visible.intersection(area(in));
 		}
-		return seen;
+		return visible;
 	}
 
 	private static ScreenRectangle area(UIElement element) {
@@ -233,14 +250,15 @@ class GuideBox extends UIElement {
 		int width = (int) getSizeWidth(), height = (int) getSizeHeight();
 		int right = (int) root.getSizeWidth() - width - GAP, bottom = (int) root.getSizeHeight() - height - GAP;
 		int low = Math.max(GAP, bottom);
-		ScreenRectangle blocks = outline.contains("block_search") ? root.selectId("palette").findFirst().map(GuideBox::seen).orElse(null) : null;
+		ScreenRectangle blocks = outline.contains("block_search") ? root.selectId("palette").findFirst().map(GuideBox::visibleArea).orElse(null) : null;
 		if (blocks != null) right = Math.max(GAP, blocks.left() - width - GAP);
 		int edge = right;
 		ScreenRectangle dialog = screen.asking() ? area(screen.dialog.overlay) : null;
-		List<ScreenRectangle> kept = kept(root, outline);
-		ToIntFunction<ScreenRectangle> cost = spot -> covered(spot, target) * 100 + covered(spot, dialog) + kept.stream().mapToInt(area -> covered(spot, area)).sum();
+		List<ScreenRectangle> avoid = keepClear(root, outline);
+		ToIntFunction<ScreenRectangle> cost = spot -> covered(spot, target) * 100 + covered(spot, dialog)
+			+ avoid.stream().mapToInt(area -> covered(spot, area)).sum();
 		List<Integer> tops = new ArrayList<>(List.of(low, GAP));
-		Stream.concat(Stream.of(target, dialog), kept.stream()).filter(Objects::nonNull).forEach(area -> {
+		Stream.concat(Stream.of(target, dialog), avoid.stream()).filter(Objects::nonNull).forEach(area -> {
 			tops.add(Math.clamp(area.top() - height - GAP, GAP, low));
 			tops.add(Math.clamp(area.bottom() + GAP, GAP, low));
 		});
@@ -261,9 +279,11 @@ class GuideBox extends UIElement {
 		return covers;
 	}
 
-	private static List<ScreenRectangle> kept(UIElement root, List<String> outline) {
-		Stream<ScreenRectangle> mob = root.selectId("stage").map(GuideBox::area).map(area -> new ScreenRectangle(area.left() + area.width() * 3 / 8, area.top(), area.width() / 4, area.height()));
-		Stream<ScreenRectangle> rest = Stream.concat(Stream.of("bone_row"), outline.stream()).flatMap(root::selectId).map(GuideBox::seen).filter(Objects::nonNull);
+	private static List<ScreenRectangle> keepClear(UIElement root, List<String> outline) {
+		Stream<ScreenRectangle> mob = root.selectId("stage").map(GuideBox::area)
+			.map(area -> new ScreenRectangle(area.left() + area.width() * 3 / 8, area.top(), area.width() / 4, area.height()));
+		Stream<ScreenRectangle> rest = Stream.concat(Stream.of("bone_row"), outline.stream()).flatMap(root::selectId)
+			.map(GuideBox::visibleArea).filter(Objects::nonNull);
 		return Stream.concat(mob, rest).toList();
 	}
 

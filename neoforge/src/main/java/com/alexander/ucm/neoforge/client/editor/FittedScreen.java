@@ -31,7 +31,6 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		if (EditorWindow.hosts(this)) putBack();
 		else popOut();
 	});
-	protected final Button theme = Themes.button(this::roomForStyle, this::restyled);
 	protected final Button tutorial = new Button();
 	protected final PackZips zips = new PackZips(this);
 	private final GuideBox guide = new GuideBox(this);
@@ -42,6 +41,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	protected FittedScreen(UIElement root, Component title) {
 		super(Themes.ui(root), title);
 		tutorial.setText("ucm.editor.start.tutorial").setOnClick(e -> GuideDialogs.chapters(this)).setId("tutorial");
+		tutorial.setDisplay(UCMClientConfig.TUTORIAL_BUTTON.get());
 	}
 
 	protected abstract void show(Dialog dialog);
@@ -51,8 +51,6 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	protected abstract void gone();
 
 	protected abstract FittedScreen fresh();
-
-	protected abstract void restyled();
 
 	protected abstract void say(Component message);
 
@@ -107,6 +105,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	@Override
 	public void tick() {
 		super.tick();
+		tutorial.setDisplay(UCMClientConfig.TUTORIAL_BUTTON.get());
 		Themes.mark(tutorial, !UCMClientConfig.TUTORIAL_OPENED.get());
 		guide.tick();
 	}
@@ -126,12 +125,9 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 			return;
 		}
 		boolean own = hosted != null || UCMClientConfig.EDITOR_WINDOW.get() && !(mc.screen instanceof FittedScreen);
+		EditorTheme.take();
 		FittedScreen next = make.get();
 		if (!own || !EditorWindow.show(next)) mc.setScreen(next);
-	}
-
-	private boolean roomForStyle() {
-		return width >= 510;
 	}
 
 	private void popOut() {
@@ -240,7 +236,6 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	@Override
 	public void init() {
 		super.init();
-		Themes.label(theme, roomForStyle());
 		window.style(s -> s.tooltips(Component.translatable(EditorWindow.hosts(this) ? "ucm.editor.window.back" : "ucm.editor.window.out")));
 		boolean auto = minecraft.options.guiScale().get() == 0 && UCMClientConfig.EDITOR_GUI_SCALE.get() == 0;
 		if (warned || !auto || !UCMClientConfig.AUTO_SCALE_WARNING.get()) return;
