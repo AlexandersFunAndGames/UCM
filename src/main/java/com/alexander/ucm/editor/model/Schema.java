@@ -120,6 +120,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 
 	private static final Obj ENTITY_TAG = tag(IdKind.ENTITIES);
 	private static final Obj ITEM_TAG = tag(IdKind.ITEM);
+	private static final Dict LANG = new Dict(null, Simple.STRING);
 
 	public Schema(ResourceLocation file, IdSource ids) {
 		this(file, ids, Map.of());
@@ -177,7 +178,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	}
 
 	@Nullable
-	private Obj top() {
+	private Shape top() {
 		return switch (folder()) {
 			case "events" -> EVENT;
 			case "functions" -> FUNCTION;
@@ -190,6 +191,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case "rows" -> ROW;
 			case "keys" -> KEY;
 			case "tags" -> file.getPath().startsWith(TagFiles.ITEMS) ? ITEM_TAG : ENTITY_TAG;
+			case "lang" -> LANG;
 			default -> null;
 		};
 	}

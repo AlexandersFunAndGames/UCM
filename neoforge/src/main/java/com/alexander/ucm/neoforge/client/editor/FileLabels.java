@@ -6,6 +6,9 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
+import javax.annotation.Nullable;
+import java.util.List;
+
 final class FileLabels {
 	static Component colored(TreeNode<String, EditorFiles.File> node) {
 		int colon = node.getKey().indexOf(':');
@@ -15,12 +18,23 @@ final class FileLabels {
 
 	static Component label(TreeNode<String, EditorFiles.File> node) {
 		EditorFiles.File entry = node.getContent();
-		if (entry == null) return Component.literal(node.getKey().substring(node.getKey().indexOf(':') + 1));
+		if (entry == null) {
+			String folder = node.getKey().substring(node.getKey().indexOf(':') + 1);
+			return folder.equals("lang") ? Component.translatable("ucm.editor.folder.lang") : Component.literal(folder);
+		}
 		Component name = name(ResourceLocation.parse(entry.id()).getPath());
 		if (!entry.editable() && entry.errors() > 0) return Component.translatable("ucm.editor.file.read_only_errors", name, entry.errors());
 		if (!entry.editable()) return Component.translatable("ucm.editor.file.read_only", name);
 		if (entry.errors() > 0) return Component.translatable("ucm.editor.file.errors", name, entry.errors());
 		return name;
+	}
+
+	static Component renamed(List<String> used, @Nullable EditorFiles.File back) {
+		Object names = String.join(", ", used.subList(0, Math.min(3, used.size())));
+		if (used.size() > 3) names = Component.translatable("ucm.editor.renamed.more", names, used.size() - 3);
+		if (back == null) return used.isEmpty() ? Component.translatable("ucm.editor.renamed") : Component.translatable("ucm.editor.renamed.used", names);
+		String pack = back.pack().substring(back.pack().indexOf('/') + 1);
+		return used.isEmpty() ? Component.translatable("ucm.editor.renamed.back", pack) : Component.translatable("ucm.editor.renamed.back.used", pack, names);
 	}
 
 	static Component name(String path) {

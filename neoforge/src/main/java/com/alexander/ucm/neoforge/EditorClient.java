@@ -7,6 +7,7 @@ import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.editor.anim.MobAttack;
 import com.alexander.ucm.editor.model.ScriptFile;
+import com.alexander.ucm.neoforge.client.WorldAssets;
 import com.alexander.ucm.neoforge.client.editor.EditorScreen;
 import com.alexander.ucm.neoforge.client.editor.Guide;
 import com.alexander.ucm.neoforge.client.editor.PackTransfer;
@@ -50,6 +51,7 @@ public final class EditorClient {
 	@Nullable
 	public static Script script;
 	public static final List<Draft> HISTORY = new ArrayList<>();
+	// state of the editor's own window, kept here because the window class needs ldlib2
 	public static boolean windowFocused, drawingWindow;
 
 	public record Script(String id, String text, String base) {
@@ -117,6 +119,7 @@ public final class EditorClient {
 	}
 
 	static void packs(List<EditorPacks.Pack> packs) {
+		// keep the open pack when the list only reorders. a new world's ucm pack isn't listed yet
 		boolean gone = isListed(EditorClient.packs) && !isListed(packs);
 		if (gone || !gotPacks) pack = packs.isEmpty() ? EditorFiles.PACK : packs.getFirst().id();
 		packGone |= gone;
@@ -144,6 +147,7 @@ public final class EditorClient {
 		files = deleted.files();
 		if (deleted.ok()) packGone = false;
 		if (listener != null) listener.deleted(deleted);
+		if (deleted.ok()) WorldAssets.refresh();
 	}
 
 	public static void exported(boolean ok, String message, @Nullable Path file) {
@@ -152,6 +156,7 @@ public final class EditorClient {
 
 	public static void imported(EditorPacks.Imported imported) {
 		if (listener != null) listener.imported(imported);
+		if (imported.ok()) WorldAssets.imported(imported.id());
 	}
 
 	static void source(EditorFiles.Source source) {
@@ -169,6 +174,8 @@ public final class EditorClient {
 		EditorClient.result = result;
 		files = result.files();
 		if (listener != null) listener.result(batch, result);
+		// imports send one with the pack's id too, imported() handles those
+		if (result.ok() && !result.id().startsWith(EditorFiles.FOLDER_PACK)) WorldAssets.saved(result.id());
 	}
 
 	static void clear() {

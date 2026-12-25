@@ -2,7 +2,6 @@ package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.EditorPacks;
-import com.alexander.ucm.neoforge.client.editor.PackTransfer;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -20,7 +19,7 @@ public record EditorImportedPayload(EditorPacks.Imported imported) implements Cu
 		EditorPacks.Imported::new).map(EditorImportedPayload::new, EditorImportedPayload::imported);
 
 	public void handle(IPayloadContext context) {
-		PackTransfer.imported(imported);
+		EditorClient.imported(imported);
 	}
 
 	@Override

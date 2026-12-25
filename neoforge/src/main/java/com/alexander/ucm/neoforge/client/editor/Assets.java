@@ -1,0 +1,158 @@
+package com.alexander.ucm.neoforge.client.editor;
+
+import com.alexander.ucm.Constants;
+import com.alexander.ucm.editor.AssetFiles;
+import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.Starters;
+import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.EditorCopyPayload;
+import com.alexander.ucm.neoforge.EditorUploadPayload;
+import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.alexander.ucm.neoforge.client.WorldAssets;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.apache.commons.lang3.StringUtils;
+
+import javax.annotation.Nullable;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.UnaryOperator;
+
+class Assets {
+	private static final String PARTICLES = "textures/particle/", OTHERS = "textures/";
+
+	private final EditorScreen screen;
+	@Nullable
+	private String adding;
+	@Nullable
+	private Component said;
+
+	Assets(EditorScreen screen) {
+		this.screen = screen;
+	}
+
+	static boolean is(@Nullable String id) {
+		return id != null && AssetFiles.isBinary(ResourceLocation.parse(id).getPath());
+	}
+
+	void copy(String from, String to) {
+		if (!screen.waiting()) screen.inPack(() -> PacketDistributor.sendToServer(new EditorCopyPayload(EditorClient.pack, from, to)));
+	}
+
+	void choose(String folder) {
+		String type = folder.equals("textures") ? ".png" : ".ogg";
+		screen.zips.pick("ucm.editor.asset.choose." + folder, Dialog.suffixFilter(type), file -> file.getName().toLowerCase(Locale.ROOT).endsWith(type) && file.isFile(),
+			"ucm.editor.pack.icon.choose", "ucm.editor.asset.limits." + folder, file -> read(folder, type, file));
+	}
+
+	private void read(String folder, String type, File file) {
+		Util.ioPool().execute(() -> {
+			byte[] bytes;
+			try (InputStream in = new FileInputStream(file)) {
+				bytes = in.readNBytes(AssetFiles.MAX_OGG + 1);
+			} catch (IOException e) {
+				Constants.LOGGER.warn("Couldn't read {}", file, e);
+				Minecraft.getInstance().execute(() -> screen.say(Component.translatable("ucm.editor.zip.unreadable", file.getName())));
+				return;
+			}
+			String refused = AssetFiles.refused(folder + "/file" + type, bytes);
+			Minecraft.getInstance().execute(() -> {
+				if (EditorClient.listener != screen) return;
+				if (refused != null) screen.say(Component.translatable(refused));
+				else ask(folder, type, file.getName(), bytes);
+			});
+		});
+	}
+
+	private void ask(String folder, String type, String fileName, byte[] bytes) {
+		Selector<String> use = new Selector<String>().setCandidates(List.of(PARTICLES, OTHERS)).setSelected(PARTICLES, false);
+		use.setCandidateUIProvider(in -> new Label().setText(in.equals(OTHERS) ? "ucm.editor.asset.use.other" : "ucm.editor.asset.use.particle"));
+		UIElement useRow = EditorScreen.field("ucm.editor.asset.use", use);
+		useRow.setDisplay(type.equals(".png"));
+		UnaryOperator<String> id = name -> PackPicker.namespace() + ":" + (type.equals(".png") ? use.getValue() : "sounds/") + name + type;
+		NewThing ask = new NewThing("ucm.editor.asset.new." + folder, "ucm.editor.asset.hint." + folder, name -> taken(id.apply(name)), name -> send(id.apply(name), bytes), useRow, note()) {
+			@Override
+			String name(String typed) {
+				return EditorFiles.name(StringUtils.removeEndIgnoreCase(typed.trim(), type)).replace('.', '_');
+			}
+		};
+		use.setOnValueChanged(picked -> ask.check());
+		ask.suggest(StringUtils.left(ask.name(fileName), 64));
+		ask.setId("new_asset");
+		screen.show(ask);
+	}
+
+	void language() {
+		NewThing ask = new NewThing("ucm.editor.asset.new.lang", "ucm.editor.asset.hint.lang", code -> taken(lang(code)),
+			code -> screen.leave(() -> screen.open(lang(code), Starters.of("lang"))), note());
+		ask.suggest("en_us");
+		ask.setId("new_lang");
+		screen.show(ask);
+	}
+
+	private static String lang(String code) {
+		return PackPicker.namespace() + ":lang/" + code;
+	}
+
+	@Nullable
+	private static Component taken(String id) {
+		boolean taken = EditorClient.files.stream().anyMatch(file -> file.id().equals(id) && (file.packs().isEmpty() || file.packs().containsKey(EditorClient.pack)));
+		return taken ? Component.translatable("ucm.animator.new.taken", id.substring(id.lastIndexOf('/') + 1)) : null;
+	}
+
+	private void send(String id, byte[] bytes) {
+		if (screen.waiting()) return;
+		boolean sent = PackTransfer.send(bytes, new EditorUploadPayload(EditorClient.pack, id));
+		if (sent) adding = id;
+		screen.say(Component.translatable(sent ? "ucm.editor.asset.adding" : "ucm.editor.zip.busy"));
+	}
+
+	boolean added(EditorFiles.Result result) {
+		if (!result.id().equals(adding)) return false;
+		adding = null;
+		return result.ok();
+	}
+
+	void reloading(EditorFiles.Result result) {
+		if (!result.ok() || !WorldAssets.reloads(result.id())) return;
+		said = screen.status.getText();
+		screen.say(Component.translatable("ucm.editor.asset.reloading", said));
+	}
+
+	void reloaded() {
+		if (said != null && screen.status.getText().equals(Component.translatable("ucm.editor.asset.reloading", said))) screen.say(said);
+		said = null;
+	}
+
+	@Nullable
+	static Component missing() {
+		if (Minecraft.getInstance().getSingleplayerServer() == null) return Component.translatable("ucm.editor.asset.server");
+		return UCMClientConfig.WORLD_ASSETS.get() ? null : Component.translatable("ucm.editor.asset.off");
+	}
+
+	static Label note() {
+		Component missing = missing();
+		Label note = wrapped(missing == null ? Component.empty() : missing);
+		note.setDisplay(missing != null);
+		return note;
+	}
+
+	static Label wrapped(Component text) {
+		Label label = new Label();
+		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		label.setText(text).layout(l -> l.widthPercent(100));
+		return label;
+	}
+}

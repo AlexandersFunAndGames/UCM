@@ -73,6 +73,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.editor_pause")
 		.define("editor_pause", true);
 
+	public static final ModConfigSpec.BooleanValue WORLD_ASSETS = BUILDER
+		.comment("In single player the game loads the textures, sounds and language files in the packs of a world, and reloads its resources when you join, leave or change one of them in the editor. A change here counts from the next world you join")
+		.translation("ucm.configuration.world_assets")
+		.define("world_assets", true);
+
 	public static final ModConfigSpec.ConfigValue<List<? extends Integer>> EDITOR_WINDOW_BOUNDS = BUILDER
 		.comment("Where that window was last time: x, y, width and height. Empty puts it wherever your system wants")
 		.translation("ucm.configuration.editor_window_bounds")

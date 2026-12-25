@@ -11,16 +11,19 @@ import com.alexander.ucm.neoforge.client.editor.anim.StartAnimator;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -40,26 +43,33 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 class NewKinds extends Dialog {
-	static final List<String> FOLDERS = List.of("events", "functions", "data", "tables", "goals", "ai", "attacks", "animations", "keys", "tags");
+	static final List<String> FOLDERS = List.of("events", "functions", "data", "tables", "goals", "ai", "attacks", "animations", "keys", "tags", "textures", "sounds", "lang");
 
 	private final EditorScreen screen;
 	private final Consumer<String> plain;
+	private final UIElement kinds = new UIElement();
 
 	NewKinds(EditorScreen screen, Consumer<String> plain) {
 		this.screen = screen;
 		this.plain = plain;
 		setTitle("ucm.editor.new");
 		setId("new_kinds");
-		overlay.layout(l -> l.width(220));
+		overlay.layout(l -> l.width(404).maxWidthPercent(92).maxHeightPercent(92));
+		ScrollerView rows = new ScrollerView();
+		rows.scrollerStyle(s -> s.adaptiveHeight(true)).layout(l -> l.widthPercent(100).flexShrink(1).minHeight(30));
+		rows.viewPort.layout(l -> l.paddingAll(0)).style(s -> s.background(IGuiTexture.EMPTY));
+		kinds.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(2));
 		FOLDERS.forEach(this::kind);
+		contentContainer.layout(l -> l.flexShrink(1).minHeight(0));
+		addContent(rows.addScrollViewChild(kinds));
 		addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> close()));
 	}
 
 	private void kind(String folder) {
 		Button pick = new Button().setText("ucm.editor.new.folder." + folder);
 		pick.setId("kind_" + folder);
-		pick.layout(l -> l.widthPercent(100));
-		addContent(pick.setOnClick(e -> {
+		pick.layout(l -> l.width(190).flexGrow(1));
+		kinds.addChild(pick.setOnClick(e -> {
 			close();
 			pick(folder);
 		}));
@@ -72,6 +82,8 @@ class NewKinds extends Dialog {
 			case "attacks" -> askAttack();
 			case "animations" -> askAnimation();
 			case "tags" -> askTag();
+			case "textures", "sounds" -> screen.assets.choose(folder);
+			case "lang" -> screen.assets.language();
 			default -> screen.show(new NewFile(folder, plain));
 		}
 	}

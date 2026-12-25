@@ -43,6 +43,7 @@ public final class ClientIds {
 	};
 
 	public static Collection<String> ids(IdKind kind) {
+		// not cached, a server reload can change the pack keys
 		return kind == IdKind.KEY ? load(kind) : CACHE.computeIfAbsent(kind, ClientIds::load);
 	}
 
@@ -67,16 +68,21 @@ public final class ClientIds {
 			case KEY -> PackKeys.ids();
 			case MEMORY -> names(BuiltInRegistries.MEMORY_MODULE_TYPE);
 			case PARTICLE -> names(BuiltInRegistries.PARTICLE_TYPE);
-			case PARTICLE_SPRITE -> sorted(((TextureAtlas) Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES)).getTextures().keySet().stream()
-				.filter(id -> !id.equals(MissingTextureAtlasSprite.getLocation())));
-			case SOUND -> names(BuiltInRegistries.SOUND_EVENT);
+			case PARTICLE_SPRITE -> {
+				var atlas = (TextureAtlas) Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES);
+				yield sorted(atlas.getTextures().keySet().stream().filter(id -> !id.equals(MissingTextureAtlasSprite.getLocation())));
+			}
+			case SOUND -> sorted(Stream.concat(BuiltInRegistries.SOUND_EVENT.keySet().stream(),
+				Minecraft.getInstance().getSoundManager().getAvailableSounds().stream()).distinct());
 			case TABLE -> files(Table.TABLES);
 			case COMBINE, ENTITY_KINDS, OPERATION, PROPERTY, SOUND_SOURCE -> IdSource.COMMON.ids(kind);
 		};
 	}
 
 	private static List<String> scripted(Collection<ResourceLocation> ids) {
-		return ids.stream().map(id -> id.getNamespace().equals(Constants.MOD_ID) ? id.getPath() : id.toString()).sorted().toList();
+		return ids.stream()
+			.map(id -> id.getNamespace().equals(Constants.MOD_ID) ? id.getPath() : id.toString())
+			.sorted().toList();
 	}
 
 	private static List<String> names(Registry<?> registry) {

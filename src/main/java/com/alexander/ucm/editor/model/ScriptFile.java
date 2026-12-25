@@ -46,6 +46,9 @@ public final class ScriptFile {
 		AI,
 		KEY,
 		TAG,
+		TEXTURE,
+		SOUND,
+		LANG,
 		ROW("actions", "value"),
 		OTHER;
 
@@ -67,6 +70,9 @@ public final class ScriptFile {
 				case "ai" -> AI;
 				case "keys" -> KEY;
 				case "tags" -> TAG;
+				case "textures" -> TEXTURE;
+				case "sounds" -> SOUND;
+				case "lang" -> LANG;
 				case "rows" -> ROW;
 				default -> OTHER;
 			};
@@ -184,6 +190,14 @@ public final class ScriptFile {
 
 	public void clearHeader(String key) {
 		edit(() -> fields.remove(key));
+	}
+
+	public void renameHeader(String from, String to) {
+		edit(() -> {
+			Map<String, Slot> before = new LinkedHashMap<>(fields);
+			fields.clear();
+			before.forEach((key, slot) -> fields.put(key.equals(from) ? to : key, slot));
+		});
 	}
 
 	public void setTrigger(String picked) {

@@ -15,7 +15,7 @@ public record EditorExportedPayload(String folder, String message, int size, int
 		ByteBufCodecs.STRING_UTF8, EditorExportedPayload::message,
 		ByteBufCodecs.VAR_INT, EditorExportedPayload::size,
 		ByteBufCodecs.VAR_INT, EditorExportedPayload::from,
-		ByteBufCodecs.byteArray(EditorImportPayload.PIECE), EditorExportedPayload::bytes,
+		ByteBufCodecs.byteArray(EditorPiecePayload.SIZE), EditorExportedPayload::bytes,
 		EditorExportedPayload::new);
 
 	public void handle(IPayloadContext context) {

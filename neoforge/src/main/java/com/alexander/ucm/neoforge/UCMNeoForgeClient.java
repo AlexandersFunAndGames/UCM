@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.neoforge.client.PackKeys;
+import com.alexander.ucm.neoforge.client.WorldAssets;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelExport;
@@ -70,6 +71,7 @@ public class UCMNeoForgeClient {
 		modEventBus.addListener(EntityRenderersEvent.AddLayers.class, event -> RecordedCopies.remeasure());
 		modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerEntityRenderer(UCMEntities.THROWN_WEAPON, ThrownWeaponRenderer::new));
 		modEventBus.addListener(SeeThrough::register);
+		modEventBus.addListener(WorldAssets::register);
 		if (ModList.get().isLoaded("punchy")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(PunchyCompat::register));
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
 			EditorClient.clear();
@@ -80,19 +82,29 @@ public class UCMNeoForgeClient {
 			LocalMoves.reset();
 			PackKeys.clear();
 			SeeThrough.free();
+			WorldAssets.refresh();
 		});
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.Clone.class, event -> {
 			if (event.getOldPlayer().isDeadOrDying()) LocalAttacks.reset();
 		});
+		// after a /reload the tags arrive after our files
 		NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.class, event -> {
 			if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED) ClientMoves.moves().tagsChanged();
 		});
-		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> EditorClient.clear());
-		if (ModList.get().isLoaded("ldlib2")) EditorWindow.register();
+		// an open editor is removed after logout cleared everything, clear again
+		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> {
+			EditorClient.clear();
+			WorldAssets.refresh();
+		});
+		// registered after the logout listener above, same reason
+		if (ModList.get().isLoaded("ldlib2")) EditorWindow.register(modEventBus);
+		// pack keys go before attacks, some attacks start from one
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> PackKeys.tick());
+		// attacks go before LocalMoves, which drops the clicks nothing took
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalAttacks.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalMoves.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalRows.tick());
+		// after everyone moved, the server's positions lag a few ticks
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalRows.carryAlong());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> GuideToast.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> EditorClient.keys());
@@ -108,7 +120,8 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, event -> LocalMoves.input(event.getInput()));
 		NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, event -> {
 			Minecraft mc = Minecraft.getInstance();
-			if (event.isUseItem() && (LocalMoves.blocksUse() || LocalAttacks.blocksUse() || event.getHand() == InteractionHand.OFF_HAND && ClientMoves.moves().twoHanded(mc.player))) {
+			if (event.isUseItem() && (LocalMoves.blocksUse() || LocalAttacks.blocksUse()
+				|| event.getHand() == InteractionHand.OFF_HAND && ClientMoves.moves().twoHanded(mc.player))) {
 				event.setCanceled(true);
 				event.setSwingHand(false);
 				return;
@@ -128,12 +141,15 @@ public class UCMNeoForgeClient {
 		});
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, event -> {
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) SeeThrough.composite();
-			if (event.getStage() == (Minecraft.useShaderTransparency() ? RenderLevelStageEvent.Stage.AFTER_LEVEL : RenderLevelStageEvent.Stage.AFTER_PARTICLES)) SeeThrough.cover();
+			// fancy rain and clouds draw after particles, the depth from cover() keeps them off the body
+			if (event.getStage() == (Minecraft.useShaderTransparency() ? RenderLevelStageEvent.Stage.AFTER_LEVEL : RenderLevelStageEvent.Stage.AFTER_PARTICLES))
+				SeeThrough.cover();
 		});
 		NeoForge.EVENT_BUS.addListener(RenderHandEvent.class, event -> {
 			if (FirstPerson.bodyWeight() == 1) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(ItemTooltipEvent.class, MoveTooltip::add);
+		// ldlib puts tooltips above the mouse, the editors' top row has no room there
 		NeoForge.EVENT_BUS.addListener(RenderTooltipEvent.Pre.class, event -> {
 			boolean onEditor = EditorClient.drawingWindow || EditorClient.listener != null && EditorClient.listener == Minecraft.getInstance().screen;
 			if (onEditor && event.getY() < 24) event.setY(event.getY() + 24);

@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.SharedConstants;
 import net.minecraft.Util;
 import net.minecraft.resources.ResourceLocation;
@@ -11,6 +12,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.util.GsonHelper;
+import net.minecraft.util.InclusiveRange;
 import net.minecraft.util.PngInfo;
 import net.minecraft.world.level.storage.LevelResource;
 import org.apache.commons.io.FileUtils;
@@ -77,9 +79,13 @@ public final class EditorPacks {
 			Constants.LOGGER.warn("Couldn't list the world's data packs", e);
 		}
 		Collection<String> on = server.getPackRepository().getSelectedIds();
-		return changed.keySet().stream().sorted(Comparator.comparing((Pack pack) -> !on.contains(pack.id())).thenComparing(changed::get, Comparator.reverseOrder()).thenComparing(Pack::id)).toList();
+		Comparator<Pack> order = Comparator.comparing((Pack pack) -> !on.contains(pack.id()))
+			.thenComparing(changed::get, Comparator.reverseOrder())
+			.thenComparing(Pack::id);
+		return changed.keySet().stream().sorted(order).toList();
 	}
 
+	// ids come from the client, only match real folder names
 	static boolean exists(MinecraftServer server, String id) {
 		try (DirectoryStream<Path> folders = Files.newDirectoryStream(server.getWorldPath(LevelResource.DATAPACK_DIR), EditorPacks::isFolder)) {
 			for (Path folder : folders) {
@@ -92,7 +98,7 @@ public final class EditorPacks {
 	}
 
 	private static boolean isPack(Path folder) {
-		return Files.isRegularFile(folder.resolve("pack.mcmeta"), LinkOption.NOFOLLOW_LINKS) && isFolder(folder.resolve("data"));
+		return Files.isRegularFile(folder.resolve("pack.mcmeta"), LinkOption.NOFOLLOW_LINKS) && (isFolder(folder.resolve("data")) || isFolder(folder.resolve("assets")));
 	}
 
 	private static void read(Path folder, Map<Pack, Long> changed) {
@@ -101,10 +107,12 @@ public final class EditorPacks {
 		Map<String, Integer> files = new TreeMap<>();
 		int count = 0;
 		AtomicLong newest = new AtomicLong(meta.toFile().lastModified());
-		try (DirectoryStream<Path> namespaces = Files.newDirectoryStream(folder.resolve("data"), EditorPacks::isFolder)) {
-			for (Path namespace : namespaces) {
+		try {
+			for (Path namespace : namespaces(folder.resolve("assets"))) files.put(namespace.getFileName().toString(), 0);
+			for (Path namespace : namespaces(folder.resolve("data"))) {
 				Path scripts = namespace.resolve(Constants.MOD_ID);
-				if (!isFolder(scripts) || !ResourceLocation.isValidNamespace(namespace.getFileName().toString())) continue;
+				if (isFolder(namespace.resolve(TagFiles.ENTITIES)) || isFolder(namespace.resolve(TagFiles.ITEMS))) files.put(namespace.getFileName().toString(), 0);
+				if (!isFolder(scripts)) continue;
 				try (Stream<Path> all = Files.find(scripts, Integer.MAX_VALUE, (path, attributes) -> attributes.isRegularFile() && path.toString().endsWith(".json"))) {
 					files.put(namespace.getFileName().toString(), (int) all.count());
 				}
@@ -126,7 +134,16 @@ public final class EditorPacks {
 		if (files.get(own) == 0 && ResourceLocation.isValidNamespace(name)) own = name;
 		JsonObject root = readMeta(meta);
 		String shown = text(root, Constants.MOD_ID, "name", MAX_NAME);
-		changed.put(new Pack(EditorFiles.FOLDER_PACK + name, shown.isBlank() ? name : shown, text(root, "pack", "description", MAX_DESCRIPTION), own, count, folder.resolve("pack.png").toFile().lastModified()), newest.get());
+		String description = text(root, "pack", "description", MAX_DESCRIPTION);
+		long icon = folder.resolve("pack.png").toFile().lastModified();
+		changed.put(new Pack(EditorFiles.FOLDER_PACK + name, shown.isBlank() ? name : shown, description, own, count, icon), newest.get());
+	}
+
+	private static List<Path> namespaces(Path in) throws IOException {
+		if (!isFolder(in)) return List.of();
+		try (Stream<Path> all = Files.list(in)) {
+			return all.filter(path -> isFolder(path) && ResourceLocation.isValidNamespace(path.getFileName().toString())).toList();
+		}
 	}
 
 	private static boolean isFolder(Path path) {
@@ -185,6 +202,7 @@ public final class EditorPacks {
 		else reply.accept(new Made(id, false, "ucm.editor.no_permission"));
 	}
 
+	// null icon keeps the old one, empty removes it
 	public static void change(MinecraftServer server, String id, String name, String description, @Nullable byte[] icon, Consumer<Made> reply) {
 		if (importing || EditorFiles.saving) {
 			reply.accept(new Made(id, false, importing ? "ucm.editor.zip.busy" : "ucm.editor.busy"));
@@ -203,12 +221,13 @@ public final class EditorPacks {
 			reply.accept(new Made(id, false, bad));
 			return;
 		}
-		Path meta = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(id.substring(EditorFiles.FOLDER_PACK.length())).resolve("pack.mcmeta");
+		Path meta = EditorFiles.packDir(server, id).resolve("pack.mcmeta");
 		try {
 			JsonObject root = GsonHelper.parse(Files.readString(meta));
 			JsonObject pack = GsonHelper.getAsJsonObject(root, "pack"), ucm = GsonHelper.getAsJsonObject(root, Constants.MOD_ID, new JsonObject());
 			ucm.addProperty("name", name);
 			root.add(Constants.MOD_ID, ucm);
+			// don't overwrite a component or long description that wasn't changed
 			if (!description.equals(text(root, "pack", "description", MAX_DESCRIPTION))) pack.addProperty("description", description);
 			write(meta, EditorFiles.pretty(root) + "\n", icon);
 		} catch (JsonParseException e) {
@@ -236,10 +255,12 @@ public final class EditorPacks {
 		return size.width() == size.height() ? null : "ucm.editor.pack.icon.not_square";
 	}
 
+	// write both temp files before replacing, a full disk keeps the old ones
 	private static void write(Path meta, String text, @Nullable byte[] png) throws IOException {
 		Path icon = meta.resolveSibling("pack.png"), newMeta = meta.resolveSibling("pack.mcmeta.tmp"), newIcon = meta.resolveSibling("pack.png.tmp");
 		boolean replaced = png != null && png.length > 0;
 		try {
+			// writing straight to the target would follow a symlink
 			Files.writeString(newMeta, text);
 			if (replaced) {
 				Files.write(newIcon, png);
@@ -254,7 +275,7 @@ public final class EditorPacks {
 
 	public static void icon(ServerPlayer player, String id, Consumer<byte[]> reply) {
 		if (!EditorFiles.allowed(player) || !exists(player.server, id)) return;
-		Path icon = player.server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(id.substring(EditorFiles.FOLDER_PACK.length())).resolve("pack.png");
+		Path icon = EditorFiles.packDir(player.server, id).resolve("pack.png");
 		if (!Files.isRegularFile(icon, LinkOption.NOFOLLOW_LINKS)) return;
 		offThread(player.server, () -> readIcon(icon), png -> {
 			if (badIcon(png) == null) reply.accept(png);
@@ -275,6 +296,7 @@ public final class EditorPacks {
 		else reply.accept(new Deleted(id, "", false, "ucm.editor.pack.delete.no_permission", List.of()));
 	}
 
+	// moved not deleted, so a wrong click can be undone by hand
 	public static void delete(MinecraftServer server, String id, Consumer<Deleted> reply) {
 		if (importing || EditorFiles.saving) {
 			reply.accept(kept(server, id, importing ? "ucm.editor.zip.busy" : "ucm.editor.busy"));
@@ -285,7 +307,7 @@ public final class EditorPacks {
 			reply.accept(kept(server, id, "ucm.editor.zip.pack_gone"));
 			return;
 		}
-		Path folder = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(id.substring(EditorFiles.FOLDER_PACK.length())), aside;
+		Path folder = EditorFiles.packDir(server, id), aside;
 		List<String> on = List.copyOf(server.getPackRepository().getSelectedIds());
 		try {
 			aside = moveAside(folder, "ucm_deleted");
@@ -294,7 +316,8 @@ public final class EditorPacks {
 			reply.accept(kept(server, id, "ucm.editor.pack.delete.failed"));
 			return;
 		}
-		EditorFiles.reloadAll(server, List.of(), () -> reply.accept(new Deleted(id, pack.name(), true, "ucm.editor.pack.deleted", EditorFiles.list(server))), () -> {
+		EditorFiles.reloadAll(server, List.of(), () -> reply.accept(new Deleted(id, pack.name(), true, "ucm.editor.pack.deleted",
+			EditorFiles.list(server))), () -> {
 			try {
 				FileUtils.moveDirectory(aside.toFile(), folder.toFile());
 			} catch (IOException e) {
@@ -302,6 +325,7 @@ public final class EditorPacks {
 				reply.accept(kept(server, id, "ucm.editor.pack.delete.undo_failed"));
 				return;
 			}
+			// the repository forgot the pack while it was gone, the next reload would disable it
 			server.getPackRepository().reload();
 			server.getPackRepository().setSelected(on);
 			reply.accept(kept(server, id, "ucm.editor.pack.delete.reload_failed"));
@@ -312,6 +336,7 @@ public final class EditorPacks {
 		return new Deleted(id, "", false, message, EditorFiles.list(server));
 	}
 
+	// Windows and macOS don't tell My_Zombies from my_zombies
 	@Nullable
 	private static Path find(Path packs, String folder) throws IOException {
 		try (Stream<Path> all = Files.list(packs)) {
@@ -322,6 +347,7 @@ public final class EditorPacks {
 	static String meta(String name, String description) {
 		JsonObject pack = new JsonObject(), ucm = new JsonObject(), root = new JsonObject();
 		pack.addProperty("pack_format", SharedConstants.getCurrentVersion().getPackVersion(PackType.SERVER_DATA));
+		addFormats(pack);
 		pack.addProperty("description", description);
 		ucm.addProperty("name", name);
 		root.add("pack", pack);
@@ -329,6 +355,23 @@ public final class EditorPacks {
 		return EditorFiles.pretty(root) + "\n";
 	}
 
+	// without a range the game warns about a newer pack
+	private static void addFormats(JsonObject pack) {
+		int format = pack.get("pack_format").getAsInt();
+		int data = SharedConstants.getCurrentVersion().getPackVersion(PackType.SERVER_DATA);
+		int resources = SharedConstants.getCurrentVersion().getPackVersion(PackType.CLIENT_RESOURCES);
+		InclusiveRange<Integer> both = new InclusiveRange<>(Math.min(format, Math.min(data, resources)), Math.max(format, Math.max(data, resources)));
+		pack.add("supported_formats", InclusiveRange.INT.encodeStart(JsonOps.INSTANCE, both).getOrThrow());
+	}
+
+	static void addFormats(Path meta) throws IOException {
+		JsonObject root = readMeta(meta);
+		if (!(root.get("pack") instanceof JsonObject pack) || pack.has("supported_formats") || !GsonHelper.isNumberValue(pack, "pack_format")) return;
+		addFormats(pack);
+		write(meta, EditorFiles.pretty(root) + "\n", null);
+	}
+
+	// the result is dropped if the server stopped
 	private static <T> void offThread(MinecraftServer server, Supplier<T> work, Consumer<T> then) {
 		Util.ioPool().execute(() -> {
 			T result = work.get();
@@ -349,7 +392,7 @@ public final class EditorPacks {
 			reply.accept(gone);
 			return;
 		}
-		Path folder = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(id.substring(EditorFiles.FOLDER_PACK.length()));
+		Path folder = EditorFiles.packDir(server, id);
 		offThread(server, () -> zip(folder), exported -> reply.accept(exists(server, id) ? exported : gone));
 	}
 
@@ -392,7 +435,8 @@ public final class EditorPacks {
 			if (later && server.isDedicatedServer()) throw new PackZip.Refused("ucm.editor.zip.by_hand");
 			FileUtils.deleteDirectory(unpacked.toFile());
 			PackZip.unpack(content.files(), unpacked);
-			if (content.files().keySet().stream().noneMatch(name -> name.matches("data/[^/]+/ucm/.+"))) {
+			String listed = "data/[^/]+/(ucm/|" + TagFiles.ENTITIES + "|" + TagFiles.ITEMS + ").+|assets/[a-z0-9_.-]+/.+";
+			if (content.files().keySet().stream().noneMatch(name -> name.matches(listed))) {
 				Files.createDirectories(unpacked.resolve("data").resolve(folder).resolve(Constants.MOD_ID));
 			}
 			return new Unpacked(folder, later, null);
@@ -461,6 +505,7 @@ public final class EditorPacks {
 		Files.createDirectories(aside.getParent());
 		if (Files.exists(aside)) throw new FileAlreadyExistsException(aside.toString());
 		if (old.toFile().renameTo(aside.toFile())) return aside;
+		// rename fails across disks, or when Windows has a file open
 		try {
 			FileUtils.copyDirectory(old.toFile(), aside.toFile());
 		} catch (IOException e) {
@@ -477,6 +522,7 @@ public final class EditorPacks {
 		return aside;
 	}
 
+	// only restores what's missing, open files can't be overwritten
 	private static void restore(Path copy, Path old) throws IOException {
 		try (Stream<Path> all = Files.walk(copy)) {
 			for (Path path : all.toList()) {
@@ -486,6 +532,7 @@ public final class EditorPacks {
 		}
 	}
 
+	// datapacks can be a link to another disk, Files.move can't handle that
 	private static void moveIn(Path unpacked, Path folder, @Nullable Path old, @Nullable Path aside) throws IOException {
 		try {
 			FileUtils.moveDirectory(unpacked.toFile(), folder.toFile());

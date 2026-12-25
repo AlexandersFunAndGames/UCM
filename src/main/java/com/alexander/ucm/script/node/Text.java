@@ -10,6 +10,7 @@ import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.ANY;
 import static com.alexander.ucm.script.ValueType.STRING;
+import static com.alexander.ucm.script.ValueType.TEXT;
 
 public final class Text {
 	static void register(BiConsumer<String, NodeType> r) {
@@ -26,6 +27,11 @@ public final class Text {
 		r.accept("to_string", NodeType.value(STRING).in("value", ANY).build(a -> {
 			ValueNode<?> value = a.value("value");
 			return (ValueNode<String>) c -> format(value.eval(c));
+		}));
+		r.accept("translate", NodeType.value(TEXT).in("key", STRING).optional("with", ValueType.list(ANY)).build(a -> {
+			ValueNode<?> key = a.value("key"), with = a.has("with") ? a.value("with") : c -> List.of();
+			return (ValueNode<Component>) c -> Component.translatable((String) key.eval(c),
+				((List<?>) with.eval(c)).stream().map(value -> value instanceof Component ? value : format(value)).toArray());
 		}));
 	}
 

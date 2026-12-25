@@ -16,7 +16,8 @@ final class PackMenu {
 		String pack = EditorClient.pack;
 		boolean listed = EditorClient.isListed(EditorClient.packs);
 		boolean light = EditorTheme.current() == EditorTheme.LIGHT;
-		ChatFormatting off = light ? ChatFormatting.GRAY : ChatFormatting.DARK_GRAY, red = light ? ChatFormatting.DARK_RED : ChatFormatting.RED;
+		ChatFormatting off = light ? ChatFormatting.GRAY : ChatFormatting.DARK_GRAY;
+		ChatFormatting red = light ? ChatFormatting.DARK_RED : ChatFormatting.RED;
 		Component name = PackPicker.name(pack, false);
 		MutableComponent export = Component.translatable("ucm.editor.zip.export", name);
 		if (!listed) export.withStyle(off);
@@ -29,9 +30,10 @@ final class PackMenu {
 			.leaf(export, listed ? () -> screen.zips.export(pack) : null)
 			.leaf(settings, listed ? () -> screen.packSettings(pack) : null)
 			.crossLine()
-			.leaf(delete, listed ? () -> screen.deletePack(pack) : null);
+			.leaf(delete, listed ? () -> StartPage.deletePack(screen, pack) : null);
 		UIElement root = button.getModularUI().ui.rootElement;
-		Vector2f at = root.worldToLocalLayoutOffset(button.localToWorld(new Vector2f(button.getPositionX(), button.getPositionY() + button.getSizeHeight())));
+		Vector2f below = new Vector2f(button.getPositionX(), button.getPositionY() + button.getSizeHeight());
+		Vector2f at = root.worldToLocalLayoutOffset(button.localToWorld(below));
 		int widest = Math.max(Minecraft.getInstance().font.width(export), Minecraft.getInstance().font.width(delete));
 		root.addChild(new Menu<>(items.build(), TreeBuilder.Menu::uiProvider)
 			.setHoverTextureProvider(item -> item.getContent() == null ? IGuiTexture.EMPTY : Themes.menuHover(item))

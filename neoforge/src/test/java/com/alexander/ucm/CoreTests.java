@@ -22,6 +22,7 @@ import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.store.Table;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
@@ -126,6 +127,14 @@ class CoreTests {
 		assertNoErrors(scripts);
 		assertEquals(100.0, call(scripts, "flow"), "flow result");
 		assertEquals("x=2 n=2 $5", call(scripts, "text"), "text result");
+	}
+
+	@Test
+	void translate() {
+		Scripts scripts = load("functions/hello", """
+			{"returns": "text", "value": {"type": "translate", "key": "mine.hello", "with": [3, "you", {"type": "translate", "key": "mine.friend"}]}}""");
+		assertNoErrors(scripts);
+		assertEquals(Component.translatable("mine.hello", "3", "you", Component.translatable("mine.friend")), call(scripts, "hello"));
 	}
 
 	@Test
@@ -419,6 +428,7 @@ class CoreTests {
 		assertEquals(0.1, replaced.fallback(), "default after a replace");
 		assertEquals(List.of(), errors);
 
+		// one pack's mistake leaves the other entries alone
 		Table kept = table(errors, base, """
 			{"type": "string", "entries": {"slash": "5"}}""", """
 			{"entries": {"bash": "lots"}}""", """
@@ -505,6 +515,7 @@ class CoreTests {
 		assertNotNull(scripts.animation(id("slam")), "the animation didn't load");
 		assertEquals(2, scripts.animationHitboxes().get(id("slam")).size(), "rows that are fine");
 
+		// the sixth has no actions, like a client's copy
 		Map<Where, Animation> spots = new HashMap<>();
 		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"), AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
 		Animations.load(sent, new ArrayList<>(), new HashMap<>(), spots);

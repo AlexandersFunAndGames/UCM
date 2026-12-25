@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.lowdragmc.lowdraglib2.client.window.OsWindowEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
@@ -8,8 +9,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import org.lwjgl.glfw.GLFW;
@@ -28,7 +32,12 @@ public final class EditorWindow extends OwnWindow {
 		super(ModularUI.of(UI.of(new UIElement())), "UCM", UCMClientConfig.EDITOR_WINDOW_BOUNDS);
 	}
 
-	public static void register() {
+	public static void register(IEventBus modEventBus) {
+		modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> event.registerReloadListener((ResourceManagerReloadListener) manager -> {
+			ClientIds.clear();
+			IdSearch.clear();
+			if (EditorClient.listener instanceof EditorScreen editor) editor.reloaded();
+		}));
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> {
 			if (current != null) current.screen.tick();
 		});

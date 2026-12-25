@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
+// with newIcon the pieces sent before are the icon, none removes it
 public record EditorChangePackPayload(String pack, String name, String description, boolean newIcon) implements CustomPacketPayload {
 	public static final Type<EditorChangePackPayload> TYPE = new Type<>(Constants.id("editor_change_pack"));
 	public static final StreamCodec<ByteBuf, EditorChangePackPayload> CODEC = StreamCodec.composite(
@@ -21,8 +22,7 @@ public record EditorChangePackPayload(String pack, String name, String descripti
 
 	public void handle(IPayloadContext context) {
 		ServerPlayer player = (ServerPlayer) context.player();
-		byte[] icon = EditorIconPiecePayload.take(player);
-		EditorPacks.change(player, pack, name, description, newIcon ? icon : null, changed -> {
+		EditorPacks.change(player, pack, name, description, newIcon ? EditorPiecePayload.take(player) : null, changed -> {
 			if (changed.ok()) EditorPacksPayload.send(player);
 			PacketDistributor.sendToPlayer(player, new EditorPackChangedPayload(changed));
 		});

@@ -51,7 +51,7 @@ public record EditorExportPayload(String pack) implements CustomPacketPayload {
 	static void next(ServerPlayer player, int from) {
 		Download download = DOWNLOADS.get(player.getUUID());
 		if (download == null || download.exported == null || download.sent != from) return;
-		byte[] zip = download.exported.zip(), piece = Arrays.copyOfRange(zip, from, Math.min(from + EditorImportPayload.PIECE, zip.length));
+		byte[] zip = download.exported.zip(), piece = Arrays.copyOfRange(zip, from, Math.min(from + EditorPiecePayload.SIZE, zip.length));
 		PacketDistributor.sendToPlayer(player, new EditorExportedPayload(download.exported.folder(), download.exported.message(), zip.length, from, piece));
 		download.sent += piece.length;
 		if (download.sent == zip.length) forget(player);

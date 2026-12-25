@@ -8,7 +8,6 @@ import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorSectionPayload;
 import com.alexander.ucm.neoforge.client.editor.ActionsWindow;
-import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.alexander.ucm.neoforge.client.editor.Motion;
 import com.alexander.ucm.neoforge.client.editor.PackPicker;
@@ -29,7 +28,6 @@ import dev.vfyjxf.taffy.style.FlexWrap;
 import com.google.common.collect.Iterables;
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -567,11 +565,6 @@ public class AnimationScreen extends FittedScreen {
 		if (drafts.outdated()) reload();
 		Component late = saving.tick();
 		if (late != null) say(late);
-	}
-
-	@Override
-	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-		graphics.fill(0, 0, width, height, EditorTheme.current().back);
 	}
 
 	@Override

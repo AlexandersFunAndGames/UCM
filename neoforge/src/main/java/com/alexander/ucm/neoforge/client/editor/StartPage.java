@@ -1,7 +1,9 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.EditorDeletePackPayload;
 import com.alexander.ucm.neoforge.client.editor.anim.StartAnimator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -15,6 +17,7 @@ import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.Comparator;
 import java.util.List;
@@ -37,8 +40,9 @@ class StartPage extends ScrollerView {
 		UIElement name = new UIElement().layout(l -> l.flex(1).minWidth(100).gapAll(2)).addChildren(pack, count);
 		export.setText("ucm.editor.start.export").setOnClick(e -> screen.zips.export(EditorClient.pack));
 		settings.setText("ucm.editor.pack.settings").setOnClick(e -> screen.packSettings(EditorClient.pack)).layout(l -> l.marginRight(8));
-		delete.setText("ucm.editor.start.delete").setOnClick(e -> screen.deletePack(EditorClient.pack));
-		UIElement buttons = new UIElement().layout(l -> l.maxWidthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(4)).addChildren(
+		delete.setText("ucm.editor.start.delete").setOnClick(e -> deletePack(screen, EditorClient.pack));
+		UIElement buttons = new UIElement().layout(l -> l.maxWidthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(4));
+		buttons.addChildren(
 			new Button().setText("ucm.editor.pack.new").setOnClick(e -> screen.newPack(() -> {})),
 			new Button().setText("ucm.editor.zip.confirm").setOnClick(e -> BlockView.later(screen.zips::choose)),
 			export,
@@ -46,10 +50,27 @@ class StartPage extends ScrollerView {
 			delete);
 		recent.layout(l -> l.widthPercent(100).gapAll(2));
 		keys.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		UIElement top = new UIElement()
+			.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.STRETCH).gapAll(4))
+			.addChildren(name, buttons);
 		addScrollViewChild(new UIElement().layout(l -> l.widthPercent(100).paddingAll(3).gapAll(4)).addChildren(
-			new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.STRETCH).gapAll(4)).addChildren(name, buttons),
+			top,
 			keys.layout(l -> l.widthPercent(100).marginTop(4)),
 			recent.layout(l -> l.marginTop(8))));
+	}
+
+	static void deletePack(EditorScreen screen, String pack) {
+		EditorPacks.Pack listed = EditorClient.packs.stream().filter(each -> each.id().equals(pack)).findFirst().orElse(null);
+		if (listed == null || screen.zips.unsaved(pack)) {
+			screen.say(Component.translatable(listed == null ? "ucm.editor.zip.pack_gone" : "ucm.editor.pack.delete.save_first"));
+			return;
+		}
+		int files = listed.files();
+		String asked = "ucm.editor.pack.delete.confirm" + (files == 0 ? ".empty" : files == 1 ? ".one" : "");
+		screen.show(Asks.confirm(Component.translatable(asked, PackPicker.name(pack, true), files), "ucm.editor.delete", () -> {
+			screen.say(Component.translatable("ucm.editor.pack.deleting", PackPicker.name(pack, false)));
+			PacketDistributor.sendToServer(new EditorDeletePackPayload(pack));
+		}));
 	}
 
 	@Override
@@ -59,15 +80,19 @@ class StartPage extends ScrollerView {
 
 	void refresh() {
 		boolean none = !EditorClient.isListed(EditorClient.packs);
-		List<EditorFiles.File> files = EditorClient.files.stream().map(file -> file.in(EditorClient.pack)).filter(file -> file.pack().equals(EditorClient.pack))
+		List<EditorFiles.File> files = EditorClient.files.stream()
+			.map(file -> file.in(EditorClient.pack))
+			.filter(file -> file.pack().equals(EditorClient.pack))
 			.sorted(Comparator.comparingLong(EditorFiles.File::changed).reversed()).toList();
 		pack.setText(none ? Component.translatable("ucm.editor.start.no_pack") : PackPicker.name(EditorClient.pack, false));
-		count.setText(none ? Component.translatable("ucm.editor.start.no_pack.about") : Component.translatable(files.size() == 1 ? "ucm.editor.start.file" : "ucm.editor.start.files", files.size()));
+		String filesKey = files.size() == 1 ? "ucm.editor.start.file" : "ucm.editor.start.files";
+		count.setText(none ? Component.translatable("ucm.editor.start.no_pack.about") : Component.translatable(filesKey, files.size()));
 		export.setActive(!none);
 		settings.setActive(!none);
 		delete.setActive(!none);
 		boolean unbound = EditorClient.EDITOR_KEY.isUnbound() || EditorClient.ANIMATIONS_KEY.isUnbound();
-		keys.setText(Component.translatable(unbound ? "ucm.editor.start.keys.unbound" : "ucm.editor.start.keys", key(EditorClient.EDITOR_KEY), key(EditorClient.ANIMATIONS_KEY)));
+		String keysKey = unbound ? "ucm.editor.start.keys.unbound" : "ucm.editor.start.keys";
+		keys.setText(Component.translatable(keysKey, key(EditorClient.EDITOR_KEY), key(EditorClient.ANIMATIONS_KEY)));
 		recent.clearAllChildren();
 		if (files.isEmpty()) return;
 		recent.addChild(new Label().setText("ucm.editor.start.recent"));

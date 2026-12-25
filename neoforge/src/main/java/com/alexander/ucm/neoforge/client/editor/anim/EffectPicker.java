@@ -1,5 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.neoforge.client.editor.ClientIds;
+import com.alexander.ucm.script.IdKind;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -26,11 +28,14 @@ final class EffectPicker extends SearchList {
 	}
 
 	static EffectPicker sounds(String empty, String tooltip, Consumer<ResourceLocation> pick) {
-		return new EffectPicker(BuiltInRegistries.SOUND_EVENT.keySet().stream().sorted().toList(), empty, tooltip, pick);
+		return new EffectPicker(ClientIds.ids(IdKind.SOUND).stream().map(ResourceLocation::parse).toList(), empty, tooltip, pick);
 	}
 
 	static EffectPicker particles(String empty, String tooltip, Consumer<ResourceLocation> pick) {
-		return new EffectPicker(BuiltInRegistries.PARTICLE_TYPE.keySet().stream().filter(id -> BuiltInRegistries.PARTICLE_TYPE.get(id) instanceof SimpleParticleType).sorted().toList(), empty, tooltip, pick);
+		List<ResourceLocation> simple = BuiltInRegistries.PARTICLE_TYPE.keySet().stream()
+			.filter(id -> BuiltInRegistries.PARTICLE_TYPE.get(id) instanceof SimpleParticleType)
+			.sorted().toList();
+		return new EffectPicker(simple, empty, tooltip, pick);
 	}
 
 	void current(@Nullable ResourceLocation id) {

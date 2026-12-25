@@ -98,7 +98,9 @@ public final class PackZip {
 		}
 	}
 
+	// needs a real file, ZipInputStream doesn't notice a truncated end
 	private static Content read(Path file) throws Refused {
+		// ISO_8859_1 never fails to decode, names with the utf-8 flag still read as utf-8
 		try (ZipFile zip = new ZipFile(file.toFile(), StandardCharsets.ISO_8859_1)) {
 			Set<String> names = new HashSet<>();
 			List<ZipEntry> entries = new ArrayList<>();
@@ -141,10 +143,12 @@ public final class PackZip {
 
 	private static void check(String name, Set<String> names) throws Refused {
 		if (!UNSAFE.matcher(name).find() && names.add(name.toLowerCase(Locale.ROOT))) return;
+		// gson quoting keeps line breaks and nulls out of the log
 		Constants.LOGGER.warn("Can't have a file named {} in a pack zip, or there are two of it", new JsonPrimitive(name));
 		throw new Refused("ucm.editor.zip.bad_file");
 	}
 
+	// mac zips have an extra folder next to the real one, find the one with pack.mcmeta
 	private static String root(List<ZipEntry> entries) throws Refused {
 		List<String> found = entries.stream().map(ZipEntry::getName).filter(name -> name.matches("([^/]+/)?pack\\.mcmeta")).toList();
 		if (found.contains(META)) return "";
@@ -154,9 +158,10 @@ public final class PackZip {
 
 	private static boolean isPart(String name, Set<String> overlays) {
 		if (name.startsWith(".") || name.contains("/.")) return false;
-		return name.equals(META) || name.equals("pack.png") || name.startsWith("data/") || overlays.contains(name.substring(0, Math.max(0, name.indexOf("/data/"))));
+		return name.equals(META) || name.equals("pack.png") || name.matches("(data|assets)/.+") || overlays.contains(name.replaceFirst("/(data|assets)/.*", ""));
 	}
 
+	// the game only logs a bad overlays section, refuse it here instead
 	private static Set<String> overlays(byte[] meta) throws Refused {
 		Set<String> folders = new HashSet<>();
 		try {
@@ -172,6 +177,7 @@ public final class PackZip {
 		return folders;
 	}
 
+	// these only load on world start, and a broken one stops it
 	static boolean hasRegistries(MinecraftServer server, Set<String> names) {
 		String folders = Stream.of(RegistryLayer.WORLDGEN, RegistryLayer.DIMENSIONS).flatMap(layer -> server.registries().getLayer(layer).registries())
 			.map(entry -> Registries.elementsDirPath(entry.key())).distinct().collect(Collectors.joining("|"));
@@ -185,6 +191,7 @@ public final class PackZip {
 			try {
 				file = folder.resolve(entry.getKey());
 			} catch (InvalidPathException e) {
+				// Windows allows fewer file names than Linux
 				Constants.LOGGER.warn("Can't have a file named {} here", new JsonPrimitive(entry.getKey()));
 				throw new Refused("ucm.editor.zip.bad_file");
 			}

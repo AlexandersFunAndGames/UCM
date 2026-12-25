@@ -47,9 +47,9 @@ public enum EditorTheme {
 	public record Syntax(int key, int string, int variable, int number, int keyword, int punctuation) {
 	}
 
-	public record Kinds(int event, int function, int data, int table, int goal, int ai, int attack, int animation, int override, int key, int tag, int other) {
-		static final Kinds ON_DARK = new Kinds(0xFFE566, 0x9FDCFF, 0xA8FF8C, 0xB4C850, 0xFFC27A, 0xFFB3EC, 0xFFABA0, 0xCFC2FF, 0x7FF5D4, 0x8FA0FF, 0xDD85FF, 0xD2B48C),
-			ON_LIGHT = new Kinds(0x7A5C00, 0x1F5FBF, 0x2E7018, 0x5A6600, 0xA04800, 0x9A207A, 0xB02020, 0x5A35C0, 0x006B60, 0x263A9E, 0x8A12B8, 0x73533A);
+	public record Kinds(int event, int function, int data, int table, int goal, int ai, int attack, int animation, int override, int key, int tag, int texture, int sound, int lang, int other) {
+		static final Kinds ON_DARK = new Kinds(0xFFE566, 0x9FDCFF, 0xA8FF8C, 0xB4C850, 0xFFC27A, 0xFFB3EC, 0xFFABA0, 0xCFC2FF, 0x7FF5D4, 0x8FA0FF, 0xDD85FF, 0xFF8FB8, 0x5FD0E0, 0xB4C0D0, 0xD2B48C),
+			ON_LIGHT = new Kinds(0x7A5C00, 0x1F5FBF, 0x2E7018, 0x5A6600, 0xA04800, 0x9A207A, 0xB02020, 0x5A35C0, 0x006B60, 0x263A9E, 0x8A12B8, 0xB0185A, 0x00667A, 0x4A5568, 0x73533A);
 
 		public int of(String folder) {
 			return switch (folder) {
@@ -64,6 +64,9 @@ public enum EditorTheme {
 				case "overrides" -> override;
 				case "keys" -> key;
 				case "tags" -> tag;
+				case "textures" -> texture;
+				case "sounds" -> sound;
+				case "lang" -> lang;
 				default -> other;
 			};
 		}

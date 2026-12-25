@@ -4,8 +4,6 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.neoforge.EditorChangePackPayload;
 import com.alexander.ucm.neoforge.EditorClient;
-import com.alexander.ucm.neoforge.EditorIconPiecePayload;
-import com.alexander.ucm.neoforge.EditorImportPayload;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -26,11 +24,11 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Arrays;
 import java.util.Locale;
 
 class PackSettings extends Dialog {
 	private final TextField name = new TextField().setTextRegexValidator(".{0," + EditorPacks.MAX_NAME + "}");
+	// (?s) because hand written descriptions can have line breaks
 	private final TextField description = new TextField().setTextRegexValidator("(?s).{0," + EditorPacks.MAX_DESCRIPTION + "}");
 	private final Label refused = new Label();
 	private final Button save = new Button();
@@ -58,21 +56,20 @@ class PackSettings extends Dialog {
 		save.setText("ucm.editor.save").setOnClick(e -> {
 			save.setActive(false);
 			choose.setActive(false);
-			for (int from = 0; icon != null && from < icon.length; from += EditorImportPayload.PIECE) {
-				PacketDistributor.sendToServer(new EditorIconPiecePayload(Arrays.copyOfRange(icon, from, Math.min(from + EditorImportPayload.PIECE, icon.length))));
-			}
-			PacketDistributor.sendToServer(new EditorChangePackPayload(pack.id(), name.getValue(), description.getValue(), icon != null));
+			EditorChangePackPayload change = new EditorChangePackPayload(pack.id(), name.getValue(), description.getValue(), icon != null);
+			if (icon == null) PacketDistributor.sendToServer(change);
+			else if (!PackTransfer.send(icon, change)) refuse(Component.translatable("ucm.editor.zip.busy"));
 		});
-		picture.layout(l -> l.width(32).height(32).flexShrink(0)).style(s -> s.backgroundTexture(DynamicTexture.of(() -> icon == null ? icons.of(pack) : icons.picked())));
+		picture.layout(l -> l.width(32).height(32).flexShrink(0))
+			.style(s -> s.backgroundTexture(DynamicTexture.of(() -> icon == null ? icons.of(pack) : icons.picked())));
 		choose.setText("ucm.editor.pack.icon.choose").setOnClick(e -> choose());
 		remove.setText("ucm.editor.pack.icon.remove").setOnClick(e -> icon(new byte[0]));
 		showIcon();
 		addContent(EditorScreen.field("ucm.editor.new.name", name));
 		addContent(EditorScreen.field("ucm.editor.pack.description", description));
-		addContent(EditorScreen.field("ucm.editor.pack.icon", new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(
-			picture,
-			choose,
-			remove)));
+		UIElement iconRow = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4))
+			.addChildren(picture, choose, remove);
+		addContent(EditorScreen.field("ucm.editor.pack.icon", iconRow));
 		addContent(refused);
 		addButton(save);
 		addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> close()));
@@ -90,9 +87,11 @@ class PackSettings extends Dialog {
 		edited();
 	}
 
+	// the screen only tracks one dialog, close this and reopen after
 	private void choose() {
 		close();
-		screen.zips.pick("ucm.editor.pack.icon.title", suffixFilter(".png"), PackSettings::isPng, "ucm.editor.pack.icon.choose", "ucm.editor.pack.icon.limits", this::read)
+		screen.zips.pick("ucm.editor.pack.icon.title", suffixFilter(".png"), PackSettings::isPng, "ucm.editor.pack.icon.choose",
+			"ucm.editor.pack.icon.limits", this::read)
 			.setOnClose(() -> screen.show(this));
 	}
 

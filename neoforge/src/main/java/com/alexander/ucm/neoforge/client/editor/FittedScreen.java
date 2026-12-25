@@ -221,6 +221,11 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	}
 
 	@Override
+	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+		graphics.fill(0, 0, width, height, EditorTheme.current().back);
+	}
+
+	@Override
 	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		frame();
 		super.render(graphics, mouseX, mouseY, partialTick);

@@ -102,7 +102,7 @@ public class UCMNeoForge {
 				registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			});
 		});
-		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("33")
+		modEventBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("34")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)
@@ -150,7 +150,9 @@ public class UCMNeoForge {
 			.playToServer(EditorAddPayload.TYPE, EditorAddPayload.CODEC, EditorAddPayload::handle)
 			.playToServer(EditorBatchPayload.TYPE, EditorBatchPayload.CODEC, EditorBatchPayload::handle)
 			.playToServer(EditorMakePackPayload.TYPE, EditorMakePackPayload.CODEC, EditorMakePackPayload::handle)
-			.playToServer(EditorIconPiecePayload.TYPE, EditorIconPiecePayload.CODEC, EditorIconPiecePayload::handle)
+			.playToServer(EditorPiecePayload.TYPE, EditorPiecePayload.CODEC, EditorPiecePayload::handle)
+			.playToServer(EditorUploadPayload.TYPE, EditorUploadPayload.CODEC, EditorUploadPayload::handle)
+			.playToServer(EditorCopyPayload.TYPE, EditorCopyPayload.CODEC, EditorCopyPayload::handle)
 			.playToServer(EditorChangePackPayload.TYPE, EditorChangePackPayload.CODEC, EditorChangePackPayload::handle)
 			.playToServer(EditorAskIconPayload.TYPE, EditorAskIconPayload.CODEC, EditorAskIconPayload::handle)
 			.playToServer(EditorDeletePackPayload.TYPE, EditorDeletePackPayload.CODEC, EditorDeletePackPayload::handle)
@@ -175,6 +177,7 @@ public class UCMNeoForge {
 			DataStore store = living.getData(UCMAttachments.DATA);
 			store.tick();
 			int budget = UCMConfig.STEP_BUDGET.getAsInt();
+			// world access isn't safe during chunk load joins, spawn fires on the first tick
 			if (store.markSpawned()) Triggers.ENTITY_SPAWN.fire(living, budget);
 			Triggers.ENTITY_TICK.fire(living, budget);
 			if (living instanceof Mob mob) {
@@ -210,6 +213,7 @@ public class UCMNeoForge {
 		NeoForge.EVENT_BUS.addListener(SweepAttackEvent.class, event -> {
 			if (!event.getEntity().level().isClientSide && Hits.attacking()) event.setSweeping(false);
 		});
+		// LOW so an attack's crit setting wins over mods that only follow vanilla's rules
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOW, CriticalHitEvent.class, event -> {
 			Boolean crit = Hits.crit();
 			if (event.getEntity().level().isClientSide || crit == null || crit == event.isCriticalHit()) return;
@@ -223,6 +227,7 @@ public class UCMNeoForge {
 			if (event.getEntity().level().isClientSide) return;
 			event.setStrength(Hits.knockback(event.getEntity(), event.getStrength()));
 			Vec3 flight = Hits.flight(event.getEntity());
+			// point blank or straight up has no direction, vanilla then pushes away from the thrower
 			if (flight == null || flight.horizontalDistanceSqr() < 1.0E-5) return;
 			event.setRatioX(-flight.x);
 			event.setRatioZ(-flight.z);
@@ -242,9 +247,11 @@ public class UCMNeoForge {
 			DataStore store = level.getExistingDataOrNull(UCMAttachments.DATA);
 			if (store != null) store.tick();
 		});
+		// LOWEST so joins another mod cancels never reach scripts
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, EntityJoinLevelEvent.class, event -> {
 			if (event.getLevel().isClientSide) return;
 			Entity entity = event.getEntity();
+			// the constructor's size event fires before saved size overrides are loaded
 			if (entity.hasData(UCMAttachments.BEHAVIORS)) entity.refreshDimensions();
 			DataStore store = entity.getExistingDataOrNull(UCMAttachments.DATA);
 			if (store != null) UCMAttachments.attachSynced(entity, store);
@@ -291,6 +298,7 @@ public class UCMNeoForge {
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.Clone.class, event -> {
 			DataStore store = event.getOriginal().getExistingDataOrNull(UCMAttachments.DATA);
 			if (event.isWasDeath() && store != null) event.getEntity().setData(UCMAttachments.DATA, store.keptOnDeath(event.getEntity()));
+			// returning from the End makes a new player but leaves like a dimension change
 			PlayerAttacks.forget(event.getOriginal());
 		});
 		NeoForge.EVENT_BUS.addListener(LivingConversionEvent.Post.class, event -> {
@@ -302,6 +310,7 @@ public class UCMNeoForge {
 				UCMAttachments.attachSynced(outcome, copy);
 			}
 			outcome.getData(UCMAttachments.DATA).markSpawned();
+			// zombies redo their door goal and flag after joining, edit their AI again
 			if (outcome instanceof Mob mob) AiEdit.reapply(mob);
 		});
 		// fires on join and after /reload, scripts are installed by then
@@ -326,9 +335,8 @@ public class UCMNeoForge {
 		});
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> resend((ServerPlayer) event.getEntity()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> {
-			EditorImportPayload.forget(event.getEntity());
 			EditorExportPayload.forget(event.getEntity());
-			EditorIconPiecePayload.forget(event.getEntity());
+			EditorPiecePayload.forget(event.getEntity());
 			HeldKeys.forget(event.getEntity());
 		});
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, event -> resend((ServerPlayer) event.getEntity()));
@@ -341,6 +349,7 @@ public class UCMNeoForge {
 		});
 	}
 
+	// vanilla drops these hits right after the event (i-frames or a full shield block)
 	private static boolean wontLand(LivingEntity victim, DamageSource source, float amount) {
 		if (amount > 0 && victim.isDamageSourceBlocked(source)) return true;
 		return victim.invulnerableTime > 10 && amount <= ((LivingEntityAccessor) victim).ucm$getLastHurt() && !source.is(DamageTypeTags.BYPASSES_COOLDOWN);
@@ -372,6 +381,7 @@ public class UCMNeoForge {
 		frame.obj(Triggers.HURT_SOURCE.slot(), source.typeHolder().getRegisteredName());
 		frame.num(Triggers.HURT_AMOUNT.slot(), event.getAmount());
 		boolean canceled = Triggers.ENTITY_HURT.fire(victim, frame, budget);
+		// a script must not keep a mob alive through /kill or the void
 		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
 		if (canceled) event.setCanceled(true);
 		else setAmount(event, frame.num(Triggers.HURT_AMOUNT.slot()));

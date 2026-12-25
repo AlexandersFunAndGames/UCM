@@ -50,6 +50,10 @@ class NewThing extends Dialog {
 		check();
 	}
 
+	void suggest(String name) {
+		typed.setText(name, true);
+	}
+
 	boolean isReady() {
 		return create.isActive();
 	}
@@ -60,8 +64,10 @@ class NewThing extends Dialog {
 
 	void check() {
 		String name = name(typed.getValue());
-		Component why = typed.getValue().isBlank() ? Component.empty() : name.isEmpty() ? Component.translatable("ucm.editor.pack.bad_name") : refused.apply(name);
-		file.setText(why != null ? why : Component.translatable("ucm.editor.new.saved_as", name));
-		create.setActive(why == null);
+		Component error = typed.getValue().isBlank() ? Component.empty()
+			: name.isEmpty() ? Component.translatable("ucm.editor.pack.bad_name")
+			: refused.apply(name);
+		file.setText(error != null ? error : Component.translatable("ucm.editor.new.saved_as", name));
+		create.setActive(error == null);
 	}
 }

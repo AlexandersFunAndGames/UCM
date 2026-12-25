@@ -6,9 +6,10 @@ import com.alexander.ucm.editor.PackZip;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorExportPayload;
 import com.alexander.ucm.neoforge.EditorExportedPayload;
-import com.alexander.ucm.neoforge.EditorImportPayload;
 import com.alexander.ucm.neoforge.EditorNextPayload;
+import com.alexander.ucm.neoforge.EditorPiecePayload;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
@@ -25,29 +26,27 @@ public final class PackTransfer {
 	private static Upload upload;
 	private static int sent;
 
-	private record Upload(String file, byte[] zip, EditorPacks.Choice choice) {
+	private record Upload(byte[] bytes, CustomPacketPayload then) {
 	}
 
-	public static void send(String file, byte[] zip, EditorPacks.Choice choice) {
-		if (upload != null || zip.length > PackZip.MAX_ZIP) {
-			EditorClient.imported(EditorPacks.Imported.refused("", upload != null ? "ucm.editor.zip.busy" : "ucm.editor.zip.too_big"));
-			return;
-		}
-		upload = new Upload(file, zip, choice);
+	static boolean send(byte[] bytes, CustomPacketPayload then) {
+		if (upload != null) return false;
+		upload = new Upload(bytes, then);
 		sent = 0;
 		next(0);
+		return true;
 	}
 
 	public static void next(int from) {
 		if (upload == null || sent != from) return;
-		byte[] zip = upload.zip(), piece = Arrays.copyOfRange(zip, from, Math.min(from + EditorImportPayload.PIECE, zip.length));
-		PacketDistributor.sendToServer(new EditorImportPayload(upload.file(), upload.choice(), zip.length, from, piece));
-		sent += piece.length;
-	}
-
-	public static void imported(EditorPacks.Imported imported) {
-		upload = null;
-		EditorClient.imported(imported);
+		byte[] bytes = upload.bytes();
+		if (from == bytes.length) {
+			PacketDistributor.sendToServer(upload.then());
+			upload = null;
+			return;
+		}
+		sent = Math.min(from + EditorPiecePayload.SIZE, bytes.length);
+		PacketDistributor.sendToServer(new EditorPiecePayload(from, Arrays.copyOfRange(bytes, from, sent)));
 	}
 
 	public static void export(String pack) {
@@ -78,7 +77,8 @@ public final class PackTransfer {
 
 	private static void write(String folder, byte[] zip, String message) {
 		Path dir = Minecraft.getInstance().gameDirectory.toPath().toAbsolutePath().normalize().resolve("ucm_packs");
-		String clean = EditorPacks.folder(folder), name = clean.isEmpty() ? "pack" : clean;
+		String clean = EditorPacks.folder(folder);
+		String name = clean.isEmpty() ? "pack" : clean;
 		Path file = dir.resolve(name + ".zip");
 		for (int i = 2; Files.exists(file); i++) file = dir.resolve(name + "_" + i + ".zip");
 		try {

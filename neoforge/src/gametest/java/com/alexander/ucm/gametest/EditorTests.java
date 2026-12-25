@@ -35,6 +35,7 @@ import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
+import org.apache.commons.io.FileUtils;
 import org.joml.Vector3f;
 
 import java.io.IOException;
@@ -43,6 +44,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +53,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+// reloads swap every loaded event, these tests stay out of the default batch
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
 public class EditorTests {
@@ -73,8 +76,10 @@ public class EditorTests {
 	private static final String BARE_USER = "ucmgametest:events/editor_bare_user";
 	private static final String KEY_USER = "ucmgametest:ai/editor_key_user";
 	private static final String OTHER_NAMESPACE = "ucmgametest_other:events/editor_bare";
+	// same id as a file in the mod's jar, a saved copy hides that one
 	private static final String HIDING = "ucmgametest:data/spawn_count";
 	private static final String UNHIDING = "ucmgametest:data/editor_count";
+	// odd spacing shows a move doesn't rewrite the file
 	private static final String FUNCTION_JSON = """
 		{"actions":   []}""";
 	private static final String EXTRA_PACK = "ucmgametest_rename";
@@ -177,6 +182,42 @@ public class EditorTests {
 				helper.assertFalse(Files.exists(path(server, FLOAT)) || Files.exists(path(server, BROKEN)), "files still on disk");
 				helper.assertTrue(result.files().stream().noneMatch(file -> file.id().equals(FLOAT) || file.id().equals(BROKEN)), "deleted files still listed");
 				helper.assertFalse(loaded(FLOAT), "deleted event still loaded");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_assets", timeoutTicks = 400)
+	public static void assets(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		Path assets = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm/assets/ucmgametest_assets");
+		String hit = "ucmgametest_assets:sounds/hit.ogg", copy = "ucmgametest_assets:sounds/hit_copy.ogg", lang = "ucmgametest_assets:lang/en_us";
+		byte[] first = {'O', 'g', 'g', 'S', 1}, second = {'O', 'g', 'g', 'S', 2};
+		List<EditorFiles.Result> results = new ArrayList<>();
+		EditorFiles.upload(server, EditorFiles.PACK, hit, first,
+			a -> EditorFiles.upload(server, EditorFiles.PACK, hit, second,
+				b -> EditorFiles.copy(server, EditorFiles.PACK, hit, copy,
+					c -> EditorFiles.copy(server, EditorFiles.PACK, hit, copy,
+						d -> EditorFiles.save(server, EditorFiles.PACK, lang, "{\"mine.count\": 5}", "null",
+							e -> EditorFiles.save(server, EditorFiles.PACK, lang, "{\"mine.hello\": \"Hello\"}", "null",
+								f -> EditorFiles.delete(server, EditorFiles.PACK, hit, g -> results.addAll(List.of(a, b, c, d, e, f, g)))))))));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertFalse(results.isEmpty(), "waiting for the files"))
+			.thenExecute(() -> {
+				byte[] copied;
+				String sounds;
+				try {
+					copied = Files.readAllBytes(assets.resolve("sounds/hit_copy.ogg"));
+					sounds = Files.readString(assets.resolve("sounds.json"));
+					FileUtils.deleteDirectory(assets.toFile());
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+				helper.assertValueEqual(List.of("ucm.editor.saved", "ucm.editor.exists", "ucm.editor.saved", "ucm.editor.exists", "ucm.editor.asset.bad_lang", "ucm.editor.saved", "ucm.editor.deleted"),
+					results.stream().map(EditorFiles.Result::message).toList(), "answers");
+				helper.assertTrue(Arrays.equals(first, copied), "the second upload replaced the first");
+				helper.assertValueEqual(JsonParser.parseString("{\"hit_copy\": {\"sounds\": [\"ucmgametest_assets:hit_copy\"]}}"), JsonParser.parseString(sounds), "sounds.json");
+				helper.assertValueEqual("mine.count", results.get(4).errors().getFirst().path(), "the bad key");
+				helper.assertTrue(file(results.getLast(), copy).editable() && file(results.getLast(), lang).editable(), "assets aren't editable");
 			})
 			.thenSucceed();
 	}
@@ -418,6 +459,7 @@ public class EditorTests {
 		helper.assertValueEqual(List.of(), EditorFiles.check(server, EditorFiles.PACK, ATTACK, json.formatted("windup", sprinting)), "errors of a good attack");
 		helper.assertValueEqual(List.of("after"), EditorFiles.check(server, EditorFiles.PACK, ATTACK, json.formatted("combo", sprinting)).stream().map(LoadError::path).toList(), "error paths of a window that isn't there");
 		helper.assertValueEqual(List.of("can_start.b"), EditorFiles.check(server, EditorFiles.PACK, ATTACK, json.formatted("windup", stored)).stream().map(LoadError::path).toList(), "error paths of a server only block");
+		// a reload only knows the animations in its own files
 		Scripts reloaded = Scripts.load(Map.of(ResourceLocation.parse(ATTACK), JsonParser.parseString(json.formatted("windup", sprinting))), Side.SERVER, server.registryAccess());
 		helper.assertTrue(reloaded.errors().stream().anyMatch(error -> error.path().equals("start[0].first_person")), "a deleted animation still counts: " + reloaded.errors());
 		helper.succeed();
@@ -594,6 +636,7 @@ public class EditorTests {
 			.thenSucceed();
 	}
 
+	// the copy from the mod jar lands on a file the disabled ucm pack already has
 	@GameTest(template = "empty", batch = "ucm_editor_copy", timeoutTicks = 300)
 	public static void saveAnimationCopy(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
@@ -686,6 +729,7 @@ public class EditorTests {
 			.thenSucceed();
 	}
 
+	// the disabled ucm pack has files nothing else has
 	@GameTest(template = "empty", batch = "ucm_editor_off", timeoutTicks = 400)
 	public static void savesOverTurnedOffPack(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
@@ -746,6 +790,7 @@ public class EditorTests {
 			.thenSucceed();
 	}
 
+	// ids, tags and lists all resolve to entity types, only attack names written in start count
 	@GameTest(template = "empty", batch = "ucm_editor")
 	public static void mobAttacks(GameTestHelper helper) {
 		String json = """
@@ -784,6 +829,7 @@ public class EditorTests {
 	@GameTest(template = "empty", batch = "ucm_editor_tables", timeoutTicks = 300)
 	public static void tableInTwoPacks(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
+		// the test mod's table is the lower pack, the added one wins for bash
 		AtomicReference<Boolean> ready = addPack(server, "ucm_tables", Map.of("data/ucmgametest/ucm/tables/damage.json", "{\"entries\": {\"bash\": 5}}"));
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
@@ -870,6 +916,7 @@ public class EditorTests {
 
 	private static final String FAST = "ucmgametest:events/editor_fast";
 
+	// the first save loads the ucm pack, after that a save only rereads ucm's files
 	@GameTest(template = "empty", batch = "ucm_editor_fast", timeoutTicks = 300)
 	public static void saveWithoutReload(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
@@ -925,6 +972,7 @@ public class EditorTests {
 
 	private static final String PACK_SCRIPT = "data/ucmgametest/ucm/events/editor_pack.json";
 
+	// an edit to a script from a folder pack goes into that pack, not the ucm pack
 	@GameTest(template = "empty", batch = "ucm_editor_pack", timeoutTicks = 300)
 	public static void saveScriptInPack(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();

@@ -169,6 +169,7 @@ class BlockView extends ScrollerView {
 			case ATTACK -> new AttackForm(this).form();
 			case KEY -> new KeyForm(this).form();
 			case TAG -> new TagForm(this).form();
+			case LANG -> new LangForm(this).form();
 			default -> new Header(this).form();
 		});
 		Map<String, Slot> roots = file.roots();

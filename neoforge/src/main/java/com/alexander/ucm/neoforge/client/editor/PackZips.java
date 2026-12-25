@@ -5,6 +5,7 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.PackZip;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.EditorImportPayload;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -58,18 +59,22 @@ public class PackZips {
 
 	Dialog pick(String title, Predicate<FileNode> kinds, Predicate<File> takes, String action, String hint, Consumer<File> read) {
 		Path own = Minecraft.getInstance().gameDirectory.toPath().resolve("ucm_packs").toAbsolutePath().normalize();
-		Predicate<FileNode> shown = node -> kinds.test(node) && (!node.getKey().getName().startsWith(".") || own.startsWith(node.getKey().toPath()));
+		Predicate<FileNode> shown = node -> kinds.test(node)
+			&& (!node.getKey().getName().startsWith(".") || own.startsWith(node.getKey().toPath()));
 		File home = new File(System.getProperty("user.home"));
 		if (!home.isDirectory()) home = Minecraft.getInstance().gameDirectory;
+		// the dialog cannot go above its start folder
 		Dialog dialog = Dialog.showFileDialog(title, home, true, new File(home, "Downloads"), shown,
 			Dialog.FileFeature.OPEN_FOLDER, read);
 		TextField path = dialog.select("text-field", TextField.class).findFirst().orElseThrow();
 		Button confirm = dialog.select(".__confirm-button__", Button.class).findFirst().orElseThrow();
 		ScrollerView tree = dialog.select("scroller-view", ScrollerView.class).findFirst().orElseThrow();
+		// newer ldlib refuses typed paths outside of home
 		confirm.setOnClick(e -> {
 			dialog.close();
 			read.accept(new File(path.getText()));
 		}).setText(action).setActive(false);
+		// picking in the tree does not fire the text field listeners
 		dialog.addEventListener(UIEvents.TICK, e -> confirm.setActive(takes.test(new File(path.getText()))));
 		dialog.overlay.layout(l -> l.maxHeightPercent(100));
 		dialog.contentContainer.layout(l -> l.flexShrink(1).minHeight(0));
@@ -117,6 +122,7 @@ public class PackZips {
 		});
 	}
 
+	// File and not Path, windows throws on a path with a quote or ?
 	private static boolean isZip(File file) {
 		return file.getName().toLowerCase(Locale.ROOT).endsWith(".zip") && file.isFile();
 	}
@@ -125,7 +131,7 @@ public class PackZips {
 		importing = name;
 		zip = bytes;
 		screen.say(Component.translatable("ucm.editor.zip.importing", name));
-		PackTransfer.send(name, bytes, choice);
+		if (!PackTransfer.send(bytes, new EditorImportPayload(name, choice))) imported(EditorPacks.Imported.refused("", "ucm.editor.zip.busy"));
 	}
 
 	void imported(EditorPacks.Imported imported) {
@@ -170,8 +176,10 @@ public class PackZips {
 	}
 
 	boolean unsaved(String pack) {
-		return screen.unsaved().anyMatch(id -> EditorClient.files.stream().filter(listed -> listed.id().equals(id.toString()))
-			.map(listed -> listed.in(EditorClient.pack).pack()).findFirst().map(pack::equals).orElse(true));
+		return screen.unsaved().anyMatch(id -> EditorClient.files.stream()
+			.filter(listed -> listed.id().equals(id.toString()))
+			.map(listed -> listed.in(EditorClient.pack).pack())
+			.findFirst().map(pack::equals).orElse(true));
 	}
 
 	private static Label text(Component text) {

@@ -49,7 +49,8 @@ public class TriggerTests {
 		});
 	}
 
-	@GameTest(template = "empty")
+	// own batch, another test's cow would be counted too
+	@GameTest(template = "empty", batch = "ucm_join")
 	public static void joinEvent(GameTestHelper helper) {
 		ScriptEvent broken = event(Triggers.ENTITY_JOIN, "events/join_broken");
 		int before = broken.failures();
