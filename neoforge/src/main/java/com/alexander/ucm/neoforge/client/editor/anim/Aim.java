@@ -32,6 +32,7 @@ final class Aim extends MoveHandle {
 	private boolean on, formula;
 	@Nullable
 	private Turn held;
+	private BladeKeys heldKeys;
 
 	Aim(AnimationScreen screen, PreviewPlayer player) {
 		this.screen = screen;
@@ -50,7 +51,8 @@ final class Aim extends MoveHandle {
 
 	void refresh(Toggle toggle) {
 		Clip clip = screen.clip();
-		formula = clip != null && Stream.of(arm(), item()).anyMatch(bone -> clip.hasFormula(bone, Kind.ROTATION) || clip.hasFormula(bone, Kind.POSITION));
+		formula = clip != null && Stream.of(arm(), item())
+			.anyMatch(bone -> clip.hasFormula(bone, Kind.ROTATION) || clip.hasFormula(bone, Kind.POSITION));
 		toggle.setOn(on && !formula, false).setActive(!formula).setDisplay(canShow());
 		toggle.style(s -> s.tooltips(Component.translatable(formula ? "ucm.animator.blade.formula" : "ucm.animator.blade.tooltip")));
 	}
@@ -73,14 +75,19 @@ final class Aim extends MoveHandle {
 		if (held == null && to.distance(position()) < 0.01F) return;
 		screen.play(false);
 		float time = screen.time();
-		if (held == null) held = keys().turn(time);
+		if (held == null) {
+			heldKeys = keys();
+			held = heldKeys.turn(time);
+		}
 		Turn solved = BladeAim.solve(player.posed(arm()).parent(), shoulder(time), grip(time), blade(), held, to);
-		change(() -> keys().turn(time, solved));
+		change(() -> heldKeys.turn(time, solved));
 	}
 
 	void edge(boolean every) {
 		screen.play(false);
-		Vector3f edge = BladeSampler.gripped(player, player.getItemInHand(hand()), right()).transformDirection(new Vector3f(1, -1, 0)).mul(player.posed(item()).scale());
+		screen.poseAlone(screen.time());
+		Matrix4f gripped = BladeSampler.gripped(player, player.getItemInHand(hand()), right());
+		Vector3f edge = gripped.transformDirection(new Vector3f(1, -1, 0)).mul(player.posed(item()).scale());
 		change(() -> keys().edge(every ? keys().times() : List.of(screen.time()), blade(), edge, this::travel));
 	}
 
@@ -98,19 +105,21 @@ final class Aim extends MoveHandle {
 
 	void arc() {
 		screen.play(false);
+		screen.poseAlone(screen.time());
 		if (arcProblem() == null) change(() -> keys().arc(keys().stretch(screen.time())));
 	}
 
 	void drawKeys(VertexConsumer lines) {
-		Vector3f spot = spot();
+		Vector3f offset = playerOffset();
 		for (PreviewPlayer.Moment key : player.keys(hand())) {
 			boolean current = Math.abs(key.time() - screen.time()) < Clip.SAME_TIME;
-			Vector3f at = scene(key).add(spot);
-			LevelRenderer.renderLineBox(new PoseStack(), lines, at.x - 0.04, at.y - 0.04, at.z - 0.04, at.x + 0.04, at.y + 0.04, at.z + 0.04, 1, current ? 0.8F : 1, current ? 0.3F : 1, 1);
+			Vector3f at = scene(key).add(offset);
+			LevelRenderer.renderLineBox(new PoseStack(), lines, at.x - 0.04, at.y - 0.04, at.z - 0.04, at.x + 0.04, at.y + 0.04, at.z + 0.04,
+				1, current ? 0.8F : 1, current ? 0.3F : 1, 1);
 		}
 	}
 
-	private Vector3f spot() {
+	private Vector3f playerOffset() {
 		return ThirdPersonView.ahead(screen.pose(false).spot());
 	}
 
@@ -121,13 +130,14 @@ final class Aim extends MoveHandle {
 	@Nullable
 	Float key(Ray ray) {
 		Vector3f along = new Vector3f(ray.endPos()).sub(ray.startPos());
-		Vector3f spot = spot();
+		Vector3f offset = playerOffset();
 		Vector2f hit = new Vector2f();
 		float distance = Float.MAX_VALUE;
 		Float closest = null;
 		for (PreviewPlayer.Moment key : player.keys(hand())) {
-			Vector3f at = scene(key).add(spot);
-			if (Intersectionf.intersectRayAab(new Vector3f(ray.startPos()), along, new Vector3f(at).sub(0.06F, 0.06F, 0.06F), new Vector3f(at).add(0.06F, 0.06F, 0.06F), hit) && hit.x < distance) {
+			Vector3f at = scene(key).add(offset);
+			Vector3f min = new Vector3f(at).sub(0.06F, 0.06F, 0.06F), max = new Vector3f(at).add(0.06F, 0.06F, 0.06F);
+			if (Intersectionf.intersectRayAab(new Vector3f(ray.startPos()), along, min, max, hit) && hit.x < distance) {
 				distance = hit.x;
 				closest = key.time();
 			}
@@ -172,7 +182,9 @@ final class Aim extends MoveHandle {
 	}
 
 	private Matrix4f grip(float time) {
-		return new Matrix4f().scale(player.posed(arm()).scale()).translate(right() ? -1 / 16F : 1 / 16F, 0.625F, -0.125F).translate(moved(item(), time).div(16));
+		return new Matrix4f().scale(player.posed(arm()).scale())
+			.translate(right() ? -1 / 16F : 1 / 16F, 0.625F, -0.125F)
+			.translate(moved(item(), time).div(16));
 	}
 
 	private Vector3f moved(String bone, float time) {

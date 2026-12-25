@@ -11,7 +11,9 @@ import com.alexander.ucm.neoforge.client.anim.BladeSampler;
 import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.Corners;
+import com.alexander.ucm.neoforge.client.anim.DrawnBone;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
+import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.anim.ModelPartBones;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
@@ -78,6 +80,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 		super(self.clientLevel, self.getGameProfile());
 		this.self = self;
 		this.drafts = drafts;
+		// starts random, and lerping with our huge partial tick blows it up
 		yHeadRot = 0;
 	}
 
@@ -102,7 +105,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	}
 
 	void stand() {
-		draw(AnimationScreen.NOTHING, 0, new PoseStack(), layer -> new Corners(new ArrayList<>()));
+		draw(List.of(), AnimationScreen.NOTHING, 0, new PoseStack(), layer -> new Corners(new ArrayList<>()));
 	}
 
 	@Override
@@ -111,16 +114,18 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	}
 
 	@Override
-	public void draw(Animation animation, float seconds, PoseStack pose, MultiBufferSource buffers) {
-		draw(animation, seconds, false, pose, buffers);
+	public void draw(List<Animation> along, Animation animation, float seconds, PoseStack pose, MultiBufferSource buffers) {
+		draw(along, animation, seconds, false, pose, buffers);
 	}
 
-	void draw(Animation animation, float seconds, boolean firstPerson, PoseStack pose, MultiBufferSource buffers) {
+	void draw(List<Animation> along, Animation animation, float seconds, boolean firstPerson, PoseStack pose, MultiBufferSource buffers) {
+		// time goes in as the partial tick, this player never ticks
 		float ticks = seconds * 20;
-		Animation held = animation.hold();
-		Playing playing = new Playing(held, level().getGameTime(), 1, 0, 20, null, firstPerson, false, true, 0).with(null, drafts.values(animation.id()));
+		List<Playing> under = along.stream().map(other -> playing(other, firstPerson)).toList();
+		List<Playing> playing = new ArrayList<>(under);
+		playing.add(playing(animation.hold(), firstPerson));
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
-		ClientAnimations.preview(held, getId(), playing, () -> {
+		ClientAnimations.preview(getId(), playing, () -> {
 			dispatcher.setRenderShadow(false);
 			if (firstPerson) FirstPerson.drawing = this;
 			try {
@@ -132,8 +137,12 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 			if (firstPerson) return;
 			PlayerModel<AbstractClientPlayer> model = ((PlayerRenderer) dispatcher.<AbstractClientPlayer>getRenderer(this)).getModel();
 			drawn = animation;
-			measure(animation, model, ticks, pose.last().pose().mul(BladeSampler.ROOT, new Matrix4f()));
+			measure(animation, under, model, ticks, pose.last().pose().mul(BladeSampler.ROOT, new Matrix4f()));
 		});
+	}
+
+	private Playing playing(Animation animation, boolean firstPerson) {
+		return new Playing(animation, level().getGameTime(), 1, 0, 20, null, firstPerson, false, true, 0).with(null, drafts.values(animation.id()));
 	}
 
 	List<Moment> trail(InteractionHand hand) {
@@ -148,12 +157,14 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 		ItemStack item = getItemInHand(hand);
 		Swing last = swings.get(hand);
 		Map<String, Float> values = drafts.values(drawn.id());
-		if (last != null && last.animation == drawn && last.values.equals(values) && last.cut == cut && ItemStack.isSameItemSameComponents(item, last.item)) return last;
+		if (last != null && last.animation == drawn && last.values.equals(values)
+			&& last.cut == cut && ItemStack.isSameItemSameComponents(item, last.item)) return last;
 		Stream<Float> times = steps(0, drawn.length());
 		if (cut != null) times = Stream.concat(times, steps(cut.from(), cut.to())).distinct().sorted();
 		List<Moment> path = moments(hand, times.toList());
 		String side = right(hand) ? "right" : "left";
-		Swing swing = new Swing(drawn, values, item.copy(), cut, path, moments(hand, Stream.of(side + "_arm", side + "_item").flatMap(this::turns).distinct().sorted().toList()));
+		List<Float> keyTimes = Stream.of(side + "_arm", side + "_item").flatMap(this::turns).distinct().sorted().toList();
+		Swing swing = new Swing(drawn, values, item.copy(), cut, path, moments(hand, keyTimes));
 		swings.put(hand, swing);
 		return swing;
 	}
@@ -177,56 +188,60 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 		return IntStream.range(0, times.size()).mapToObj(i -> new Moment(times.get(i), blades.get(i))).toList();
 	}
 
-	private void measure(Animation animation, PlayerModel<AbstractClientPlayer> model, float ticks, Matrix4f root) {
+	// rendering restores the model, pose it again to read bones
+	private void measure(Animation animation, List<Playing> along, PlayerModel<AbstractClientPlayer> model, float ticks, Matrix4f root) {
 		model.setupAnim(this, 0, 0, tickCount + ticks, 0, 0);
-		Map<String, ModelPart> parts = Map.of("head", model.head, "body", model.body, "right_arm", model.rightArm, "left_arm", model.leftArm, "right_leg", model.rightLeg, "left_leg", model.leftLeg);
-		Map<String, Vector3f[]> rest = new HashMap<>();
-		parts.forEach((name, part) -> {
-			if (animation.override()) {
-				var initial = part.getInitialPose();
-				rest.put(name, new Vector3f[] {new Vector3f(initial.x, initial.y, initial.z), new Vector3f(initial.xRot, initial.yRot, initial.zRot), new Vector3f()});
-			} else {
-				rest.put(name, new Vector3f[] {position(part), rotation(part), scale(part).sub(1, 1, 1)});
-			}
-		});
+		Map<String, ModelPart> parts = Map.of("head", model.head, "body", model.body,
+			"right_arm", model.rightArm, "left_arm", model.leftArm,
+			"right_leg", model.rightLeg, "left_leg", model.leftLeg);
+		Map<String, FirstPerson.Hand> hands = Map.of("right_item", rightItem, "left_item", leftItem);
+		Map<String, MobPose.Values> vanilla = values(parts);
+		Map<String, MobPose.Values> under = new HashMap<>();
+		double now = level().getGameTime() + (double) ticks;
+		List<Bone> moved = ModelAnimator.pose(model, this, along, now, ticks, new ArrayList<>());
+		under.putAll(values(parts));
+		ModelAnimator.restore(moved);
+		ModelAnimator.poseHands(this, along, now, ticks, hands, Playing::animation);
+		hands.forEach((name, hand) -> under.put(name, values(hand)));
 		List<Bone> touched = ModelAnimator.apply(model, this, ticks);
-		Map<String, ModelPart> outer = Map.of("head", model.hat, "body", model.jacket, "right_arm", model.rightSleeve, "left_arm", model.leftSleeve, "right_leg", model.rightPants, "left_leg", model.leftPants);
+		Map<String, ModelPart> outer = Map.of("head", model.hat, "body", model.jacket,
+			"right_arm", model.rightSleeve, "left_arm", model.leftSleeve,
+			"right_leg", model.rightPants, "left_leg", model.leftPants);
 		parts.forEach((name, part) -> {
-			Vector3f[] from = rest.get(name);
 			ModelPart.Cube cube = part.getRandomCube(RandomSource.create(0));
 			ModelPart seen = outer.get(name).visible ? outer.get(name) : part;
-			posed.put(name, new Posed(root, from[0], from[1], from[2], position(part), rotation(part), scale(part),
-				new Vector3f(cube.minX, cube.minY, cube.minZ), new Vector3f(cube.maxX, cube.maxY, cube.maxZ), () -> seen.visible ? ModelPartBones.faces(seen) : List.of()));
+			DrawnBone bone = (DrawnBone) ModelPartBones.bone(part);
+			posed.put(name, Posed.of(animation, name, new MobPose.Part(root, bone.initial(), vanilla.get(name), under.get(name), bone.now(),
+				new Vector3f(cube.minX, cube.minY, cube.minZ), new Vector3f(cube.maxX, cube.maxY, cube.maxZ), () -> seen.visible ? ModelPartBones.faces(seen) : List.of())));
 		});
 		ModelAnimator.restore(touched);
-		ModelAnimator.hands(this, ticks, Map.of("right_item", rightItem, "left_item", leftItem), Playing::animation);
-		item("right_item", "right_arm", rightItem, -1);
-		item("left_item", "left_arm", leftItem, 1);
+		ModelAnimator.hands(this, ticks, hands, Playing::animation);
+		item(animation, "right_item", "right_arm", under.get("right_item"), -1);
+		item(animation, "left_item", "left_arm", under.get("left_item"), 1);
 	}
 
-	private void item(String name, String arm, FirstPerson.Hand hand, float x) {
+	private static Map<String, MobPose.Values> values(Map<String, ModelPart> parts) {
+		Map<String, MobPose.Values> values = new HashMap<>();
+		parts.forEach((name, part) -> values.put(name, ((DrawnBone) ModelPartBones.bone(part)).now()));
+		return values;
+	}
+
+	private static MobPose.Values values(FirstPerson.Hand hand) {
+		return new MobPose.Values(new Vector3f(hand.position), new Vector3f(hand.rotation), new Vector3f(hand.scale));
+	}
+
+	private void item(Animation animation, String name, String arm, MobPose.Values under, float x) {
 		Posed holder = posed.get(arm);
 		Matrix4f grip = new Matrix4f(holder.parent()).translate((holder.position().x + slim(arm)) / 16, holder.position().y / 16, holder.position().z / 16)
 			.rotate(new Quaternionf().rotationZYX(holder.rotation().z, holder.rotation().y, holder.rotation().x)).scale(holder.scale()).translate(x / 16, 0.625F, -0.125F);
-		posed.put(name, new Posed(grip, new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f(hand.position), new Vector3f(hand.rotation), new Vector3f(hand.scale),
-			new Vector3f(-1, -3, -14), new Vector3f(1, 3, 0), () -> BladeSampler.corners(this, held(name), name.equals("right_item"))));
+		MobPose.Values rest = new MobPose.Values(new Vector3f(), new Vector3f(), new Vector3f(1));
+		posed.put(name, Posed.of(animation, name, new MobPose.Part(grip, rest, rest, under, values(name.equals("right_item") ? rightItem : leftItem),
+			new Vector3f(-1, -3, -14), new Vector3f(1, 3, 0), () -> BladeSampler.corners(this, held(name), name.equals("right_item")))));
 	}
 
 	float slim(String arm) {
 		if (getSkin().model() != PlayerSkin.Model.SLIM) return 0;
 		return arm.equals("right_arm") ? 0.5F : -0.5F;
-	}
-
-	private static Vector3f position(ModelPart part) {
-		return new Vector3f(part.x, part.y, part.z);
-	}
-
-	private static Vector3f rotation(ModelPart part) {
-		return new Vector3f(part.xRot, part.yRot, part.zRot);
-	}
-
-	private static Vector3f scale(ModelPart part) {
-		return new Vector3f(part.xScale, part.yScale, part.zScale);
 	}
 
 	boolean holds(String item) {
@@ -240,6 +255,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 
 	@Override
 	public ItemStack getItemBySlot(EquipmentSlot slot) {
+		// the super constructor calls this before self is set
 		if (self == null) return ItemStack.EMPTY;
 		if (slot == EquipmentSlot.OFFHAND) return HeldItem.off();
 		if (slot != EquipmentSlot.MAINHAND) return self.getItemBySlot(slot);
@@ -255,6 +271,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	}
 
 	PreviewPlayer armed() {
+		// assignAllValues skips attributes self never used, clear old modifiers first
 		armedWith.forEach(this::disarm);
 		getAttributes().assignAllValues(self.getAttributes());
 		for (EquipmentSlot slot : HANDS) {
@@ -280,6 +297,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 
 	@Override
 	public boolean isModelPartShown(PlayerModelPart part) {
+		// citadel draws its patreon follower with the cape
 		return part != PlayerModelPart.CAPE && self.isModelPartShown(part);
 	}
 

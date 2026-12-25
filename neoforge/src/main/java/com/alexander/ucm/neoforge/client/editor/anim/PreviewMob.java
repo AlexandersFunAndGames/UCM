@@ -65,7 +65,8 @@ final class PreviewMob implements Preview {
 		entity.setYRot(0);
 		entity.yRotO = 0;
 		if (entity instanceof LivingEntity living) living.yBodyRot = living.yBodyRotO = living.yHeadRot = living.yHeadRotO = 0;
-		draw(AnimationScreen.NOTHING, 0, new PoseStack(), layer -> new Corners(new ArrayList<>()));
+		// only the renderer knows the model, draw once. glint needs its own consumer
+		draw(List.of(), AnimationScreen.NOTHING, 0, new PoseStack(), layer -> new Corners(new ArrayList<>()));
 	}
 
 	@Nullable
@@ -73,6 +74,7 @@ final class PreviewMob implements Preview {
 		try {
 			return type.create(level);
 		} catch (RuntimeException | LinkageError e) {
+			// some mods' entities crash when created on the client
 			Constants.LOGGER.warn("The animation editor can't make a {}", EntityType.getKey(type), e);
 			return null;
 		}
@@ -123,37 +125,44 @@ final class PreviewMob implements Preview {
 	}
 
 	@Override
-	public void draw(Animation animation, float seconds, PoseStack pose, MultiBufferSource buffers) {
+	public void draw(List<Animation> along, Animation animation, float seconds, PoseStack pose, MultiBufferSource buffers) {
 		if (problem != null) return;
 		if (bones.contains("right_item")) ((LivingEntity) entity).setItemInHand(InteractionHand.MAIN_HAND, HeldItem.mob());
 		float ticks = seconds * 20;
-		if (animation.copyOf() != null && animation.copyOf().recorded()) {
-			drawStance(animation, ticks, pose, buffers);
-			return;
-		}
-		Animation held = animation.hold();
-		draw(animation, held, new Playing(held, entity.level().getGameTime(), 1, 0, 20), ticks, pose, buffers);
+		if (isRecorded(animation) || along.stream().anyMatch(PreviewMob::isRecorded)) drawStance(along, animation, ticks, pose, buffers);
+		else draw(animation, playing(along, animation, entity.level().getGameTime(), 1), ticks, pose, buffers);
 	}
 
-	private void drawStance(Animation animation, float ticks, PoseStack pose, MultiBufferSource buffers) {
-		Animation held = new Animation(animation.id(), animation.length(), Animation.Loop.HOLD, animation.override(), animation.bones(), null, false);
+	private static boolean isRecorded(Animation animation) {
+		return animation.copyOf() != null && animation.copyOf().recorded();
+	}
+
+	private List<Playing> playing(List<Animation> along, Animation animation, long start, float speed) {
+		return Stream.concat(along.stream(), Stream.of(animation.hold()))
+			.map(each -> isRecorded(each) ? new Animation(each.id(), each.length(), each.loop(), each.override(), each.bones(), null, false) : each)
+			.map(each -> new Playing(each, start, speed, 0, 20).with(null, drafts.values(each.id()))).toList();
+	}
+
+	// recorded copies need the mob frozen at time 0, or idle moves too
+	private void drawStance(List<Animation> along, Animation animation, float ticks, PoseStack pose, MultiBufferSource buffers) {
 		MobInputs inputs = MobInputs.of(entity);
 		inputs.leaveOut(entity, null, 0);
 		MobInputs.partialTick = 0;
 		try {
-			draw(animation, held, new Playing(held, entity.level().getGameTime() - 1, ticks, 0, 20), 0, pose, buffers);
+			// partialTick stays 0, so start one tick ago at speed = ticks
+			draw(animation, playing(along, animation, entity.level().getGameTime() - 1, ticks), 0, pose, buffers);
 		} finally {
 			MobInputs.partialTick = Float.NaN;
 			inputs.restore(entity);
 		}
 	}
 
-	private void draw(Animation animation, Animation held, Playing bare, float partialTick, PoseStack pose, MultiBufferSource buffers) {
-		Playing playing = bare.with(null, drafts.values(animation.id()));
+	private void draw(Animation animation, List<Playing> playing, float partialTick, PoseStack pose, MultiBufferSource buffers) {
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		dispatcher.setRenderShadow(false);
 		try {
-			ClientAnimations.preview(held, entity.getId(), playing, () -> measure(animation, MobPose.of(entity, () -> dispatcher.render(entity, 0, 0, 0, 0, partialTick, pose, buffers, LightTexture.FULL_BRIGHT))));
+			ClientAnimations.preview(entity.getId(), playing,
+				() -> measure(animation, MobPose.of(entity, () -> dispatcher.render(entity, 0, 0, 0, 0, partialTick, pose, buffers, LightTexture.FULL_BRIGHT))));
 		} catch (ReportedException e) {
 			Constants.LOGGER.warn("The animation editor can't draw a {}", EntityType.getKey(type), e);
 			posed.clear();
@@ -169,7 +178,8 @@ final class PreviewMob implements Preview {
 		if (originals != null) return originals;
 		originals = new LinkedHashMap<>();
 		if (ModList.get().isLoaded("geckolib")) GeckoAnimations.originals(entity).forEach((original, json) -> originals.put(original, () -> json));
-		if (originals.isEmpty()) RecordedAnimations.originals(entity).forEach(original -> originals.put(original, Suppliers.memoize(() -> RecordedAnimations.json(entity, original.animation()))));
+		if (originals.isEmpty()) RecordedAnimations.originals(entity).forEach(
+			original -> originals.put(original, Suppliers.memoize(() -> RecordedAnimations.json(entity, original.animation()))));
 		return originals;
 	}
 
@@ -178,17 +188,14 @@ final class PreviewMob implements Preview {
 			found = drawn.bones();
 			parents = drawn.parents();
 			doubles = drawn.doubles();
-			Stream<String> parts = found.keySet().stream().sorted(Comparator.comparing((String bone) -> bone.equals("hat") || doubles.contains(bone)).thenComparing(Comparator.naturalOrder()));
-			bones = Stream.concat(parts, drawn.holdsItems() ? ModelAnimator.ITEMS.stream().sorted(Comparator.reverseOrder()) : Stream.empty()).distinct().toList();
+			Stream<String> parts = found.keySet().stream()
+				.sorted(Comparator.comparing((String bone) -> bone.equals("hat") || doubles.contains(bone)).thenComparing(Comparator.naturalOrder()));
+			bones = Stream.concat(parts,
+				drawn.holdsItems() ? ModelAnimator.ITEMS.stream().sorted(Comparator.reverseOrder()) : Stream.empty()).distinct().toList();
 		}
 		posed.clear();
 		items.clear();
-		drawn.parts().forEach((name, part) -> posed.put(name, posed(part, animation.override())));
-		drawn.items().forEach((name, part) -> items.put(name, posed(part, false)));
-	}
-
-	private static Posed posed(MobPose.Part part, boolean override) {
-		MobPose.Values rest = override ? part.initial() : part.vanilla(), now = part.posed();
-		return new Posed(part.parent(), rest.position(), rest.rotation(), new Vector3f(rest.scale()).sub(1, 1, 1), now.position(), now.rotation(), now.scale(), part.min(), part.max(), part.faces());
+		drawn.parts().forEach((name, part) -> posed.put(name, Posed.of(animation, name, part)));
+		drawn.items().forEach((name, part) -> items.put(name, Posed.of(animation, name, part)));
 	}
 }

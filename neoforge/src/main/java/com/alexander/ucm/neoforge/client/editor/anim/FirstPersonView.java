@@ -37,7 +37,8 @@ final class FirstPersonView extends UIElement {
 		setOverflowVisible(false);
 		note.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		note.layout(l -> l.widthPercent(100));
-		addChild(info.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(12).widthPercent(95).alignItems(AlignItems.FLEX_START).gapAll(2)).addChildren(note));
+		info.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(12).widthPercent(95).alignItems(AlignItems.FLEX_START).gapAll(2));
+		addChild(info.addChildren(note));
 		addEventListener(UIEvents.MOUSE_DOWN, e -> {
 			if (e.button == 0 && !screen.inFirstPerson()) screen.look(true);
 		});
@@ -57,7 +58,8 @@ final class FirstPersonView extends UIElement {
 		context.graphics.flush();
 		Matrix4f gui = context.graphics.pose().last().pose();
 		Vector3f min = gui.transformPosition(new Vector3f(getContentX(), getContentY(), 0));
-		Vector3f max = gui.transformPosition(new Vector3f(getContentX() + getContentWidth(), getContentY() + getContentHeight(), 0));
+		Vector3f max = gui.transformPosition(
+			new Vector3f(getContentX() + getContentWidth(), getContentY() + getContentHeight(), 0));
 		UISurface surface = context.surface;
 		double scale = surface.guiScale();
 		int x = (int) (min.x * scale), width = (int) ((max.x - min.x) * scale), height = (int) ((max.y - min.y) * scale);
@@ -90,11 +92,12 @@ final class FirstPersonView extends UIElement {
 		float eyes = player.getEyeHeight();
 		Rows rows = screen.rows.get();
 		Vector3f turned = rows == null ? new Vector3f() : AnimationCamera.at(rows.cameras(), shown.seconds());
+		// same rotation order as the game camera
 		view.rotateZ(turned.z * Mth.DEG_TO_RAD).rotateX(turned.x * Mth.DEG_TO_RAD).rotateY(turned.y * Mth.DEG_TO_RAD);
 		view.lookAt(0, eyes, 0, 0, eyes, 1, 0, 1, 0);
 		drawn.set(view);
 		RenderSystem.applyModelViewMatrix();
-		player.draw(shown.animation(), shown.seconds(), true, new PoseStack(), buffers);
+		player.draw(screen.along.playing(shown.seconds()), shown.animation(), shown.seconds(), true, new PoseStack(), buffers);
 		buffers.endBatch();
 	}
 }

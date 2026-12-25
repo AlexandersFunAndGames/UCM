@@ -5,7 +5,6 @@ import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Hinge;
 import com.alexander.ucm.editor.anim.Hinge.Baked;
 import com.alexander.ucm.editor.anim.Hinge.Joint;
-import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.google.gson.JsonObject;
 import net.minecraft.network.chat.Component;
@@ -124,7 +123,8 @@ final class Hinges extends MoveHandle {
 			spots.add(new Spot(Component.translatable("ucm.animator.hinge.point.end"), new Vector3f(middle.x, bone.max().y, middle.z).mul(bone.scale())));
 		}
 		for (String other : preview.bones()) {
-			if (!other.equals(screen.bone()) && !preview.doubles().contains(other) && preview.posed(other) != null) spots.add(new Spot(Preview.name(other), local(pivot(preview.posed(other)))));
+			if (other.equals(screen.bone()) || preview.doubles().contains(other) || preview.posed(other) == null) continue;
+			spots.add(new Spot(Preview.name(other), local(pivot(preview.posed(other)))));
 		}
 		return spots;
 	}
@@ -153,6 +153,7 @@ final class Hinges extends MoveHandle {
 	public void position(Vector3f to) {
 		if (to.distance(position()) < 0.001F) return;
 		Vector3f point = local(to).mul(10).round().div(10);
+		// a parent scaled to 0 gives NaN
 		if (!point.isFinite()) return;
 		setup().point = point;
 		setup().name = null;
@@ -174,12 +175,15 @@ final class Hinges extends MoveHandle {
 	}
 
 	List<String> attachable() {
-		return screen.preview().bones().stream().filter(other -> !screen.preview().doubles().contains(other) && canAttach(screen.bone(), other)).toList();
+		return screen.preview().bones().stream()
+			.filter(other -> !screen.preview().doubles().contains(other) && canAttach(screen.bone(), other))
+			.toList();
 	}
 
 	private boolean canAttach(String bone, String other) {
 		Map<String, String> parents = screen.preview().parents();
-		return !other.equals(bone) && screen.preview().posed(other) != null && !MobPose.under(parents, other, bone) && !MobPose.under(parents, bone, other) && keyable(other);
+		return !other.equals(bone) && screen.preview().posed(other) != null
+			&& !MobPose.under(parents, other, bone) && !MobPose.under(parents, bone, other) && keyable(other);
 	}
 
 	List<String> along() {
@@ -233,13 +237,13 @@ final class Hinges extends MoveHandle {
 
 	private Hinge hinge() {
 		List<String> along = along();
-		return new Hinge(screen.clip(), screen.bone(), setup().point, along, time -> pose(time, along), BAKED.computeIfAbsent(screen.clip().animation().id(), id -> new HashMap<>()));
+		Map<Clip.Key, Baked> baked = BAKED.computeIfAbsent(screen.clip().animation().id(), id -> new HashMap<>());
+		return new Hinge(screen.clip(), screen.bone(), setup().point, along, time -> pose(time, along), baked);
 	}
 
 	private Map<String, Joint> pose(float time, List<String> along) {
 		Preview preview = screen.preview();
-		Pose shown = screen.pose(false);
-		preview.draw(shown.animation(), time, shown.stack(), layer -> new Corners(new ArrayList<>()));
+		screen.poseAlone(time);
 		Map<String, Joint> pose = new HashMap<>();
 		Stream.concat(Stream.of(screen.bone()), along.stream()).forEach(name -> {
 			Preview.Posed posed = preview.posed(name);

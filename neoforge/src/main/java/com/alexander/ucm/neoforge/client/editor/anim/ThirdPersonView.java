@@ -52,7 +52,7 @@ final class ThirdPersonView extends SceneEditor {
 	private static final int HITTING = 0x58F0642A, WAITING = 0x28F0642A, EDGE = 0xFFFF8A50, OTHER_FILL = 0x14C8C8C8, OTHER_LINE = 0x90C8C8C8;
 	private final AnimationScreen screen;
 	private final PreviewPlayer player;
-	private final ITransform bone;
+	private final BoneHandle bone;
 	private final RowHitHandle rowHit;
 	private final RowPathHandle rowPath;
 	private final ThrownPreview thrown;
@@ -60,8 +60,8 @@ final class ThirdPersonView extends SceneEditor {
 	final TargetPreview dummy;
 	final Ground ground;
 	private boolean trail = true;
-	private float zoom = 3.6F, middle = 1;
-	private boolean wide;
+	private float zoom = 3.6F, centerY = 1;
+	private boolean zoomedOut;
 	@Nullable
 	private Vector2i pressed;
 	private boolean onHandle;
@@ -87,6 +87,7 @@ final class ThirdPersonView extends SceneEditor {
 		scene.setCenter(new Vector3f(0, 1, 0)).setZoom(zoom).setCameraYawAndPitch(125, 15);
 		setTransformGizmoTarget(bone);
 		transformGizmo.setMode(TransformGizmo.Mode.ROTATE);
+		// the scene misses mouse up when released outside of it
 		addEventListener(UIEvents.DRAG_END, e -> {
 			transformGizmo.onMouseRelease(null);
 			isCameraMoving = false;
@@ -154,7 +155,7 @@ final class ThirdPersonView extends SceneEditor {
 		stands = ahead(shown.spot());
 		HitboxRow row = screen.rowPreview.hitbox();
 		player.cut = row != null && row.blade() ? row : null;
-		thrown.hands(() -> screen.preview().draw(shown.animation(), shown.seconds(), shown.stack(), buffers));
+		thrown.hands(() -> screen.preview().draw(screen.along.playing(shown.seconds()), shown.animation(), shown.seconds(), shown.stack(), buffers));
 		thrown.draw(buffers);
 		dummy.draw(buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
@@ -174,7 +175,8 @@ final class ThirdPersonView extends SceneEditor {
 
 	private Matrix4f camera() {
 		WorldSceneRenderer renderer = scene.getRenderer();
-		return new Matrix4f().setPerspective((float) Math.toRadians(renderer.getFov()), scene.getContentWidth() / scene.getContentHeight(), 0.1F, 1000).lookAt(renderer.getEyePos(), renderer.getLookAt(), renderer.getWorldUp());
+		return new Matrix4f().setPerspective((float) Math.toRadians(renderer.getFov()), scene.getContentWidth() / scene.getContentHeight(), 0.1F, 1000)
+			.lookAt(renderer.getEyePos(), renderer.getLookAt(), renderer.getWorldUp());
 	}
 
 	private boolean targetInView() {
@@ -183,7 +185,8 @@ final class ThirdPersonView extends SceneEditor {
 
 	private boolean isInView(List<AABB> boxes) {
 		FrustumIntersection view = new FrustumIntersection(camera());
-		return boxes.stream().allMatch(box -> view.intersectAab(box.getMinPosition().toVector3f(), box.getMaxPosition().toVector3f()) == FrustumIntersection.INSIDE);
+		return boxes.stream().allMatch(box -> view.intersectAab(box.getMinPosition().toVector3f(), box.getMaxPosition().toVector3f())
+			== FrustumIntersection.INSIDE);
 	}
 
 	private void drawMoved(MultiBufferSource buffers) {
@@ -199,7 +202,8 @@ final class ThirdPersonView extends SceneEditor {
 
 	private void drawPoint(VertexConsumer lines) {
 		Vector3f at = screen.hinges.position();
-		LevelRenderer.renderLineBox(new PoseStack(), lines, at.x - 0.04, at.y - 0.04, at.z - 0.04, at.x + 0.04, at.y + 0.04, at.z + 0.04, 1, 0.8F, 0.3F, 1);
+		LevelRenderer.renderLineBox(new PoseStack(), lines, at.x - 0.04, at.y - 0.04, at.z - 0.04, at.x + 0.04, at.y + 0.04, at.z + 0.04,
+			1, 0.8F, 0.3F, 1);
 	}
 
 	private List<Vector3f> edges(String name, Preview.Posed posed) {
@@ -213,6 +217,7 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	void release() {
+		bone.release();
 		aim.release();
 		screen.hinges.release();
 	}
@@ -223,7 +228,8 @@ final class ThirdPersonView extends SceneEditor {
 
 	private static void drawKey(Vec3 spot, boolean current, VertexConsumer lines) {
 		Vector3f at = ahead(spot);
-		LevelRenderer.renderLineBox(new PoseStack(), lines, at.x - 0.12, at.y - 0.12, at.z - 0.12, at.x + 0.12, at.y + 0.12, at.z + 0.12, 1, current ? 0.8F : 1, current ? 0.3F : 1, 1);
+		LevelRenderer.renderLineBox(new PoseStack(), lines, at.x - 0.12, at.y - 0.12, at.z - 0.12, at.x + 0.12, at.y + 0.12, at.z + 0.12,
+			1, current ? 0.8F : 1, current ? 0.3F : 1, 1);
 	}
 
 	private void drawRows(Pose shown, MultiBufferSource buffers) {
@@ -234,7 +240,9 @@ final class ThirdPersonView extends SceneEditor {
 		if (spot.kind() == Rows.Kind.MOVEMENT) drawWalk(rows, picked, buffers.getBuffer(RenderType.lines()));
 		if (spot.kind() != Rows.Kind.HITBOXES) return;
 		rows.hitboxes().forEach((at, other) -> {
-			if (at.equals(spot) || !screen.rowPreview.canHit(other) || !(other.hit().thrown() != null ? thrown.isOut(other) : RowPreview.isOut(other, screen.time()))) return;
+			if (at.equals(spot) || !screen.rowPreview.canHit(other)) return;
+			boolean out = other.hit().thrown() != null ? thrown.isOut(other) : RowPreview.isOut(other, screen.time());
+			if (!out) return;
 			if (other.blade()) drawOther(other.hit(), time -> RowPreview.isOut(other, time), buffers);
 			else drawShape(other, rows, OTHER_FILL, OTHER_LINE, buffers);
 		});
@@ -264,7 +272,8 @@ final class ThirdPersonView extends SceneEditor {
 		for (int i = 1; i < walk.spots().size(); i++) {
 			float middle = (i - 0.5F) / 20;
 			boolean moves = middle > row.from() && middle < row.to();
-			line(lines, ahead(walk.spots().get(i - 1)), ahead(walk.spots().get(i)), moves ? EditorTheme.current().selected : 0xFF000000 | EditorTheme.current().trail);
+			line(lines, ahead(walk.spots().get(i - 1)), ahead(walk.spots().get(i)),
+				moves ? EditorTheme.current().selected : 0xFF000000 | EditorTheme.current().trail);
 		}
 	}
 
@@ -300,7 +309,8 @@ final class ThirdPersonView extends SceneEditor {
 		sweep(buffers.getBuffer(RenderType.debugQuads()), swept, near, far, HITTING);
 		VertexConsumer lines = buffers.getBuffer(RenderType.lines());
 		for (int i = 1; i < swept.size(); i++) line(lines, scene(swept.get(i - 1).reaching(far).tip()), scene(swept.get(i).reaching(far).tip()), EDGE);
-		for (Blade side : List.of(swept.getFirst(), swept.getLast())) line(lines, scene(side.reaching(near).tip()), scene(side.reaching(far).tip()), EDGE);
+		for (Blade side : List.of(swept.getFirst(), swept.getLast()))
+			line(lines, scene(side.reaching(near).tip()), scene(side.reaching(far).tip()), EDGE);
 		if (out.test(screen.time())) drawNow(hit, near, far, EDGE, buffers);
 	}
 
@@ -324,17 +334,20 @@ final class ThirdPersonView extends SceneEditor {
 	private void sweep(VertexConsumer quads, List<Blade> swept, float near, float far, int color) {
 		for (int i = 1; i < swept.size(); i++) {
 			Blade from = swept.get(i - 1), to = swept.get(i);
-			for (Blade corner : List.of(from.reaching(near), from.reaching(far), to.reaching(far), to.reaching(near))) quads.addVertex(scene(corner.tip())).setColor(color);
+			for (Blade corner : List.of(from.reaching(near), from.reaching(far), to.reaching(far), to.reaching(near)))
+				quads.addVertex(scene(corner.tip())).setColor(color);
 		}
 	}
 
 	private void drawHit(Move.Hit hit, float progress, Vec3 from, int fill, int edge, MultiBufferSource buffers) {
 		Vec3 at = new Vec3(ahead(from));
 		Move.Area area = hit.at(progress);
-		Entity who = screen.preview().entity();
-		List<List<Vec3>> loops = (hit.thrown() != null ? thrown.box(hit) : HitOutline.loops(area, who.getEyeHeight(), who.getBbHeight())).stream().map(loop -> loop.stream().map(at::add).toList()).toList();
+		Entity entity = screen.preview().entity();
+		List<List<Vec3>> shape = hit.thrown() != null ? thrown.box(hit) : HitOutline.loops(area, entity.getEyeHeight(), entity.getBbHeight());
+		List<List<Vec3>> loops = shape.stream().map(loop -> loop.stream().map(at::add).toList()).toList();
 		if (hit.thrown() != null) {
 			line(buffers.getBuffer(RenderType.lines()), thrown.eyes().add(at).toVector3f(), thrown.far(hit).add(at).toVector3f(), edge);
+			// flush the path first, the box walls write depth
 			if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch(RenderType.lines());
 		}
 		if (area.shape() != Move.Shape.SPHERE) {
@@ -355,6 +368,7 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	static void line(VertexConsumer lines, Vector3f from, Vector3f to, int color) {
+		// a zero length line has no normal
 		if (from.equals(to)) return;
 		Vector3f along = new Vector3f(to).sub(from).normalize();
 		lines.addVertex(from).setColor(color).setNormal(along.x, along.y, along.z);
@@ -363,11 +377,11 @@ final class ThirdPersonView extends SceneEditor {
 
 	void zoomBack(boolean back) {
 		if (!back) {
-			if (!wide) zoom = scene.camZoom();
+			if (!zoomedOut) zoom = scene.camZoom();
 			return;
 		}
-		scene.setCenter(new Vector3f(0, middle, 0)).setZoom(zoom);
-		wide = false;
+		scene.setCenter(new Vector3f(0, centerY, 0)).setZoom(zoom);
+		zoomedOut = false;
 	}
 
 	void fit(EntityDimensions size) {
@@ -379,13 +393,13 @@ final class ThirdPersonView extends SceneEditor {
 			high = Math.max(high, pivot.y);
 			wide = Math.max(wide, 2 * Math.max(Math.abs(pivot.x), Math.abs(pivot.z)));
 		}
-		middle = high / 1.8F;
+		centerY = high / 1.8F;
 		zoom = 1 + 2.6F * Math.max(high, wide) / 1.8F;
 		zoomBack(true);
 	}
 
 	void fitRows() {
-		if (wide) zoomBack(true);
+		if (zoomedOut) zoomBack(true);
 		List<AABB> far = new ArrayList<>(dummy.way());
 		Rows rows = screen.rowPreview.rows();
 		if (rows != null && !rows.walk().starts().isEmpty()) far.add(size().makeBoundingBox(new Vec3(ahead(rows.walk().spots().getLast()))));
@@ -394,7 +408,7 @@ final class ThirdPersonView extends SceneEditor {
 		float across = (float) Math.max(all.getYsize(), Math.hypot(all.getXsize(), all.getZsize()));
 		zoomBack(false);
 		scene.setCenter(all.getCenter().toVector3f()).setZoom(Math.max(zoom, 1 + 2.6F * across / 1.8F));
-		wide = true;
+		zoomedOut = true;
 	}
 
 	UIElement spaceButton() {
@@ -425,8 +439,8 @@ final class ThirdPersonView extends SceneEditor {
 		onHandle = event.propagationStopped;
 		pressed = null;
 		if (!onHandle && event.target != scene) return;
-		boolean now = !onHandle && screen.rows.picked() == null && screen.preview().isPosed() && getMouseRay().map(this::pick).orElse(false);
-		if (!now) pressed = new Vector2i((int) event.x, (int) event.y);
+		boolean picked = !onHandle && screen.rows.picked() == null && screen.preview().isPosed() && getMouseRay().map(this::pick).orElse(false);
+		if (!picked) pressed = new Vector2i((int) event.x, (int) event.y);
 	}
 
 	@Override
@@ -435,6 +449,7 @@ final class ThirdPersonView extends SceneEditor {
 		if (event.button != 0) return;
 		if (pressed != null && pressed.equals((int) event.x, (int) event.y)) {
 			boolean hit = screen.preview().isPosed() && getMouseRay().map(this::pick).orElse(false);
+			// select("") clears the bone
 			if (!hit && !onHandle && !screen.press.closing && screen.rows.picked() == null) screen.select("");
 		}
 		pressed = null;

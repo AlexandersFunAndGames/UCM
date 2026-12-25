@@ -31,8 +31,9 @@ public final class MobPose {
 	@Nullable
 	private Object model;
 	private Map<String, Bone> bones = Map.of();
+	// by identity, geckolib bones with the same name are equals()
 	private final Map<Object, DrawnBone> drawable = new IdentityHashMap<>();
-	private final Map<Object, Values> before = new IdentityHashMap<>();
+	private final Map<Object, Values> before = new IdentityHashMap<>(), under = new IdentityHashMap<>();
 	private final Map<ModelPart, Matrix4f> parents = new HashMap<>();
 	private final Map<Object, Part> drawn = new IdentityHashMap<>();
 	private final Map<String, Part> parts = new HashMap<>();
@@ -46,7 +47,8 @@ public final class MobPose {
 		}
 	}
 
-	public record Part(Matrix4f parent, Values initial, Values vanilla, Values posed, Vector3f min, Vector3f max, Supplier<List<Vector3f>> faces) {
+	public record Part(Matrix4f parent, Values initial, Values vanilla, Values under, Values posed, Vector3f min, Vector3f max,
+					   Supplier<List<Vector3f>> faces) {
 	}
 
 	private MobPose(Entity entity) {
@@ -104,6 +106,7 @@ public final class MobPose {
 		for (DrawnBone child : bone.children()) {
 			String name = names.get(child.part());
 			if (name == null) adopt(child, parent, names, parents, seen);
+			// some mods put a box in its own children, no parent cycles
 			else if (!name.equals(parent) && !under(parents, parent, name)) parents.putIfAbsent(name, parent);
 		}
 	}
@@ -125,6 +128,7 @@ public final class MobPose {
 		return holdsItems;
 	}
 
+	// only the first model counts, layers bring their own models after it
 	static void start(Object model, Entity entity) {
 		if (drawing == null || drawing.entity != entity || drawing.model != null) return;
 		drawing.model = model;
@@ -136,21 +140,35 @@ public final class MobPose {
 		}
 	}
 
+	static void before(Object model) {
+		if (drawing != null && drawing.model == model) drawing.drawable.forEach((part, bone) -> drawing.before.put(part, bone.now()));
+	}
+
+	static void under(Object model) {
+		if (drawing != null && drawing.model == model) drawing.drawable.forEach((part, bone) -> drawing.under.put(part, bone.now()));
+	}
+
 	public static void posed(Object model, Entity entity, PoseStack pose, List<? extends RenderLayer<?, ?>> layers) {
 		if (drawing == null || drawing.entity != entity || drawing.model != model) return;
 		drawing.holdsItems = layers.stream().anyMatch(ItemInHandLayer.class::isInstance);
 		ModelPart root = ModelPartBones.root(model);
 		if (root == null) return;
-		PoseStack at = new PoseStack();
-		at.mulPose(pose.last().pose());
-		drawing.walk(root, at, true);
+		PoseStack stack = new PoseStack();
+		stack.mulPose(pose.last().pose());
+		drawing.walk(root, stack, true);
 	}
 
+	// the dragon renderer moves parts right before drawing them, after start() ran
 	static void before(ModelPart part) {
 		if (!measures(part) || !(drawing.model instanceof ModelPart)) return;
 		drawing.before.put(part, drawing.drawable.get(part).now());
 	}
 
+	static void under(ModelPart part) {
+		if (measures(part) && drawing.model instanceof ModelPart) drawing.under.put(part, drawing.drawable.get(part).now());
+	}
+
+	// rabbits shrink while drawing, take the real matrix from the first draw only
 	public static void drawn(ModelPart part, PoseStack pose) {
 		if (drawing == null) return;
 		Matrix4f parent = drawing.parents.remove(part);
@@ -162,6 +180,8 @@ public final class MobPose {
 		if (measures(box)) drawing.add(box, new Matrix4f(pose.last().pose()), new Vector3f(), FieldBones.corners(box), () -> FieldBones.faces(box));
 	}
 
+	// geckolib y is up and x flipped, half a turn around z gives ModelPart space
+	// corners are in blocks from the model origin, not the pivot
 	public static void drawn(Object bone, PoseStack pose, Vector3f pivot, List<Vector3f> corners) {
 		corners.forEach(corner -> corner.mul(16).sub(pivot).mul(-1, -1, 1));
 		drawing.add(bone, new Matrix4f(pose.last().pose()).scale(-1, -1, 1), pivot.mul(-1, -1, 1), corners, () -> corners);
@@ -171,8 +191,10 @@ public final class MobPose {
 		if (drawing == null || drawing.entity != entity) return;
 		boolean right = side == HumanoidArm.RIGHT;
 		Matrix4f grip = new Matrix4f(pose.last().pose()).translate((right ? -1 : 1) / 16F, 0.625F, -0.125F);
-		Values rest = new Values(new Vector3f(), new Vector3f(), new Vector3f(1)), now = new Values(new Vector3f(hand.position), new Vector3f(hand.rotation), new Vector3f(hand.scale));
-		drawing.items.put(right ? "right_item" : "left_item", new Part(grip, rest, rest, now, new Vector3f(), new Vector3f(), () -> BladeSampler.corners(entity, stack, right)));
+		Values rest = new Values(new Vector3f(), new Vector3f(), new Vector3f(1));
+		Values posed = new Values(new Vector3f(hand.position), new Vector3f(hand.rotation), new Vector3f(hand.scale));
+		Part item = new Part(grip, rest, rest, rest, posed, new Vector3f(), new Vector3f(), () -> BladeSampler.corners(entity, stack, right));
+		drawing.items.put(right ? "right_item" : "left_item", item);
 	}
 
 	public static boolean measures(Object part) {
@@ -180,6 +202,7 @@ public final class MobPose {
 	}
 
 	private void add(ModelPart part, Matrix4f parent, boolean shown) {
+		// check visibility now, a breeze hides half its model again for the eyes
 		boolean draws = shown && part.visible && !part.skipDraw;
 		add(part, parent, new Vector3f(), draws ? ModelPartBones.corners(part) : List.of(), draws ? () -> ModelPartBones.faces(part) : List::of);
 	}
@@ -192,16 +215,19 @@ public final class MobPose {
 			min.min(corner);
 			max.max(corner);
 		}
-		drawn.put(part, new Part(parent, bone.initial().from(pivot), before.get(part).from(pivot), bone.now().from(pivot), min, max, faces));
+		Values vanilla = before.get(part).from(pivot);
+		Values without = under.containsKey(part) ? under.get(part).from(pivot) : vanilla;
+		drawn.put(part, new Part(parent, bone.initial().from(pivot), vanilla, without, bone.now().from(pivot), min, max, faces));
 	}
 
-	private void walk(ModelPart part, PoseStack at, boolean shown) {
-		Matrix4f parent = new Matrix4f(at.last().pose());
+	// visible=false hides the children too, skipDraw only the own cubes
+	private void walk(ModelPart part, PoseStack stack, boolean shown) {
+		Matrix4f parent = new Matrix4f(stack.last().pose());
 		parents.put(part, parent);
 		add(part, parent, shown);
-		at.pushPose();
-		part.translateAndRotate(at);
-		((ModelPartAccessor) (Object) part).ucm$getChildren().values().forEach(child -> walk(child, at, shown && part.visible));
-		at.popPose();
+		stack.pushPose();
+		part.translateAndRotate(stack);
+		((ModelPartAccessor) (Object) part).ucm$getChildren().values().forEach(child -> walk(child, stack, shown && part.visible));
+		stack.popPose();
 	}
 }

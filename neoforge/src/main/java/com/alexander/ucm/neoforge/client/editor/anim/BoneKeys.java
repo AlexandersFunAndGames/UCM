@@ -23,7 +23,8 @@ final class BoneKeys {
 	private static Map<Clip.Key, JsonObject> copied = Map.of();
 
 	private final AnimationScreen screen;
-	private final Set<Clip.Key> several = new HashSet<>();
+	@Nullable
+	private Set<Clip.Key> several;
 	@Nullable
 	private String wholeBone;
 
@@ -32,37 +33,45 @@ final class BoneKeys {
 	}
 
 	boolean several() {
-		return !several.isEmpty();
+		return several != null && !several.isEmpty();
 	}
 
 	boolean has(Clip.Key key) {
-		if (several()) return several.contains(key);
+		if (several != null) return several.contains(key);
 		if (Math.abs(key.time() - screen.time()) >= Clip.SAME_TIME) return false;
 		String bone = key.track().bone();
-		boolean here = bone.equals(screen.bone()) && (bone.equals(wholeBone) || key.track().kind() == screen.kind()) || screen.kind() != Kind.SCALE && screen.hinges.moves(screen.bone(), key.track());
+		boolean own = bone.equals(screen.bone()) && (bone.equals(wholeBone) || key.track().kind() == screen.kind());
+		boolean here = own || screen.kind() != Kind.SCALE && screen.hinges.moves(screen.bone(), key.track());
 		return here && screen.rows.picked() == null;
 	}
 
 	List<Clip.Key> picked() {
-		if (several()) return List.copyOf(several);
+		if (several != null) return List.copyOf(several);
 		return screen.clip() == null ? List.of() : screen.clip().keys().stream().filter(this::has).toList();
 	}
 
 	List<Clip.Key> together(List<Clip.Key> keys) {
-		List<String> turned = keys.stream().filter(key -> screen.hinges.moves(key.track().bone(), key.track())).map(key -> key.track().bone()).distinct().toList();
+		List<String> turned = keys.stream().filter(key -> screen.hinges.moves(key.track().bone(), key.track()))
+			.map(key -> key.track().bone()).distinct().toList();
 		if (turned.isEmpty()) return keys;
 		float time = keys.getFirst().time();
-		return screen.clip().keys().stream().filter(key -> keys.contains(key) || Math.abs(key.time() - time) < Clip.SAME_TIME && turned.stream().anyMatch(bone -> screen.hinges.moves(bone, key.track()))).toList();
+		return screen.clip().keys().stream()
+			.filter(key -> keys.contains(key) || Math.abs(key.time() - time) < Clip.SAME_TIME && turned.stream().anyMatch(bone -> screen.hinges.moves(bone, key.track())))
+			.toList();
 	}
 
 	void set(Collection<Clip.Key> keys) {
 		clear();
-		several.addAll(keys);
+		several = new HashSet<>(keys);
 	}
 
 	void clear() {
-		several.clear();
+		several = null;
 		screen.rows.unpick();
+	}
+
+	void scrubbed() {
+		if (!several()) several = null;
 	}
 
 	void row(@Nullable String whole) {
@@ -71,10 +80,10 @@ final class BoneKeys {
 	}
 
 	boolean toggle(List<Clip.Key> keys) {
-		Set<Clip.Key> now = new HashSet<>(picked());
-		boolean on = now.addAll(keys);
-		if (!on) keys.forEach(now::remove);
-		set(now);
+		Set<Clip.Key> next = new HashSet<>(picked());
+		boolean on = next.addAll(keys);
+		if (!on) keys.forEach(next::remove);
+		set(next);
 		return on;
 	}
 
@@ -88,7 +97,9 @@ final class BoneKeys {
 		if (screen.clip() == null) clear();
 		if (!several()) return;
 		Set<Clip.Key> before = several.stream().map(Clip.Key::rounded).collect(Collectors.toSet());
-		set(screen.clip().keys().stream().filter(key -> before.contains(key.rounded())).toList());
+		List<Clip.Key> left = screen.clip().keys().stream().filter(key -> before.contains(key.rounded())).toList();
+		if (left.isEmpty()) clear();
+		else set(left);
 	}
 
 	void delete() {
@@ -100,7 +111,8 @@ final class BoneKeys {
 		Clip clip = screen.clip();
 		String bone = screen.bone();
 		List<Kind> keyed = clip.tracks().stream().filter(track -> track.bone().equals(bone)).map(Clip.Track::kind).toList();
-		return (kind != null ? List.of(kind) : keyed.isEmpty() ? List.of(screen.kind()) : keyed).stream()
+		List<Kind> wanted = kind != null ? List.of(kind) : keyed.isEmpty() ? List.of(screen.kind()) : keyed;
+		return wanted.stream()
 			.filter(of -> Float.isNaN(clip.keyAt(bone, of, screen.time()))).toList();
 	}
 
@@ -108,8 +120,8 @@ final class BoneKeys {
 		List<Kind> missing = missing(kind);
 		screen.changed(() -> {
 			for (Kind of : missing) {
-				float[] now = screen.clip().value(screen.bone(), of, screen.time());
-				screen.hinges.set(of, now[0], now[1], now[2]);
+				float[] value = screen.clip().value(screen.bone(), of, screen.time());
+				screen.hinges.set(of, value[0], value[1], value[2]);
 			}
 		});
 	}
@@ -129,7 +141,9 @@ final class BoneKeys {
 
 	List<Clip.Key> eased() {
 		Map<Clip.Track, Float> first = new HashMap<>();
-		return picked().stream().filter(key -> first.computeIfAbsent(key.track(), track -> screen.clip().times(track.bone(), track.kind()).getFirst()) < key.time()).toList();
+		return picked().stream()
+			.filter(key -> first.computeIfAbsent(key.track(), track -> screen.clip().times(track.bone(), track.kind()).getFirst()) < key.time())
+			.toList();
 	}
 
 	@Nullable
@@ -178,19 +192,19 @@ final class BoneKeys {
 		private final List<Float> from;
 		private final float grabbed, first, last;
 		private List<Clip.Key> keys;
-		private List<Float> now;
+		private List<Float> times;
 
 		Drag(List<Clip.Key> keys, float grabbed) {
 			this.keys = keys;
 			this.grabbed = grabbed;
 			from = keys.stream().map(Clip.Key::time).toList();
-			now = from;
+			times = from;
 			first = from.stream().min(Float::compare).orElse(grabbed);
 			last = from.stream().max(Float::compare).orElse(grabbed);
 		}
 
 		boolean moved() {
-			return now != from;
+			return times != from;
 		}
 
 		void move(float to) {
@@ -210,13 +224,13 @@ final class BoneKeys {
 		}
 
 		private void go(List<Float> to, float playhead) {
-			if (keys.isEmpty() || to.equals(now)) return;
+			if (keys.isEmpty() || to.equals(times)) return;
 			screen.changed(() -> {
-				List<Clip.Key> there = screen.clip().move(keys, to);
-				if (there.isEmpty()) return;
-				keys = there;
-				now = to;
-				if (several()) set(there);
+				List<Clip.Key> moved = screen.clip().move(keys, to);
+				if (moved.isEmpty()) return;
+				keys = moved;
+				times = to;
+				if (several()) set(moved);
 				screen.scrub(playhead);
 			});
 		}

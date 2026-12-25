@@ -11,6 +11,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
@@ -97,7 +98,7 @@ abstract class SearchList extends Popup {
 		rows.addScrollViewChild(header.layout(l -> l.widthPercent(100).height(12).paddingLeft(2).marginTop(first == null ? 0 : 5)));
 	}
 
-	protected void row(Component name, String id, boolean open, int indent, Runnable pick) {
+	protected UIElement row(Component name, String id, boolean open, int indent, Runnable pick) {
 		if (first == null) first = pick;
 		Label label = new Label();
 		label.setText(name);
@@ -113,6 +114,8 @@ abstract class SearchList extends Popup {
 			hide();
 			pick.run();
 		});
-		rows.addScrollViewChild(label.layout(l -> l.widthPercent(100).height(12).paddingLeft(indent)));
+		UIElement row = new UIElement().layout(l -> l.widthPercent(100).height(12).flexDirection(FlexDirection.ROW)).addChildren(label.layout(l -> l.flex(1).heightPercent(100).paddingLeft(indent)));
+		rows.addScrollViewChild(row);
+		return row;
 	}
 }

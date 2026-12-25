@@ -338,6 +338,7 @@ final class Timeline extends UIElement {
 		private final Set<Clip.Key> before;
 		private final float x, y;
 		private float toX, toY;
+		private boolean moved;
 
 		private Box(Set<Clip.Key> before, Vector2f mouse) {
 			this.before = before;
@@ -346,6 +347,7 @@ final class Timeline extends UIElement {
 		}
 
 		private void drag(Vector2f mouse) {
+			moved = true;
 			toX = mouse.x;
 			toY = mouse.y - rows.viewContainer.getPositionY();
 			Set<Clip.Key> inside = new HashSet<>(before);
@@ -388,6 +390,8 @@ final class Timeline extends UIElement {
 		private int read;
 		@Nullable
 		private Marker clicked;
+		@Nullable
+		private Marker off;
 
 		private record Marker(float time, List<Clip.Key> keys, KeyIcon icon) {
 		}
@@ -407,19 +411,19 @@ final class Timeline extends UIElement {
 			Marker near = near(mouse.x);
 			BoneKeys keys = screen.boneKeys();
 			clicked = null;
-			if (event.isShiftDown() || event.isCtrlDown()) {
-				if (near == null) {
-					box = new Box(event.isCtrlDown() ? Set.copyOf(keys.picked()) : Set.of(), mouse);
-					startDrag(box, null);
-				} else if (keys.toggle(near.keys)) {
-					startDrag(keys.new Drag(keys.picked(), near.time), null);
-				}
+			off = null;
+			if (near == null) {
+				box = new Box(event.isShiftDown() || event.isCtrlDown() ? Set.copyOf(keys.picked()) : Set.of(), mouse);
+				startDrag(box, null);
 				return;
 			}
-			if (near == null) {
-				scrub(this, event);
-				startDrag(this, null);
-				pick(null);
+			if (event.isCtrlDown() && isPicked(near)) {
+				off = near;
+				startDrag(keys.new Drag(keys.picked(), near.time), null);
+				return;
+			}
+			if (event.isShiftDown() || event.isCtrlDown()) {
+				if (keys.toggle(near.keys)) startDrag(keys.new Drag(keys.picked(), near.time), null);
 				return;
 			}
 			screen.scrub(near.time);
@@ -453,22 +457,32 @@ final class Timeline extends UIElement {
 		private void dragged(UIEvent event) {
 			Vector2f mouse = getLocalMouse(event.x, event.y);
 			switch (event.dragHandler.getDraggingObject()) {
-				case Box drawn -> drawn.drag(mouse);
+				case Box drawn -> {
+					if (drawn.moved || Math.abs(event.x - event.dragStartX) >= 3 || Math.abs(event.y - event.dragStartY) >= 3) drawn.drag(mouse);
+				}
 				case BoneKeys.Drag drag -> {
 					if (!drag.moved() && Math.abs(event.x - event.dragStartX) < 3) return;
 					clicked = null;
+					off = null;
 					float to = time(mouse.x, event.isShiftDown());
-					if (event.isAltDown()) drag.stretch(to);
+					if (event.isCtrlDown()) drag.stretch(to);
 					else drag.move(to);
 				}
-				default -> scrub(this, event);
+				default -> {
+				}
 			}
 		}
 
 		private void dropped(UIEvent event) {
+			if (box != null && box.before.isEmpty() && !box.moved) {
+				screen.scrub(time(box.x, false));
+				pick(null);
+			}
 			box = null;
 			if (clicked != null) pick(clicked);
+			if (off != null) screen.boneKeys().toggle(off.keys);
 			clicked = null;
+			off = null;
 		}
 
 		@Nullable

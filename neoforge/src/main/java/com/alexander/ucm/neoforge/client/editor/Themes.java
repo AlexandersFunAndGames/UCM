@@ -30,7 +30,8 @@ public final class Themes {
 	private static final IGuiTexture RAISED_DARK = VanillaSpriteTexture.of("widget/button").setColor(0xFF8C8C96);
 	public static final ResourceLocation SHEET = Constants.id("textures/gui/editor.png");
 	public static final IGuiTexture REMOVE = icon(80, 0, 32, 16), ADD = icon(96, 0, 48, 16), UP = icon(0, 16, 64, 16), DOWN = icon(16, 16, 80, 16),
-		POP_OUT = icon(0, 32, 96, 16), PUT_BACK = icon(16, 32, 112, 16), PREVIEW = icon(32, 32, 48, 32), PREVIEW_ON_BLUE = SpriteTexture.of(SHEET).setSprite(48, 32, 10, 10);
+		POP_OUT = icon(0, 32, 96, 16), PUT_BACK = icon(16, 32, 112, 16), PREVIEW = icon(32, 32, 48, 32), PREVIEW_ON_BLUE = SpriteTexture.of(SHEET).setSprite(48, 32, 10, 10),
+		PLAY = icon(64, 32, 80, 32), PLAY_ON_BLUE = SpriteTexture.of(SHEET).setSprite(80, 32, 10, 10);
 	public static final IGuiTexture DIM = new ColorRectTexture(0x80000000);
 
 	private static IGuiTexture icon(int u, int v, int flatU, int flatV) {

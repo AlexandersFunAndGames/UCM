@@ -32,7 +32,8 @@ public final class ModelAnimator {
 	private static final Map<EntityType<?>, Set<ResourceLocation>> WARNED = new HashMap<>();
 	private static final Vector3f VALUE = new Vector3f();
 	public static final Set<String> ITEMS = Set.of("right_item", "left_item");
-	static final Map<String, String> OUTER = Map.of("right_sleeve", "right_arm", "left_sleeve", "left_arm", "right_pants", "right_leg", "left_pants", "left_leg", "jacket", "body", "hat", "head");
+	static final Map<String, String> OUTER = Map.of("right_sleeve", "right_arm", "left_sleeve", "left_arm",
+		"right_pants", "right_leg", "left_pants", "left_leg", "jacket", "body", "hat", "head");
 	private static final List<String> FOLDING = List.of("arms", "right_arm", "left_arm");
 	private static final List<String> ARMS = List.of("right_arm", "left_arm", "right_item", "left_item");
 	private static final MolangContext MOLANG = new MolangContext();
@@ -54,10 +55,12 @@ public final class ModelAnimator {
 	}
 
 	public static Map<String, Bone> bones(Object model) {
+		// never cache ModelParts, their bones reference them and the weak key would stay
 		return model instanceof ModelPart ? resolve(model) : BONES.computeIfAbsent(model, ModelAnimator::resolve);
 	}
 
 	private static Map<String, Bone> resolve(Object model) {
+		// keep discovery order, the first name of a part is the familiar one
 		Map<String, Bone> bones = new LinkedHashMap<>();
 		for (BoneAdapter adapter : ADAPTERS) {
 			Map<String, Bone> found = adapter.bones(model);
@@ -76,11 +79,16 @@ public final class ModelAnimator {
 		return playing == null ? copied : pose(model, entity, playing, now, partialTick, copied == null ? new ArrayList<>() : copied);
 	}
 
-	static List<Bone> pose(Object model, Entity entity, List<Playing> playing, double now, float partialTick, List<Bone> touched) {
+	// now is game time plus partial tick
+	public static List<Bone> pose(Object model, Entity entity, List<Playing> playing, double now, float partialTick, List<Bone> touched) {
 		molang(entity, partialTick);
 		float lean = 0;
-		if (ClientAnimations.previewsCopy()) bones(model).values().forEach(bone -> rest(bone, touched));
+		if (ClientAnimations.previewsCopy(playing)) {
+			bones(model).values().forEach(bone -> rest(bone, touched));
+			MobPose.before(model);
+		}
 		for (Playing p : playing) {
+			if (ClientAnimations.edits(p)) MobPose.under(model);
 			Animation animation = FirstPerson.body(p, entity);
 			if (animation == null) continue;
 			float seconds = p.seconds(animation, now);
@@ -104,15 +112,17 @@ public final class ModelAnimator {
 		return touched;
 	}
 
+	// illagers have a third folded arms part and show it or the other two, modded copies too
 	private static boolean foldsArms(Map<String, Bone> bones) {
-		ModelPart folded = ModelPartBones.part(bones.get("arms")), right = ModelPartBones.part(bones.get("right_arm")), left = ModelPartBones.part(bones.get("left_arm"));
+		ModelPart folded = ModelPartBones.part(bones.get("arms"));
+		ModelPart right = ModelPartBones.part(bones.get("right_arm")), left = ModelPartBones.part(bones.get("left_arm"));
 		return folded != null && right != null && left != null && folded.visible != right.visible && left.visible == right.visible;
 	}
 
 	private static boolean needsArms(List<Playing> playing) {
 		for (Playing p : playing) {
 			Map<String, Animation.Bone> keyed = p.animation().bones();
-			if (ClientAnimations.previews() && !keyed.containsKey("arms")) return true;
+			if (ClientAnimations.edits(p) && !keyed.containsKey("arms")) return true;
 			for (String arm : ARMS) if (keyed.containsKey(arm)) return true;
 		}
 		return false;
@@ -123,9 +133,9 @@ public final class ModelAnimator {
 	}
 
 	public static boolean armsOut(boolean out) {
-		boolean outer = armsOut;
+		boolean previous = armsOut;
 		armsOut = out;
-		return outer;
+		return previous;
 	}
 
 	public static void beginItem(Entity entity) {
@@ -136,10 +146,12 @@ public final class ModelAnimator {
 		showing = null;
 	}
 
+	// identity check, the server's copy of the mob never matches
 	public static boolean showsItem(Object mob) {
 		return mob == showing;
 	}
 
+	// only call between molang() and molangDone()
 	static void add(Object model, Entity entity, Animation animation, float seconds, float weight, List<Bone> touched) {
 		Map<String, Bone> bones = bones(model);
 		for (Map.Entry<String, Animation.Bone> entry : animation.bones().entrySet()) {
@@ -205,6 +217,7 @@ public final class ModelAnimator {
 		touched.add(bone);
 	}
 
+	// setupAnim copied to the outer layers before we moved the inner parts, copy again
 	static void outerLayers(PlayerModel<?> model, List<Bone> touched) {
 		outerLayer(model.rightArm, model.rightSleeve, touched);
 		outerLayer(model.leftArm, model.leftSleeve, touched);
@@ -229,15 +242,15 @@ public final class ModelAnimator {
 
 	@Nullable
 	public static Draw beginDraw(Entity entity, float partialTick) {
-		Draw outer = drawing;
+		Draw previous = drawing;
 		double at = entity.level().getGameTime() + (double) partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), at);
 		drawing = playing == null ? null : new Draw(playing, entity, partialTick, at);
-		return outer;
+		return previous;
 	}
 
-	public static void endDraw(@Nullable Draw outer) {
-		drawing = outer;
+	public static void endDraw(@Nullable Draw previous) {
+		drawing = previous;
 	}
 
 	public static void skipParts() {
@@ -255,6 +268,7 @@ public final class ModelAnimator {
 		Bone bone = null;
 		for (Playing p : drawing.playing()) {
 			if (p.firstPersonOnly()) continue;
+			if (ClientAnimations.edits(p)) MobPose.under(part);
 			Animation.Bone keys = p.animation().bones().get(name);
 			if (keys == null) continue;
 			if (bone == null) {
@@ -275,7 +289,8 @@ public final class ModelAnimator {
 		poseHands(entity, playing == null ? List.of() : playing, now, partialTick, hands, source);
 	}
 
-	static void poseHands(Entity entity, List<Playing> playing, double now, float partialTick, Map<String, ? extends Bone> hands, Function<Playing, Animation> source) {
+	public static void poseHands(Entity entity, List<Playing> playing, double now, float partialTick, Map<String, ? extends Bone> hands,
+								 Function<Playing, Animation> source) {
 		hands.values().forEach(Bone::restore);
 		molang(entity, partialTick);
 		for (Playing p : playing) {
@@ -321,18 +336,19 @@ public final class ModelAnimator {
 
 	@Nullable
 	public static Object follow(@Nullable Object model) {
-		Object outer = followed;
+		Object previous = followed;
 		followed = model;
-		return outer;
+		return previous;
 	}
 
 	public static boolean beginCopy(Object model) {
 		if (followed == null || model == followed || model == posed || model.getClass() != followed.getClass()) return false;
 		posed = model;
 		Map<String, Bone> from = bones(followed), bones = bones(model);
+		// two names can be one part, save them all before anything moves
 		bones.values().forEach(Bone::save);
 		bones.forEach((name, bone) -> {
-			if (bone instanceof DrawnBone to && from.get(name) instanceof DrawnBone own) copy(own.now(), to);
+			if (bone instanceof DrawnBone target && from.get(name) instanceof DrawnBone source) copy(source.now(), target);
 		});
 		if (armsOut) unfold(bones);
 		return true;
@@ -360,7 +376,8 @@ public final class ModelAnimator {
 	private static void warn(Entity entity, Object model, Map<String, Bone> bones, Animation animation) {
 		if (!WARNED.computeIfAbsent(entity.getType(), type -> new HashSet<>()).add(animation.id())) return;
 		List<String> missing = animation.bones().keySet().stream().filter(name -> !bones.containsKey(name) && !ITEMS.contains(name)).toList();
-		Constants.LOGGER.warn("Animation {} skips bones {}, {} ({}) doesn't have them", animation.id(), missing, EntityType.getKey(entity.getType()), model.getClass().getSimpleName());
+		Constants.LOGGER.warn("Animation {} skips bones {}, {} ({}) doesn't have them", animation.id(), missing,
+			EntityType.getKey(entity.getType()), model.getClass().getSimpleName());
 	}
 
 	private ModelAnimator() {

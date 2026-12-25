@@ -7,6 +7,7 @@ import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorSectionPayload;
+import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.editor.ActionsWindow;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.alexander.ucm.neoforge.client.editor.Motion;
@@ -53,6 +54,7 @@ public class AnimationScreen extends FittedScreen {
 	private final UIElement root;
 	final Drafts drafts = new Drafts();
 	final Hinges hinges = new Hinges(this);
+	final PlayAlong along = new PlayAlong(this);
 	private final Picker picker = new Picker(this, drafts);
 	private final Label status = new Label();
 	private final Button save = new Button(), undo = new Button(), redo = new Button();
@@ -319,6 +321,11 @@ public class AnimationScreen extends FittedScreen {
 		return new Pose(shown, Math.min(time, shown.length()), eyes ? Vec3.ZERO : rowPreview.spot(shown.id(), time));
 	}
 
+	void poseAlone(float time) {
+		Pose shown = pose(false);
+		preview().draw(List.of(), shown.animation(), time, shown.stack(), layer -> new Corners(new ArrayList<>()));
+	}
+
 	void show(Band band) {
 		scrub(band.from());
 	}
@@ -388,6 +395,7 @@ public class AnimationScreen extends FittedScreen {
 	void scrub(float seconds) {
 		play(false);
 		playback.time(Mth.clamp(seconds, 0, length()));
+		boneKeys.scrubbed();
 		refreshNumbers();
 	}
 
@@ -527,6 +535,7 @@ public class AnimationScreen extends FittedScreen {
 	}
 
 	void refreshValues() {
+		picker.refreshAlong();
 		stage.refreshItem();
 		findBands();
 		rows.refresh();
@@ -648,6 +657,8 @@ public class AnimationScreen extends FittedScreen {
 		StageWindow preview = stage.leaveWindow();
 		removed();
 		AnimationScreen next = new AnimationScreen();
+		next.along.take(along);
+		next.refreshValues();
 		if (preview != null) next.stage.goInto(preview);
 		return next;
 	}

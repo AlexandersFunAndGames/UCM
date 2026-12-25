@@ -2,18 +2,22 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.Themes;
+import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 
 import javax.annotation.Nullable;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,7 +36,8 @@ final class Picker extends SearchList {
 	private final UIElement tabs = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(2));
 	private final Map<Filter, Button> filters = new EnumMap<>(Filter.class);
 	private Filter filter = Filter.ALL;
-	private final Button previous = new Button(), next = new Button(), make = new Button(), duplicate = new Button();
+	private final Button previous = new Button(), next = new Button(), create = new Button(), duplicate = new Button();
+	private final Map<Button, ResourceLocation> toggles = new HashMap<>();
 	private int mobRows;
 	private List<Entry> entries = List.of();
 
@@ -42,7 +47,7 @@ final class Picker extends SearchList {
 		button.layout(l -> l.flex(1).minWidth(70).maxWidth(260));
 		previous.noText().addPreIcon(Icons.LEFT).setOnClick(e -> step(-1)).style(s -> s.tooltips(Component.translatable("ucm.animator.previous")));
 		next.noText().addPreIcon(Icons.RIGHT).setOnClick(e -> step(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.next")));
-		layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2)).addChildren(button, previous, next);
+		layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2)).addChildren(button, previous, next, screen.along.count);
 		button.style(s -> s.tooltips(Component.translatable("ucm.animator.search.tooltip"), Component.translatable("ucm.animator.search.words")));
 		for (Filter each : Filter.values()) {
 			String key = "ucm.animator.filter." + each.name().toLowerCase(Locale.ROOT);
@@ -54,7 +59,7 @@ final class Picker extends SearchList {
 		}
 		filter(Filter.ALL);
 		list.addChildAt(tabs, 1);
-		make.setOnClick(e -> {
+		create.setOnClick(e -> {
 			hide();
 			askName();
 		});
@@ -62,9 +67,9 @@ final class Picker extends SearchList {
 			hide();
 			askCopy();
 		}).style(s -> s.tooltips(Component.translatable("ucm.animator.duplicate.tooltip")));
-		make.layout(l -> l.flexGrow(1));
+		create.layout(l -> l.flexGrow(1));
 		duplicate.layout(l -> l.flexGrow(1));
-		list.addChild(new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(2)).addChildren(make, duplicate));
+		list.addChild(new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(2)).addChildren(create, duplicate));
 		Button blockbench = new Button();
 		blockbench.setText("ucm.import.button").setOnClick(e -> {
 			hide();
@@ -81,24 +86,30 @@ final class Picker extends SearchList {
 		search.focus();
 	}
 
+	void refreshAlong() {
+		screen.along.refresh(entries);
+		button.layout(l -> l.minWidth(screen.along.count.isDisplayed() ? 24 : 70));
+	}
+
 	private void askName() {
 		EntityType<?> mob = screen.mob() == null ? EntityType.PLAYER : screen.mob();
 		Component title = Component.translatable("ucm.animator.new.title", mob.getDescription());
 		Dialogs.name(screen, title, EntityType.getKey(mob).getPath() + "_", name -> {
-			Component mobs = screen.mob() == null && NAME.matcher(name).matches() ? StartAnimator.mobName(name) : null;
-			return mobs != null ? mobs : refused(name, screen::make);
+			Component mobName = screen.mob() == null && NAME.matcher(name).matches() ? StartAnimator.mobName(name) : null;
+			return mobName != null ? mobName : refused(name, screen::make);
 		});
 	}
 
 	private void askCopy() {
 		Clip clip = screen.clip();
 		String from = clip.animation().id().getPath();
-		Dialogs.name(screen, Component.translatable("ucm.animator.duplicate.title", from), from.substring(from.lastIndexOf('/') + 1) + "_copy", name -> refused(name, n -> {
-			if (drafts.original(screen.entry().id()) != null) return screen.makeCopy(n);
-			Clip made = drafts.copy(clip, Drafts.inPack(clip.file().getPath()), n);
-			if (made != null) screen.openNew(made);
-			return made != null;
-		}));
+		Dialogs.name(screen, Component.translatable("ucm.animator.duplicate.title", from), from.substring(from.lastIndexOf('/') + 1) + "_copy",
+			name -> refused(name, n -> {
+				if (drafts.original(screen.entry().id()) != null) return screen.makeCopy(n);
+				Clip made = drafts.copy(clip, Drafts.inPack(clip.file().getPath()), n);
+				if (made != null) screen.openNew(made);
+				return made != null;
+			}));
 	}
 
 	@Nullable
@@ -109,8 +120,8 @@ final class Picker extends SearchList {
 
 	void entries(List<Entry> found) {
 		entries = found;
-		make.setText("ucm.animator.new");
-		make.style(s -> s.tooltips(Component.translatable(screen.mob() == null ? "ucm.animator.new.player.tooltip" : "ucm.animator.new.tooltip")));
+		create.setText("ucm.animator.new");
+		create.style(s -> s.tooltips(Component.translatable(screen.mob() == null ? "ucm.animator.new.player.tooltip" : "ucm.animator.new.tooltip")));
 		if (isOpen()) refill();
 	}
 
@@ -131,12 +142,15 @@ final class Picker extends SearchList {
 	@Override
 	protected void fill() {
 		duplicate.setActive(screen.clip() != null);
+		toggles.clear();
 		tabs.setDisplay(hasTabs());
 		rows(entries, screen.mob());
-		if (screen.mob() != null && search.getText().isBlank() && filter != Filter.ATTACKS && drafts.originals().isEmpty()) note("ucm.animator.native.none");
+		if (screen.mob() != null && search.getText().isBlank() && filter != Filter.ATTACKS && drafts.originals().isEmpty())
+			note("ucm.animator.native.none");
 		if (screen.mob() != null || search.getText().isBlank()) return;
 		mobRows = 0;
-		EditorClient.mobAttacks.stream().flatMap(attack -> attack.types().stream()).distinct().filter(Who::isMob).sorted(Comparator.comparing(mob -> mob.getDescription().getString()))
+		EditorClient.mobAttacks.stream().flatMap(attack -> attack.types().stream()).distinct().filter(Who::isMob)
+			.sorted(Comparator.comparing(mob -> mob.getDescription().getString()))
 			.forEach(mob -> rows(Entry.attacks(mob, EditorClient.mobAttacks, drafts), mob));
 		if (mobRows > MOST) note("ucm.animator.search.more");
 	}
@@ -157,17 +171,34 @@ final class Picker extends SearchList {
 			group = header;
 			Component label = label(found, entry);
 			Component name = screen.unsaved(entry) ? Component.translatable("ucm.animator.unsaved.mark", label) : label;
-			row(name, entry.id().toString(), entry.equals(screen.entry()), entry.phase() == null ? 8 : 18, () -> {
+			UIElement row = row(name, entry.id().toString(), entry.equals(screen.entry()), entry.phase() == null ? 8 : 18, () -> {
 				screen.pick(mob);
 				screen.open(entry);
 			});
+			if (mob == screen.mob() && (screen.entry() == null || !entry.id().equals(screen.entry().id()))) row.addChild(toggle(entry.id()));
 		}
+	}
+
+	private Button toggle(ResourceLocation id) {
+		Button toggle = new Button();
+		toggle.noText().addPreIcon(DynamicTexture.of(() -> screen.along.has(id) && EditorTheme.current() == EditorTheme.LIGHT ? Themes.PLAY_ON_BLUE : Themes.PLAY))
+			.setOnClick(e -> {
+				screen.along.flip(id);
+				toggles.forEach((each, of) -> Themes.mark(each, screen.along.has(of)));
+				screen.refreshValues();
+				search.focus();
+			}).style(s -> s.tooltips(Component.translatable("ucm.animator.along"), Component.translatable("ucm.animator.along.tooltip")));
+		toggle.layout(l -> l.width(12).height(12).paddingAll(1));
+		Themes.mark(toggle, screen.along.has(id));
+		toggles.put(toggle, id);
+		return toggle;
 	}
 
 	private Component label(List<Entry> found, Entry entry) {
 		Component label = entry.label();
-		boolean twice = found.stream().anyMatch(other -> !other.namespace().equals(entry.namespace()) && other.group().equals(entry.group()) && other.label().equals(label));
-		return twice ? Component.translatable("ucm.animator.namespace", label, entry.namespace()) : label;
+		boolean ambiguous = found.stream().anyMatch(other -> !other.namespace().equals(entry.namespace()) &&
+			other.group().equals(entry.group()) && other.label().equals(label));
+		return ambiguous ? Component.translatable("ucm.animator.namespace", label, entry.namespace()) : label;
 	}
 
 	private boolean finds(Entry entry, @Nullable EntityType<?> mob) {

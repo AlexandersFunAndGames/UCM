@@ -97,6 +97,7 @@ public final class ClientAnimations {
 		return playing.rows() == null ? hitboxes.getOrDefault(playing.animation().id(), List.of()) : playing.rows().hitboxes();
 	}
 
+	// has guesses for server calculated rows, only for nearby checks
 	public static List<HitboxRow> guessedHitboxes(ResourceLocation id) {
 		return guessedHitboxes.getOrDefault(id, List.of());
 	}
@@ -133,13 +134,19 @@ public final class ClientAnimations {
 		return edited != null;
 	}
 
-	static boolean previewsCopy() {
-		return edited != null && edited.copyOf() != null;
+	// the editor rests the bones first, or the own idle of the mob shows through
+	static boolean previewsCopy(List<Playing> playing) {
+		return edited != null && playing.stream().anyMatch(p -> p.animation().copyOf() != null);
 	}
 
-	public static void preview(Animation animation, int entity, Playing playing, Runnable draw) {
-		List<Playing> before = PLAYING.put(entity, new ArrayList<>(List.of(playing)));
-		edited = animation;
+	static boolean edits(Playing playing) {
+		return playing.animation() == edited;
+	}
+
+	// unsaved editor animations only exist during draw, the open one is last
+	public static void preview(int entity, List<Playing> playing, Runnable draw) {
+		List<Playing> before = PLAYING.put(entity, new ArrayList<>(playing));
+		edited = playing.getLast().animation();
 		try {
 			draw.run();
 		} finally {
@@ -154,10 +161,13 @@ public final class ClientAnimations {
 		if (animation == null || level.getEntity(payload.entity()) == null) return;
 		List<Playing> list = PLAYING.computeIfAbsent(payload.entity(), id -> new ArrayList<>());
 		long now = level.getGameTime(), start = now - payload.elapsed();
+		// playing() only prunes rendered entities, so prune here too
 		list.removeIf(playing -> playing.done(now));
-		list.replaceAll(playing -> payload.move() && playing.move() || playing.animation().id().equals(animation.id()) ? playing.stop(start, payload.fadeIn()) : playing);
-		list.add(new Playing(animation, start, payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null), payload.model(), payload.move(), payload.lean(), payload.number())
-			.with(rows(animation.id(), payload.results()), payload.values()));
+		list.replaceAll(playing -> payload.move() && playing.move() || playing.animation().id().equals(animation.id())
+			? playing.stop(start, payload.fadeIn()) : playing);
+		Playing played = new Playing(animation, start, payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null),
+			payload.model(), payload.move(), payload.lean(), payload.number());
+		list.add(played.with(rows(animation.id(), payload.results()), payload.values()));
 	}
 
 	@Nullable
@@ -169,7 +179,8 @@ public final class ClientAnimations {
 	public static void workedOut(int player, AttackValuesPayload payload) {
 		List<Playing> list = PLAYING.get(player);
 		if (list == null) return;
-		list.replaceAll(playing -> playing.number() == payload.sequence() && playing.animation().id().equals(payload.animation()) ? playing.with(rows(payload.animation(), payload.results()), payload.values()) : playing);
+		list.replaceAll(playing -> playing.number() == payload.sequence() && playing.animation().id().equals(payload.animation())
+			? playing.with(rows(payload.animation(), payload.results()), payload.values()) : playing);
 	}
 
 	public static void stop(long now, int entity, @Nullable ResourceLocation id, int fade) {
@@ -181,7 +192,8 @@ public final class ClientAnimations {
 	public static void jump(long now, int entity, ResourceLocation id, int number, double seconds) {
 		List<Playing> list = PLAYING.get(entity);
 		if (list == null) return;
-		list.replaceAll(playing -> playing.number() == number && playing.animation().id().equals(id) && playing.stoppedAt() == Double.POSITIVE_INFINITY ? playing.jump(now, seconds) : playing);
+		list.replaceAll(playing -> playing.number() == number && playing.animation().id().equals(id) && playing.stoppedAt() == Double.POSITIVE_INFINITY
+			? playing.jump(now, seconds) : playing);
 	}
 
 	public static void freeze(int entity, double at, int ticks) {

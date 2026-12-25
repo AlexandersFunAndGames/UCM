@@ -227,16 +227,16 @@ final class Inspector extends UIElement {
 		}
 		refused.setDisplay(picked().equals(refusedOn));
 		BoneKeys keys = screen.boneKeys();
-		boolean more = keys.several();
+		boolean more = keys.several(), left = hasKey && keys.picked().isEmpty();
 		several.setDisplay(more);
 		several.setText(Component.translatable("ucm.animator.keys.picked", keys.picked().size()));
 		List<Clip.Key> eased = keys.eased();
 		easing.setActive((more || hasKey) && !eased.isEmpty());
 		easing.setSelected(keys.easing(eased), false);
 		key.setText(more ? "ucm.animator.keys.delete" : hasKey ? "ucm.animator.key.delete" : "ucm.animator.key.add");
-		key.setActive(more || editable);
+		key.setActive(more || editable && !left);
 		reset.setText(more ? "ucm.animator.keys.reset" : "ucm.animator.key.reset");
-		reset.setActive(more || hasKey && editable);
+		reset.setActive(more || hasKey && editable && !left);
 		hinge.refresh();
 		blade.setDisplay(aim.isOn());
 		if (aim.isOn()) {

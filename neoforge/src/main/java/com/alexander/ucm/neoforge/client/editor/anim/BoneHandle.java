@@ -8,8 +8,14 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import javax.annotation.Nullable;
+
 final class BoneHandle implements ITransform {
 	private final AnimationScreen screen;
+	// the first key can change the rest pose mid drag
+	@Nullable
+	private Preview.Posed held;
+	private final Vector3f turned = new Vector3f();
 
 	BoneHandle(AnimationScreen screen) {
 		this.screen = screen;
@@ -17,6 +23,19 @@ final class BoneHandle implements ITransform {
 
 	private Preview.Posed bone() {
 		return screen.preview().posed(screen.bone());
+	}
+
+	private Preview.Posed rest() {
+		if (!screen.press.isDown()) return bone();
+		if (held == null) {
+			held = bone();
+			turned.set(held.rotation());
+		}
+		return held;
+	}
+
+	void release() {
+		held = null;
 	}
 
 	@Override
@@ -37,17 +56,19 @@ final class BoneHandle implements ITransform {
 
 	@Override
 	public void localPosition(Vector3f position) {
-		write(Kind.POSITION, new Vector3f(position).mul(16).sub(bone().restPosition()));
+		write(Kind.POSITION, new Vector3f(position).mul(16).sub(rest().restPosition()));
 	}
 
 	@Override
 	public void localRotation(Quaternionf rotation) {
-		write(Kind.ROTATION, Euler.near(rotation, bone().rotation(), new Vector3f()).sub(bone().restRotation()));
+		Preview.Posed rest = rest();
+		turned.set(Euler.near(rotation, screen.press.isDown() ? turned : rest.rotation(), new Vector3f()));
+		write(Kind.ROTATION, new Vector3f(turned).sub(rest.restRotation()));
 	}
 
 	@Override
 	public void localScale(Vector3f scale) {
-		write(Kind.SCALE, new Vector3f(scale).sub(bone().restScale()));
+		write(Kind.SCALE, new Vector3f(scale).sub(rest().restScale()));
 	}
 
 	@Override
@@ -70,8 +91,10 @@ final class BoneHandle implements ITransform {
 		localRotation(parentRotation().conjugate().mul(rotation));
 	}
 
+	// unnormalized because many mob renderers scale the model
 	private Quaternionf parentRotation() {
 		Quaternionf rotation = bone().parent().getUnnormalizedRotation(new Quaternionf());
+		// a parent scaled to 0 gives NaN
 		return rotation.isFinite() ? rotation : rotation.identity();
 	}
 
