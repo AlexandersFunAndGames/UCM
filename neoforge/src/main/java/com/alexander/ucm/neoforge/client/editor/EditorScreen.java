@@ -20,7 +20,6 @@ import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -560,7 +559,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		syntaxError = null;
 		syntaxLine = -1;
 		try {
-			file = ScriptFile.decode(ResourceLocation.parse(id), JsonParser.parseString(text));
+			file = ScriptFile.decode(ResourceLocation.parse(id), ScriptFile.read(text));
 		} catch (JsonParseException e) {
 			file = null;
 			String message = (e.getCause() == null ? e : e.getCause()).getMessage();
@@ -771,8 +770,17 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		show(asksText(title, value, regex, onDone));
 	}
 
+	@Override
+	public void ask(Dialog dialog) {
+		show(dialog);
+	}
+
 	static Dialog asksText(String title, String value, String regex, Consumer<String> onDone) {
-		TextField field = new TextField().setTextRegexValidator(regex);
+		return asksText(new TextField(), title, value, regex, onDone);
+	}
+
+	static Dialog asksText(TextField field, String title, String value, String regex, Consumer<String> onDone) {
+		field.setTextRegexValidator(regex);
 		field.setText(value, false);
 		Dialog ask = new Dialog();
 		ask.setTitle(title);

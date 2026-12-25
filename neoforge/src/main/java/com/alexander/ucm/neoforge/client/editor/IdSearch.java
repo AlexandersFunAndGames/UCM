@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.editor.model.Completion;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.Property;
 import com.alexander.ucm.script.ScriptRegistries;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 class IdSearch extends SearchComponent<String> {
 	private static final Map<IdKind, Map<String, Component>> KNOWN = new EnumMap<>(IdKind.class);
@@ -51,7 +53,7 @@ class IdSearch extends SearchComponent<String> {
 			public void search(String word, IResultHandler<String> find) {
 				String typed = word.trim().toLowerCase(Locale.ROOT);
 				known.forEach((id, name) -> {
-					if (matches(id, name, typed)) find.accept(id);
+					if ((!id.startsWith("$") || typed.startsWith("$")) && matches(id, name, typed)) find.accept(id);
 				});
 			}
 		});
@@ -83,6 +85,13 @@ class IdSearch extends SearchComponent<String> {
 			if (isOpen() && dialog.isMouseOver(getModularUI().getLastMouseDownX(), getModularUI().getLastMouseDownY())) return;
 			String picked = left();
 			if (picked != null) pick(picked);
+		}, true);
+	}
+
+	void offer(Supplier<List<Completion>> variables) {
+		textField.addEventListener(UIEvents.FOCUS, e -> {
+			known.keySet().removeIf(id -> id.startsWith("$"));
+			variables.get().forEach(variable -> known.put(variable.name(), Component.literal(variable.name())));
 		}, true);
 	}
 

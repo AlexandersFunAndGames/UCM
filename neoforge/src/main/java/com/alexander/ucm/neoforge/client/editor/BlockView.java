@@ -59,7 +59,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 class BlockView extends ScrollerView {
@@ -71,7 +70,6 @@ class BlockView extends ScrollerView {
 	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body");
 	static final String FOLD = "advanced";
 	private static final Set<String> FOLDED = Set.of("selector", "activity", "flags", "replaceable", "pause_brain");
-	private static final Predicate<Drag> VALUES = drag -> !(drag.slot() instanceof Block block && block.nodeType().isAction());
 	private static final Map<String, Integer> COLORS = Map.ofEntries(
 		Map.entry("logic", 0x5B80A5),
 		Map.entry("math", 0x59A05B),
@@ -89,12 +87,11 @@ class BlockView extends ScrollerView {
 		Map.entry("variables", 0x7A7A9A));
 
 	record Drag(Slot slot, @Nullable String from) {
-		boolean acts() {
-			return slot instanceof Block block && block.nodeType().acts();
-		}
 	}
 
 	final BlockHost host;
+	final BlockClipboard clipboard = new BlockClipboard(this);
+	private final BlockVariables variables = new BlockVariables(this);
 	final Map<String, UIElement> elements = new HashMap<>();
 	final Map<String, UIElement> fields = new HashMap<>();
 	final Map<String, Runnable> removers = new HashMap<>();
@@ -104,15 +101,15 @@ class BlockView extends ScrollerView {
 	private final Set<UIElement> targets = new HashSet<>();
 	private final Map<UIElement, IGuiTexture> overlays = new HashMap<>();
 	ScriptFile file;
-	private Schema schema;
+	Schema schema;
 	private boolean editable;
 	boolean advanced;
 	@Nullable
-	private String selected;
+	String selected;
 	@Nullable
 	private Component refusal;
 	@Nullable
-	private Runnable pending;
+	Runnable pending;
 
 	BlockView(BlockHost host) {
 		this.host = host;
@@ -163,11 +160,11 @@ class BlockView extends ScrollerView {
 		else roots.forEach((name, slot) -> {
 			if (file.kind() != ScriptFile.Kind.ROW) addScrollViewChild(section(name));
 			if (ACTION_ROOTS.contains(name)) addScrollViewChild(actions(name, slot instanceof ListOf list ? list : null));
-			else addScrollViewChild(value(name, slot, input(name), name.equals("replace") ? drag -> true : VALUES));
+			else addScrollViewChild(value(name, slot, input(name)));
 		});
 		if (file.kind() == ScriptFile.Kind.FUNCTION && !roots.containsKey("result") && !roots.containsKey("value")) {
 			addScrollViewChild(section("result"));
-			addScrollViewChild(value("result", null, input("result"), VALUES));
+			addScrollViewChild(value("result", null, input("result")));
 		}
 		if (!elements.containsKey(selected)) selected = null;
 		mark(errors);
@@ -245,7 +242,7 @@ class BlockView extends ScrollerView {
 	private void goal(Map<String, Slot> roots) {
 		for (String name : List.of("can_start", "can_continue")) {
 			addScrollViewChild(section(name));
-			addScrollViewChild(value(name, roots.get(name), condition(name), VALUES));
+			addScrollViewChild(value(name, roots.get(name), condition(name)));
 		}
 		Slot phases = roots.get("phases");
 		for (String name : List.of("start", "tick", "stop")) {
@@ -270,7 +267,7 @@ class BlockView extends ScrollerView {
 
 	private void attack(Map<String, Slot> roots) {
 		addScrollViewChild(section("can_start"));
-		addScrollViewChild(value("can_start", roots.get("can_start"), condition("can_start"), VALUES));
+		addScrollViewChild(value("can_start", roots.get("can_start"), condition("can_start")));
 		addScrollViewChild(section("start"));
 		UIElement start = actions("start", roots.get("start") instanceof ListOf list ? list : null);
 		fields.put("start", start);
@@ -302,7 +299,7 @@ class BlockView extends ScrollerView {
 		}
 		frame.addChild(row);
 
-		frame.addChildren(stepName("until"), value(path + ".until", phase.entries().get("until"), condition("until"), VALUES));
+		frame.addChildren(stepName("until"), value(path + ".until", phase.entries().get("until"), condition("until")));
 		for (String name : List.of("start", "tick")) {
 			frame.addChildren(stepName(name), actions(path + "." + name, phase.entries().get(name) instanceof ListOf list ? list : null));
 		}
@@ -384,8 +381,17 @@ class BlockView extends ScrollerView {
 	}
 
 	boolean shortcut(int key, int modifiers) {
-		if (!editable) return false;
 		boolean ctrl = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
+		if (ctrl && key == GLFW.GLFW_KEY_C) return clipboard.copy();
+		if (!editable) return false;
+		if (ctrl && key == GLFW.GLFW_KEY_X) {
+			clipboard.cut();
+			return true;
+		}
+		if (ctrl && key == GLFW.GLFW_KEY_V) {
+			clipboard.paste();
+			return true;
+		}
 		boolean shift = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
 		if (key == GLFW.GLFW_KEY_DELETE && selected != null && !selecting()) {
 			remove(selected);
@@ -456,6 +462,12 @@ class BlockView extends ScrollerView {
 		boolean box = size == 0 || editable && index == size;
 		gap.layout(l -> l.height(box ? 14 : 3).widthPercent(100));
 		if (box) gap.style(s -> s.background(EMPTY_LIST));
+		if (size == 0 && editable) gap.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+			if (e.button != 1) return;
+			e.stopPropagation();
+			flush();
+			new BlockMenu(this).openEmpty(e, listPath);
+		});
 		if (box && editable) {
 			Label hint = white(Component.translatable(size == 0 ? "ucm.editor.actions.empty" : "ucm.editor.actions.more"));
 			boolean onWhite = EditorTheme.current() == EditorTheme.LIGHT && !listPath.contains("[");
@@ -464,7 +476,7 @@ class BlockView extends ScrollerView {
 			gap.addChild(hint);
 		}
 		if (index == size) gap.setId(listPath + "_end");
-		dropTarget(gap, listPath, Drag::acts, drag -> {
+		dropTarget(gap, listPath, drag -> {
 			if (list == null) transfer(drag, new ListOf(new ArrayList<>(List.of(drag.slot()))), listPath, false);
 			else transfer(drag, drag.slot(), listPath + "[" + index + "]", true);
 		});
@@ -511,7 +523,7 @@ class BlockView extends ScrollerView {
 			}
 			full = deep;
 			if (sign && input == block.nodeType().inputs().getLast()) row.addChild(name);
-			UIElement pair = row().addChildren(inputName(type, input, slot == null), value(path + "." + input.name(), slot, input, VALUES));
+			UIElement pair = row().addChildren(inputName(type, input, slot == null), value(path + "." + input.name(), slot, input));
 			pair.layout(l -> l.maxWidthPercent(100));
 			pairs.add(pair);
 			row.addChild(pair);
@@ -566,7 +578,7 @@ class BlockView extends ScrollerView {
 		return new NodeType.Input(input.name(), input.kind(), type, input.required(), input.fallback(), input.ids());
 	}
 
-	private UIElement value(String path, @Nullable Slot slot, NodeType.Input input, Predicate<Drag> accepts) {
+	private UIElement value(String path, @Nullable Slot slot, NodeType.Input input) {
 		UIElement holder;
 		if (slot instanceof Block block) holder = block(path, block);
 		else if (slot instanceof Raw raw) holder = raw(path, raw.json());
@@ -576,7 +588,7 @@ class BlockView extends ScrollerView {
 		else if (slot == null && input.type() == ValueType.BOOLEAN && input.fallback() != null) holder = toggle(path, input.fallback().getAsBoolean());
 		else if (input.ids() != null) holder = ids(path, slot, input);
 		else holder = literal(path, slot, input);
-		if (input.kind() == InputKind.VALUE) dropTarget(holder, path, accepts, drag -> {
+		if (input.kind() == InputKind.VALUE) dropTarget(holder, path, drag -> {
 			Slot now = file.find(path);
 			boolean keeps = drag.from() == null && drag.slot() instanceof Block && (now instanceof Block || now instanceof Var);
 			Block around = keeps ? Block.around((Block) drag.slot(), now, host.palette()::type) : null;
@@ -587,7 +599,7 @@ class BlockView extends ScrollerView {
 
 	private UIElement literal(String path, @Nullable Slot slot, NodeType.Input input) {
 		boolean plain = input.kind() == InputKind.NAME || input.kind() == InputKind.ID;
-		TextField field = new TextField();
+		TextField field = variables.field(path, input);
 		if (plain) field.setTextRegexValidator("(?!\\$).*");
 		else if (input.type() == ValueType.NUMBER) field.setTextRegexValidator("-?[0-9.]*|\\$.*");
 		field.textFieldStyle(s -> s.placeholder(placeholder(input)));
@@ -637,8 +649,13 @@ class BlockView extends ScrollerView {
 	}
 
 	private UIElement ids(String path, @Nullable Slot slot, NodeType.Input input) {
-		IdSearch search = new IdSearch(IdSearch.known(input.ids()), input.fallback() == null ? Component.translatable("ucm.editor.id.pick") : placeholder(input),
+		Map<String, Component> known = IdSearch.known(input.ids());
+		if (input.kind() == InputKind.VALUE) {
+			known = new LinkedHashMap<>(known);
+		}
+		IdSearch search = new IdSearch(known, input.fallback() == null ? Component.translatable("ucm.editor.id.pick") : placeholder(input),
 			input.ids() == IdKind.PROPERTY ? IdSearch::property : id -> List.of());
+		if (input.kind() == InputKind.VALUE) search.offer(() -> variables.at(path));
 		infos.put(path, () -> input.ids() == IdKind.PROPERTY && search.getValue() != null ? IdSearch.property(search.getValue()) : List.of());
 		if (input.kind() != InputKind.VALUE) search.textField.setTextRegexValidator("(?!\\$).*");
 		String current = TypedSlot.text(slot);
@@ -663,13 +680,13 @@ class BlockView extends ScrollerView {
 		for (int i = 0; i <= size; i++) {
 			int index = i;
 			UIElement gap = new UIElement().layout(l -> l.width(3).height(14));
-			dropTarget(gap, path, VALUES, drag -> transfer(drag, drag.slot(), path + "[" + index + "]", true));
+			dropTarget(gap, path, drag -> transfer(drag, drag.slot(), path + "[" + index + "]", true));
 			row.addChild(gap);
 			if (i == size) break;
 			String at = path + "[" + i + "]";
 			Slot item = list.items().get(i);
 			if (editable && !(item instanceof Block)) row.addChild(grip(at, item));
-			row.addChild(value(at, item, input(at), VALUES));
+			row.addChild(value(at, item, input(at)));
 			if (editable) row.addChild(button(Themes.REMOVE, "ucm.editor.list.remove", () -> remove(at)));
 		}
 		if (editable) row.addChild(button(Themes.ADD, "ucm.editor.list.add", () -> {
@@ -703,19 +720,11 @@ class BlockView extends ScrollerView {
 				}
 				later(this::rebuild);
 			});
-			row.addChildren(name, value(path + "." + key, slot, input(key), VALUES));
+			row.addChildren(name, value(path + "." + key, slot, input(key)));
 			if (editable) row.addChild(button(Themes.REMOVE, "ucm.editor.arg.remove", () -> remove(map.entries().size() == 1 ? path : path + "." + key)));
 			column.addChild(row);
 		});
-		if (editable) column.addChild(button(Themes.ADD, "ucm.editor.arg.add", () -> host.prompt("ucm.editor.arg.name", "", "[a-z0-9_]*", name -> {
-			if (!Parser.isName(name)) return;
-			Slot empty = new Literal(new JsonPrimitive(""));
-			if (file.get(path) instanceof MapOf current) {
-				if (current.entries().containsKey(name)) return;
-				file.set(path + "." + name, empty);
-			} else file.set(path, new MapOf(new LinkedHashMap<>(Map.of(name, empty))));
-			edited(true);
-		})));
+		if (editable) column.addChild(button(Themes.ADD, "ucm.editor.arg.add", () -> variables.addArg(path)));
 		return column;
 	}
 
@@ -759,7 +768,9 @@ class BlockView extends ScrollerView {
 			tint(field, typed);
 			pend(typed, commit);
 		});
-		field.addEventListener(UIEvents.BLUR, e -> flush());
+		field.addEventListener(UIEvents.BLUR, e -> {
+			if (!(field instanceof SuggestField s && s.onList())) flush();
+		});
 		field.addEventListener(UIEvents.KEY_DOWN, e -> {
 			if (e.keyCode == GLFW.GLFW_KEY_ENTER) flush();
 		});
@@ -782,17 +793,17 @@ class BlockView extends ScrollerView {
 		};
 	}
 
-	private void dropTarget(UIElement target, String path, Predicate<Drag> accepts, Consumer<Drag> drop) {
+	private void dropTarget(UIElement target, String path, Consumer<Drag> drop) {
 		if (!editable) return;
 		targets.add(target);
 		target.addEventListener(UIEvents.DRAG_ENTER, e -> {
-			if (e.dragHandler.draggingObject instanceof Drag drag && schema.refused(path, drag.slot()) == null && accepts.test(drag) && nearest(e.target) == target) target.style(s -> s.overlay(DROP));
+			if (e.dragHandler.draggingObject instanceof Drag drag && schema.refused(path, drag.slot()) == null && file.takes(path, drag.slot()) && nearest(e.target) == target) target.style(s -> s.overlay(DROP));
 		}, true);
 		target.addEventListener(UIEvents.DRAG_LEAVE, e -> {
 			if (e.relatedTarget == null || nearest(e.relatedTarget) != target) target.style(s -> s.overlay(overlays.getOrDefault(target, IGuiTexture.EMPTY)));
 		}, true);
 		target.addEventListener(UIEvents.DRAG_PERFORM, e -> {
-			if (!(e.dragHandler.draggingObject instanceof Drag drag) || refuse(path, drag.slot()) || !accepts.test(drag)) return;
+			if (!(e.dragHandler.draggingObject instanceof Drag drag) || refuse(path, drag.slot()) || !file.takes(path, drag.slot())) return;
 			e.stopPropagation();
 			target.style(s -> s.overlay(overlays.getOrDefault(target, IGuiTexture.EMPTY)));
 			drop.accept(drag);
@@ -802,9 +813,13 @@ class BlockView extends ScrollerView {
 	boolean refuse(String path, Slot slot) {
 		Block refused = schema.refused(path, slot);
 		if (refused == null) return false;
-		refusal = Component.translatable("ucm.editor.drop.can_start", name(refused.typeId()));
-		host.status().setText(refusal);
+		say(Component.translatable("ucm.editor.drop.can_start", name(refused.typeId())));
 		return true;
+	}
+
+	void say(Component message) {
+		refusal = message;
+		host.status().setText(message);
 	}
 
 	@Nullable
@@ -932,7 +947,7 @@ class BlockView extends ScrollerView {
 	}
 
 	@Nullable
-	private static String parent(String path) {
+	static String parent(String path) {
 		int cut = path.endsWith("]") ? path.lastIndexOf('[') : path.lastIndexOf('.');
 		return cut < 0 ? null : path.substring(0, cut);
 	}

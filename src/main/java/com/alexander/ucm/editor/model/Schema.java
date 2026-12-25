@@ -422,8 +422,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 
 	private List<Completion> variables(Cursor cursor, ValueType expected) {
 		Cursor.Tree root = cursor.stack().getFirst();
-		Map<String, String> own = declared(root);
-		locals(cursor, own);
+		Map<String, String> own = own(cursor);
 		Map<String, String> vars = scope(root);
 		if (ScriptFile.Kind.of(file) == ScriptFile.Kind.ATTACK && !inCanStart(cursor.path().getFirst().toString())) vars.remove("held");
 		vars.putAll(own);
@@ -434,6 +433,20 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			})
 			.map(e -> variable(e.getKey(), e.getValue(), !own.containsKey(e.getKey())))
 			.toList();
+	}
+
+	public List<Completion> variables(String text, String path) {
+		return variables(Cursor.of(text, path), ValueType.ANY);
+	}
+
+	public List<Completion> names(String text, String path) {
+		return own(Cursor.of(text, path)).entrySet().stream().map(e -> word(e.getKey(), e.getKey(), e.getValue())).toList();
+	}
+
+	private Map<String, String> own(Cursor cursor) {
+		Map<String, String> own = declared(cursor.stack().getFirst());
+		locals(cursor, own);
+		return own;
 	}
 
 	public List<Completion> variables(String text) {

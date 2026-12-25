@@ -254,6 +254,59 @@ class EditorModelTests {
 	}
 
 	@Test
+	void pasteAfterAListItem() {
+		ScriptFile file = decode("events/a", EVENT);
+		Block copied = Block.parse(file.get("actions[1].then[0]").encode().toString());
+		assertTrue(file.paste("actions[1].then[0]", copied));
+		assertEquals(file.get("actions[1].then[0]").encode(), file.get("actions[1].then[1]").encode());
+		file.undo();
+		assertEquals(JsonParser.parseString(EVENT), file.encode());
+	}
+
+	@Test
+	void variablesAtABlock() {
+		String json = """
+			{"trigger": "entity_tick", "actions": [
+				{"type": "let", "name": "before", "value": 1},
+				{"type": "for_each", "list": [1, 2], "element": "item", "do": [{"type": "command", "command": "a"}]},
+				{"type": "command", "command": "b"},
+				{"type": "let", "name": "after", "value": 2}
+			]}""";
+		Schema schema = new Schema(id("events/a"), IdSource.COMMON);
+		List<String> after = schema.variables(json, "actions[2].command").stream().map(Completion::name).toList();
+		assertTrue(after.contains("$this") && after.contains("$before"), after.toString());
+		assertFalse(after.contains("$after") || after.contains("$item"), after.toString());
+		assertTrue(schema.variables(json, "actions[1].do[0].command").stream().anyMatch(var -> var.name().equals("$item")));
+	}
+
+	@Test
+	void pasteIntoAnEmptyList() {
+		ScriptFile file = decode("events/a", EVENT);
+		assertTrue(file.paste("actions[1].then[1].then", Block.parse(file.get("actions[0]").encode().toString())));
+		assertEquals(file.get("actions[0]").encode(), file.get("actions[1].then[1].then[0]").encode());
+	}
+
+	@Test
+	void pasteRefusesWhatDoesNotFit() {
+		ScriptFile file = decode("events/a", EVENT);
+		Block action = Block.parse(file.get("actions[0]").encode().toString());
+		assertFalse(file.paste("actions[1].condition", action));
+		assertFalse(file.paste("actions[1].then[0]", Block.parse("{\"type\": \"add\", \"a\": 1, \"b\": 2}")));
+		assertEquals(JsonParser.parseString(EVENT), file.encode());
+		assertFalse(file.canUndo());
+	}
+
+	@Test
+	void pasteRefusesTextThatIsNoBlock() {
+		for (String text : List.of("", "hello there", "{\"type\": ", "[1, 2]", "{\"type\": \"ucm:nothing\"}", "{\"a\": 1}")) assertNull(Block.parse(text), text);
+	}
+
+	@Test
+	void pasteRefusesTextNestedTooDeep() {
+		assertNull(Block.parse("{\"type\": \"add\", \"a\": " + "[".repeat(100_000) + "]".repeat(100_000) + "}"));
+	}
+
+	@Test
 	void findByErrorPath() {
 		ScriptFile file = decode("events/a", EVENT);
 		assertInstanceOf(Slot.Literal.class, file.get("actions[1].then[1].else[0].value"));

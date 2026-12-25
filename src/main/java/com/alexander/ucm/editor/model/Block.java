@@ -1,6 +1,7 @@
 package com.alexander.ucm.editor.model;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.Property;
@@ -10,6 +11,7 @@ import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.script.node.Nodes;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 
@@ -41,6 +43,7 @@ public final class Block implements Slot {
 	public static Block create(ResourceLocation typeId) {
 		Map<String, Slot> inputs = new LinkedHashMap<>();
 		for (NodeType.Input input : ScriptRegistries.NODE_TYPES.get(typeId).inputs()) {
+			// booleans show their default without writing it
 			if (input.fallback() != null && !input.fallback().isBoolean()) inputs.put(input.name(), new Literal(input.fallback()));
 			else if (input.name().equals("of")) inputs.put("of", new Var("this"));
 			else if (input.required() && input.kind() == NodeType.InputKind.ACTIONS) inputs.put(input.name(), new ListOf(new ArrayList<>()));
@@ -101,6 +104,16 @@ public final class Block implements Slot {
 			groups.computeIfAbsent(Nodes.category(id), category -> new ArrayList<>()).add(id);
 		}
 		return groups;
+	}
+
+	@Nullable
+	public static Block parse(String text) {
+		if (text.length() > EditorFiles.MAX_JSON) return null;
+		try {
+			return ScriptFile.read(text) instanceof JsonObject object ? decode(object) : null;
+		} catch (JsonParseException e) {
+			return null;
+		}
 	}
 
 	@Nullable

@@ -203,6 +203,10 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 
 	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
+		if (key == GLFW.GLFW_KEY_ESCAPE && modularUI.getFocusedElement() instanceof SuggestField field && field.open()) {
+			field.hide();
+			return true;
+		}
 		return asking() && dialog instanceof ActionsWindow actions && actions.pressed(key, modifiers) || super.keyPressed(key, scanCode, modifiers);
 	}
 

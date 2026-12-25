@@ -5,12 +5,15 @@ import com.alexander.ucm.editor.model.Slot.MapOf;
 import com.alexander.ucm.editor.model.Slot.Raw;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NodeType.InputKind;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 
@@ -26,7 +29,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class ScriptFile {
-	private static final int HISTORY = 100;
+	private static final int HISTORY = 100, DEEPEST = 255;
 	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body", "start", "tick", "stop");
 	private static final Set<String> PHASE_ROOTS = Set.of("start", "tick", "until");
 	private static final Pattern ROOT = Pattern.compile("(phases\\[\\d+]\\.)?[^.\\[]+");
@@ -73,6 +76,20 @@ public final class ScriptFile {
 
 	private ScriptFile(Kind kind) {
 		this.kind = kind;
+	}
+
+	public static JsonElement read(String text) {
+		int depth = 0;
+		boolean quoted = false;
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (c == '\\') i++;
+			else if (c == '"') quoted = !quoted;
+			else if (quoted) continue;
+			else if (c == '}' || c == ']') depth--;
+			else if ((c == '{' || c == '[') && ++depth > DEEPEST) throw new JsonParseException("Nested too deep");
+		}
+		return JsonParser.parseString(text);
 	}
 
 	public static ScriptFile decode(ResourceLocation id, JsonElement json) {
@@ -177,6 +194,40 @@ public final class ScriptFile {
 	public void insert(String listPath, int index, Slot slot) {
 		ListOf list = list(listPath);
 		edit(() -> list.items().add(index, slot));
+	}
+
+	public boolean paste(String picked, Block block) {
+		if (!takes(picked, block)) return false;
+		Slot at = find(picked);
+		if (at == null) set(picked, new ListOf(new ArrayList<>(List.of(block))));
+		else if (at instanceof ListOf) insert(picked, 0, block);
+		else if (picked.endsWith("]") && at instanceof Block) {
+			int open = picked.lastIndexOf('[');
+			insert(picked.substring(0, open), Integer.parseInt(picked.substring(open + 1, picked.length() - 1)) + 1, block);
+		} else set(picked, block);
+		return true;
+	}
+
+	public boolean takes(String spot, Slot slot) {
+		while (spot.endsWith("]")) spot = spot.substring(0, spot.lastIndexOf('['));
+		if (spot.equals("replace") && !(find(spot) instanceof ListOf)) return true;
+
+		int dot = spot.lastIndexOf('.');
+		String name = spot.substring(dot + 1);
+		boolean actions = false;
+		if (ROOT.matcher(spot).matches()) {
+			if (spot.equals("phases") || !(dot < 0 ? kind.roots : PHASE_ROOTS).contains(name)) return false;
+			actions = ACTION_ROOTS.contains(name);
+		} else {
+			Slot parent = find(spot.substring(0, dot));
+			if (parent instanceof Block outer) {
+				NodeType.Input input = outer.nodeType().input(name);
+				if (input == null || input.kind() != InputKind.VALUE && input.kind() != InputKind.ACTIONS) return false;
+				actions = input.kind() == InputKind.ACTIONS;
+			} else if (!(parent instanceof MapOf)) return false;
+		}
+		if (actions) return slot instanceof Block block && block.nodeType().acts();
+		return !(slot instanceof Block block && block.nodeType().isAction());
 	}
 
 	public void move(String listPath, int from, int to) {

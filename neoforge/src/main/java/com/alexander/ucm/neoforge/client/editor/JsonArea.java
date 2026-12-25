@@ -3,11 +3,7 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.editor.model.Completion;
 import com.alexander.ucm.editor.model.Cursor;
 import com.alexander.ucm.editor.model.Schema;
-import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.codeeditor.CodeEditor;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.codeeditor.language.LanguageDefinition;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.codeeditor.language.StyleManager;
@@ -17,15 +13,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
-import dev.vfyjxf.taffy.style.FlexDirection;
-import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -39,16 +31,15 @@ public class JsonArea extends CodeEditor {
 	private static final TokenType PUNCTUATION = new TokenType("Punctuation").setPattern("[{}\\[\\]:,]");
 	private static final LanguageDefinition JSON = new LanguageDefinition("JSON",
 		List.of(KEY, VARIABLE, STRING, NUMBER, KEYWORD, PUNCTUATION, TokenTypes.WHITESPACE, TokenTypes.OTHER), Set.of("{", "["));
-	private static final int ROW = 12, ROWS = 8, MOST = 50, WIDTH = 190;
 
 	@Nullable
 	Schema schema;
 	@Nullable
 	Runnable moved;
-	private final ScrollerView popup = new ScrollerView();
-	private final List<UIElement> rows = new ArrayList<>();
-	private List<Completion> shown = List.of();
-	private int picked;
+	private final Suggestions popup = new Suggestions(completion -> Component.literal(completion.type()), completion -> {
+		accept(completion);
+		focus();
+	});
 	private int tokenStart;
 	private Set<Integer> marked = Set.of();
 	private int broken = -1;
@@ -63,9 +54,7 @@ public class JsonArea extends CodeEditor {
 	JsonArea() {
 		setLanguage(JSON);
 		recolor();
-		popup.addClass("__selector_dialog__");
-		popup.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).width(WIDTH).paddingAll(2)).style(s -> s.zIndex(2));
-		popup.stopInteractionEventsPropagation();
+		popup.style(s -> s.zIndex(2));
 	}
 
 	void recolor() {
@@ -90,12 +79,13 @@ public class JsonArea extends CodeEditor {
 
 	@Override
 	public boolean ownsKey(UIEvent event) {
-		return popupOpen() && List.of(GLFW.GLFW_KEY_TAB, GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_DOWN).contains(event.keyCode) || super.ownsKey(event);
+		return popupOpen() && popup.takes(event.keyCode) || super.ownsKey(event);
 	}
 
 	@Override
 	protected void onKeyDown(UIEvent event) {
-		if (popupOpen() && popupKey(event.keyCode)) {
+		if (popupOpen() && popup.key(event.keyCode)) {
+			stale = true;
 			event.stopPropagation();
 			return;
 		}
@@ -113,18 +103,6 @@ public class JsonArea extends CodeEditor {
 		}
 		super.onKeyDown(event);
 		if (popupOpen()) refill();
-	}
-
-	private boolean popupKey(int key) {
-		switch (key) {
-			case GLFW.GLFW_KEY_UP -> pick(picked - 1);
-			case GLFW.GLFW_KEY_DOWN -> pick(picked + 1);
-			case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_TAB -> accept();
-			default -> {
-				return false;
-			}
-		}
-		return true;
 	}
 
 	@Override
@@ -184,13 +162,12 @@ public class JsonArea extends CodeEditor {
 	}
 
 	List<Completion> shown() {
-		return shown;
+		return popup.shown();
 	}
 
 	void hidePopup() {
 		if (!popupOpen()) return;
-		removeChild(popup);
-		shown = List.of();
+		popup.hide();
 		stale = true;
 	}
 
@@ -198,64 +175,29 @@ public class JsonArea extends CodeEditor {
 		line = getCursorLine();
 		col = getCursorCol();
 		Cursor cursor = cursor();
-		shown = schema == null || cursor.start() != tokenStart ? List.of() : schema.complete(cursor);
-		if (shown.isEmpty()) {
+		List<Completion> found = schema == null || cursor.start() != tokenStart ? List.of() : schema.complete(cursor);
+		if (found.isEmpty()) {
 			hidePopup();
 			return;
 		}
-		popup.clearAllScrollViewChildren();
-		rows.clear();
-		int dim = EditorTheme.current().syntax.punctuation();
-		for (Completion completion : shown.subList(0, Math.min(shown.size(), MOST))) {
-			MutableComponent text = Component.literal(completion.name());
-			String label = completion.label().getString();
-			if (!label.equalsIgnoreCase(completion.name().replace('_', ' '))) text.append(Component.literal(" " + label).withStyle(s -> s.withColor(dim)));
-			Label name = new Label();
-			name.setText(text);
-			name.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false);
-			Label type = new Label();
-			type.setText(Component.literal(completion.type()).withStyle(s -> s.withColor(dim)));
-			type.textStyle(s -> s.adaptiveWidth(true));
-			UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).widthPercent(100).height(ROW).paddingHorizontal(2).gapAll(6))
-				.addChildren(name.layout(l -> l.flex(1)), type);
-			int index = rows.size();
-			row.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-				if (e.button != 0) return;
-				picked = index;
-				accept();
-				focus();
-			});
-			rows.add(row);
-			popup.addScrollViewChild(row);
-		}
+		popup.fill(found);
 		place();
 		if (!popupOpen()) addChild(popup);
-		pick(0);
+		stale = true;
 	}
 
 	private boolean place() {
-		float height = Math.min(rows.size(), ROWS) * ROW + 10;
+		float height = popup.fullHeight();
 		float caretX = getFont().getSplitter().stringWidth(styledLineComponent(getCursorLine(), 0, getCursorCol())) * scale();
 		float x = contentView.getContentX() - getPositionX() + caretX - getScrollX();
 		float y = contentView.getContentY() - getPositionY() + getCursorLine() * lineHeight() - getScrollY();
 		float top = y + lineHeight() + height > getSizeHeight() && y > height ? y - height - 1 : y + lineHeight() + 1;
-		float left = Math.max(0, Math.min(x, getSizeWidth() - WIDTH));
+		float left = Math.max(0, Math.min(x, getSizeWidth() - Suggestions.WIDTH));
 		popup.layout(l -> l.left(left).top(top).height(height));
 		return y >= 0 && y < getSizeHeight();
 	}
 
-	private void pick(int index) {
-		picked = Math.floorMod(index, rows.size());
-		for (int i = 0; i < rows.size(); i++) {
-			IGuiTexture back = i == picked ? Themes.picked() : IGuiTexture.EMPTY;
-			rows.get(i).style(s -> s.backgroundTexture(back));
-		}
-		popup.scrollToChildDelayed(rows.get(picked));
-		stale = true;
-	}
-
-	private void accept() {
-		Completion completion = shown.get(picked);
+	private void accept(Completion completion) {
 		Cursor cursor = cursor();
 		hidePopup();
 		int caret = offset();
@@ -271,7 +213,7 @@ public class JsonArea extends CodeEditor {
 	@Nullable
 	Component info() {
 		if (schema == null) return null;
-		Completion completion = popupOpen() ? shown.get(picked) : describe();
+		Completion completion = popupOpen() ? popup.picked() : describe();
 		return completion == null ? null : line(completion);
 	}
 

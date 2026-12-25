@@ -14,7 +14,10 @@ import javax.annotation.Nullable;
 record BlockMenu(BlockView view) {
 	void open(UIEvent e, String path, Block block) {
 		TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+		menu.leaf("ucm.editor.block.copy", view.clipboard::copy);
 		if (view.editable()) {
+			menu.leaf("ucm.editor.block.cut", view.clipboard::cut);
+			menu.leaf("ucm.editor.block.paste", view.clipboard::paste);
 			if (path.endsWith("]")) menu.leaf("ucm.editor.block.duplicate", () -> duplicate(path, block));
 			menu.leaf("ucm.editor.block.delete", () -> view.remove(path));
 			boolean collapsed = BlockView.collapsed(block);
@@ -27,6 +30,12 @@ record BlockMenu(BlockView view) {
 				view.edited(true);
 			}));
 		} else view.host.readOnlyMenu(menu, block);
+		FileMenu.open(view.getModularUI(), e, menu);
+	}
+
+	void openEmpty(UIEvent e, String listPath) {
+		TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+		menu.leaf("ucm.editor.block.paste", () -> view.clipboard.paste(listPath));
 		FileMenu.open(view.getModularUI(), e, menu);
 	}
 

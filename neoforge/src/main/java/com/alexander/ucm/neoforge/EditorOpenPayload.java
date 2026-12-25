@@ -8,6 +8,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 
 public record EditorOpenPayload(List<EditorFiles.File> files) implements CustomPacketPayload {
@@ -18,6 +19,7 @@ public record EditorOpenPayload(List<EditorFiles.File> files) implements CustomP
 		ByteBufCodecs.BOOL, EditorFiles.File::editable,
 		ByteBufCodecs.VAR_INT, EditorFiles.File::errors,
 		ByteBufCodecs.VAR_LONG, EditorFiles.File::changed,
+		ByteBufCodecs.map(LinkedHashMap::new, ByteBufCodecs.STRING_UTF8, ByteBufCodecs.STRING_UTF8), EditorFiles.File::params,
 		EditorFiles.File::new);
 	public static final StreamCodec<ByteBuf, EditorOpenPayload> CODEC = FILE.apply(ByteBufCodecs.list()).map(EditorOpenPayload::new, EditorOpenPayload::files);
 

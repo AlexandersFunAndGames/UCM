@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
@@ -36,6 +37,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -58,7 +60,7 @@ public final class EditorFiles {
 	private static final Set<String> ANIMATIONS = Set.of("animations");
 	static boolean saving;
 
-	public record File(String id, String pack, boolean editable, int errors, long changed) {
+	public record File(String id, String pack, boolean editable, int errors, long changed, Map<String, String> params) {
 	}
 
 	public record Source(String id, String json, boolean editable, List<LoadError> errors) {
@@ -90,10 +92,19 @@ public final class EditorFiles {
 			String pack = entry.getValue().sourcePackId();
 			int count = (int) errors.stream().filter(error -> error.file().equals(id)).count();
 			boolean ours = editable.computeIfAbsent(pack, key -> editable(server, key));
-			files.add(new File(id.toString(), pack, ours, count, ours ? target(packDir(server, pack), id).toFile().lastModified() : 0));
+			files.add(new File(id.toString(), pack, ours, count, ours ? target(packDir(server, pack), id).toFile().lastModified() : 0, params(id)));
 		}
 		files.sort((a, b) -> a.id().compareTo(b.id()));
 		return files;
+	}
+
+	private static Map<String, String> params(ResourceLocation file) {
+		if (!file.getPath().startsWith("functions/")) return Map.of();
+		ScriptFunction function = Scripts.current().function(file.withPath(file.getPath().substring("functions/".length())));
+		if (function == null) return Map.of();
+		Map<String, String> params = new LinkedHashMap<>();
+		function.params().forEach((name, type) -> params.put(name, type.toString()));
+		return params;
 	}
 
 	static List<String> shared(MinecraftServer server, String pack) {

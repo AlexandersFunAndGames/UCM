@@ -49,6 +49,22 @@ public record Cursor(List<Object> path, List<Tree> stack, boolean inKey, String 
 		return scan.root;
 	}
 
+	static Cursor of(String text, String path) {
+		List<Object> steps = new ArrayList<>();
+		List<Tree> stack = new ArrayList<>();
+		Tree tree = tree(text);
+		Matcher matcher = STEP.matcher(path);
+		while (tree != null && matcher.find()) {
+			String step = matcher.group();
+			Object key = step.matches("\\d+") ? (Object) Integer.parseInt(step) : step;
+			if (key instanceof Integer && !tree.array) continue;
+			steps.add(key);
+			stack.add(tree);
+			tree = tree.get(key) instanceof Tree child ? child : null;
+		}
+		return new Cursor(steps, stack, false, "", "", 0, 0, false);
+	}
+
 	@Nullable
 	public String key() {
 		for (int i = path.size() - 1; i >= 0; i--) {

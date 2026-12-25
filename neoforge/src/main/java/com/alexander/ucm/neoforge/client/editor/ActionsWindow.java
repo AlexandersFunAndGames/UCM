@@ -105,7 +105,8 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 		return asking != null && asking.getParent() != null;
 	}
 
-	private void ask(Dialog dialog) {
+	@Override
+	public void ask(Dialog dialog) {
 		asking = dialog;
 		dialog.show(this);
 		dialog.style(s -> s.background(Themes.DIM));
