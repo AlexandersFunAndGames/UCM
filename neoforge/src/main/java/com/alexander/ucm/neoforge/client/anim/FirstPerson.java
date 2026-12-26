@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ArmedModel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -31,7 +32,8 @@ public final class FirstPerson {
 	private static final boolean FIRST_PERSON_MOD = ModList.get().isLoaded("firstperson");
 	private static final boolean PUNCHY = ModList.get().isLoaded("punchy");
 	private static final Hand RIGHT_ARM = new Hand(), LEFT_ARM = new Hand(), RIGHT_ITEM = new Hand(), LEFT_ITEM = new Hand();
-	private static final Map<String, Hand> HANDS = Map.of("right_arm", RIGHT_ARM, "left_arm", LEFT_ARM, "right_item", RIGHT_ITEM, "left_item", LEFT_ITEM);
+	private static final Map<String, Hand> HANDS = Map.of("right_arm", RIGHT_ARM, "left_arm", LEFT_ARM,
+		"right_item", RIGHT_ITEM, "left_item", LEFT_ITEM);
 	private static final Quaternionf SCRATCH = new Quaternionf();
 	private static final HeldItem RIGHT_HELD = new HeldItem(), LEFT_HELD = new HeldItem();
 	private static final Matrix4f LEVEL_PROJECTION = new Matrix4f(), HAND_START = new Matrix4f();
@@ -76,6 +78,7 @@ public final class FirstPerson {
 		for (Playing p : ClientAnimations.playing(player.getId(), now)) {
 			if (p.model()) sum += p.weight(now);
 		}
+		// crossfading weights only add up to 1 give or take rounding
 		return sum > 0.9999F ? 1 : sum;
 	}
 
@@ -90,15 +93,16 @@ public final class FirstPerson {
 
 	public static boolean allowed(LocalPlayer player) {
 		Minecraft mc = Minecraft.getInstance();
-		return !FIRST_PERSON_MOD && mc.getCameraEntity() == player && !mc.gameRenderer.getMainCamera().isDetached() && !player.isSpectator() && !player.isPassenger() && !player.isScoping()
+		return !FIRST_PERSON_MOD && mc.getCameraEntity() == player && !mc.gameRenderer.getMainCamera().isDetached()
+			&& !player.isSpectator() && !player.isPassenger() && !player.isScoping()
 			&& (player.getPose() == Pose.STANDING || player.getPose() == Pose.CROUCHING);
 	}
 
 	@Nullable
 	public static Animation body(Playing p, Entity entity) {
 		if (p.firstPersonOnly()) return null;
-		Animation own = entity == drawing && p.model() && p.firstPerson() != null ? ClientAnimations.animation(p.firstPerson()) : null;
-		return own == null ? p.animation() : own;
+		Animation variant = entity == drawing && p.model() && p.firstPerson() != null ? ClientAnimations.animation(p.firstPerson()) : null;
+		return variant == null ? p.animation() : variant;
 	}
 
 	public static void sample(LocalPlayer player, float partialTick, PoseStack pose) {
@@ -134,6 +138,7 @@ public final class FirstPerson {
 	public static void handEvent(LocalPlayer player, InteractionHand hand, boolean canceled) {
 		HeldItem held = held((hand == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.LEFT));
 		held.reached = true;
+		// at 1 we cancel the hand ourselves, that says nothing about other mods
 		if (bodyShare < 1) held.taken = canceled;
 	}
 
@@ -145,6 +150,7 @@ public final class FirstPerson {
 		if (punchy()) return false;
 		HeldItem held = held(left);
 		if (stack.getItem() instanceof MapItem || !held.reached || held.taken) return true;
+		// save these at weight 1 too, the item can switch before the fade
 		LEVEL_PROJECTION.set(RenderSystem.getProjectionMatrix());
 		held.body.set(RenderSystem.getModelViewMatrix()).mul(pose.last().pose());
 		return bodyWeight() == 1;
@@ -155,21 +161,25 @@ public final class FirstPerson {
 		HeldItem held = held(left);
 		Matrix4f display = display(holder, stack, context, left);
 		Matrix4f hand = HAND_START.invert(new Matrix4f()).mul(pose.last().pose()).mul(display);
-		Matrix4f body = held.body.mul(display(holder, stack, left ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, left), new Matrix4f());
+		ItemDisplayContext thirdPerson = left ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+		Matrix4f body = held.body.mul(display(holder, stack, thirdPerson, left), new Matrix4f());
 		Matrix4f item = held.between(hand, body, bodyShare).mul(display.invert());
 		if (!item.isFinite()) return;
 		Matrix4f view = RenderSystem.getModelViewMatrix();
 		Matrix4f back = view.invert(new Matrix4f());
+		// hands have their own fov, and view bobbing is in their pose, not the projection
 		Matrix4f lens = RenderSystem.getProjectionMatrix().invert(new Matrix4f()).mul(LEVEL_PROJECTION);
 		view.mul(HAND_START, new Matrix4f()).lerp(lens, bodyShare, lens);
 		pose.setIdentity();
 		pose.mulPose(back.mul(item, new Matrix4f()));
+		// lens only goes on the position matrix, it would bend the normals
 		pose.last().pose().set(back).mul(lens).mul(item);
 	}
 
-	private static Matrix4f display(LivingEntity holder, ItemStack stack, ItemDisplayContext context, boolean left) {
+	static Matrix4f display(LivingEntity holder, ItemStack stack, ItemDisplayContext context, boolean left) {
 		PoseStack pose = new PoseStack();
-		Minecraft.getInstance().getItemRenderer().getModel(stack, holder.level(), holder, holder.getId() + context.ordinal()).applyTransform(context, pose, left);
+		BakedModel model = Minecraft.getInstance().getItemRenderer().getModel(stack, holder.level(), holder, holder.getId() + context.ordinal());
+		model.applyTransform(context, pose, left);
 		return pose.last().pose();
 	}
 
@@ -185,6 +195,7 @@ public final class FirstPerson {
 		return hand.posed ? hand : null;
 	}
 
+	// values are in ModelPart space, first person space is that turned 180 around z
 	public static final class Hand implements Bone {
 		public final Vector3f rotation = new Vector3f();
 		public final Vector3f position = new Vector3f();

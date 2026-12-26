@@ -17,6 +17,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.MapItem;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import punchy.api.PunchyApi;
 
 import javax.annotation.Nullable;
@@ -50,7 +51,8 @@ public final class PunchyCompat {
 		}
 
 		private ItemStack stack(LivingEntity player) {
-			return isEmpty(player) ? ItemStack.EMPTY : player.getItemInHand(arm == player.getMainArm() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
+			if (isEmpty(player)) return ItemStack.EMPTY;
+			return player.getItemInHand(arm == player.getMainArm() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
 		}
 
 		private boolean drawsItem(LivingEntity player) {
@@ -63,9 +65,13 @@ public final class PunchyCompat {
 	}
 
 	public static void register() {
+		// if Punchy leaves one hand to vanilla take both, one alone cannot follow the body
 		PunchyApi.leaveHandsToMinecraft(Constants.MOD_ID, (player, mainHand) -> vanilla && FirstPerson.on());
 		PunchyApi.externalArmPose(Constants.MOD_ID, (player, left, partialTick, arm) -> pose((LocalPlayer) player, side(left), arm));
-		PunchyApi.hideLayers(Constants.MOD_ID, (player, left) -> side(left).drawsItem((LocalPlayer) player) || side(left).isEmpty((LocalPlayer) player) ? PunchyApi.LAYER_ITEM : 0);
+		PunchyApi.hideLayers(Constants.MOD_ID, (player, left) -> {
+			Side side = side(left);
+			return side.drawsItem((LocalPlayer) player) || side.isEmpty((LocalPlayer) player) ? PunchyApi.LAYER_ITEM : 0;
+		});
 		PunchyApi.offArmVisibility(Constants.MOD_ID, player -> EmptyHands.off((LocalPlayer) player) ? Boolean.FALSE : null);
 		PunchyApi.onFrame(Constants.MOD_ID, "start", (partialTick, pass) -> start(partialTick));
 		PunchyApi.onFrame(Constants.MOD_ID, "end", (partialTick, pass) -> {
@@ -81,12 +87,13 @@ public final class PunchyCompat {
 	private static void start(float partialTick) {
 		LocalPlayer player = Minecraft.getInstance().player;
 		vanilla = PunchyApi.handOwner(true).equals("minecraft");
-		boolean ours = draws();
+		boolean active = draws();
 		FirstPerson.sample(player, partialTick, new PoseStack());
 		for (HumanoidArm arm : HumanoidArm.values()) {
 			Side side = side(arm == HumanoidArm.LEFT);
 			side.posed = false;
-			side.moves = ours && !(side.stack(player).getItem() instanceof MapItem) && (FirstPerson.on() || FirstPerson.arm(arm) != null || FirstPerson.item(arm) != null);
+			side.moves = active && !(side.stack(player).getItem() instanceof MapItem)
+				&& (FirstPerson.on() || FirstPerson.arm(arm) != null || FirstPerson.item(arm) != null);
 		}
 	}
 
@@ -115,6 +122,7 @@ public final class PunchyCompat {
 		pose.mulPose(drawn.rotateZ((float) Math.PI));
 	}
 
+	// grab matrices while the model is posed, the hands draw after the level
 	static void body(ArmedModel model, PoseStack pose, FirstPerson.Hand rightItem, FirstPerson.Hand leftItem) {
 		for (HumanoidArm arm : HumanoidArm.values()) {
 			boolean left = arm == HumanoidArm.LEFT;
@@ -134,15 +142,19 @@ public final class PunchyCompat {
 
 	private static float pose(LocalPlayer player, Side side, Matrix4f arm) {
 		if (!side.moves) return 0;
-		FirstPerson.Hand ownArm = FirstPerson.arm(side.arm), ownItem = FirstPerson.item(side.arm);
+		FirstPerson.Hand armKeys = FirstPerson.arm(side.arm), itemKeys = FirstPerson.item(side.arm);
 		PoseStack moved = new PoseStack();
-		if (ownArm != null) ownArm.shoulder(moved, side.arm);
-		moved.mulPose(arm);
-		arm.set(moved.last().pose());
-		moved.mulPose(side.grip);
-		if (ownItem != null) ownItem.transform(moved, 0, 0, 0);
-		side.held.set(moved.last().pose());
+		Matrix4f item = arm.mul(side.grip, new Matrix4f());
+		if (armKeys != null) armKeys.shoulder(moved, side.arm);
+		moved.last().pose().mul(arm, arm);
+		// before Punchy's arm matrix is applied, the keys are camera relative
+		if (itemKeys != null) {
+			Vector3f pivot = pivot(player, side, item);
+			itemKeys.transform(moved, pivot.x, pivot.y, pivot.z);
+		}
+		moved.last().pose().mul(item, side.held);
 		float body = FirstPerson.on() ? FirstPerson.moveWeight(player) : 0;
+		// reset so every fade takes the short way, a spin before it does not count
 		if (body == 0 || body == 1) {
 			side.armBlend.lastTurn.identity();
 			side.itemBlend.lastTurn.identity();
@@ -155,15 +167,28 @@ public final class PunchyCompat {
 		return arm.isFinite() ? 1 : 0;
 	}
 
+	private static Vector3f pivot(LocalPlayer player, Side side, Matrix4f item) {
+		ItemStack stack = side.stack(player);
+		boolean left = side.left();
+		ItemDisplayContext firstPerson = left ? ItemDisplayContext.FIRST_PERSON_LEFT_HAND : ItemDisplayContext.FIRST_PERSON_RIGHT_HAND;
+		ItemDisplayContext thirdPerson = left ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+		Matrix4f first = FirstPerson.display(player, stack, firstPerson, left);
+		Matrix4f third = FirstPerson.display(player, stack, thirdPerson, left);
+		Vector3f spot = third.mul(first.invert()).getTranslation(new Vector3f());
+		return item.transformPosition(spot.isFinite() ? spot : spot.zero());
+	}
+
 	private static void drawItem(LocalPlayer player, Side side, float partialTick) {
 		Minecraft mc = Minecraft.getInstance();
 		PoseStack pose = new PoseStack();
 		pose.mulPose(RenderSystem.getModelViewMatrix().invert(new Matrix4f()));
 		pose.mulPose(side.held);
 		MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+		// Punchy draws items with the third person display
 		ItemDisplayContext context = side.left() ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
 		SeeThrough.item(player, side.stack(player), context, side.left(), pose);
-		mc.gameRenderer.itemInHandRenderer.renderItem(player, side.stack(player), context, side.left(), pose, layer == null ? buffers : layer, mc.getEntityRenderDispatcher().getPackedLightCoords(player, partialTick));
+		int light = mc.getEntityRenderDispatcher().getPackedLightCoords(player, partialTick);
+		mc.gameRenderer.itemInHandRenderer.renderItem(player, side.stack(player), context, side.left(), pose, layer == null ? buffers : layer, light);
 		buffers.endBatch();
 	}
 
