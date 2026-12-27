@@ -30,6 +30,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -172,7 +173,7 @@ public final class Compiler {
 	private Compiled node(NodeSpec spec, ValueType expected) {
 		NodeType type = ScriptRegistries.NODE_TYPES.get(spec.type());
 		if (!type.side().runsOn(side)) {
-			throw new CompileException(spec.where(), spec.type() + " only works on the " + type.side().name().toLowerCase() + " side");
+			throw new CompileException(spec.where(), spec.type() + " only works on the " + type.side().name().toLowerCase(Locale.ROOT) + " side");
 		}
 		Args args = new Args(this, spec, type, expected);
 		Node node = type.create(args);

@@ -6,6 +6,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 final class MolangParser {
@@ -43,7 +44,7 @@ final class MolangParser {
 
 	MolangParser(String source, Where where) {
 		this.source = source;
-		this.text = source.toLowerCase();
+		this.text = source.toLowerCase(Locale.ROOT);
 		this.where = where;
 	}
 

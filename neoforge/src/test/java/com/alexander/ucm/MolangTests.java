@@ -7,6 +7,7 @@ import com.alexander.ucm.script.compile.CompileException;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,6 +41,17 @@ class MolangTests {
 		assertEval(2, "- -2");
 		assertEval(0.5f, ".5");
 		assertEval(0, "1 / 0");
+	}
+
+	@Test
+	void upperCaseWorksInTurkish() {
+		Locale before = Locale.getDefault();
+		Locale.setDefault(Locale.forLanguageTag("tr"));
+		try {
+			assertEval(2, "MATH.MIN(2, 3)");
+		} finally {
+			Locale.setDefault(before);
+		}
 	}
 
 	@Test
