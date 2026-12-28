@@ -66,6 +66,7 @@ public final class ClientIds {
 			case ENTITIES -> tagged(BuiltInRegistries.ENTITY_TYPE);
 			case FUNCTION -> files("functions/");
 			case ITEM -> tagged(BuiltInRegistries.ITEM);
+			case ITEM_ID -> names(BuiltInRegistries.ITEM);
 			case KEY -> PackKeys.ids();
 			case MEMORY -> names(BuiltInRegistries.MEMORY_MODULE_TYPE);
 			case PARTICLE -> names(BuiltInRegistries.PARTICLE_TYPE);
@@ -76,7 +77,7 @@ public final class ClientIds {
 			case SOUND -> sorted(Stream.concat(BuiltInRegistries.SOUND_EVENT.keySet().stream(),
 				Minecraft.getInstance().getSoundManager().getAvailableSounds().stream()).distinct());
 			case TABLE -> files(Table.TABLES);
-			case COMBINE, ENTITY_KINDS, OPERATION, PROPERTY, SOUND_SOURCE, VALUE_TYPE -> IdSource.COMMON.ids(kind);
+			case COMBINE, ENTITY_KINDS, HAND, OPERATION, PROPERTY, SLOT, SOUND_SOURCE, VALUE_TYPE -> IdSource.COMMON.ids(kind);
 		};
 	}
 

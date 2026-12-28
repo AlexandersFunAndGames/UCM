@@ -16,6 +16,7 @@ import com.alexander.ucm.script.compile.Args;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.function.BiConsumer;
 
@@ -61,7 +62,9 @@ final class Properties {
 			return c -> {
 				double v = value.eval(c);
 				check(name, v, limit, where);
-				property.setNumber(owner(of, c, where), v);
+				Object o = owner(of, c, where);
+				check(property.refusal(o, v), where);
+				property.setNumber(o, v);
 			};
 		}
 		ValueNode<?> value = a.value("value", property.type());
@@ -84,7 +87,16 @@ final class Properties {
 			check(name, v.z, limit, where);
 			property.set(owner(of, c, where), v);
 		};
-		return c -> property.set(owner(of, c, where), value.eval(c));
+		return c -> {
+			Object o = owner(of, c, where);
+			Object v = value.eval(c);
+			check(property.refusal(o, v), where);
+			property.set(o, v);
+		};
+	}
+
+	private static void check(@Nullable String refused, Where where) {
+		if (refused != null) throw new ScriptException(refused, where);
 	}
 
 	private static void check(String name, double v, double limit, Where where) {

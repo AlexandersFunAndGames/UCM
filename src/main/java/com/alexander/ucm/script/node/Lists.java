@@ -9,6 +9,7 @@ import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.Args;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -68,7 +69,8 @@ final class Lists {
 				ValueNode<?> list = a.value("list"), value = a.value("value");
 				return (ValueNode<List<?>>) c -> {
 					List<Object> items = new ArrayList<>((List<?>) list.eval(c));
-					items.remove(value.eval(c));
+					int i = indexOf(items, value.eval(c));
+					if (i >= 0) items.remove(i);
 					return items;
 				};
 			}));
@@ -128,9 +130,14 @@ final class Lists {
 	// List.of() throws on indexOf(null)
 	private static int indexOf(List<?> items, Object value) {
 		for (int i = 0; i < items.size(); i++) {
-			if (Objects.equals(items.get(i), value)) return i;
+			if (same(items.get(i), value)) return i;
 		}
 		return -1;
+	}
+
+	private static boolean same(Object a, Object b) {
+		if (a instanceof ItemStack x && b instanceof ItemStack y) return ItemStack.isSameItemSameComponents(x, y);
+		return Objects.equals(a, b);
 	}
 
 	private static void checkSize(int size, Where where) {

@@ -74,7 +74,7 @@ public abstract class PlayerMixin implements Swappable {
 	// a script can put another item in the hand mid hit, vanilla would wipe it
 	@WrapWithCondition(method = "attack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setItemInHand(Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/item/ItemStack;)V"))
 	private boolean ucm$keepOtherItem(Player player, InteractionHand hand, ItemStack stack) {
-		return !ucm$swapped || player.getItemInHand(hand).isEmpty();
+		return player.getItemInHand(hand).isEmpty();
 	}
 
 	// with swapped hands vanilla reports OFF_HAND for the weapon that broke

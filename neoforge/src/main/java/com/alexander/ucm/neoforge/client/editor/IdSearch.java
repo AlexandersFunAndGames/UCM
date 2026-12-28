@@ -154,7 +154,7 @@ class IdSearch extends SearchComponent<String> {
 		for (String id : ClientIds.ids(kind)) {
 			names.put(id, switch (kind) {
 				case ENTITY, ENTITIES -> entityName(id);
-				case ITEM -> id.startsWith("#") ? Component.literal(id)
+				case ITEM, ITEM_ID -> id.startsWith("#") ? Component.literal(id)
 					: Component.translatable("ucm.editor.header.entities.entry", shortName(id), itemName(id));
 				case PROPERTY -> {
 					ResourceLocation key = Parser.id(id);
@@ -165,6 +165,8 @@ class IdSearch extends SearchComponent<String> {
 				case COMBINE -> Component.translatable("ucm.editor.combine." + id);
 				case ENTITY_KINDS -> Component.translatable("ucm.editor.kind." + id);
 				case KEY -> Component.literal(PackKeys.name(id));
+				case HAND -> Component.translatable("ucm.editor.hand." + id);
+				case SLOT -> Component.translatable("ucm.editor.slot." + id);
 				case SOUND_SOURCE -> Component.translatable("soundCategory." + id);
 				default -> Component.literal(shortName(id));
 			});

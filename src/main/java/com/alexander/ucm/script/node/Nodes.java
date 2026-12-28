@@ -28,6 +28,7 @@ public final class Nodes {
 		Tables.register(in("data", registry));
 		BlockStates.register(in("data", registry));
 		World.register(in("data", registry));
+		ItemStacks.register(in("data", registry));
 		Modifiers.register(in("modifiers", registry));
 		Effects.register(in("effects", registry));
 	}
@@ -49,6 +50,7 @@ public final class Nodes {
 		Vectors.properties(p);
 		Entities.properties(p);
 		World.properties(p);
+		ItemStacks.properties(p);
 	}
 
 	private Nodes() {

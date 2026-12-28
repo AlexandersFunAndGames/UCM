@@ -33,12 +33,14 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.event.EventHooks;
@@ -275,6 +277,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public boolean canBreak(Level level, BlockPos pos, BlockState state, Player player) {
 		return !NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, pos, state, player)).isCanceled();
+	}
+
+	@Override
+	public void itemBroke(Player player, ItemStack stack, InteractionHand hand) {
+		EventHooks.onPlayerDestroyItem(player, stack, hand);
 	}
 
 	@Override

@@ -23,10 +23,13 @@ import net.minecraft.tags.TagKey;
 import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public final class Args {
+	private static final Set<ValueType> NEVER_EMPTY = Set.of(ValueType.VEC3, ValueType.BLOCK_STATE, ValueType.LEVEL, ValueType.ITEM_STACK);
+
 	private final Compiler compiler;
 	private final NodeSpec spec;
 	private final NodeType type;
@@ -84,7 +87,7 @@ public final class Args {
 
 	public ValueNode<?> value(String input, ValueType want) {
 		ValueNode<?> value = nullable(input, want);
-		if (want != ValueType.VEC3 && want != ValueType.BLOCK_STATE && want != ValueType.LEVEL) return value;
+		if (!want.isList() && !NEVER_EMPTY.contains(want)) return value;
 		Where where = where(input);
 		return (ValueNode<Object>) c -> {
 			Object v = value.eval(c);

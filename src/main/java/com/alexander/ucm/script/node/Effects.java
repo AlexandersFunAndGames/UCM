@@ -233,7 +233,7 @@ public final class Effects {
 		return (float) v;
 	}
 
-	private static Vec3 finite(String name, Vec3 v, Map<String, Where> where) {
+	static Vec3 finite(String name, Vec3 v, Map<String, Where> where) {
 		if (!Double.isFinite(v.x) || !Double.isFinite(v.y) || !Double.isFinite(v.z)) throw new ScriptException(name + " can't be " + v, where.get(name));
 		return v;
 	}

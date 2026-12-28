@@ -316,9 +316,10 @@ public final class Entities {
 			.orElseThrow(() -> a.error("entity", "'" + id + "' isn't an entity that can be summoned"));
 		ValueNode<?> level = a.value("level"), at = a.value("at");
 		Where where = a.where();
+		Map<String, Where> wheres = a.wheres();
 		return c -> {
 			ServerLevel l = (ServerLevel) level.eval(c);
-			Vec3 pos = (Vec3) at.eval(c);
+			Vec3 pos = Effects.finite("at", (Vec3) at.eval(c), wheres);
 			if (!Level.isInSpawnableBounds(BlockPos.containing(pos))) throw new ScriptException("can't spawn outside the world, at " + pos, where);
 			Entity e = type.create(l);
 			if (e == null) throw new ScriptException(id + " is turned off in this world", where);

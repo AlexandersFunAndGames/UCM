@@ -3,6 +3,7 @@ package com.alexander.ucm.script;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.ObjDoubleConsumer;
 import java.util.function.Predicate;
@@ -25,6 +26,8 @@ public final class Property {
 	private double limit = Double.POSITIVE_INFINITY;
 	@Nullable
 	private List<String> names;
+	@Nullable
+	private BiFunction<Object, Object, String> refusal;
 
 	private Property(ValueType owner, ValueType type, @Nullable ToDoubleFunction<?> getNumber, @Nullable ObjDoubleConsumer<?> setNumber,
 		@Nullable Predicate<?> getBool, @Nullable Function<?, ?> get, @Nullable BiConsumer<?, ?> set) {
@@ -57,6 +60,17 @@ public final class Property {
 	public Property names(List<String> names) {
 		this.names = names;
 		return this;
+	}
+
+	// why a value can't be set on this owner, null when it can
+	public <O, V> Property refuses(BiFunction<O, V, String> refusal) {
+		this.refusal = (BiFunction<Object, Object, String>) refusal;
+		return this;
+	}
+
+	@Nullable
+	public String refusal(Object o, Object value) {
+		return refusal == null ? null : refusal.apply(o, value);
 	}
 
 	public ValueType owner() {
