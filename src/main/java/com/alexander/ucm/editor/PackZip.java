@@ -144,7 +144,7 @@ public final class PackZip {
 	private static void check(String name, Set<String> names) throws Refused {
 		if (!UNSAFE.matcher(name).find() && names.add(name.toLowerCase(Locale.ROOT))) return;
 		// gson quoting keeps line breaks and nulls out of the log
-		Constants.LOGGER.warn("Can't have a file named {} in a pack zip, or there are two of it", new JsonPrimitive(name));
+		Constants.LOGGER.warn("The pack zip has a file with a bad or duplicate name: {}", new JsonPrimitive(name));
 		throw new Refused("ucm.editor.zip.bad_file");
 	}
 

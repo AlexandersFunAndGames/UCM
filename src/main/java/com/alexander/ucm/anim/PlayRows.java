@@ -174,7 +174,7 @@ public record PlayRows(List<Double> results, List<HitboxRow> hitboxes, List<Anim
 		public PlayRows play(LivingEntity entity, Level level, Map<String, Object> values, int budget) {
 			if (fields.isEmpty()) throw new ScriptException("can't play, a field of its rows didn't load", source.where);
 			// a block can call a function that plays this animation again
-			if (nesting >= MAX_NESTING) throw new ScriptException("its fields play animations inside each other", source.where);
+			if (nesting >= MAX_NESTING) throw new ScriptException("too many animations start each other through their fields", source.where);
 			Ctx c = new Ctx(frameSize, budget);
 			c.obj(self, entity);
 			c.obj(this.level, level);

@@ -77,9 +77,9 @@ public final class MobInputs {
 			animation = fieldBehind(entity, current, playing == animations.getFirst() ? none : animations.getFirst());
 			animationTick = fieldBehind(entity, entity.getClass().getMethod("getAnimationTick"), -54321);
 			if (animation != null && animationTick != null) return;
-			Constants.LOGGER.warn("Can't find where {} keeps its animation, leaving those out", entity.getClass().getName());
+			Constants.LOGGER.warn("Can't find where {} keeps its animation, skipping it", entity.getClass().getName());
 		} catch (ReflectiveOperationException e) {
-			Constants.LOGGER.warn("Can't read the animation of {}, leaving those out", entity.getClass().getName(), e);
+			Constants.LOGGER.warn("Can't read the animation of {}, skipping it", entity.getClass().getName(), e);
 		}
 		animation = null;
 		moves.values().removeIf(move -> move.kind() == Kind.ANIMATION);

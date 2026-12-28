@@ -59,8 +59,8 @@ final class Combat {
 			return (ActionNode) c -> {
 				Mob mob = (Mob) attacker.eval(c);
 				Entity e = (Entity) target.eval(c);
-				if (mob == null) throw new ScriptException("tried to attack with nothing", where);
-				if (e == null) throw new ScriptException("tried to attack nothing", where);
+				if (mob == null) throw new ScriptException("there's no attacker", where);
+				if (e == null) throw new ScriptException("there's no target to attack", where);
 				if (!mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE))
 					throw new ScriptException(BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()) + " has no attack damage, use hurt", where);
 				mob.doHurtTarget(e);
@@ -109,7 +109,7 @@ final class Combat {
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to stun nothing", where);
+			if (e == null) throw new ScriptException("there's no entity to stun", where);
 			double t = ticks.eval(c);
 			if (!Double.isFinite(t) || t < 0) throw new ScriptException("stun ticks can't be " + t, where);
 			// Hits.stun drops a player's attack even for 0 ticks
@@ -128,15 +128,15 @@ final class Combat {
 		Move.Sound sound = a.has("sound") ? new Move.Sound(Holder.direct(SoundEvent.createVariableRangeEvent(id(a, "sound"))), 1, 1) : null;
 		ResourceLocation particle = a.has("particle") ? id(a, "particle") : null;
 		if (particle != null && !(BuiltInRegistries.PARTICLE_TYPE.get(particle) instanceof SimpleParticleType)) {
-			throw a.error("particle", "unknown particle '" + particle + "', or one that needs settings like dust");
+			throw a.error("particle", "unknown particle '" + particle + "', or it needs extra settings like dust does");
 		}
 		ActionNode landed = a.has("landed") ? a.actions("landed") : c -> {};
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) attacker.eval(c);
 			LivingEntity t = (LivingEntity) target.eval(c);
-			if (e == null) throw new ScriptException("tried to attack with nothing", where);
-			if (t == null) throw new ScriptException("tried to attack nothing", where);
+			if (e == null) throw new ScriptException("there's no attacker", where);
+			if (t == null) throw new ScriptException("there's no target to attack", where);
 			// a finite double can still overflow the float
 			float scale = (float) damage.eval(c), push = (float) knockback.eval(c);
 			double ticks = hitstun.eval(c);
@@ -168,7 +168,7 @@ final class Combat {
 
 	private static ResourceLocation id(Args a, String input) {
 		String name = a.literal(input);
-		if (name == null) throw a.error(input, "expected a " + input + " id written right in the script");
+		if (name == null) throw a.error(input, "expected a fixed " + input + " id, not a block or variable");
 		ResourceLocation id = Parser.id(name);
 		if (id == null) throw a.error(input, "'" + name + "' isn't a valid id");
 		return id;
@@ -188,7 +188,7 @@ final class Combat {
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to hurt nothing", where);
+			if (e == null) throw new ScriptException("there's no entity to hurt", where);
 			double damage = amount.eval(c);
 			if (!Double.isFinite(damage) || damage < 0) throw new ScriptException("damage can't be " + damage, where);
 			Entity source = attacker == null ? null : (Entity) attacker.eval(c);
@@ -202,7 +202,7 @@ final class Combat {
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to heal nothing", where);
+			if (e == null) throw new ScriptException("there's no entity to heal", where);
 			double health = amount.eval(c);
 			if (!Double.isFinite(health) || health < 0) throw new ScriptException("healing can't be " + health, where);
 			e.heal((float) health);
@@ -212,7 +212,7 @@ final class Combat {
 	private static Holder<DamageType> damageType(Args a) {
 		Where where = a.where("damage_type");
 		String name = a.has("damage_type") ? a.literal("damage_type") : "minecraft:generic";
-		if (name == null) throw new CompileException(where, "expected a damage type written right in the script, like \"minecraft:generic\"");
+		if (name == null) throw new CompileException(where, "expected a fixed damage type like \"minecraft:generic\", not a block or variable");
 		ResourceLocation id = Parser.id(name);
 		if (id == null) throw new CompileException(where, "'" + name + "' isn't a valid id");
 		return a.registries().lookupOrThrow(Registries.DAMAGE_TYPE).get(ResourceKey.create(Registries.DAMAGE_TYPE, id))
@@ -225,7 +225,7 @@ final class Combat {
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to knock back nothing", where);
+			if (e == null) throw new ScriptException("there's no entity to knock back", where);
 			double s = strength.eval(c);
 			if (!Double.isFinite(s)) throw new ScriptException("knockback strength can't be " + s, where);
 			Vec3 point = (Vec3) from.eval(c);
@@ -238,7 +238,7 @@ final class Combat {
 	private static ActionNode hitbox(Args a) {
 		String name = a.literal("shape");
 		Move.Shape shape = "sphere".equals(name) ? Move.Shape.SPHERE : "arc".equals(name) ? Move.Shape.ARC : "box".equals(name) ? Move.Shape.BOX : null;
-		if (shape == null) throw new CompileException(a.where("shape"), "expected \"sphere\", \"arc\" or \"box\" written right in the script");
+		if (shape == null) throw new CompileException(a.where("shape"), "expected \"sphere\", \"arc\" or \"box\"");
 		boolean box = shape == Move.Shape.BOX;
 		if (box && a.has("range")) throw a.error("range", "box hitboxes use size, not range");
 		if (box && !a.has("size")) throw a.error("size", "missing \"size\", like {\"type\": \"vec3\", \"x\": 2, \"y\": 2, \"z\": 3}");
@@ -262,7 +262,7 @@ final class Combat {
 		a.pop();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to put a hitbox on nothing", where);
+			if (e == null) throw new ScriptException("there's no entity to put the hitbox on", where);
 			double r = range.eval(c), degrees = angle.eval(c), tall = height.eval(c);
 			Vec3 dimensions = size == null ? Vec3.ZERO : (Vec3) size.eval(c);
 			if (!box && !(r > 0 && r <= MoveParser.MAX_RANGE)) throw new ScriptException("hitbox range can't be " + r, where);
@@ -302,7 +302,7 @@ final class Combat {
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to swing the arm of nothing", where);
+			if (e == null) throw new ScriptException("there's no entity to swing the arm of", where);
 			e.swing(hand);
 		};
 	}
@@ -311,7 +311,7 @@ final class Combat {
 		String name = a.has("hand") ? a.literal("hand") : "main";
 		if ("main".equals(name)) return InteractionHand.MAIN_HAND;
 		if ("off".equals(name)) return InteractionHand.OFF_HAND;
-		throw new CompileException(a.where("hand"), "expected \"main\" or \"off\" written right in the script");
+		throw new CompileException(a.where("hand"), "expected \"main\" or \"off\"");
 	}
 
 	private static ActionNode lookAt(Args a) {
@@ -320,7 +320,7 @@ final class Combat {
 		Where where = a.where();
 		return c -> {
 			Mob mob = (Mob) of.eval(c);
-			if (mob == null) throw new ScriptException("tried to turn nothing", where);
+			if (mob == null) throw new ScriptException("there's no mob to turn", where);
 			Vec3 pos = (Vec3) at.eval(c);
 			if (!instant.eval(c)) {
 				mob.getLookControl().setLookAt(pos);

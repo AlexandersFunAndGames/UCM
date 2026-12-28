@@ -38,7 +38,8 @@ class PlayRowsTests {
 
 	private static Scripts load(String rows) {
 		JsonElement animation = JsonParser.parseString("""
-			{"animations": {"animation.slam": {"animation_length": 1, "bones": {}}}, "ucm": {"animation.slam": {"values": {"reach": 4, "wide": true, "label": "far"}, %s}}}""".formatted(rows));
+			{"animations": {"animation.slam": {"animation_length": 1, "bones": {}}},
+				"ucm": {"animation.slam": {"values": {"reach": 4, "wide": true, "label": "far"}, %s}}}""".formatted(rows));
 		JsonElement attack = JsonParser.parseString("""
 			{"input": "click", "start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:slam"}}""");
 		JsonElement next = JsonParser.parseString("""
@@ -51,7 +52,8 @@ class PlayRowsTests {
 		Scripts scripts = load("""
 			"hitboxes": [
 				{"from": 0.2, "to": 0.4, "shape": "sphere", "range": "$reach", "offset": [0, {"type": "add", "a": "$reach", "b": 1}, 0], "allies": "$wide",
-					"keyframes": {"0.4": {"range": {"type": "multiply", "a": "$reach", "b": 2}}}, "actions": [{"type": "stop_animation", "of": "$target"}]},
+					"keyframes": {"0.4": {"range": {"type": "multiply", "a": "$reach", "b": 2}}},
+					"actions": [{"type": "stop_animation", "of": "$target"}]},
 				{"from": 0.5, "to": 0.6, "shape": "blade", "part": [{"type": "divide", "a": 1, "b": "$reach"}, 1], "actions": []}
 			],
 			"movement": {"from": 0, "to": 0.5, "keyframes": {"0.5": {"to": ["$reach", 0, 0]}}},
@@ -75,15 +77,16 @@ class PlayRowsTests {
 		Animations.load(files, new ArrayList<>(), new HashMap<>(), spots);
 		assertEquals(rows, PlayRows.load(files, spots).get(SLAM).rows(rows.results(), new ArrayList<>()), "rows on the client");
 
-		ScriptException refused = assertThrows(ScriptException.class, () -> scripts.playRows().get(SLAM).play(null, null, Map.of("reach", 100.0, "wide", true, "label", "far"), 1000));
+		ScriptException refused = assertThrows(ScriptException.class,
+			() -> scripts.playRows().get(SLAM).play(null, null, Map.of("reach", 100.0, "wide", true, "label", "far"), 1000));
 		assertTrue(refused.getMessage().contains("ucm.animation.slam.hitboxes[0].range"), refused.getMessage());
 	}
 
-	// hitboxes that the client runs before the server
 	@Test
 	void anAttackStartsWithoutTheResults() {
 		Scripts scripts = load("""
-			"hitboxes": [{"from": 0.2, "to": 0.4, "shape": "sphere", "range": "$reach", "actions": []}, {"from": 0.2, "to": 0.4, "shape": "sphere", "range": 2, "actions": []}],
+			"hitboxes": [{"from": 0.2, "to": 0.4, "shape": "sphere", "range": "$reach", "actions": []},
+				{"from": 0.2, "to": 0.4, "shape": "sphere", "range": 2, "actions": []}],
 			"camera": [{"time": 0.2, "roll": "$reach"}, {"time": 0.5, "roll": 3}],
 			"windows": {"combo": {"from": 0.4}}""");
 		assertEquals(List.of(), scripts.errors());
@@ -115,7 +118,8 @@ class PlayRowsTests {
 			"windows": {"combo": {"from": 0.4}, "parry": {"from": 0.2, "linger": "$reach"}},
 			"camera": {"time": {"type": "add", "a": 0, "b": 0.5}, "roll": "$reach"}""");
 		String at = "ucm.animation.slam.";
-		assertEquals(List.of(at + "camera.time", at + "hitboxes[0].range", at + "hitboxes[1].range", at + "hitboxes[2].allies", at + "hitboxes[3].from", at + "hitboxes[4].yaw", at + "hitboxes[5].keyframes.$reach", at + "windows.parry.linger"),
+		assertEquals(List.of(at + "camera.time", at + "hitboxes[0].range", at + "hitboxes[1].range", at + "hitboxes[2].allies",
+			at + "hitboxes[3].from", at + "hitboxes[4].yaw", at + "hitboxes[5].keyframes.$reach", at + "windows.parry.linger"),
 			scripts.errors().stream().map(LoadError::path).sorted().toList(), () -> "errors: " + scripts.errors());
 		for (String spot : List.of("camera.time", "hitboxes[3].from", "hitboxes[5].keyframes.$reach", "windows.parry.linger")) {
 			String message = scripts.errors().stream().filter(error -> error.path().equals(at + spot)).findFirst().orElseThrow().message();
@@ -130,10 +134,11 @@ class PlayRowsTests {
 			"hitboxes": [{"from": 0.2, "to": 0.4, "shape": "sphere", "range": "$reach", "actions": []}]""").playRows().get(SLAM);
 		Map<String, Object> values = Map.of("reach", 5.0, "wide", true, "label", "far");
 		ScriptFunction again = new ScriptFunction(ResourceLocation.parse("ucmtest:again"), Map.of(), ValueType.NUMBER);
-		PlayRows.Script loops = new PlayRows.Script(loaded.source(), List.of(again.callNode(List.of(), loaded.source().where())), loaded.frameSize(), loaded.self(), loaded.level(), loaded.values());
+		PlayRows.Script loops = new PlayRows.Script(loaded.source(), List.of(again.callNode(List.of(), loaded.source().where())), loaded.frameSize(),
+			loaded.self(), loaded.level(), loaded.values());
 		again.define(new int[0], 0, c -> loops.play(null, null, values, 1000), (NumberNode) c -> 3);
 		ScriptException refused = assertThrows(ScriptException.class, () -> loops.play(null, null, values, 1000));
-		assertTrue(refused.getMessage().contains("ucm.animation.slam: its fields play animations inside each other"), refused.getMessage());
+		assertTrue(refused.getMessage().contains("ucm.animation.slam: too many animations start each other through their fields"), refused.getMessage());
 		assertEquals(List.of(5.0), loaded.play(null, null, values, 1000).results(), "the next one plays");
 	}
 }

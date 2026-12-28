@@ -90,7 +90,7 @@ public final class SeeThrough {
 		} catch (ClassNotFoundException e) {
 			return () -> false;
 		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException("Unexpected Iris api", e);
+			throw new IllegalStateException("Unexpected Iris API", e);
 		}
 	}
 

@@ -28,7 +28,7 @@ final class Lists {
 				return (ValueNode<Object>) c -> {
 					List<?> items = (List<?>) list.eval(c);
 					int i = (int) index.eval(c);
-					if (i < 0 || i >= items.size()) throw new ScriptException("index " + i + " is outside a list of " + items.size(), where);
+					if (i < 0 || i >= items.size()) throw new ScriptException("index " + i + " is out of range, the list size is " + items.size(), where);
 					return items.get(i);
 				};
 			}));

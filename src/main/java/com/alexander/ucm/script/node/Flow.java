@@ -163,7 +163,7 @@ final class Flow {
 				source = PlatformHelper.getInstance().getCurrentServer().createCommandSourceStack();
 			} else {
 				Entity e = (Entity) as.eval(c);
-				if (e == null) throw new ScriptException("tried to run a command as nothing", where);
+				if (e == null) throw new ScriptException("there's no entity to run the command as", where);
 				source = e.createCommandSourceStack();
 			}
 			if (level != null) source = source.withLevel((ServerLevel) level.eval(c));

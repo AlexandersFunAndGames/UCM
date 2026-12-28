@@ -122,7 +122,7 @@ public final class Args {
 	public <T> Predicate<Holder<T>> idOrTag(String input, Registry<T> registry) {
 		Where where = where(input);
 		String text = literal(input);
-		if (text == null) throw new CompileException(where, "expected an id or #tag written right in the script");
+		if (text == null) throw new CompileException(where, "expected a fixed id or #tag, not a block or variable");
 		boolean tag = text.startsWith("#");
 		ResourceLocation id = ResourceLocation.tryParse(tag ? text.substring(1) : text);
 		if (id == null) throw new CompileException(where, "'" + text + "' isn't a valid id");

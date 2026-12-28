@@ -97,7 +97,7 @@ final class StoredData {
 		Where where = a.where();
 		if (ENTITY.accepts(type)) return c -> {
 			Object entity = of.eval(c);
-			if (entity == null) throw new ScriptException("tried to use the stored data of nothing", where);
+			if (entity == null) throw new ScriptException("there's no entity to use the stored data of", where);
 			return entity;
 		};
 		if (type == LEVEL) return c -> ((Level) of.eval(c)).getServer().overworld();

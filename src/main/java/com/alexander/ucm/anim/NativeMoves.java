@@ -202,7 +202,7 @@ public final class NativeMoves {
 
 	// mod code can throw anything, like NoClassDefFoundError on servers
 	private static void skip(Class<?> type, String kind, Throwable e) {
-		Constants.LOGGER.warn("Couldn't read the {} moves of {}, leaving them out", kind, type.getName(),
+		Constants.LOGGER.warn("Couldn't read the {} moves of {}, skipping them", kind, type.getName(),
 			e instanceof InvocationTargetException ite ? ite.getCause() : e);
 	}
 

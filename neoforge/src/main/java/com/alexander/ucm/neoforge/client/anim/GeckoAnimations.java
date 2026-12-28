@@ -78,7 +78,7 @@ public final class GeckoAnimations {
 				Animation baked = KeyFramesAdapter.GEO_GSON.fromJson(list, BakedAnimations.class).getAnimation(original.animation());
 				if (baked != null) next.put(original, new Replacement(json, baked));
 			} catch (RuntimeException e) {
-				Constants.LOGGER.warn("GeckoLib couldn't read the copy of {} in {}, the mod's own one plays", original.animation(), original.file(), e);
+				Constants.LOGGER.warn("GeckoLib couldn't read the copy of {} in {}, using the mod's original", original.animation(), original.file(), e);
 			}
 		});
 		replacements = next;

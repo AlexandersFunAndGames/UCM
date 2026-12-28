@@ -98,7 +98,7 @@ final class Modifiers {
 
 	private static LivingEntity entity(ValueNode<?> of, Ctx c, Where where) {
 		LivingEntity entity = (LivingEntity) of.eval(c);
-		if (entity == null) throw new ScriptException("tried to use the attributes of nothing", where);
+		if (entity == null) throw new ScriptException("there's no entity to use the attributes of", where);
 		return entity;
 	}
 

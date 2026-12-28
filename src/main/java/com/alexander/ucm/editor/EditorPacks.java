@@ -190,7 +190,7 @@ public final class EditorPacks {
 			Files.createDirectories(pack.resolve("data").resolve(folder).resolve(Constants.MOD_ID));
 			Files.writeString(pack.resolve("pack.mcmeta"), meta(name, ""));
 		} catch (IOException e) {
-			Constants.LOGGER.warn("Couldn't make the data pack {}", pack, e);
+			Constants.LOGGER.warn("Couldn't create the data pack {}", pack, e);
 			reply.accept(new Made(id, false, "ucm.editor.io_failed"));
 			return;
 		}
@@ -485,7 +485,7 @@ public final class EditorPacks {
 				putBack(folder, old, aside);
 				reply.accept(Imported.refused("", "ucm.editor.zip.reload_failed"));
 			} catch (IOException e) {
-				Constants.LOGGER.warn("Couldn't take {} out again", folder, e);
+				Constants.LOGGER.warn("Couldn't remove {}", folder, e);
 				reply.accept(Imported.refused(id, "ucm.editor.zip.undo_failed"));
 			}
 		});

@@ -127,7 +127,7 @@ final class AttackParser {
 				boolean failed = files.contains(after.attack().withPrefix(Attacks.ATTACKS));
 				parser.fail(path, failed ? "uses attack " + after.attack() + ", which failed to load" : "unknown attack '" + after.attack() + "'");
 			} else if (other.animation() == null) {
-				parser.fail(path, after.attack() + " has no windows, its start doesn't begin with a play_animation of $this written out in the file");
+				parser.fail(path, after.attack() + " has no windows, its start has to begin with a play_animation for $this with fixed values");
 			} else if (windows.getOrDefault(other.animation().animation(), List.of()).stream().noneMatch(window -> window.name().equals(after.window()))) {
 				parser.fail(path, "the animation of " + after.attack() + ", " + other.animation().animation() +
 					", has no window '" + after.window() + "'");

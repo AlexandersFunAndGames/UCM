@@ -47,7 +47,7 @@ final class Tables {
 		Where where = a.where();
 		return (ValueNode<Object>) c -> {
 			Object value = find(table, of, fold, c, where);
-			if (value == null && needed) throw new ScriptException("nothing in " + table.id() + " matches and it has no default", where);
+			if (value == null && needed) throw new ScriptException("no entry in " + table.id() + " matches and there's no default", where);
 			return value instanceof CompoundTag tag ? tag.copy() : value;
 		};
 	}
@@ -55,7 +55,7 @@ final class Tables {
 	@Nullable
 	private static Object find(Table table, ValueNode<?> of, @Nullable DoubleBinaryOperator fold, Ctx c, Where where) {
 		Object thing = of.eval(c);
-		if (thing == null) throw new ScriptException("tried to look up nothing in " + table.id(), where);
+		if (thing == null) throw new ScriptException("there's nothing to look up in " + table.id(), where);
 		List<Object> matches = table.matches(thing);
 		if (matches.isEmpty()) return table.fallback();
 		if (fold == null) return matches.getLast();
@@ -70,7 +70,7 @@ final class Tables {
 			case "product" -> (x, y) -> x * y;
 			case "max" -> Math::max;
 			case "min" -> Math::min;
-			case null, default -> throw a.error("combine", "expected one of " + String.join(", ", Table.COMBINE) + ", written right in the script");
+			case null, default -> throw a.error("combine", "expected one of " + String.join(", ", Table.COMBINE));
 		};
 	}
 }

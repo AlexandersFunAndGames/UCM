@@ -240,7 +240,7 @@ public final class Entities {
 		Where where = a.where();
 		return c -> {
 			Object origin = at.eval(c);
-			if (origin == null) throw new ScriptException("tried to search around nothing", where);
+			if (origin == null) throw new ScriptException("there's nothing to search around", where);
 			double r = radius.eval(c);
 			if (!(r >= 0)) throw new ScriptException("radius can't be " + r, where);
 			double range = Math.min(r, MAX_RADIUS);
@@ -280,7 +280,7 @@ public final class Entities {
 		Where handWhere = a.where("hand");
 		String hand = a.has("hand") ? a.literal("hand") : "main";
 		if (!"main".equals(hand) && !"off".equals(hand) && !"either".equals(hand)) {
-			throw new CompileException(handWhere, "expected \"main\", \"off\" or \"either\" written right in the script");
+			throw new CompileException(handWhere, "expected \"main\", \"off\" or \"either\"");
 		}
 		boolean main = !hand.equals("off"), off = !hand.equals("main");
 		Predicate<Holder<Item>> item = a.idOrTag("item", BuiltInRegistries.ITEM);
@@ -292,7 +292,7 @@ public final class Entities {
 
 	private static BoolNode isA(Args a) {
 		String name = a.literal("kind");
-		if (name == null) throw a.error("kind", "expected a kind or a class name written right in the script");
+		if (name == null) throw a.error("kind", "expected a fixed kind or a class name, not a block or variable");
 		Class<?> kind = KINDS.containsKey(name) ? KINDS.get(name) : classNamed(a, name);
 		ValueNode<?> of = a.value("of");
 		return c -> kind.isInstance(of.eval(c));
@@ -321,7 +321,7 @@ public final class Entities {
 		Where where = a.where();
 		return c -> {
 			Entity e = (Entity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to reset a property of nothing", where);
+			if (e == null) throw new ScriptException("there's no entity to reset the property of", where);
 			behavior.reset(e);
 		};
 	}

@@ -140,7 +140,7 @@ public final class Effects {
 	private static ParticleOptions readParticle(Args a) {
 		Where where = a.where("particle");
 		String text = a.literal("particle");
-		if (text == null) throw new CompileException(where, "expected a particle written right in the script, like \"minecraft:flame\"");
+		if (text == null) throw new CompileException(where, "expected a fixed particle like \"minecraft:flame\", not a block or variable");
 		StringReader reader = new StringReader(text);
 		try {
 			ParticleOptions particle = ParticleArgument.readParticle(reader, a.registries());
@@ -178,7 +178,7 @@ public final class Effects {
 			ServerLevel l;
 			if (atEntity) {
 				Entity e = (Entity) at.eval(c);
-				if (e == null) throw new ScriptException("at is nothing", where.get("at"));
+				if (e == null) throw new ScriptException("\"at\" is empty", where.get("at"));
 				pos = e.position();
 				l = (ServerLevel) e.level();
 			} else {
@@ -188,7 +188,7 @@ public final class Effects {
 			Entity followed = null;
 			if (follow != null) {
 				followed = (Entity) follow.eval(c);
-				if (followed == null) throw new ScriptException("follow is nothing", where.get("follow"));
+				if (followed == null) throw new ScriptException("\"follow\" is empty", where.get("follow"));
 				if (followed.level() != l) throw new ScriptException("follow is in another world", where.get("follow"));
 			}
 			int n = (int) within("count", count, 1, CustomParticle.MAX_COUNT, c, where);
@@ -257,7 +257,7 @@ public final class Effects {
 		if (ENTITY.accepts(atType)) {
 			return c -> {
 				Entity e = (Entity) at.eval(c);
-				if (e == null) throw new ScriptException("tried to play a sound at nothing", where);
+				if (e == null) throw new ScriptException("there's no entity to play the sound at", where);
 				e.level().playSound(null, e.getX(), e.getY(), e.getZ(), sound, source == null ? e.getSoundSource() : source,
 					positive("volume", volume, c, where), positive("pitch", pitch, c, where));
 			};
@@ -276,7 +276,7 @@ public final class Effects {
 	private static SoundSource source(Args a) {
 		Where where = a.where("source");
 		String name = a.literal("source");
-		if (name == null) throw new CompileException(where, "expected a sound source written right in the script, like \"hostile\"");
+		if (name == null) throw new CompileException(where, "expected a fixed sound source like \"hostile\", not a block or variable");
 		SoundSource source = (SoundSource) Behavior.SOUND_SOURCE.named(name);
 		if (source == null) throw new CompileException(where,
 			"unknown sound source '" + name + "', use one of " + String.join(", ", Behavior.SOUND_SOURCE.names()));
@@ -295,7 +295,7 @@ public final class Effects {
 		BoolNode swingTime = a.has("swing_time") ? a.bool("swing_time") : c -> false;
 		BoolNode lean = a.bool("lean");
 		InteractionHand hand = Combat.hand(a);
-		if (a.has("hand") && !a.has("swing_time")) throw a.error("hand", "only does something together with \"swing_time\"");
+		if (a.has("hand") && !a.has("swing_time")) throw a.error("hand", "only works together with \"swing_time\"");
 		Map<String, ValueNode<?>> values = new LinkedHashMap<>();
 		Map<String, Where> where = a.wheres(), valueWhere = new HashMap<>();
 		a.map("values").forEach((key, expr) -> {
@@ -314,7 +314,7 @@ public final class Effects {
 			// take it first, the values can run a play block too
 			PlayerAttacks.Run attack = c.takeAttack();
 			LivingEntity e = (LivingEntity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to animate nothing", where.get("of"));
+			if (e == null) throw new ScriptException("there's no entity to animate", where.get("of"));
 			ResourceLocation id = animationId((String) name.eval(c), where.get("animation"));
 			Animation animation = Scripts.current().animation(id);
 			if (animation == null) throw new ScriptException("unknown animation " + id, where.get("animation"));
@@ -370,7 +370,7 @@ public final class Effects {
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to stop animating nothing", where);
+			if (e == null) throw new ScriptException("there's no entity to stop animating", where);
 			ResourceLocation id = name == null ? null : animationId((String) name.eval(c), where);
 			Animator.stop(e, id, ticks("fade", fade, c, where));
 		};
@@ -382,7 +382,7 @@ public final class Effects {
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to play a move on nothing", where);
+			if (e == null) throw new ScriptException("there's no entity to play the move on", where);
 			NativeMoves.Move move = move(e, (String) name.eval(c), where);
 			// don't cut the mob's own attacks off halfway
 			boolean blocking = move.kind() == NativeMoves.Kind.ANIMATION || move.kind() == NativeMoves.Kind.ATTACK_STATE;
@@ -426,7 +426,7 @@ public final class Effects {
 		Where where = a.where();
 		return c -> {
 			Player player = (Player) of.eval(c);
-			if (player == null) throw new ScriptException("tried to stop the attack of nothing", where);
+			if (player == null) throw new ScriptException("there's no player to stop the attack of", where);
 			PlayerAttacks.stop(player);
 		};
 	}
@@ -459,7 +459,7 @@ public final class Effects {
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to give an effect to nothing", where);
+			if (e == null) throw new ScriptException("there's no entity to give the effect to", where);
 			double level = amplifier.eval(c);
 			if (!(level >= 0 && level <= 255)) throw new ScriptException("amplifier has to be 0 to 255, got " + level, where);
 			// instant effects apply every tick they last, so once by default like /effect
@@ -479,7 +479,7 @@ public final class Effects {
 		Where where = a.where();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
-			if (e == null) throw new ScriptException("tried to remove an effect from nothing", where);
+			if (e == null) throw new ScriptException("there's no entity to remove the effect from", where);
 			e.removeEffect(effect);
 		};
 	}
@@ -501,7 +501,7 @@ public final class Effects {
 		Where where = a.where();
 		return c -> {
 			Player player = (Player) to.eval(c);
-			if (player == null) throw new ScriptException("tried to send a message to nobody", where);
+			if (player == null) throw new ScriptException("there's no player to send the message to", where);
 			Object value = text.eval(c);
 			player.displayClientMessage(value instanceof Component component ? component : Component.literal(Text.format(value)), actionBar.eval(c));
 		};

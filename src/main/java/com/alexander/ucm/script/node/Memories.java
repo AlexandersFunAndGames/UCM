@@ -182,7 +182,7 @@ final class Memories {
 		if (!finite) throw new ScriptException("can't set " + memory + " to " + value, where);
 		Class<?> held = VANILLA_TYPES.containsKey(memory) ? VANILLA_TYPES.get(memory)
 			: owner.getBrain().getMemory(memory).map(Object::getClass)
-				.orElseThrow(() -> new ScriptException("can't tell what " + memory + " holds until it has a value", where));
+				.orElseThrow(() -> new ScriptException("the type of " + memory + " isn't known until it has a value", where));
 		if (held == Unit.class && value instanceof Boolean present) return present ? Unit.INSTANCE : null;
 		if (held == UUID.class && value instanceof Entity entity) return entity.getUUID();
 		if (held.isInstance(value)) return value;
@@ -201,7 +201,7 @@ final class Memories {
 
 	private static LivingEntity owner(ValueNode<?> of, MemoryModuleType<?> memory, Where where, Ctx c) {
 		LivingEntity owner = (LivingEntity) of.eval(c);
-		if (owner == null) throw new ScriptException("tried to use a memory of nothing", where);
+		if (owner == null) throw new ScriptException("there's no entity to use the memory of", where);
 		if (!owner.getBrain().checkMemory(memory, MemoryStatus.REGISTERED)) {
 			throw new ScriptException(BuiltInRegistries.ENTITY_TYPE.getKey(owner.getType()) + " has no " + memory + " memory", where);
 		}

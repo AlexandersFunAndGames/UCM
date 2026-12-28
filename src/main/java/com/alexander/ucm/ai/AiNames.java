@@ -50,7 +50,7 @@ public record AiNames(List<String> goals, List<String> behaviors) {
 		try {
 			return type.create(level);
 		} catch (RuntimeException e) {
-			Constants.LOGGER.warn("Couldn't make a {} to read its goals", EntityType.getKey(type), e);
+			Constants.LOGGER.warn("Couldn't create a {} to read its goals", EntityType.getKey(type), e);
 			return null;
 		}
 	}

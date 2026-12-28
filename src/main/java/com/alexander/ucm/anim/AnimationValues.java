@@ -34,7 +34,7 @@ public record AnimationValues(Map<String, Object> defaults, Set<String> broken) 
 			Where where = at.child(name);
 			if (!Parser.isName(name)) parser.fail(where, "'" + name + "' can't be a name, use one like \"damage\"");
 			else if (taken.contains(name)) parser.fail(where, "$" + name + " is already something else here");
-			else if (name.equals("type")) parser.fail(where, "a value can't be called type, a play block couldn't pass it");
+			else if (name.equals("type")) parser.fail(where, "a value can't be named type, Play Animation already uses that name");
 			else if (entry.getValue() instanceof JsonPrimitive p && parser.expr(p, where) instanceof Expr.Literal literal)
 				defaults.put(name, plain(literal.value()));
 			else parser.fail(where, "expected a number, a text or true or false");

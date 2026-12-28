@@ -26,7 +26,7 @@ final class Navigation {
 			Where where = a.where();
 			return (ActionNode) c -> {
 				Mob mob = (Mob) of.eval(c);
-				if (mob == null) throw new ScriptException("tried to move nothing", where);
+				if (mob == null) throw new ScriptException("there's no mob to move", where);
 				Vec3 pos = (Vec3) to.eval(c);
 				double s = speed.eval(c);
 				if (!Double.isFinite(s)) throw new ScriptException("speed can't be " + s, where);
@@ -38,7 +38,7 @@ final class Navigation {
 			Where where = a.where();
 			return (ActionNode) c -> {
 				Mob mob = (Mob) of.eval(c);
-				if (mob == null) throw new ScriptException("tried to stop nothing", where);
+				if (mob == null) throw new ScriptException("there's no mob to stop", where);
 				mob.getNavigation().stop();
 			};
 		}));

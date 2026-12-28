@@ -94,7 +94,7 @@ final class Properties {
 
 	private static Object owner(ValueNode<?> of, Ctx c, Where where) {
 		Object owner = of.eval(c);
-		if (owner == null) throw new ScriptException("tried to use a property of nothing", where);
+		if (owner == null) throw new ScriptException("there's no entity to use the property of", where);
 		return owner;
 	}
 }

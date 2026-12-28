@@ -139,7 +139,7 @@ public final class Compiler {
 	}
 
 	private ActionNode action(Expr item, Where slot) {
-		if (!(item instanceof NodeSpec spec)) throw new CompileException(blame(item, slot), "a value on its own does nothing, this needs an action");
+		if (!(item instanceof NodeSpec spec)) throw new CompileException(blame(item, slot), "expected an action, but this is a value");
 		Compiled compiled = node(spec, ValueType.ANY);
 		if (compiled.node() instanceof ActionNode action) return action;
 		ValueNode<?> value = asValue(compiled);
@@ -317,7 +317,7 @@ public final class Compiler {
 		ValueNode<?> v = (ValueNode<?>) compiled.node();
 		return c -> {
 			if (v.eval(c) instanceof Number n) return n.doubleValue();
-			throw new ScriptException("needs a number, but there's nothing here", where);
+			throw new ScriptException("expected a number, but the value is empty", where);
 		};
 	}
 
@@ -326,7 +326,7 @@ public final class Compiler {
 		ValueNode<?> v = (ValueNode<?>) compiled.node();
 		return c -> {
 			if (v.eval(c) instanceof Boolean b) return b;
-			throw new ScriptException("needs true or false, but there's nothing here", where);
+			throw new ScriptException("expected true or false, but the value is empty", where);
 		};
 	}
 

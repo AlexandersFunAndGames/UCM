@@ -78,7 +78,7 @@ public final class Overrides {
 			.filter(set -> own.stream().anyMatch(error -> !Parser.inside(error.path(), set.getKey()))).map(Map.Entry::getValue).distinct().sorted().toList();
 		if (changed.isEmpty()) return;
 		errors.add(new LoadError(file, "", "changed by " + changed.stream().map(ResourceLocation::toString).collect(Collectors.joining(", "))));
-		changed.forEach(override -> errors.add(new LoadError(override, "", file + " didn't load with this override in place")));
+		changed.forEach(override -> errors.add(new LoadError(override, "", file + " failed to load with this override applied")));
 	}
 
 	// replacements parse inside their target, so errors disable it too
@@ -123,7 +123,7 @@ public final class Overrides {
 		Spot spot = null;
 		if (patch.node() != null) {
 			spot = block(json, patch.node(), at);
-			if (spot == null) return parser.fail("target", "nothing with id '" + patch.node() + "' in " + patch.target());
+			if (spot == null) return parser.fail("target", "there's no block with the id '" + patch.node() + "' in " + patch.target());
 			if (patch.path() == null) return spot;
 			json = spot.value();
 			at = spot.where();
@@ -132,7 +132,7 @@ public final class Overrides {
 			boolean index = part.endsWith("]");
 			String key = index ? part.substring(0, part.length() - 1) : part;
 			boolean there = index ? json instanceof JsonArray list && Integer.parseInt(key) < list.size() : json instanceof JsonObject;
-			if (!there) return parser.fail("path", "nothing at '" + patch.path() + "' in " + patch.target() + (patch.node() == null ? "" : "#" + patch.node()));
+			if (!there) return parser.fail("path", "there's nothing at '" + patch.path() + "' in " + patch.target() + (patch.node() == null ? "" : "#" + patch.node()));
 			spot = new Spot(json, key, index ? at.index(Integer.parseInt(key)) : at.child(key));
 			json = spot.value();
 			at = spot.where();

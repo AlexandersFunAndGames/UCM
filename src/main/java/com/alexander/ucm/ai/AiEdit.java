@@ -112,7 +112,7 @@ public final class AiEdit {
 				if (!matched.contains(name)) edit.warn(mob, name, "found no brain behavior named {} on {} right now");
 			}
 		}
-		originals.unsupported.forEach((name, edit) -> edit.warn(mob, name, "can't remove {} on {}, that behavior doesn't go through the usual start path"));
+		originals.unsupported.forEach((name, edit) -> edit.warn(mob, name, "can't remove {} on {}, UCM can't stop that behavior from starting"));
 		ServerLevel level = (ServerLevel) mob.level();
 		for (BehaviorControl<?> behavior : originals.blocked) {
 			if (behavior.getStatus() == Behavior.Status.RUNNING) ((BehaviorControl<LivingEntity>) behavior).doStop(level, mob, level.getGameTime());
