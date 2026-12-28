@@ -216,7 +216,7 @@ public class NodeTests {
 			"functions/contains", """
 				{"params": {"me": "living", "level": "level"}, "returns": "boolean", "value": {"type": "list_contains",
 					"list": {"type": "data", "key": "seen", "of": "$me"},
-					"value": {"type": "block", "level": "$level", "at": {"type": "vec3", "x": 30000000, "z": 30000000}}}}""",
+					"value": "minecraft:stone"}}""",
 			"functions/store", "{\"params\": {\"level\": \"level\", \"me\": \"living\"}, \"body\": [{\"type\": \"store\", \"key\": \"spot\", \"of\": \"$me\", \"value\": "
 				+ at + "}]}");
 		Zombie me = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);

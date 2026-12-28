@@ -26,6 +26,7 @@ public final class Nodes {
 		Memories.register(in("ai", registry));
 		StoredData.register(in("data", registry));
 		Tables.register(in("data", registry));
+		BlockStates.register(in("data", registry));
 		World.register(in("data", registry));
 		Modifiers.register(in("modifiers", registry));
 		Effects.register(in("effects", registry));
@@ -47,6 +48,7 @@ public final class Nodes {
 		BiConsumer<String, Property> p = (path, property) -> registry.accept(Constants.id(path), property);
 		Vectors.properties(p);
 		Entities.properties(p);
+		World.properties(p);
 	}
 
 	private Nodes() {

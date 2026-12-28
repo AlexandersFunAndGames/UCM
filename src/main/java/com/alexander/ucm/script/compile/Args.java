@@ -84,16 +84,16 @@ public final class Args {
 
 	public ValueNode<?> value(String input, ValueType want) {
 		ValueNode<?> value = nullable(input, want);
-		if (want != ValueType.VEC3) return value;
+		if (want != ValueType.VEC3 && want != ValueType.BLOCK_STATE && want != ValueType.LEVEL) return value;
 		Where where = where(input);
 		return (ValueNode<Object>) c -> {
 			Object v = value.eval(c);
-			if (v == null) throw new ScriptException("expected a vector, but the value is empty", where);
+			if (v == null) throw new ScriptException("expected " + want.words() + ", but the value is empty", where);
 			return v;
 		};
 	}
 
-	// for variables and memories, an empty vector is fine there
+	// for variables and memories, an empty value is fine there
 	public ValueNode<?> nullable(String input, ValueType want) {
 		return Compiler.asValue(get(input, want));
 	}

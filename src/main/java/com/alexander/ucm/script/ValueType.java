@@ -22,6 +22,7 @@ public final class ValueType {
 	public static final ValueType ITEM_STACK = named("item_stack", "an item", null);
 	public static final ValueType NBT = named("nbt", "NBT", null);
 	public static final ValueType LEVEL = named("level", "a world", null);
+	public static final ValueType BLOCK_STATE = named("block_state", "a block state", null);
 
 	private final String name;
 	private final String words;

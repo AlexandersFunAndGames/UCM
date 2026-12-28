@@ -10,6 +10,7 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.input.HeldKeys;
 import com.alexander.ucm.move.Rewindable;
 import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.node.Cracks;
 import com.alexander.ucm.store.Behavior;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
@@ -28,6 +29,7 @@ import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -38,9 +40,14 @@ final class LifecycleEvents {
 		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> {
 			DataStore.resyncDropped();
 			Animator.tick();
+			Cracks.tick(event.getServer());
 		});
 		NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, LifecycleEvents::stopped);
 		NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, LifecycleEvents::tickWorldData);
+		NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
+			// client levels unload on the render thread
+			if (event.getLevel() instanceof ServerLevel level) Cracks.forget(level);
+		});
 		NeoForge.EVENT_BUS.addListener(EntityEvent.Size.class, LifecycleEvents::resize);
 		NeoForge.EVENT_BUS.addListener(LivingExperienceDropEvent.class, event ->
 			event.setDroppedExperience(Math.max(0, (int) Behavior.EXPERIENCE_REWARD.apply(event.getEntity(), event.getDroppedExperience()))));
@@ -61,6 +68,7 @@ final class LifecycleEvents {
 		EditorFiles.reset();
 		Animator.clear();
 		NativeMoves.clear();
+		Cracks.forgetAll();
 	}
 
 	private static void tickWorldData(LevelTickEvent.Post event) {

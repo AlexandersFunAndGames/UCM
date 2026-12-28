@@ -114,7 +114,11 @@ final class StoredData {
 			if (entity == null) throw new ScriptException("there's no entity to use the stored data of", where);
 			return entity;
 		};
-		if (type == LEVEL) return c -> ((Level) of.eval(c)).getServer().overworld();
+		if (type == LEVEL) return c -> {
+			Level level = (Level) of.eval(c);
+			if (level == null) throw new ScriptException("there's no world to use the stored data of", where);
+			return level.getServer().overworld();
+		};
 		throw a.error("of", "needs an entity or a world, but this is " + type.words());
 	}
 

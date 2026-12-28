@@ -9,6 +9,7 @@ import com.alexander.ucm.script.CustomParticle;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -20,6 +21,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
@@ -106,6 +109,8 @@ public interface PlatformHelper {
 	boolean canAttack(Player player, Entity target);
 
 	boolean canStart(Player player, Attack attack);
+
+	boolean canBreak(Level level, BlockPos pos, BlockState state, Player player);
 
 	EntityType<ThrownWeapon> thrownWeapon();
 

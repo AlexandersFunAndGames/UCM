@@ -6,6 +6,7 @@ public enum IdKind {
 	ATTACK,
 	ATTRIBUTE,
 	BLOCK,
+	BLOCKS,
 	COMBINE,
 	DAMAGE_TYPE,
 	DATA_KEY,

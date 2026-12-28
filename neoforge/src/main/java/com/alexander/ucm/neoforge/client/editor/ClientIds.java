@@ -57,7 +57,8 @@ public final class ClientIds {
 			case ANIMATION -> scripted(ClientAnimations.ids());
 			case ATTACK -> scripted(ClientAttacks.attacks().attacks().keySet());
 			case ATTRIBUTE -> names(BuiltInRegistries.ATTRIBUTE);
-			case BLOCK -> tagged(BuiltInRegistries.BLOCK);
+			case BLOCK -> names(BuiltInRegistries.BLOCK);
+			case BLOCKS -> tagged(BuiltInRegistries.BLOCK);
 			case DAMAGE_TYPE -> names(Minecraft.getInstance().getConnection().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE));
 			case DATA_KEY -> files("data/");
 			case EFFECT -> names(BuiltInRegistries.MOB_EFFECT);
