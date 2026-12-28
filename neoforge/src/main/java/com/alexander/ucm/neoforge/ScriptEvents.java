@@ -1,0 +1,147 @@
+package com.alexander.ucm.neoforge;
+
+import com.alexander.ucm.ai.AiMob;
+import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.data.ScriptReloadListener;
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.mixin.LivingEntityAccessor;
+import com.alexander.ucm.script.Frame;
+import com.alexander.ucm.store.DataStore;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+final class ScriptEvents {
+	static void register() {
+		NeoForge.EVENT_BUS.addListener(EntityTickEvent.Pre.class, ScriptEvents::tick);
+		// LOWEST so joins another mod cancels never reach scripts
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, EntityJoinLevelEvent.class, ScriptEvents::join);
+		NeoForge.EVENT_BUS.addListener(LivingIncomingDamageEvent.class, ScriptEvents::damage);
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, LivingDeathEvent.class, ScriptEvents::death);
+		NeoForge.EVENT_BUS.addListener(LivingChangeTargetEvent.class, ScriptEvents::changeTarget);
+	}
+
+	private static void tick(EntityTickEvent.Pre event) {
+		Entity entity = event.getEntity();
+		if (entity.level().isClientSide) return;
+		if (!(entity instanceof LivingEntity living)) {
+			DataStore store = entity.getExistingDataOrNull(UCMAttachments.DATA);
+			if (store != null) store.tick();
+			return;
+		}
+		DataStore store = living.getData(UCMAttachments.DATA);
+		store.tick();
+		int budget = UCMConfig.STEP_BUDGET.getAsInt();
+		// world access isn't safe during chunk load joins, spawn fires on the first tick
+		if (store.markSpawned()) Triggers.ENTITY_SPAWN.fire(living, budget);
+		Triggers.ENTITY_TICK.fire(living, budget);
+		if (living instanceof Mob mob) {
+			boolean has = mob.getTarget() != null;
+			AiMob ai = (AiMob) mob;
+			if (has != ai.ucm$hasTarget()) {
+				ai.ucm$setHasTarget(has);
+				PacketDistributor.sendToPlayersTrackingEntity(mob, new TargetPayload(mob.getId(), has));
+			}
+		}
+	}
+
+	private static void join(EntityJoinLevelEvent event) {
+		if (event.getLevel().isClientSide) return;
+		Entity entity = event.getEntity();
+		// the constructor's size event fires before saved size overrides are loaded
+		if (entity.hasData(UCMAttachments.BEHAVIORS)) entity.refreshDimensions();
+		DataStore store = entity.getExistingDataOrNull(UCMAttachments.DATA);
+		if (store != null) UCMAttachments.attachSynced(entity, store);
+		// goals aren't saved, loaded mobs need them too
+		if (entity instanceof Mob mob) {
+			ScriptReloadListener.detach(mob);
+			ScriptReloadListener.attach(mob, Scripts.current());
+		}
+		if (!event.loadedFromDisk()) Triggers.ENTITY_JOIN.fire(entity, UCMConfig.STEP_BUDGET.getAsInt());
+	}
+
+	private static void damage(LivingIncomingDamageEvent event) {
+		if (event.getEntity().level().isClientSide || wontLand(event.getEntity(), event.getSource(), event.getAmount())) return;
+		int budget = UCMConfig.STEP_BUDGET.getAsInt();
+		if (event.getSource().getEntity() instanceof LivingEntity attacker && attackCancelled(event, attacker, budget)) return;
+		hurt(event, budget);
+	}
+
+	// vanilla drops these hits right after the event (i-frames or a full shield block)
+	private static boolean wontLand(LivingEntity victim, DamageSource source, float amount) {
+		if (amount > 0 && victim.isDamageSourceBlocked(source)) return true;
+		return victim.invulnerableTime > 10 && amount <= ((LivingEntityAccessor) victim).ucm$getLastHurt() && !source.is(DamageTypeTags.BYPASSES_COOLDOWN);
+	}
+
+	private static boolean attackCancelled(LivingIncomingDamageEvent event, LivingEntity attacker, int budget) {
+		Frame frame = Triggers.ENTITY_ATTACK.frame(attacker);
+		if (frame == null) return false;
+		DamageSource source = event.getSource();
+		frame.obj(Triggers.ATTACK_TARGET.slot(), event.getEntity());
+		frame.obj(Triggers.ATTACK_DIRECT.slot(), source.getDirectEntity());
+		frame.obj(Triggers.ATTACK_SOURCE.slot(), source.typeHolder().getRegisteredName());
+		frame.num(Triggers.ATTACK_AMOUNT.slot(), event.getAmount());
+		if (Triggers.ENTITY_ATTACK.fire(attacker, frame, budget)) {
+			event.setCanceled(true);
+			return true;
+		}
+		setAmount(event, frame.num(Triggers.ATTACK_AMOUNT.slot()));
+		return false;
+	}
+
+	private static void hurt(LivingIncomingDamageEvent event, int budget) {
+		LivingEntity victim = event.getEntity();
+		Frame frame = Triggers.ENTITY_HURT.frame(victim);
+		if (frame == null) return;
+		DamageSource source = event.getSource();
+		frame.obj(Triggers.HURT_ATTACKER.slot(), source.getEntity());
+		frame.obj(Triggers.HURT_DIRECT.slot(), source.getDirectEntity());
+		frame.obj(Triggers.HURT_SOURCE.slot(), source.typeHolder().getRegisteredName());
+		frame.num(Triggers.HURT_AMOUNT.slot(), event.getAmount());
+		boolean canceled = Triggers.ENTITY_HURT.fire(victim, frame, budget);
+		// a script must not keep a mob alive through /kill or the void
+		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
+		if (canceled) event.setCanceled(true);
+		else setAmount(event, frame.num(Triggers.HURT_AMOUNT.slot()));
+	}
+
+	private static void setAmount(LivingIncomingDamageEvent event, double amount) {
+		event.setAmount((float) Math.max(0, amount));
+	}
+
+	private static void death(LivingDeathEvent event) {
+		LivingEntity dying = event.getEntity();
+		if (dying.level().isClientSide) return;
+		Animator.died(dying);
+		Frame frame = Triggers.ENTITY_DEATH.frame(dying);
+		if (frame == null) return;
+		frame.obj(Triggers.DEATH_KILLER.slot(), event.getSource().getEntity());
+		frame.obj(Triggers.DEATH_SOURCE.slot(), event.getSource().typeHolder().getRegisteredName());
+		Triggers.ENTITY_DEATH.fire(dying, frame, UCMConfig.STEP_BUDGET.getAsInt());
+	}
+
+	private static void changeTarget(LivingChangeTargetEvent event) {
+		if (!(event.getEntity() instanceof Mob mob) || mob.level().isClientSide) return;
+		Frame frame = Triggers.TARGET_CHANGE.frame(mob);
+		if (frame == null) return;
+		int slot = Triggers.NEW_TARGET.slot();
+		frame.obj(slot, event.getNewAboutToBeSetTarget());
+		frame.obj(Triggers.OLD_TARGET.slot(), mob.getTarget());
+		if (Triggers.TARGET_CHANGE.fire(mob, frame, UCMConfig.STEP_BUDGET.getAsInt())) event.setCanceled(true);
+		else event.setNewAboutToBeSetTarget((LivingEntity) frame.obj(slot));
+	}
+
+	private ScriptEvents() {
+	}
+}

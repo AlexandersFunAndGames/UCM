@@ -1,0 +1,133 @@
+package com.alexander.ucm.neoforge;
+
+import com.alexander.ucm.ai.AiEdit;
+import com.alexander.ucm.ai.AiMob;
+import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.anim.NativeMoves;
+import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.attack.PlayerAttacks;
+import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.input.HeldKeys;
+import com.alexander.ucm.move.Rewindable;
+import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.store.Behavior;
+import com.alexander.ucm.store.Behaviors;
+import com.alexander.ucm.store.DataKey;
+import com.alexander.ucm.store.DataStore;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.entity.EntityEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
+import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+final class LifecycleEvents {
+	static void register() {
+		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> {
+			DataStore.resyncDropped();
+			Animator.tick();
+		});
+		NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, LifecycleEvents::stopped);
+		NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, LifecycleEvents::tickWorldData);
+		NeoForge.EVENT_BUS.addListener(EntityEvent.Size.class, LifecycleEvents::resize);
+		NeoForge.EVENT_BUS.addListener(LivingExperienceDropEvent.class, event ->
+			event.setDroppedExperience(Math.max(0, (int) Behavior.EXPERIENCE_REWARD.apply(event.getEntity(), event.getDroppedExperience()))));
+		NeoForge.EVENT_BUS.addListener(PlayerEvent.Clone.class, LifecycleEvents::cloned);
+		NeoForge.EVENT_BUS.addListener(LivingConversionEvent.Post.class, LifecycleEvents::converted);
+		// fires on join and after /reload, scripts are installed by then
+		NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> PlatformHelper.getInstance().sendFiles(event.getRelevantPlayers().toList()));
+		NeoForge.EVENT_BUS.addListener(PlayerEvent.StartTracking.class, LifecycleEvents::startTracking);
+		NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, LifecycleEvents::leave);
+		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> resend((ServerPlayer) event.getEntity()));
+		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, LifecycleEvents::loggedOut);
+		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, event -> resend((ServerPlayer) event.getEntity()));
+		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> resend((ServerPlayer) event.getEntity()));
+	}
+
+	private static void stopped(ServerStoppedEvent event) {
+		DataStore.forgetResync();
+		EditorFiles.reset();
+		Animator.clear();
+		NativeMoves.clear();
+	}
+
+	private static void tickWorldData(LevelTickEvent.Post event) {
+		if (!(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
+		DataStore store = level.getExistingDataOrNull(UCMAttachments.DATA);
+		if (store != null) store.tick();
+	}
+
+	private static void resize(EntityEvent.Size event) {
+		Entity entity = event.getEntity();
+		Behaviors behaviors = entity.getExistingDataOrNull(UCMAttachments.BEHAVIORS);
+		if (behaviors != null) event.setNewSize(behaviors.resize(event.getNewSize(), entity));
+	}
+
+	private static void cloned(PlayerEvent.Clone event) {
+		DataStore store = event.getOriginal().getExistingDataOrNull(UCMAttachments.DATA);
+		if (event.isWasDeath() && store != null) event.getEntity().setData(UCMAttachments.DATA, store.keptOnDeath(event.getEntity()));
+		// returning from the End makes a new player but leaves like a dimension change
+		PlayerAttacks.forget(event.getOriginal());
+	}
+
+	private static void converted(LivingConversionEvent.Post event) {
+		LivingEntity outcome = event.getOutcome();
+		DataStore store = event.getEntity().getExistingDataOrNull(UCMAttachments.DATA);
+		if (store != null) {
+			DataStore copy = store.copy(outcome);
+			outcome.setData(UCMAttachments.DATA, copy);
+			UCMAttachments.attachSynced(outcome, copy);
+		}
+		outcome.getData(UCMAttachments.DATA).markSpawned();
+		// zombies redo their door goal and flag after joining, edit their AI again
+		if (outcome instanceof Mob mob) AiEdit.reapply(mob);
+	}
+
+	private static void startTracking(PlayerEvent.StartTracking event) {
+		Entity target = event.getTarget();
+		ServerPlayer player = (ServerPlayer) event.getEntity();
+		for (Playing playing : Animator.active(target)) {
+			UCMNeoForge.sendIfListening(player, AnimationPlayPayload.of(target, playing));
+		}
+		NativeMoves.Replay replay = NativeMoves.replay(target);
+		if (replay != null) UCMNeoForge.sendIfListening(player, new NativeStatePayload(target.getId(), replay.name(), replay.age()));
+		if (target instanceof AiMob mob && mob.ucm$hasTarget()) UCMNeoForge.sendIfListening(player, new TargetPayload(target.getId(), true));
+	}
+
+	private static void leave(EntityLeaveLevelEvent event) {
+		if (event.getLevel().isClientSide) return;
+		Animator.forget(event.getEntity());
+		NativeMoves.forget(event.getEntity());
+		if (event.getEntity() instanceof Rewindable rewindable) rewindable.ucm$forgetPast();
+		if (event.getEntity() instanceof Player player && player.getRemovalReason() != Entity.RemovalReason.CHANGED_DIMENSION) {
+			PlayerAttacks.forget(player);
+		}
+	}
+
+	private static void loggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+		EditorExportPayload.forget(event.getEntity());
+		EditorPiecePayload.forget(event.getEntity());
+		HeldKeys.forget(event.getEntity());
+	}
+
+	private static void resend(ServerPlayer player) {
+		UCMAttachments.resendSelf(player);
+		DataStore world = player.server.overworld().getExistingDataOrNull(UCMAttachments.DATA);
+		if (world != null && world.syncs(DataKey.Sync.ALL)) PacketDistributor.sendToPlayer(player, WorldDataPayload.of(world, player.registryAccess()));
+	}
+
+	private LifecycleEvents() {
+	}
+}

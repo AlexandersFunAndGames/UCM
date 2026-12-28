@@ -73,6 +73,17 @@ public class UCMNeoForgeClient {
 		modEventBus.addListener(SeeThrough::register);
 		modEventBus.addListener(WorldAssets::register);
 		if (ModList.get().isLoaded("punchy")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(PunchyCompat::register));
+		sessionListeners();
+		// registered after the logout listener, an open editor closes after everything was cleared
+		if (ModList.get().isLoaded("ldlib2")) EditorWindow.register(modEventBus);
+		tickListeners();
+		inputListeners();
+		worldListeners();
+		renderListeners();
+		NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent.class, event -> ModelExport.register(event.getDispatcher(), event.getBuildContext()));
+	}
+
+	private static void sessionListeners() {
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
 			EditorClient.clear();
 			ClientAnimations.reset();
@@ -96,8 +107,9 @@ public class UCMNeoForgeClient {
 			EditorClient.clear();
 			WorldAssets.refresh();
 		});
-		// registered after the logout listener above, same reason
-		if (ModList.get().isLoaded("ldlib2")) EditorWindow.register(modEventBus);
+	}
+
+	private static void tickListeners() {
 		// pack keys go before attacks, some attacks start from one
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> PackKeys.tick());
 		// attacks go before LocalMoves, which drops the clicks nothing took
@@ -108,6 +120,9 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalRows.carryAlong());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> GuideToast.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> EditorClient.keys());
+	}
+
+	private static void inputListeners() {
 		NeoForge.EVENT_BUS.addListener(AttackEntityEvent.class, event -> {
 			if (event.getEntity() == Minecraft.getInstance().player) GuideToast.attacked(event.getTarget());
 		});
@@ -115,8 +130,6 @@ public class UCMNeoForgeClient {
 			if (event.getEntity() instanceof Player player && player == Minecraft.getInstance().player && LocalAttacks.landing()) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> LocalMoves.holdTurn());
-		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, HitFeedback::camera);
-		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, CameraRows::camera);
 		NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, event -> LocalMoves.input(event.getInput()));
 		NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, event -> {
 			Minecraft mc = Minecraft.getInstance();
@@ -130,7 +143,9 @@ public class UCMNeoForgeClient {
 			event.setCanceled(true);
 			event.setSwingHand(false);
 		});
-		NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent.class, event -> ModelExport.register(event.getDispatcher(), event.getBuildContext()));
+	}
+
+	private static void worldListeners() {
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, EntityJoinLevelEvent.class, event -> {
 			if (event.getLevel().isClientSide && event.getEntity() instanceof ThrownWeapon weapon) EmptyHands.spawned(weapon);
 		});
@@ -139,6 +154,16 @@ public class UCMNeoForgeClient {
 			ClientAnimations.remove(event.getEntity().getId());
 			if (event.getEntity() instanceof ThrownWeapon weapon) EmptyHands.gone(weapon);
 		});
+		NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
+			if (!event.getLevel().isClientSide()) return;
+			ClientAnimations.clear();
+			EmptyHands.clear();
+		});
+	}
+
+	private static void renderListeners() {
+		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, HitFeedback::camera);
+		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, CameraRows::camera);
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, event -> {
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) SeeThrough.composite();
 			// fancy rain and clouds draw after particles, the depth from cover() keeps them off the body
@@ -153,11 +178,6 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(RenderTooltipEvent.Pre.class, event -> {
 			boolean onEditor = EditorClient.drawingWindow || EditorClient.listener != null && EditorClient.listener == Minecraft.getInstance().screen;
 			if (onEditor && event.getY() < 24) event.setY(event.getY() + 24);
-		});
-		NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
-			if (!event.getLevel().isClientSide()) return;
-			ClientAnimations.clear();
-			EmptyHands.clear();
 		});
 	}
 }

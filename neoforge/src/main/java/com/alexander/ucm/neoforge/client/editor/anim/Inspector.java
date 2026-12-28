@@ -61,6 +61,24 @@ final class Inspector extends UIElement {
 		this.screen = screen;
 		this.aim = aim;
 		layout(l -> l.widthPercent(100).gapAll(3));
+		UIElement tabs = kindTabs();
+		noHandles.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		noHandles.layout(l -> l.widthPercent(100));
+		roll(title).layout(l -> l.widthPercent(100));
+		addChildren(title, tabs, noHandles);
+		addNumberRows();
+		setupMessages();
+		arc = action("blade.arc", aim::arc);
+		blade = row().addChildren(name("blade"), action("blade.edge", () -> aim.edge(KeyState.isShiftDown())), arc);
+		hinge = new HingePanel(screen);
+		Label animation = new Label();
+		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
+		addChildren(refused, formula, several, easingRow(), keyRow(),
+			poseRow(), blade, hinge,
+			animation, animationRow(), override);
+	}
+
+	private UIElement kindTabs() {
 		UIElement tabs = row();
 		for (Kind kind : Kind.values()) {
 			Button tab = new Button();
@@ -70,10 +88,10 @@ final class Inspector extends UIElement {
 			kinds.put(kind, tab);
 			tabs.addChild(tab);
 		}
-		noHandles.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
-		noHandles.layout(l -> l.widthPercent(100));
-		roll(title).layout(l -> l.widthPercent(100));
-		addChildren(title, tabs, noHandles);
+		return tabs;
+	}
+
+	private void addNumberRows() {
 		for (int i = 0; i < 3; i++) {
 			int axis = i;
 			axes[i] = new NumberRow(Component.empty(), 8, -3600, 3600, (value, typed) -> {
@@ -84,12 +102,20 @@ final class Inspector extends UIElement {
 			addChild(axes[i]);
 		}
 		axes[0].setId("axis_x");
+	}
+
+	private void setupMessages() {
 		formula.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		formula.setText("ucm.animator.formula").layout(l -> l.widthPercent(100));
 		formulaHelp();
 		refused.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)
 			.textColor(0xFF000000 | EditorTheme.current().errorText()).textShadow(false));
 		refused.layout(l -> l.widthPercent(100));
+		several.style(s -> s.tooltips(Timeline.pickingHelp()));
+		several.layout(l -> l.widthPercent(100));
+	}
+
+	private UIElement easingRow() {
 		easing.setCandidates(List.of(Easing.values()));
 		easing.setCandidateUIProvider(Inspector::easing);
 		easing.setOnValueChanged(e -> {
@@ -101,6 +127,10 @@ final class Inspector extends UIElement {
 		help.setText("?").setOnClick(e -> GuideDialogs.easings(screen));
 		help.style(s -> s.tooltips(Component.translatable("ucm.tutorial.link.easings")));
 		help.layout(l -> l.width(14));
+		return row().addChildren(name("easing"), easing, help);
+	}
+
+	private UIElement keyRow() {
 		key.setOnClick(e -> {
 			if (hasKey || screen.boneKeys().several()) screen.boneKeys().delete();
 			else screen.setValue(screen.kind(), shown[0], shown[1], shown[2]);
@@ -111,7 +141,10 @@ final class Inspector extends UIElement {
 		reset.layout(l -> l.flex(1));
 		roll(key);
 		roll(reset);
+		return row().addChildren(key, reset);
+	}
 
+	private UIElement animationRow() {
 		length.setNumbersOnlyFloat(0.05F, 60).setWheelDur(3, 0.05F);
 		length.setTextResponder(text -> {
 			if (screen.clip() == null || text.equals(Clip.text(screen.length()))) return;
@@ -134,20 +167,14 @@ final class Inspector extends UIElement {
 		override.style(s -> s.tooltips(Component.translatable("ucm.animator.override.tooltip")));
 		override.layout(l -> l.widthPercent(100));
 		roll(override.toggleLabel);
-		arc = action("blade.arc", aim::arc);
-		blade = row().addChildren(name("blade"), action("blade.edge", () -> aim.edge(KeyState.isShiftDown())), arc);
-		hinge = new HingePanel(screen);
-		Label animation = new Label();
-		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
-		several.style(s -> s.tooltips(Timeline.pickingHelp()));
-		several.layout(l -> l.widthPercent(100));
-		UIElement pose = row().layout(l -> l.gapAll(2)).addChildren(name("pose").layout(l -> l.width(37)),
+		return row().addChildren(name("length"), length, loop);
+	}
+
+	private UIElement poseRow() {
+		return row().layout(l -> l.gapAll(2)).addChildren(name("pose").layout(l -> l.width(37)),
 			action("pose.copy", screen.boneKeys()::copyPose),
 			action("pose.paste", () -> screen.boneKeys().paste(screen.bone())),
 			action("pose.key", screen::keyPose));
-		addChildren(refused, formula, several, row().addChildren(name("easing"), easing, help), row().addChildren(key, reset),
-			pose, blade, hinge,
-			animation, row().addChildren(name("length"), length, loop), override);
 	}
 
 	private void formulaHelp() {
