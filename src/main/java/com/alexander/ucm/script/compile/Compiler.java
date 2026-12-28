@@ -125,9 +125,11 @@ public final class Compiler {
 
 	@Nullable
 	public Node value(Expr expr, ValueType expected) {
+		int depth = scopes.size();
 		try {
 			return shaped(compile(expr, expected, expr.where()), expr.where());
 		} catch (CompileException e) {
+			while (scopes.size() > depth) pop();
 			report(e);
 			return null;
 		}

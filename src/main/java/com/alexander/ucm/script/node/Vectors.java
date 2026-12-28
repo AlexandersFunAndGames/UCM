@@ -25,6 +25,11 @@ final class Vectors {
 			NumberNode factor = a.number("factor");
 			return (ValueNode<Vec3>) c -> ((Vec3) vec.eval(c)).scale(factor.eval(c));
 		}));
+		r.accept("vec_rotate", NodeType.value(VEC3).in("vec", VEC3).in("yaw", NUMBER, 0).in("pitch", NUMBER, 0).build(a -> {
+			ValueNode<?> vec = a.value("vec");
+			NumberNode yaw = a.number("yaw"), pitch = a.number("pitch");
+			return (ValueNode<Vec3>) c -> rotate((Vec3) vec.eval(c), yaw.eval(c), pitch.eval(c));
+		}));
 		r.accept("normalize", NodeType.value(VEC3).in("vec", VEC3).build(a -> {
 			ValueNode<?> vec = a.value("vec");
 			return (ValueNode<Vec3>) c -> ((Vec3) vec.eval(c)).normalize();
@@ -38,6 +43,15 @@ final class Vectors {
 			return (NumberNode) c -> ((Vec3) from.eval(c)).distanceTo((Vec3) to.eval(c));
 		}));
 		r.accept("direction_to", binary((from, to) -> to.subtract(from).normalize()));
+	}
+
+	// same angles as entity rotation, positive yaw turns right and positive pitch turns down
+	private static Vec3 rotate(Vec3 v, double yaw, double pitch) {
+		double flat = v.horizontalDistance();
+		// straight up or down has no yaw of its own
+		double y = (flat < 1e-9 ? 0 : Math.atan2(-v.x, v.z)) + Math.toRadians(yaw);
+		double p = Math.atan2(-v.y, flat) + Math.toRadians(pitch);
+		return new Vec3(-Math.sin(y) * Math.cos(p), -Math.sin(p), Math.cos(y) * Math.cos(p)).scale(v.length());
 	}
 
 	private static NodeType binary(BinaryOperator<Vec3> op) {

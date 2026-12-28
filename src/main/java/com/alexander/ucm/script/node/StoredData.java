@@ -20,6 +20,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
+import java.util.List;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.ANY;
@@ -78,7 +80,7 @@ final class StoredData {
 	private static ActionNode store(Args a) {
 		DataKey key = a.dataKey("key");
 		ValueNode<Object> holder = holder(a);
-		ValueNode<?> value = a.value("value", key.type());
+		ValueNode<?> value = storable(a, key);
 		if (key.sync() == DataKey.Sync.SELF && a.type("of") == LEVEL)
 			throw a.error(key.id() + " syncs to \"self\", which only works on players, not the world");
 		if (!a.has("duration")) return c -> PlatformHelper.getInstance().dataStore(holder.eval(c)).set(key, value.eval(c), -1);
@@ -88,6 +90,18 @@ final class StoredData {
 			double seconds = duration.eval(c);
 			if (!(seconds > 0)) throw new ScriptException("duration has to be above 0, got " + seconds, where);
 			PlatformHelper.getInstance().dataStore(holder.eval(c)).set(key, value.eval(c), (int) Math.ceil(seconds * 20));
+		};
+	}
+
+	private static ValueNode<?> storable(Args a, DataKey key) {
+		ValueNode<?> value = a.value("value", key.type());
+		Where where = a.where("value");
+		return c -> {
+			Object v = value.eval(c);
+			if (v == null) throw new ScriptException("there's no value to store", where);
+			if (v instanceof List<?> list && list.stream().anyMatch(Objects::isNull))
+				throw new ScriptException("the list has an empty entry, so it can't be stored", where);
+			return v;
 		};
 	}
 

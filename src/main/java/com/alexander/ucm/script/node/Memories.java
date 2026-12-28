@@ -150,7 +150,7 @@ final class Memories {
 		MemoryModuleType<Object> memory = (MemoryModuleType<Object>) memory(a);
 		ValueType type = scriptType(a, memory);
 		ValueNode<?> of = a.value("of");
-		ValueNode<?> value = a.value("value", type == null ? ANY : type);
+		ValueNode<?> value = a.nullable("value", type == null ? ANY : type);
 		NumberNode expiry = a.has("expiry") ? a.number("expiry") : null;
 		Where where = a.where();
 		return c -> {

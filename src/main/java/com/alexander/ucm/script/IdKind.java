@@ -23,5 +23,6 @@ public enum IdKind {
 	PROPERTY,
 	SOUND,
 	SOUND_SOURCE,
-	TABLE
+	TABLE,
+	VALUE_TYPE
 }

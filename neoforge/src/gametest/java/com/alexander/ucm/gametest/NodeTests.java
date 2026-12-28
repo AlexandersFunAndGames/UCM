@@ -10,6 +10,7 @@ import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Cow;
@@ -92,6 +93,156 @@ public class NodeTests {
 			List<?> errors = load(helper, "functions/nothing", check.formatted("is_a", "kind", name)).errors();
 			helper.assertTrue(errors.toString().contains(name), name + " isn't named: " + errors);
 		}
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void rotateAndGround(GameTestHelper helper) {
+		Scripts scripts = load(helper,
+			"functions/turn", """
+				{"params": {"v": "vec3", "yaw": "number", "pitch": "number"}, "returns": "vec3",
+					"value": {"type": "vec_rotate", "vec": "$v", "yaw": "$yaw", "pitch": "$pitch"}}""",
+			"functions/ground", """
+				{"params": {"level": "level", "at": "vec3", "range": "number"}, "returns": "vec3",
+					"value": {"type": "ground", "level": "$level", "at": "$at", "range": "$range"}}""");
+		Vec3 south = new Vec3(0, 0, 1), up = new Vec3(0, 1, 0);
+		assertNear(helper, new Vec3(-1, 0, 0), call(helper, scripts, "turn", south, 90.0, 0.0), "south turned right");
+		assertNear(helper, new Vec3(0, -1, 0), call(helper, scripts, "turn", south, 0.0, 90.0), "south turned down");
+		assertNear(helper, up, call(helper, scripts, "turn", up, 137.0, 0.0), "up turned around");
+
+		helper.setBlock(1, 1, 1, Blocks.STONE);
+		helper.setBlock(2, 1, 1, Blocks.STONE_SLAB);
+		for (int y = 0; y <= 1; y++) helper.setBlock(3, y, 1, Blocks.AIR);
+		Vec3 floor = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
+		assertNear(helper, floor, call(helper, scripts, "ground", helper.getLevel(), floor.add(0, 2, 0), 16.0), "full block");
+		assertNear(helper, floor, call(helper, scripts, "ground", helper.getLevel(), floor.add(0, -0.7, 0), 16.0), "up out of a block");
+		assertNear(helper, floor.add(1, -0.5, 0), call(helper, scripts, "ground", helper.getLevel(), floor.add(1, 2, 0), 16.0), "bottom slab");
+		helper.assertValueEqual(true, call(helper, scripts, "ground", helper.getLevel(), floor.add(2, 1, 0), 1.0) == null, "nothing in range over a hole");
+		helper.succeed();
+	}
+
+	private static void assertNear(GameTestHelper helper, Vec3 expected, Object actual, String name) {
+		helper.assertTrue(actual instanceof Vec3 v && v.distanceTo(expected) < 1e-6, name + ": expected " + expected + ", got " + actual);
+	}
+
+	@GameTest(template = "empty")
+	public static void searchAndSort(GameTestHelper helper) {
+		Scripts scripts = load(helper,
+			"functions/sorted", """
+				{"params": {"me": "living"}, "returns": "list<living>", "value": {"type": "list_sort", "element": "e", "descending": true,
+					"by": {"type": "get", "property": "health", "of": "$e"},
+					"list": {"type": "list_filter", "condition": {"type": "greater", "a": {"type": "get", "property": "health", "of": "$element"}, "b": 4},
+						"list": {"type": "nearby", "at": "$me", "radius": 3, "filter": "minecraft:husk", "exclude": "$me"}}}}""",
+			"functions/hurt_one", """
+				{"params": {"me": "living"}, "returns": "list<living>", "value": {"type": "nearby", "at": "$me", "radius": 3, "max": 1, "exclude": "$me",
+					"where": {"type": "less", "a": {"type": "get", "property": "health", "of": "$entity"}, "b": 10}}}""",
+			"functions/player", """
+				{"params": {"level": "level", "at": "vec3"}, "returns": "player",
+					"value": {"type": "nearest_player", "level": "$level", "at": "$at", "radius": 2}}""");
+		Zombie me = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+		Zombie weak = helper.spawnWithNoFreeWill(EntityType.HUSK, 2, 1, 1);
+		Zombie middle = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 3);
+		Zombie strong = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 1, 2);
+		weak.setHealth(3);
+		middle.setHealth(8);
+		helper.assertValueEqual(List.of(strong, middle), call(helper, scripts, "sorted", me), "filtered and sorted by health");
+		middle.moveTo(helper.absoluteVec(new Vec3(1.5, 1, 3.5)));
+		weak.setHealth(20);
+		helper.assertValueEqual(List.of(middle), call(helper, scripts, "hurt_one", me), "the nearest match, past closer ones");
+
+		// far above the other tests so their players don't count
+		Vec3 high = helper.absoluteVec(new Vec3(1.5, 60, 1.5));
+		helper.assertValueEqual(true, call(helper, scripts, "player", helper.getLevel(), high) == null, "nobody there");
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.moveTo(high);
+		Object found = call(helper, scripts, "player", helper.getLevel(), high);
+		helper.getLevel().getServer().getPlayerList().remove(player);
+		helper.assertValueEqual(player, found, "the player");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void listChanges(GameTestHelper helper) {
+		String change = """
+			{"params": {"l": "list<number>"}, "returns": "%s", "value": {"type": "%s"%s}}""";
+		Scripts scripts = load(helper,
+			"functions/add", change.formatted("list<number>", "list_add", ", \"list\": \"$l\", \"value\": 4"),
+			"functions/insert", change.formatted("list<number>", "list_add", ", \"list\": \"$l\", \"value\": 4, \"index\": 0"),
+			"functions/set", change.formatted("list<number>", "list_set", ", \"list\": \"$l\", \"index\": 1, \"value\": 9"),
+			"functions/remove", change.formatted("list<number>", "list_remove", ", \"list\": \"$l\", \"value\": 1"),
+			"functions/remove_at", change.formatted("list<number>", "list_remove_at", ", \"list\": \"$l\", \"index\": 2"),
+			"functions/contains", change.formatted("boolean", "list_contains", ", \"list\": \"$l\", \"value\": 2"),
+			"functions/index", change.formatted("number", "list_index_of", ", \"list\": \"$l\", \"value\": 5"),
+			"functions/join", change.formatted("list<number>", "list_join", ", \"a\": \"$l\", \"b\": \"$l\""),
+			"functions/past", change.formatted("list<number>", "list_remove_at", ", \"list\": \"$l\", \"index\": 3"),
+			"functions/grow", """
+				{"returns": "number", "body": [{"type": "let", "name": "x", "value": []},
+					{"type": "set_var", "name": "x", "value": {"type": "list_add", "list": "$x", "value": 5}}],
+					"result": {"type": "list_size", "list": "$x"}}""");
+		List<Double> list = List.of(1.0, 2.0, 1.0);
+		helper.assertValueEqual(List.of(1.0, 2.0, 1.0, 4.0), call(helper, scripts, "add", list), "added");
+		helper.assertValueEqual(List.of(4.0, 1.0, 2.0, 1.0), call(helper, scripts, "insert", list), "inserted");
+		helper.assertValueEqual(List.of(1.0, 9.0, 1.0), call(helper, scripts, "set", list), "replaced");
+		helper.assertValueEqual(List.of(2.0, 1.0), call(helper, scripts, "remove", list), "first equal one removed");
+		helper.assertValueEqual(List.of(1.0, 2.0), call(helper, scripts, "remove_at", list), "removed at");
+		helper.assertValueEqual(true, call(helper, scripts, "contains", list), "contains");
+		helper.assertValueEqual(-1.0, call(helper, scripts, "index", list), "missing");
+		helper.assertValueEqual(List.of(1.0, 2.0, 1.0, 1.0, 2.0, 1.0), call(helper, scripts, "join", list), "joined");
+		helper.assertValueEqual(1.0, call(helper, scripts, "grow"), "a list grown from empty");
+		try {
+			call(helper, scripts, "past", list);
+			helper.fail("removed past the end");
+		} catch (ScriptException e) {
+			helper.assertTrue(e.getMessage().contains("index 3 is out of range, the list size is 3"), e.getMessage());
+		}
+		String unknown = load(helper, "functions/bad", change.formatted("list<number>", "list_filter",
+			", \"list\": \"$l\", \"condition\": {\"type\": \"exists\", \"value\": \"$nope\"}")).errors().toString();
+		helper.assertTrue(unknown.contains("$nope"), "the unknown variable isn't named: " + unknown);
+		String outside = load(helper, "functions/bad", change.formatted("number", "list_index_of",
+			", \"list\": {\"type\": \"list_filter\", \"list\": \"$l\", \"condition\": true}, \"value\": \"$element\"")).errors().toString();
+		helper.assertTrue(outside.contains("there's no variable $element"), "$element leaks out: " + outside);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void missingValues(GameTestHelper helper) {
+		String at = "{\"type\": \"ground\", \"level\": \"$level\", \"at\": {\"type\": \"vec3\", \"y\": 100000}, \"range\": 1}";
+		Scripts scripts = load(helper,
+			"data/spot", "{\"type\": \"vec3\"}",
+			"data/seen", "{\"type\": \"list<string>\"}",
+			"functions/add", "{\"params\": {\"level\": \"level\"}, \"returns\": \"vec3\", \"value\": {\"type\": \"vec_add\", \"b\": {\"type\": \"vec3\"}, \"a\": " + at + "}}",
+			"functions/exists", "{\"params\": {\"level\": \"level\"}, \"returns\": \"boolean\", \"body\": [{\"type\": \"let\", \"name\": \"g\", \"value\": " + at
+				+ "}], \"result\": {\"type\": \"exists\", \"value\": \"$g\"}}",
+			"functions/contains", """
+				{"params": {"me": "living", "level": "level"}, "returns": "boolean", "value": {"type": "list_contains",
+					"list": {"type": "data", "key": "seen", "of": "$me"},
+					"value": {"type": "block", "level": "$level", "at": {"type": "vec3", "x": 30000000, "z": 30000000}}}}""",
+			"functions/store", "{\"params\": {\"level\": \"level\", \"me\": \"living\"}, \"body\": [{\"type\": \"store\", \"key\": \"spot\", \"of\": \"$me\", \"value\": "
+				+ at + "}]}");
+		Zombie me = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+		assertScriptError(helper, "the value is empty", () -> call(helper, scripts, "add", helper.getLevel()));
+		assertScriptError(helper, "the value is empty", () -> call(helper, scripts, "store", helper.getLevel(), me));
+		helper.assertValueEqual(false, call(helper, scripts, "exists", helper.getLevel()), "a missing vector in a variable");
+		helper.assertValueEqual(false, call(helper, scripts, "contains", me, helper.getLevel()), "nothing in a list nobody set");
+		helper.succeed();
+	}
+
+	private static void assertScriptError(GameTestHelper helper, String message, Runnable run) {
+		try {
+			run.run();
+			helper.fail("no script error");
+		} catch (ScriptException e) {
+			helper.assertTrue(e.getMessage().contains(message), e.getMessage());
+		}
+	}
+
+	@GameTest(template = "empty")
+	public static void newList(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/sum", """
+			{"returns": "number", "body": [{"type": "let", "name": "x", "value": {"type": "new_list", "holds": "number"}},
+				{"type": "set_var", "name": "x", "value": {"type": "list_add", "list": "$x", "value": 5}}],
+				"result": {"type": "add", "a": {"type": "list_get", "list": "$x", "index": 0}, "b": 1}}""");
+		helper.assertValueEqual(6.0, call(helper, scripts, "sum"), "a number from a list grown from nothing");
 		helper.succeed();
 	}
 

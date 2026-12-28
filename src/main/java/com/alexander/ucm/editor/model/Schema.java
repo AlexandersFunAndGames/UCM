@@ -645,8 +645,8 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				continue;
 			}
 			NodeType type = nodeType(tree);
-			NodeType.Input into = type == null ? null : type.input((String) cursor.path().get(i));
-			if (into == null || into.kind() != NodeType.InputKind.ACTIONS) continue;
+			if (type == null || !type.sees((String) cursor.path().get(i))) continue;
+			type.locals().forEach((name, local) -> vars.put(name, local.toString()));
 			for (NodeType.Input input : type.inputs()) {
 				if (input.kind() != NodeType.InputKind.NAME) continue;
 				String name = tree.string(input.name());

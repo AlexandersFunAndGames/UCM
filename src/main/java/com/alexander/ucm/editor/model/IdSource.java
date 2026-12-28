@@ -3,6 +3,7 @@ package com.alexander.ucm.editor.model;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ScriptRegistries;
+import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.node.Entities;
 import com.alexander.ucm.store.Behavior;
 import com.alexander.ucm.store.Table;
@@ -24,12 +25,13 @@ public interface IdSource {
 		case SOUND_SOURCE -> Behavior.SOUND_SOURCE.names();
 		case COMBINE -> Table.COMBINE;
 		case ENTITY_KINDS -> Entities.KINDS.keySet();
+		case VALUE_TYPE -> ValueType.names().stream().filter(name -> !name.equals("any") && !name.startsWith("list<")).toList();
 		default -> List.of();
 	};
 
 	Collection<String> ids(IdKind kind);
 
 	default Component label(IdKind kind, String id) {
-		return Component.literal(id);
+		return kind == IdKind.VALUE_TYPE ? Component.translatable("ucm.editor.type." + id) : Component.literal(id);
 	}
 }

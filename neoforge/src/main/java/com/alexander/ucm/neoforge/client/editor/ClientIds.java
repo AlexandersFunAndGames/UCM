@@ -38,7 +38,7 @@ public final class ClientIds {
 
 		@Override
 		public Component label(IdKind kind, String id) {
-			return Component.literal(kind == IdKind.KEY ? PackKeys.name(id) : id);
+			return kind == IdKind.KEY ? Component.literal(PackKeys.name(id)) : IdSource.super.label(kind, id);
 		}
 	};
 
@@ -75,7 +75,7 @@ public final class ClientIds {
 			case SOUND -> sorted(Stream.concat(BuiltInRegistries.SOUND_EVENT.keySet().stream(),
 				Minecraft.getInstance().getSoundManager().getAvailableSounds().stream()).distinct());
 			case TABLE -> files(Table.TABLES);
-			case COMBINE, ENTITY_KINDS, OPERATION, PROPERTY, SOUND_SOURCE -> IdSource.COMMON.ids(kind);
+			case COMBINE, ENTITY_KINDS, OPERATION, PROPERTY, SOUND_SOURCE, VALUE_TYPE -> IdSource.COMMON.ids(kind);
 		};
 	}
 

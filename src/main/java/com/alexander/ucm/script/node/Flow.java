@@ -131,7 +131,7 @@ final class Flow {
 			int target = slot < 0 ? a.declare("name", type) : slot;
 			return c -> c.num(target, value.eval(c) ? 1 : 0);
 		}
-		ValueNode<?> value = a.value("value", type);
+		ValueNode<?> value = a.nullable("value", type);
 		int target = slot < 0 ? a.declare("name", type) : slot;
 		return c -> c.obj(target, value.eval(c));
 	}

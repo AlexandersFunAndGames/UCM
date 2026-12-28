@@ -397,7 +397,10 @@ class RowsTests {
 					"actions": [{"type": "attack", "attacker": "$other", "target": "@"}]},
 				{"type": "if", "condition": true, "then": [{"type": "attack", "attacker": "$this", "target": "@"},
 					{"type": "let", "name": "target", "value": "@"}, {"type": "attack", "attacker": "$this", "target": "$target"}]},
-				{"type": "attack", "attacker": "$this", "target": "@"}]}],
+				{"type": "attack", "attacker": "$this", "target": "@"},
+				{"type": "let", "name": "near", "value": {"type": "nearby", "at": "@", "radius": 3, "where": {"type": "exists", "value": "$entity"}}},
+				{"type": "let", "name": "kept", "value": {"type": "list_filter", "element": "target", "list": "$near",
+					"condition": {"type": "exists", "value": "$target"}}}]}],
 			"ticks": [{"from": 0, "to": 0.2, "actions": [{"type": "repeat", "count": 2, "index": "power",
 				"do": [{"type": "let", "name": "twice", "value": "$power"}]}]}],
 			"values": {"power": 1}}""";
@@ -418,6 +421,7 @@ class RowsTests {
 		assertJson(json.replace("@", "$target"), rows);
 		assertTrue(rows.target(hitbox, "victim"));
 		rows.endDrag();
+		assertFalse(rows.target(hitbox, "entity"), "nearby's where declares it");
 		JsonObject renamed = JsonParser.parseString(json.replace("@", "$victim")).getAsJsonObject();
 		renamed.getAsJsonArray("hitboxes").get(0).getAsJsonObject().addProperty("target", "victim");
 		assertEquals(renamed, rows.json());

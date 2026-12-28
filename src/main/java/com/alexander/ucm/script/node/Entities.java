@@ -14,6 +14,7 @@ import com.alexander.ucm.mixin.MobAccessor;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.NumberNode;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.Args;
@@ -54,11 +55,13 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import static com.alexander.ucm.script.ValueType.ANY;
@@ -101,7 +104,10 @@ public final class Entities {
 	static void register(BiConsumer<String, NodeType> r) {
 		r.accept("nearby", NodeType.value(ValueType.list(LIVING)).in("at", ANY).in("radius", NUMBER).optional("level", LEVEL)
 			.optional("filter", STRING).optional("exclude", ENTITY)
+			.optional("where", BOOLEAN).sees("where").local("entity", LIVING)
 			.in("max", NUMBER, 64).build(Entities::nearby));
+		r.accept("nearest_player", NodeType.value(PLAYER).in("at", ANY).in("radius", NUMBER, 64).optional("level", LEVEL)
+			.optional("exclude", ENTITY).build(Entities::nearestPlayer));
 		r.accept("spawn", NodeType.value(ENTITY).id("entity", IdKind.ENTITY).in("level", LEVEL).in("at", VEC3).side(Side.SERVER).acts().build(Entities::spawn));
 		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", IdKind.ITEM).optional("hand", STRING).build(Entities::holding));
 		r.accept("is_a", NodeType.value(BOOLEAN).in("of", ANY).in("kind", IdKind.ENTITY_KINDS).build(Entities::isA));
@@ -226,7 +232,18 @@ public final class Entities {
 		e.hurtMarked = true;
 	}
 
-	private static ValueNode<List<LivingEntity>> nearby(Args a) {
+	private record Search(Level level, Vec3 center, double radius) {
+		AABB box() {
+			return new AABB(center, center).inflate(radius);
+		}
+
+		boolean reaches(Entity e) {
+			return e.distanceToSqr(center) <= radius * radius;
+		}
+	}
+
+	// the at, radius and level inputs of a search
+	private static Function<Ctx, Search> search(Args a) {
 		ValueNode<?> at = a.value("at");
 		ValueType atType = a.type("at");
 		boolean around = ENTITY.accepts(atType);
@@ -234,26 +251,62 @@ public final class Entities {
 		if (!around && !a.has("level")) throw a.error("level", "missing, searching around a position needs a world, like $level");
 		ValueNode<?> level = around ? null : a.value("level");
 		NumberNode radius = a.number("radius");
-		Predicate<Holder<EntityType<?>>> filter = a.has("filter") ? a.idOrTag("filter", BuiltInRegistries.ENTITY_TYPE) : type -> true;
-		ValueNode<?> exclude = a.has("exclude") ? a.value("exclude") : null;
-		NumberNode max = a.number("max");
 		Where where = a.where();
 		return c -> {
 			Object origin = at.eval(c);
 			if (origin == null) throw new ScriptException("there's nothing to search around", where);
 			double r = radius.eval(c);
 			if (!(r >= 0)) throw new ScriptException("radius can't be " + r, where);
-			double range = Math.min(r, MAX_RADIUS);
-			double count = max.eval(c);
-			if (!(count >= 0)) throw new ScriptException("max can't be " + count, where);
 			Level l = origin instanceof Entity e ? e.level() : (Level) level.eval(c);
 			Vec3 pos = origin instanceof Entity e ? e.position() : (Vec3) origin;
+			return new Search(l, pos, Math.min(r, MAX_RADIUS));
+		};
+	}
+
+	private static ValueNode<List<LivingEntity>> nearby(Args a) {
+		Function<Ctx, Search> search = search(a);
+		Predicate<Holder<EntityType<?>>> filter = a.has("filter") ? a.idOrTag("filter", BuiltInRegistries.ENTITY_TYPE) : type -> true;
+		ValueNode<?> exclude = a.has("exclude") ? a.value("exclude") : null;
+		NumberNode max = a.number("max");
+		Where where = a.where();
+		a.push();
+		int slot = a.local("entity");
+		BoolNode condition = a.has("where") ? a.bool("where") : null;
+		a.pop();
+		return c -> {
+			Search s = search.apply(c);
+			double count = max.eval(c);
+			if (!(count >= 0)) throw new ScriptException("max can't be " + count, where);
 			Object skip = exclude == null ? null : exclude.eval(c);
-			List<LivingEntity> found = l.getEntitiesOfClass(LivingEntity.class, new AABB(pos, pos).inflate(range),
-				e -> e != skip && e.isAlive() && !e.isSpectator()
-					&& e.distanceToSqr(pos) <= range * range && filter.test(e.getType().builtInRegistryHolder()));
-			found.sort(Comparator.comparingDouble(e -> e.distanceToSqr(pos)));
+			List<LivingEntity> found = s.level().getEntitiesOfClass(LivingEntity.class, s.box(),
+				e -> e != skip && e.isAlive() && !e.isSpectator() && s.reaches(e) && filter.test(e.getType().builtInRegistryHolder()));
+			found.sort(Comparator.comparingDouble(e -> e.distanceToSqr(s.center())));
+			if (condition != null) {
+				List<LivingEntity> matching = new ArrayList<>();
+				for (LivingEntity e : found) {
+					if (matching.size() >= count) break;
+					c.step(where);
+					c.obj(slot, e);
+					if (condition.eval(c)) matching.add(e);
+				}
+				return matching;
+			}
 			return found.size() > count ? found.subList(0, (int) count) : found;
+		};
+	}
+
+	private static ValueNode<Player> nearestPlayer(Args a) {
+		Function<Ctx, Search> search = search(a);
+		ValueNode<?> exclude = a.has("exclude") ? a.value("exclude") : null;
+		return c -> {
+			Search s = search.apply(c);
+			Object skip = exclude == null ? null : exclude.eval(c);
+			Player nearest = null;
+			for (Player player : s.level().players()) {
+				if (player == skip || !player.isAlive() || player.isSpectator() || !s.reaches(player)) continue;
+				if (nearest == null || player.distanceToSqr(s.center()) < nearest.distanceToSqr(s.center())) nearest = player;
+			}
+			return nearest;
 		};
 	}
 

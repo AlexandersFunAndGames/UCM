@@ -5,7 +5,10 @@ import com.google.gson.JsonPrimitive;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public final class NodeType {
 	private final Side side;
@@ -14,6 +17,8 @@ public final class NodeType {
 	private final List<Input> inputs;
 	private final OutputRule rule;
 	private final ValueType declared;
+	private final Set<String> seeing;
+	private final Map<String, ValueType> locals;
 	private final Factory factory;
 
 	private NodeType(Builder builder, Factory factory) {
@@ -23,6 +28,8 @@ public final class NodeType {
 		inputs = List.copyOf(builder.inputs);
 		rule = builder.rule;
 		declared = builder.declared;
+		seeing = Set.copyOf(builder.seeing);
+		locals = Map.copyOf(builder.locals);
 		this.factory = factory;
 	}
 
@@ -56,6 +63,17 @@ public final class NodeType {
 			if (input.name.equals(name)) return input;
 		}
 		return null;
+	}
+
+	// whether this input can read the block's own variables
+	public boolean sees(String input) {
+		Input in = input(input);
+		return in != null && (in.kind == InputKind.ACTIONS || seeing.contains(input));
+	}
+
+	// variables the block declares under a fixed name
+	public Map<String, ValueType> locals() {
+		return locals;
 	}
 
 	@Nullable
@@ -98,6 +116,8 @@ public final class NodeType {
 		private final List<Input> inputs = new ArrayList<>();
 		private final boolean action;
 		private final ValueType declared;
+		private final List<String> seeing = new ArrayList<>();
+		private final Map<String, ValueType> locals = new HashMap<>();
 		private boolean acts;
 		private Side side = Side.COMMON;
 		private OutputRule rule;
@@ -162,6 +182,16 @@ public final class NodeType {
 
 		public Builder args(String name) {
 			return add(name, InputKind.ARGS, ValueType.ANY, false, null, null);
+		}
+
+		public Builder sees(String input) {
+			seeing.add(input);
+			return this;
+		}
+
+		public Builder local(String variable, ValueType type) {
+			locals.put(variable, type);
+			return this;
 		}
 
 		public Builder side(Side side) {

@@ -161,6 +161,7 @@ public final class Effects {
 		if (!atEntity && a.type("at") != VEC3) throw a.error("at", "needs an entity or a position, but this is " + a.type("at").words());
 		if (!atEntity && !a.has("level")) throw a.error("level", "missing, spawning at a position needs a world, like $level");
 		ValueNode<?> level = atEntity ? null : a.value("level");
+		ValueNode<?> position = atEntity ? null : a.value("at", VEC3);
 		NumberNode count = a.number("count"), speedSpread = a.number("speed_spread"), gravity = a.number("gravity"), drag = a.number("drag");
 		NumberNode lifetime = a.number("lifetime"), lifetimeSpread = a.number("lifetime_spread"), size = a.number("size"), opacity = a.number("opacity");
 		NumberNode spin = a.number("spin"), frameTime = a.number("frame_time");
@@ -186,7 +187,7 @@ public final class Effects {
 				pos = e.position();
 				l = (ServerLevel) e.level();
 			} else {
-				pos = finite("at", (Vec3) at.eval(c), where);
+				pos = finite("at", (Vec3) position.eval(c), where);
 				l = (ServerLevel) level.eval(c);
 			}
 			Entity followed = null;
@@ -270,8 +271,9 @@ public final class Effects {
 		if (!a.has("level")) throw a.error("level", "missing, playing at a position needs a world, like $level");
 		ValueNode<?> level = a.value("level");
 		SoundSource category = source == null ? SoundSource.NEUTRAL : source;
+		ValueNode<?> position = a.value("at", VEC3);
 		return c -> {
-			Vec3 pos = (Vec3) at.eval(c);
+			Vec3 pos = (Vec3) position.eval(c);
 			((Level) level.eval(c)).playSound(null, pos.x, pos.y, pos.z, sound, category,
 				positive("volume", volume, c, where), positive("pitch", pitch, c, where));
 		};

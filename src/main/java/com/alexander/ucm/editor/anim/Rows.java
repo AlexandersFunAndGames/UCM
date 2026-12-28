@@ -707,7 +707,7 @@ public final class Rows extends Draft {
 			NodeType type = type(object);
 			boolean own = names(object).contains(from);
 			object.asMap().replaceAll((key, value) -> {
-				boolean shadowed = own && type.input(key) != null && type.input(key).kind() == NodeType.InputKind.ACTIONS;
+				boolean shadowed = own && type.sees(key);
 				return isMeta(object, key) || shadowed ? value : renamed(value, from, to);
 			});
 		}
@@ -729,10 +729,11 @@ public final class Rows extends Draft {
 	// set_var's name refers to an existing one
 	private static List<String> names(JsonObject block) {
 		NodeType type = type(block);
-		if (type == null || !isLet(type) && type.inputs().stream().noneMatch(input -> input.kind() == NodeType.InputKind.ACTIONS)) return List.of();
-		return type.inputs().stream().filter(input -> input.kind() == NodeType.InputKind.NAME)
+		if (type == null || !isLet(type) && type.inputs().stream().noneMatch(input -> type.sees(input.name()))) return List.of();
+		Stream<String> named = type.inputs().stream().filter(input -> input.kind() == NodeType.InputKind.NAME)
 			.map(input -> block.get(input.name()) instanceof JsonPrimitive p ? p : input.fallback())
-			.filter(Objects::nonNull).map(JsonPrimitive::getAsString).toList();
+			.filter(Objects::nonNull).map(JsonPrimitive::getAsString);
+		return Stream.concat(named, type.locals().keySet().stream()).toList();
 	}
 
 	@Nullable

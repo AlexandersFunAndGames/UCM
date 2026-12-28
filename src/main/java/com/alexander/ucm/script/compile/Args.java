@@ -7,6 +7,7 @@ import com.alexander.ucm.script.Node;
 import com.alexander.ucm.script.NodeSpec;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NumberNode;
+import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.ValueType;
@@ -78,10 +79,22 @@ public final class Args {
 	}
 
 	public ValueNode<?> value(String input) {
-		return Compiler.asValue(get(input, type.input(input).type()));
+		return value(input, type.input(input).type());
 	}
 
 	public ValueNode<?> value(String input, ValueType want) {
+		ValueNode<?> value = nullable(input, want);
+		if (want != ValueType.VEC3) return value;
+		Where where = where(input);
+		return (ValueNode<Object>) c -> {
+			Object v = value.eval(c);
+			if (v == null) throw new ScriptException("expected a vector, but the value is empty", where);
+			return v;
+		};
+	}
+
+	// for variables and memories, an empty vector is fine there
+	public ValueNode<?> nullable(String input, ValueType want) {
 		return Compiler.asValue(get(input, want));
 	}
 
@@ -161,6 +174,10 @@ public final class Args {
 		if (!has(input)) return -1;
 		Expr.Literal name = (Expr.Literal) expr(input);
 		return compiler.declare(name.value().getAsString(), varType, false, name.where());
+	}
+
+	public int local(String name) {
+		return compiler.declare(name, type.locals().get(name), true, spec.where());
 	}
 
 	public Compiler.Var variable(String input) {

@@ -161,6 +161,19 @@ class CompletionTests {
 	}
 
 	@Test
+	void blockVariablesInValueInputs() {
+		String head = "{\"trigger\": \"entity_tick\", \"actions\": [{\"type\": \"let\", \"name\": \"x\", \"value\": ";
+		List<String> condition = names("events/a", head + "{\"type\": \"list_filter\", \"list\": [1], \"condition\": \"$|\"}}]}");
+		assertTrue(condition.contains("$element"), condition.toString());
+		List<String> list = names("events/a", head + "{\"type\": \"list_filter\", \"list\": \"$|\"}}]}");
+		assertFalse(list.contains("$element"), list.toString());
+		List<String> where = names("events/a", head + "{\"type\": \"nearby\", \"at\": \"$this\", \"radius\": 4, \"where\": {\"type\": \"exists\", \"value\": \"$|\"}}}]}");
+		assertTrue(where.contains("$entity"), where.toString());
+		List<String> at = names("events/a", head + "{\"type\": \"nearby\", \"at\": \"$|\"}}]}");
+		assertFalse(at.contains("$entity"), at.toString());
+	}
+
+	@Test
 	void schemaKeysLoad() {
 		Map<String, List<String>> samples = Map.of(
 			"events", List.of("""
