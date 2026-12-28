@@ -13,12 +13,15 @@ import org.joml.Vector2f;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 
 class SuggestField extends TextField {
 	private final Function<String, List<Completion>> offered;
 	private final Runnable picked;
-	private final Suggestions popup = new Suggestions(SuggestField::type, this::accept);
+	final Suggestions popup = new Suggestions(SuggestField::type, this::accept);
+	// whether Enter takes the first row without picking it
+	BiPredicate<Completion, String> preselects = (first, typed) -> !typed.isEmpty() && first.name().regionMatches(true, 0, typed, 0, typed.length());
 
 	SuggestField(Function<String, List<Completion>> offered) {
 		this(offered, () -> {});
@@ -106,8 +109,7 @@ class SuggestField extends TextField {
 			return;
 		}
 		popup.fill(found);
-		String typed = getValue();
-		if (typed.isEmpty() || !found.getFirst().name().regionMatches(true, 0, typed, 0, typed.length())) popup.unpick();
+		if (!preselects.test(found.getFirst(), getValue())) popup.unpick();
 		if (!open()) getModularUI().ui.rootElement.addChild(popup);
 		place();
 	}

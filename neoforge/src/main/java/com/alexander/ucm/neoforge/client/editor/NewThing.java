@@ -16,12 +16,17 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 class NewThing extends Dialog {
-	private final TextField typed = new TextField().setTextRegexValidator(".{0,64}");
+	private final TextField typed;
 	private final Label file = new Label();
 	private final Button create = new Button();
 	private final Function<String, Component> refused;
 
 	NewThing(String title, String hint, Function<String, Component> refused, Consumer<String> onCreate, UIElement... fields) {
+		this(new TextField(), title, hint, refused, onCreate, fields);
+	}
+
+	NewThing(TextField typed, String title, String hint, Function<String, Component> refused, Consumer<String> onCreate, UIElement... fields) {
+		this.typed = typed.setTextRegexValidator(".{0,64}");
 		this.refused = refused;
 		setTitle(title);
 		overlay.layout(l -> l.width(270));

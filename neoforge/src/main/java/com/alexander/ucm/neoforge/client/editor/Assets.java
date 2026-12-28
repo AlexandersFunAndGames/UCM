@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.AssetFiles;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.Starters;
+import com.alexander.ucm.editor.model.Completion;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorCopyPayload;
 import com.alexander.ucm.neoforge.EditorUploadPayload;
@@ -26,8 +27,11 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.UnaryOperator;
 
 class Assets {
@@ -98,11 +102,27 @@ class Assets {
 	}
 
 	void language() {
-		NewThing ask = new NewThing("ucm.editor.asset.new.lang", "ucm.editor.asset.hint.lang", code -> taken(lang(code)),
+		Map<String, Component> loaded = new LinkedHashMap<>();
+		Minecraft.getInstance().getLanguageManager().getLanguages().forEach((code, info) -> loaded.put(code, info.toComponent()));
+		SuggestField codes = new SuggestField(typed -> languages(loaded, typed));
+		codes.popup.listed = loaded.size();
+		// Enter must not swap a typed code like "de" for a loaded one
+		codes.preselects = (first, typed) -> first.label().getString().equalsIgnoreCase(typed);
+		NewThing ask = new NewThing(codes, "ucm.editor.asset.new.lang", "ucm.editor.asset.hint.lang", code -> taken(lang(code)),
 			code -> screen.leave(() -> screen.open(lang(code), Starters.of("lang"))), note());
 		ask.suggest("en_us");
 		ask.setId("new_lang");
 		screen.show(ask);
+	}
+
+	// a full code still offers the rest, en_us is filled in already
+	private static List<Completion> languages(Map<String, Component> loaded, String typed) {
+		String word = typed.toLowerCase(Locale.ROOT);
+		return loaded.entrySet().stream()
+			.filter(e -> loaded.containsKey(word) || IdSearch.matches(e.getKey(), e.getValue(), word))
+			.sorted(Comparator.comparingInt(e -> e.getKey().equals(word) ? 0 : e.getKey().startsWith(word) ? 1 : 2))
+			.map(e -> new Completion(e.getKey(), e.getKey(), e.getValue(), "any", false, null, null))
+			.toList();
 	}
 
 	private static String lang(String code) {

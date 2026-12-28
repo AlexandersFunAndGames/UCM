@@ -20,13 +20,14 @@ import java.util.function.Function;
 
 class Suggestions extends ScrollerView {
 	static final int WIDTH = 190;
-	private static final int ROW = 12, ROWS = 8, MAX_LISTED = 50;
+	private static final int ROW = 12, ROWS = 8;
 
 	private final Function<Completion, Component> type;
 	private final Consumer<Completion> accept;
 	private final List<UIElement> rows = new ArrayList<>();
 	private List<Completion> shown = List.of();
 	private int picked;
+	int listed = 50;
 
 	Suggestions(Function<Completion, Component> type, Consumer<Completion> accept) {
 		this.type = type;
@@ -46,7 +47,7 @@ class Suggestions extends ScrollerView {
 		clearAllScrollViewChildren();
 		rows.clear();
 		int dim = EditorTheme.current().syntax.punctuation();
-		for (Completion completion : shown.subList(0, Math.min(shown.size(), MAX_LISTED))) {
+		for (Completion completion : shown.subList(0, Math.min(shown.size(), listed))) {
 			MutableComponent text = Component.literal(completion.name());
 			String label = completion.label().getString();
 			if (!label.equalsIgnoreCase(completion.name().replace('_', ' '))) {

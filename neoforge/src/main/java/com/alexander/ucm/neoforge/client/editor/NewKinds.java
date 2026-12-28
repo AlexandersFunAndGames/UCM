@@ -11,6 +11,8 @@ import com.alexander.ucm.neoforge.client.editor.anim.StartAnimator;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorBorderTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.GuiTextureGroup;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -21,6 +23,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
@@ -59,7 +62,7 @@ class NewKinds extends Dialog {
 		ScrollerView rows = new ScrollerView();
 		rows.scrollerStyle(s -> s.adaptiveHeight(true)).layout(l -> l.widthPercent(100).flexShrink(1).minHeight(30));
 		rows.viewPort.layout(l -> l.paddingAll(0)).style(s -> s.background(IGuiTexture.EMPTY));
-		kinds.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(2));
+		kinds.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(4));
 		FOLDERS.forEach(this::kind);
 		contentContainer.layout(l -> l.flexShrink(1).minHeight(0));
 		addContent(rows.addScrollViewChild(kinds));
@@ -67,9 +70,25 @@ class NewKinds extends Dialog {
 	}
 
 	private void kind(String folder) {
+		EditorTheme theme = EditorTheme.current();
+		// only the light theme has dark kind colors
+		boolean light = theme == EditorTheme.LIGHT;
+		int text = light ? 0xFFFFFF : 0x101010;
+		IGuiTexture fill = BlockView.sprite(0, 2, theme.kinds.of(folder));
+		IGuiTexture hover = new GuiTextureGroup(fill, new ColorBorderTexture(-1, 0xFFFFFFFF));
 		Button pick = new Button().setText("ucm.editor.new.folder." + folder);
 		pick.setId("kind_" + folder);
-		pick.layout(l -> l.width(190).flexGrow(1));
+		pick.buttonStyle(s -> s.baseTexture(fill).hoverTexture(hover).pressedTexture(hover));
+		pick.textStyle(s -> s.textColor(text).textShadow(light).adaptiveWidth(true).adaptiveHeight(true));
+		Label about = new Label();
+		about.setText("ucm.editor.new.folder." + folder + ".desc");
+		about.textStyle(s -> s.textColor(text).textShadow(light).adaptiveWidth(true).adaptiveHeight(true));
+		// hover only shows when the button itself is what's under the mouse
+		pick.text.setAllowHitTest(false);
+		about.setAllowHitTest(false);
+		pick.addChild(about);
+		pick.layout(l -> l.width(190).flexGrow(1).height(24).flexDirection(FlexDirection.COLUMN).alignItems(AlignItems.CENTER)
+			.justifyContent(AlignContent.CENTER).gapAll(1).paddingAll(0));
 		kinds.addChild(pick.setOnClick(e -> {
 			close();
 			pick(folder);
