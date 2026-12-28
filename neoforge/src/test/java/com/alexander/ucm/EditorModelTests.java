@@ -88,6 +88,29 @@ class EditorModelTests {
 		return decode("events/v", "{\"actions\": [{\"type\": \"set\", \"value\": " + json + "}]}").get("actions[0].value");
 	}
 
+	private static Block created(String file, String json, String type) {
+		List<Completion> vars = new Schema(id(file), IdSource.COMMON).variables(json);
+		return Block.create(ResourceLocation.fromNamespaceAndPath("ucm", type),
+			name -> vars.stream().filter(v -> v.name().equals("$" + name)).map(v -> ValueType.parse(v.type())).findFirst().orElse(null));
+	}
+
+	@Test
+	void newBlocksFillInTheirWorld() {
+		String event = "{\"trigger\": \"entity_tick\", \"actions\": []}";
+		for (String type : List.of("spawn", "play_sound")) {
+			assertEquals(new Slot.Var("level"), created("events/a", event, type).inputs().get("level"));
+			assertEquals(new Slot.Var("level"), created("goals/a", "{\"start\": []}", type).inputs().get("level"));
+			assertNull(created("functions/f", "{\"body\": []}", type).inputs().get("level"));
+		}
+		assertEquals(new Slot.Var("this"), created("events/a", event, "swing").inputs().get("of"));
+		assertNull(created("functions/f", "{\"body\": []}", "swing").inputs().get("of"));
+		assertNull(created("functions/f", "{\"params\": {\"level\": \"number\"}, \"body\": []}", "spawn").inputs().get("level"));
+	}
+
+	private static ValueType living(String name) {
+		return name.equals("this") ? ValueType.LIVING : null;
+	}
+
 	private static String around(String type, String old) {
 		Block block = Block.around(Block.create(ResourceLocation.fromNamespaceAndPath("ucm", type)), value(old),
 			name -> name.equals("dir") ? ValueType.VEC3 : name.equals("target") ? ValueType.LIVING : ValueType.ANY);
@@ -258,9 +281,9 @@ class EditorModelTests {
 		assertEquals(JsonParser.parseString("{\"type\": \"vec3\", \"x\": 0, \"y\": 0, \"z\": 0}"), vec.encode());
 		Block add = Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "add"));
 		assertEquals(JsonParser.parseString("{\"type\": \"add\"}"), add.encode());
-		Block swing = Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing"));
+		Block swing = Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing"), EditorModelTests::living);
 		assertEquals(JsonParser.parseString("{\"type\": \"swing\", \"of\": \"$this\"}"), swing.encode());
-		Block get = Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "get"));
+		Block get = Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "get"), EditorModelTests::living);
 		assertEquals(new Slot.Var("this"), get.inputs().get("of"));
 	}
 
@@ -423,7 +446,7 @@ class EditorModelTests {
 		ScriptFile file = decode("goals/odd", json);
 		assertInstanceOf(Slot.Raw.class, file.get("phases[0].extra"));
 		assertInstanceOf(Slot.Raw.class, file.get("phases[1]"));
-		file.insert("phases[2].start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));
+		file.insert("phases[2].start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing"), EditorModelTests::living));
 		file.move("phases", 2, 0);
 		assertEquals("b", ((Slot.Raw) file.get("phases[0].name")).json().getAsString());
 		file.undo();
@@ -442,7 +465,7 @@ class EditorModelTests {
 		assertEquals("phases[0].duration", single.loaded("phases[0].duration"));
 		single.move("phases", 0, 1);
 		assertEquals(JsonParser.parseString(one).getAsJsonObject().getAsJsonArray("phases").get(0), single.find("phases[1]").encode());
-		single.insert("phases[1].tick", 0, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));
+		single.insert("phases[1].tick", 0, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing"), EditorModelTests::living));
 		assertEquals(2, single.find("phases[1].tick").encode().getAsJsonArray().size());
 		single.undo();
 		single.undo();
@@ -508,7 +531,7 @@ class EditorModelTests {
 
 		file.setHeader("input", new JsonPrimitive("hold"));
 		file.set("can_start.b", new Slot.Literal(new JsonPrimitive(9)));
-		file.insert("start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));
+		file.insert("start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing"), EditorModelTests::living));
 		assertEquals(JsonParser.parseString(json.replace("click", "hold").replace("\"b\": 5", "\"b\": 9").replace("slash\"}]}",
 			"slash\"}, {\"type\": \"swing\", \"of\": \"$this\"}]}")), file.encode());
 
@@ -517,7 +540,7 @@ class EditorModelTests {
 			ScriptFile single = decode(id, one);
 			single.setHeader("priority", new JsonPrimitive(2));
 			assertEquals(JsonParser.parseString(one.replace("1", "2")), single.encode());
-			single.insert("start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));
+			single.insert("start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing"), EditorModelTests::living));
 			assertEquals(2, single.encode().getAsJsonObject().getAsJsonArray("start").size());
 			single.undo();
 			single.set("start[0].of", new Slot.Var("target"));
@@ -529,7 +552,7 @@ class EditorModelTests {
 		ScriptFile unread = decode("attacks/slash", typo);
 		assertInstanceOf(Slot.Raw.class, unread.find("start[0]"));
 		assertEquals("start[0].animaton", unread.path("start.animaton"));
-		unread.insert("start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));
+		unread.insert("start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing"), EditorModelTests::living));
 		assertEquals(2, unread.encode().getAsJsonObject().getAsJsonArray("start").size());
 		unread.undo();
 		assertEquals(JsonParser.parseString(typo), unread.encode());

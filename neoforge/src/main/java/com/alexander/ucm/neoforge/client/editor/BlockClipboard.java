@@ -1,10 +1,14 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.model.Block;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
+import java.util.Map;
 
 record BlockClipboard(BlockView view) {
 	boolean copy() {
@@ -16,6 +20,31 @@ record BlockClipboard(BlockView view) {
 
 	void cut() {
 		if (copy()) view.remove(view.selected);
+	}
+
+	// ctrl v in a value field or the open block list, any other text pastes as usual
+	boolean pasteInto(int key, int modifiers) {
+		// AltGr reports ctrl and alt, it types letters
+		boolean ctrl = (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT)) == GLFW.GLFW_MOD_CONTROL;
+		if (key != GLFW.GLFW_KEY_V || !ctrl || !view.editable()) return false;
+		UIElement focused = view.getModularUI().getFocusedElement();
+		if (!(focused instanceof TextField)) return false;
+		Block block = Block.parse(Minecraft.getInstance().keyboardHandler.getClipboard());
+		if (block == null) return false;
+		if (view.blockList.paste(block, focused)) return true;
+		for (Map.Entry<String, UIElement> field : view.fields.entrySet()) {
+			if (field.getValue() != focused && field.getValue() != focused.getParent()) continue;
+			String path = field.getKey();
+			if (view.refuse(path, block)) return true;
+			if (!view.file.takes(path, block)) break;
+			// committing an emptied list item would remove the slot we paste into
+			view.pending = null;
+			focused.blur();
+			view.drops.add(path, false, block);
+			return true;
+		}
+		view.say(Component.translatable("ucm.editor.paste.no_fit"));
+		return true;
 	}
 
 	void paste() {

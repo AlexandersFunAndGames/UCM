@@ -77,6 +77,17 @@ class BlockList extends SearchList {
 		});
 	}
 
+	// false when the list's search isn't where the paste goes
+	boolean paste(Block block, UIElement focused) {
+		if (Popup.open() != this || focused != search) return false;
+		if (view.refuse(end.to, block)) return true;
+		if (view.file.takes(end.to, block)) {
+			Popup.close();
+			view.drops.add(end.to, end.insert, end.put.apply(block));
+		} else view.say(Component.translatable("ucm.editor.paste.no_fit"));
+		return true;
+	}
+
 	@Override
 	protected UIElement anchor() {
 		return end.box;
@@ -113,7 +124,7 @@ class BlockList extends SearchList {
 		for (Map.Entry<String, List<ResourceLocation>> group : palette.groups.entrySet()) {
 			headed = false;
 			for (ResourceLocation id : group.getValue()) {
-				Block block = Block.create(id);
+				Block block = palette.create(id);
 				if (!Palette.matches(id, typed) || !view.drops.offers(end.to, block)) continue;
 				if (!headed) header(Component.translatableWithFallback("ucm.editor.category." + group.getKey(), group.getKey()));
 				headed = true;

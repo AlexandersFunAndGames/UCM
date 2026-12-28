@@ -510,6 +510,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			save();
 			return true;
 		}
+		if (showingBlocks && !asking() && blockView.clipboard.pasteInto(key, modifiers)) return true;
 		if (showingBlocks && !asking() && !(modularUI.getFocusedElement() instanceof TextField) && blockView.shortcut(key, modifiers)) return true;
 		// the screen gets Esc before the UI does
 		if (key == GLFW.GLFW_KEY_ESCAPE && modularUI.getFocusedElement() instanceof Menu<?, ?> menu) {

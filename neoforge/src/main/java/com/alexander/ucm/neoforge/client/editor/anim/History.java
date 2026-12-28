@@ -43,6 +43,7 @@ final class History {
 		if (editing() == null) return;
 		int step = editing().undoAt();
 		screen.dropFocus();
+		screen.inspector.forgetRefused();
 		// dropFocus can undo a refused formula's number by itself
 		if (editing().undoAt() < step) return;
 		// the button click already started a drag step
@@ -59,6 +60,7 @@ final class History {
 
 	void redo() {
 		screen.dropFocus();
+		screen.inspector.forgetRefused();
 		screen.press.endDrags();
 		Draft last = redoing();
 		if (drafts.canPutBack(screen.who.file()) && (last == null || drafts.removedAt() > last.redoAt())) screen.openNew(drafts.putBack());

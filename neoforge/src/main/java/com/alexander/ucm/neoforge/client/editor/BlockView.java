@@ -96,7 +96,7 @@ class BlockView extends ScrollerView {
 	final BlockClipboard clipboard = new BlockClipboard(this);
 	private final BlockVariables variables = new BlockVariables(this);
 	final BlockDrops drops = new BlockDrops(this);
-	private final BlockList blockList = new BlockList(this);
+	final BlockList blockList = new BlockList(this);
 	final OverrideMenu overrides = new OverrideMenu(this);
 	final Map<String, UIElement> elements = new HashMap<>();
 	final Map<String, UIElement> fields = new HashMap<>();

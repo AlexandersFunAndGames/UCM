@@ -243,6 +243,11 @@ final class Inspector extends UIElement {
 		for (NumberRow row : axes) row.commit();
 	}
 
+	void forgetRefused() {
+		refusedOn = null;
+		refused.setDisplay(false);
+	}
+
 	private Object playheadKey() {
 		return List.of(screen.bone(), screen.kind(), screen.time());
 	}

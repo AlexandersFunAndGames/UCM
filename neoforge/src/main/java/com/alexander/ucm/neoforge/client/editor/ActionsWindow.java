@@ -142,7 +142,8 @@ public final class ActionsWindow extends Dialog implements BlockHost {
 			focus();
 			return true;
 		}
-		return !isAsking() && !(focused instanceof TextField) && blockView.shortcut(key, modifiers);
+		if (isAsking()) return false;
+		return blockView.clipboard.pasteInto(key, modifiers) || !(focused instanceof TextField) && blockView.shortcut(key, modifiers);
 	}
 
 	@Override

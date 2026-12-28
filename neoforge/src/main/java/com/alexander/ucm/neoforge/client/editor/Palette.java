@@ -74,6 +74,10 @@ class Palette extends UIElement {
 		return variable(name).map(JsonArea::line).orElse(null);
 	}
 
+	Block create(ResourceLocation id) {
+		return Block.create(id, name -> variable("$" + name).map(variable -> ValueType.parse(variable.type())).orElse(null));
+	}
+
 	ValueType type(String name) {
 		return variable("$" + name).map(variable -> ValueType.parse(variable.type())).orElse(ValueType.ANY);
 	}
@@ -102,7 +106,7 @@ class Palette extends UIElement {
 			if (!all && !group.getKey().equals(category)) continue;
 			for (ResourceLocation id : group.getValue()) {
 				if (!matches(id, search)) continue;
-				Label label = entry(BlockView.name(id), group.getKey(), () -> Block.create(id));
+				Label label = entry(BlockView.name(id), group.getKey(), () -> create(id));
 				explain(label, id);
 				entries.addScrollViewChild(label);
 			}

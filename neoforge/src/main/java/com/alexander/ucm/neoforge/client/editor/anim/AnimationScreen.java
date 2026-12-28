@@ -75,7 +75,7 @@ public class AnimationScreen extends FittedScreen {
 	private final ThirdPersonView thirdPerson = stage.thirdPerson;
 	final Press press = new Press(this, stage);
 	private final CopyPanel copyPanel;
-	private final Inspector inspector;
+	final Inspector inspector;
 	final Timeline timeline;
 
 	private final Saving saving = drafts.saving;

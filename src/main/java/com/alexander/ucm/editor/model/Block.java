@@ -41,12 +41,21 @@ public final class Block implements Slot {
 	}
 
 	public static Block create(ResourceLocation typeId) {
+		return create(typeId, name -> null);
+	}
+
+	// variables gives the type of a name in the file the block goes into, null if it isn't there
+	public static Block create(ResourceLocation typeId, Function<String, ValueType> variables) {
 		Map<String, Slot> inputs = new LinkedHashMap<>();
 		for (NodeType.Input input : ScriptRegistries.NODE_TYPES.get(typeId).inputs()) {
 			// booleans show their default without writing it
 			if (input.fallback() != null && !input.fallback().isBoolean()) inputs.put(input.name(), new Literal(input.fallback()));
-			else if (input.name().equals("of")) inputs.put("of", new Var("this"));
 			else if (input.required() && input.kind() == NodeType.InputKind.ACTIONS) inputs.put(input.name(), new ListOf(new ArrayList<>()));
+			else {
+				String name = input.name().equals("of") ? "this" : input.type() == ValueType.LEVEL ? "level" : null;
+				ValueType type = name == null ? null : variables.apply(name);
+				if (type == ValueType.ANY || type != null && input.type().accepts(type)) inputs.put(input.name(), new Var(name));
+			}
 		}
 		return new Block(Parser.shortId(typeId), inputs, null, null);
 	}
@@ -58,7 +67,10 @@ public final class Block implements Slot {
 		String vectors = type == ValueType.VEC3 ? VECTOR_MATH.get(block.type) : null;
 		Block outer = vectors == null ? block : create(Constants.id(vectors));
 		List<NodeType.Input> free = outer.nodeType().inputs().stream()
-			.filter(input -> input.kind() == NodeType.InputKind.VALUE && input.ids() == null && !outer.inputs.containsKey(input.name()))
+			.filter(input -> input.kind() == NodeType.InputKind.VALUE && input.ids() == null)
+			// a prefilled $level gives way to the level that was there
+			.filter(input -> !outer.inputs.containsKey(input.name())
+				|| type == ValueType.LEVEL && new Var("level").equals(outer.inputs.get(input.name())))
 			.filter(input -> type == ValueType.ANY || input.type().accepts(type))
 			.toList();
 		if (free.isEmpty()) return null;
