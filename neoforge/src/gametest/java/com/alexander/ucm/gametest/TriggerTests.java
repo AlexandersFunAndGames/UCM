@@ -69,7 +69,8 @@ public class TriggerTests {
 			id("events/forever"), JsonParser.parseString("""
 				{"trigger": "entity_tick", "entities": "minecraft:pig", "priority": 10, "actions": [{"type": "while", "condition": true, "do": []}]}"""),
 			id("events/nan"), JsonParser.parseString("""
-				{"trigger": "entity_tick", "entities": "minecraft:pig", "priority": 5, "actions": [{"type": "set", "property": "health", "of": "$this", "value": {"type": "divide", "a": 0, "b": 0}}]}"""),
+				{"trigger": "entity_tick", "entities": "minecraft:pig", "priority": 5,
+					"actions": [{"type": "set", "property": "health", "of": "$this", "value": {"type": "divide", "a": 0, "b": 0}}]}"""),
 			id("events/good"), JsonParser.parseString("""
 				{"trigger": "entity_tick", "entities": "minecraft:pig", "actions": [{"type": "set", "property": "health", "of": "$this", "value": 5}]}""")
 		), Side.SERVER, helper.getLevel().registryAccess());

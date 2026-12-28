@@ -84,7 +84,8 @@ public class OverrideTests {
 		} catch (ScriptException e) {
 			helper.assertTrue(e.getMessage().contains("limit"), "width limit error: " + e.getMessage());
 		}
-		helper.assertFalse(loaded.saveWithoutId(new CompoundTag()).getCompound("neoforge:attachments").contains("ucm:behaviors"), "behaviors still save after the reset");
+		helper.assertFalse(loaded.saveWithoutId(new CompoundTag()).getCompound("neoforge:attachments").contains("ucm:behaviors"),
+			"behaviors still save after the reset");
 		helper.succeed();
 	}
 
@@ -99,7 +100,8 @@ public class OverrideTests {
 		player.setPose(Pose.CROUCHING);
 		helper.assertTrue(Math.abs(player.getBbHeight() - 3 * crouchRatio) < 1e-5, "crouching height " + player.getBbHeight());
 
-		player.getAttribute(Attributes.SCALE).addPermanentModifier(new AttributeModifier(id("double"), 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+		player.getAttribute(Attributes.SCALE).addPermanentModifier(new AttributeModifier(id("double"), 1,
+			AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 		player.refreshDimensions();
 		helper.assertTrue(Math.abs(player.getBbHeight() - 6 * crouchRatio) < 1e-5, "scaled crouching height " + player.getBbHeight());
 		helper.succeed();
@@ -113,7 +115,8 @@ public class OverrideTests {
 					"value": {"type": "get", "property": "height", "of": "$e"}}]}""")
 		), Side.SERVER, helper.getLevel().registryAccess());
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
-		zombie.getAttribute(Attributes.SCALE).addPermanentModifier(new AttributeModifier(id("double"), 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+		zombie.getAttribute(Attributes.SCALE).addPermanentModifier(new AttributeModifier(id("double"), 1,
+			AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 		zombie.refreshDimensions();
 		double box = zombie.getBoundingBox().getYsize();
 		call(scripts, "same", zombie);

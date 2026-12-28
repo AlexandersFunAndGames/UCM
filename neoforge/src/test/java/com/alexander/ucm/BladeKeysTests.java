@@ -23,7 +23,8 @@ class BladeKeysTests {
 	private static final Vector3f TIP = new Vector3f(0, 0.073F, -0.842F), EDGE = new Vector3f(0, 0.842F, 0.073F).normalize();
 
 	private static BladeKeys keys(String arm, String item) {
-		String json = "{'animation_length': 1, 'bones': {'right_arm': {'rotation': %s}, 'right_item': {'rotation': %s}}}".formatted(arm, item).replace('\'', '"');
+		String json = "{'animation_length': 1, 'bones': {'right_arm': {'rotation': %s}, 'right_item': {'rotation': %s}}}".formatted(arm,
+			item).replace('\'', '"');
 		Clip clip = new Clip(ResourceLocation.parse("ucmtest:animations/swings"), "animation.swing", JsonParser.parseString(json).getAsJsonObject());
 		return new BladeKeys(clip, ARM, ITEM, new Vector3f(0.1F, 0, 0.05F), new Vector3f());
 	}
@@ -52,22 +53,24 @@ class BladeKeysTests {
 
 	@Test
 	void theEdgeKeepsSpins() {
-		BladeKeys keys = keys("{'0': [0, 0, 0], '0.3': [10, 0, 0], '0.6': [20, 0, 0]}", "{'0': [0, 0, 0], '1': {'vector': [360, 0, 0], 'easing': 'easeInOutCubic'}}");
+		BladeKeys keys = keys("{'0': [0, 0, 0], '0.3': [10, 0, 0], '0.6': [20, 0, 0]}",
+			"{'0': [0, 0, 0], '1': {'vector': [360, 0, 0], 'easing': 'easeInOutCubic'}}");
 		List<Float> times = keys.times();
 		List<Vector3f> tips = times.stream().map(time -> keys.turn(time).item().transform(new Vector3f(TIP))).toList();
-		// edge direction follows the spin and leans a little sideways
 		keys.edge(times, TIP, EDGE, time -> {
 			Vector3f tip = keys.turn(time).item().transform(new Vector3f(TIP));
 			return new Vector3f(1, 0, 0).cross(tip).add(0.5F, 0, 0);
 		});
-		for (int i = 0; i < times.size(); i++) assertEquals(0, keys.turn(times.get(i)).item().transform(new Vector3f(TIP)).distance(tips.get(i)), 0.005, "tip at " + times.get(i));
+		for (int i = 0; i < times.size(); i++)
+			assertEquals(0, keys.turn(times.get(i)).item().transform(new Vector3f(TIP)).distance(tips.get(i)), 0.005, "tip at " + times.get(i));
 		assertEquals(360, x(keys, ITEM, 1) - x(keys, ITEM, 0), 0.2);
 	}
 
 	@Test
 	void theEdgeAddsNoSpin() {
 		BladeKeys keys = keys("{'0': [-150, 40, 0], '0.3': [-40, -50, 0]}", "{'0': [0, 0, 0], '0.3': [0, 0, 200]}");
-		keys.edge(keys.times(), TIP, EDGE, time -> keys.turn(time).arm().conjugate(new Quaternionf()).transform(tip(keys, time + 0.01F).sub(tip(keys, time - 0.01F))));
+		keys.edge(keys.times(), TIP, EDGE, time -> keys.turn(time).arm().conjugate(new Quaternionf()).transform(tip(keys,
+			time + 0.01F).sub(tip(keys, time - 0.01F))));
 		float turned = 0;
 		for (int i = 0; i < 30; i++) {
 			Quaternionf step = keys.turn(i * 0.01F).item().conjugate(new Quaternionf()).mul(keys.turn((i + 1) * 0.01F).item());

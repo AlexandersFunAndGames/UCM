@@ -103,7 +103,8 @@ public class CombatTests {
 	@GameTest(template = "empty")
 	public static void mobAttackBlock(GameTestHelper helper) {
 		Scripts scripts = load(helper, "functions/hit", """
-			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "damage": 2, "knockback": 0, "hitstun": 20}]}""");
+			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "damage": 2, "knockback": 0,
+				"hitstun": 20}]}""");
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1);
 		zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
@@ -132,7 +133,6 @@ public class CombatTests {
 		zombie.getAttribute(Attributes.ARMOR).setBaseValue(0);
 		float before = zombie.getHealth();
 		call(helper, scripts, "hit", player, zombie);
-		// a fist does 1, the iron sword 6
 		helper.assertValueEqual(before - 6, zombie.getHealth(), "zombie health after the off hand sword");
 		helper.assertTrue(player.getOffhandItem().is(Items.IRON_SWORD) && player.getMainHandItem().isEmpty(), "sword didn't go back to the off hand");
 		helper.succeed();
@@ -142,7 +142,8 @@ public class CombatTests {
 	public static void attackBlockCleaves(GameTestHelper helper) {
 		String attack = "{\"type\": \"attack\", \"attacker\": \"$a\", \"target\": \"$%s\", \"damage\": 1, \"knockback\": 0, \"cleave\": 0.5}";
 		Scripts scripts = load(helper, "functions/around", """
-			{"params": {"a": "living"}, "body": [{"type": "hitbox", "of": "$a", "shape": "sphere", "range": 3, "actions": [%s]}]}""".formatted(attack.formatted("target")),
+			{"params": {"a": "living"}, "body": [{"type": "hitbox", "of": "$a", "shape": "sphere", "range": 3,
+				"actions": [%s]}]}""".formatted(attack.formatted("target")),
 			"functions/single", """
 			{"params": {"a": "living", "t": "living"}, "body": [%s]}""".formatted(attack.formatted("t")));
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 1, 3);
@@ -173,8 +174,10 @@ public class CombatTests {
 	public static void attackBlockLanded(GameTestHelper helper) {
 		Scripts scripts = load(helper, "data/event_start", """
 			{"type": "number"}""", "functions/hit", """
-			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "sound": "ucmgametest:landed", "particle": "minecraft:crit", "landed": [
-				{"type": "store", "key": "event_start", "of": "$t", "value": {"type": "add", "a": {"type": "data", "key": "event_start", "of": "$t"}, "b": 1}}]}]}""", "functions/count", """
+			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "sound": "ucmgametest:landed",
+				"particle": "minecraft:crit", "landed": [
+				{"type": "store", "key": "event_start", "of": "$t", "value": {"type": "add", "a": {"type": "data", "key": "event_start", "of": "$t"},
+					"b": 1}}]}]}""", "functions/count", """
 			{"params": {"e": "living"}, "returns": "number", "value": {"type": "data", "key": "event_start", "of": "$e"}}""");
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
 		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -232,7 +235,8 @@ public class CombatTests {
 	@GameTest(template = "empty")
 	public static void touchingBoxes(GameTestHelper helper) {
 		Scripts scripts = load(helper, "functions/touch", """
-			{"params": {"a": "entity", "b": "entity"}, "returns": "boolean", "value": {"type": "touching", "a": "$a", "b": "$b"}}""", "functions/touch_margin", """
+			{"params": {"a": "entity", "b": "entity"}, "returns": "boolean", "value": {"type": "touching", "a": "$a", "b": "$b"}}""",
+				"functions/touch_margin", """
 			{"params": {"a": "entity", "b": "entity"}, "returns": "boolean", "value": {"type": "touching", "a": "$a", "b": "$b", "margin": 3}}""");
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
 		Pig near = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);

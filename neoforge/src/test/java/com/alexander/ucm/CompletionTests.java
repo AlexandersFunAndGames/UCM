@@ -81,7 +81,6 @@ class CompletionTests {
 		assertReplaces("{\"of\": \"|, \"amount\": 1}", "\"");
 		assertReplaces("{\"a\": [\"x|, \"y\"]}", "\"x");
 
-		// no completions after the root's closing brace, a stray } earlier doesn't count
 		assertEquals(List.of(), names("events/a", "{\"priority\": 1}\n|"));
 		assertTrue(names("events/a", "{\"priority\": 1}, |}").contains("actions"));
 	}
@@ -93,13 +92,17 @@ class CompletionTests {
 
 		List<String> actions = names("events/a", "{\"actions\": [{\"type\": \"|\"}]}");
 		assertTrue(actions.contains("let") && !actions.contains("add"), actions.toString());
-		assertTrue(actions.containsAll(List.of("call", "command", "spawn", "start_attack")) && !actions.contains("random") && !actions.contains("data"), actions.toString());
-		List<String> number = names("events/a", "{\"trigger\": \"entity_hurt\", \"actions\": [{\"type\": \"let\", \"name\": \"n\", \"value\": {\"type\": \"add\", \"a\": |}}]}");
+		assertTrue(actions.containsAll(List.of("call", "command", "spawn", "start_attack")) && !actions.contains("random")
+			&& !actions.contains("data"), actions.toString());
+		List<String> number = names("events/a",
+			"{\"trigger\": \"entity_hurt\", \"actions\": [{\"type\": \"let\", \"name\": \"n\", \"value\": {\"type\": \"add\", \"a\": |}}]}");
 		assertTrue(number.contains("call") && number.contains("command"), number.toString());
 		assertTrue(number.contains("add") && !number.contains("let") && !number.contains("greater"), number.toString());
 		assertTrue(number.contains("$amount") && !number.contains("$this") && !number.contains("$attacker"), number.toString());
 
-		List<String> goal = names("goals/a", "{\"state\": {\"hit\": \"boolean\"}, \"tick\": [{\"type\": \"repeat\", \"count\": 1, \"index\": \"i\", \"do\": [{\"type\": \"let\", \"name\": \"n\", \"value\": \"$|\"}]}]}");
+		List<String> goal = names("goals/a", """
+				{"state": {"hit": "boolean"}, "tick": [{"type": "repeat", "count": 1, "index": "i",
+					"do": [{"type": "let", "name": "n", "value": "$|"}]}]}""");
 		assertTrue(goal.containsAll(List.of("$target", "$time", "$phase", "$hit", "$i")), goal.toString());
 		assertEquals(List.of("id", "meta"), names("events/a", "{\"actions\": [{\"type\": \"cancel\", |}]}"));
 		assertTrue(names("events/a", "{\"actions\": [{\"type\": \"set\", \"property\": \"|\"}]}").contains("health"));
@@ -108,7 +111,6 @@ class CompletionTests {
 
 	@Test
 	void idInputsHaveKinds() {
-		// these ids are made up by the script, nothing to complete
 		Set<String> free = Set.of("ucm:add_modifier.modifier", "ucm:remove_modifier.modifier", "ucm:has_modifier.modifier");
 		List<String> missing = new ArrayList<>();
 		for (NodeType type : ScriptRegistries.NODE_TYPES) {
@@ -178,8 +180,10 @@ class CompletionTests {
 			"tables", List.of("""
 				{"keys": "text", "type": "number", "default": 0, "replace": true, "entries": {"slash": 1}}"""),
 			"ai", List.of("""
-				{"entities": "minecraft:zombie", "remove": ["MeleeAttackGoal"], "brain": {"remove": ["MeleeAttack"], "activities": {"minecraft:rest": {"remove": true},
-				"ucmtest:charge": {"before": "minecraft:fight", "requires": {"minecraft:attack_target": "present"}}, "ucmtest:flee": {"after": "minecraft:fight"}}},
+				{"entities": "minecraft:zombie", "remove": ["MeleeAttackGoal"],
+					"brain": {"remove": ["MeleeAttack"], "activities": {"minecraft:rest": {"remove": true},
+				"ucmtest:charge": {"before": "minecraft:fight", "requires": {"minecraft:attack_target": "present"}},
+					"ucmtest:flee": {"after": "minecraft:fight"}}},
 				"set_priority": {"ZombieAttackGoal": 3},
 				"path_malus": {"water": 8}, "can_open_doors": true, "can_pass_doors": true, "can_float": true}"""));
 		samples.forEach((folder, texts) -> {
@@ -227,9 +231,12 @@ class CompletionTests {
 		JsonObject lang = lang();
 		List<String> missing = new ArrayList<>();
 		for (GuideStep step : GuideStep.ALL) {
-			List<String> keys = new ArrayList<>(List.of("ucm.tutorial." + step.chapter(), "ucm.tutorial." + step.chapter() + ".about", step.lang("title"), step.lang("text")));
+			List<String> keys = new ArrayList<>(List.of("ucm.tutorial." + step.chapter(), "ucm.tutorial." + step.chapter() + ".about",
+				step.lang("title"), step.lang("text")));
 			if (!step.isEnd()) keys.add(step.lang("do"));
-			if (step.needs().isOutside()) keys.addAll(List.of(step.lang("toast"), step.lang("toast.other"), step.lang("toast.text"), step.lang("text.window"), step.lang("do.window")));
+			if (step.needs().isOutside())
+				keys.addAll(List.of(step.lang("toast"), step.lang("toast.other"), step.lang("toast.text"), step.lang("text.window"),
+					step.lang("do.window")));
 			if (step.link() != null) keys.add(step.link().lang());
 			for (String key : keys) {
 				if (!lang.has(key)) missing.add(key);
@@ -242,7 +249,8 @@ class CompletionTests {
 	// someone opened each of these links, check a new one before adding it
 	@Test
 	void everyTutorialLinkIsKnown() {
-		Set<String> checked = Set.of("https://easings.net/", "https://minecraft.wiki/w/Data_pack", "https://minecraft.wiki/w/Tutorial:Installing_a_data_pack",
+		Set<String> checked = Set.of("https://easings.net/", "https://minecraft.wiki/w/Data_pack",
+			"https://minecraft.wiki/w/Tutorial:Installing_a_data_pack",
 			"https://minecraft.wiki/w/Effect", "https://www.blockbench.net/");
 		for (GuideStep.Link link : GuideStep.Link.values()) {
 			// the sound list is a game screen, not a web page
@@ -263,7 +271,8 @@ class CompletionTests {
 		JsonObject lang = lang();
 		List<String> missing = new ArrayList<>();
 		for (String folder : List.of("events", "functions", "overrides", "goals", "data", "tables", "tags", "ai", "phases")) {
-			List<String> keys = folder.equals("phases") ? names("goals/a", "{\"phases\": [{|}]}") : names(folder + (folder.equals("tags") ? "/item/a" : "/a"), "{|}");
+			List<String> keys = folder.equals("phases") ? names("goals/a", "{\"phases\": [{|}]}")
+				: names(folder + (folder.equals("tags") ? "/item/a" : "/a"), "{|}");
 			assertFalse(keys.isEmpty(), folder);
 			for (String key : keys) {
 				for (String entry : List.of("ucm.editor." + folder + "." + key, "ucm.editor.field." + folder + "." + key)) {

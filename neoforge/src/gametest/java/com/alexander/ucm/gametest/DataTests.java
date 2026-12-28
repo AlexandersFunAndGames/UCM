@@ -73,7 +73,6 @@ public class DataTests {
 	public static void entityRoundTrip(GameTestHelper helper) {
 		DataKey mana = DataKey.active(id("mana"));
 		helper.assertTrue(mana != null, "ucmgametest:mana isn't loaded");
-		// never installed, like a key from a datapack that got removed
 		DataKey gone = Scripts.load(Map.<ResourceLocation, JsonElement>of(id("data/gone"), JsonParser.parseString("""
 			{"type": "string"}""")), Side.SERVER, helper.getLevel().registryAccess()).key(id("gone"));
 
@@ -104,7 +103,8 @@ public class DataTests {
 				{"type": "number"}"""),
 			id("events/count"), JsonParser.parseString("""
 				{"trigger": "entity_tick", "entities": "minecraft:pig", "priority": 10, "actions": [
-					{"type": "store", "key": "world_count", "of": {"type": "world"}, "value": {"type": "add", "a": {"type": "data", "key": "world_count", "of": "$level"}, "b": 3}}
+					{"type": "store", "key": "world_count", "of": {"type": "world"},
+						"value": {"type": "add", "a": {"type": "data", "key": "world_count", "of": "$level"}, "b": 3}}
 				]}"""),
 			id("events/read"), JsonParser.parseString("""
 				{"trigger": "entity_tick", "entities": "minecraft:pig", "actions": [
@@ -218,7 +218,6 @@ public class DataTests {
 	public static void keepOnDeath(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		DataStore store = PlatformHelper.getInstance().dataStore(player);
-		// it hasn't ticked yet
 		store.markSpawned();
 		store.set(DataKey.active(id("kept")), 3.0, -1);
 		store.set(DataKey.active(id("mana")), 5.0, 200);
@@ -231,7 +230,8 @@ public class DataTests {
 		ServerPlayer back = respawn(helper, player, true);
 		helper.assertValueEqual(3.0, value(back, "kept"), "keep_on_death entry after leaving the end");
 		helper.assertValueEqual(5.0, value(back, "mana"), "plain entry after leaving the end");
-		helper.assertValueEqual(200, PlatformHelper.getInstance().dataStore(back).get(DataKey.active(id("mana"))).ticks(), "ticks left after leaving the end");
+		helper.assertValueEqual(200, PlatformHelper.getInstance().dataStore(back).get(DataKey.active(id("mana"))).ticks(),
+			"ticks left after leaving the end");
 		helper.getLevel().getServer().getPlayerList().remove(player);
 		helper.succeed();
 	}

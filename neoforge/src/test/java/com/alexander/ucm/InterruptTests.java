@@ -54,7 +54,8 @@ class InterruptTests {
 		String json = """
 			{"entities": "minecraft:pig", "priority": 0, "can_start": true, "phases": [
 				{"name": "wind", "duration": 1%s}, {"name": "strike", "duration": 1}]}""".formatted(windup);
-		return Scripts.load(Map.<ResourceLocation, JsonElement>of(ResourceLocation.parse("test:goals/bite"), JsonParser.parseString(json)), Side.SERVER, null);
+		return Scripts.load(Map.<ResourceLocation, JsonElement>of(ResourceLocation.parse("test:goals/bite"), JsonParser.parseString(json)),
+			Side.SERVER, null);
 	}
 
 	@Test

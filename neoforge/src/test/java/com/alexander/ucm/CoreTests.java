@@ -122,7 +122,8 @@ class CoreTests {
 			}""", "functions/text", """
 			{
 				"returns": "string",
-				"value": {"type": "concat", "parts": ["x=", {"type": "list_get", "list": [1, 2, 3], "index": 1}, " n=", {"type": "list_size", "list": [1, 2]}, " ", "$$5"]}
+				"value": {"type": "concat", "parts": ["x=", {"type": "list_get", "list": [1, 2, 3], "index": 1}, " n=",
+					{"type": "list_size", "list": [1, 2]}, " ", "$$5"]}
 			}""");
 		assertNoErrors(scripts);
 		assertEquals(100.0, call(scripts, "flow"), "flow result");
@@ -154,7 +155,8 @@ class CoreTests {
 	void budget() {
 		Scripts scripts = load("functions/forever", """
 			{"body": [{"type": "while", "condition": true, "do": []}]}""", "functions/fib", """
-			{"params": {"n": "number"}, "returns": "number", "value": {"type": "select", "condition": {"type": "less", "a": "$n", "b": 2}, "then": "$n", "else": {"type": "add",
+			{"params": {"n": "number"}, "returns": "number", "value": {"type": "select", "condition": {"type": "less", "a": "$n", "b": 2},
+				"then": "$n", "else": {"type": "add",
 				"a": {"type": "call", "function": "ucmtest:fib", "args": {"n": {"type": "subtract", "a": "$n", "b": 1}}},
 				"b": {"type": "call", "function": "ucmtest:fib", "args": {"n": {"type": "subtract", "a": "$n", "b": 2}}}
 			}}}""", "functions/good", """
@@ -195,7 +197,8 @@ class CoreTests {
 		assertNull(scripts.function(id("uses_broken")), "caller of a broken function was skipped");
 		for (String caller : List.of("functions/uses_broken", "events/uses_broken")) {
 			LoadError error = scripts.errors().stream().filter(e -> e.file().equals(id(caller))).findFirst().orElse(null);
-			assertTrue(error != null && error.message().contains("ucmtest:broken"), caller + " should fail naming the callee, errors: " + scripts.errors());
+			assertTrue(error != null && error.message().contains("ucmtest:broken"),
+				caller + " should fail naming the callee, errors: " + scripts.errors());
 		}
 	}
 
@@ -232,7 +235,8 @@ class CoreTests {
 		assertEquals("replace.value", error.path(), "$original type error path");
 
 		scripts = load("functions/knob", """
-			{"params": {"e": "entity"}, "returns": "number", "value": {"type": "get", "id": "base", "property": "ucm:helth", "of": "$e"}}""", "overrides/fine_knob", """
+			{"params": {"e": "entity"}, "returns": "number", "value": {"type": "get", "id": "base", "property": "ucm:helth", "of": "$e"}}""",
+				"overrides/fine_knob", """
 			{"target": "ucmtest:functions/knob#base", "replace": {"type": "multiply", "a": "$original", "b": 2}}""");
 		assertEquals(1, scripts.errors().size(), "target's own mistake shouldn't blame the override: " + scripts.errors());
 		error = scripts.errors().get(0);
@@ -304,9 +308,12 @@ class CoreTests {
 			"overrides/unknown at replace.valeu", "functions/unknown", "overrides/wrong at replace", "functions/wrong",
 			"events/tick at priority", "overrides/setting at replace", "events/tick", "overrides/list at replace[0]", "functions/list",
 			"overrides/phase at replace.start[0].type", "goals/slam"),
-			scripts.errors().stream().map(e -> new Where(e.file(), e.path()).toString().replace("ucmtest:", "")).collect(Collectors.toSet()), "errors " + scripts.errors());
-		for (String[] pair : new String[][] {{"functions/unknown", "overrides/unknown"}, {"functions/wrong", "overrides/wrong"}, {"events/tick", "overrides/setting"}, {"goals/slam", "overrides/phase"}}) {
-			assertTrue(scripts.errors().contains(new LoadError(id(pair[0]), "", "disabled because override ucmtest:" + pair[1] + " failed")), pair[0] + " names its override: " + scripts.errors());
+			scripts.errors().stream().map(e -> new Where(e.file(), e.path()).toString().replace("ucmtest:", "")).collect(Collectors.toSet()),
+				"errors " + scripts.errors());
+		for (String[] pair : new String[][] {{"functions/unknown", "overrides/unknown"}, {"functions/wrong", "overrides/wrong"},
+			{"events/tick", "overrides/setting"}, {"goals/slam", "overrides/phase"}}) {
+			assertTrue(scripts.errors().contains(new LoadError(id(pair[0]), "", "disabled because override ucmtest:" + pair[1] + " failed")),
+				pair[0] + " names its override: " + scripts.errors());
 		}
 	}
 
@@ -329,15 +336,18 @@ class CoreTests {
 			Scripts scripts = load("functions/fast", """
 				{"params": {"e": "entity"}, "body": [{"type": "set", "property": "ucm:%s", "of": "$e", "value": 11}]}""".formatted(property));
 			assertNoErrors(scripts);
-			ScriptException thrown = assertThrows(ScriptException.class, () -> call(scripts, "fast", new Object[] {null}), property + " above 10 should throw");
+			ScriptException thrown = assertThrows(ScriptException.class, () -> call(scripts, "fast", new Object[] {null}),
+				property + " above 10 should throw");
 			assertTrue(thrown.getMessage().contains(property), "message should name " + property + ", got " + thrown.getMessage());
 			assertTrue(thrown.getMessage().contains("the limit is 10.0"), "message should give the limit, got " + thrown.getMessage());
 		}
 		Scripts scripts = load("functions/fast", """
 			{"params": {"e": "entity"}, "body": [{"type": "set", "property": "ucm:motion", "of": "$e", "value": {"type": "vec3", "y": 11}}]}""");
 		assertNoErrors(scripts);
-		ScriptException thrown = assertThrows(ScriptException.class, () -> call(scripts, "fast", new Object[] {null}), "motion above 10 on one axis should throw");
-		assertTrue(thrown.getMessage().contains("motion") && thrown.getMessage().contains("the limit is 10.0"), "message should name motion and the limit, got " + thrown.getMessage());
+		ScriptException thrown = assertThrows(ScriptException.class, () -> call(scripts, "fast", new Object[] {null}),
+			"motion above 10 on one axis should throw");
+		assertTrue(thrown.getMessage().contains("motion") && thrown.getMessage().contains("the limit is 10.0"),
+			"message should name motion and the limit, got " + thrown.getMessage());
 	}
 
 	@Test
@@ -354,7 +364,8 @@ class CoreTests {
 	@Test
 	void errorsSayWhatToDo() {
 		Scripts scripts = load("functions/empty", """
-			{"params": {"e": "entity"}, "body": [{"type": "set", "property": "motion", "of": "$e", "value": {"type": "vec_scale", "vec": {"type": "vec3"}}}]}""", "functions/math", """
+			{"params": {"e": "entity"}, "body": [{"type": "set", "property": "motion", "of": "$e",
+				"value": {"type": "vec_scale", "vec": {"type": "vec3"}}}]}""", "functions/math", """
 			{"params": {"v": "vec3"}, "body": [{"type": "let", "name": "n", "value": {"type": "multiply", "a": "$v", "b": 2}}]}""", "functions/mob", """
 			{"params": {"e": "entity"}, "body": [{"type": "stop_moving", "of": "$e"}]}""", "functions/typo", """
 			{"params": {"amount": "number"}, "returns": "number", "value": "$amuont"}""", "functions/word", """
@@ -379,7 +390,8 @@ class CoreTests {
 			{"params": {"e": "entity"}, "body": [{"type": "store", "key": "mana", "of": "$e", "value": "lots"}]}""", "functions/good", """
 			{"params": {"e": "entity"}, "returns": "number", "value": {"type": "data", "key": "ucmtest:mana", "of": "$e"}}""");
 		assertEquals(3, scripts.errors().size(), "error count " + scripts.errors());
-		for (String[] expected : new String[][] {{"data/target", "type"}, {"functions/undeclared", "body[0].key"}, {"functions/wrong_type", "body[0].value"}}) {
+		for (String[] expected : new String[][] {{"data/target", "type"}, {"functions/undeclared", "body[0].key"},
+			{"functions/wrong_type", "body[0].value"}}) {
 			boolean found = scripts.errors().stream().anyMatch(e -> e.file().equals(id(expected[0])) && e.path().equals(expected[1]));
 			assertTrue(found, expected[0] + " should fail at '" + expected[1] + "', errors: " + scripts.errors());
 		}
@@ -410,7 +422,8 @@ class CoreTests {
 		Move.Trigger dash = new Move.Trigger(id("dash"));
 		assertEquals(dash, scripts.attacks().attack(id("roll")).input(), "input of the attack");
 		assertEquals(List.of(new AnimationStop(1, 0.5F, 1, dash)), scripts.animationStops().get(id("roll")), "stops rows with a known key");
-		assertEquals(List.of("attacks/lost input", "events/lost key", "animations/moves ucm.animation.roll.stops[0].input", "keys/wrong default").stream().sorted().toList(),
+		assertEquals(List.of("attacks/lost input", "events/lost key", "animations/moves ucm.animation.roll.stops[0].input", "keys/wrong default")
+			.stream().sorted().toList(),
 			scripts.errors().stream().map(e -> e.file().getPath() + " " + e.path()).sorted().toList(), () -> "errors: " + scripts.errors());
 	}
 
@@ -421,14 +434,14 @@ class CoreTests {
 		List<LoadError> errors = new ArrayList<>();
 		Table added = table(errors, base, """
 			{"entries": {"slash": 5, "fire": 3}}""");
-		assertEquals(List.of(List.of(5.0), List.of(2.0), List.of(3.0), List.of()), Stream.of("slash", "bash", "fire", "ice").map(added::matches).toList(), "added entries");
+		assertEquals(List.of(List.of(5.0), List.of(2.0), List.of(3.0), List.of()),
+			Stream.of("slash", "bash", "fire", "ice").map(added::matches).toList(), "added entries");
 		Table replaced = table(errors, base, """
 			{"replace": true, "entries": {"fire": 3}}""");
 		assertEquals(List.of(List.of(), List.of(3.0)), Stream.of("slash", "fire").map(replaced::matches).toList(), "replaced entries");
 		assertEquals(0.1, replaced.fallback(), "default after a replace");
 		assertEquals(List.of(), errors);
 
-		// one pack's mistake leaves the other entries alone
 		Table kept = table(errors, base, """
 			{"type": "string", "entries": {"slash": "5"}}""", """
 			{"entries": {"bash": "lots"}}""", """
@@ -438,7 +451,8 @@ class CoreTests {
 			"ucmtest:tables/stun at entries.bash: expected a number value (in pack2)"), errors.stream().map(LoadError::toString).toList());
 
 		errors.clear();
-		Table readable = Table.merge(id("tables/stun"), List.of(new Table.Copy("pack0", JsonParser.parseString(base)), new Table.Copy("pack1", null)), errors);
+		Table readable = Table.merge(id("tables/stun"), List.of(new Table.Copy("pack0", JsonParser.parseString(base)),
+			new Table.Copy("pack1", null)), errors);
 		assertEquals(List.of(1.0), readable.matches("slash"), "next to a file that isn't json");
 		assertEquals(List.of("ucmtest:tables/stun: isn't valid JSON, the log says where (in pack1)"), errors.stream().map(LoadError::toString).toList());
 	}
@@ -449,7 +463,9 @@ class CoreTests {
 			{"params": {"a": "vec3", "b": "vec3"}, "returns": "number", "value": {"type": "distance", "a": "$a", "b": "$b"}}""", "functions/dir", """
 			{"params": {"a": "vec3", "b": "vec3"}, "returns": "vec3", "value": {"type": "direction_to", "a": "$a", "b": "$b"}}""", "functions/norm", """
 			{"params": {"v": "vec3"}, "returns": "vec3", "value": {"type": "normalize", "vec": "$v"}}""", "functions/combo", """
-			{"params": {"a": "vec3", "b": "vec3"}, "returns": "vec3", "value": {"type": "vec_scale", "vec": {"type": "vec_subtract", "a": {"type": "vec_add", "a": "$a", "b": "$b"}, "b": "$a"}, "factor": 2}}""");
+			{"params": {"a": "vec3", "b": "vec3"}, "returns": "vec3",
+				"value": {"type": "vec_scale", "vec": {"type": "vec_subtract", "a": {"type": "vec_add", "a": "$a", "b": "$b"}, "b": "$a"},
+				"factor": 2}}""");
 		assertNoErrors(scripts);
 		assertEquals(5.0, call(scripts, "dist", new Vec3(1, 2, 3), new Vec3(4, 6, 3)), "distance of (1,2,3) and (4,6,3)");
 		assertEquals(new Vec3(0.6, 0.8, 0), call(scripts, "dir", new Vec3(1, 2, 3), new Vec3(4, 6, 3)), "direction from (1,2,3) to (4,6,3)");
@@ -482,10 +498,12 @@ class CoreTests {
 			}""", "animations/wave", """
 			{"animations": {"animation.wave": {"animation_length": 1, "bones": {}}}, "ucm": []}""");
 		List<String> spots = scripts.errors().stream().filter(error -> error.file().equals(id("animations/slam"))).map(LoadError::path).sorted().toList();
-		assertEquals(List.of("ucm.animation.old_name", "ucm.animation.slam.events.-0.5", "ucm.animation.slam.events.0.5[0].key", "ucm.animation.slam.events.0.75", "ucm.animation.slam.events.1.5", "ucm.animation.slam.events.soon", "ucm.animation.slam.sounds"),
+		assertEquals(List.of("ucm.animation.old_name", "ucm.animation.slam.events.-0.5", "ucm.animation.slam.events.0.5[0].key",
+			"ucm.animation.slam.events.0.75", "ucm.animation.slam.events.1.5", "ucm.animation.slam.events.soon", "ucm.animation.slam.sounds"),
 			spots, () -> "errors: " + scripts.errors());
 		assertNotNull(scripts.animation(id("slam")), "the animation didn't load");
-		assertEquals(List.of("ucm"), scripts.errors().stream().filter(error -> error.file().equals(id("animations/wave"))).map(LoadError::path).toList(), "\"ucm\" as a list");
+		assertEquals(List.of("ucm"), scripts.errors().stream().filter(error -> error.file().equals(id("animations/wave"))).map(LoadError::path)
+			.toList(), "\"ucm\" as a list");
 		assertNotNull(scripts.animation(id("wave")), "the other animation didn't load");
 		assertEquals(1, scripts.animationEvents().get(id("slam")).size(), "events that are fine");
 	}
@@ -496,7 +514,8 @@ class CoreTests {
 			{
 				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}},
 				"ucm": {"animation.slam": {"hitboxes": [
-					{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}, "0.4": {"yaw": 60}}, "actions": [{"type": "stop_animation", "of": "$target"}]},
+					{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}, "0.4": {"yaw": 60}},
+						"actions": [{"type": "stop_animation", "of": "$target"}]},
 					{"from": 0.5, "to": 0.5, "shape": "sphere", "range": 3, "actions": []},
 					{"from": 0.5, "to": 1.5, "shape": "sphere", "range": 3, "actions": []},
 					{"from": 0.5, "to": 1, "shape": "cone", "range": 3, "actions": []},
@@ -510,14 +529,15 @@ class CoreTests {
 				]}}
 			}""");
 		String at = "ucm.animation.slam.hitboxes";
-		assertEquals(List.of(at + "[1].to", at + "[2].to", at + "[3].shape", at + "[4].damage", at + "[5].actions", at + "[6].keyframes.0.25", at + "[7].hand", at + "[7].part", at + "[7].yaw", at + "[8].hand", at + "[8].part", at + "[9].range", at + "[9].to"),
+		assertEquals(List.of(at + "[1].to", at + "[2].to", at + "[3].shape", at + "[4].damage", at + "[5].actions", at + "[6].keyframes.0.25",
+			at + "[7].hand", at + "[7].part", at + "[7].yaw", at + "[8].hand", at + "[8].part", at + "[9].range", at + "[9].to"),
 			scripts.errors().stream().map(LoadError::path).toList(), () -> "errors: " + scripts.errors());
 		assertNotNull(scripts.animation(id("slam")), "the animation didn't load");
 		assertEquals(2, scripts.animationHitboxes().get(id("slam")).size(), "rows that are fine");
 
-		// the sixth has no actions, like a client's copy
 		Map<Where, Animation> spots = new HashMap<>();
-		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"), AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
+		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"),
+			AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
 		Animations.load(sent, new ArrayList<>(), new HashMap<>(), spots);
 		List<HitboxRow> rows = HitboxRow.load(sent, spots).get(id("slam"));
 		assertEquals(List.of(0, 5, 10), rows.stream().map(HitboxRow::index).toList(), "rows on the client");
@@ -532,7 +552,8 @@ class CoreTests {
 				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}},
 				"ucm": {"animation.slam": {"hitboxes": [
 					{"from": 0.5, "shape": "thrown", "range": 9, "actions": []},
-					{"from": 0.5, "to": 1, "shape": "thrown", "range": 9, "offset": [0, 0, 0], "yaw": 10, "keyframes": {"0.5": {"range": 3}}, "hand": "main", "part": [0, 1], "actions": []},
+					{"from": 0.5, "to": 1, "shape": "thrown", "range": 9, "offset": [0, 0, 0], "yaw": 10, "keyframes": {"0.5": {"range": 3}},
+						"hand": "main", "part": [0, 1], "actions": []},
 					{"from": 0.5, "shape": "thrown", "actions": []},
 					{"from": 0.5, "shape": "thrown", "range": 0.5, "actions": []},
 					{"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "speed": 1, "actions": []},
@@ -540,12 +561,14 @@ class CoreTests {
 				]}}
 			}""");
 		String at = "ucm.animation.slam.hitboxes";
-		assertEquals(List.of(at + "[1].hand", at + "[1].keyframes", at + "[1].offset", at + "[1].part", at + "[1].to", at + "[1].yaw", at + "[2].range", at + "[3].range", at + "[4].speed"),
+		assertEquals(List.of(at + "[1].hand", at + "[1].keyframes", at + "[1].offset", at + "[1].part", at + "[1].to", at + "[1].yaw",
+			at + "[2].range", at + "[3].range", at + "[4].speed"),
 			scripts.errors().stream().map(LoadError::path).sorted().toList(), () -> "errors: " + scripts.errors());
 		assertEquals(2, scripts.animationHitboxes().get(id("slam")).size(), "rows that are fine");
 
 		Map<Where, Animation> spots = new HashMap<>();
-		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"), AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
+		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"),
+			AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
 		Animations.load(sent, new ArrayList<>(), new HashMap<>(), spots);
 		List<HitboxRow> rows = HitboxRow.load(sent, spots).get(id("slam"));
 		assertEquals(List.of(0, 5), rows.stream().map(HitboxRow::index).toList(), "rows on the client");
@@ -594,7 +617,8 @@ class CoreTests {
 			}""");
 		String windows = "ucm.animation.slam.windows.", ticks = "ucm.animation.slam.ticks";
 		assertEquals(List.of(ticks + "[1].to", ticks + "[2].to", ticks + "[3].actions", ticks + "[4].every", ticks + "[5].actions[0].of", ticks + "[6]",
-			windows + "Big Hit", windows + "at_the_end.from", windows + "backwards.to", windows + "cut_off.linger", windows + "forever.linger", windows + "half.linger", windows + "list",
+			windows + "Big Hit", windows + "at_the_end.from", windows + "backwards.to", windows + "cut_off.linger", windows + "forever.linger",
+				windows + "half.linger", windows + "list",
 			windows + "no_from.from", windows + "outside.from", windows + "soon.early", windows + "typo.lingers", "ucm.animation.wave.windows"),
 			scripts.errors().stream().map(LoadError::path).sorted().toList(), () -> "errors: " + scripts.errors());
 		assertNotNull(scripts.animation(id("slam")), "the animation didn't load");
@@ -606,7 +630,8 @@ class CoreTests {
 		assertEquals(fine, scripts.animationWindows().get(id("slam")), "windows that are fine");
 
 		Map<Where, Animation> spots = new HashMap<>();
-		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"), AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
+		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"),
+			AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
 		Animations.load(sent, new ArrayList<>(), new HashMap<>(), spots);
 		assertEquals(fine, AnimationWindow.load(sent, spots).get(id("slam")), "windows on the client");
 	}
@@ -615,7 +640,8 @@ class CoreTests {
 	void stopSkipAndCarryRowErrors() {
 		Scripts scripts = load("animations/slam", """
 			{
-				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}, "animation.wave": {"animation_length": 1, "bones": {}}, "animation.jab": {"animation_length": 1, "bones": {}}},
+				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}, "animation.wave": {"animation_length": 1, "bones": {}},
+					"animation.jab": {"animation_length": 1, "bones": {}}},
 				"ucm": {
 					"animation.slam": {
 						"stops": [
@@ -651,17 +677,21 @@ class CoreTests {
 						"windows": {"combo": {"from": 0.4}},
 						"hitboxes": {"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "actions": []}
 					},
-					"animation.wave": {"stops": {"from": 0.2, "input": "click"}, "skips": {"from": 0, "to": 1, "when": "land"}, "carry": {"from": 0, "to": 1}},
+					"animation.wave": {"stops": {"from": 0.2, "input": "click"}, "skips": {"from": 0, "to": 1, "when": "land"},
+						"carry": {"from": 0, "to": 1}},
 					"animation.jab": {"stops": 1, "skips": {"from": 0, "to": 1, "when": 1}, "carry": "all"}
 				}
 			}""");
 		String jab = "ucm.animation.jab.", stops = "ucm.animation.slam.stops", skips = "ucm.animation.slam.skips", carry = "ucm.animation.slam.carry";
-		assertEquals(List.of(jab + "carry", jab + "skips.when", jab + "stops", carry + "[0].to", carry + "[1].to", carry + "[2].to", carry + "[3].when", carry + "[4]",
+		assertEquals(List.of(jab + "carry", jab + "skips.when", jab + "stops", carry + "[0].to", carry + "[1].to", carry + "[2].to",
+			carry + "[3].when", carry + "[4]",
 			skips + "[0].when", skips + "[1].when", skips + "[2].to", skips + "[3].to", skips + "[4].from", skips + "[5].input", skips + "[6]",
-			stops + "[1].input", stops + "[2].input", stops + "[3].from", stops + "[4].from", stops + "[5].to", stops + "[6].to", stops + "[7].when", stops + "[8]"),
+			stops + "[1].input", stops + "[2].input", stops + "[3].from", stops + "[4].from", stops + "[5].to", stops + "[6].to", stops + "[7].when",
+				stops + "[8]"),
 			scripts.errors().stream().map(LoadError::path).sorted().toList(), () -> "errors: " + scripts.errors());
 		assertNotNull(scripts.animation(id("jab")), "the animation didn't load");
-		assertEquals(List.of(new AnimationStop(0, 0.5F, 1, Move.Trigger.USE), new AnimationStop(9, 0, 0.4F, Move.Trigger.KEY_4)), scripts.animationStops().get(id("slam")), "stops rows that are fine");
+		assertEquals(List.of(new AnimationStop(0, 0.5F, 1, Move.Trigger.USE), new AnimationStop(9, 0, 0.4F, Move.Trigger.KEY_4)),
+			scripts.animationStops().get(id("slam")), "stops rows that are fine");
 		assertEquals(List.of(new AnimationSkip(7, 0.2F, 0.8F)), scripts.animationSkips().get(id("slam")), "skips rows that are fine");
 		assertEquals(List.of(new AnimationCarry(0.3F, 0.6F)), scripts.animationCarries().get(id("slam")), "carry rows that are fine");
 		assertEquals(List.of(new AnimationStop(0, 0.2F, 1, Move.Trigger.CLICK)), scripts.animationStops().get(id("wave")), "one row without a list");
@@ -669,7 +699,8 @@ class CoreTests {
 		assertEquals(1, scripts.animationHitboxes().get(id("slam")).size(), "the hitbox next to them");
 
 		Map<Where, Animation> spots = new HashMap<>();
-		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"), AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
+		Map<ResourceLocation, JsonElement> sent = Map.of(id("animations/slam"),
+			AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam"))));
 		Animations.load(sent, new ArrayList<>(), new HashMap<>(), spots);
 		assertEquals(scripts.animationStops(), AnimationStop.load(sent, spots), "stops rows on the client");
 		assertEquals(scripts.animationSkips(), AnimationSkip.load(sent, spots), "skips rows on the client");
@@ -680,19 +711,25 @@ class CoreTests {
 	void animationValueErrors() {
 		Scripts scripts = load("animations/slam", """
 			{
-				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}, "animation.wave": {"animation_length": 1, "bones": {}}, "animation.jab": {"animation_length": 1, "bones": {}}},
+				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}, "animation.wave": {"animation_length": 1, "bones": {}},
+					"animation.jab": {"animation_length": 1, "bones": {}}},
 				"ucm": {
 					"animation.slam": {
-						"values": {"damage": 1.5, "word": "hey", "loud": true, "Big Hit": 1, "this": 1, "level": 1, "target": 1, "list": [1], "copy": "$damage"},
-						"events": {"0.5": [{"type": "let", "name": "twice", "value": {"type": "multiply", "a": "$damage", "b": 2}}], "0.6": [{"type": "let", "name": "x", "value": "$list"}]},
-						"hitboxes": {"from": 0.5, "to": 1, "shape": "sphere", "range": 3, "actions": [{"type": "if", "condition": "$loud", "then": [{"type": "stop_animation", "of": "$target", "animation": "$word"}]}]}
+						"values": {"damage": 1.5, "word": "hey", "loud": true, "Big Hit": 1, "this": 1, "level": 1, "target": 1, "list": [1],
+							"copy": "$damage"},
+						"events": {"0.5": [{"type": "let", "name": "twice", "value": {"type": "multiply", "a": "$damage", "b": 2}}],
+							"0.6": [{"type": "let", "name": "x", "value": "$list"}]},
+						"hitboxes": {"from": 0.5, "to": 1, "shape": "sphere", "range": 3,
+							"actions": [{"type": "if", "condition": "$loud",
+							"then": [{"type": "stop_animation", "of": "$target", "animation": "$word"}]}]}
 					},
 					"animation.wave": {"events": {"0.5": [{"type": "let", "name": "x", "value": "$damage"}]}},
 					"animation.jab": {"values": [1]}
 				}
 			}""");
 		String at = "ucm.animation.slam.values.";
-		assertEquals(List.of("ucm.animation.jab.values", at + "Big Hit", at + "copy", at + "level", at + "list", at + "target", at + "this", "ucm.animation.wave.events.0.5[0].value"),
+		assertEquals(List.of("ucm.animation.jab.values", at + "Big Hit", at + "copy", at + "level", at + "list", at + "target", at + "this",
+			"ucm.animation.wave.events.0.5[0].value"),
 			scripts.errors().stream().map(LoadError::path).sorted().toList(), () -> "errors: " + scripts.errors());
 		assertEquals(1, scripts.animationEvents().get(id("slam")).size(), "events that are fine");
 		assertEquals(1, scripts.animationHitboxes().get(id("slam")).size(), "rows that are fine");
@@ -707,11 +744,13 @@ class CoreTests {
 				"animation.slam": {
 					"values": {"damage": 2, "word": "hey", "list": [1]},
 					"events": {"0.5": [{"type": "stop_animation", "of": "$this"}]},
-					"hitboxes": [{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}}, "target": "victim", "actions": [{"type": "stop_animation", "of": "$victim"}]},
+					"hitboxes": [{"from": 0.25, "to": 0.4, "shape": "arc", "range": 3, "keyframes": {"0.25": {"yaw": -60}}, "target": "victim",
+						"actions": [{"type": "stop_animation", "of": "$victim"}]},
 						{"from": 0.5, "to": 0.6, "shape": "sphere", "range": 2, "action": [{"type": "stop_animation", "of": "$target"}]},
 						[{"actions": [{"type": "stop_animation", "of": "$target"}]}]],
 					"movement": [{"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}}, {"from": 0.6, "to": 0.8, "impulses": [0, 0, 1]}],
-					"windows": {"combo": {"from": 0.4, "linger": 5, "early": true}, "parry": {"from": 0, "to": 0.2}, "typo": {"from": 0.2, "actions": [{"type": "stop_animation", "of": "$this"}]}, "list": []},
+					"windows": {"combo": {"from": 0.4, "linger": 5, "early": true}, "parry": {"from": 0, "to": 0.2},
+						"typo": {"from": 0.2, "actions": [{"type": "stop_animation", "of": "$this"}]}, "list": []},
 					"stops": [{"from": 0.5, "input": "use"}, {"from": 0.2, "input": "click", "actions": [{"type": "stop_animation", "of": "$this"}]}, 5],
 					"skips": {"from": 0.3, "to": 0.8, "when": "land"},
 					"carry": [{"from": 0.3, "to": 0.6}, {"from": 0.7, "to": 0.9, "target": "victim"}],
@@ -750,7 +789,8 @@ class CoreTests {
 				{"type": "hitbox", "of": "$e", "shape": "box", "size": {"type": "vec3", "x": 1}, "angle": 90, "actions": []},
 				{"type": "hitbox", "of": "$e", "shape": "box", "size": {"type": "vec3", "x": 1}, "range": 2, "actions": []}
 			]}""");
-		assertEquals(List.of("body[0].shape", "body[1].shape", "body[2].range", "body[3].range", "body[4].size", "body[5].size", "body[6].angle", "body[7].range"),
+		assertEquals(List.of("body[0].shape", "body[1].shape", "body[2].range", "body[3].range", "body[4].size", "body[5].size", "body[6].angle",
+			"body[7].range"),
 			scripts.errors().stream().map(LoadError::path).toList(), () -> "errors: " + scripts.errors());
 	}
 }

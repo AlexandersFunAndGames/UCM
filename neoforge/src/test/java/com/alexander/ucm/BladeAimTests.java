@@ -17,14 +17,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BladeAimTests {
 	private static final Vector3f SHOULDER = new Vector3f(-5, 2, 0).div(16);
 	private static final Vector3f HAND = new Vector3f(-1 / 16F, 0.625F, -0.125F);
-	// an iron sword in the right hand
 	private static final Vector3f TIP = new Vector3f(0, 0.073F, -0.842F), EDGE = new Vector3f(0, 0.842F, 0.073F).normalize();
 	private static final Matrix4f GRIP = new Matrix4f().translate(HAND), STRETCHED = new Matrix4f().scale(1, 1.2F, 1).translate(HAND);
 	private static final Matrix4f MIRRORED = new Matrix4f().scale(-1, 1, 1).mul(BladeSampler.ROOT);
 	private static final List<Turn> STARTS = List.of(
 		new Turn(new Quaternionf(), new Quaternionf()),
 		new Turn(new Quaternionf().rotationZYX(0.4F, -0.7F, -1.6F), new Quaternionf().rotationZYX(-0.5F, 0.3F, 0.6F)),
-		// points the blade straight along the arm
 		new Turn(new Quaternionf().rotationZYX(0, 0.3F, -1.2F), new Quaternionf().rotationTo(TIP, HAND)));
 
 	private static Vector3f tip(Matrix4f parent, Matrix4f grip, Turn turn) {
@@ -37,7 +35,8 @@ class BladeAimTests {
 		for (Turn start : STARTS) {
 			for (Vector3f target : targets) {
 				for (Matrix4f grip : List.of(GRIP, STRETCHED)) {
-					assertEquals(0, tip(BladeSampler.ROOT, grip, BladeAim.solve(BladeSampler.ROOT, SHOULDER, grip, TIP, start, target)).distance(target), 0.01);
+					assertEquals(0, tip(BladeSampler.ROOT, grip, BladeAim.solve(BladeSampler.ROOT, SHOULDER, grip, TIP, start,
+						target)).distance(target), 0.01);
 					Vector3f flipped = new Vector3f(-target.x, target.y, target.z);
 					assertEquals(0, tip(MIRRORED, grip, BladeAim.solve(MIRRORED, SHOULDER, grip, TIP, start, flipped)).distance(flipped), 0.01);
 				}
@@ -62,7 +61,6 @@ class BladeAimTests {
 		Quaternionf item = new Quaternionf().rotationZYX(-0.5F, 0.3F, 0.6F);
 		Vector3f tip = item.transform(new Vector3f(TIP)), blade = new Vector3f(tip).normalize();
 		for (int degrees = -160; degrees < 180; degrees += 20) {
-			// the movement also has a part along the blade
 			Vector3f across = item.transform(new Vector3f(EDGE)).rotateAxis((float) Math.toRadians(degrees), blade.x, blade.y, blade.z);
 			float roll = BladeAim.roll(item, TIP, EDGE, new Vector3f(across).mul(0.1F).add(new Vector3f(blade).mul(0.04F)));
 			Quaternionf rolled = new Quaternionf(item).rotateAxis(roll, new Vector3f(TIP).normalize());

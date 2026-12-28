@@ -25,20 +25,21 @@ class HingeTests {
 	private static final Vector3f HIPS = new Vector3f(0, 12, 0);
 	// a mob renderer flips the model and scales it down
 	private static final Matrix4f MODEL = new Matrix4f().scale(-0.9375F, -0.9375F, 0.9375F).translate(0, -1.5F, 0);
-	private static final Map<String, Vector3f> RESTS = Map.of("body", new Vector3f(), "head", new Vector3f(), "right_arm", new Vector3f(-5, 2, 0), "strap", new Vector3f(3, 4, -1));
+	private static final Map<String, Vector3f> RESTS = Map.of("body", new Vector3f(), "head", new Vector3f(), "right_arm", new Vector3f(-5, 2, 0),
+		"strap", new Vector3f(3, 4, -1));
 
 	private final Clip clip = Clip.emptyForMob(ResourceLocation.parse("test:hinge"), "lean");
 	private final Hinge hinge = new Hinge(clip, "body", HIPS, List.of("head", "right_arm", "strap"), this::pose, new HashMap<>());
 	private float swing;
 
-	// the strap's parent is rotated and scaled
 	private Map<String, Joint> pose(float time) {
 		Map<String, Joint> joints = new HashMap<>();
 		RESTS.forEach((bone, rest) -> {
 			float[] moved = clip.value(bone, Kind.POSITION, time), turned = clip.value(bone, Kind.ROTATION, time);
 			Vector3f restTurn = bone.equals("right_arm") ? new Vector3f(-0.75F + swing * Mth.sin(time * 6), 0, 0) : new Vector3f();
 			Matrix4f parent = bone.equals("strap") ? new Matrix4f(MODEL).translate(0.2F, 0, 0.1F).rotateZYX(0.4F, -0.3F, 0.9F).scale(1.5F) : MODEL;
-			joints.put(bone, new Joint(parent, rest, restTurn, new Vector3f(moved[0], -moved[1], moved[2]).add(rest), new Vector3f(turned).mul(Mth.DEG_TO_RAD).add(restTurn)));
+			joints.put(bone, new Joint(parent, rest, restTurn, new Vector3f(moved[0], -moved[1], moved[2]).add(rest),
+				new Vector3f(turned).mul(Mth.DEG_TO_RAD).add(restTurn)));
 		});
 		return joints;
 	}
@@ -47,14 +48,14 @@ class HingeTests {
 		hinge.set(pose(time), Kind.ROTATION, time, new Vector3f(x, y, z));
 	}
 
-	// in pixels
 	private Vector3f hips(float time) {
 		return matrix("body", time).transformPosition(new Vector3f(HIPS).div(16)).mul(16 / 0.9375F);
 	}
 
 	private Matrix4f matrix(String bone, float time) {
 		Joint joint = pose(time).get(bone);
-		return new Matrix4f(joint.parent()).translate(new Vector3f(joint.position()).div(16)).rotateZYX(joint.rotation().z, joint.rotation().y, joint.rotation().x);
+		return new Matrix4f(joint.parent()).translate(new Vector3f(joint.position()).div(16)).rotateZYX(joint.rotation().z, joint.rotation().y,
+			joint.rotation().x);
 	}
 
 	private void assertAlong(Map<String, Matrix4f> before, float time, float most) {
@@ -95,7 +96,8 @@ class HingeTests {
 		clip.set("body", Kind.ROTATION, 0, 0, 0, 0);
 		clip.set("body", Kind.ROTATION, 1, 10, 0, 0);
 		clip.set("head", Kind.ROTATION, 0.25F, 0, 20, 0);
-		Map<String, Matrix4f> start = Map.of("body", matrix("body", 0), "head", matrix("head", 0), "strap", matrix("strap", 0)), end = Map.of("body", matrix("body", 1), "head", matrix("head", 1), "strap", matrix("strap", 1));
+		Map<String, Matrix4f> start = Map.of("body", matrix("body", 0), "head", matrix("head", 0), "strap", matrix("strap", 0)),
+			end = Map.of("body", matrix("body", 1), "head", matrix("head", 1), "strap", matrix("strap", 1));
 		turn(0.5F, 60, 0, 0);
 		start.forEach((bone, was) -> assertTrue(matrix(bone, 0).equals(was, 1e-3F), bone));
 		end.forEach((bone, was) -> assertTrue(matrix(bone, 1).equals(was, 1e-3F), bone));

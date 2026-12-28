@@ -34,9 +34,11 @@ class TagFileTests {
 
 	@Test
 	void onlyRealTagFilesPass() {
-		assertEquals(List.of(), errors("{\"replace\": true, \"values\": [\"minecraft:stick\", \"#minecraft:swords\", {\"id\": \"other:thing\", \"required\": false}]}"));
+		assertEquals(List.of(),
+			errors("{\"replace\": true, \"values\": [\"minecraft:stick\", \"#minecraft:swords\", {\"id\": \"other:thing\", \"required\": false}]}"));
 		assertEquals(List.of("values[1]"), errors("{\"values\": [\"minecraft:stick\", 5]}"));
-		assertEquals(List.of("values[0].required", "values[1].id", "values[2]"), errors("{\"values\": [{\"id\": \"a:b\", \"required\": \"no\"}, {\"required\": false}, \"Big Stick\"]}"));
+		assertEquals(List.of("values[0].required", "values[1].id", "values[2]"),
+			errors("{\"values\": [{\"id\": \"a:b\", \"required\": \"no\"}, {\"required\": false}, \"Big Stick\"]}"));
 		assertEquals(List.of("replace", "values"), errors("{\"replace\": 1}"));
 		assertEquals(List.of(""), errors("{\"values\": [], \"remove\": \"minecraft:stick\"}"));
 	}

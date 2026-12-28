@@ -41,7 +41,8 @@ import java.util.stream.Stream;
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
 public class GoalTests {
-	static final Move.Hit STAGGER = Move.Hit.plain(InteractionHand.MAIN_HAND, 1, 0, 5, false, null).with(1, new Move.Interrupt(3, 15, null, null), null, null);
+	static final Move.Hit STAGGER = Move.Hit.plain(InteractionHand.MAIN_HAND, 1, 0, 5, false, null).with(1, new Move.Interrupt(3, 15, null, null),
+		null, null);
 
 	private static ResourceLocation id(String path) {
 		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
@@ -77,7 +78,9 @@ public class GoalTests {
 	}
 
 	static String counter(String key) {
-		return "{\"type\": \"store\", \"key\": \"" + key + "\", \"of\": \"$this\", \"value\": {\"type\": \"add\", \"a\": {\"type\": \"data\", \"key\": \"" + key + "\", \"of\": \"$this\"}, \"b\": 1}}";
+		return "{\"type\": \"store\", \"key\": \"" + key
+			+ "\", \"of\": \"$this\", \"value\": {\"type\": \"add\", \"a\": {\"type\": \"data\", \"key\": \"" + key
+			+ "\", \"of\": \"$this\"}, \"b\": 1}}";
 	}
 
 	// husks so the zombie_jump event doesn't bounce them off the ground
@@ -99,7 +102,6 @@ public class GoalTests {
 			Vec3 toPig = pig.position().subtract(husk.position());
 			if (since <= 20 && !husk.onGround() && motion.x * toPig.x + motion.z * toPig.z > 0) leapt[0] = true;
 			helper.assertValueEqual(1.0, count(husk, "lunge_starts"), "lunge starts " + since + " ticks after the first");
-			// keep the pig in lunge range so only the cooldown can stop a second lunge
 			if (count(husk, "lunge_hits") > 0 && husk.onGround() && husk.distanceTo(pig) < 3.5) {
 				pig.teleportTo(husk.getX() + (husk.getX() < helper.absoluteVec(new Vec3(4.5, 0, 0)).x ? 4 : -4), husk.getY(), husk.getZ());
 			}
@@ -156,8 +158,10 @@ public class GoalTests {
 			float base = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
 			helper.assertTrue(Hits.attack(player, winding, STAGGER, true, null), "interrupt hit didn't hurt");
 			helper.assertTrue(Hits.attack(player, plain, STAGGER, true, null), "plain hit didn't hurt");
-			helper.assertTrue(Math.abs(plain.getMaxHealth() - plain.getHealth() - base) < 0.01F, "plain damage " + (plain.getMaxHealth() - plain.getHealth()));
-			helper.assertTrue(Math.abs(winding.getMaxHealth() - winding.getHealth() - base * 3) < 0.01F, "interrupt damage " + (winding.getMaxHealth() - winding.getHealth()));
+			helper.assertTrue(Math.abs(plain.getMaxHealth() - plain.getHealth() - base) < 0.01F,
+				"plain damage " + (plain.getMaxHealth() - plain.getHealth()));
+			helper.assertTrue(Math.abs(winding.getMaxHealth() - winding.getHealth() - base * 3) < 0.01F,
+				"interrupt damage " + (winding.getMaxHealth() - winding.getHealth()));
 			helper.assertFalse(running(winding), "windup goal kept running");
 			helper.assertValueEqual(1.0, count(winding, "goal_stops"), "stop actions");
 			helper.assertTrue(running(plain), "plain goal was stopped");
@@ -178,7 +182,8 @@ public class GoalTests {
 	@GameTest(template = "empty")
 	public static void attackBlockInterrupts(GameTestHelper helper) {
 		String hit = """
-			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "damage": 0.1, "ignore_iframes": true%s}]}""";
+			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "damage": 0.1,
+				"ignore_iframes": true%s}]}""";
 		Scripts scripts = load(helper, "functions/winding", """
 			{"params": {"e": "living"}, "returns": "boolean", "value": {"type": "winding_up", "of": "$e"}}""",
 			"functions/plain", hit.formatted(""), "functions/interrupt", hit.formatted(", \"interrupt\": true"));
@@ -186,7 +191,8 @@ public class GoalTests {
 		Pig calm = helper.spawn(EntityType.PIG, 6, 1, 2);
 		replace(calm, bite(helper, ""));
 		Pig first = helper.spawn(EntityType.PIG, 2, 1, 2), second = helper.spawn(EntityType.PIG, 4, 1, 2);
-		Map<Pig, LivingEntity> attackers = Map.of(first, helper.makeMockPlayer(GameType.SURVIVAL), second, helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 4));
+		Map<Pig, LivingEntity> attackers = Map.of(first, helper.makeMockPlayer(GameType.SURVIVAL), second,
+			helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 4));
 		attackers.keySet().forEach(pig -> replace(pig, bite(helper, ", \"windup\": true")));
 		helper.runAfterDelay(5, () -> {
 			attackers.forEach((pig, attacker) -> {
@@ -213,7 +219,8 @@ public class GoalTests {
 	public static void stopKnowsAnInterrupt(GameTestHelper helper) {
 		Scripts scripts = load(helper, "goals/slam", """
 			{"entities": "minecraft:pig", "priority": 0, "cooldown": 10, "can_start": true, "phases": [
-				{"name": "wind", "duration": 0.5, "windup": true, "start": [{"type": "play_animation", "of": "$this", "animation": "ucmgametest:test.loop"}]}],
+				{"name": "wind", "duration": 0.5, "windup": true, "start": [{"type": "play_animation", "of": "$this",
+					"animation": "ucmgametest:test.loop"}]}],
 			"stop": [%s, {"type": "if", "condition": "$interrupted", "then": [%s]}]}""".formatted(counter("goal_stops"), counter("goal_ticks")));
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		Pig hit = helper.spawn(EntityType.PIG, 2, 1, 2);
@@ -263,7 +270,8 @@ public class GoalTests {
 	@GameTest(template = "empty", timeoutTicks = 80)
 	public static void cooldownFromABlock(GameTestHelper helper) {
 		Scripts scripts = load(helper, "goals/once", """
-			{"entities": "minecraft:pig", "priority": 0, "cooldown": {"type": "add", "a": "$wait", "b": 1}, "state": {"wait": "number"}, "can_start": true, "can_continue": false,
+			{"entities": "minecraft:pig", "priority": 0, "cooldown": {"type": "add", "a": "$wait", "b": 1}, "state": {"wait": "number"},
+				"can_start": true, "can_continue": false,
 			"start": [%s, {"type": "set_var", "name": "wait", "value": 1}], "stop": [%s]}""".formatted(counter("goal_starts"), counter("goal_stops")));
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
@@ -357,7 +365,8 @@ public class GoalTests {
 			{"entities": "minecraft:pig", "priority": 0, "can_start": true, "phases": [{"name": "a"}, {"name": "b", "duration": 1}]}""", "goals/good", """
 			{"entities": "minecraft:pig", "priority": 0, "can_start": true, "phases": [{"name": "a", "duration": 1}, {"name": "b"}]}""");
 		List<String> errors = scripts.errors().stream().map(e -> e.file().getPath() + " " + e.path()).sorted().toList();
-		helper.assertValueEqual(List.of("goals/bad_cooldown cooldown", "goals/bad_flag flags[1]", "goals/bad_phase phases[0]", "goals/no_start can_start"), errors, "errors " + scripts.errors());
+		helper.assertValueEqual(List.of("goals/bad_cooldown cooldown", "goals/bad_flag flags[1]", "goals/bad_phase phases[0]",
+			"goals/no_start can_start"), errors, "errors " + scripts.errors());
 		helper.assertValueEqual(List.of(id("goals/good")), scripts.goals().stream().map(GoalScript::file).toList(), "loaded goals");
 		helper.succeed();
 	}

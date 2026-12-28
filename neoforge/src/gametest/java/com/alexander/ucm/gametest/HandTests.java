@@ -75,7 +75,6 @@ public class HandTests {
 		return Move.Hit.plain(InteractionHand.OFF_HAND, 1, 0, 0, false, false);
 	}
 
-	// plays it and reports the hit the way a client does
 	private static void hitLeft(ServerPlayer player, LivingEntity target) {
 		Animator.play(player, animation(), 1, 0, 0, null, false, Map.of());
 		Animator.hit(player, id("hands.left"), Animator.active(player).getFirst().number(), 0, List.of(target.getId()));
@@ -90,7 +89,6 @@ public class HandTests {
 		diamond.setDamageValue(damage);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
 		player.setItemInHand(InteractionHand.OFF_HAND, diamond);
-		// attribute modifiers apply on the next tick
 		player.doTick();
 		return player;
 	}
@@ -140,16 +138,17 @@ public class HandTests {
 		inventory.setItem(1, new ItemStack(Items.IRON_AXE));
 		for (int slot : new int[] {1, 2, 1, 0}) {
 			inventory.selected = slot;
-			double right = Effects.swingSpeed(player, InteractionHand.MAIN_HAND, animation()), left = Effects.swingSpeed(player, InteractionHand.OFF_HAND, animation());
+			double right = Effects.swingSpeed(player, InteractionHand.MAIN_HAND, animation()),
+				left = Effects.swingSpeed(player, InteractionHand.OFF_HAND, animation());
 			player.doTick();
-			double later = Effects.swingSpeed(player, InteractionHand.MAIN_HAND, animation()), leftLater = Effects.swingSpeed(player, InteractionHand.OFF_HAND, animation());
+			double later = Effects.swingSpeed(player, InteractionHand.MAIN_HAND, animation()),
+				leftLater = Effects.swingSpeed(player, InteractionHand.OFF_HAND, animation());
 			helper.assertTrue(Math.abs(right - later) < 0.001, "slot " + slot + " plays at " + right + ", a tick later " + later);
 			helper.assertTrue(Math.abs(left - leftLater) < 0.001, "slot " + slot + " plays at " + left + " for the off hand, a tick later " + leftLater);
 		}
 		done(helper, player);
 	}
 
-	// things a hurt script can do while the hands are swapped
 	@GameTest(template = "empty")
 	public static void offHandHitStartsMoves(GameTestHelper helper) {
 		ServerPlayer player = dual(helper, 0);
@@ -160,7 +159,6 @@ public class HandTests {
 		watched = zombie;
 		midHit = () -> {
 			helper.assertValueEqual("dual", Scripts.current().moves().weapon(player).id().getPath(), "weapon file during the hit");
-			// always crits
 			Hits.attack(player, other, Move.Hit.plain(InteractionHand.MAIN_HAND, 1, 0, 0, false, true), true, null);
 			played[0] = PlayerAttacks.play(player, Scripts.current().attacks().attack(id("hands_turret")), true);
 		};
@@ -193,7 +191,8 @@ public class HandTests {
 	public static void offHandHitKeepsExtraHearts(GameTestHelper helper) {
 		ServerPlayer player = dual(helper, 0);
 		player.getMainHandItem().set(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.builder()
-			.add(Attributes.MAX_HEALTH, new AttributeModifier(id("hearts"), 10, AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND).build());
+			.add(Attributes.MAX_HEALTH, new AttributeModifier(id("hearts"), 10, AttributeModifier.Operation.ADD_VALUE),
+				EquipmentSlotGroup.MAINHAND).build());
 		player.doTick();
 		player.setHealth(30);
 		Zombie zombie = zombie(helper, 2.5);
@@ -234,7 +233,8 @@ public class HandTests {
 		AttributeInstance fall = player.getAttribute(Attributes.SAFE_FALL_DISTANCE);
 		fall.addPermanentModifier(new AttributeModifier(id("shared"), 3, AttributeModifier.Operation.ADD_VALUE));
 		player.getOffhandItem().set(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.builder()
-			.add(Attributes.SAFE_FALL_DISTANCE, new AttributeModifier(id("shared"), 2, AttributeModifier.Operation.ADD_MULTIPLIED_BASE), EquipmentSlotGroup.MAINHAND).build());
+			.add(Attributes.SAFE_FALL_DISTANCE, new AttributeModifier(id("shared"), 2, AttributeModifier.Operation.ADD_MULTIPLIED_BASE),
+				EquipmentSlotGroup.MAINHAND).build());
 		CompoundTag before = fall.save();
 		Zombie zombie = zombie(helper, 2.5);
 		double[] during = new double[1];

@@ -70,11 +70,9 @@ class AnimationTests {
 		assertEquals(2, wave.length());
 		assertEquals(Animation.Loop.LOOP, wave.loop());
 
-		// linear halfway is -45, 0, 22.5 degrees
 		Animation.Channel arm = wave.bones().get("right_arm").rotation();
 		assertSample(arm, 0.5f, -0.785398f, 0, 0.392699f);
 		assertSample(arm, wave.wrap(2.5f), -0.785398f, 0, 0.392699f);
-		// step holds post with y flipped, then the last key holds
 		Animation.Channel position = wave.bones().get("right_arm").position();
 		assertSample(position, 0.5f, 0, -2, 0);
 		assertSample(position, 1.5f, 4, 0, 0);
@@ -143,11 +141,9 @@ class AnimationTests {
 			}}}}""");
 		assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		Animation wave = scripts.animation(id("m.wave"));
-		// 30 * sin(90) and 30 * sin(45) degrees
 		assertSample(wave.bones().get("a").rotation(), 0.25f, 0.523599f, 0, 0);
 		assertSample(wave.bones().get("a").rotation(), 0.125f, 0.37024f, 0, 0);
 		assertSample(wave.bones().get("a").rotation(), 0.5f, 0, 0, 0);
-		// y of the first key is 4 * t, then negated
 		assertSample(wave.bones().get("b").position(), 0.25f, 0, -2.25f, 0);
 		assertSample(wave.bones().get("b").position(), 0.5f, 0, -4, 0);
 		assertSample(wave.bones().get("c").scale(), 0.5f, 1.5f, 1.5f, 1.5f);
@@ -172,7 +168,6 @@ class AnimationTests {
 		assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		Map<String, Animation.Bone> bones = scripts.animation(id("e.moves")).bones();
 		assertSample(bones.get("in_quad").position(), 0.5f, 2.5f, 0, 0);
-		// keyframe 2 has no easing, so 1 to 2 stays linear
 		assertSample(bones.get("in_quad").position(), 1.5f, 15, 0, 0);
 		assertSample(bones.get("out_quad").position(), 0.5f, 7.5f, 0, 0);
 		assertSample(bones.get("in_out_sine").position(), 0.5f, 5, 0, 0);
@@ -229,7 +224,8 @@ class AnimationTests {
 		Animation animation = load("animations/zombie", ZOMBIE).animation(id("zombie.wave"));
 		for (int late = 0; late <= 6; late++) {
 			long next = 100 + late;
-			Playing slow = new Playing(animation, 0, 1, 0, 0, null, true, true, true, 0).stop(100, 6), cut = slow.stop(next, 3), started = new Playing(animation, next, 1, 3, 0);
+			Playing slow = new Playing(animation, 0, 1, 0, 0, null, true, true, true, 0).stop(100, 6), cut = slow.stop(next, 3),
+				started = new Playing(animation, next, 1, 3, 0);
 			assertEquals(slow.weight(next), cut.weight(next), 1e-5f, "jumps " + late + " ticks in");
 			for (double at = next; at <= next + 3; at += 0.125) assertTrue(cut.weight(at) + started.weight(at) < 1.0001f, late + " ticks in, at " + at);
 			assertTrue(cut.done(next + 3), "still there " + late + " ticks in");

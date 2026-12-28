@@ -50,7 +50,6 @@ class WalkTests {
 	void aPushUpComesBackDown() {
 		Walk walk = open("{\"movement\": {\"from\": 0.1, \"to\": 0.2, \"impulse\": [0, 0.4984, 0]}}").walk();
 		assertAt(0, 0, walk, 0.1F);
-		// a jump adds the push on top of gravity while standing
 		assertEquals(1.25, walk.spots().stream().mapToDouble(Vec3::y).max().orElseThrow(), 0.01);
 		assertAt(0, 0, walk, 1);
 	}
@@ -59,7 +58,6 @@ class WalkTests {
 	void rowsAddUp() {
 		String second = "{\"from\": 0.6, \"to\": 0.8, \"keyframes\": {\"0.8\": [1, 0, 0]}}";
 		assertAt(3, 0, open("{\"movement\": [" + LUNGE + ", " + second + "]}").walk(), 1);
-		// typo in the first row's "from"
 		Rows rows = open("{\"movement\": [" + LUNGE.replace("from", "form") + ", " + second + "]}");
 		assertAt(0, 0, rows.walk(), 0.6F);
 		assertAt(1, 0, rows.walk(), 1);
@@ -73,7 +71,9 @@ class WalkTests {
 	@Test
 	void keyframesFallAlong() {
 		for (double up : new double[]{0, 0.5}) {
-			Rows rows = open("{\"movement\": [{\"from\": 0.1, \"to\": 0.2, \"impulse\": [0, 0.65, 0]}, {\"from\": 0.5, \"to\": 0.8, \"keyframes\": {\"0.8\": [2, " + up + ", 0]}}]}");
+			Rows rows = open("{\"movement\": [{\"from\": 0.1, \"to\": 0.2, \"impulse\": [0, 0.65, 0]}, "
+				+ "{\"from\": 0.5, \"to\": 0.8, \"keyframes\": {\"0.8\": [2, "
+				+ up + ", 0]}}]}");
 			Walk walk = rows.walk();
 			assertTrue(walk.origin(rows.movement(new Spot(Kind.MOVEMENT, "1")), 0.8F).add(2, up, 0).distanceTo(walk.at(0.8F)) < 0.01, "up " + up);
 		}
@@ -93,7 +93,6 @@ class WalkTests {
 		for (String more : List.of("", ", \"reset\": true")) {
 			assertLands("{\"movement\": " + push.formatted("1, 0, 0", more) + "}", new Vec3(3, 0, -1));
 			assertLands("{\"movement\": " + push.formatted("0.3, 0.42, 0", more) + "}", new Vec3(5, 0, 2));
-			// the second row starts while the mob is still in the air
 			String next = ", {\"from\": 0.4, \"to\": 0.6, \"keyframes\": {\"0.6\": [1, 0, 0]}}]}";
 			assertLands("{\"movement\": [" + push.formatted("0.3, 0.5, 0", more) + next, new Vec3(2, 2, 0.5));
 			assertLands("{\"movement\": [" + push.formatted("0.3, 0.5, 0", more) + next, new Vec3(2, 0, 0.5));
@@ -105,12 +104,14 @@ class WalkTests {
 
 	@Test
 	void staysWithoutMovement() {
-		for (Vec3 spot : open("{\"hitboxes\": {\"from\": 0.2, \"to\": 0.4, \"shape\": \"sphere\", \"range\": 3}}").walk().spots()) assertEquals(Vec3.ZERO, spot);
+		for (Vec3 spot
+			: open("{\"hitboxes\": {\"from\": 0.2, \"to\": 0.4, \"shape\": \"sphere\", \"range\": 3}}").walk().spots()) assertEquals(Vec3.ZERO, spot);
 	}
 
 	@Test
 	void readAgainAfterAnEdit() {
-		Rows rows = open("{\"hitboxes\": [{\"from\": 0.2, \"to\": 0.4, \"shape\": \"arc\"}, {\"from\": 0.2, \"to\": 0.4, \"shape\": \"sphere\", \"range\": 3}]}");
+		Rows rows = open("""
+			{"hitboxes": [{"from": 0.2, "to": 0.4, "shape": "arc"}, {"from": 0.2, "to": 0.4, "shape": "sphere", "range": 3}]}""");
 		Spot broken = new Spot(Kind.HITBOXES, "0");
 		assertNull(rows.hitbox(broken));
 		assertEquals(1, rows.hitboxes().size());
@@ -150,10 +151,8 @@ class WalkTests {
 	void thrownTouches() {
 		String thrown = "{\"hitboxes\": [{\"from\": 0.2, \"shape\": \"thrown\", \"range\": 8%s}]}";
 		float hit = touched(thrown.formatted(""), 4);
-		// 3.3 blocks of side distance at 1.2 blocks per tick
 		assertEquals(0.2 + 3.3 / 1.2 / 20, hit, 0.01);
 		assertEquals(Float.NaN, touched(thrown.formatted(""), 12));
-		// the throw flies over the short target and hits it on the way back
 		EntityDimensions low = EntityDimensions.scalable(1.4F, 0.9F);
 		assertTrue(touched(thrown.formatted(""), low, 2) > 0.2 + 8 / 1.2 / 20);
 		assertEquals(Float.NaN, touched(thrown.formatted(", \"returns\": false"), low, 2));

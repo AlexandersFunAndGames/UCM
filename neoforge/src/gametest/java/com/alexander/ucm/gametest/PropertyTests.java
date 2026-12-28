@@ -36,7 +36,8 @@ public class PropertyTests {
 	@GameTest(template = "empty")
 	public static void noAiOnMob(GameTestHelper helper) {
 		Scripts scripts = Scripts.load(Map.<ResourceLocation, JsonElement>of(id("functions/freeze"), JsonParser.parseString("""
-			{"params": {"e": "entity"}, "body": [{"type": "set", "property": "no_ai", "of": {"type": "as_mob", "entity": "$e"}, "value": true}]}""")), Side.SERVER, helper.getLevel().registryAccess());
+			{"params": {"e": "entity"}, "body": [{"type": "set", "property": "no_ai", "of": {"type": "as_mob", "entity": "$e"},
+				"value": true}]}""")), Side.SERVER, helper.getLevel().registryAccess());
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
 		helper.assertFalse(zombie.isNoAi(), "zombie starts without AI");
 		call(helper, scripts, "freeze", zombie);

@@ -67,7 +67,8 @@ class CopyTests {
 		assertFalse(Animations.parse(FILE, "a", json("{" + OF + "}")).replaces());
 		assertEquals(1, errors("{\"replaces_original\": true}").size());
 		assertEquals(1, errors("{" + OF + ", \"replaces_original\": \"yes\"}").size());
-		assertTrue(errors("{\"copy_of\": {\"file\": \"No Good\", \"animation\": \"a\"}}").getFirst().startsWith("animations.a.copy_of"), errors("{\"copy_of\": \"a\"}").toString());
+		assertTrue(errors("{\"copy_of\": {\"file\": \"No Good\", \"animation\": \"a\"}}").getFirst().startsWith("animations.a.copy_of"),
+			errors("{\"copy_of\": \"a\"}").toString());
 	}
 
 	@Test
@@ -92,7 +93,8 @@ class CopyTests {
 
 	@Test
 	void copyKeepsTheRest() {
-		JsonObject original = json("{\"loop\": \"loop\", \"animation_length\": 2, \"sound_effects\": {\"0.5\": {\"effect\": \"roar\"}}, \"bones\": {}}"), before = original.deepCopy();
+		JsonObject original = json("{\"loop\": \"loop\", \"animation_length\": 2, \"sound_effects\": {\"0.5\": {\"effect\": \"roar\"}}, \"bones\": {}}"),
+			before = original.deepCopy();
 		JsonObject copy = GeckoJson.copy(original, ATTACK, new TreeSet<>());
 		assertEquals(before, original);
 		assertEquals(original.get("sound_effects"), copy.get("sound_effects"));
@@ -106,9 +108,12 @@ class CopyTests {
 
 	@Test
 	void keysReadLikeGeckoLib() {
-		assertEquals(json("{\"1\": {\"vector\": [1, 2, 3], \"easing\": \"catmullrom\"}}"), copied("{\"1\": {\"post\": {\"vector\": [1, 2, 3]}, \"lerp_mode\": \"catmullrom\"}}"));
-		assertEquals(json("{\"1\": {\"vector\": [1, 2, 3], \"easing\": \"step\", \"easingArgs\": [5]}}"), copied("{\"1\": {\"vector\": [1, 2, 3], \"easing\": \"step\", \"easingArgs\": [5], \"lerp_mode\": \"catmullrom\"}}"));
-		assertEquals(json("{\"1\": {\"pre\": [0, 0, 0], \"post\": [1, 2, 3]}}"), copied("{\"1\": {\"pre\": {\"vector\": [0, 0, 0]}, \"post\": [1, 2, 3], \"lerp_mode\": \"catmullrom\", \"easing\": \"easeOutQuad\"}}"));
+		assertEquals(json("{\"1\": {\"vector\": [1, 2, 3], \"easing\": \"catmullrom\"}}"),
+			copied("{\"1\": {\"post\": {\"vector\": [1, 2, 3]}, \"lerp_mode\": \"catmullrom\"}}"));
+		assertEquals(json("{\"1\": {\"vector\": [1, 2, 3], \"easing\": \"step\", \"easingArgs\": [5]}}"),
+			copied("{\"1\": {\"vector\": [1, 2, 3], \"easing\": \"step\", \"easingArgs\": [5], \"lerp_mode\": \"catmullrom\"}}"));
+		assertEquals(json("{\"1\": {\"pre\": [0, 0, 0], \"post\": [1, 2, 3]}}"),
+			copied("{\"1\": {\"pre\": {\"vector\": [0, 0, 0]}, \"post\": [1, 2, 3], \"lerp_mode\": \"catmullrom\", \"easing\": \"easeOutQuad\"}}"));
 		assertEquals(JsonParser.parseString("[1, 2, 3]"), copied("{\"vector\": [1, 2, 3], \"easing\": \"easeOutQuad\"}"));
 		Set<String> unknown = new TreeSet<>();
 		assertEquals(json("{\"1\": {\"vector\": [1, 2, 3]}}"), copied("{\"1\": {\"vector\": [1, 2, 3], \"easing\": \"easeSideways\"}}", unknown));
@@ -120,7 +125,8 @@ class CopyTests {
 	void brokenFormulas() {
 		assertEquals(json("{\"0\": [0, 1, \"-q.anim_time\"], \"1\": {\"vector\": [0, 0, 0], \"easing\": \"step\"}}"),
 			copied("{\"0\": [\"-\", 1, \"-q.anim_time\"], \"1\": {\"vector\": [\" - \", \"-\", 0], \"easing\": \"step\"}}"));
-		JsonObject animation = GeckoJson.copy(json("{\"bones\": {\"arm\": {\"scale\": {\"0\": [\"-(NaN-(math.sin(90) * 3))\", \"20 * -4 -NaN\", 0]}}}}"), ATTACK, new TreeSet<>());
+		JsonObject animation = GeckoJson.copy(json("{\"bones\": {\"arm\": {\"scale\": {\"0\": [\"-(NaN-(math.sin(90) * 3))\", \"20 * -4 -NaN\", 0]}}}}"),
+			ATTACK, new TreeSet<>());
 		Vector3f out = new Vector3f();
 		Animations.parse(FILE, "a", animation).bones().get("arm").scale().sample(0, new MolangContext(), out);
 		assertEquals(new Vector3f(3, -80, 0), out);
@@ -128,7 +134,8 @@ class CopyTests {
 
 	@Test
 	void geckoLibGetsTwoKeys() {
-		JsonObject split = GeckoJson.toGecko(json("{\"bones\": {\"arm\": {\"rotation\": {\"0\": [0, 0, 0], \"1\": {\"pre\": [1, 1, 1], \"post\": [2, 2, 2], \"easing\": \"easeInQuad\"}}}}}"));
+		JsonObject split = GeckoJson.toGecko(json("""
+				{"bones": {"arm": {"rotation": {"0": [0, 0, 0], "1": {"pre": [1, 1, 1], "post": [2, 2, 2], "easing": "easeInQuad"}}}}}"""));
 		assertEquals(json("{\"0\": [0, 0, 0], \"0.999\": {\"vector\": [1, 1, 1], \"easing\": \"easeInQuad\"}, \"1\": [2, 2, 2]}"), rotation(split));
 	}
 
@@ -136,17 +143,23 @@ class CopyTests {
 	void geckoLibGetsThreeNumbers() {
 		Clip clip = new Clip(FILE, "a", json("{\"animation_length\": 1, \"bones\": {\"arm\": {\"scale\": 1.5}}}"));
 		clip.set("arm", Animations.Kind.SCALE, 0.5F, 1, 2, 3);
-		assertEquals(json("{\"0\": [1.5, 1.5, 1.5], \"0.5\": [1, 2, 3]}"), GeckoJson.toGecko(clip.json()).getAsJsonObject("bones").getAsJsonObject("arm").get("scale"));
+		assertEquals(json("{\"0\": [1.5, 1.5, 1.5], \"0.5\": [1, 2, 3]}"),
+			GeckoJson.toGecko(clip.json()).getAsJsonObject("bones").getAsJsonObject("arm").get("scale"));
 		JsonObject keys = json("{\"bones\": {\"arm\": {\"scale\": {\"0\": {\"vector\": 2, \"easing\": \"step\"}, \"1\": {\"pre\": 1, \"post\": {\"vector\": 2}}}}}}");
-		assertEquals(json("{\"0\": {\"vector\": [2, 2, 2], \"easing\": \"step\"}, \"1\": {\"pre\": [1, 1, 1], \"post\": [2, 2, 2]}}"), GeckoJson.toGecko(keys).getAsJsonObject("bones").getAsJsonObject("arm").get("scale"));
+		assertEquals(json("{\"0\": {\"vector\": [2, 2, 2], \"easing\": \"step\"}, \"1\": {\"pre\": [1, 1, 1], \"post\": [2, 2, 2]}}"),
+			GeckoJson.toGecko(keys).getAsJsonObject("bones").getAsJsonObject("arm").get("scale"));
 	}
 
 	// Float.parseFloat accepts all of these as a key time
 	@Test
 	void oddKeyTimes() {
-		String key = "{\"pre\": [1, 1, 1], \"post\": [2, 2, 2], \"easing\": \"easeInQuad\"}", at1 = "{\"0.999\": {\"vector\": [1, 1, 1], \"easing\": \"easeInQuad\"}, \"1\": [2, 2, 2]}";
-		for (String time : List.of("1f", " 1", "1.0", "1e0")) assertEquals(json(at1), rotation(GeckoJson.toGecko(json("{\"bones\": {\"arm\": {\"rotation\": {\"" + time + "\": " + key + "}}}}"))), time);
-		assertEquals(json("{\"0\": [2, 2, 2]}"), rotation(GeckoJson.toGecko(json("{\"bones\": {\"arm\": {\"rotation\": {\"1e-999999999\": " + key + "}}}}"))));
+		String key = "{\"pre\": [1, 1, 1], \"post\": [2, 2, 2], \"easing\": \"easeInQuad\"}",
+			at1 = "{\"0.999\": {\"vector\": [1, 1, 1], \"easing\": \"easeInQuad\"}, \"1\": [2, 2, 2]}";
+		for (String time : List.of("1f", " 1", "1.0", "1e0"))
+			assertEquals(json(at1), rotation(GeckoJson.toGecko(json("{\"bones\": {\"arm\": {\"rotation\": {\"" + time + "\": " + key
+				+ "}}}}"))), time);
+		assertEquals(json("{\"0\": [2, 2, 2]}"), rotation(GeckoJson.toGecko(json("{\"bones\": {\"arm\": {\"rotation\": {\"1e-999999999\": " + key
+			+ "}}}}"))));
 	}
 
 	// geckolib ends a 0 length animation right away, a single pose needs no length
@@ -160,7 +173,8 @@ class CopyTests {
 
 	@Test
 	void copiesPlayLikeTheRest() {
-		String bones = "\"bones\": {\"arm\": {\"scale\": {\"0\": [0, 0, 0], \"1\": [1, 1, 1], \"2\": {\"vector\": [3, 3, 3], \"easing\": \"catmullrom\"}, \"3\": {\"vector\": [4, 4, 4], \"easing\": \"easeInQuint\"}}}}}";
+		String bones = "\"bones\": {\"arm\": {\"scale\": {\"0\": [0, 0, 0], \"1\": [1, 1, 1], "
+			+ "\"2\": {\"vector\": [3, 3, 3], \"easing\": \"catmullrom\"}, \"3\": {\"vector\": [4, 4, 4], \"easing\": \"easeInQuint\"}}}}}";
 		for (String start : List.of("{", "{" + OF + ", ")) {
 			Animation.Channel scale = Animations.parse(FILE, "a", json(start + bones)).bones().get("arm").scale();
 			assertEquals(2, at(scale, 1.5F), 1e-4);
@@ -171,7 +185,8 @@ class CopyTests {
 	// geckolib splines only see pre of a split key, our own animations keep the key before
 	@Test
 	void curveAfterASplitKey() {
-		String keys = "{\"0\": [0, 0, 0], \"1\": {\"pre\": [1, 1, 1], \"post\": [1, 1, 1]}, \"2\": {\"vector\": [3, 3, 3], \"easing\": \"catmullrom\"}, \"3\": [4, 4, 4]}";
+		String keys = """
+				{"0": [0, 0, 0], "1": {"pre": [1, 1, 1], "post": [1, 1, 1]}, "2": {"vector": [3, 3, 3], "easing": "catmullrom"}, "3": [4, 4, 4]}""";
 		JsonObject own = json("{\"bones\": {\"arm\": {\"scale\": " + keys + "}}}");
 		assertEquals(2, at(Animations.parse(FILE, "a", own).bones().get("arm").scale(), 1.5F), 1e-4);
 		assertEquals(1.9375F, at(Animations.parse(FILE, "a", GeckoJson.copy(own, ATTACK, new TreeSet<>())).bones().get("arm").scale(), 1.5F), 1e-4);

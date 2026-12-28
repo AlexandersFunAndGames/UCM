@@ -128,7 +128,8 @@ public class HitTests {
 		helper.runAfterDelay(1, () -> {
 			float expected = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE) * 1.2F;
 			report(player, "hits.slash", target, far);
-			helper.assertTrue(Math.abs(target.getMaxHealth() - target.getHealth() - expected) < 0.01F, "damage " + (target.getMaxHealth() - target.getHealth()) + ", expected " + expected);
+			helper.assertTrue(Math.abs(target.getMaxHealth() - target.getHealth() - expected) < 0.01F,
+				"damage " + (target.getMaxHealth() - target.getHealth()) + ", expected " + expected);
 			helper.assertTrue(Hits.stunned(target), "target isn't stunned");
 			helper.assertValueEqual(far.getMaxHealth(), far.getHealth(), "zombie past range and slack");
 			float health = target.getHealth();
@@ -165,8 +166,8 @@ public class HitTests {
 		Player swinging = helper.makeMockPlayer(GameType.SURVIVAL);
 		swinging.moveTo(helper.absoluteVec(new Vec3(2.5, 0, 1.5)), 0, 0);
 		swinging.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREEZE_ROD));
-		// heavy winds up from tick 4 to 8
-		helper.runAfterDelay(60, () -> helper.assertTrue(PlayerAttacks.play(swinging, Scripts.current().attacks().attack(id("heavy")), false), "heavy didn't start"));
+		helper.runAfterDelay(60, () -> helper.assertTrue(PlayerAttacks.play(swinging, Scripts.current().attacks().attack(id("heavy")), false),
+			"heavy didn't start"));
 		helper.runAfterDelay(65, () -> AttackFileTests.request(winding, "heavy", 1));
 		helper.runAfterDelay(70, () -> {
 			helper.assertTrue(Hits.open(winding) && !Hits.open(swinging), "windup check");
@@ -178,8 +179,10 @@ public class HitTests {
 			helper.getLevel().getServer().setPvpAllowed(pvp);
 			helper.assertTrue(hurt, "interrupt hit didn't hurt");
 			helper.assertTrue(Hits.attack(attacker, swinging, GoalTests.STAGGER, true, null), "plain hit didn't hurt");
-			helper.assertTrue(Math.abs(swinging.getMaxHealth() - swinging.getHealth() - base) < 0.01F, "plain damage " + (swinging.getMaxHealth() - swinging.getHealth()));
-			helper.assertTrue(Math.abs(winding.getMaxHealth() - winding.getHealth() - base * 3) < 0.01F, "interrupt damage " + (winding.getMaxHealth() - winding.getHealth()));
+			helper.assertTrue(Math.abs(swinging.getMaxHealth() - swinging.getHealth() - base) < 0.01F,
+				"plain damage " + (swinging.getMaxHealth() - swinging.getHealth()));
+			helper.assertTrue(Math.abs(winding.getMaxHealth() - winding.getHealth() - base * 3) < 0.01F,
+				"interrupt damage " + (winding.getMaxHealth() - winding.getHealth()));
 			helper.assertFalse(PlayerAttacks.playing(winding, null), "interrupted attack kept running");
 		});
 		helper.runAfterDelay(81, () -> {
@@ -201,7 +204,6 @@ public class HitTests {
 		Zombie walkIn = zombie(helper, 2.5, 7.5);
 		Zombie slack = zombie(helper, 1.5, 3.0);
 		Zombie after = zombie(helper, 3.5, 3.0);
-		// no AI, or they wander off between the hits
 		for (Zombie zombie : List.of(walkIn, slack, after)) zombie.setNoAi(true);
 		helper.runAfterDelay(1, () -> {
 			report(player, "hits.slash", walkIn);
@@ -238,7 +240,8 @@ public class HitTests {
 			float expected = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE) * 1.5F;
 			int sounds = critSounds;
 			report(player, "hits.crit", target);
-			helper.assertTrue(Math.abs(target.getMaxHealth() - target.getHealth() - expected) < 0.01F, "damage " + (target.getMaxHealth() - target.getHealth()) + ", expected " + expected);
+			helper.assertTrue(Math.abs(target.getMaxHealth() - target.getHealth() - expected) < 0.01F,
+				"damage " + (target.getMaxHealth() - target.getHealth()) + ", expected " + expected);
 			helper.assertValueEqual(sounds + 1, critSounds, "crit sounds");
 		});
 		helper.runAfterDelay(3, () -> {
@@ -270,15 +273,16 @@ public class HitTests {
 			float damage = (float) never.getAttributeValue(Attributes.ATTACK_DAMAGE);
 			report(never, "hits.crit_never", spared);
 			report(vanilla, "hits.crit_vanilla", target);
-			helper.assertTrue(Math.abs(spared.getMaxHealth() - spared.getHealth() - damage) < 0.01F, "crit false did " + (spared.getMaxHealth() - spared.getHealth()));
-			helper.assertTrue(Math.abs(target.getMaxHealth() - target.getHealth() - damage * 1.5F) < 0.01F, "no crit did " + (target.getMaxHealth() - target.getHealth()));
+			helper.assertTrue(Math.abs(spared.getMaxHealth() - spared.getHealth() - damage) < 0.01F,
+				"crit false did " + (spared.getMaxHealth() - spared.getHealth()));
+			helper.assertTrue(Math.abs(target.getMaxHealth() - target.getHealth() - damage * 1.5F) < 0.01F,
+				"no crit did " + (target.getMaxHealth() - target.getHealth()));
 			PlayerAttacks.forget(never);
 			Animator.forget(never);
 			done(helper, vanilla);
 		});
 	}
 
-	// the client reports what the blade touched, the server only knows the reach
 	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void bladeHitsTheFirstTargetHarder(GameTestHelper helper) {
 		Player player = attacking(helper, "hits_cut");
@@ -290,8 +294,10 @@ public class HitTests {
 			report(player, "hits.cut", walled, far, first, second);
 			helper.assertValueEqual(walled.getMaxHealth(), walled.getHealth(), "health behind the wall");
 			helper.assertValueEqual(far.getMaxHealth(), far.getHealth(), "health past the reach");
-			helper.assertTrue(Math.abs(first.getMaxHealth() - first.getHealth() - damage) < 0.01F, "first took " + (first.getMaxHealth() - first.getHealth()) + ", not " + damage);
-			helper.assertTrue(Math.abs(second.getMaxHealth() - second.getHealth() - damage / 2) < 0.01F, "second took " + (second.getMaxHealth() - second.getHealth()) + ", not " + damage / 2);
+			helper.assertTrue(Math.abs(first.getMaxHealth() - first.getHealth() - damage) < 0.01F,
+				"first took " + (first.getMaxHealth() - first.getHealth()) + ", not " + damage);
+			helper.assertTrue(Math.abs(second.getMaxHealth() - second.getHealth() - damage / 2) < 0.01F,
+				"second took " + (second.getMaxHealth() - second.getHealth()) + ", not " + damage / 2);
 			done(helper, player);
 		});
 	}
@@ -307,7 +313,6 @@ public class HitTests {
 		Zombie near = zombie(helper, 2.5, 2.5), tip = zombie(helper, 2.5, 4.2);
 		helper.runAfterDelay(1, () -> {
 			float damage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-			// the tip row can't hit the near one
 			report(player, "hits.edge", near);
 			helper.assertTrue(lost(near) == 0, "the tip row took " + lost(near) + " from the near one");
 			Animator.hit(player, id("hits.edge"), -1, 1, List.of(near.getId()));
@@ -348,14 +353,14 @@ public class HitTests {
 			health[0] = target.getHealth();
 			helper.assertTrue(health[0] < target.getMaxHealth() && heavy.getHealth() < heavy.getMaxHealth(), "launch didn't hurt");
 		});
-		// move the player up one block per tick, then back down
 		for (int tick = 2; tick <= 9; tick++) {
 			double height = Math.min(tick - 1, 9 - tick);
 			// the carry runs at tick end, check the 4 block top a tick later
 			boolean top = tick == 6;
 			helper.runAfterDelay(tick, () -> {
 				if (top) {
-					helper.assertTrue(Math.abs(target.getY() - player.getY()) < 0.3, "target at " + (target.getY() - ground.y) + ", player at " + (player.getY() - ground.y));
+					helper.assertTrue(Math.abs(target.getY() - player.getY()) < 0.3,
+						"target at " + (target.getY() - ground.y) + ", player at " + (player.getY() - ground.y));
 					helper.assertTrue(Hits.stunned(target), "held target isn't stunned");
 					helper.assertTrue(heavy.getY() - ground.y < 0.5, "heavy one went along");
 					report(player, "hits.launch", target);
@@ -365,7 +370,8 @@ public class HitTests {
 			});
 		}
 		helper.runAfterDelay(10, () -> {
-			helper.assertTrue(target.getY() - ground.y < 0.3 && target.getHealth() == health[0], "target came down at " + (target.getY() - ground.y) + " with " + target.getHealth());
+			helper.assertTrue(target.getY() - ground.y < 0.3 && target.getHealth() == health[0],
+				"target came down at " + (target.getY() - ground.y) + " with " + target.getHealth());
 			Animator.skipRow(player, id("hits.launch"), -1, 0);
 			Animator.hit(player, id("hits.launch"), -1, 1, List.of(target.getId()));
 			helper.assertTrue(target.getHealth() < health[0], "impact didn't hurt");
@@ -415,7 +421,8 @@ public class HitTests {
 		helper.runAfterDelay(2, () -> player.setPos(ground.add(0, 200, 0)));
 		helper.runAfterDelay(3, () -> player.setPos(ground.add(0, 1, 0)));
 		helper.runAfterDelay(4, () -> {
-			helper.assertTrue(target.position().distanceTo(helper.absoluteVec(new Vec3(4.5, 0, 4.5))) < 1.5, "went along to " + target.position().subtract(ground));
+			helper.assertTrue(target.position().distanceTo(helper.absoluteVec(new Vec3(4.5, 0, 4.5))) < 1.5,
+				"went along to " + target.position().subtract(ground));
 			done(helper, player);
 		});
 	}
@@ -447,7 +454,6 @@ public class HitTests {
 		return player.getHealth() < player.getMaxHealth();
 	}
 
-	// hits_crit ends after 3 ticks, its hit reports can arrive 2 ticks later
 	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void aStopDropsLateHits(GameTestHelper helper) {
 		Player player = attacking(helper, "hits_crit");
@@ -462,7 +468,6 @@ public class HitTests {
 		});
 	}
 
-	// dash waits for the sprint
 	@GameTest(template = "empty")
 	public static void aStopRefusesAWaitingRequest(GameTestHelper helper) {
 		ServerPlayer player = AttackFileTests.player(helper);
@@ -483,7 +488,6 @@ public class HitTests {
 		helper.runAfterDelay(4, () -> {
 			PlayerAttacks.tick(player);
 			helper.assertFalse(PlayerAttacks.playing(player, null), "hits_crit still runs");
-			// slash_1 needs a blaze rod
 			PlayerAttacks.request(player, id("slash_1"), 1, 0, 1);
 			helper.assertFalse(PlayerAttacks.playing(player, null), "slash_1 started with a sword");
 			report(player, "hits.crit", target);
@@ -527,7 +531,6 @@ public class HitTests {
 		Player player = attacking(helper, "hits_grab");
 		Vec3 ground = player.position();
 		Bat bat = helper.spawnWithNoFreeWill(EntityType.BAT, new Vec3(2.5, 0, 3.5));
-		// bats fly off otherwise
 		bat.setNoAi(true);
 		double height = bat.getY();
 		report(player, "hits.grab", bat);
@@ -547,10 +550,10 @@ public class HitTests {
 	@GameTest(template = "empty", batch = "ucm_dragon", timeoutTicks = 20)
 	public static void movesHitTheDragon(GameTestHelper helper) {
 		Player player = attacking(helper, "hits_crit");
-		// clicks with a blaze rod start slash_1
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD));
 		EnderDragon dragon = helper.spawnWithNoFreeWill(EntityType.ENDER_DRAGON, new Vec3(2.5, 0, 12));
-		helper.assertTrue(NeoForge.EVENT_BUS.post(new AttackEntityEvent(player, dragon.getSubEntities()[0])).isCanceled(), "clicking a dragon part didn't go to the move");
+		helper.assertTrue(NeoForge.EVENT_BUS.post(new AttackEntityEvent(player, dragon.getSubEntities()[0])).isCanceled(),
+			"clicking a dragon part didn't go to the move");
 		helper.runAfterDelay(1, () -> {
 			report(player, "hits.crit", dragon);
 			helper.assertTrue(dragon.getHealth() < dragon.getMaxHealth(), "move didn't hit the dragon");
@@ -564,11 +567,15 @@ public class HitTests {
 		Moves moves = Scripts.current().moves();
 		Move.Hit hit = row("hits.cut");
 		Player player = helper.makeMockPlayer(GameType.CREATIVE);
-		player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE).addTransientModifier(new AttributeModifier(ResourceLocation.withDefaultNamespace("creative_mode_entity_range"), 2, AttributeModifier.Operation.ADD_VALUE));
+		player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE).addTransientModifier(
+			new AttributeModifier(ResourceLocation.withDefaultNamespace("creative_mode_entity_range"),
+				2, AttributeModifier.Operation.ADD_VALUE));
 		helper.assertValueEqual(3F, Hits.reach(player, null, hit), "reach in creative");
-		helper.assertValueEqual(3F, Hits.reach(player, moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY), hit), "reach of a weapon that doesn't say");
+		helper.assertValueEqual(3F, Hits.reach(player, moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY), hit),
+			"reach of a weapon that doesn't say");
 		helper.assertValueEqual(4.5F, Hits.reach(player, moves.weapon(new ItemStack(Items.TRIDENT), ItemStack.EMPTY), hit), "trident reach");
-		helper.assertValueEqual(3F, Hits.reach(player, moves.weapon(new ItemStack(Items.TRIDENT), ItemStack.EMPTY), row("hits.slash")), "hit with its own range");
+		helper.assertValueEqual(3F, Hits.reach(player, moves.weapon(new ItemStack(Items.TRIDENT), ItemStack.EMPTY), row("hits.slash")),
+			"hit with its own range");
 		helper.succeed();
 	}
 
@@ -638,12 +645,12 @@ public class HitTests {
 		helper.succeed();
 	}
 
-	// hits.turret turns a thin box from left to right over 40 ticks
 	@GameTest(template = "empty", timeoutTicks = 60)
 	public static void keyedHitsFollowTheTime(GameTestHelper helper) {
 		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
 		player.moveTo(helper.absoluteVec(new Vec3(4.5, 0, 2.5)), 0, 0);
-		Zombie left = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(7.5, 0, 2.5)), right = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(1.5, 0, 2.5));
+		Zombie left = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(7.5, 0, 2.5)),
+			right = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(1.5, 0, 2.5));
 		float full = left.getHealth();
 		helper.assertTrue(PlayerAttacks.play(player, Scripts.current().attacks().attack(id("hits_turret")), false), "attack didn't start");
 		report(player, "hits.turret", left, right);
@@ -664,7 +671,8 @@ public class HitTests {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.moveTo(helper.absoluteVec(new Vec3(0.5, 0, 1.5)), 0, 0);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
-		ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(), ConnectionProtocol.PLAY).addAll(List.of(AttackPlayPayload.TYPE.id(), AttackLandedPayload.TYPE.id()));
+		ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(),
+			ConnectionProtocol.PLAY).addAll(List.of(AttackPlayPayload.TYPE.id(), AttackLandedPayload.TYPE.id()));
 		Zombie zombie = zombie(helper, 3.5, 1.5);
 		zombie.setNoAi(true);
 		for (int i = 1; i <= 8; i++) {

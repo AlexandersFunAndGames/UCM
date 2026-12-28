@@ -66,7 +66,9 @@ public class AttackFileTests {
 
 	static ServerPlayer player(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(), ConnectionProtocol.PLAY).addAll(List.of(AttackCancelPayload.TYPE.id(), AttackPlayPayload.TYPE.id(), AttackLandedPayload.TYPE.id(), AttackValuesPayload.TYPE.id(), StunPayload.TYPE.id()));
+		ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(),
+			ConnectionProtocol.PLAY).addAll(List.of(AttackCancelPayload.TYPE.id(), AttackPlayPayload.TYPE.id(), AttackLandedPayload.TYPE.id(),
+			AttackValuesPayload.TYPE.id(), StunPayload.TYPE.id()));
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD));
 		return player;
 	}
@@ -98,7 +100,8 @@ public class AttackFileTests {
 		((EmbeddedChannel) connection.channel()).flushOutbound();
 		List<Integer> refused = new ArrayList<>();
 		for (Object message : ((EmbeddedChannel) connection.channel()).outboundMessages()) {
-			if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof AttackCancelPayload cancel) refused.add(cancel.sequence());
+			if (message instanceof ClientboundCustomPayloadPacket packet
+				&& packet.payload() instanceof AttackCancelPayload cancel) refused.add(cancel.sequence());
 		}
 		return refused;
 	}
@@ -118,7 +121,8 @@ public class AttackFileTests {
 		((EmbeddedChannel) connection.channel()).flushOutbound();
 		List<Integer> landed = new ArrayList<>();
 		for (Object message : ((EmbeddedChannel) connection.channel()).outboundMessages()) {
-			if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof AttackLandedPayload hit) landed.add(hit.sequence());
+			if (message instanceof ClientboundCustomPayloadPacket packet
+				&& packet.payload() instanceof AttackLandedPayload hit) landed.add(hit.sequence());
 		}
 		return landed;
 	}
@@ -201,7 +205,8 @@ public class AttackFileTests {
 				return false;
 			}
 		};
-		helper.getLevel().getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack().withSource(capture).withPermission(2), "ucm attacks held");
+		helper.getLevel().getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack().withSource(capture).withPermission(2),
+			"ucm attacks held");
 		helper.assertTrue(output.contains("minecraft:bamboo uses ucmgametest:weapons/listless"), "output: " + output);
 		helper.getLevel().getServer().getPlayerList().remove(player);
 		helper.succeed();
@@ -223,10 +228,13 @@ public class AttackFileTests {
 	@GameTest(template = "empty")
 	public static void scriptsStartAndStopAttacks(GameTestHelper helper) {
 		Scripts scripts = load(helper, "functions/start", """
-			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "start_attack", "of": "$p", "attack": "$a"}}""", "functions/force", """
-			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "start_attack", "of": "$p", "attack": "$a", "force": true}}""", "functions/stop", """
+			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "start_attack", "of": "$p", "attack": "$a"}}""",
+				"functions/force", """
+			{"params": {"p": "player", "a": "string"}, "returns": "boolean",
+				"value": {"type": "start_attack", "of": "$p", "attack": "$a", "force": true}}""", "functions/stop", """
 			{"params": {"p": "player"}, "body": [{"type": "stop_attack", "of": "$p"}]}""", "functions/playing", """
-			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "attack_playing", "of": "$p", "attack": "$a"}}""", "functions/any", """
+			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "attack_playing", "of": "$p", "attack": "$a"}}""",
+				"functions/any", """
 			{"params": {"p": "player"}, "returns": "boolean", "value": {"type": "attack_playing", "of": "$p"}}""");
 		helper.assertTrue(scripts.errors().isEmpty(), "blocks didn't compile: " + scripts.errors());
 		ServerPlayer player = player(helper);
@@ -242,7 +250,8 @@ public class AttackFileTests {
 		helper.assertValueEqual(false, scripts.function(id("start")).invoke(new Ctx(0, 100_000), player, "ucmgametest:slash_2"), "no window open");
 		helper.assertValueEqual(true, scripts.function(id("force")).invoke(new Ctx(0, 100_000), player, "ucmgametest:slash_2"), "force");
 		helper.assertValueEqual("[attack.poke -2]", playing(player), "playing slash_2");
-		helper.assertValueEqual(List.of(new AttackPlayPayload(id("scripted"), -1), new AttackPlayPayload(id("slash_2"), -2)), started(player), "client told to start");
+		helper.assertValueEqual(List.of(new AttackPlayPayload(id("scripted"), -1), new AttackPlayPayload(id("slash_2"), -2)), started(player),
+			"client told to start");
 		PlayerAttacks.forget(player);
 		Animator.forget(player);
 		helper.getLevel().getServer().getPlayerList().remove(player);
@@ -294,7 +303,6 @@ public class AttackFileTests {
 		}));
 	}
 
-	// the client's copy of the attack has ended by then
 	@GameTest(template = "empty")
 	public static void theNextOneCanComeATickEarly(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
@@ -366,7 +374,6 @@ public class AttackFileTests {
 		}, 2, () -> {
 			helper.assertValueEqual("[]", playing(player), "playing with a stick");
 			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD));
-			// an attack that is still running would refuse this request
 			request(player, "slash_1", 2);
 			Hits.stun(player, 1);
 			helper.assertValueEqual("[]", playing(player), "playing while stunned");
@@ -378,7 +385,6 @@ public class AttackFileTests {
 		}, 5, () -> helper.assertValueEqual("[]", playing(player), "playing while dead")));
 	}
 
-	// the breeze rod's swing hits all around and can chain the whole time, swing_hit and swing_land follow it
 	@GameTest(template = "empty")
 	public static void aHitAttackNeedsALandedHit(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
@@ -432,7 +438,6 @@ public class AttackFileTests {
 		}));
 	}
 
-	// burst has no input and hits right in its start
 	@GameTest(template = "empty")
 	public static void aScriptStartIsToldBeforeItsHit(GameTestHelper helper) {
 		Scripts scripts = load(helper, "functions/start", """
@@ -468,7 +473,8 @@ public class AttackFileTests {
 			for (Object message : channel.outboundMessages()) {
 				if (!(message instanceof ClientboundCustomPayloadPacket packet)) continue;
 				if (packet.payload() instanceof AttackPlayPayload play) told.add("play " + play.sequence());
-				if (packet.payload() instanceof AttackValuesPayload own) told.add(own.animation().getPath() + " " + own.sequence() + " " + own.results() + " " + own.values());
+				if (packet.payload() instanceof AttackValuesPayload own)
+					told.add(own.animation().getPath() + " " + own.sequence() + " " + own.results() + " " + own.values());
 			}
 			helper.assertValueEqual(List.of("play -1", "values.reach -1 [4.0] {reach=3.0}"), told, "what the client heard");
 		}));
@@ -486,7 +492,6 @@ public class AttackFileTests {
 			PlayerAttacks.stopRow(player, id("attack.heavy"), 1, 0);
 		}, 4, () -> {
 			helper.assertTrue(PlayerAttacks.playing(player, id("guard")), "a wrong row, play or animation stopped it");
-			// the client goes by its own time and stopped already
 			PlayerAttacks.stopRow(player, id("attack.guard"), 1, 1);
 			helper.assertValueEqual("[]", playing(player), "playing after the request");
 			helper.assertFalse(PlayerAttacks.playing(player, null), "guard still runs");
@@ -497,14 +502,12 @@ public class AttackFileTests {
 			request(player, "heavy", 3);
 		}, 14, () -> {
 			PlayerAttacks.stopRow(player, id("attack.heavy"), 3, 0);
-			// the same press can start the next attack right away
 			request(player, "heavy", 4);
 			helper.assertValueEqual("[attack.heavy 4]", playing(player), "playing heavy again");
 			helper.assertValueEqual(List.of(2), refused(player), "refused right after a stop");
 		}));
 	}
 
-	// brace only starts while sprinting
 	@GameTest(template = "empty")
 	public static void aStopDropsAWaitingStart(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
@@ -576,7 +579,8 @@ public class AttackFileTests {
 	public static void aWindupWindowCanBeInterrupted(GameTestHelper helper) {
 		Scripts scripts = load(helper, "functions/winding", """
 			{"params": {"e": "living"}, "returns": "boolean", "value": {"type": "winding_up", "of": "$e"}}""", "functions/interrupt", """
-			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "damage": 0.1, "ignore_iframes": true, "interrupt": true}]}""");
+			{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "damage": 0.1,
+				"ignore_iframes": true, "interrupt": true}]}""");
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		ServerPlayer player = player(helper);
 		player.setGameMode(GameType.SURVIVAL);

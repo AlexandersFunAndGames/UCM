@@ -31,7 +31,9 @@ public class UCMGameTest {
 				NodeType.action().side(Side.CLIENT).build(a -> (ActionNode) c -> {}))));
 		// mock players skip the handshake and get payloads sent to nearby players. HIGHEST runs before our login sync
 		NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerEvent.PlayerLoggedInEvent.class, event ->
-			ChannelAttributes.getOrCreateCommonChannels(((ServerPlayer) event.getEntity()).connection.getConnection(), ConnectionProtocol.PLAY).addAll(List.of(
-				AnimationPlayPayload.TYPE.id(), AnimationJumpPayload.TYPE.id(), AnimationStopPayload.TYPE.id(), NativeStatePayload.TYPE.id(), TargetPayload.TYPE.id(), WorldDataPayload.TYPE.id())));
+			ChannelAttributes.getOrCreateCommonChannels(((ServerPlayer) event.getEntity()).connection.getConnection(),
+				ConnectionProtocol.PLAY).addAll(List.of(
+				AnimationPlayPayload.TYPE.id(), AnimationJumpPayload.TYPE.id(), AnimationStopPayload.TYPE.id(), NativeStatePayload.TYPE.id(),
+					TargetPayload.TYPE.id(), WorldDataPayload.TYPE.id())));
 	}
 }

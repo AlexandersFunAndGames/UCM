@@ -56,7 +56,6 @@ public class NativeTests {
 
 		call(scripts, "play", warden, "roar");
 		helper.assertValueEqual(false, call(scripts, "playing", warden), "server can't see state moves");
-		// what the client does with the payload
 		NativeStatePayload payload = new NativeStatePayload(warden.getId(), "roar", 0);
 		NativeMoves.start(warden, payload.state(), payload.age());
 		helper.assertTrue(warden.roarAnimationState.isStarted(), "roar started");
@@ -66,7 +65,8 @@ public class NativeTests {
 			call(scripts, "play", warden, "dance");
 			helper.fail("played a move the warden doesn't have");
 		} catch (ScriptException e) {
-			helper.assertTrue(e.getMessage().contains("dance") && e.getMessage().contains("minecraft:warden"), "error names move and mob: " + e.getMessage());
+			helper.assertTrue(e.getMessage().contains("dance") && e.getMessage().contains("minecraft:warden"),
+				"error names move and mob: " + e.getMessage());
 		}
 		helper.succeed();
 	}
@@ -136,7 +136,8 @@ public class NativeTests {
 		helper.assertValueEqual(false, NativeMoves.playing(mob, NativeMoves.find(mob, "attack")), "server doesn't know");
 
 		McreatorMob open = new McreatorMobWithoutFile(EntityType.HUSK, helper.getLevel());
-		helper.assertValueEqual("[<animation>]", NativeMoves.list(open).stream().map(NativeMoves.Move::name).toList().toString(), "no file lists a template");
+		helper.assertValueEqual("[<animation>]", NativeMoves.list(open).stream().map(NativeMoves.Move::name).toList().toString(),
+			"no file lists a template");
 		helper.assertTrue(NativeMoves.find(open, "dance") != null && NativeMoves.find(open, "<animation>") == null, "no file takes any name");
 		helper.succeed();
 	}

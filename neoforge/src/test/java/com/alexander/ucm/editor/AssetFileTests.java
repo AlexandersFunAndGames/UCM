@@ -50,7 +50,8 @@ class AssetFileTests {
 		assertEquals("pack/assets/mine/sounds/sword/hit.ogg", path("mine:sounds/sword/hit.ogg"));
 		assertEquals("pack/assets/mine/lang/en_us.json", path("mine:lang/en_us"));
 		assertEquals("pack/data/mine/ucm/events/hit.json", path("mine:events/hit"));
-		for (String bad : List.of("mine:models/item/a.json", "mine:textures/a", "mine:textures/.png", "mine:sounds/a.png", "mine:lang/a/b", "mine:lang/../x",
+		for (String bad : List.of("mine:models/item/a.json", "mine:textures/a", "mine:textures/.png", "mine:sounds/a.png", "mine:lang/a/b",
+			"mine:lang/../x",
 			"mine:textures/../../x.png", "mine:sounds/../lang/x.ogg", "..:textures/a.png")) {
 			assertFalse(EditorFiles.isSafe(bad, EditorFiles.FOLDERS), bad);
 		}
@@ -69,7 +70,8 @@ class AssetFileTests {
 		assertEquals(before, Files.readString(json));
 
 		AssetFiles.soundAdded(pack, hit);
-		assertEquals(JsonParser.parseString(before.replace("1.50}", "1.50, \"sword.hit\": {\"sounds\": [\"mine:sword/hit\"]}}")), JsonParser.parseString(Files.readString(json)));
+		assertEquals(JsonParser.parseString(before.replace("1.50}", "1.50, \"sword.hit\": {\"sounds\": [\"mine:sword/hit\"]}}")),
+			JsonParser.parseString(Files.readString(json)));
 		AssetFiles.soundRemoved(pack, hit);
 		assertEquals(JsonParser.parseString(before), JsonParser.parseString(Files.readString(json)));
 	}
@@ -102,7 +104,8 @@ class AssetFileTests {
 	private static void assertFitsBoth(Path pack) {
 		PackLocationInfo info = new PackLocationInfo("test", Component.empty(), PackSource.WORLD, Optional.empty());
 		for (PackType type : PackType.values()) {
-			Pack.Metadata meta = Pack.readPackMetadata(info, new PathPackResources.PathResourcesSupplier(pack), SharedConstants.getCurrentVersion().getPackVersion(type));
+			Pack.Metadata meta = Pack.readPackMetadata(info, new PathPackResources.PathResourcesSupplier(pack),
+				SharedConstants.getCurrentVersion().getPackVersion(type));
 			assertTrue(meta != null && meta.compatibility().isCompatible(), type.toString());
 		}
 	}

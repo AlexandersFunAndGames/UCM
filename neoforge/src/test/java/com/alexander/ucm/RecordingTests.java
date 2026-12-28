@@ -87,11 +87,8 @@ class RecordingTests {
 	@Test
 	void period() {
 		assertEquals(9.43F, period(t -> new Vector3f((float) Math.cos(t * SWING) * 80, 0, 0)), 0.01F);
-		// a spider leg, with a corner between the samples
 		assertEquals(4.715F, period(t -> new Vector3f(0, (float) Math.cos(t * SWING * 2) * 23, (float) Math.abs(Math.sin(t * SWING)) * 23)), 0.01F);
-		// two axes at different speeds
 		assertEquals(125.66F, period(t -> new Vector3f((float) Math.cos(t * 0.35F) * 20, (float) Math.cos(t * 0.3F) * 20, 0)), 0.05F);
-		// a full turn is the same pose again
 		assertEquals(20, period(t -> new Vector3f(0, t * 18, 0)), 0.01F);
 	}
 
@@ -99,7 +96,8 @@ class RecordingTests {
 	void withoutPeriodTheEndMeetsTheStart() {
 		Recording recording = record(0.25F, 400, t -> new Vector3f((float) Math.cos(t * 0.09F) * 3, 0, (float) Math.sin(t * 0.067F) * 3));
 		recording.close();
-		Animation.Channel arm = Animations.parse(ResourceLocation.parse("ucm:animations/zombie"), "idle", recording.json(true)).bones().get("leg").rotation();
+		Animation.Channel arm = Animations.parse(ResourceLocation.parse("ucm:animations/zombie"), "idle",
+			recording.json(true)).bones().get("leg").rotation();
 		Vector3f start = new Vector3f(), end = new Vector3f();
 		arm.sample(0, new MolangContext(), start);
 		arm.sample(5, new MolangContext(), end);
@@ -113,7 +111,10 @@ class RecordingTests {
 
 	@Test
 	void keysAsTheyAre() {
-		JsonObject json = Recording.json(1.5F, false, Map.of(LEG, List.of(new Key(0, new Vector3f(), Easing.LINEAR), new Key(1.25F, new Vector3f(90, 0, -0.5F), Easing.CATMULLROM))));
-		assertEquals("{\"animation_length\":1.5,\"loop\":false,\"bones\":{\"leg\":{\"rotation\":{\"0.0\":[0.0,0.0,0.0],\"1.25\":{\"vector\":[90.0,0.0,-0.5],\"easing\":\"catmullrom\"}}}}}", json.toString());
+		JsonObject json = Recording.json(1.5F, false, Map.of(LEG,
+			List.of(new Key(0, new Vector3f(), Easing.LINEAR), new Key(1.25F, new Vector3f(90, 0, -0.5F), Easing.CATMULLROM))));
+		assertEquals("{\"animation_length\":1.5,\"loop\":false,\"bones\":{\"leg\":{\"rotation\":"
+			+ "{\"0.0\":[0.0,0.0,0.0],\"1.25\":{\"vector\":[90.0,0.0,-0.5],\"easing\":\"catmullrom\"}}}}}",
+			json.toString());
 	}
 }

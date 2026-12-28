@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class BladeTests {
 	private static final Vec3 EYE = new Vec3(0, 1.6, 0);
-	// a sword held flat at chest height, swept right to left between two samples
 	private static final List<Blade> SLASH = List.of(flat(-70), flat(70));
 
 	private static Blade flat(double degrees) {

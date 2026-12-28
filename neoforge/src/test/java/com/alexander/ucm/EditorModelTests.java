@@ -89,7 +89,8 @@ class EditorModelTests {
 	}
 
 	private static String around(String type, String old) {
-		Block block = Block.around(Block.create(ResourceLocation.fromNamespaceAndPath("ucm", type)), value(old), name -> name.equals("dir") ? ValueType.VEC3 : name.equals("target") ? ValueType.LIVING : ValueType.ANY);
+		Block block = Block.around(Block.create(ResourceLocation.fromNamespaceAndPath("ucm", type)), value(old),
+			name -> name.equals("dir") ? ValueType.VEC3 : name.equals("target") ? ValueType.LIVING : ValueType.ANY);
 		return block == null ? null : block.encode().toString();
 	}
 
@@ -325,7 +326,8 @@ class EditorModelTests {
 
 	@Test
 	void pasteRefusesTextThatIsNoBlock() {
-		for (String text : List.of("", "hello there", "{\"type\": ", "[1, 2]", "{\"type\": \"ucm:nothing\"}", "{\"a\": 1}")) assertNull(Block.parse(text), text);
+		for (String text : List.of("", "hello there", "{\"type\": ", "[1, 2]", "{\"type\": \"ucm:nothing\"}",
+			"{\"a\": 1}")) assertNull(Block.parse(text), text);
 	}
 
 	@Test
@@ -478,7 +480,8 @@ class EditorModelTests {
 	@Test
 	void windupTogglesOnAGoalPhase() {
 		String goal = """
-			{"entities": "minecraft:pig", "priority": 0, "can_start": true, "phases": [{"name": "wind", "duration": 1}, {"name": "strike", "duration": 1}]}""";
+			{"entities": "minecraft:pig", "priority": 0, "can_start": true,
+				"phases": [{"name": "wind", "duration": 1}, {"name": "strike", "duration": 1}]}""";
 		ScriptFile file = decode("goals/bite", goal);
 		file.set("phases[0].windup", new Slot.Raw(new JsonPrimitive(true)));
 		JsonElement on = file.encode();
@@ -493,7 +496,8 @@ class EditorModelTests {
 	@Test
 	void attackFiles() {
 		String json = """
-			{"input": "click", "note": {"by": "me"}, "holding": ["minecraft:stick", {"item": "minecraft:paper", "components": {"minecraft:custom_model_data": 7}}],
+			{"input": "click", "note": {"by": "me"}, "holding": ["minecraft:stick",
+				{"item": "minecraft:paper", "components": {"minecraft:custom_model_data": 7}}],
 				"after": {"attack": "ucmtest:slash", "window": "parry"}, "can_start": {"type": "greater", "a": "$held", "b": 5},
 				"start": [{"type": "play_animation", "of": "$this", "animation": "ucmtest:slash"}]}""";
 		assertRoundTrip("attacks/slash", json);
@@ -505,9 +509,9 @@ class EditorModelTests {
 		file.setHeader("input", new JsonPrimitive("hold"));
 		file.set("can_start.b", new Slot.Literal(new JsonPrimitive(9)));
 		file.insert("start", 1, Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "swing")));
-		assertEquals(JsonParser.parseString(json.replace("click", "hold").replace("\"b\": 5", "\"b\": 9").replace("slash\"}]}", "slash\"}, {\"type\": \"swing\", \"of\": \"$this\"}]}")), file.encode());
+		assertEquals(JsonParser.parseString(json.replace("click", "hold").replace("\"b\": 5", "\"b\": 9").replace("slash\"}]}",
+			"slash\"}, {\"type\": \"swing\", \"of\": \"$this\"}]}")), file.encode());
 
-		// a single start block becomes a list on its first edit
 		for (String id : List.of("attacks/slash", "goals/slash")) {
 			String one = "{\"start\": {\"type\": \"swing\", \"of\": \"$this\"}, \"priority\": 1}";
 			ScriptFile single = decode(id, one);
@@ -553,7 +557,9 @@ class EditorModelTests {
 		for (String path : List.of("can_start", "can_start.a.value")) assertFalse(schema.allows(path, stored) || schema.allows(path, call), path);
 		assertTrue(schema.allows("can_start.b", ScriptRegistries.NODE_TYPES.get(Constants.id("greater"))));
 		assertTrue(schema.allows("start[0].condition", stored) && schema.allows("start[0]", call));
-		Slot any = Slot.decode(JsonParser.parseString("{\"type\": \"not\", \"value\": {\"type\": \"equals\", \"a\": [1, {\"type\": \"has_data\"}], \"b\": 1}}"), NodeType.InputKind.VALUE);
+		Slot any = Slot.decode(JsonParser.parseString("""
+			{"type": "not", "value": {"type": "equals", "a": [1, {"type": "has_data"}], "b": 1}}"""),
+			NodeType.InputKind.VALUE);
 		assertEquals(stored, schema.refused("can_start.a", any).nodeType());
 		assertNull(schema.refused("start[0].condition", any));
 		assertTrue(new Schema(id("goals/a"), IdSource.COMMON).allows("can_start", stored), "a goal's check only runs on the server");
@@ -567,7 +573,8 @@ class EditorModelTests {
 	}
 
 	private static List<String> variables(Rows rows, Rows.Kind kind) {
-		return new Schema(id("rows/animations/slam"), IdSource.COMMON, rows.variables(new Rows.Spot(kind, "0"))).variables("{}").stream().map(var -> var.name() + " " + var.type()).toList();
+		return new Schema(id("rows/animations/slam"), IdSource.COMMON, rows.variables(new Rows.Spot(kind, "0"))).variables("{}").stream()
+			.map(var -> var.name() + " " + var.type()).toList();
 	}
 
 	@Test
@@ -580,25 +587,30 @@ class EditorModelTests {
 		assertFalse(EditorFiles.isScript(id("rows/animations/slam")));
 
 		Rows rows = new Rows(id("animations/slam"), "animation.slam", JsonParser.parseString("""
-			{"hitboxes": [{"target": "boss"}, {}], "ticks": {}, "values": {"power": 2, "angry": true, "word": "hi", "Not One": 1, "boss": 3}}""").getAsJsonObject(), 1);
-		assertEquals(List.of("$this living", "$level level", "$boss living", "$power number", "$angry boolean", "$word string"), variables(rows, Rows.Kind.HITBOXES));
-		assertEquals(List.of("$this living", "$level level", "$power number", "$angry boolean", "$word string", "$boss any"), variables(rows, Rows.Kind.TICKS));
+			{"hitboxes": [{"target": "boss"}, {}], "ticks": {}, "values": {"power": 2, "angry": true, "word": "hi", "Not One": 1,
+				"boss": 3}}""").getAsJsonObject(), 1);
+		assertEquals(List.of("$this living", "$level level", "$boss living", "$power number", "$angry boolean", "$word string"),
+			variables(rows, Rows.Kind.HITBOXES));
+		assertEquals(List.of("$this living", "$level level", "$power number", "$angry boolean", "$word string", "$boss any"),
+			variables(rows, Rows.Kind.TICKS));
 		assertTrue(rows.variables(new Rows.Spot(Rows.Kind.HITBOXES, "1")).containsKey("target"));
 
 		Schema schema = new Schema(id("rows/animations/slam"), IdSource.COMMON, rows.variables(new Rows.Spot(Rows.Kind.HITBOXES, "0")));
 		String typed = "{\"actions\": [{\"type\": \"attack\", \"attacker\": ";
-		assertEquals(List.of("$this", "$boss"), schema.complete(Cursor.at(typed + "}]}", typed.length())).stream().map(Completion::name).filter(name -> name.startsWith("$")).toList());
+		assertEquals(List.of("$this", "$boss"), schema.complete(Cursor.at(typed + "}]}", typed.length())).stream().map(Completion::name)
+			.filter(name -> name.startsWith("$")).toList());
 	}
 
 	private static Map<String, String> errors(String path, String json) {
-		return Scripts.load(Map.of(id(path), JsonParser.parseString(json)), Side.SERVER, null).errors().stream().collect(Collectors.toMap(LoadError::path, LoadError::message));
+		return Scripts.load(Map.of(id(path), JsonParser.parseString(json)), Side.SERVER, null).errors()
+			.stream().collect(Collectors.toMap(LoadError::path, LoadError::message));
 	}
 
 	@Test
 	void wrongValuesNameTheirField() {
 		String attack = """
-			{"priority": %s, "start": [{"type": "play_animation", "of": "$this", "animation": "$id", "speed": {"type": "add", "a": 1, "b": 2}, "fade_in": "t", "lean": "yes", "fade_out": 2.5}]}""";
-		// one wrong value must not hide the other errors
+			{"priority": %s, "start": [{"type": "play_animation", "of": "$this", "animation": "$id", "speed": {"type": "add", "a": 1, "b": 2},
+				"fade_in": "t", "lean": "yes", "fade_out": 2.5}]}""";
 		assertTrue(errors("attacks/slam", attack.formatted(1)).keySet().containsAll(Set.of("start[0].fade_in", "start[0].lean")));
 		Map<String, String> found = errors("attacks/slam", attack.formatted("\"high\""));
 		assertEquals(Set.of("priority", "start[0].fade_in", "start[0].lean"), found.keySet());
@@ -610,7 +622,9 @@ class EditorModelTests {
 	void badNamesAreErrors() {
 		String message = "expected a name like \"my_var\"";
 		assertEquals(Map.of("params.My Target", message), errors("functions/a", "{\"params\": {\"My Target\": \"any\", \"who\": \"any\"}, \"body\": []}"));
-		assertEquals(message, errors("goals/a", "{\"entities\": \"minecraft:husk\", \"priority\": 2, \"state\": {\"My Target\": \"boolean\"}, \"can_start\": true}").get("state.My Target"));
+		assertEquals(message,
+			errors("goals/a",
+			"{\"entities\": \"minecraft:husk\", \"priority\": 2, \"state\": {\"My Target\": \"boolean\"}, \"can_start\": true}").get("state.My Target"));
 	}
 
 	@Test
@@ -621,7 +635,6 @@ class EditorModelTests {
 				assertEquals(List.of(), new Schema(id(path), IdSource.COMMON).check(JsonParser.parseString(Files.readString(file))), path);
 			}
 		}
-		// overrides apply before the file is checked
 		String override = """
 			{"target": "x:events/a", "path": "actions", "replace": [{"type": "if", "condition": true, "then": ["$original"]}]}""";
 		assertEquals(List.of(), new Schema(id("overrides/a"), IdSource.COMMON).check(JsonParser.parseString(override)));

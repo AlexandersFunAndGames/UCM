@@ -65,7 +65,8 @@ class WeaponParentTests {
 			{"items": ["minecraft:stick"], "parent": "test:a"}""", "c", """
 			{"items": ["minecraft:stick"], "parent": "test:nope"}""", "d", """
 			{"items": ["minecraft:stick"], "parent": "test:c"}""");
-		assertEquals(List.of("a parent loops back to this weapon", "b parent loops back to this weapon", "c parent unknown weapon 'test:nope'", "d parent test:c failed to load"),
+		assertEquals(List.of("a parent loops back to this weapon", "b parent loops back to this weapon", "c parent unknown weapon 'test:nope'",
+			"d parent test:c failed to load"),
 			errors.stream().map(e -> e.file().getPath().substring(Moves.WEAPONS.length()) + " " + e.path() + " " + e.message()).sorted().toList());
 	}
 
@@ -105,7 +106,8 @@ class WeaponParentTests {
 			{"items": ["minecraft:stick"], "offhand": []}""", "heavy", """
 			{"items": ["minecraft:stick"], "two_handed": true}""", "inherited", """
 			{"parent": "test:heavy", "offhand": ["minecraft:stick"]}""");
-		assertEquals(List.of("both two_handed", "empty offhand", "inherited two_handed"), errors.stream().map(e -> e.file().getPath().substring(Moves.WEAPONS.length()) + " " + e.path()).sorted().toList());
+		assertEquals(List.of("both two_handed", "empty offhand", "inherited two_handed"),
+			errors.stream().map(e -> e.file().getPath().substring(Moves.WEAPONS.length()) + " " + e.path()).sorted().toList());
 	}
 
 	@Test
@@ -144,12 +146,13 @@ class WeaponParentTests {
 		assertEquals(id("b_model"), moves.weapon(stick(7, null), ItemStack.EMPTY).id());
 	}
 
-	// json parsing picks the smallest NBT type that fits
 	@Test
 	void whatTheEditorWritesMatchesTheStack() throws CommandSyntaxException {
-		ItemStack stick = stick(0, "{pos: [I; 1, 300], mixed: [1.0d, 0.5d], offset: -0.5d, thin: -0.1f, big: 9007199254740993L, tags: [{a: 1}, {a: 300}], none: []}");
+		ItemStack stick = stick(0,
+			"{pos: [I; 1, 300], mixed: [1.0d, 0.5d], offset: -0.5d, thin: -0.1f, big: 9007199254740993L, tags: [{a: 1}, {a: 300}], none: []}");
 		Moves moves = load("moon", """
-			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_data": {"pos": [1, 300], "mixed": [1.0, 0.5], "offset": -0.5, "thin": -0.1, "big": 9007199254740993, "tags": [{"a": 1}, {"a": 300}], "none": []}}}]}""");
+			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_data": {"pos": [1, 300], "mixed": [1.0, 0.5], "offset": -0.5,
+				"thin": -0.1, "big": 9007199254740993, "tags": [{"a": 1}, {"a": 300}], "none": []}}}]}""");
 		assertEquals(List.of(), errors);
 		assertEquals(id("moon"), moves.weapon(stick, ItemStack.EMPTY).id());
 		for (String other : List.of("pos: [I; 1, 301]", "offset: 0.5d", "offset: 0", "big: 9007199254740992L", "tags: [{a: 1}]", "none: [1]")) {
@@ -164,7 +167,8 @@ class WeaponParentTests {
 	void moreComponentsGoFirst() throws CommandSyntaxException {
 		Moves moves = load("a", """
 			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7}}]}""", "b", """
-			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7, "minecraft:custom_data": {"id": "moon"}, "!minecraft:food": {}}}]}""");
+			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7, "minecraft:custom_data": {"id": "moon"},
+				"!minecraft:food": {}}}]}""");
 		assertEquals(List.of(), errors);
 		assertEquals(id("b"), moves.weapon(stick(7, "{id: moon}"), ItemStack.EMPTY).id());
 		assertEquals(id("a"), moves.weapon(stick(7, null), ItemStack.EMPTY).id());
@@ -174,7 +178,8 @@ class WeaponParentTests {
 	void componentsInTheOffHand() throws CommandSyntaxException {
 		Moves moves = load("single", """
 			{"items": ["minecraft:iron_sword"]}""", "torch", """
-			{"parent": "test:single", "offhand": [{"item": "#minecraft:planks", "components": {"minecraft:custom_model_data": 7}}, {"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7}}]}""", "heavy", """
+			{"parent": "test:single", "offhand": [{"item": "#minecraft:planks", "components": {"minecraft:custom_model_data": 7}},
+				{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7}}]}""", "heavy", """
 			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 8}}], "two_handed": true}""", "any", """
 			{"parent": "test:single", "offhand": ["minecraft:stick"]}""");
 		assertEquals(List.of(), errors);
@@ -190,7 +195,8 @@ class WeaponParentTests {
 			{"items": [{"item": "minecraft:stick", "components": {"minecraft:custom_model_data": 7}}]}""";
 		Moves moves = load("a", seven, "b", seven, "c", seven.replace("7", "8"));
 		moves.checkTies();
-		assertEquals(List.of("b ties with test:weapons/a for minecraft:stick at priority 0"), moves.ties().stream().map(e -> e.file().getPath().substring(Moves.WEAPONS.length()) + " " + e.message()).toList());
+		assertEquals(List.of("b ties with test:weapons/a for minecraft:stick at priority 0"),
+			moves.ties().stream().map(e -> e.file().getPath().substring(Moves.WEAPONS.length()) + " " + e.message()).toList());
 	}
 
 	@Test

@@ -49,8 +49,10 @@ class StartersTests {
 	@Test
 	void attacksLoad() {
 		Scripts scripts = Scripts.load(Map.of(
-			ResourceLocation.parse("ucmtest:animations/swings"), JsonParser.parseString("{\"animations\": {\"animation.slash\": {\"animation_length\": 1}}}"),
-			ResourceLocation.parse("ucmtest:attacks/starter"), JsonParser.parseString(Starters.attack("minecraft:iron_sword", ResourceLocation.parse("ucmtest:slash")))
+			ResourceLocation.parse("ucmtest:animations/swings"),
+				JsonParser.parseString("{\"animations\": {\"animation.slash\": {\"animation_length\": 1}}}"),
+			ResourceLocation.parse("ucmtest:attacks/starter"), JsonParser.parseString(Starters.attack("minecraft:iron_sword",
+				ResourceLocation.parse("ucmtest:slash")))
 		), Side.SERVER, null);
 		assertEquals(List.of(), scripts.errors());
 		Attack attack = scripts.attacks().attack(ResourceLocation.parse("ucmtest:starter"));

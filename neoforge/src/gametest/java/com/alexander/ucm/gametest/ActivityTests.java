@@ -219,18 +219,21 @@ public class ActivityTests {
 	@GameTest(template = "empty")
 	public static void behaviorInNewActivity(GameTestHelper helper) {
 		Piglin piglin = spawn(helper, EntityType.PIGLIN, 1, brainScripts(helper,
-			"ai/piglin", piglinEdit("{\"example:berserk\": {\"after\": \"minecraft:admire_item\", \"requires\": {\"minecraft:attack_target\": \"present\"}}}"),
+			"ai/piglin",
+				piglinEdit("{\"example:berserk\": {\"after\": \"minecraft:admire_item\", \"requires\": {\"minecraft:attack_target\": \"present\"}}}"),
 			"goals/berserk", brainGoal("minecraft:piglin", "example:berserk", "{\"type\": \"exists\", \"value\": \"$target\"}")));
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 4);
 		piglin.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, pig);
 		helper.startSequence()
-			.thenWaitUntil(() -> helper.assertTrue(piglin.getBrain().isActive(BERSERK) && GoalTests.count(piglin, "goal_ticks") > 0, "no ticks while berserk"))
+			.thenWaitUntil(() -> helper.assertTrue(piglin.getBrain().isActive(BERSERK) && GoalTests.count(piglin, "goal_ticks") > 0,
+				"no ticks while berserk"))
 			.thenExecute(() -> {
 				helper.assertValueEqual(0.0, GoalTests.count(piglin, "goal_stops"), "stops while berserk");
 				piglin.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
 			})
 			.thenWaitUntil(() -> helper.assertValueEqual(1.0, GoalTests.count(piglin, "goal_stops"), "stops after attack_target is gone"))
-			.thenExecute(() -> helper.assertValueEqual(BERSERK, ((AiMob) piglin).ucm$brainBehaviors().get(0).goal().inactiveActivity(), "inactive activity"))
+			.thenExecute(() -> helper.assertValueEqual(BERSERK, ((AiMob) piglin).ucm$brainBehaviors().get(0).goal().inactiveActivity(),
+				"inactive activity"))
 			.thenSucceed();
 	}
 
@@ -313,7 +316,8 @@ public class ActivityTests {
 			"goals/pause", "{\"entities\": \"minecraft:piglin\", \"selector\": \"brain\", \"activity\": \"fight\", \"pause_brain\": true, " + body,
 			"goals/not_brain", "{\"entities\": \"minecraft:piglin\", \"activity\": \"fight\", " + body);
 		List<String> errors = scripts.errors().stream().map(e -> e.file().getPath() + " " + e.path()).sorted().toList();
-		helper.assertValueEqual(List.of("goals/flags flags", "goals/no_activity activity", "goals/not_brain activity", "goals/pause pause_brain"), errors, "errors " + scripts.errors());
+		helper.assertValueEqual(List.of("goals/flags flags", "goals/no_activity activity", "goals/not_brain activity", "goals/pause pause_brain"),
+			errors, "errors " + scripts.errors());
 		helper.assertTrue(scripts.goals().isEmpty(), "a broken goal file still loaded");
 		helper.succeed();
 	}

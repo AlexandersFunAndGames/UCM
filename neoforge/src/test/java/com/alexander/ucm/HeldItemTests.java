@@ -20,7 +20,6 @@ class HeldItemTests {
 		ends(scaled(HAND, -0.68F), scaled(BODY, -0.85F));
 	}
 
-	// mirrored in only one of the two views
 	@Test
 	void mirroredOnceLandsOnBothEnds() {
 		ends(scaled(HAND, -0.68F), scaled(BODY, 0.85F));

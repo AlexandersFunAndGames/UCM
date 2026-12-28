@@ -118,7 +118,8 @@ public class ThrowTests {
 		});
 		helper.runAfterDelay(5, () -> {
 			helper.assertValueEqual(0, flying(helper).size(), "weapons in the air");
-			helper.assertTrue(player.getInventory().getItem(0).is(Items.IRON_SWORD) && player.getInventory().getItem(1).is(Items.STICK), "inventory changed");
+			helper.assertTrue(player.getInventory().getItem(0).is(Items.IRON_SWORD) && player.getInventory().getItem(1).is(Items.STICK),
+				"inventory changed");
 			helper.assertValueEqual(1, player.getInventory().countItem(Items.IRON_SWORD), "swords");
 			done(helper, player);
 		});
@@ -154,7 +155,6 @@ public class ThrowTests {
 		});
 	}
 
-	// rows are in ucm/animations/throws.json
 	private static void play(LivingEntity entity, String animation) {
 		Animator.play(entity, Scripts.current().animation(id(animation)), 1, 0, 0, null, false, Map.of());
 	}
@@ -169,7 +169,6 @@ public class ThrowTests {
 
 	private static Player swordThrower(GameTestHelper helper, String animation) {
 		Player player = rowThrower(helper, animation);
-		// swaps before anything ran, the row still sees the sword
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
 		return player;
 	}
@@ -214,7 +213,8 @@ public class ThrowTests {
 			PlayerAttacks.request(player, id("slash_1"), 2, 0, 0);
 			helper.assertTrue(PlayerAttacks.playing(player, id("slash_1")), "attack didn't start with the weapon back");
 			PlayerAttacks.forget(player);
-			helper.assertTrue(PlayerAttacks.play(player, Scripts.current().attacks().attack(id("slash_1")), true), "script attack didn't start with the weapon back");
+			helper.assertTrue(PlayerAttacks.play(player, Scripts.current().attacks().attack(id("slash_1")), true),
+				"script attack didn't start with the weapon back");
 			PlayerAttacks.forget(player);
 			play(player, "throws.recall");
 		});
@@ -308,7 +308,6 @@ public class ThrowTests {
 		});
 	}
 
-	// arrives on tick 5 when another play of the same animation is running
 	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void theNextPlayDoesntTakeThem(GameTestHelper helper) {
 		Player player = rowThrower(helper, "throws.hook");
@@ -316,7 +315,6 @@ public class ThrowTests {
 		staysBehind(helper, player);
 	}
 
-	// 4 ticks a pass
 	@GameTest(template = "empty", timeoutTicks = 40)
 	public static void theNextPassDoesntTakeThem(GameTestHelper helper) {
 		staysBehind(helper, rowThrower(helper, "throws.hook_loop"));

@@ -123,7 +123,6 @@ class MethodBonesTests {
 		assertFalse(head.hasPositionChanged());
 	}
 
-	// azurelib's own matrices and the editor's have to agree
 	@Test
 	void drawnWhereTheLibraryDrawsIt() {
 		AzBone head = new AzBone(new AzBoneMetadata(false, 0.0, false, "head", null, false));
@@ -151,7 +150,8 @@ class MethodBonesTests {
 
 	static Matrix4f drawn(MobPose.Part part) {
 		MobPose.Values at = part.posed();
-		return new Matrix4f(part.parent()).translate(new Vector3f(at.position()).div(16)).rotateZYX(at.rotation().z, at.rotation().y, at.rotation().x).scale(at.scale());
+		return new Matrix4f(part.parent()).translate(new Vector3f(at.position()).div(16)).rotateZYX(at.rotation().z, at.rotation().y,
+			at.rotation().x).scale(at.scale());
 	}
 
 	@Test

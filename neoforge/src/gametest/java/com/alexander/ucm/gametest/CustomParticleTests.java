@@ -42,7 +42,8 @@ public class CustomParticleTests {
 		EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
 		// the server holds packets back while it ticks
 		channel.flushOutbound();
-		return channel.outboundMessages().stream().filter(message -> message instanceof ClientboundCustomPayloadPacket packet && packet.payload().type().id().equals(PAYLOAD)).count();
+		return channel.outboundMessages().stream().filter(message -> message instanceof ClientboundCustomPayloadPacket packet
+			&& packet.payload().type().id().equals(PAYLOAD)).count();
 	}
 
 	private static Scripts load(GameTestHelper helper, String inputs) {
@@ -90,7 +91,8 @@ public class CustomParticleTests {
 			}
 		}
 		spawn(helper, load(helper, """
-			"texture": "minecraft:flame", "count": 200, "spread": {"type": "vec3", "x": 1, "y": 0, "z": 1}, "motion": {"type": "vec3", "x": 0, "y": 2, "z": 0},
+			"texture": "minecraft:flame", "count": 200, "spread": {"type": "vec3", "x": 1, "y": 0, "z": 1},
+				"motion": {"type": "vec3", "x": 0, "y": 2, "z": 0},
 			"speed_spread": 1, "gravity": -3, "drag": 1, "collide": true, "lifetime": 60, "lifetime_spread": 2, "size": 0, "size_end": 10,
 			"color": {"type": "vec3", "x": 1, "y": 0, "z": 0}, "color_end": {"type": "vec3", "x": 0, "y": 0, "z": 1}, "opacity": 0, "opacity_end": 1,
 			"spin": -90, "frame_time": 0.05, "glow": true, "force": true"""), at);
@@ -102,7 +104,8 @@ public class CustomParticleTests {
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
 		onEntity.function(ResourceLocation.fromNamespaceAndPath("ucmgametest", "follow")).invoke(new Ctx(0, 100_000), pig);
 		Scripts elsewhere = MoveTests.load(helper, "functions/elsewhere", """
-			{"params": {"level": "level", "at": "vec3", "e": "entity"}, "body": [{"type": "custom_particle", "texture": "flame", "level": "$level", "at": "$at", "follow": "$e"}]}""");
+			{"params": {"level": "level", "at": "vec3", "e": "entity"},
+				"body": [{"type": "custom_particle", "texture": "flame", "level": "$level", "at": "$at", "follow": "$e"}]}""");
 		helper.assertTrue(elsewhere.errors().isEmpty(), "follow with a position didn't compile: " + elsewhere.errors());
 		try {
 			elsewhere.function(ResourceLocation.fromNamespaceAndPath("ucmgametest", "elsewhere")).invoke(new Ctx(0, 100_000),
@@ -116,8 +119,10 @@ public class CustomParticleTests {
 
 	@GameTest(template = "empty")
 	public static void customParticlePayloadRoundTrip(GameTestHelper helper) {
-		CustomParticlePayload payload = new CustomParticlePayload(new CustomParticle(ResourceLocation.withDefaultNamespace("flame"), new Vec3(1.5, 2, 3), 7,
-			new Vec3(1, 0, 2), new Vec3(0, 3, 0), 1, -2, 0.5F, true, 2, 0.5F, 0.2F, 0.4F, new Vec3(1, 0, 0), new Vec3(0, 0, 1), 1, 0, 90, 0.1F, true, 12, true));
+		CustomParticlePayload payload = new CustomParticlePayload(new CustomParticle(ResourceLocation.withDefaultNamespace("flame"),
+			new Vec3(1.5, 2, 3), 7,
+			new Vec3(1, 0, 2), new Vec3(0, 3, 0), 1, -2, 0.5F, true, 2, 0.5F, 0.2F, 0.4F, new Vec3(1, 0, 0), new Vec3(0, 0, 1), 1, 0, 90, 0.1F, true,
+				12, true));
 		FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 		CustomParticlePayload.CODEC.encode(buf, payload);
 		helper.assertValueEqual(payload, CustomParticlePayload.CODEC.decode(buf), "payload read back");
@@ -127,7 +132,6 @@ public class CustomParticleTests {
 				CustomParticlePayload.CODEC.decode(buf);
 				helper.fail("read back " + bad);
 			} catch (DecoderException e) {
-				// refused, as it should
 			}
 		}
 		buf.release();

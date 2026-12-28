@@ -84,7 +84,8 @@ class ClipTests {
 		assertEquals(Math.toRadians(60), at.y, 1e-4);
 		assertEquals(Math.toRadians(-45), at.z, 1e-4);
 		assertEquals(Easing.EASE_IN_QUAD, clip.easing("right_arm", Kind.ROTATION, 0.5F));
-		assertEquals(before.getAsJsonObject("bones").getAsJsonObject("right_arm").get("position"), bone(clip, "right_arm").getAsJsonObject().get("position"));
+		assertEquals(before.getAsJsonObject("bones").getAsJsonObject("right_arm").get("position"),
+			bone(clip, "right_arm").getAsJsonObject().get("position"));
 		assertEquals(before.getAsJsonObject("bones").get("head"), bone(clip, "head"));
 		assertEquals(before.getAsJsonObject("bones").get("body"), bone(clip, "body"));
 	}
@@ -233,7 +234,8 @@ class ClipTests {
 			Vector3f angles = angles(random, 360);
 			// near 90 degrees of y the other two axes swap
 			if (Math.abs(Math.cos(angles.y)) < 0.17) continue;
-			Quaternionf turned = new Quaternionf().rotationAxis(0.01F, new Vector3f(random.nextFloat() - 0.5F, random.nextFloat() - 0.5F, random.nextFloat() - 0.5F).normalize())
+			Quaternionf turned = new Quaternionf().rotationAxis(0.01F,
+				new Vector3f(random.nextFloat() - 0.5F, random.nextFloat() - 0.5F, random.nextFloat() - 0.5F).normalize())
 				.mul(new Quaternionf().rotationZYX(angles.z, angles.y, angles.x));
 			Vector3f next = Euler.near(turned, angles, new Vector3f());
 			assertSameTurn(turned, next);
@@ -253,7 +255,8 @@ class ClipTests {
 	@Test
 	void draggingAPostOnlyKeyKeepsOnePose() {
 		Clip clip = new Clip(FILE, "animation.swing", json("""
-			{"animation_length": 1, "bones": {"head": {"rotation": {"0": [0, 0, 0], "0.5": {"post": [5, 0, 0], "lerp_mode": "catmullrom"}, "1": [0, 0, 0]}}}}"""));
+			{"animation_length": 1, "bones": {"head": {"rotation": {"0": [0, 0, 0], "0.5": {"post": [5, 0, 0], "lerp_mode": "catmullrom"},
+				"1": [0, 0, 0]}}}}"""));
 		clip.set("head", Kind.ROTATION, 0.5F, 10, 0, 0);
 		clip.set("head", Kind.ROTATION, 0.5F, 40, 0, 0);
 		Animation.Channel head = loaded(clip).bones().get("head").rotation();
@@ -324,7 +327,6 @@ class ClipTests {
 		List<Clip.Key> moved = clip.move(List.of(key("right_arm", Kind.ROTATION, 0.5F), key("right_arm", Kind.POSITION, 0.5F)), List.of(0.6F, 0.6F));
 		assertEquals(List.of(0F, 0.6F), clip.times("right_arm", Kind.POSITION));
 		assertEquals(List.of(0F, 0.6F, 1F), clip.times("right_arm", Kind.ROTATION));
-		// only the rotation has a key at 1
 		assertEquals(List.of(), clip.move(moved, List.of(1F, 1F)));
 		assertEquals(List.of(0F, 0.6F), clip.times("right_arm", Kind.POSITION));
 		clip.undo();
@@ -361,7 +363,8 @@ class ClipTests {
 		Clip clip = new Clip(FILE, "animation.swing", json("""
 			{"animation_length": 2, "bones": {
 				"right_arm": {"rotation": {
-					"0": [0, 0, 0], "0.5": {"vector": [-90, 10, 0], "easing": "easeInBack", "easingArgs": [3]}, "1.0": {"post": [0, 0, 0], "lerp_mode": "catmullrom"}, "2.0": [5, 0, 0]
+					"0": [0, 0, 0], "0.5": {"vector": [-90, 10, 0], "easing": "easeInBack", "easingArgs": [3]},
+						"1.0": {"post": [0, 0, 0], "lerp_mode": "catmullrom"}, "2.0": [5, 0, 0]
 				}},
 				"head": {"rotation": {"0": [0, 0, 0], "0.5": {"vector": [20, 0, 0], "lerp_mode": "step"}, "1.0": [40, 0, 0]}}
 			}}"""));
@@ -369,20 +372,19 @@ class ClipTests {
 		assertEquals(Easing.byName("easeInBack"), clip.easing("right_arm", Kind.ROTATION, 1.5F));
 		assertEquals(3, clip.easingArg("right_arm", Kind.ROTATION, 1.5F));
 		assertArrayEquals(new float[] {-90, 10, 0}, clip.value("right_arm", Kind.ROTATION, 1.5F), 0.001F);
-		assertEquals("step", clip.json().getAsJsonObject("bones").getAsJsonObject("head").getAsJsonObject("rotation").getAsJsonObject("1.5").get("lerp_mode").getAsString());
+		assertEquals("step",
+			clip.json().getAsJsonObject("bones").getAsJsonObject("head")
+			.getAsJsonObject("rotation").getAsJsonObject("1.5").get("lerp_mode").getAsString());
 
-		// a linear paste stays linear, even over an eased key or behind a smooth one
 		clip.paste(clip.pose(0), 0.5F);
 		assertEquals(Easing.LINEAR, clip.easing("right_arm", Kind.ROTATION, 0.5F));
 		clip.paste(clip.pose(0), 1.5F);
 		assertEquals(Easing.LINEAR, clip.easing("right_arm", Kind.ROTATION, 1.5F));
-		// smooth because of the key before it
 		assertEquals(Easing.CATMULLROM, clip.easing("right_arm", Kind.ROTATION, 1));
 		clip.undo();
 		clip.undo();
 		assertEquals(Easing.byName("easeInBack"), clip.easing("right_arm", Kind.ROTATION, 0.5F));
 
-		// pasting between two keys keeps the easing of the key that's there
 		clip.paste(clip.pose(0.25F), 0.5F);
 		assertEquals(Easing.byName("easeInBack"), clip.easing("right_arm", Kind.ROTATION, 0.5F));
 	}
@@ -410,7 +412,6 @@ class ClipTests {
 		assertEquals(List.of(0F, 1F, 1.5F, 2F), clip.times("head", Kind.ROTATION));
 		assertEquals(10, clip.value("head", Kind.ROTATION, 1)[0], 1e-3);
 		assertEquals(Easing.EASE_OUT_QUAD, clip.easing("head", Kind.ROTATION, 1.5F));
-		// the key that isn't moving is in the way
 		assertEquals(List.of(), clip.move(moved, List.of(1.5F, 2F, 1.75F)));
 		assertEquals(List.of(1.25F), clip.times("body", Kind.POSITION));
 		assertEquals(List.of(), clip.move(List.of(key("head", Kind.ROTATION, 0.7F)), List.of(0.8F)));
@@ -468,7 +469,8 @@ class ClipTests {
 	void severalSmoothKeysCanAllTurnLinear() {
 		Clip clip = new Clip(FILE, "animation.swing", json("""
 			{"animation_length": 2, "bones": {"head": {"rotation": {
-				"0": {"post": [0, 0, 0], "lerp_mode": "catmullrom"}, "1": {"post": [30, 0, 0], "lerp_mode": "catmullrom"}, "2": {"post": [10, 0, 0], "lerp_mode": "catmullrom"}}}}}"""));
+				"0": {"post": [0, 0, 0], "lerp_mode": "catmullrom"}, "1": {"post": [30, 0, 0], "lerp_mode": "catmullrom"},
+					"2": {"post": [10, 0, 0], "lerp_mode": "catmullrom"}}}}}"""));
 		List<Clip.Key> keys = new ArrayList<>(clip.keys());
 		Collections.reverse(keys);
 		clip.easing(keys, Easing.LINEAR);

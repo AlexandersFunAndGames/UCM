@@ -77,16 +77,15 @@ public class PackZipTests {
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
-		// only gets deleted when empty
 		replaced(server).toFile().delete();
 	}
 
-	// hex, so a one byte difference shows
 	private static Map<String, String> content(Path folder) {
 		Map<String, String> files = new TreeMap<>();
 		if (!Files.exists(folder)) return files;
 		try (Stream<Path> all = Files.walk(folder)) {
-			for (Path path : all.filter(Files::isRegularFile).toList()) files.put(folder.relativize(path).toString(), HexFormat.of().formatHex(Files.readAllBytes(path)));
+			for (Path path : all.filter(Files::isRegularFile).toList())
+				files.put(folder.relativize(path).toString(), HexFormat.of().formatHex(Files.readAllBytes(path)));
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
@@ -128,14 +127,17 @@ public class PackZipTests {
 		write(folder.resolve("pack.png"), picture);
 		write(folder.resolve("data/zip_other/function/hello.mcfunction"), "# hi\r\nsay hello\n".getBytes(StandardCharsets.UTF_8));
 		write(folder.resolve("data/zip_other/tags/item/things.json"), "{\"values\":[\"minecraft:stick\"]}".getBytes(StandardCharsets.UTF_8));
-		write(folder.resolve("data/zip_other/damage_type/zip.json"), "{\"message_id\":\"zip\",\"exhaustion\":0,\"scaling\":\"never\"}".getBytes(StandardCharsets.UTF_8));
+		write(folder.resolve("data/zip_other/damage_type/zip.json"),
+			"{\"message_id\":\"zip\",\"exhaustion\":0,\"scaling\":\"never\"}".getBytes(StandardCharsets.UTF_8));
 		write(folder.resolve("pack.mcmeta"), """
-			{"pack": {"pack_format": 48, "description": "There and back"}, "ucm": {"name": "Round trip"}, "overlays": {"entries": [{"formats": 48, "directory": "now"}]},
+			{"pack": {"pack_format": 48, "description": "There and back"}, "ucm": {"name": "Round trip"},
+				"overlays": {"entries": [{"formats": 48, "directory": "now"}]},
 			"neoforge:overlays": {"entries": [{"formats": [1, 2], "directory": "old"}]}}""".getBytes(StandardCharsets.UTF_8));
 		write(folder.resolve("now/data/zip_other/function/over.mcfunction"), "say over".getBytes(StandardCharsets.UTF_8));
 		write(folder.resolve("old/data/zip_other/function/over.mcfunction"), "say old".getBytes(StandardCharsets.UTF_8));
 		Map<String, String> files = content(folder);
-		for (String extra : List.of(".env", ".git/config", "data/.git/config", "data/zip_other/.secret", "now/notes.txt", "other/data/a.json", "notes.txt")) write(folder.resolve(extra), new byte[] {1});
+		for (String extra : List.of(".env", ".git/config", "data/.git/config", "data/zip_other/.secret", "now/notes.txt", "other/data/a.json",
+			"notes.txt")) write(folder.resolve(extra), new byte[] {1});
 		List<EditorPacks.Exported> exports = new ArrayList<>();
 		List<EditorPacks.Imported> imported = new ArrayList<>();
 		AtomicReference<AtomicReference<Boolean>> cleaned = new AtomicReference<>();
@@ -153,14 +155,17 @@ public class PackZipTests {
 			.thenWaitUntil(() -> helper.assertValueEqual(1, imported.size(), "waiting for the import"))
 			.thenExecute(() -> {
 				Map<String, String> after = content(folder);
-				boolean loaded = Triggers.ENTITY_JOIN.events().all().stream().anyMatch(event -> event.file().equals(ResourceLocation.parse("zip_round:events/first")));
+				boolean loaded = Triggers.ENTITY_JOIN.events().all().stream()
+					.anyMatch(event -> event.file().equals(ResourceLocation.parse("zip_round:events/first")));
 				boolean function = server.getFunctions().get(ResourceLocation.parse("zip_other:hello")).isPresent();
 				boolean overlay = server.getFunctions().get(ResourceLocation.parse("zip_other:over")).isPresent();
 				boolean on = server.getWorldData().getDataConfiguration().dataPacks().getEnabled().contains(pack);
-				boolean named = EditorPacks.list(server).stream().anyMatch(listed -> listed.id().equals(pack) && listed.name().equals("Round trip") && listed.description().equals("There and back"));
+				boolean named = EditorPacks.list(server).stream().anyMatch(listed -> listed.id().equals(pack) && listed.name().equals("Round trip")
+					&& listed.description().equals("There and back"));
 				delete(folder);
 				cleaned.set(select(server, before));
-				helper.assertValueEqual(new EditorPacks.Imported(pack, true, "ucm.editor.zip.imported.later", List.of(), 0), imported.getFirst(), "answer");
+				helper.assertValueEqual(new EditorPacks.Imported(pack, true, "ucm.editor.zip.imported.later", List.of(), 0), imported.getFirst(),
+					"answer");
 				helper.assertValueEqual(files, after, "files");
 				helper.assertTrue(named, "name or description got lost");
 				helper.assertTrue(loaded, "event isn't loaded");
@@ -172,7 +177,6 @@ public class PackZipTests {
 			.thenSucceed();
 	}
 
-	// one bad file each, both errors have to be counted
 	@GameTest(template = "empty", batch = "ucm_editor_zip_late", timeoutTicks = 10000)
 	public static void lateRegistries(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
@@ -182,16 +186,19 @@ public class PackZipTests {
 		delete(enchantment);
 		List<EditorPacks.Imported> imported = new ArrayList<>();
 		AtomicReference<AtomicReference<Boolean>> cleaned = new AtomicReference<>();
-		EditorPacks.importZip(server, "Zip modifier.zip", zip("pack.mcmeta", "data/zip_late/neoforge/biome_modifier/a.json"), EditorPacks.Choice.ASK, imported::add);
+		EditorPacks.importZip(server, "Zip modifier.zip", zip("pack.mcmeta", "data/zip_late/neoforge/biome_modifier/a.json"), EditorPacks.Choice.ASK,
+			imported::add);
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertValueEqual(1, imported.size(), "waiting for the biome modifier"))
-			.thenExecute(() -> EditorPacks.importZip(server, "Zip enchantment.zip", zip("pack.mcmeta", "data/zip_late/enchantment/a.json"), EditorPacks.Choice.ASK, imported::add))
+			.thenExecute(() -> EditorPacks.importZip(server, "Zip enchantment.zip", zip("pack.mcmeta", "data/zip_late/enchantment/a.json"),
+				EditorPacks.Choice.ASK, imported::add))
 			.thenWaitUntil(() -> helper.assertValueEqual(2, imported.size(), "waiting for the enchantment"))
 			.thenExecute(() -> {
 				delete(modifier);
 				delete(enchantment);
 				cleaned.set(select(server, before));
-				helper.assertValueEqual(List.of("ucm.editor.zip.imported.later", "ucm.editor.zip.imported.later"), imported.stream().map(EditorPacks.Imported::message).toList(), "answers");
+				helper.assertValueEqual(List.of("ucm.editor.zip.imported.later", "ucm.editor.zip.imported.later"),
+					imported.stream().map(EditorPacks.Imported::message).toList(), "answers");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(cleaned.get().get() != null, "waiting for the cleanup"))
 			.thenSucceed();
@@ -205,7 +212,8 @@ public class PackZipTests {
 		delete(second);
 		deleteReplaced(server, "zip_taken");
 		Map<String, String> fresh = content(folder);
-		byte[] zip = zip(Map.of("pack.mcmeta", read(folder.resolve("pack.mcmeta")), "data/zip_taken/ucm/events/first.json", EVENT.getBytes(StandardCharsets.UTF_8)));
+		byte[] zip = zip(Map.of("pack.mcmeta", read(folder.resolve("pack.mcmeta")), "data/zip_taken/ucm/events/first.json",
+			EVENT.getBytes(StandardCharsets.UTF_8)));
 		write(folder.resolve("data/zip_taken/ucm/events/first.json"), EVENT.replace("sheep", "cow").getBytes(StandardCharsets.UTF_8));
 		write(folder.resolve("notes.txt"), "mine".getBytes(StandardCharsets.UTF_8));
 		Map<String, String> old = content(folder), all = content(packs(server));
@@ -215,14 +223,16 @@ public class PackZipTests {
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertValueEqual(1, imported.size(), "waiting for the question"))
 			.thenExecute(() -> {
-				helper.assertValueEqual(new EditorPacks.Imported("file/zip_taken", false, "ucm.editor.zip.taken", List.of(), 0), imported.getFirst(), "answer to a taken name");
+				helper.assertValueEqual(new EditorPacks.Imported("file/zip_taken", false, "ucm.editor.zip.taken", List.of(), 0), imported.getFirst(),
+					"answer to a taken name");
 				helper.assertValueEqual(all, content(packs(server)), "files before the choice");
 				helper.assertFalse(Files.exists(replaced(server)), "moved the old one before the choice");
 				EditorPacks.importZip(server, "Zip taken.zip", zip, EditorPacks.Choice.REPLACE, imported::add);
 			})
 			.thenWaitUntil(() -> helper.assertValueEqual(2, imported.size(), "waiting for the replace"))
 			.thenExecute(() -> {
-				helper.assertValueEqual(new EditorPacks.Imported("file/zip_taken", true, "ucm.editor.zip.imported", List.of(), 0), imported.get(1), "answer to replace");
+				helper.assertValueEqual(new EditorPacks.Imported("file/zip_taken", true, "ucm.editor.zip.imported", List.of(), 0), imported.get(1),
+					"answer to replace");
 				helper.assertValueEqual(fresh, content(folder), "new files");
 				List<String> aside = names(replaced(server));
 				helper.assertTrue(aside.size() == 1 && aside.getFirst().matches("zip_taken-\\d{8}-\\d{6}"), "ucm_replaced: " + aside);
@@ -236,7 +246,8 @@ public class PackZipTests {
 				delete(second);
 				deleteReplaced(server, "zip_taken");
 				cleaned.set(select(server, before));
-				helper.assertValueEqual(new EditorPacks.Imported("file/zip_taken_2", true, "ucm.editor.zip.imported.shared", List.of("zip_taken:events/first"), 1), imported.get(2), "answer to keep both");
+				helper.assertValueEqual(new EditorPacks.Imported("file/zip_taken_2", true, "ucm.editor.zip.imported.shared",
+					List.of("zip_taken:events/first"), 1), imported.get(2), "answer to keep both");
 				helper.assertValueEqual(fresh, first, "the one that was there");
 				helper.assertValueEqual(fresh, both, "the second one");
 			})
@@ -251,9 +262,11 @@ public class PackZipTests {
 		deleteReplaced(server, "zip_reload");
 		Map<String, String> before = content(packs(server));
 		List<EditorPacks.Imported> imported = new ArrayList<>();
-		Consumer<AddReloadListenerEvent> fail = event -> event.addListener((barrier, manager, prepare, apply, background, game) -> CompletableFuture.failedFuture(new IllegalStateException("made to fail")));
+		Consumer<AddReloadListenerEvent> fail = event -> event.addListener((barrier, manager, prepare, apply, background, game) ->
+			CompletableFuture.failedFuture(new IllegalStateException("made to fail")));
 		NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, fail);
-		EditorPacks.importZip(server, "Zip reload.zip", zip("pack.mcmeta", "data/zip_reload/ucm/events/other.json"), EditorPacks.Choice.REPLACE, answer -> {
+		EditorPacks.importZip(server, "Zip reload.zip", zip("pack.mcmeta", "data/zip_reload/ucm/events/other.json"), EditorPacks.Choice.REPLACE,
+			answer -> {
 			NeoForge.EVENT_BUS.unregister(fail);
 			imported.add(answer);
 		});
@@ -305,7 +318,8 @@ public class PackZipTests {
 	@GameTest(template = "empty", batch = "ucm_editor_zip_bad", timeoutTicks = 10000)
 	public static void badZips(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
-		String broken = "ucm.editor.zip.broken", noMeta = "ucm.editor.zip.no_meta", badMeta = "ucm.editor.zip.bad_meta", badFile = "ucm.editor.zip.bad_file", tooMuch = "ucm.editor.zip.too_much";
+		String broken = "ucm.editor.zip.broken", noMeta = "ucm.editor.zip.no_meta", badMeta = "ucm.editor.zip.bad_meta",
+			badFile = "ucm.editor.zip.bad_file", tooMuch = "ucm.editor.zip.too_much";
 		byte[] good = zip("pack.mcmeta", "data/zip_bad/ucm/events/a.json"), changed = good.clone();
 		// flips one byte of a CRC in the central directory
 		changed[find(good, "PK\1\2", 0) + 16] ^= 1;
@@ -331,7 +345,8 @@ public class PackZipTests {
 			new Bad("two packs", zip("a/pack.mcmeta", "b/pack.mcmeta"), noMeta),
 			new Bad("pack.mcmeta is text", zip(Map.of("pack.mcmeta", "hello".getBytes(StandardCharsets.UTF_8))), badMeta),
 			new Bad("pack.mcmeta without a pack", zip(Map.of("pack.mcmeta", "{}".getBytes(StandardCharsets.UTF_8))), badMeta),
-			new Bad("overlays don't parse", zip(Map.of("pack.mcmeta", META.replace("}}", "}, \"overlays\": {}}").getBytes(StandardCharsets.UTF_8))), badMeta),
+			new Bad("overlays don't parse", zip(Map.of("pack.mcmeta", META.replace("}}", "}, \"overlays\": {}}").getBytes(StandardCharsets.UTF_8))),
+				badMeta),
 			new Bad("up", zip("pack.mcmeta", "../zip_evil.txt"), badFile),
 			new Bad("up in data", zip("pack.mcmeta", "data/../../../zip_evil.txt"), badFile),
 			new Bad("up in a folder", zip("a/pack.mcmeta", "a/data/../../../zip_evil.txt"), badFile),
@@ -393,9 +408,11 @@ public class PackZipTests {
 			.thenExecute(() -> {
 				List<String> after = names(packs(server));
 				delete(folder);
-				helper.assertValueEqual(List.of("ucm.editor.zip.no_permission", gone, gone, gone, gone, "ucm.editor.zip.too_big"), exports.stream().map(EditorPacks.Exported::message).toList(), "refused exports");
+				helper.assertValueEqual(List.of("ucm.editor.zip.no_permission", gone, gone, gone, gone, "ucm.editor.zip.too_big"),
+					exports.stream().map(EditorPacks.Exported::message).toList(), "refused exports");
 				helper.assertTrue(exports.stream().allMatch(export -> export.zip().length == 0), "a refused export has a zip");
-				helper.assertValueEqual(List.of(new EditorPacks.Imported("", false, "ucm.editor.zip.no_permission", List.of(), 0)), imports, "refused import");
+				helper.assertValueEqual(List.of(new EditorPacks.Imported("", false, "ucm.editor.zip.no_permission", List.of(), 0)), imports,
+					"refused import");
 				helper.assertValueEqual(before, after, "datapacks");
 			})
 			.thenSucceed();

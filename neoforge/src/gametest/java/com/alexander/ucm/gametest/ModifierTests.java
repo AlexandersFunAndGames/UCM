@@ -43,7 +43,6 @@ public class ModifierTests {
 
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
 		double base = zombie.getAttributeValue(Attributes.ARMOR);
-		// fired twice, adding the modifier again has to replace it
 		scripts.events(Triggers.ENTITY_TICK).fire(zombie, 100_000);
 		scripts.events(Triggers.ENTITY_TICK).fire(zombie, 100_000);
 		helper.assertValueEqual(base + 5, zombie.getAttributeValue(Attributes.ARMOR), "armor with the modifier");
@@ -53,7 +52,8 @@ public class ModifierTests {
 		zombie.discard();
 		helper.assertValueEqual(base + 5, loaded.getAttributeValue(Attributes.ARMOR), "armor after the round trip");
 		CompoundTag saved = PlatformHelper.getInstance().dataStore(loaded).save(helper.getLevel().registryAccess());
-		helper.assertValueEqual(20, saved.getList("modifiers", Tag.TAG_COMPOUND).getCompound(0).getInt("ticks"), "modifier ticks left after the round trip");
+		helper.assertValueEqual(20, saved.getList("modifiers", Tag.TAG_COMPOUND).getCompound(0).getInt("ticks"),
+			"modifier ticks left after the round trip");
 		helper.getLevel().addFreshEntity(loaded);
 
 		helper.runAfterDelay(10, () -> helper.assertValueEqual(base + 5, loaded.getAttributeValue(Attributes.ARMOR), "armor halfway through"));
@@ -70,7 +70,8 @@ public class ModifierTests {
 			id("events/unknown_attribute"), JsonParser.parseString("""
 				{"trigger": "entity_tick", "actions": [{"type": "remove_modifier", "of": "$this", "attribute": "generic.nope", "modifier": "boost"}]}"""),
 			id("events/unknown_operation"), JsonParser.parseString("""
-				{"trigger": "entity_tick", "actions": [{"type": "add_modifier", "of": "$this", "attribute": "generic.armor", "modifier": "boost", "amount": 1, "operation": "times"}]}"""),
+				{"trigger": "entity_tick", "actions": [{"type": "add_modifier", "of": "$this", "attribute": "generic.armor", "modifier": "boost",
+					"amount": 1, "operation": "times"}]}"""),
 			id("events/fine"), JsonParser.parseString("""
 				{"trigger": "entity_tick", "actions": [{"type": "set", "property": "no_gravity", "of": "$this",
 					"value": {"type": "has_modifier", "of": "$this", "attribute": "minecraft:generic.scale", "modifier": "boost"}}]}""")
@@ -141,7 +142,8 @@ public class ModifierTests {
 		helper.assertFalse(pushable.getBool(zombie), "zombie is pushable after setting it false");
 		scripts.events(Triggers.ENTITY_TICK).fire(zombie, 100_000);
 		helper.assertTrue(pushable.getBool(zombie), "zombie isn't pushable after the reset");
-		helper.assertFalse(zombie.saveWithoutId(new CompoundTag()).getCompound("neoforge:attachments").contains("ucm:behaviors"), "behaviors still save after the reset");
+		helper.assertFalse(zombie.saveWithoutId(new CompoundTag()).getCompound("neoforge:attachments").contains("ucm:behaviors"),
+			"behaviors still save after the reset");
 		helper.succeed();
 	}
 
@@ -150,7 +152,8 @@ public class ModifierTests {
 		Scripts scripts = Scripts.load(Map.<ResourceLocation, JsonElement>of(id("events/casts"), JsonParser.parseString("""
 			{"trigger": "entity_join", "actions": [
 				{"type": "set", "property": "no_gravity", "of": "$this", "value": {"type": "exists", "value": {"type": "as_living", "entity": "$this"}}},
-				{"type": "set", "property": "fire_immune", "of": "$this", "value": {"type": "not", "value": {"type": "exists", "value": {"type": "as_player", "entity": "$this"}}}}
+				{"type": "set", "property": "fire_immune", "of": "$this",
+					"value": {"type": "not", "value": {"type": "exists", "value": {"type": "as_player", "entity": "$this"}}}}
 			]}""")), Side.SERVER, helper.getLevel().registryAccess());
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 

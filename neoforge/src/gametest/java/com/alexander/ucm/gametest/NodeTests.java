@@ -88,7 +88,6 @@ public class NodeTests {
 		helper.assertValueEqual(true, call(helper, scripts, "zombie", husk), "a husk is a Zombie");
 		helper.assertValueEqual(true, call(helper, scripts, "undead", skeleton), "a skeleton is undead");
 		helper.assertValueEqual(false, call(helper, scripts, "undead", cow), "a cow is undead");
-		// a missing class, one that needs ldlib2 and a client only one
 		for (String name : List.of("no.such.Thing", "com.alexander.ucm.neoforge.client.editor.EditorScreen", "net.minecraft.client.player.LocalPlayer")) {
 			List<?> errors = load(helper, "functions/nothing", check.formatted("is_a", "kind", name)).errors();
 			helper.assertTrue(errors.toString().contains(name), name + " isn't named: " + errors);
@@ -130,7 +129,8 @@ public class NodeTests {
 			helper.assertTrue(e.getMessage().contains("ucmgametest:bare"), "the table isn't named: " + e.getMessage());
 		}
 		List<?> errors = load(helper, "functions/gone", find.formatted("")).errors();
-		helper.assertTrue(errors.size() == 1 && errors.toString().contains("unknown table 'ucmgametest:stun'"), "the unknown table isn't named: " + errors);
+		helper.assertTrue(errors.size() == 1 && errors.toString().contains("unknown table 'ucmgametest:stun'"),
+			"the unknown table isn't named: " + errors);
 		helper.succeed();
 	}
 
@@ -139,7 +139,8 @@ public class NodeTests {
 		String file = """
 			{"params": {"me": "living"}, "body": [{"type": "hitbox", "of": "$me", %s, "actions": [
 				{"type": "hurt", "of": "$%s", "amount": 3},
-				{"type": "store", "key": "event_start", "of": "$me", "value": {"type": "add", "a": {"type": "data", "key": "event_start", "of": "$me"}, "b": 1}}]}]}""";
+				{"type": "store", "key": "event_start", "of": "$me", "value": {"type": "add",
+					"a": {"type": "data", "key": "event_start", "of": "$me"}, "b": 1}}]}]}""";
 		Scripts scripts = load(helper,
 			"data/event_start", """
 				{"type": "number"}""",
@@ -148,9 +149,7 @@ public class NodeTests {
 			"functions/box", file.formatted("\"shape\": \"box\", \"size\": {\"type\": \"vec3\", \"x\": 1, \"y\": 2, \"z\": 3}", "target"),
 			"functions/count", """
 				{"params": {"me": "living"}, "returns": "number", "value": {"type": "data", "key": "event_start", "of": "$me"}}""");
-		// husks don't burn in daylight
 		Zombie me = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 1, 3);
-		// faces +z
 		me.setYRot(0);
 		me.setYHeadRot(0);
 		Zombie beside = helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 3);
@@ -158,10 +157,8 @@ public class NodeTests {
 		Zombie behind = helper.spawnWithNoFreeWill(EntityType.HUSK, 3, 1, 0);
 		helper.spawn(EntityType.ARMOR_STAND, 3, 1, 4);
 
-		// the armor stand is inside all three shapes and never counts
 		assertHit(helper, scripts, "sphere", me, List.of(beside), List.of(ahead, behind));
 		helper.assertValueEqual(1.0, call(helper, scripts, "count", me), "runs of the sphere");
-		// the default angle of 90 would miss the one beside
 		assertHit(helper, scripts, "arc", me, List.of(ahead, beside), List.of(behind));
 		assertHit(helper, scripts, "box", me, List.of(ahead), List.of(beside, behind));
 		helper.assertValueEqual(4.0, call(helper, scripts, "count", me), "runs of all three");
@@ -176,8 +173,11 @@ public class NodeTests {
 			}
 		}
 		call(helper, scripts, function, me);
-		for (Zombie zombie : inside) helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), function + " missed the one at " + helper.relativePos(zombie.blockPosition()));
-		for (Zombie zombie : outside) helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), function + " health at " + helper.relativePos(zombie.blockPosition()));
+		for (Zombie zombie : inside)
+			helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(),
+				function + " missed the one at " + helper.relativePos(zombie.blockPosition()));
+		for (Zombie zombie : outside)
+			helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), function + " health at " + helper.relativePos(zombie.blockPosition()));
 		helper.assertValueEqual(me.getMaxHealth(), me.getHealth(), function + " owner health");
 	}
 
@@ -216,8 +216,10 @@ public class NodeTests {
 	@GameTest(template = "empty")
 	public static void addAndRemoveEffect(GameTestHelper helper) {
 		Scripts scripts = load(helper, "functions/slow", """
-			{"params": {"e": "living"}, "body": [{"type": "add_effect", "of": "$e", "effect": "slowness", "duration": 5, "amplifier": 1}]}""", "functions/slowed", """
-			{"params": {"e": "living"}, "returns": "boolean", "value": {"type": "has_effect", "of": "$e", "effect": "minecraft:slowness"}}""", "functions/clear", """
+			{"params": {"e": "living"}, "body": [{"type": "add_effect", "of": "$e", "effect": "slowness", "duration": 5, "amplifier": 1}]}""",
+				"functions/slowed", """
+			{"params": {"e": "living"}, "returns": "boolean", "value": {"type": "has_effect", "of": "$e", "effect": "minecraft:slowness"}}""",
+				"functions/clear", """
 			{"params": {"e": "living"}, "body": [{"type": "remove_effect", "of": "$e", "effect": "minecraft:slowness"}]}""");
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
 		call(helper, scripts, "slow", pig);

@@ -62,7 +62,6 @@ class HitTests {
 		assertTrue(inside(hit(Move.Shape.ARC, 3, 360, Vec3.ZERO), 0, entity(0, -2)));
 	}
 
-	// the closest point is outside the arc but the box still reaches into it
 	@Test
 	void arcCatchesBoxesAcrossItsEdge() {
 		Move.Area arc = hit(Move.Shape.ARC, 3, 90, Vec3.ZERO);
@@ -131,7 +130,8 @@ class HitTests {
 
 	@Test
 	void pathGoesThroughTheKeys() {
-		Move.Hit hit = hit(box(Vec3.ZERO, 0), new Move.Key(0, box(Vec3.ZERO, 0)), new Move.Key(0.5F, box(new Vec3(5, 0, 0), 0)), new Move.Key(1, box(Vec3.ZERO, 0)));
+		Move.Hit hit = hit(box(Vec3.ZERO, 0), new Move.Key(0, box(Vec3.ZERO, 0)), new Move.Key(0.5F, box(new Vec3(5, 0, 0), 0)),
+			new Move.Key(1, box(Vec3.ZERO, 0)));
 		assertTrue(passes(hit.path(0, 1), entity(0, 7.5)));
 	}
 

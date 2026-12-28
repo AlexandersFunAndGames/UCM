@@ -76,7 +76,8 @@ public class BrainTests {
 			"state": {"dest": "vec3"},
 			"can_start": {"type": "greater", "a": {"type": "get", "property": "age", "of": "$this"}, "b": 20},
 			"phases": [{"name": "walk", "duration": 2,
-				"start": [{"type": "set_var", "name": "dest", "value": {"type": "vec_add", "a": {"type": "get", "property": "position", "of": "$this"}, "b": {"type": "vec3", "x": 4}}}],
+				"start": [{"type": "set_var", "name": "dest", "value": {"type": "vec_add",
+					"a": {"type": "get", "property": "position", "of": "$this"}, "b": {"type": "vec3", "x": 4}}}],
 				"tick": [{"type": "move_to", "of": "$this", "to": "$dest"}]}]}""".formatted(extra);
 	}
 
@@ -100,7 +101,8 @@ public class BrainTests {
 		boolean[] done = {false};
 		helper.onEachTick(() -> {
 			if (helper.getTick() >= 190) {
-				helper.fail("stuck, goal started " + (pig[0] != null) + ", done " + done[0] + ", pauses " + ((AiMob) hoglin).ucm$brainPauses() + ", activities " + hoglin.getBrain().getActiveActivities());
+				helper.fail("stuck, goal started " + (pig[0] != null) + ", done " + done[0] + ", pauses " + ((AiMob) hoglin).ucm$brainPauses()
+					+ ", activities " + hoglin.getBrain().getActiveActivities());
 			}
 			if (done[0]) {
 				if (hoglin.getBrain().getRunningBehaviors().isEmpty()) return;
@@ -119,10 +121,10 @@ public class BrainTests {
 			if (pig[0] == null) {
 				startX[0] = hoglin.getX();
 				pig[0] = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 4);
-				// the brain would walk the other way if it ran
 				hoglin.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(helper.absolutePos(new BlockPos(1, 1, 0)), 1, 0));
 			}
-			helper.assertTrue(hoglin.getBrain().getRunningBehaviors().isEmpty(), "brain runs " + hoglin.getBrain().getRunningBehaviors() + " during the goal");
+			helper.assertTrue(hoglin.getBrain().getRunningBehaviors().isEmpty(),
+				"brain runs " + hoglin.getBrain().getRunningBehaviors() + " during the goal");
 		});
 	}
 
@@ -201,7 +203,8 @@ public class BrainTests {
 	private static String[] memoryFunctions(String name, String memory, String type) {
 		return new String[] {
 			"functions/set_" + name, """
-				{"params": {"m": "living", "v": "%s"}, "body": [{"type": "set_memory", "memory": "%s", "of": "$m", "value": "$v"}]}""".formatted(type, memory),
+				{"params": {"m": "living", "v": "%s"}, "body": [{"type": "set_memory", "memory": "%s", "of": "$m",
+					"value": "$v"}]}""".formatted(type, memory),
 			"functions/get_" + name, """
 				{"params": {"m": "living"}, "returns": "%s", "result": {"type": "memory", "memory": "%s", "of": "$m"}}""".formatted(type, memory),
 			"functions/has_" + name, """
@@ -288,23 +291,29 @@ public class BrainTests {
 	@GameTest(template = "empty")
 	public static void memoryExpires(GameTestHelper helper) {
 		Scripts scripts = load(helper, "functions/disable", """
-			{"params": {"m": "living"}, "body": [{"type": "set_memory", "memory": "minecraft:admiring_disabled", "of": "$m", "value": true, "expiry": 5}]}""");
+			{"params": {"m": "living"}, "body": [{"type": "set_memory", "memory": "minecraft:admiring_disabled", "of": "$m", "value": true,
+				"expiry": 5}]}""");
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		Piglin piglin = helper.spawn(EntityType.PIGLIN, 1, 1, 1);
 		call(helper, scripts, "disable", piglin);
 		helper.assertValueEqual(5L, piglin.getBrain().getTimeUntilExpiry(MemoryModuleType.ADMIRING_DISABLED), "expiry");
-		helper.succeedWhen(() -> helper.assertFalse(piglin.getBrain().hasMemoryValue(MemoryModuleType.ADMIRING_DISABLED), "admiring_disabled is still there"));
+		helper.succeedWhen(() -> helper.assertFalse(piglin.getBrain().hasMemoryValue(MemoryModuleType.ADMIRING_DISABLED),
+			"admiring_disabled is still there"));
 	}
 
 	@GameTest(template = "empty")
 	public static void memoryErrors(GameTestHelper helper) {
 		Scripts scripts = load(helper, "functions/unknown", """
-			{"params": {"m": "living"}, "returns": "boolean", "result": {"type": "memory", "memory": "minecraft:not_a_memory", "of": "$m"}}""", "functions/unsupported", """
-			{"params": {"m": "living"}, "body": [{"type": "set_memory", "memory": "minecraft:nearest_visible_living_entities", "of": "$m", "value": true}]}""");
+			{"params": {"m": "living"}, "returns": "boolean", "result": {"type": "memory", "memory": "minecraft:not_a_memory", "of": "$m"}}""",
+				"functions/unsupported", """
+			{"params": {"m": "living"}, "body": [{"type": "set_memory", "memory": "minecraft:nearest_visible_living_entities", "of": "$m",
+				"value": true}]}""");
 		List<String> errors = scripts.errors().stream().map(e -> e.file().getPath() + " " + e.message()).sorted().toList();
 		helper.assertValueEqual(2, errors.size(), "errors " + errors);
-		helper.assertTrue(errors.get(0).startsWith("functions/unknown") && errors.get(0).contains("minecraft:not_a_memory"), "unknown memory error " + errors.get(0));
-		helper.assertTrue(errors.get(1).startsWith("functions/unsupported") && errors.get(1).contains("minecraft:nearest_visible_living_entities"), "unsupported error " + errors.get(1));
+		helper.assertTrue(errors.get(0).startsWith("functions/unknown") && errors.get(0).contains("minecraft:not_a_memory"),
+			"unknown memory error " + errors.get(0));
+		helper.assertTrue(errors.get(1).startsWith("functions/unsupported") && errors.get(1).contains("minecraft:nearest_visible_living_entities"),
+			"unsupported error " + errors.get(1));
 		helper.succeed();
 	}
 
@@ -337,14 +346,17 @@ public class BrainTests {
 	public static void behaviorNames(GameTestHelper helper) {
 		Map<String, List<String>> hoglin = names(helper.spawn(EntityType.HOGLIN, 1, 1, 1));
 		helper.assertTrue(hoglin.get("core").containsAll(List.of("LookAtTargetSink", "MoveToTargetSink")), "hoglin core " + hoglin.get("core"));
-		helper.assertTrue(hoglin.get("idle").containsAll(List.of("StartAttacking", "RunOne", "RandomStroll", "DoNothing")), "hoglin idle " + hoglin.get("idle"));
-		helper.assertTrue(hoglin.get("fight").containsAll(List.of("MeleeAttack", "SetWalkTargetFromAttackTargetIfTargetOutOfReach", "StopAttackingIfTargetInvalid")), "hoglin fight " + hoglin.get("fight"));
+		helper.assertTrue(hoglin.get("idle").containsAll(List.of("StartAttacking", "RunOne", "RandomStroll", "DoNothing")),
+			"hoglin idle " + hoglin.get("idle"));
+		helper.assertTrue(hoglin.get("fight").containsAll(List.of("MeleeAttack", "SetWalkTargetFromAttackTargetIfTargetOutOfReach",
+			"StopAttackingIfTargetInvalid")), "hoglin fight " + hoglin.get("fight"));
 		List<String> piglin = names(helper.spawn(EntityType.PIGLIN, 3, 1, 1)).values().stream().flatMap(List::stream).toList();
 		helper.assertTrue(piglin.containsAll(List.of("MeleeAttack", "StartAttacking")), "piglin " + piglin);
 		List<String> warden = names(helper.spawn(EntityType.WARDEN, 1, 1, 3)).values().stream().flatMap(List::stream).toList();
 		helper.assertTrue(warden.containsAll(List.of("Roar", "SonicBoom", "Sniffing")), "warden " + warden);
 		for (List<String> names : List.of(piglin, warden, hoglin.values().stream().flatMap(List::stream).toList())) {
-			helper.assertTrue(names.stream().noneMatch(name -> name.contains("BehaviorBuilder") || name.contains("OneShot")), "unnamed behaviors in " + names);
+			helper.assertTrue(names.stream().noneMatch(name -> name.contains("BehaviorBuilder") || name.contains("OneShot")),
+				"unnamed behaviors in " + names);
 		}
 		helper.succeed();
 	}
@@ -372,16 +384,20 @@ public class BrainTests {
 	@GameTest(template = "empty")
 	public static void removeByActivity(GameTestHelper helper) {
 		Hoglin hoglin = hoglin(helper, load(helper, "ai/hoglin", """
-			{"entities": "minecraft:hoglin", "brain": {"remove": ["idle/MeleeAttack", "minecraft:fight/StopAttackingIfTargetInvalid", "idle/RandomStroll"]}}"""));
+			{"entities": "minecraft:hoglin", "brain": {"remove": ["idle/MeleeAttack", "minecraft:fight/StopAttackingIfTargetInvalid",
+				"idle/RandomStroll"]}}"""));
 		for (BehaviorControl<?> melee : behaviors(hoglin, "fight", "MeleeAttack")) {
 			helper.assertFalse(AiEdit.removed(hoglin, melee), "idle/MeleeAttack removed the fight one");
 		}
-		helper.assertTrue(behaviors(hoglin, "fight", "StopAttackingIfTargetInvalid").stream().allMatch(behavior -> AiEdit.removed(hoglin, behavior)), "fight StopAttackingIfTargetInvalid kept");
-		helper.assertTrue(behaviors(hoglin, "idle", "RandomStroll").stream().allMatch(behavior -> AiEdit.removed(hoglin, behavior)), "RandomStroll inside RunOne kept");
+		helper.assertTrue(behaviors(hoglin, "fight", "StopAttackingIfTargetInvalid").stream().allMatch(behavior -> AiEdit.removed(hoglin, behavior)),
+			"fight StopAttackingIfTargetInvalid kept");
+		helper.assertTrue(behaviors(hoglin, "idle", "RandomStroll").stream().allMatch(behavior -> AiEdit.removed(hoglin, behavior)),
+			"RandomStroll inside RunOne kept");
 		helper.assertFalse(behaviors(hoglin, "idle", "RunOne").stream().anyMatch(behavior -> AiEdit.removed(hoglin, behavior)), "RunOne itself removed");
 		ScriptReloadListener.detach(hoglin);
 		ScriptReloadListener.attach(hoglin, load(helper));
-		helper.assertFalse(behaviors(hoglin, "idle", "RandomStroll").stream().anyMatch(behavior -> AiEdit.removed(hoglin, behavior)), "RandomStroll still removed after reload");
+		helper.assertFalse(behaviors(hoglin, "idle", "RandomStroll").stream().anyMatch(behavior -> AiEdit.removed(hoglin, behavior)),
+			"RandomStroll still removed after reload");
 		helper.succeed();
 	}
 
@@ -420,9 +436,11 @@ public class BrainTests {
 	@GameTest(template = "empty")
 	public static void triggerGateChildNames(GameTestHelper helper) {
 		Map<String, List<String>> villager = names(helper.spawn(EntityType.VILLAGER, 1, 1, 1));
-		helper.assertTrue(villager.get("meet").containsAll(List.of("TriggerGate", "StrollAroundPoi", "SocializeAtBell")), "villager meet " + villager.get("meet"));
+		helper.assertTrue(villager.get("meet").containsAll(List.of("TriggerGate", "StrollAroundPoi", "SocializeAtBell")),
+			"villager meet " + villager.get("meet"));
 		// raid's gate sits inside sequence(triggerIf, ...)
-		helper.assertTrue(villager.get("raid").containsAll(List.of("TriggerGate", "MoveToSkySeeingSpot", "VillageBoundRandomStroll")), "villager raid " + villager.get("raid"));
+		helper.assertTrue(villager.get("raid").containsAll(List.of("TriggerGate", "MoveToSkySeeingSpot", "VillageBoundRandomStroll")),
+			"villager raid " + villager.get("raid"));
 		helper.succeed();
 	}
 
@@ -468,9 +486,12 @@ public class BrainTests {
 		helper.assertValueEqual(0, a.triggered, "GateA triggers with the edit");
 		helper.assertValueEqual(20, b.triggered, "GateB triggers with the edit");
 		List<BehaviorControl<?>> socialize = behaviors(villager, "meet", "SocializeAtBell");
-		helper.assertTrue(!socialize.isEmpty() && socialize.stream().allMatch(behavior -> AiEdit.removed(villager, behavior)), "SocializeAtBell inside the meet TriggerGate kept");
-		helper.assertFalse(behaviors(villager, "meet", "StrollAroundPoi").stream().anyMatch(behavior -> AiEdit.removed(villager, behavior)), "StrollAroundPoi removed");
-		helper.assertFalse(behaviors(villager, "meet", "TriggerGate").stream().anyMatch(behavior -> AiEdit.removed(villager, behavior)), "meet TriggerGate itself removed");
+		helper.assertTrue(!socialize.isEmpty() && socialize.stream().allMatch(behavior -> AiEdit.removed(villager, behavior)),
+			"SocializeAtBell inside the meet TriggerGate kept");
+		helper.assertFalse(behaviors(villager, "meet", "StrollAroundPoi").stream().anyMatch(behavior -> AiEdit.removed(villager, behavior)),
+			"StrollAroundPoi removed");
+		helper.assertFalse(behaviors(villager, "meet", "TriggerGate").stream().anyMatch(behavior -> AiEdit.removed(villager, behavior)),
+			"meet TriggerGate itself removed");
 		helper.succeed();
 	}
 }

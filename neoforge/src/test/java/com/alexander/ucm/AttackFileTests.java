@@ -138,7 +138,8 @@ class AttackFileTests {
 	void anUnknownFirstPersonIsAnError() {
 		Scripts scripts = load(
 			"gone", """
-				{"input": "click", "start": [{"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "first_person": {"model": "ucmtest:gone"}}]}""",
+				{"input": "click", "start": [{"type": "play_animation", "of": "$this", "animation": "ucmtest:slash",
+					"first_person": {"model": "ucmtest:gone"}}]}""",
 			"hands", """
 				{"input": "click", "start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "first_person": "hands"}}""",
 			"poked", """
@@ -154,7 +155,8 @@ class AttackFileTests {
 			"gone", """
 				{"input": "click", "start": [{"type": "play_animation", "of": "$this", "animation": "ucmtest:slahs"}]}""",
 			"same", """
-				{"input": "click", "start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "first_person": {"model": "ucmtest:slash"}}}""",
+				{"input": "click", "start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:slash",
+					"first_person": {"model": "ucmtest:slash"}}}""",
 			"typed", """
 				{"input": "click", "start": {"type": "play_animation", "of": "$this", "animation": "slash"}}""",
 			"worked_out", """
@@ -168,8 +170,12 @@ class AttackFileTests {
 	@Test
 	void mistakesAreErrors() {
 		Scripts scripts = load(
-			"fine", "{\"input\": \"click\", \"name\": \"Slash\", \"holding\": [\"#minecraft:swords\"], \"can_start\": {\"type\": \"get\", \"property\": \"is_sprinting\", \"of\": \"$this\"}, " + SLASH + "}",
-			"fine_next", "{\"input\": \"click\", \"after\": [\"ucmtest:fine\", {\"attack\": \"ucmtest:fine_next\", \"window\": \"parry\"}], \"start\": {\"type\": \"play_animation\", \"of\": \"$this\", \"animation\": \"ucmtest:slash\"}}",
+			"fine", "{\"input\": \"click\", \"name\": \"Slash\", \"holding\": [\"#minecraft:swords\"], "
+				+ "\"can_start\": {\"type\": \"get\", \"property\": \"is_sprinting\", \"of\": \"$this\"}, "
+				+ SLASH + "}",
+			"fine_next", """
+				{"input": "click", "after": ["ucmtest:fine", {"attack": "ucmtest:fine_next", "window": "parry"}],
+					"start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:slash"}}""",
 			"list", "[]",
 			"key", "{\"input\": \"click\", \"items\": [], " + SLASH + "}",
 			"input", "{\"input\": \"punch\", " + SLASH + "}",
@@ -188,19 +194,25 @@ class AttackFileTests {
 			"after_empty", "{\"input\": \"click\", \"after\": [], " + SLASH + "}",
 			"after_keys", "{\"input\": \"click\", \"after\": {\"move\": \"ucmtest:fine\", \"window\": \"Big Hit\"}, " + SLASH + "}",
 			"plain", "{\"input\": \"click\", \"start\": []}",
-			"server_check", "{\"input\": \"click\", \"can_start\": {\"type\": \"not\", \"value\": {\"type\": \"attack_playing\", \"of\": \"$this\"}}, " + SLASH + "}",
+			"server_check",
+				"{\"input\": \"click\", \"can_start\": {\"type\": \"not\", \"value\": {\"type\": \"attack_playing\", \"of\": \"$this\"}}, "
+				+ SLASH + "}",
 			"function_check", "{\"input\": \"click\", \"can_start\": {\"type\": \"call\", \"function\": \"ucmtest:check\"}, " + SLASH + "}",
 			"number_check", "{\"input\": \"click\", \"can_start\": \"$held\", " + SLASH + "}",
 			"start", "{\"input\": \"click\", \"start\": [{\"type\": \"stop_animation\", \"of\": \"$target\"}]}",
 			"start_held", "{\"input\": \"release\", \"start\": [{\"type\": \"let\", \"name\": \"x\", \"value\": \"$held\"}]}",
 			"priority", "{\"input\": \"click\", \"priority\": 1.5, " + SLASH + "}",
 			"cooldown", "{\"input\": \"click\", \"cooldown\": -1, " + SLASH + "}");
-		assertEquals(List.of("after_broken after[1]", "after_chain after", "after_empty after", "after_keys after.attack", "after_keys after.move", "after_keys after.window", "after_nobody after", "after_script after", "after_window after",
-				"cooldown cooldown", "function_check can_start.function", "hit after", "holding holding[1]", "input input", "key items", "land after", "list ", "name name", "no_start start", "number_check can_start",
-				"offhand offhand", "priority priority", "server_check can_start.value", "start start[0].of", "start_held start[0].value"),
-			scripts.errors().stream().map(error -> error.file().getPath().substring("attacks/".length()) + " " + error.path()).sorted().toList(), () -> "errors: " + scripts.errors());
+		assertEquals(List.of("after_broken after[1]", "after_chain after", "after_empty after", "after_keys after.attack",
+			"after_keys after.move", "after_keys after.window", "after_nobody after", "after_script after", "after_window after",
+			"cooldown cooldown", "function_check can_start.function", "hit after", "holding holding[1]", "input input", "key items", "land after",
+			"list ", "name name", "no_start start", "number_check can_start", "offhand offhand", "priority priority",
+			"server_check can_start.value", "start start[0].of", "start_held start[0].value"),
+			scripts.errors().stream().map(error -> error.file().getPath().substring("attacks/".length()) + " " + error.path()).sorted().toList(),
+			() -> "errors: " + scripts.errors());
 		assertEquals(Set.of(id("fine"), id("fine_next"), id("no_input"), id("plain")), scripts.attacks().attacks().keySet(), "attacks that are fine");
-		assertEquals(List.of(new Attack.After(id("fine"), "combo"), new Attack.After(id("fine_next"), "parry")), scripts.attacks().attack(id("fine_next")).after());
+		assertEquals(List.of(new Attack.After(id("fine"), "combo"), new Attack.After(id("fine_next"), "parry")),
+			scripts.attacks().attack(id("fine_next")).after());
 	}
 
 	@Test
@@ -212,24 +224,33 @@ class AttackFileTests {
 			"other_input", "{\"input\": \"use\", \"priority\": 99, \"holding\": [\"minecraft:iron_sword\"], " + SLASH + "}",
 			"tagged", "{\"input\": \"click\", \"holding\": [\"#ucmtest:blades\"], " + SLASH + "}",
 			"by_id", "{\"input\": \"click\", \"holding\": [\"minecraft:iron_sword\"], " + SLASH + "}",
-			"model", "{\"input\": \"click\", \"holding\": [{\"item\": \"#ucmtest:blades\", \"components\": {\"minecraft:custom_model_data\": 7}}], " + SLASH + "}",
+			"model", "{\"input\": \"click\", \"holding\": [{\"item\": \"#ucmtest:blades\", \"components\": {\"minecraft:custom_model_data\": 7}}], "
+				+ SLASH + "}",
 			"shield", "{\"input\": \"click\", \"holding\": [\"minecraft:iron_sword\"], \"offhand\": [\"minecraft:shield\"], " + SLASH + "}",
-			"charged", "{\"input\": \"click\", \"holding\": [\"minecraft:iron_sword\"], \"can_start\": {\"type\": \"greater_equal\", \"a\": \"$held\", \"b\": 5}, " + SLASH + "}",
-			"sprint", "{\"input\": \"click\", \"holding\": [\"minecraft:iron_sword\"], \"can_start\": {\"type\": \"get\", \"property\": \"is_sprinting\", \"of\": \"$this\"}, " + SLASH + "}",
+			"charged", "{\"input\": \"click\", \"holding\": [\"minecraft:iron_sword\"], "
+				+ "\"can_start\": {\"type\": \"greater_equal\", \"a\": \"$held\", \"b\": 5}, "
+				+ SLASH + "}",
+			"sprint", "{\"input\": \"click\", \"holding\": [\"minecraft:iron_sword\"], "
+				+ "\"can_start\": {\"type\": \"get\", \"property\": \"is_sprinting\", \"of\": \"$this\"}, "
+				+ SLASH + "}",
 			"second", "{\"input\": \"click\", \"after\": \"ucmtest:by_id\", " + SLASH + "}",
 			"counter", "{\"input\": \"click\", \"after\": {\"attack\": \"ucmtest:by_id\", \"window\": \"parry\"}, " + SLASH + "}",
 			"first", "{\"input\": \"click\", \"priority\": 1, \"holding\": [\"minecraft:diamond_sword\"], \"cooldown\": 20, " + SLASH + "}",
 			"twin_a", "{\"input\": \"click\", \"holding\": [\"minecraft:bow\", \"minecraft:arrow\"], " + SLASH + "}",
 			"twin_b", "{\"input\": \"click\", \"holding\": [\"minecraft:arrow\", \"minecraft:bow\"], " + SLASH + "}",
-			"broken", "{\"input\": \"click\", \"holding\": [\"minecraft:stone\"], \"can_start\": {\"type\": \"list_get\", \"list\": [true], \"index\": 4}, " + SLASH + "}",
+			"broken", "{\"input\": \"click\", \"holding\": [\"minecraft:stone\"], "
+				+ "\"can_start\": {\"type\": \"list_get\", \"list\": [true], \"index\": 4}, "
+				+ SLASH + "}",
 			"katana", "{\"input\": \"click\", \"holding\": [\"othermod:katana\"], \"offhand\": [\"#othermod:scabbards\"], " + SLASH + "}");
 		assertEquals(List.of(), scripts.errors());
 		Attacks attacks = scripts.attacks();
 
 		ItemStack modeled = new ItemStack(Items.IRON_SWORD);
 		modeled.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(7));
-		Holder sword = holding(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY), shielded = holding(new ItemStack(Items.IRON_SWORD), new ItemStack(Items.SHIELD));
-		Holder stick = holding(new ItemStack(Items.STICK), ItemStack.EMPTY), diamond = holding(new ItemStack(Items.DIAMOND_SWORD), ItemStack.EMPTY), empty = holding(ItemStack.EMPTY, ItemStack.EMPTY);
+		Holder sword = holding(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY),
+			shielded = holding(new ItemStack(Items.IRON_SWORD), new ItemStack(Items.SHIELD));
+		Holder stick = holding(new ItemStack(Items.STICK), ItemStack.EMPTY), diamond = holding(new ItemStack(Items.DIAMOND_SWORD), ItemStack.EMPTY),
+			empty = holding(ItemStack.EMPTY, ItemStack.EMPTY);
 		assertEquals("anything", pick(attacks, empty, 0, IDLE));
 		assertEquals("tagged", pick(attacks, stick, 0, IDLE), "tag over anything");
 		assertEquals("by_id", pick(attacks, sword, 0, IDLE), "id over tag");
@@ -245,7 +266,8 @@ class AttackFileTests {
 		assertEquals("counter", pick(attacks, sword, 0, running("by_id", "parry")), "another window");
 		assertEquals("nothing", pick(attacks, sword, 0, running("by_id")), "no window open");
 		assertEquals("by_id", pick(attacks, sword, 0, running("tagged", "combo")), "nothing comes after that one");
-		assertEquals("by_id", pick(attacks, sword, 0, new Answers(new Chain.Current(id("by_id"), false), Set.of(), Set.of())), "over, and combo doesn't linger");
+		assertEquals("by_id", pick(attacks, sword, 0, new Answers(new Chain.Current(id("by_id"), false), Set.of(), Set.of())),
+			"over, and combo doesn't linger");
 		assertEquals("second", pick(attacks, sword, 0, new Answers(new Chain.Current(id("by_id"), false), Set.of("combo"), Set.of())), "combo lingers");
 		assertEquals("first", pick(attacks, diamond, 0, running("by_id", "combo")), "priority over after");
 		assertEquals("anything", pick(attacks, diamond, 0, new Answers(null, Set.of(), Set.of(id("first")))), "cooling down");
@@ -260,7 +282,8 @@ class AttackFileTests {
 		assertEquals(2, attacks.attack(id("broken")).canStart().failures());
 
 		attacks.checkTies();
-		assertEquals(List.of(new LoadError(id("attacks/katana"), "holding", "unknown item 'othermod:katana'"), new LoadError(id("attacks/katana"), "offhand", "unknown item tag '#othermod:scabbards'"),
+		assertEquals(List.of(new LoadError(id("attacks/katana"), "holding", "unknown item 'othermod:katana'"),
+			new LoadError(id("attacks/katana"), "offhand", "unknown item tag '#othermod:scabbards'"),
 			new LoadError(id("attacks/twin_b"), "priority", "ties with ucmtest:attacks/twin_a, so it can never start")), scripts.warnings());
 	}
 
@@ -268,17 +291,21 @@ class AttackFileTests {
 	void clientsPickWithoutTheActions() {
 		Scripts scripts = load(
 			"slash", """
-				{"name": "Slash", "input": "click", "holding": ["minecraft:iron_sword"], "priority": 1, "cooldown": 5, "can_start": {"type": "greater_equal", "a": "$held", "b": 5}, "start": [
-					{"type": "play_animation", "id": "swing", "of": "$this", "animation": "ucmtest:slash", "speed": 1.5, "swing_time": true, "hand": "off", "first_person": {"model": "ucmtest:poke"}, "lean": false, "fade_in": 1, "fade_out": 2,
+				{"name": "Slash", "input": "click", "holding": ["minecraft:iron_sword"], "priority": 1, "cooldown": 5,
+					"can_start": {"type": "greater_equal", "a": "$held", "b": 5}, "start": [
+					{"type": "play_animation", "id": "swing", "of": "$this", "animation": "ucmtest:slash", "speed": 1.5, "swing_time": true,
+						"hand": "off", "first_person": {"model": "ucmtest:poke"}, "lean": false, "fade_in": 1, "fade_out": 2,
 						"values": {"damage": {"type": "get", "property": "health", "of": "$this"}}},
 					{"type": "stop_animation", "of": "$this"}
 				]}""",
 			"next", """
 				{"input": "click", "after": "ucmtest:slash", "start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:poke"}}""",
 			"worked_out", """
-				{"input": "click", "offhand": ["minecraft:shield"], "start": [{"type": "play_animation", "of": "$this", "animation": "ucmtest:poke", "speed": {"type": "random", "min": 1, "max": 2}}]}""",
+				{"input": "click", "offhand": ["minecraft:shield"], "start": [{"type": "play_animation", "of": "$this", "animation": "ucmtest:poke",
+					"speed": {"type": "random", "min": 1, "max": 2}}]}""",
 			"late", """
-				{"input": "click", "start": [{"type": "stop_animation", "of": "$this"}, {"type": "play_animation", "of": "$this", "animation": "ucmtest:poke"}]}""",
+				{"input": "click", "start": [{"type": "stop_animation", "of": "$this"},
+					{"type": "play_animation", "of": "$this", "animation": "ucmtest:poke"}]}""",
 			"broken", """
 				{"input": "click", "priority": 50, "start": [{"type": "stop_animation", "of": "$nobody"}]}""");
 		assertEquals(List.of("start[0].of"), scripts.errors().stream().map(LoadError::path).toList());
@@ -286,8 +313,10 @@ class AttackFileTests {
 		Map<ResourceLocation, JsonElement> sent = server.files();
 		assertEquals(Map.of(
 			id("attacks/slash"), JsonParser.parseString("""
-				{"name": "Slash", "input": "click", "holding": ["minecraft:iron_sword"], "priority": 1, "cooldown": 5, "can_start": {"type": "greater_equal", "a": "$held", "b": 5}, "start":
-					{"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "speed": 1.5, "swing_time": true, "hand": "off", "first_person": {"model": "ucmtest:poke"}, "lean": false, "fade_in": 1, "fade_out": 2}}"""),
+				{"name": "Slash", "input": "click", "holding": ["minecraft:iron_sword"], "priority": 1, "cooldown": 5,
+					"can_start": {"type": "greater_equal", "a": "$held", "b": 5}, "start":
+					{"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "speed": 1.5, "swing_time": true, "hand": "off",
+						"first_person": {"model": "ucmtest:poke"}, "lean": false, "fade_in": 1, "fade_out": 2}}"""),
 			id("attacks/next"), JsonParser.parseString("""
 				{"input": "click", "after": "ucmtest:slash", "start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:poke"}}"""),
 			id("attacks/worked_out"), JsonParser.parseString("{\"input\": \"click\", \"offhand\": [\"minecraft:shield\"]}"),
@@ -297,7 +326,8 @@ class AttackFileTests {
 		assertEquals(new TreeSet<>(server.attacks().keySet()), new TreeSet<>(client.attacks().keySet()));
 		Attack.Play play = new Attack.Play(id("slash"), 1.5F, true, InteractionHand.OFF_HAND, new Moves.View(id("poke"), true), false, 1, 2);
 		assertEquals(List.of(play, play), List.of(server.attack(id("slash")).animation(), client.attack(id("slash")).animation()));
-		assertEquals(new Attack.Play(id("poke"), 1, false, InteractionHand.MAIN_HAND, new Moves.View(null, false), true, 3, 3), client.attack(id("next")).animation());
+		assertEquals(new Attack.Play(id("poke"), 1, false, InteractionHand.MAIN_HAND, new Moves.View(null, false), true, 3, 3),
+			client.attack(id("next")).animation());
 		assertNull(server.attack(id("worked_out")).animation());
 		assertNull(client.attack(id("worked_out")).animation());
 		assertNull(server.attack(id("late")).animation());
@@ -306,7 +336,8 @@ class AttackFileTests {
 		List<String> picks = new ArrayList<>();
 		for (Attacks side : List.of(server, client)) {
 			Holder sword = holding(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY), shield = holding(ItemStack.EMPTY, new ItemStack(Items.SHIELD));
-			picks.add(pick(side, sword, 5, IDLE) + " " + pick(side, sword, 0, IDLE) + " " + pick(side, shield, 0, IDLE) + " " + pick(side, sword, 5, running("slash", "combo")));
+			picks.add(pick(side, sword, 5, IDLE) + " " + pick(side, sword, 0, IDLE) + " " + pick(side, shield, 0, IDLE) + " "
+				+ pick(side, sword, 5, running("slash", "combo")));
 		}
 		assertEquals(List.of("slash late worked_out next", "slash late worked_out next"), picks);
 	}

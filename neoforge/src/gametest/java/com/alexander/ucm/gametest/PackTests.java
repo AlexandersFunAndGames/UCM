@@ -91,11 +91,11 @@ public class PackTests {
 		ResourceManager resources = server.getResourceManager();
 		String pack = "file/my_zombies", id = "my_zombies:events/groan";
 		make(helper, "My \"Zombies\"", pack);
-		// a copied file keeps its own namespace next to the pack's
 		Path copied = packs(server).resolve("my_zombies/data/addon/ucm/events/copied.json");
 		Files.createDirectories(copied.getParent());
 		Files.writeString(copied, EVENT);
-		helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(pack, "My \"Zombies\"", "", "my_zombies", 1, 0)), "not listed: " + EditorPacks.list(server));
+		helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(pack, "My \"Zombies\"", "", "my_zombies", 1, 0)),
+			"not listed: " + EditorPacks.list(server));
 		delete(packs(server).resolve("my_zombies/data/addon"));
 		helper.assertTrue(server.getResourceManager() == resources, "making a pack reloaded");
 		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>();
@@ -108,7 +108,6 @@ public class PackTests {
 				helper.assertValueEqual(EVENT, content(packs(server)).get("my_zombies/data/my_zombies/ucm/events/groan.json"), "saved file");
 				helper.assertTrue(loaded(id), "event isn't loaded");
 				helper.assertTrue(server.getPackRepository().getSelectedIds().contains(pack), "pack isn't on");
-				// the list the world loads with next time
 				helper.assertTrue(server.getWorldData().getDataConfiguration().dataPacks().getEnabled().contains(pack), "pack is off after coming back");
 				helper.assertValueEqual(pack, EditorPacks.list(server).getFirst().id(), "pack that changed last");
 				delete(packs(server).resolve("my_zombies"));
@@ -135,17 +134,22 @@ public class PackTests {
 			.thenWaitUntil(() -> helper.assertValueEqual(1, results.size(), "waiting for the other pack"))
 			.thenExecute(() -> {
 				helper.assertFalse(server.getPackRepository().getSelectedIds().contains(open), "saving in one pack turned the other on");
-				helper.assertFalse(server.getWorldData().getDataConfiguration().dataPacks().getDisabled().contains(open), "/reload would skip the new pack");
+				helper.assertFalse(server.getWorldData().getDataConfiguration().dataPacks().getDisabled().contains(open),
+					"/reload would skip the new pack");
 				untouched.set(content(otherFolder));
-				EditorFiles.save(server, open, List.of(new EditorFiles.Edit("pack_open:animations/wave", "animation.pack_wave", "{\"animation_length\": 1, \"bones\": {}}", "null"),
-					new EditorFiles.Edit("pack_open:animations/wave", "animation.pack_wave", "{\"carry\": [{\"from\": 0.25, \"to\": 0.5}]}", "{}", true)), results::addAll);
+				EditorFiles.save(server, open, List.of(new EditorFiles.Edit("pack_open:animations/wave", "animation.pack_wave",
+					"{\"animation_length\": 1, \"bones\": {}}", "null"),
+					new EditorFiles.Edit("pack_open:animations/wave", "animation.pack_wave", "{\"carry\": [{\"from\": 0.25, \"to\": 0.5}]}", "{}",
+						true)), results::addAll);
 			})
 			.thenWaitUntil(() -> helper.assertValueEqual(3, results.size(), "waiting for the open pack"))
 			.thenExecute(() -> EditorFiles.save(server, open, copied, jar, jar, results::add))
 			.thenWaitUntil(() -> helper.assertValueEqual(4, results.size(), "waiting for the copy"))
 			.thenExecute(() -> {
-				helper.assertValueEqual(List.of("ucm.editor.saved", "ucm.editor.saved", "ucm.editor.saved", "ucm.editor.copied"), results.stream().map(EditorFiles.Result::message).toList(), "messages");
-				helper.assertTrue(content(openData).keySet().containsAll(List.of("pack_open/ucm/animations/wave.json", "ucmgametest/ucm/events/join_float.json")), "open pack: " + content(openData).keySet());
+				helper.assertValueEqual(List.of("ucm.editor.saved", "ucm.editor.saved", "ucm.editor.saved", "ucm.editor.copied"),
+					results.stream().map(EditorFiles.Result::message).toList(), "messages");
+				helper.assertTrue(content(openData).keySet().containsAll(List.of("pack_open/ucm/animations/wave.json",
+					"ucmgametest/ucm/events/join_float.json")), "open pack: " + content(openData).keySet());
 				helper.assertTrue(Scripts.current().animation(ResourceLocation.parse("pack_open:pack_wave")) != null, "new files didn't load");
 				helper.assertTrue(content(openData).get("pack_open/ucm/animations/wave.json").contains("carry"), "rows aren't in the file");
 				helper.assertValueEqual(untouched.get(), content(otherFolder), "the other pack");
@@ -180,7 +184,6 @@ public class PackTests {
 		String pack = "file/pack_plain";
 		make(helper, "Pack plain", pack);
 		Path folder = packs(server).resolve("pack_plain");
-		// written by hand, with more fields than the editor writes
 		Files.writeString(folder.resolve("pack.mcmeta"), """
 			{"pack": {"pack_format": 47, "supported_formats": [40, 60], "description": "old"}, "filter": {"block": [{"namespace": "nobody"}]}}""");
 		List<EditorPacks.Made> changed = new ArrayList<>();
@@ -192,9 +195,11 @@ public class PackTests {
 		List<EditorPacks.Pack> listed = EditorPacks.list(server);
 		Map<String, String> files = content(folder);
 		delete(folder);
-		helper.assertValueEqual(List.of("ucm.editor.no_permission", "ucm.editor.zip.pack_gone", "ucm.editor.pack.changed"), changed.stream().map(EditorPacks.Made::message).toList(), "answers");
+		helper.assertValueEqual(List.of("ucm.editor.no_permission", "ucm.editor.zip.pack_gone", "ucm.editor.pack.changed"),
+			changed.stream().map(EditorPacks.Made::message).toList(), "answers");
 		helper.assertValueEqual(JsonParser.parseString("""
-			{"pack": {"pack_format": 47, "supported_formats": [40, 60], "description": "What it does"}, "filter": {"block": [{"namespace": "nobody"}]}, "ucm": {"name": "Fancy pack"}}"""),
+			{"pack": {"pack_format": 47, "supported_formats": [40, 60], "description": "What it does"},
+				"filter": {"block": [{"namespace": "nobody"}]}, "ucm": {"name": "Fancy pack"}}"""),
 			JsonParser.parseString(files.get("pack.mcmeta")), "pack.mcmeta");
 		helper.assertTrue(listed.contains(new EditorPacks.Pack(pack, "Fancy pack", "What it does", "pack_plain", 0, 0)), "not listed: " + listed);
 		helper.assertTrue(server.getResourceManager() == resources, "a new name reloaded");
@@ -215,7 +220,8 @@ public class PackTests {
 		Path folder = packs(server).resolve("pack_icon"), icon = folder.resolve("pack.png");
 		byte[] png = png(16, 16);
 		List<EditorPacks.Made> changed = new ArrayList<>();
-		for (byte[] bad : List.of("no picture".getBytes(StandardCharsets.UTF_8), Arrays.copyOf(png, EditorPacks.MAX_ICON + 1), png(16, 8), png(513, 513))) {
+		for (byte[] bad : List.of("no picture".getBytes(StandardCharsets.UTF_8), Arrays.copyOf(png, EditorPacks.MAX_ICON + 1), png(16, 8),
+			png(513, 513))) {
 			EditorPacks.change(server, pack, "Not this", "", bad, changed::add);
 		}
 		boolean refused = !Files.exists(icon) && !Files.readString(folder.resolve("pack.mcmeta")).contains("Not this");
@@ -230,9 +236,12 @@ public class PackTests {
 		Files.createDirectories(icon.resolve("full"));
 		String meta = Files.readString(folder.resolve("pack.mcmeta"));
 		EditorPacks.change(server, pack, "Not this", "", png, changed::add);
-		boolean whole = Files.readString(folder.resolve("pack.mcmeta")).equals(meta) && !Files.exists(folder.resolve("pack.png.tmp")) && !Files.exists(folder.resolve("pack.mcmeta.tmp"));
+		boolean whole = Files.readString(folder.resolve("pack.mcmeta")).equals(meta) && !Files.exists(folder.resolve("pack.png.tmp"))
+			&& !Files.exists(folder.resolve("pack.mcmeta.tmp"));
 		String ok = "ucm.editor.pack.changed";
-		helper.assertValueEqual(List.of("ucm.editor.pack.icon.not_png", "ucm.editor.pack.icon.too_big", "ucm.editor.pack.icon.not_square", "ucm.editor.pack.icon.too_wide", ok, ok, ok, "ucm.editor.io_failed"), changed.stream().map(EditorPacks.Made::message).toList(), "answers");
+		helper.assertValueEqual(List.of("ucm.editor.pack.icon.not_png", "ucm.editor.pack.icon.too_big", "ucm.editor.pack.icon.not_square",
+			"ucm.editor.pack.icon.too_wide", ok, ok, ok, "ucm.editor.io_failed"), changed.stream().map(EditorPacks.Made::message).toList(),
+			"answers");
 		helper.assertTrue(refused, "a refused icon changed the pack");
 		helper.assertTrue(Arrays.equals(png, written) && listed, "not the same picture, or not listed");
 		helper.assertTrue(kept && removed, "kept " + kept + ", removed " + removed);
@@ -265,24 +274,27 @@ public class PackTests {
 		AtomicReference<Map<String, String>> all = new AtomicReference<>(), inTrash = new AtomicReference<>();
 		AtomicReference<List<String>> on = new AtomicReference<>(), off = new AtomicReference<>();
 		AtomicReference<AtomicReference<Boolean>> cleaned = new AtomicReference<>();
-		Consumer<AddReloadListenerEvent> fail = event -> event.addListener((barrier, manager, prepare, apply, background, game) -> CompletableFuture.failedFuture(new IllegalStateException("made to fail")));
+		Consumer<AddReloadListenerEvent> fail = event -> event.addListener((barrier, manager, prepare, apply, background, game) ->
+			CompletableFuture.failedFuture(new IllegalStateException("made to fail")));
 		EditorFiles.save(server, trash, id, EVENT, "null", saved::add);
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertValueEqual(1, saved.size(), "waiting for the save"))
 			.thenExecute(() -> {
 				helper.assertTrue(loaded(id), "event isn't loaded");
-				// never enabled or disabled by anyone
 				make(helper, "Pack dropped", "file/pack_dropped");
 				all.set(content(packs(server)));
 				inTrash.set(content(folder));
 				on.set(List.copyOf(server.getPackRepository().getSelectedIds()));
 				off.set(server.getWorldData().getDataConfiguration().dataPacks().getDisabled());
-				helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(trash, "Pack trash", "", "pack_trash", 2, 0)), "files in the pack: " + EditorPacks.list(server));
+				helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(trash, "Pack trash", "", "pack_trash", 2, 0)),
+					"files in the pack: " + EditorPacks.list(server));
 				ServerPlayer player = helper.makeMockServerPlayerInLevel();
 				EditorPacks.delete(player, trash, deleted::add);
 				player.discard();
-				for (String gone : List.of("file/pack_gone", "file/../datapacks/pack_trash", "file/", "vanilla", "")) EditorPacks.delete(server, gone, deleted::add);
-				helper.assertValueEqual(List.of("ucm.editor.pack.delete.no_permission", "ucm.editor.zip.pack_gone", "ucm.editor.zip.pack_gone", "ucm.editor.zip.pack_gone", "ucm.editor.zip.pack_gone", "ucm.editor.zip.pack_gone"),
+				for (String gone : List.of("file/pack_gone", "file/../datapacks/pack_trash", "file/", "vanilla", ""))
+					EditorPacks.delete(server, gone, deleted::add);
+				helper.assertValueEqual(List.of("ucm.editor.pack.delete.no_permission", "ucm.editor.zip.pack_gone", "ucm.editor.zip.pack_gone",
+					"ucm.editor.zip.pack_gone", "ucm.editor.zip.pack_gone", "ucm.editor.zip.pack_gone"),
 					deleted.stream().map(EditorPacks.Deleted::message).toList(), "refused");
 				helper.assertValueEqual(all.get(), content(packs(server)), "files after the refusals");
 				deleted.clear();
@@ -311,17 +323,17 @@ public class PackTests {
 			.thenWaitUntil(() -> helper.assertValueEqual(2, deleted.size(), "waiting for the delete"))
 			.thenExecute(() -> {
 				EditorPacks.Deleted answer = deleted.get(1);
-				helper.assertTrue(answer.ok() && answer.name().equals("Pack trash") && answer.files().stream().noneMatch(file -> file.id().equals(id)), "answer: " + answer.message());
+				helper.assertTrue(answer.ok() && answer.name().equals("Pack trash")
+					&& answer.files().stream().noneMatch(file -> file.id().equals(id)), "answer: " + answer.message());
 				helper.assertValueEqual(1, trashed(server).size(), "folders in ucm_deleted");
 				helper.assertValueEqual(inTrash.get(), content(trashed(server).getFirst()), "files in ucm_deleted");
 				all.get().keySet().removeIf(file -> file.startsWith("pack_trash/"));
 				helper.assertValueEqual(all.get(), content(packs(server)), "the other packs");
 				helper.assertFalse(loaded(id), "its event still runs");
-				// the lists the world loads with next time
-				helper.assertValueEqual(on.get().stream().filter(pack -> !pack.equals(trash)).toList(), server.getWorldData().getDataConfiguration().dataPacks().getEnabled(), "packs that are on");
+				helper.assertValueEqual(on.get().stream().filter(pack -> !pack.equals(trash)).toList(),
+					server.getWorldData().getDataConfiguration().dataPacks().getEnabled(), "packs that are on");
 				helper.assertValueEqual(off.get(), server.getWorldData().getDataConfiguration().dataPacks().getDisabled(), "packs that are off");
 				trashed(server).forEach(PackTests::delete);
-				// only gets deleted when empty
 				packs(server).resolveSibling("ucm_deleted").toFile().delete();
 				delete(dropped);
 				cleaned.set(select(server, before));
@@ -330,7 +342,6 @@ public class PackTests {
 			.thenSucceed();
 	}
 
-	// without any editor pack the first save still makes the ucm pack
 	@GameTest(template = "empty", batch = "ucm_editor_packs_old", timeoutTicks = 300)
 	public static void oldWorld(GameTestHelper helper) throws IOException {
 		MinecraftServer server = helper.getLevel().getServer();
@@ -341,7 +352,8 @@ public class PackTests {
 		delete(folder);
 		String id = "old_world:events/float";
 		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>();
-		AtomicReference<AtomicReference<Boolean>> ready = new AtomicReference<>(select(server, before.stream().filter(pack -> !pack.equals(EditorFiles.PACK)).toList()));
+		AtomicReference<AtomicReference<Boolean>> ready = new AtomicReference<>(select(server,
+			before.stream().filter(pack -> !pack.equals(EditorFiles.PACK)).toList()));
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(ready.get().get() != null, "waiting for the ucm pack to go"))
 			.thenExecute(() -> EditorFiles.save(server, EditorFiles.PACK, id, EVENT, "null", saved::set))
@@ -350,7 +362,8 @@ public class PackTests {
 				helper.assertValueEqual("ucm.editor.saved", saved.get().message(), "message");
 				helper.assertValueEqual(EVENT, content(folder).get("data/old_world/ucm/events/float.json"), "saved file");
 				helper.assertTrue(loaded(id), "event isn't loaded");
-				helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(EditorFiles.PACK, "ucm", "UCM scripts made in the editor", "old_world", 1, 0)), "not listed: " + EditorPacks.list(server));
+				helper.assertTrue(EditorPacks.list(server).contains(new EditorPacks.Pack(EditorFiles.PACK, "ucm", "UCM scripts made in the editor",
+					"old_world", 1, 0)), "not listed: " + EditorPacks.list(server));
 				delete(folder);
 				try {
 					if (Files.exists(aside)) Files.move(aside, folder);
@@ -377,13 +390,16 @@ public class PackTests {
 		EditorPacks.make(server, "?! ...", made::add);
 		EditorPacks.make(server, "pack taken", made::add);
 		List<EditorFiles.Result> saves = new ArrayList<>();
-		for (String gone : List.of("file/pack_gone", "file/../pack_gone", "vanilla", "")) EditorFiles.save(server, gone, "pack_gone:events/x", EVENT, "null", saves::add);
+		for (String gone : List.of("file/pack_gone", "file/../pack_gone", "vanilla", ""))
+			EditorFiles.save(server, gone, "pack_gone:events/x", EVENT, "null", saves::add);
 		Map<String, String> after = content(packs(server));
 		boolean guarded = Files.exists(packs(server).resolve("pack_guarded")), escaped = Files.exists(packs(server).resolveSibling("pack_gone"));
 		delete(taken);
-		helper.assertValueEqual(List.of("ucm.editor.no_permission", "ucm.editor.pack.bad_name", "ucm.editor.pack.taken"), made.stream().map(EditorPacks.Made::message).toList(), "refused packs");
+		helper.assertValueEqual(List.of("ucm.editor.no_permission", "ucm.editor.pack.bad_name", "ucm.editor.pack.taken"),
+			made.stream().map(EditorPacks.Made::message).toList(), "refused packs");
 		helper.assertTrue(made.stream().noneMatch(EditorPacks.Made::ok), "a refused pack says ok");
-		helper.assertTrue(saves.size() == 4 && saves.stream().allMatch(save -> !save.ok() && save.message().equals("ucm.editor.pack.gone")), "saves into packs that aren't there: " + saves.stream().map(EditorFiles.Result::message).toList());
+		helper.assertTrue(saves.size() == 4 && saves.stream().allMatch(save -> !save.ok() && save.message().equals("ucm.editor.pack.gone")),
+			"saves into packs that aren't there: " + saves.stream().map(EditorFiles.Result::message).toList());
 		helper.assertValueEqual(before, after, "files after the refusals");
 		helper.assertFalse(guarded || escaped, "a refused one made a folder");
 		helper.succeed();

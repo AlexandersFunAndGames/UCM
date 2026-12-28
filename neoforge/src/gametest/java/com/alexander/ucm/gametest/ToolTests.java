@@ -34,13 +34,15 @@ public class ToolTests {
 	}
 
 	private static Scripts load(GameTestHelper helper, String path, String json) {
-		return Scripts.load(Map.<ResourceLocation, JsonElement>of(id(path), JsonParser.parseString(json)), Side.SERVER, helper.getLevel().registryAccess());
+		return Scripts.load(Map.<ResourceLocation, JsonElement>of(id(path), JsonParser.parseString(json)), Side.SERVER,
+			helper.getLevel().registryAccess());
 	}
 
 	private static String particle(String particle, int count) {
 		return """
 			{"trigger": "entity_tick", "actions": [{"type": "particle", "particle": "%s", "level": "$level",
-				"at": {"type": "vec3", "x": 1, "y": 2, "z": 1}, "spread": {"type": "vec3", "x": 0.5}, "count": %d, "force": true}]}""".formatted(particle, count);
+				"at": {"type": "vec3", "x": 1, "y": 2, "z": 1}, "spread": {"type": "vec3", "x": 0.5}, "count": %d,
+					"force": true}]}""".formatted(particle, count);
 	}
 
 	private static List<String> run(GameTestHelper helper, String command) {
@@ -126,7 +128,8 @@ public class ToolTests {
 			id("events/typo"), JsonParser.parseString("""
 				{"trigger": "entity_tick", "actions": [{"type": "set", "property": "helth", "of": "$this", "value": 1}]}"""),
 			id("events/throws"), JsonParser.parseString("""
-				{"trigger": "entity_tick", "entities": "minecraft:pig", "actions": [{"type": "play_sound", "sound": "minecraft:entity.pig.ambient", "at": "$this", "pitch": -1}]}""")
+				{"trigger": "entity_tick", "entities": "minecraft:pig",
+					"actions": [{"type": "play_sound", "sound": "minecraft:entity.pig.ambient", "at": "$this", "pitch": -1}]}""")
 		), Side.SERVER, helper.getLevel().registryAccess());
 		helper.assertValueEqual(1, scripts.errors().size(), "error count " + scripts.errors());
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);

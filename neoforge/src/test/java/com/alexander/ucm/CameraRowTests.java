@@ -40,7 +40,8 @@ class CameraRowTests {
 		List<AnimationCamera> keys = parse("""
 			[{"time": "soon"}, {"time": -1}, {"time": 2.5}, {"time": 0.5}, {"time": 0.5},
 				{"time": 0.6, "roll": "left"}, {"time": 0.7, "easing": "wobble"}, {"time": 0.8, "tilt": 3}, {"roll": 1}]""", errors);
-		assertEquals(List.of("camera[0].time", "camera[1].time", "camera[2].time", "camera[4].time", "camera[5].roll", "camera[6].easing", "camera[7].tilt", "camera[8].time"),
+		assertEquals(List.of("camera[0].time", "camera[1].time", "camera[2].time", "camera[4].time", "camera[5].roll", "camera[6].easing",
+			"camera[7].tilt", "camera[8].time"),
 			errors.stream().map(LoadError::path).toList(), () -> "errors: " + errors);
 		assertEquals(List.of(), keys, "a broken list is left out");
 	}
@@ -49,8 +50,10 @@ class CameraRowTests {
 	void anglesPastAFullTurn() {
 		List<LoadError> errors = new ArrayList<>();
 		parse("""
-			[{"time": 0.1, "roll": 360, "yaw": -360}, {"time": 0.2, "roll": 360.5}, {"time": 0.3, "yaw": -361}, {"time": 0.4, "pitch": 1e30}, {"time": 0.5, "pitch": 1e99}]""", errors);
-		assertEquals(List.of("camera[1].roll", "camera[2].yaw", "camera[3].pitch", "camera[4].pitch"), errors.stream().map(LoadError::path).toList(), () -> "errors: " + errors);
+			[{"time": 0.1, "roll": 360, "yaw": -360}, {"time": 0.2, "roll": 360.5}, {"time": 0.3, "yaw": -361}, {"time": 0.4, "pitch": 1e30},
+				{"time": 0.5, "pitch": 1e99}]""", errors);
+		assertEquals(List.of("camera[1].roll", "camera[2].yaw", "camera[3].pitch", "camera[4].pitch"), errors.stream().map(LoadError::path).toList(),
+			() -> "errors: " + errors);
 		assertEquals("expected degrees, -360 to 360", errors.getFirst().message());
 	}
 
@@ -61,14 +64,14 @@ class CameraRowTests {
 				"camera": [{"time": 3}], "movement": {"from": 0.2, "to": 0.5, "keyframes": {"0.5": [2, 0, 0]}}
 			}}}""");
 		Scripts scripts = Scripts.load(Map.of(FILE, file), Side.SERVER, null);
-		assertEquals(List.of("ucm.animation.slam.camera[0].time"), scripts.errors().stream().map(LoadError::path).toList(), () -> "errors: " + scripts.errors());
+		assertEquals(List.of("ucm.animation.slam.camera[0].time"), scripts.errors().stream().map(LoadError::path).toList(),
+			() -> "errors: " + scripts.errors());
 		assertEquals(1, scripts.animationMovements().get(ResourceLocation.parse("ucmtest:slam")).size());
 	}
 
 	@Test
 	void valueAtATime() {
 		List<LoadError> errors = new ArrayList<>();
-		// keys are out of order on purpose
 		List<AnimationCamera> keys = parse("""
 			[{"time": 1, "pitch": 8, "easing": "easeInQuad"}, {"time": 0.5, "roll": 10, "yaw": -4}]""", errors);
 		assertEquals(List.of(), errors);

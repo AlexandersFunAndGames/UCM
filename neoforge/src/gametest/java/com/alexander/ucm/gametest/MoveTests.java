@@ -80,7 +80,8 @@ public class MoveTests {
 			"functions/own_unknown", play.formatted("{\"model\": \"ucmgametest:nope\"}"), "functions/same", play.formatted("\"ucmgametest:test.loop\""),
 			"functions/bad", play.formatted("4"), "functions/own_empty", play.formatted("{}"),
 			"functions/own_key", play.formatted("{\"model\": \"ucmgametest:test.once\", \"hands\": 1}"));
-		helper.assertValueEqual(List.of("functions/bad body[0].first_person", "functions/own_empty body[0].first_person", "functions/own_key body[0].first_person"),
+		helper.assertValueEqual(List.of("functions/bad body[0].first_person", "functions/own_empty body[0].first_person",
+			"functions/own_key body[0].first_person"),
 			errors(scripts), "errors " + scripts.errors());
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
 		scripts.function(id("vanilla")).invoke(new Ctx(0, 100_000), zombie);
@@ -91,7 +92,8 @@ public class MoveTests {
 		helper.assertTrue(model.firstPerson() == null && model.model(), "model playing " + model);
 		scripts.function(id("own")).invoke(new Ctx(0, 100_000), zombie);
 		Playing own = Animator.active(zombie).get(0);
-		helper.assertTrue(own.model() && id("test.once").equals(own.firstPerson()) && id("test.loop").equals(own.animation().id()), "own version playing " + own);
+		helper.assertTrue(own.model() && id("test.once").equals(own.firstPerson()) && id("test.loop").equals(own.animation().id()),
+			"own version playing " + own);
 		scripts.function(id("known")).invoke(new Ctx(0, 100_000), zombie);
 		Playing known = Animator.active(zombie).get(0);
 		helper.assertValueEqual(id("test.once"), known.firstPerson(), "first_person id");
@@ -101,10 +103,12 @@ public class MoveTests {
 				scripts.function(id(name)).invoke(new Ctx(0, 100_000), zombie);
 				helper.fail(name + " played");
 			} catch (ScriptException e) {
-				helper.assertTrue(e.getMessage().contains(name.equals("same") ? "same as animation" : "unknown animation"), name + " says why: " + e.getMessage());
+				helper.assertTrue(e.getMessage().contains(name.equals("same") ? "same as animation" : "unknown animation"),
+					name + " says why: " + e.getMessage());
 			}
 		}
-		helper.assertTrue(new Playing(Scripts.current().animation(id("test.once")), 0, 1, 0, 0, id("test.once"), false, false, true, 0).firstPersonOnly(), "companion as the animation isn't first person only");
+		helper.assertTrue(new Playing(Scripts.current().animation(id("test.once")), 0, 1, 0, 0, id("test.once"), false, false, true,
+			0).firstPersonOnly(), "companion as the animation isn't first person only");
 		helper.succeed();
 	}
 
@@ -240,23 +244,30 @@ public class MoveTests {
 	@GameTest(template = "empty")
 	public static void enchantmentsPickTheFile(GameTestHelper helper) {
 		HolderLookup<Enchantment> all = helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
-		ItemStack plain = new ItemStack(Items.GOLDEN_HOE), sharp = plain.copy(), sharper = plain.copy(), burning = plain.copy(), book = new ItemStack(Items.ENCHANTED_BOOK);
+		ItemStack plain = new ItemStack(Items.GOLDEN_HOE), sharp = plain.copy(), sharper = plain.copy(), burning = plain.copy(),
+			book = new ItemStack(Items.ENCHANTED_BOOK);
 		sharp.enchant(all.getOrThrow(Enchantments.SHARPNESS), 3);
 		sharper.enchant(all.getOrThrow(Enchantments.SHARPNESS), 5);
 		sharper.enchant(all.getOrThrow(Enchantments.UNBREAKING), 1);
 		burning.enchant(all.getOrThrow(Enchantments.FIRE_ASPECT), 2);
 		book.enchant(all.getOrThrow(Enchantments.MENDING), 1);
 		Moves moves = load(helper, "weapons/hoe", "{\"items\": [\"minecraft:golden_hoe\"]}",
-			"weapons/sharp", "{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpness\": 1}}}]}",
-			"weapons/sharper", "{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpness\": 5}}}]}",
-			"weapons/book", "{\"items\": [{\"item\": \"minecraft:enchanted_book\", \"components\": {\"minecraft:stored_enchantments\": {\"levels\": {\"minecraft:mending\": 1}}}}]}").moves();
+			"weapons/sharp",
+				"{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpness\": 1}}}]}",
+			"weapons/sharper",
+				"{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpness\": 5}}}]}",
+			"weapons/book",
+				"""
+					{"items": [{"item": "minecraft:enchanted_book",
+						"components": {"minecraft:stored_enchantments": {"levels": {"minecraft:mending": 1}}}}]}""").moves();
 		helper.assertValueEqual("hoe", weapon(moves, plain), "without one");
 		helper.assertValueEqual("sharp", weapon(moves, sharp), "sharpness 3");
 		helper.assertValueEqual("sharper", weapon(moves, sharper), "sharpness 5 and unbreaking");
 		helper.assertValueEqual("hoe", weapon(moves, burning), "another enchantment");
 		helper.assertValueEqual("book", weapon(moves, book), "what the editor writes for a book");
 
-		Scripts unknown = load(helper, "weapons/typo", "{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpnes\": 1}}}]}");
+		Scripts unknown = load(helper, "weapons/typo",
+			"{\"items\": [{\"item\": \"minecraft:golden_hoe\", \"components\": {\"minecraft:enchantments\": {\"minecraft:sharpnes\": 1}}}]}");
 		helper.assertValueEqual(List.of("weapons/typo items[0].components"), errors(unknown), "errors " + unknown.errors());
 		helper.succeed();
 	}
@@ -276,24 +287,22 @@ public class MoveTests {
 		return entry == null ? 0 : (double) entry.value();
 	}
 
-	// the end event of attack.again starts the same attack over
 	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void lastEventRestartsMove(GameTestHelper helper) {
 		Attack attack = Scripts.current().attacks().attack(id("again"));
 		helper.assertTrue(attack != null, "again didn't load: " + Scripts.current().errors());
 		ServerPlayer player = AttackFileTests.player(helper);
 		helper.assertTrue(PlayerAttacks.play(player, attack, false), "attack didn't start");
-		AttackFileTests.steps(helper, player, Map.of(5, () -> helper.assertValueEqual(1.0, count(player, "event_start"), "event at 0 in the first round"), 12, () -> {
+		AttackFileTests.steps(helper, player, Map.of(5, () -> helper.assertValueEqual(1.0, count(player, "event_start"),
+			"event at 0 in the first round"), 12, () -> {
 			helper.assertValueEqual(2.0, count(player, "event_start"), "event at 0 in the second round");
 			helper.assertTrue(PlayerAttacks.playing(player, id("again")), "second round stopped");
 		}));
 	}
 
-	// a blocked hit doesn't count and isn't retried in the same pass
 	@GameTest(template = "empty", timeoutTicks = 20)
 	public static void blockedHitsDontCount(GameTestHelper helper) {
 		ServerPlayer player = AttackFileTests.player(helper);
-		// a creative player's hits get through
 		player.setGameMode(GameType.SURVIVAL);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREEZE_ROD));
 		player.moveTo(helper.absoluteVec(new Vec3(3.5, 0, 0.5)), 0, 0);

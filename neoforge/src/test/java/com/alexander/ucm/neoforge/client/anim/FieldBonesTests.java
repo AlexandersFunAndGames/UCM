@@ -90,7 +90,6 @@ class FieldBonesTests {
 		assertEquals(7, box.rotationPointY, 1e-6);
 		assertEquals(1.5F, box.xScale, 1e-6);
 
-		// override blends position and rotation from the default pose, scale replaces the value
 		bone.blend(Bone.ROTATION, 1, 0, 0, 0.5F);
 		bone.blend(Bone.POSITION, 0, 1, 0, 1);
 		bone.blend(Bone.SCALE, 2, 1, 1, 0.5F);
@@ -120,7 +119,8 @@ class FieldBonesTests {
 		assertEquals(new Vector3f(1, 2, 3), part.parent().getTranslation(new Vector3f()));
 		assertEquals(new Vector3f(-1, -2, -3), part.min());
 		assertEquals(new Vector3f(1, 2, 3), part.max());
-		assertEquals(List.of(new Vector3f(-1.5F, -2.5F, -3.5F), new Vector3f(1.5F, -2.5F, -3.5F), new Vector3f(1.5F, 2.5F, -3.5F), new Vector3f(-1.5F, 2.5F, -3.5F)), part.faces().get());
+		assertEquals(List.of(new Vector3f(-1.5F, -2.5F, -3.5F), new Vector3f(1.5F, -2.5F, -3.5F), new Vector3f(1.5F, 2.5F, -3.5F),
+			new Vector3f(-1.5F, 2.5F, -3.5F)), part.faces().get());
 		assertEquals(0.1F, part.vanilla().rotation().x);
 		assertEquals(0.7F, part.posed().rotation().x);
 		assertEquals(0.2F, part.initial().rotation().x);
@@ -133,7 +133,6 @@ class FieldBonesTests {
 		Bone bone = new FieldBones.BoxBone(FieldBones.Family.of(BareBox.class).orElseThrow(), box);
 		bone.save();
 
-		// no default pose, override blends toward the raw value and scale does nothing
 		bone.blend(Bone.ROTATION, 1, 0, 0, 0.5F);
 		bone.blend(Bone.POSITION, 0, 1, 0, 1);
 		bone.add(Bone.SCALE, 1, 1, 1);
@@ -173,7 +172,6 @@ class FieldBonesTests {
 		Map<String, Bone> bones = new FieldBones().bones(model);
 		assertEquals(Set.of("body", "neck", "tail"), bones.keySet());
 
-		// the field named neck wins over a child box that calls itself neck
 		Bone field = new FieldBones().bones(model).get("neck");
 		field.save();
 		field.add(Bone.ROTATION, 1, 0, 0);

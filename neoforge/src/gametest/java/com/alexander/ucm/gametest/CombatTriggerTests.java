@@ -41,7 +41,6 @@ public class CombatTriggerTests {
 		return Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
 	}
 
-	// installs the events only while run goes, other tests never see them
 	private static void with(GameTestHelper helper, Scripts scripts, Runnable run) {
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		Map<Trigger, EventIndex> before = new HashMap<>();
@@ -59,9 +58,12 @@ public class CombatTriggerTests {
 	@GameTest(template = "empty")
 	public static void hurtAmountAndCancel(GameTestHelper helper) {
 		Scripts scripts = load(helper, "events/half", """
-			{"trigger": "entity_hurt", "entities": "minecraft:pig", "actions": [{"type": "set_var", "name": "amount", "value": {"type": "divide", "a": "$amount", "b": 2}}]}""",
+			{"trigger": "entity_hurt", "entities": "minecraft:pig",
+				"actions": [{"type": "set_var", "name": "amount", "value": {"type": "divide", "a": "$amount", "b": 2}}]}""",
 			"events/no_fall", """
-			{"trigger": "entity_hurt", "entities": "minecraft:pig", "actions": [{"type": "if", "condition": {"type": "equals", "a": "$source", "b": "minecraft:fall"}, "then": [{"type": "cancel"}]}]}""");
+			{"trigger": "entity_hurt", "entities": "minecraft:pig",
+				"actions": [{"type": "if", "condition": {"type": "equals", "a": "$source", "b": "minecraft:fall"},
+				"then": [{"type": "cancel"}]}]}""");
 		Pig hit = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
 		Pig fell = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 1, 3);
 		DamageSources sources = helper.getLevel().damageSources();
@@ -77,7 +79,8 @@ public class CombatTriggerTests {
 	@GameTest(template = "empty")
 	public static void killAndVoidIgnoreCancel(GameTestHelper helper) {
 		Scripts cancel = load(helper, "events/mark", """
-			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 10, "actions": [{"type": "set", "property": "no_gravity", "of": "$this", "value": true}]}""",
+			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 10,
+				"actions": [{"type": "set", "property": "no_gravity", "of": "$this", "value": true}]}""",
 			"events/cancel", """
 			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 5, "actions": [{"type": "cancel"}]}""");
 		Scripts nothing = load(helper, "events/nothing", """
@@ -104,7 +107,8 @@ public class CombatTriggerTests {
 	@GameTest(template = "empty")
 	public static void attackBonus(GameTestHelper helper) {
 		Scripts scripts = load(helper, "events/bonus", """
-			{"trigger": "entity_attack", "entities": "minecraft:zombie", "actions": [{"type": "set_var", "name": "amount", "value": {"type": "add", "a": "$amount", "b": 3}}]}""");
+			{"trigger": "entity_attack", "entities": "minecraft:zombie",
+				"actions": [{"type": "set_var", "name": "amount", "value": {"type": "add", "a": "$amount", "b": 3}}]}""");
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
 		Pig bitten = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1);
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 1, 3);
@@ -124,7 +128,8 @@ public class CombatTriggerTests {
 		Scripts scripts = load(helper, "events/death", """
 			{"trigger": "entity_death", "entities": "minecraft:pig", "actions": [
 				{"type": "let", "name": "zombie", "value": {"type": "as_living", "entity": "$killer"}},
-				{"type": "set", "property": "health", "of": "$zombie", "value": {"type": "subtract", "a": {"type": "get", "property": "health", "of": "$zombie"}, "b": 1}}]}""");
+				{"type": "set", "property": "health", "of": "$zombie",
+					"value": {"type": "subtract", "a": {"type": "get", "property": "health", "of": "$zombie"}, "b": 1}}]}""");
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1);
 		zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
@@ -141,7 +146,8 @@ public class CombatTriggerTests {
 			{"trigger": "target_change", "entities": "minecraft:zombie", "actions": [{"type": "cancel"}]}""");
 		Scripts redirect = load(helper, "events/redirect", """
 			{"trigger": "target_change", "entities": "minecraft:zombie", "actions": [
-				{"type": "set_var", "name": "new_target", "value": {"type": "get", "property": "target", "of": {"type": "as_mob", "entity": "$new_target"}}}]}""");
+				{"type": "set_var", "name": "new_target", "value": {"type": "get", "property": "target",
+					"of": {"type": "as_mob", "entity": "$new_target"}}}]}""");
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 1, 3);
 		Sheep sheep = helper.spawnWithNoFreeWill(EntityType.SHEEP, 4, 1, 4);
@@ -159,15 +165,19 @@ public class CombatTriggerTests {
 	@GameTest(template = "empty")
 	public static void chainOrder(GameTestHelper helper) {
 		Scripts scripts = load(helper, "events/bonus", """
-			{"trigger": "entity_attack", "entities": "minecraft:zombie", "actions": [{"type": "set_var", "name": "amount", "value": {"type": "add", "a": "$amount", "b": 3}}]}""",
+			{"trigger": "entity_attack", "entities": "minecraft:zombie",
+				"actions": [{"type": "set_var", "name": "amount", "value": {"type": "add", "a": "$amount", "b": 3}}]}""",
 			"events/double", """
-			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 10, "actions": [{"type": "set_var", "name": "amount", "value": {"type": "multiply", "a": "$amount", "b": 2}}]}""",
+			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 10,
+				"actions": [{"type": "set_var", "name": "amount", "value": {"type": "multiply", "a": "$amount", "b": 2}}]}""",
 			"events/minus", """
-			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 5, "actions": [{"type": "set_var", "name": "amount", "value": {"type": "subtract", "a": "$amount", "b": 1}}]}""");
+			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 5,
+				"actions": [{"type": "set_var", "name": "amount", "value": {"type": "subtract", "a": "$amount", "b": 1}}]}""");
 		Scripts cancel = load(helper, "events/cancel", """
 			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 10, "actions": [{"type": "cancel"}]}""",
 			"events/after", """
-			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 5, "actions": [{"type": "set", "property": "health", "of": "$this", "value": 1}]}""");
+			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 5,
+				"actions": [{"type": "set", "property": "health", "of": "$this", "value": 1}]}""");
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
 		Pig bitten = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1);
 		Pig safe = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 1, 3);
@@ -197,7 +207,8 @@ public class CombatTriggerTests {
 		Scripts scripts = load(helper, "events/three", """
 			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 10, "actions": [{"type": "set_var", "name": "amount", "value": 3}]}""",
 			"events/nan", """
-			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 5, "actions": [{"type": "set_var", "name": "amount", "value": {"type": "divide", "a": 0, "b": 0}}]}""");
+			{"trigger": "entity_hurt", "entities": "minecraft:pig", "priority": 5,
+				"actions": [{"type": "set_var", "name": "amount", "value": {"type": "divide", "a": 0, "b": 0}}]}""");
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
 		with(helper, scripts, () -> pig.hurt(helper.getLevel().damageSources().generic(), 4));
 		helper.assertValueEqual(7.0f, pig.getHealth(), "NaN should keep the 3 from the event before");
@@ -234,7 +245,8 @@ public class CombatTriggerTests {
 		helper.assertValueEqual(4, scripts.errors().size(), "error count " + scripts.errors());
 		for (LoadError error : scripts.errors()) {
 			helper.assertTrue(!error.file().equals(id("events/good")), "writable new_target failed: " + error);
-			helper.assertValueEqual(error.file().getPath().startsWith("events/set") ? "actions[0].name" : "actions[0]", error.path(), "error path of " + error.file());
+			helper.assertValueEqual(error.file().getPath().startsWith("events/set") ? "actions[0].name" : "actions[0]", error.path(),
+				"error path of " + error.file());
 		}
 		helper.assertTrue(scripts.events(Triggers.TARGET_CHANGE).all().size() == 1, "good event didn't load");
 		helper.succeed();

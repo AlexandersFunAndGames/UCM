@@ -20,8 +20,8 @@ class HighlightTests {
 	@Test
 	void loneSquares() {
 		List<Vector3f> corners = new ArrayList<>();
-		// two quads that share an edge and one loose one, like a goat's goatee
-		for (float[] quad : new float[][] {{0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0}, {0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1}, {5, 0, 0, 6, 0, 0, 6, 1, 0, 5, 1, 0}}) {
+		for (float[] quad : new float[][] {{0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0}, {0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1},
+			{5, 0, 0, 6, 0, 0, 6, 1, 0, 5, 1, 0}}) {
 			for (int i = 0; i < 12; i += 3) corners.add(new Vector3f(quad[i], quad[i + 1], quad[i + 2]));
 		}
 		assertEquals(11 * 2, Highlight.edges(corners).size());

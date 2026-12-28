@@ -78,7 +78,6 @@ class RowsTests {
 		assertEquals(0.3F, rows.row(hitbox).from());
 		rows.undo();
 
-		// squeezing and widening in one drag is one undo step
 		rows.startDrag();
 		rows.moveEnd(hitbox, 0, false);
 		assertEquals(0.225F, rows.row(hitbox).to(), "shortest a row gets");
@@ -94,7 +93,8 @@ class RowsTests {
 	@Test
 	void squeezedKeyframesStayApart() {
 		String keys = "\"keyframes\": {\"0.501\": [1, 0, 0], \"1.499\": [2, 0, 0], \"1.5\": [3, 0, 0]}";
-		Rows rows = new Rows(FILE, "animation.slam", JsonParser.parseString("{\"movement\": {\"from\": 0.5, \"to\": 1.5, " + keys + "}}").getAsJsonObject(), 2);
+		Rows rows = new Rows(FILE, "animation.slam", JsonParser.parseString("{\"movement\": {\"from\": 0.5, \"to\": 1.5, " + keys
+			+ "}}").getAsJsonObject(), 2);
 		Spot movement = new Spot(Kind.MOVEMENT, "0");
 		rows.moveEnd(movement, 0.525F, true);
 		assertEquals(JsonParser.parseString("{\"0.5001\": [1, 0, 0], \"0.5249\": [2, 0, 0], \"0.525\": [3, 0, 0]}"), rows.get(movement, "keyframes"));
@@ -104,7 +104,8 @@ class RowsTests {
 	@Test
 	void rowsKeepOutOfEachOthersWay() {
 		Rows rows = open("""
-			{"events": {"0.2": [], "0.5": ["a"]}, "movement": [{"from": 0.1, "to": 0.3}, {"from": 0.7, "to": 0.9}, {"from": 0.4, "to": 0.5}], "windows": {"combo": {"from": 0.4, "linger": 5}}}""");
+			{"events": {"0.2": [], "0.5": ["a"]}, "movement": [{"from": 0.1, "to": 0.3}, {"from": 0.7, "to": 0.9}, {"from": 0.4, "to": 0.5}],
+				"windows": {"combo": {"from": 0.4, "linger": 5}}}""");
 		Spot middle = new Spot(Kind.MOVEMENT, "2"), combo = new Spot(Kind.WINDOWS, "combo");
 		rows.move(middle, 0.9F, false);
 		assertEquals(0.6F, rows.row(middle).from(), "stops at the next one");
@@ -125,7 +126,8 @@ class RowsTests {
 		assertEquals(JsonParser.parseString("{\"0.475\": [], \"0.5\": [\"a\"]}"), rows.json().get("events"));
 
 		Spot last = new Spot(Kind.HITBOXES, "0");
-		Rows odd = new Rows(FILE, "animation.slam", JsonParser.parseString("{\"hitboxes\": [{\"from\": 0.2, \"to\": 0.41667}]}").getAsJsonObject(), 0.41667F);
+		Rows odd = new Rows(FILE, "animation.slam", JsonParser.parseString("{\"hitboxes\": [{\"from\": 0.2, \"to\": 0.41667}]}").getAsJsonObject(),
+			0.41667F);
 		odd.moveStart(last, 0.1F, false);
 		assertEquals(0.4166F, odd.row(last).to(), "not rounded past the end");
 	}
@@ -133,7 +135,8 @@ class RowsTests {
 	@Test
 	void editsLeaveTheRestAlone() {
 		String json = """
-			{"evnts": {"0.1": []}, "ticks": [5, {"from": "x", "acts": []}, {"from": 0.5, "to": 0.6, "note": "mine"}], "stops": {"from": 0.5, "input": "use", "note": 1}, "values": {"damage": 2}}""";
+			{"evnts": {"0.1": []}, "ticks": [5, {"from": "x", "acts": []}, {"from": 0.5, "to": 0.6, "note": "mine"}],
+				"stops": {"from": 0.5, "input": "use", "note": 1}, "values": {"damage": 2}}""";
 		Rows rows = open(json);
 		assertEquals(List.of(new Spot(Kind.TICKS, "2"), new Spot(Kind.STOPS, "0")), rows.rows().stream().map(Rows.Row::spot).toList());
 		rows.move(new Spot(Kind.TICKS, "2"), 0.1F, false);
@@ -149,7 +152,8 @@ class RowsTests {
 		while (rows.canUndo()) rows.undo();
 		assertJson(json, rows);
 		assertFalse(rows.dirty());
-		assertEquals("windup_2", open("{\"windows\": {\"windup\": {\"from\": 0.5}}}").duplicate(new Spot(Kind.WINDOWS, "windup")).at(), "the next attack can start in combo");
+		assertEquals("windup_2", open("{\"windows\": {\"windup\": {\"from\": 0.5}}}").duplicate(new Spot(Kind.WINDOWS, "windup")).at(),
+			"the next attack can start in combo");
 	}
 
 	@Test
@@ -192,14 +196,16 @@ class RowsTests {
 	void shapesKeepWhatTheyShare() {
 		String json = """
 			{"hitboxes": [{"from": 0.2, "to": 0.4, "shape": "arc", "range": 4, "angle": 120, "offset": [0, 1, 0], "allies": true, "note": "mine",
-				"keyframes": {"0.2": {"range": 5, "angle": 60, "yaw": -60}, "0.4": {"yaw": 60}}, "actions": [{"type": "attack", "attacker": "$this", "target": "$target"}]}]}""";
+				"keyframes": {"0.2": {"range": 5, "angle": 60, "yaw": -60}, "0.4": {"yaw": 60}},
+					"actions": [{"type": "attack", "attacker": "$this", "target": "$target"}]}]}""";
 		Spot hitbox = new Spot(Kind.HITBOXES, "0");
 		// the server rejects the note, the rest must work with and without it
 		for (boolean noted : new boolean[]{true, false}) {
 			Rows rows = open(json);
 			if (!noted) rows.set(hitbox, "note", null);
 			JsonElement actions = rows.actions(hitbox);
-			for (Move.Shape shape : List.of(Move.Shape.SPHERE, Move.Shape.ARC, Move.Shape.BOX, Move.Shape.BLADE, Move.Shape.THROWN, Move.Shape.BLADE, Move.Shape.SPHERE, Move.Shape.THROWN, Move.Shape.ARC)) {
+			for (Move.Shape shape : List.of(Move.Shape.SPHERE, Move.Shape.ARC, Move.Shape.BOX, Move.Shape.BLADE, Move.Shape.THROWN, Move.Shape.BLADE,
+				Move.Shape.SPHERE, Move.Shape.THROWN, Move.Shape.ARC)) {
 				assertTrue(rows.shape(hitbox, shape));
 				assertFalse(rows.shape(hitbox, shape), "it's that one already");
 				List<String> errors = load(rows).errors().stream().map(LoadError::message).toList();
@@ -233,7 +239,8 @@ class RowsTests {
 		rows.shape(hitbox, Move.Shape.ARC);
 		assertLoads(rows, "thrown at the very end");
 
-		Rows odd = open("{\"hitboxes\": [{\"from\": 0.2, \"to\": 0.4, \"shape\": \"arc\", \"keyframes\": {\"0.2\": 5}}, {\"from\": 0.2, \"to\": 0.4, \"shape\": \"arc\", \"keyframes\": 5}]}");
+		Rows odd = open("""
+			{"hitboxes": [{"from": 0.2, "to": 0.4, "shape": "arc", "keyframes": {"0.2": 5}}, {"from": 0.2, "to": 0.4, "shape": "arc", "keyframes": 5}]}""");
 		for (String at : List.of("0", "1")) {
 			Spot spot = new Spot(Kind.HITBOXES, at);
 			assertFalse(odd.shape(spot, Move.Shape.BOX));
@@ -248,7 +255,8 @@ class RowsTests {
 	@Test
 	void keyframesStayInTheirRow() {
 		Rows rows = open("""
-			{"hitboxes": {"from": 0.2, "to": 0.4, "shape": "arc", "range": 3, "angle": 90, "actions": []}, "movement": {"from": 0.5, "to": 0.7, "keyframes": {"0.7": [1, 0, 0]}}}""");
+			{"hitboxes": {"from": 0.2, "to": 0.4, "shape": "arc", "range": 3, "angle": 90, "actions": []},
+				"movement": {"from": 0.5, "to": 0.7, "keyframes": {"0.7": [1, 0, 0]}}}""");
 		Spot hitbox = new Spot(Kind.HITBOXES, "0"), movement = new Spot(Kind.MOVEMENT, "0");
 		assertTrue(Float.isNaN(rows.keys().add(hitbox, 0.45F)));
 		assertEquals(0.2F, rows.keys().add(hitbox, 0.2F));
@@ -259,7 +267,8 @@ class RowsTests {
 		assertEquals(30, rows.keys().area(hitbox, 0.3F).yaw(), 0.001F);
 		assertEquals(60, rows.keys().area(hitbox, 0.3997F).yaw(), "still on the key");
 		assertEquals(0.3F, rows.keys().add(hitbox, 0.3F));
-		assertEquals(JsonParser.parseString("{\"range\": 3, \"angle\": 90, \"height\": 0, \"offset\": [0, 0, 0], \"yaw\": 30}"), rows.get(hitbox, "keyframes").getAsJsonObject().get("0.3"));
+		assertEquals(JsonParser.parseString("{\"range\": 3, \"angle\": 90, \"height\": 0, \"offset\": [0, 0, 0], \"yaw\": 30}"),
+			rows.get(hitbox, "keyframes").getAsJsonObject().get("0.3"));
 		assertEquals(0.375F, rows.keys().move(hitbox, 0.3F, 0.9F, false), "next to the one at the end");
 		assertEquals(0.225F, rows.keys().move(hitbox, 0.375F, 0, false));
 		assertEquals(0.313F, rows.keys().move(hitbox, 0.225F, 0.3131F, true));
@@ -271,11 +280,13 @@ class RowsTests {
 
 		assertEquals(0.5, rows.keys().way(movement, 0.6F).x, 0.001);
 		assertTrue(Float.isNaN(rows.keys().add(movement, 0.5F)), "it starts there");
-		assertEquals(List.of(Place.OUTSIDE, Place.START, Place.FREE, Place.ON), Stream.of(0.45F, 0.5F, 0.6F, 0.7F).map(time -> rows.keys().place(movement, time)).toList());
+		assertEquals(List.of(Place.OUTSIDE, Place.START, Place.FREE, Place.ON),
+			Stream.of(0.45F, 0.5F, 0.6F, 0.7F).map(time -> rows.keys().place(movement, time)).toList());
 		assertEquals(0.6F, rows.keys().add(movement, 0.6F));
 		rows.keys().set(movement, 0.6F, "to", JsonParser.parseString("[0, 2, 0]"));
 		rows.keys().set(movement, 0.7F, "easing", new JsonPrimitive("easeOutQuad"));
-		assertEquals(JsonParser.parseString("{\"0.6\": [0, 2, 0], \"0.7\": {\"to\": [1, 0, 0], \"easing\": \"easeOutQuad\"}}"), rows.get(movement, "keyframes"));
+		assertEquals(JsonParser.parseString("{\"0.6\": [0, 2, 0], \"0.7\": {\"to\": [1, 0, 0], \"easing\": \"easeOutQuad\"}}"),
+			rows.get(movement, "keyframes"));
 		assertEquals(JsonParser.parseString("[0, 2, 0]"), rows.keys().get(movement, 0.6F, "to"));
 		assertEquals(0.525F, rows.keys().move(movement, 0.6F, 0, false));
 		assertLoads(rows, "movement keyframes");
@@ -292,8 +303,9 @@ class RowsTests {
 		assertTrue(rows.keys().remove(movement, 0.7F));
 		assertLoads(rows, "no keyframe left");
 
-		// the animation's ends, not whole ticks and more decimals than get written
-		Rows odd = open("{\"hitboxes\": {\"from\": 0.33333, \"to\": 0.66667, \"shape\": \"sphere\", \"range\": 3, \"actions\": []}, \"movement\": {\"from\": 0.33333, \"to\": 0.66667, \"impulse\": [1, 0, 0]}}");
+		Rows odd = open("""
+			{"hitboxes": {"from": 0.33333, "to": 0.66667, "shape": "sphere", "range": 3, "actions": []},
+				"movement": {"from": 0.33333, "to": 0.66667, "impulse": [1, 0, 0]}}""");
 		assertEquals(0.3334F, odd.keys().add(hitbox, 0.33333F));
 		assertEquals(0.6666F, odd.keys().add(hitbox, 0.66667F));
 		odd.keyframes(movement);
@@ -310,7 +322,8 @@ class RowsTests {
 		assertFalse(rows.canUndo());
 		Spot finisher = rows.rename(combo, "finisher");
 		assertEquals(new Spot(Kind.WINDOWS, "finisher"), finisher);
-		assertEquals("{\"finisher\":{\"from\":0.4,\"linger\":5,\"early\":true},\"heavy\":{\"from\":0.5}}", rows.json().get("windows").toString(), "in the same place");
+		assertEquals("{\"finisher\":{\"from\":0.4,\"linger\":5,\"early\":true},\"heavy\":{\"from\":0.5}}", rows.json().get("windows").toString(),
+			"in the same place");
 		assertLoads(rows, "renamed");
 		rows.moveEnd(finisher, 0.8123F, true);
 		assertEquals("{\"from\":0.4,\"early\":true,\"to\":0.812}", rows.json().getAsJsonObject("windows").get("finisher").toString());
@@ -324,8 +337,10 @@ class RowsTests {
 	void valuesAndTarget() {
 		String json = """
 			{"hitboxes": [{"from": 0.2, "to": 0.4, "shape": "sphere", "range": 3, "actions": [
-				{"type": "if", "condition": {"type": "greater", "a": {"type": "get", "property": "health", "of": "$target"}, "b": 1}, "then": [{"type": "attack", "attacker": "$this", "target": "$target"}]},
-				{"type": "let", "name": "said", "value": "target", "meta": {"comment": "$target"}}, {"type": "let", "name": "more", "value": "$$target"}, {"type": "let", "name": "on", "value": "$level"},
+				{"type": "if", "condition": {"type": "greater", "a": {"type": "get", "property": "health", "of": "$target"}, "b": 1},
+					"then": [{"type": "attack", "attacker": "$this", "target": "$target"}]},
+				{"type": "let", "name": "said", "value": "target", "meta": {"comment": "$target"}},
+					{"type": "let", "name": "more", "value": "$$target"}, {"type": "let", "name": "on", "value": "$level"},
 				{"type": "if", "condition": true, "then": [{"type": "let", "name": "again", "value": "$on"}]}]}]}""";
 		Rows rows = open(json);
 		Spot hitbox = new Spot(Kind.HITBOXES, "0");
@@ -334,7 +349,8 @@ class RowsTests {
 		assertNull(rows.value("power", new JsonPrimitive("a lot")));
 		assertEquals(JsonParser.parseString("{\"power\": \"a lot\", \"angry\": true}"), rows.json().get("values"));
 		assertLoads(rows, "values");
-		for (String name : List.of("Big Hit", "this", "level", "target", "type", "on", "again", "")) assertNotNull(rows.value(name, new JsonPrimitive(1)), name);
+		for (String name : List.of("Big Hit", "this", "level", "target", "type", "on", "again", ""))
+			assertNotNull(rows.value(name, new JsonPrimitive(1)), name);
 		assertNotNull(rows.value("copy", new JsonPrimitive("$power")), "a value can't read another one");
 		for (String name : List.of("Big Hit", "this", "level", "power", "on", "again", "")) assertFalse(rows.target(hitbox, name), name);
 		assertEquals(JsonParser.parseString("{\"power\": \"a lot\", \"angry\": true}"), rows.json().get("values"));
@@ -347,7 +363,8 @@ class RowsTests {
 		assertEquals(Map.of("angry", new JsonPrimitive(true)), rows.values());
 
 		assertTrue(rows.target(hitbox, "victim"));
-		JsonObject renamed = JsonParser.parseString(json.replace("\"of\": \"$target", "\"of\": \"$victim").replace("\"target\": \"$target", "\"target\": \"$victim")).getAsJsonObject().getAsJsonArray("hitboxes").get(0).getAsJsonObject();
+		JsonObject renamed = JsonParser.parseString(json.replace("\"of\": \"$target", "\"of\": \"$victim").replace("\"target\": \"$target",
+			"\"target\": \"$victim")).getAsJsonObject().getAsJsonArray("hitboxes").get(0).getAsJsonObject();
 		renamed.addProperty("target", "victim");
 		assertEquals(renamed, rows.copy(hitbox));
 		assertEquals("victim", rows.target(hitbox));
@@ -374,11 +391,15 @@ class RowsTests {
 		// @ is the row's target variable
 		String json = """
 			{"hitboxes": [{"from": 0.2, "to": 0.4, "shape": "sphere", "range": 3, "actions": [
-				{"type": "hitbox", "of": "@", "shape": "sphere", "range": 2, "actions": [{"type": "if", "condition": true, "then": [{"type": "attack", "attacker": "$this", "target": "$target"}]}]},
-				{"type": "hitbox", "of": "@", "shape": "sphere", "range": 2, "target": "other", "actions": [{"type": "attack", "attacker": "$other", "target": "@"}]},
-				{"type": "if", "condition": true, "then": [{"type": "attack", "attacker": "$this", "target": "@"}, {"type": "let", "name": "target", "value": "@"}, {"type": "attack", "attacker": "$this", "target": "$target"}]},
+				{"type": "hitbox", "of": "@", "shape": "sphere", "range": 2,
+					"actions": [{"type": "if", "condition": true, "then": [{"type": "attack", "attacker": "$this", "target": "$target"}]}]},
+				{"type": "hitbox", "of": "@", "shape": "sphere", "range": 2, "target": "other",
+					"actions": [{"type": "attack", "attacker": "$other", "target": "@"}]},
+				{"type": "if", "condition": true, "then": [{"type": "attack", "attacker": "$this", "target": "@"},
+					{"type": "let", "name": "target", "value": "@"}, {"type": "attack", "attacker": "$this", "target": "$target"}]},
 				{"type": "attack", "attacker": "$this", "target": "@"}]}],
-			"ticks": [{"from": 0, "to": 0.2, "actions": [{"type": "repeat", "count": 2, "index": "power", "do": [{"type": "let", "name": "twice", "value": "$power"}]}]}],
+			"ticks": [{"from": 0, "to": 0.2, "actions": [{"type": "repeat", "count": 2, "index": "power",
+				"do": [{"type": "let", "name": "twice", "value": "$power"}]}]}],
 			"values": {"power": 1}}""";
 		Rows rows = open(json.replace("@", "$target"));
 		Spot hitbox = new Spot(Kind.HITBOXES, "0");
@@ -407,7 +428,8 @@ class RowsTests {
 	@Test
 	void editsKeepValuesAndBlocks() {
 		Rows rows = open("""
-			{"values": {"reach": 4, "side": 2}, "hitboxes": [{"from": 0.2, "to": 0.4, "shape": "arc", "range": "$reach", "angle": {"type": "random", "min": 40, "max": 80}, "offset": [0, "$side", 1], "actions": []}]}""");
+			{"values": {"reach": 4, "side": 2}, "hitboxes": [{"from": 0.2, "to": 0.4, "shape": "arc", "range": "$reach",
+				"angle": {"type": "random", "min": 40, "max": 80}, "offset": [0, "$side", 1], "actions": []}]}""");
 		Spot hitbox = new Spot(Kind.HITBOXES, "0");
 		assertEquals(4, rows.hitbox(hitbox).hit().area().range(), "the default");
 		assertEquals(90, rows.keys().area(hitbox, 0.3F).angle(), "nobody knows what a block gives");
@@ -425,7 +447,8 @@ class RowsTests {
 	@Test
 	void refusedValuesGiveOneError() {
 		Rows rows = open("""
-			{"hitboxes": [{"from": 0.2, "to": 0.4, "shape": "sphere", "range": 3, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "damage": "$power"}]}], "values": {"power": [2]}}""");
+			{"hitboxes": [{"from": 0.2, "to": 0.4, "shape": "sphere", "range": 3,
+				"actions": [{"type": "attack", "attacker": "$this", "target": "$target", "damage": "$power"}]}], "values": {"power": [2]}}""");
 		Spot hitbox = new Spot(Kind.HITBOXES, "0");
 		Scripts scripts = load(rows);
 		assertEquals(1, scripts.errors().size());
@@ -450,7 +473,8 @@ class RowsTests {
 		assertAt(new Spot(Kind.EVENTS, "0.5"), "actions", ".events.0.5");
 		assertAt(null, "values.Big Hit", ".values.Big Hit");
 		assertAt(null, "", "");
-		for (String other : List.of("ucm.animation.zombie.slam_2.events.0.5[0].key", "ucm.animation.zombie.slam.heavy.hitboxes[2].actions", "ucm.animation.zombie.hitboxes[2].actions", "animations.animation.zombie.slam.bones", "ucm"))
+		for (String other : List.of("ucm.animation.zombie.slam_2.events.0.5[0].key", "ucm.animation.zombie.slam.heavy.hitboxes[2].actions",
+			"ucm.animation.zombie.hitboxes[2].actions", "animations.animation.zombie.slam.bones", "ucm"))
 			assertNull(Rows.at("animation.zombie.slam", other), other);
 	}
 }

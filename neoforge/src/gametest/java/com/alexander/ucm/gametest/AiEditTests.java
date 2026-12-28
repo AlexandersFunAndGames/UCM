@@ -93,10 +93,10 @@ public class AiEditTests {
 		reload(edited, scripts);
 		List<String> expected = new ArrayList<>(goals(plain));
 		String attack = "net.minecraft.world.entity.ai.goal.ZombieAttackGoal";
-		helper.assertTrue(expected.remove("goal 6 net.minecraft.world.entity.ai.goal.MoveThroughVillageGoal"), "plain zombie has no MoveThroughVillageGoal at 6");
+		helper.assertTrue(expected.remove("goal 6 net.minecraft.world.entity.ai.goal.MoveThroughVillageGoal"),
+			"plain zombie has no MoveThroughVillageGoal at 6");
 		helper.assertTrue(expected.remove("goal 2 " + attack), "plain zombie has no ZombieAttackGoal at 2");
 		expected.add("goal 3 " + attack);
-		// can_open_doors adds its own door goal
 		expected.add("goal 1 net.minecraft.world.entity.ai.goal.OpenDoorGoal");
 		helper.assertValueEqual(expected.stream().sorted().toList(), goals(edited), "edited goals");
 		helper.succeed();
@@ -215,7 +215,8 @@ public class AiEditTests {
 		helper.assertValueEqual(0, sink.getArgs()[1], "LookAtTargetSink priority");
 		helper.assertValueEqual("fight", line(out, "commands.ucm.goals.behavior_removed", "MeleeAttack").getArgs()[0], "removed MeleeAttack activity");
 		line(out, "commands.ucm.goals.behavior", "RunOne > RandomStroll");
-		helper.assertTrue(out.stream().anyMatch(line -> line.getKey().equals("commands.ucm.goals.memory") && line.getArgs()[0].equals("minecraft:attack_target") && line.getArgs()[1].equals("Pig")), "attack_target memory line in " + out);
+		helper.assertTrue(out.stream().anyMatch(line -> line.getKey().equals("commands.ucm.goals.memory")
+			&& line.getArgs()[0].equals("minecraft:attack_target") && line.getArgs()[1].equals("Pig")), "attack_target memory line in " + out);
 		helper.succeed();
 	}
 
@@ -228,7 +229,8 @@ public class AiEditTests {
 		// lambda class names change every start
 		helper.assertTrue(villager.stream().noneMatch(name -> name.contains("$$")), "villager behaviors " + villager);
 		helper.assertTrue(AiNames.of(helper.getLevel(), List.of("#minecraft:raiders")).goals().contains("RangedCrossbowAttackGoal"), "a tag's members");
-		helper.assertValueEqual(new AiNames(List.of(), List.of()), AiNames.of(helper.getLevel(), List.of("minecraft:arrow", "minecraft:player", "nope:nope")), "names without a mob");
+		helper.assertValueEqual(new AiNames(List.of(), List.of()),
+			AiNames.of(helper.getLevel(), List.of("minecraft:arrow", "minecraft:player", "nope:nope")), "names without a mob");
 		helper.succeed();
 	}
 
@@ -258,7 +260,8 @@ public class AiEditTests {
 	}
 
 	private static String running(TranslatableContents line) {
-		return line.getArgs()[4] instanceof Component running && running.getContents() instanceof TranslatableContents key ? key.getKey() : String.valueOf(line.getArgs()[4]);
+		return line.getArgs()[4] instanceof Component running && running.getContents() instanceof TranslatableContents key ? key.getKey()
+			: String.valueOf(line.getArgs()[4]);
 	}
 
 	// drowned swap to their own navigation on the first tick
