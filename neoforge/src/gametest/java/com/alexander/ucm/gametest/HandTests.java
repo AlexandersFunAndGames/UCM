@@ -76,7 +76,7 @@ public class HandTests {
 	}
 
 	private static void hitLeft(ServerPlayer player, LivingEntity target) {
-		Animator.play(player, animation(), 1, 0, 0, null, false, Map.of());
+		Animator.play(player, animation(), 1, 0, 0, Double.POSITIVE_INFINITY, null, false, Map.of());
 		Animator.hit(player, id("hands.left"), Animator.active(player).getFirst().number(), 0, List.of(target.getId()));
 	}
 

@@ -91,8 +91,9 @@ public final class PlayerAttacks {
 
 		private boolean almostOver() {
 			Animation animation = running.playing.animation();
-			return animation.loop() != Animation.Loop.LOOP
-				&& Animator.seconds(running.playing, player.level().getGameTime() + slack(player)) >= animation.length();
+			long soon = player.level().getGameTime() + slack(player);
+			return soon >= running.playing.ends()
+				|| animation.loop() != Animation.Loop.LOOP && Animator.seconds(running.playing, soon) >= animation.length();
 		}
 
 		@Override
@@ -109,8 +110,9 @@ public final class PlayerAttacks {
 			Playing playing = run().playing;
 			long now = player.level().getGameTime();
 			int late = Math.max(lateSlack(player, playing), back);
-			if (running == null && window.to() >= playing.animation().length() && now - endedAt <= window.linger() + late) return true;
-			for (Pass pass : Pass.between(playing.animation(), Animator.seconds(playing, now - late), Animator.seconds(playing, now + slack(player)))) {
+			if (running == null && window.to() >= playing.animation().length() && playing.endsPast(window.from())
+				&& now - endedAt <= window.linger() + late) return true;
+			for (Pass pass : playing.passes(Animator.seconds(playing, now - late), Animator.seconds(playing, now + slack(player)))) {
 				if (pass.to() >= window.from() && pass.from() <= window.to()) return true;
 			}
 			return false;
@@ -388,11 +390,12 @@ public final class PlayerAttacks {
 			end(player, state);
 		} else if (!state.running.attack.fits(player)) {
 			cancel(player, state);
-		} else if (animation.loop() != Animation.Loop.LOOP && Animator.seconds(playing, player.level().getGameTime()) >= animation.length()) {
+		} else if (player.level().getGameTime() >= playing.ends()
+			|| animation.loop() != Animation.Loop.LOOP && Animator.seconds(playing, player.level().getGameTime()) >= animation.length()) {
 			state.ended = close(player, state);
 			// nothing else would ever end a HOLD animation
-			if (animation.loop() == Animation.Loop.HOLD) Animator.endToOthers(player, animation.id(), playing.fadeOut());
-			else Animator.end(player, animation.id());
+			if (animation.loop() == Animation.Loop.HOLD && player.level().getGameTime() < playing.ends()) Animator.endToOthers(player, animation.id(), playing.fadeOut());
+			else Animator.end(player, playing);
 		}
 	}
 

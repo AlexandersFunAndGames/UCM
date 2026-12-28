@@ -156,7 +156,7 @@ public class ThrowTests {
 	}
 
 	private static void play(LivingEntity entity, String animation) {
-		Animator.play(entity, Scripts.current().animation(id(animation)), 1, 0, 0, null, false, Map.of());
+		Animator.play(entity, Scripts.current().animation(id(animation)), 1, 0, 0, Double.POSITIVE_INFINITY, null, false, Map.of());
 	}
 
 	private static Player rowThrower(GameTestHelper helper, String animation) {

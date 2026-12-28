@@ -17,14 +17,22 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 	}
 
 	public enum Loop {
-		ONCE, LOOP, HOLD
+		ONCE, LOOP, HOLD;
+
+		public static Loop of(boolean repeat) {
+			return repeat ? LOOP : ONCE;
+		}
 	}
 
 	public record Bone(@Nullable Channel rotation, @Nullable Channel position, @Nullable Channel scale) {
 	}
 
 	public Animation hold() {
-		return new Animation(id, length, Loop.HOLD, override, bones, copyOf, replaces);
+		return with(Loop.HOLD);
+	}
+
+	public Animation with(Loop loop) {
+		return loop == this.loop ? this : new Animation(id, length, loop, override, bones, copyOf, replaces);
 	}
 
 	public float wrap(float seconds) {

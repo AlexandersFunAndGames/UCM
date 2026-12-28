@@ -98,7 +98,7 @@ final class LifecycleEvents {
 	private static void startTracking(PlayerEvent.StartTracking event) {
 		Entity target = event.getTarget();
 		ServerPlayer player = (ServerPlayer) event.getEntity();
-		for (Playing playing : Animator.active(target)) {
+		for (Playing playing : Animator.visible(target)) {
 			UCMNeoForge.sendIfListening(player, AnimationPlayPayload.of(target, playing));
 		}
 		NativeMoves.Replay replay = NativeMoves.replay(target);

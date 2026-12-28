@@ -243,8 +243,27 @@ class AnimationTests {
 		assertTrue(again.done(110));
 	}
 
+	private static Animation animation(float length, Animation.Loop loop) {
+		return new Animation(id("test"), length, loop, false, Map.of(), null, false);
+	}
+
+	@Test
+	void durationsAndFirstPersonFilesInALoop() {
+		Animation loop = animation(1, Animation.Loop.LOOP);
+		Playing playing = new Playing(loop, 0, 1, 0, 0).lasting(25);
+		assertEquals(0.25, playing.passes(1.2, 1.3).getLast().to(), 1e-3);
+		assertEquals(List.of(), playing.passes(1.3, 1.35));
+		assertTrue(playing.endsPast(0.2) && !playing.endsPast(0.5), "ends a quarter into its second lap");
+		assertTrue(playing.lasting(20).endsPast(1), "a full lap reaches its end");
+
+		assertEquals(0.75f, playing.seconds(animation(0.75f, Animation.Loop.ONCE), 18), 1e-5f);
+		assertEquals(0.25f, playing.seconds(animation(0.75f, Animation.Loop.ONCE), 25), 1e-5f);
+		assertEquals(0.75f, playing.seconds(animation(0.75f, Animation.Loop.HOLD), 25), 1e-5f);
+		assertEquals(0.5f, playing.seconds(animation(0.75f, Animation.Loop.LOOP), 25), 1e-5f);
+	}
+
 	private static List<Pass> passes(float length, double from, double to) {
-		Animation loop = new Animation(id("loop"), length, Animation.Loop.LOOP, false, Map.of(), null, false);
+		Animation loop = animation(length, Animation.Loop.LOOP);
 		return assertTimeoutPreemptively(Duration.ofSeconds(5), () -> Pass.between(loop, from, to), "length " + length + " from " + from + " to " + to);
 	}
 

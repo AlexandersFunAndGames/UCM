@@ -1,6 +1,7 @@
 package com.alexander.ucm.attack;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.input.PackKey;
@@ -37,7 +38,8 @@ final class AttackParser {
 	private static final Set<String> KEYS = Set.of("name", "input", "holding", "offhand", "after", "can_start", "priority", "cooldown", "start");
 	private static final Set<String> AFTER_KEYS = Set.of("attack", "window");
 	private static final ResourceLocation PLAY_ANIMATION = Constants.id("play_animation");
-	private static final Set<String> SENT = Set.of("type", "of", "animation", "speed", "swing_time", "hand", "first_person", "lean", "fade_in", "fade_out");
+	private static final Set<String> SENT = Set.of("type", "of", "animation", "speed", "swing_time", "hand", "first_person", "lean", "fade_in", "fade_out",
+		"loop", "duration");
 
 	@Nullable
 	static Attack parse(ResourceLocation file, JsonElement json, @Nullable HolderLookup.Provider registries, DynamicOps<JsonElement> ops,
@@ -143,7 +145,7 @@ final class AttackParser {
 		if (!(first instanceof NodeSpec node) || !node.type().equals(PLAY_ANIMATION)) return null;
 		if (!(node.args().get("of") instanceof Expr.Var of && of.name().equals("this"))) return null;
 		Map<String, Expr> args = node.args();
-		for (String key : List.of("animation", "speed", "swing_time", "hand", "lean", "fade_in", "fade_out")) {
+		for (String key : List.of("animation", "speed", "swing_time", "hand", "lean", "fade_in", "fade_out", "loop", "duration")) {
 			if (args.containsKey(key) && !(args.get(key) instanceof Expr.Literal)) return null;
 		}
 		ResourceLocation animation = Parser.id(literal(args, "animation", new JsonPrimitive("")).getAsString());
@@ -151,15 +153,18 @@ final class AttackParser {
 		float speed = literal(args, "speed", new JsonPrimitive(1)).getAsFloat();
 		double fadeIn = literal(args, "fade_in", new JsonPrimitive(3)).getAsDouble();
 		double fadeOut = literal(args, "fade_out", new JsonPrimitive(3)).getAsDouble();
+		double duration = literal(args, "duration", new JsonPrimitive(Double.POSITIVE_INFINITY)).getAsDouble();
 		// leave out values the server's play block would refuse at run time
-		if (animation == null || animation.getPath().isEmpty() || firstPerson == null || speed <= 0 || speed > Playing.MAX_SPEED || fadeIn < 0 || fadeOut < 0) {
+		if (animation == null || animation.getPath().isEmpty() || firstPerson == null || speed <= 0 || speed > Playing.MAX_SPEED || fadeIn < 0 || fadeOut < 0
+			|| duration <= 0 || args.containsKey("duration") && duration == Double.POSITIVE_INFINITY) {
 			return null;
 		}
 		boolean swingTime = literal(args, "swing_time", new JsonPrimitive(false)).getAsBoolean();
 		boolean lean = literal(args, "lean", new JsonPrimitive(true)).getAsBoolean();
 		boolean off = literal(args, "hand", new JsonPrimitive("main")).getAsString().equals("off");
 		InteractionHand hand = off ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-		return new Attack.Play(animation, speed, swingTime, hand, firstPerson, lean, (int) fadeIn, (int) fadeOut);
+		Animation.Loop loop = args.containsKey("loop") ? Animation.Loop.of(literal(args, "loop", new JsonPrimitive(false)).getAsBoolean()) : null;
+		return new Attack.Play(animation, speed, swingTime, hand, firstPerson, lean, (int) fadeIn, (int) fadeOut, loop, Playing.ticks(duration));
 	}
 
 	private static JsonPrimitive literal(Map<String, Expr> args, String key, JsonPrimitive fallback) {

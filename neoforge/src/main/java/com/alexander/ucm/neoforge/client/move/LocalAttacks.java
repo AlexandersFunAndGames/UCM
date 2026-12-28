@@ -35,7 +35,6 @@ import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 public final class LocalAttacks {
 	private static final Map<ResourceLocation, Long> READY = new HashMap<>();
@@ -278,9 +277,9 @@ public final class LocalAttacks {
 	private static boolean open(AnimationWindow window, double since) {
 		if (!running && !ended) return false;
 		Animation animation = last.playing.animation();
-		if (!running && window.to() >= animation.length() && now() - endedAt <= window.linger()) return true;
+		if (!running && window.to() >= animation.length() && last.playing.endsPast(window.from()) && now() - endedAt <= window.linger()) return true;
 		double at = seconds();
-		for (Pass pass : Pass.between(animation, Math.min(since, at), at)) {
+		for (Pass pass : last.playing.passes(Math.min(since, at), at)) {
 			if (pass.to() >= window.from() && pass.from() <= window.to()) return true;
 		}
 		return false;
@@ -293,8 +292,10 @@ public final class LocalAttacks {
 		Animation animation = play == null ? null : ClientAnimations.animation(play.animation());
 		if (animation != null) {
 			double speed = play.swingTime() ? play.speed() * Effects.swingSpeed(player, play.hand(), animation) : play.speed();
-			ClientAnimations.play(player.level(), new AnimationPlayPayload(player.getId(), animation.id(), 0, (float) speed, play.fadeIn(), play.fadeOut(),
-				Optional.ofNullable(play.firstPerson().animation()), play.firstPerson().model(), true, play.lean(), number, List.of(), ClientAnimations.values(animation.id())));
+			Playing playing = new Playing(play.loop() == null ? animation : animation.with(play.loop()), now(), (float) speed, play.fadeIn(), play.fadeOut(),
+				play.firstPerson().animation(), play.firstPerson().model(), true, play.lean(), number)
+				.lasting(play.duration()).with(null, ClientAnimations.values(animation.id()));
+			ClientAnimations.play(player.level(), AnimationPlayPayload.of(player, playing));
 			last.playing = playing(player);
 			boolean seen = play.firstPerson().model() ? UCMClientConfig.FIRST_PERSON_MODEL.get() && FirstPerson.allowed(player) : play.firstPerson().animation() != null;
 			if (!seen) LocalMoves.swingArm(player, play.hand());
@@ -320,10 +321,11 @@ public final class LocalAttacks {
 		Animation animation = last.playing.animation();
 		if (!player.isAlive() || last.playing.stoppedAt() != Double.POSITIVE_INFINITY || !last.attack.fits(player)) {
 			forget(player);
-		} else if (animation.loop() != Animation.Loop.LOOP && seconds() >= animation.length()) {
+		} else if (now() >= last.playing.ends() || animation.loop() != Animation.Loop.LOOP && seconds() >= animation.length()) {
 			// report before anything else starts, the server drops this attack then
 			LocalRows.report(player, animation.id());
-			if (animation.loop() == Animation.Loop.HOLD) ClientAnimations.stop(now(), player.getId(), animation.id(), last.playing.fadeOut());
+			if (animation.loop() == Animation.Loop.HOLD && now() < last.playing.ends())
+				ClientAnimations.stop(now(), player.getId(), animation.id(), last.playing.fadeOut());
 			close();
 			ended = true;
 			endedAt = now();

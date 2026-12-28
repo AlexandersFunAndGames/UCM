@@ -4,7 +4,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 final class UCMPayloads {
 	static void register(RegisterPayloadHandlersEvent event) {
-		event.registrar("34")
+		event.registrar("35")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)

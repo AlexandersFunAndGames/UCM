@@ -8,7 +8,8 @@ import java.util.List;
 import java.util.Map;
 
 public record Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, double stoppedAt, int stopFade,
-	@Nullable ResourceLocation firstPerson, boolean model, boolean move, boolean lean, int number, double held, double until, @Nullable PlayRows rows, Map<String, Float> values) {
+	@Nullable ResourceLocation firstPerson, boolean model, boolean move, boolean lean, int number, double ends, double held, double until,
+	@Nullable PlayRows rows, Map<String, Float> values) {
 	public static final int MAX_SPEED = 100;
 
 	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut) {
@@ -17,21 +18,29 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 
 	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson,
 		boolean model, boolean move, boolean lean, int number) {
-		this(animation, start, speed, fadeIn, fadeOut, Double.POSITIVE_INFINITY, 0, firstPerson, model, move, lean, number, 0, 0, null, Map.of());
+		this(animation, start, speed, fadeIn, fadeOut, Double.POSITIVE_INFINITY, 0, firstPerson, model, move, lean, number, Double.POSITIVE_INFINITY, 0, 0, null, Map.of());
 	}
 
 	public Playing with(@Nullable PlayRows rows, Map<String, Float> values) {
-		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, held, until, rows, values);
+		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, ends, held, until, rows, values);
 	}
 
-	public Playing stop(long now, int fade) {
+	public Playing lasting(double ticks) {
+		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, start + ticks, held, until, rows, values);
+	}
+
+	public static double ticks(double seconds) {
+		return Math.max(1, Math.rint(seconds * 20));
+	}
+
+	public Playing stop(double now, int fade) {
 		double at = now;
 		if (stoppedAt != Double.POSITIVE_INFINITY) {
 			if (!move || fade >= stopFade) return this;
 			// the shorter fade starts at the same weight
 			at -= Math.max(0, now - stoppedAt) * fade / stopFade;
 		}
-		return new Playing(animation, start, speed, fadeIn, fadeOut, at, fade, firstPerson, model, move, lean, number, held, until, rows, values);
+		return new Playing(animation, start, speed, fadeIn, fadeOut, at, fade, firstPerson, model, move, lean, number, ends, held, until, rows, values);
 	}
 
 	// never more than one freeze behind, however often it hits
@@ -47,11 +56,11 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 	// whole ticks, so it can land slightly past seconds
 	public Playing jump(long now, double seconds) {
 		long ticks = (long) Math.ceil((seconds - 5e-5) * 20 / speed);
-		return new Playing(animation, now - ticks, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, 0, 0, rows, values);
+		return new Playing(animation, now - ticks, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, ends, 0, 0, rows, values);
 	}
 
 	private Playing hold(double held, double until) {
-		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, held, until, rows, values);
+		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, ends, held, until, rows, values);
 	}
 
 	public List<Double> results() {
@@ -80,8 +89,27 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 		return seconds(animation, now);
 	}
 
+	// a first person file that plays once starts over with each lap
 	public float seconds(Animation of, double now) {
-		return of.wrap((float) (shown(now) - start) / 20 * speed);
+		float seconds = (float) (shown(now) - start) / 20 * speed;
+		return of.wrap(animation.loop() == Animation.Loop.LOOP && of.loop() == Animation.Loop.ONCE ? animation.wrap(seconds) : seconds);
+	}
+
+	public double endSeconds() {
+		return (ends - start) * speed / 20 + 1e-4;
+	}
+
+	public List<Pass> passes(double from, double to) {
+		double end = endSeconds();
+		if (from > end) return List.of();
+		List<Pass> passes = Pass.between(animation, from, Math.min(to, end));
+		// the next lap would start on the very tick the duration runs out
+		return to >= end && passes.size() > 1 && passes.getLast().to() < 2e-4 ? passes.subList(0, passes.size() - 1) : passes;
+	}
+
+	// false when the duration cuts its last lap off before that
+	public boolean endsPast(double seconds) {
+		return passes(0, endSeconds()).getLast().to() >= seconds;
 	}
 
 	public int lap(double now) {
@@ -97,16 +125,18 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 	public float weight(double now) {
 		float ticks = (float) (shown(now) - start);
 		float weight = fadeIn > 0 ? smoothstep(Mth.clamp(ticks / fadeIn, 0, 1)) : 1;
-		if (animation.loop() == Animation.Loop.ONCE) weight *= fadeOut(ticks - endTicks(), fadeOut);
+		float left = fadeOut((float) (now - ends), fadeOut);
+		if (animation.loop() == Animation.Loop.ONCE) left = Math.min(left, fadeOut(ticks - endTicks(), fadeOut));
+		weight *= left;
 		return now > stoppedAt ? weight * fadeOut((float) (now - stoppedAt), stopFade) : weight;
 	}
 
 	public boolean over(double now) {
-		return now >= stoppedAt || animation.loop() == Animation.Loop.ONCE && shown(now) - start >= endTicks();
+		return now >= stoppedAt || now >= ends || animation.loop() == Animation.Loop.ONCE && shown(now) - start >= endTicks();
 	}
 
 	public boolean done(double now) {
-		if (now >= stoppedAt + stopFade) return true;
+		if (now >= stoppedAt + stopFade || now >= ends + fadeOut) return true;
 		return animation.loop() == Animation.Loop.ONCE && shown(now) - start >= endTicks() + fadeOut;
 	}
 

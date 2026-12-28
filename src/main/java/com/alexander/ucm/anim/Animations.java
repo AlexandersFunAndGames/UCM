@@ -139,7 +139,7 @@ public final class Animations {
 		JsonElement loopJson = object.get("loop");
 		if (loopJson != null) {
 			if (!(loopJson instanceof JsonPrimitive p)) throw new CompileException(where.child("loop"), "expected true, false or \"hold_on_last_frame\"");
-			if (p.isBoolean()) loop = p.getAsBoolean() ? Animation.Loop.LOOP : Animation.Loop.ONCE;
+			if (p.isBoolean()) loop = Animation.Loop.of(p.getAsBoolean());
 			else if (p.isString() && p.getAsString().equals("hold_on_last_frame")) loop = Animation.Loop.HOLD;
 			else throw new CompileException(where.child("loop"), "expected true, false or \"hold_on_last_frame\"");
 		}

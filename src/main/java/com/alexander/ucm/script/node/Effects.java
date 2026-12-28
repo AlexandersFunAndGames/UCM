@@ -10,6 +10,7 @@ import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
@@ -89,10 +90,12 @@ public final class Effects {
 			.build(Effects::playSound));
 		r.accept("play_animation", NodeType.action().in("of", LIVING).in("animation", IdKind.ANIMATION).in("speed", NUMBER, 1).in("fade_in", NUMBER, 3)
 			.in("fade_out", NUMBER, 3).optional("first_person", STRING).optional("swing_time", BOOLEAN).optional("hand", STRING).in("lean", BOOLEAN, true)
-				.args("values").side(Side.SERVER)
+			.optional("loop", BOOLEAN).optional("duration", NUMBER).args("values").side(Side.SERVER)
 			.build(Effects::playAnimation));
 		r.accept("stop_animation", NodeType.action().in("of", LIVING).optional("animation", IdKind.ANIMATION).in("fade", NUMBER, 3).side(Side.SERVER)
 			.build(Effects::stopAnimation));
+		r.accept("animation_playing", NodeType.value(BOOLEAN).in("of", LIVING).optional("animation", IdKind.ANIMATION).side(Side.SERVER)
+			.build(Effects::animationPlaying));
 		r.accept("play_native", NodeType.action().in("of", LIVING).in("move", STRING).optional("replace", BOOLEAN).side(Side.SERVER)
 			.build(Effects::playNative));
 		r.accept("native_playing", NodeType.value(BOOLEAN).in("of", LIVING).optional("move", STRING).side(Side.SERVER)
@@ -108,6 +111,7 @@ public final class Effects {
 		r.accept("has_effect", NodeType.value(BOOLEAN).in("of", LIVING).id("effect", IdKind.EFFECT).build(Effects::hasEffect));
 		r.accept("message", NodeType.action().in("to", PLAYER).in("text", ANY).optional("action_bar", BOOLEAN).side(Side.SERVER)
 			.build(Effects::message));
+		r.accept("camera_shake", NodeType.action().in("of", PLAYER).in("strength", NUMBER, 1).side(Side.SERVER).build(Effects::cameraShake));
 	}
 
 	public static int particleCount(double count) {
@@ -293,7 +297,8 @@ public final class Effects {
 		ValueNode<?> of = a.value("of"), name = a.value("animation");
 		NumberNode speed = a.number("speed"), fadeIn = a.number("fade_in"), fadeOut = a.number("fade_out");
 		BoolNode swingTime = a.has("swing_time") ? a.bool("swing_time") : c -> false;
-		BoolNode lean = a.bool("lean");
+		BoolNode lean = a.bool("lean"), loop = a.has("loop") ? a.bool("loop") : null;
+		NumberNode duration = a.has("duration") ? a.number("duration") : null;
 		InteractionHand hand = Combat.hand(a);
 		if (a.has("hand") && !a.has("swing_time")) throw a.error("hand", "only works together with \"swing_time\"");
 		Map<String, ValueNode<?>> values = new LinkedHashMap<>();
@@ -318,6 +323,11 @@ public final class Effects {
 			ResourceLocation id = animationId((String) name.eval(c), where.get("animation"));
 			Animation animation = Scripts.current().animation(id);
 			if (animation == null) throw new ScriptException("unknown animation " + id, where.get("animation"));
+			if (loop != null) animation = animation.with(Animation.Loop.of(loop.eval(c)));
+			double seconds = duration == null ? Double.POSITIVE_INFINITY : duration.eval(c);
+			if (duration != null && !(seconds > 0 && seconds < Double.POSITIVE_INFINITY)) {
+				throw new ScriptException("duration has to be a number above 0", where.get("duration"));
+			}
 			double s = speed.eval(c);
 			if (s > Playing.MAX_SPEED) throw new ScriptException("animation speed can't be " + s + ", " + Playing.MAX_SPEED + " at most", where.get("speed"));
 			if (swingTime.eval(c)) s *= swingSpeed(e, hand, animation);
@@ -337,9 +347,10 @@ public final class Effects {
 			}
 			int in = ticks("fade_in", fadeIn, c, where.get("fade_in")), out = ticks("fade_out", fadeOut, c, where.get("fade_out"));
 			Map<String, Object> passed = given(id, values, c, valueWhere);
-			if (attack == null) Animator.play(e, animation, (float) s, in, out, firstPerson, model, passed);
+			if (attack == null) Animator.play(e, animation, (float) s, in, out, Playing.ticks(seconds), firstPerson, model, passed);
 			else PlayerAttacks.playOwn((Player) e, attack,
-				new Playing(animation, e.level().getGameTime(), (float) s, in, out, firstPerson, model, true, lean.eval(c), attack.sequence()), passed);
+				new Playing(animation, e.level().getGameTime(), (float) s, in, out, firstPerson, model, true, lean.eval(c), attack.sequence())
+					.lasting(Playing.ticks(seconds)), passed);
 		};
 	}
 
@@ -374,6 +385,12 @@ public final class Effects {
 			ResourceLocation id = name == null ? null : animationId((String) name.eval(c), where);
 			Animator.stop(e, id, ticks("fade", fade, c, where));
 		};
+	}
+
+	private static BoolNode animationPlaying(Args a) {
+		ValueNode<?> of = a.value("of"), name = a.has("animation") ? a.value("animation") : null;
+		Where where = a.where();
+		return c -> of.eval(c) instanceof LivingEntity e && Animator.playing(e, name == null ? null : animationId((String) name.eval(c), where));
 	}
 
 	private static ActionNode playNative(Args a) {
@@ -507,6 +524,21 @@ public final class Effects {
 		};
 	}
 
+	private static ActionNode cameraShake(Args a) {
+		ValueNode<?> of = a.value("of");
+		NumberNode strength = a.number("strength");
+		Where where = a.where();
+		return c -> {
+			Player player = (Player) of.eval(c);
+			if (player == null) throw new ScriptException("there's no player to shake the camera of", where);
+			double shake = strength.eval(c);
+			if (Double.isNaN(shake)) throw new ScriptException("strength can't be NaN", where);
+			if (player instanceof ServerPlayer serverPlayer && shake > 0) {
+				PlatformHelper.getInstance().hitFeedback(serverPlayer, 0, (float) Math.min(shake, MoveParser.MAX_SHAKE));
+			}
+		};
+	}
+
 	private static ScriptException failed(String move, LivingEntity e, NativeMoves.MoveException ex, Where where) {
 		return new ScriptException(move + " failed for " + EntityType.getKey(e.getType()) + ": " + ex.getMessage(), where);
 	}
@@ -518,6 +550,7 @@ public final class Effects {
 	}
 
 	private static ResourceLocation animationId(String name, Where where) {
+		if (name == null) throw new ScriptException("the animation is empty", where);
 		ResourceLocation id = Parser.id(name);
 		if (id == null) throw new ScriptException("'" + name + "' isn't a valid animation id", where);
 		return id;

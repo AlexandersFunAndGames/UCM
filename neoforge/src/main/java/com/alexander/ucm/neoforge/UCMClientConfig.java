@@ -34,7 +34,7 @@ public final class UCMClientConfig {
 		.define("hit_freeze", true);
 
 	public static final ModConfigSpec.DoubleValue HIT_SHAKE = BUILDER
-		.comment("How hard the camera shakes when you hit something. 0 turns it off")
+		.comment("How hard the camera shakes from hits and scripts. 0 turns it off")
 		.translation("ucm.configuration.hit_shake")
 		.defineInRange("hit_shake", 1.0, 0, 1);
 

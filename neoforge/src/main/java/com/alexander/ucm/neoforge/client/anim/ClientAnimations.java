@@ -165,8 +165,9 @@ public final class ClientAnimations {
 		list.removeIf(playing -> playing.done(now));
 		list.replaceAll(playing -> payload.move() && playing.move() || playing.animation().id().equals(animation.id())
 			? playing.stop(start, payload.fadeIn()) : playing);
-		Playing played = new Playing(animation, start, payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null),
-			payload.model(), payload.move(), payload.lean(), payload.number());
+		Playing played = new Playing(animation.with(payload.loop()), start, payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null),
+			payload.model(), payload.move(), payload.lean(), payload.number())
+			.lasting(payload.lasts()).stop(start + payload.stopped(), payload.stopFade());
 		list.add(played.with(rows(animation.id(), payload.results()), payload.values()));
 	}
 

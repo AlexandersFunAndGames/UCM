@@ -1,5 +1,6 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.attack.Attacks;
 import com.alexander.ucm.attack.Chain;
@@ -294,7 +295,7 @@ class AttackFileTests {
 				{"name": "Slash", "input": "click", "holding": ["minecraft:iron_sword"], "priority": 1, "cooldown": 5,
 					"can_start": {"type": "greater_equal", "a": "$held", "b": 5}, "start": [
 					{"type": "play_animation", "id": "swing", "of": "$this", "animation": "ucmtest:slash", "speed": 1.5, "swing_time": true,
-						"hand": "off", "first_person": {"model": "ucmtest:poke"}, "lean": false, "fade_in": 1, "fade_out": 2,
+						"hand": "off", "first_person": {"model": "ucmtest:poke"}, "lean": false, "fade_in": 1, "fade_out": 2, "loop": true, "duration": 1.5,
 						"values": {"damage": {"type": "get", "property": "health", "of": "$this"}}},
 					{"type": "stop_animation", "of": "$this"}
 				]}""",
@@ -316,7 +317,7 @@ class AttackFileTests {
 				{"name": "Slash", "input": "click", "holding": ["minecraft:iron_sword"], "priority": 1, "cooldown": 5,
 					"can_start": {"type": "greater_equal", "a": "$held", "b": 5}, "start":
 					{"type": "play_animation", "of": "$this", "animation": "ucmtest:slash", "speed": 1.5, "swing_time": true, "hand": "off",
-						"first_person": {"model": "ucmtest:poke"}, "lean": false, "fade_in": 1, "fade_out": 2}}"""),
+						"first_person": {"model": "ucmtest:poke"}, "lean": false, "fade_in": 1, "fade_out": 2, "loop": true, "duration": 1.5}}"""),
 			id("attacks/next"), JsonParser.parseString("""
 				{"input": "click", "after": "ucmtest:slash", "start": {"type": "play_animation", "of": "$this", "animation": "ucmtest:poke"}}"""),
 			id("attacks/worked_out"), JsonParser.parseString("{\"input\": \"click\", \"offhand\": [\"minecraft:shield\"]}"),
@@ -324,9 +325,10 @@ class AttackFileTests {
 
 		Attacks client = Attacks.load(sent, null);
 		assertEquals(new TreeSet<>(server.attacks().keySet()), new TreeSet<>(client.attacks().keySet()));
-		Attack.Play play = new Attack.Play(id("slash"), 1.5F, true, InteractionHand.OFF_HAND, new Moves.View(id("poke"), true), false, 1, 2);
+		Attack.Play play = new Attack.Play(id("slash"), 1.5F, true, InteractionHand.OFF_HAND, new Moves.View(id("poke"), true), false, 1, 2,
+			Animation.Loop.LOOP, 30);
 		assertEquals(List.of(play, play), List.of(server.attack(id("slash")).animation(), client.attack(id("slash")).animation()));
-		assertEquals(new Attack.Play(id("poke"), 1, false, InteractionHand.MAIN_HAND, new Moves.View(null, false), true, 3, 3),
+		assertEquals(new Attack.Play(id("poke"), 1, false, InteractionHand.MAIN_HAND, new Moves.View(null, false), true, 3, 3, null, Double.POSITIVE_INFINITY),
 			client.attack(id("next")).animation());
 		assertNull(server.attack(id("worked_out")).animation());
 		assertNull(client.attack(id("worked_out")).animation());

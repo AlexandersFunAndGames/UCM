@@ -28,6 +28,8 @@ public final class Animator {
 	private static final Map<LivingEntity, List<Track>> PLAYING = new HashMap<>();
 	// players' last reports can arrive after a track ends
 	private static final Map<Player, List<Track>> ENDED = new HashMap<>();
+	// stopped on the server already, only for players who come near during the fade
+	private static final Map<LivingEntity, List<Playing>> FADING = new HashMap<>();
 	// starts low, attack animations are numbered by attack sequence (around 0)
 	private static int plays = Integer.MIN_VALUE;
 	public static final double JUST_BEFORE = 1e-6;
@@ -67,10 +69,10 @@ public final class Animator {
 	private record Swing(Where row, long pass) {
 	}
 
-	public static void play(LivingEntity entity, Animation animation, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson, boolean model,
-		Map<String, Object> values) {
+	public static void play(LivingEntity entity, Animation animation, float speed, int fadeIn, int fadeOut, double duration, @Nullable ResourceLocation firstPerson,
+		boolean model, Map<String, Object> values) {
 		Playing playing = workOut(entity, new Playing(animation, entity.level().getGameTime(),
-			speed, fadeIn, fadeOut, firstPerson, model, false, true, plays++), values);
+			speed, fadeIn, fadeOut, firstPerson, model, false, true, plays++).lasting(duration), values);
 		add(entity, playing, values, null);
 		PlatformHelper.getInstance().playAnimation(entity, playing);
 	}
@@ -112,21 +114,27 @@ public final class Animator {
 	}
 
 	public static void stop(LivingEntity entity, @Nullable ResourceLocation id, int fade) {
-		if (remove(entity, id)) PlatformHelper.getInstance().stopAnimation(entity, id, fade);
+		if (remove(entity, id, fade)) PlatformHelper.getInstance().stopAnimation(entity, id, fade);
 	}
 
 	public static void stopToOthers(LivingEntity entity, ResourceLocation id, int fade) {
-		if (remove(entity, id)) PlatformHelper.getInstance().stopAnimationToOthers(entity, id, fade);
+		if (remove(entity, id, fade)) PlatformHelper.getInstance().stopAnimationToOthers(entity, id, fade);
 	}
 
 	public static void endToOthers(Player player, ResourceLocation id, int fade) {
-		if (end(player, id)) PlatformHelper.getInstance().stopAnimationToOthers(player, id, fade);
+		keep(player, id);
+		if (removeRunning(player, id, fade)) PlatformHelper.getInstance().stopAnimationToOthers(player, id, fade);
 	}
 
-	public static boolean end(Player player, ResourceLocation id) {
-		// kept before the last events run, they can stop or replay it
+	public static void end(Player player, Playing playing) {
+		ResourceLocation id = playing.animation().id();
+		keep(player, id);
+		removeRunning(player, id, playing.fadeOut());
+	}
+
+	// call before the last events run, they can stop or replay it
+	private static void keep(Player player, ResourceLocation id) {
 		tracks(player).stream().filter(track -> track.playing.animation().id().equals(id)).findFirst().ifPresent(track -> keep(player, track));
-		return removeRunning(player, id);
 	}
 
 	private static void keep(Player player, Track track) {
@@ -149,20 +157,24 @@ public final class Animator {
 		ended.removeIf(track -> now > track.until || track.attack != null && !track.attack.fits(player));
 	}
 
-	private static boolean remove(LivingEntity entity, @Nullable ResourceLocation id) {
+	private static boolean remove(LivingEntity entity, @Nullable ResourceLocation id, int fade) {
 		dropEnded(entity, id);
-		return removeRunning(entity, id);
+		return removeRunning(entity, id, fade);
 	}
 
-	private static boolean removeRunning(LivingEntity entity, @Nullable ResourceLocation id) {
+	private static boolean removeRunning(LivingEntity entity, @Nullable ResourceLocation id, int fade) {
 		// the last event can replay this animation, that new track stays
 		List<Track> old = List.copyOf(tracks(entity));
 		finish(entity, id);
 		List<Track> list = PLAYING.get(entity);
 		if (list == null) return false;
-		if (id != null) return list.removeIf(track -> old.contains(track) && track.playing.animation().id().equals(id));
-		PLAYING.remove(entity);
-		return true;
+		List<Track> stopped = list.stream().filter(track -> id == null || old.contains(track) && track.playing.animation().id().equals(id)).toList();
+		list.removeAll(stopped);
+		if (list.isEmpty()) PLAYING.remove(entity);
+		long now = entity.level().getGameTime();
+		List<Playing> fading = FADING.computeIfAbsent(entity, e -> new ArrayList<>());
+		for (Track track : stopped) fading.add(track.playing.over(now) ? track.playing : track.playing.stop(now, fade));
+		return id == null || !stopped.isEmpty();
 	}
 
 	// goals and attacks end animations before our tick
@@ -171,9 +183,10 @@ public final class Animator {
 		for (Track track : List.copyOf(tracks(entity))) {
 			Playing playing = track.playing;
 			Animation animation = playing.animation();
-			if (id != null && !animation.id().equals(id) || animation.loop() == Animation.Loop.LOOP) continue;
+			if (id != null && !animation.id().equals(id)) continue;
+			boolean ranOut = now >= playing.ends() || animation.loop() != Animation.Loop.LOOP && seconds(playing, now) >= animation.length();
 			// not on tick 0, a 0 second self playing animation recurses forever
-			if (playing.elapsed(now) > 0 && seconds(playing, now) >= animation.length()) advance(entity, track, now);
+			if (playing.elapsed(now) > 0 && ranOut) advance(entity, track, now);
 		}
 	}
 
@@ -186,6 +199,19 @@ public final class Animator {
 	public static List<Playing> active(Entity entity) {
 		long now = entity.level().getGameTime();
 		return tracks(entity).stream().map(track -> track.playing).filter(playing -> !playing.done(now)).toList();
+	}
+
+	public static boolean playing(LivingEntity entity, @Nullable ResourceLocation id) {
+		long now = entity.level().getGameTime();
+		for (Track track : tracks(entity)) {
+			if (!track.playing.over(now) && (id == null || track.playing.animation().id().equals(id))) return true;
+		}
+		return false;
+	}
+
+	public static List<Playing> visible(Entity entity) {
+		long now = entity.level().getGameTime();
+		return Stream.concat(FADING.getOrDefault(entity, List.of()).stream().filter(playing -> !playing.done(now)), active(entity).stream()).toList();
 	}
 
 	public static boolean has(Player player, Playing playing) {
@@ -214,11 +240,18 @@ public final class Animator {
 			}
 			if (tracks(entity).isEmpty()) PLAYING.remove(entity);
 		}
+		FADING.entrySet().removeIf(entry -> {
+			long now = entry.getKey().level().getGameTime();
+			entry.getValue().removeIf(playing -> playing.done(now));
+			return entry.getValue().isEmpty();
+		});
 		ENDED.forEach(Animator::dropOld);
 		ENDED.values().removeIf(List::isEmpty);
 	}
 
 	private static void advance(LivingEntity entity, Track track, long now) {
+		// still fading out, but its rows are over
+		if (track.reached >= track.playing.endSeconds()) return;
 		if (!(entity instanceof Player)) skip(entity, track, now);
 		run(entity, track, seconds(track.playing, now), List.of());
 	}
@@ -236,7 +269,7 @@ public final class Animator {
 		List<AnimationMovement> movements = own == null ? Scripts.current().animationMovements().getOrDefault(id, List.of()) : own.movements();
 		if (events.isEmpty() && ticks.isEmpty() && hitboxes.isEmpty() && movements.isEmpty()) return;
 		Map<String, Object> values = values(track);
-		List<Pass> passes = Pass.between(animation, from, to);
+		List<Pass> passes = track.playing.passes(from, to);
 		for (AnimationEvent event : AnimationEvent.due(events, passes)) {
 			if (over(entity, track)) return;
 			event.run(entity, values, PlatformHelper.getInstance().stepBudget());
@@ -408,7 +441,7 @@ public final class Animator {
 		Playing playing = track.playing;
 		long now = player.level().getGameTime();
 		long latest = Math.min(now + 1, track.ended) + PlayerAttacks.slack(player);
-		return Pass.between(playing.animation(), seconds(playing, now - PlayerAttacks.lateSlack(player, playing)), seconds(playing, latest));
+		return playing.passes(seconds(playing, now - PlayerAttacks.lateSlack(player, playing)), seconds(playing, latest));
 	}
 
 	private static boolean over(Entity entity, Track track) {
@@ -422,12 +455,14 @@ public final class Animator {
 
 	public static void forget(Entity entity) {
 		PLAYING.remove(entity);
+		FADING.remove(entity);
 		ENDED.remove(entity);
 		ThrownRow.forget(entity);
 	}
 
 	public static void clear() {
 		PLAYING.clear();
+		FADING.clear();
 		ENDED.clear();
 		ThrownRow.clear();
 	}

@@ -1,6 +1,7 @@
 package com.alexander.ucm.attack;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
@@ -29,7 +30,7 @@ public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Mo
 	}
 
 	public record Play(ResourceLocation animation, float speed, boolean swingTime,
-		InteractionHand hand, Moves.View firstPerson, boolean lean, int fadeIn, int fadeOut) {
+		InteractionHand hand, Moves.View firstPerson, boolean lean, int fadeIn, int fadeOut, @Nullable Animation.Loop loop, double duration) {
 	}
 
 	public static final class Start {

@@ -141,14 +141,16 @@ public final class LocalRows {
 		if (mc.player == null || mc.isPaused()) return;
 		RUNS.values().removeIf(run -> {
 			for (Pass pass : run.moved) run.carry.tick(mc.player, run.carries(), pass);
+			// nothing moves anymore once the duration is over
+			if (run.over || run.moved.isEmpty()) run.carry.clear();
 			run.moved.clear();
-			if (run.over) run.carry.clear();
 			return run.over;
 		});
 	}
 
 	private static boolean skip(LocalPlayer player, Run run, long now) {
 		Playing playing = run.playing;
+		if (now >= playing.ends()) return false;
 		Animation animation = playing.animation();
 		double at = seconds(playing, now);
 		Pass pass = Pass.between(animation, at, at).getFirst();
@@ -201,7 +203,7 @@ public final class LocalRows {
 		Pass pass = Pass.between(animation, to, to).getFirst();
 		AnimationSkip row = due(player, run, pass);
 		if (row != null) to = row.before(animation, pass);
-		LocalRowHits.release(player, run.playing, Pass.between(animation, run.checked, to));
+		LocalRowHits.release(player, run.playing, run.playing.passes(run.checked, to));
 	}
 
 	// run before new rows start, or it wipes their impulse
@@ -217,7 +219,7 @@ public final class LocalRows {
 	}
 
 	private static boolean ranOut(Playing playing, long now) {
-		return playing.animation().loop() != Animation.Loop.LOOP && playing.seconds(now) >= playing.animation().length();
+		return now >= playing.ends() || playing.animation().loop() != Animation.Loop.LOOP && playing.seconds(now) >= playing.animation().length();
 	}
 
 	static void report(LocalPlayer player, @Nullable ResourceLocation animation) {
@@ -231,11 +233,12 @@ public final class LocalRows {
 
 	// hits ignore freezes since the server doesn't know about them, rows would arrive too late
 	private static void hits(LocalPlayer player, Run run, long now) {
-		release(player, run, now);
 		Playing playing = run.playing;
 		double from = run.checked;
+		if (from >= playing.endSeconds()) return;
+		release(player, run, now);
 		run.checked = Math.max(from, seconds(playing, now));
-		LocalRowHits.check(player, playing, Pass.between(playing.animation(), from, run.checked), run.struck);
+		LocalRowHits.check(player, playing, playing.passes(from, run.checked), run.struck);
 	}
 
 	private static double seconds(Playing playing, double time) {
@@ -249,10 +252,10 @@ public final class LocalRows {
 	}
 
 	private static void move(LocalPlayer player, Run run, double to, boolean stunned) {
-		Animation animation = run.playing.animation();
 		double from = run.reached;
+		if (from >= run.playing.endSeconds()) return;
 		run.reached = to;
-		List<Pass> passes = Pass.between(animation, from, to);
+		List<Pass> passes = run.playing.passes(from, to);
 		run.moved.addAll(passes);
 		for (Pass pass : passes) {
 			for (AnimationMovement row : ClientAnimations.movements(run.playing)) {

@@ -405,7 +405,7 @@ public class AttackFileTests {
 		}, 9, () -> request(player, "swing", 5), 10, () -> {
 			request(player, "swing_hit", 6);
 			helper.assertValueEqual(List.of(2, 1, 6, 5), refused(player), "refused on a new run that hit nothing");
-			Animator.play(player, Scripts.current().animation(id("attack.swing")), 1, 0, 0, null, false, Map.of());
+			Animator.play(player, Scripts.current().animation(id("attack.swing")), 1, 0, 0, Double.POSITIVE_INFINITY, null, false, Map.of());
 		}, 15, () -> {
 			float health = pig.getHealth();
 			Animator.hit(player, id("attack.swing"), Animator.active(player).getFirst().number(), 0, List.of(pig.getId()));
