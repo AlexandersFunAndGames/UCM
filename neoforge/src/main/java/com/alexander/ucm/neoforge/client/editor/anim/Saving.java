@@ -32,6 +32,9 @@ final class Saving {
 	private final Drafts drafts;
 	private int batch;
 	private final Deque<Copy> sent = new ArrayDeque<>();
+	private final Deque<List<EditorFiles.Edit>> unsent = new ArrayDeque<>();
+	private String pack = "";
+	private int due;
 	private final Set<Draft> overwrite = new HashSet<>();
 	private final Set<Draft> gone = new HashSet<>();
 	@Nullable
@@ -71,7 +74,6 @@ final class Saving {
 	Component start(Collection<Draft> drafts) {
 		List<Copy> copies = new ArrayList<>();
 		List<EditorFiles.Edit> edits = new ArrayList<>();
-		int size = 0;
 		for (Draft draft : drafts) {
 			Copy copy = new Copy(draft, draft.json().deepCopy());
 			String text = EditorFiles.pretty(copy.json);
@@ -79,7 +81,6 @@ final class Saving {
 			if (overwrite.contains(draft)) base = "";
 			else if (gone.contains(draft)) base = draft instanceof Rows ? "{}" : "null";
 			else base = draft.saved().toString();
-			size += text.length() + base.length();
 			if (Math.max(text.length(), base.length()) > EditorFiles.MAX_JSON) return Component.translatable("ucm.editor.too_large");
 			copies.add(copy);
 			String name = switch (draft) {
@@ -89,9 +90,6 @@ final class Saving {
 			};
 			edits.add(new EditorFiles.Edit(draft.file().toString(), name, text, base, draft instanceof Rows));
 		}
-		// neoforge splits big packets but stops at 8 MiB
-		if (edits.size() > EditorBatchPayload.MAX_EDITS) return Component.translatable("ucm.editor.too_many", EditorBatchPayload.MAX_EDITS);
-		if (size > EditorFiles.MAX_JSON * 8) return Component.translatable("ucm.editor.too_large");
 		sent.clear();
 		sent.addAll(copies);
 		goals.clear();
@@ -99,9 +97,37 @@ final class Saving {
 		failed = null;
 		warning = null;
 		then = null;
-		waited = 0;
-		PacketDistributor.sendToServer(new EditorBatchPayload(batch = ++batches, EditorClient.pack, edits));
+		pack = EditorClient.pack;
+		unsent.clear();
+		unsent.addAll(split(edits));
+		send();
 		return Component.translatable("ucm.animator.saving");
+	}
+
+	// the server takes MAX_EDITS at once, and neoforge stops splitting big packets at 8 MiB
+	static List<List<EditorFiles.Edit>> split(List<EditorFiles.Edit> edits) {
+		List<List<EditorFiles.Edit>> parts = new ArrayList<>();
+		List<EditorFiles.Edit> part = new ArrayList<>();
+		int size = 0;
+		for (EditorFiles.Edit edit : edits) {
+			int length = edit.json().length() + edit.base().length();
+			if (part.size() == EditorBatchPayload.MAX_EDITS || size + length > EditorFiles.MAX_JSON * 8) {
+				parts.add(part);
+				part = new ArrayList<>();
+				size = 0;
+			}
+			part.add(edit);
+			size += length;
+		}
+		if (!part.isEmpty()) parts.add(part);
+		return parts;
+	}
+
+	private void send() {
+		List<EditorFiles.Edit> part = unsent.remove();
+		due = part.size();
+		waited = 0;
+		PacketDistributor.sendToServer(new EditorBatchPayload(batch = ++batches, pack, part));
 	}
 
 	@Nullable
@@ -126,8 +152,16 @@ final class Saving {
 		}
 		if (result.message().equals(EditorFiles.CHANGED)) overwrite.add(copy.draft);
 		if (result.message().equals("ucm.editor.shadowed")) warning = result.message();
-		if (!sent.isEmpty()) return null;
-		if (failed != null) goals.clear();
+		if (--due > 0) return null;
+		if (failed != null) {
+			sent.clear();
+			unsent.clear();
+			goals.clear();
+		}
+		if (!unsent.isEmpty()) {
+			send();
+			return null;
+		}
 		if (!goals.isEmpty()) {
 			sendGoal();
 			return null;

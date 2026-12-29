@@ -178,14 +178,21 @@ final class BoneKeys {
 
 	void paste(@Nullable String bone) {
 		if (!canPaste()) return;
-		screen.play(false);
-		screen.changed(() -> {
-			clear();
-			if (pose != null) screen.clip().paste(pose, screen.time());
-			else {
-				set(screen.clip().pasteKeys(copied, "".equals(bone) ? null : bone, screen.time()));
-			}
-		});
+		Collection<String> bones = screen.preview().bones();
+		Set<String> leftOut = new HashSet<>();
+		Map<Clip.Track, JsonElement> posed = pose == null ? null : screen.clip().fitting(pose, Clip.Track::bone, bones, leftOut);
+		Map<Clip.Key, JsonObject> keys = screen.clip().fitting(Clip.retargeted(copied, "".equals(bone) ? null : bone),
+			key -> key.track().bone(), bones, leftOut);
+		// a pose with no bone of this model would only put everything at rest
+		if (!keys.isEmpty() || posed != null && (!posed.isEmpty() || leftOut.isEmpty())) {
+			screen.play(false);
+			screen.changed(() -> {
+				clear();
+				if (posed != null) screen.clip().paste(posed, screen.time());
+				else set(screen.clip().pasteKeys(keys, null, screen.time()));
+			});
+		}
+		if (!leftOut.isEmpty()) screen.say(Component.translatable("ucm.animator.paste.left_out", leftOut.size()));
 	}
 
 	final class Drag {

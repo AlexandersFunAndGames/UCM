@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.HashSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
@@ -452,6 +453,18 @@ class ClipTests {
 		assertEquals(1.1F, loaded(clip).length(), 1e-4);
 		clip.undo();
 		assertFalse(clip.dirty() || clip.canUndo());
+	}
+
+	@Test
+	void pastingFromAnotherMobAddsNoBonesThisOneLacks() {
+		Clip from = clip(), to = new Clip(FILE, "animation.swing", json("""
+			{"animation_length": 1, "bones": {"tail": {"rotation": {"0": [30, 0, 0]}}}}"""));
+		Set<String> model = Set.of("tail", "head"), leftOut = new HashSet<>();
+		to.paste(to.fitting(from.pose(0.3F), Clip.Track::bone, model, leftOut), 0.5F);
+		to.pasteKeys(to.fitting(from.copyKeys(from.keys()), key -> key.track().bone(), model, leftOut), null, 0.7F);
+		assertEquals(model, loaded(to).bones().keySet());
+		assertTrue(leftOut.contains("right_arm"));
+		assertFalse(leftOut.contains("head"));
 	}
 
 	@Test

@@ -8,6 +8,7 @@ import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.WorldAssets;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
+import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.anim.ModelExport;
 import com.alexander.ucm.neoforge.client.anim.PunchyCompat;
 import com.alexander.ucm.neoforge.client.anim.RecordedCopies;
@@ -69,7 +70,10 @@ public class UCMNeoForgeClient {
 			event.register(EditorClient.EDITOR_KEY);
 			event.register(EditorClient.ANIMATIONS_KEY);
 		});
-		modEventBus.addListener(EntityRenderersEvent.AddLayers.class, event -> RecordedCopies.remeasure());
+		modEventBus.addListener(EntityRenderersEvent.AddLayers.class, event -> {
+			ModelAnimator.forget();
+			RecordedCopies.remeasure();
+		});
 		modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerEntityRenderer(UCMEntities.THROWN_WEAPON, ThrownWeaponRenderer::new));
 		modEventBus.addListener(SeeThrough::register);
 		modEventBus.addListener(WorldAssets::register);

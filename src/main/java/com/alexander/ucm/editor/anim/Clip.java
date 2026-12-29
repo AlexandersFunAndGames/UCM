@@ -23,6 +23,7 @@ import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -31,6 +32,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -55,6 +57,7 @@ public final class Clip extends Draft {
 	private Supplier<Entity> viewer;
 	private Supplier<Map<String, Float>> values = Map::of;
 	private Map<String, Float> tests = Map.of();
+	private final Map<Track, TreeMap<Float, JsonElement>> parsed = new HashMap<>();
 
 	public Clip(ResourceLocation file, String name, JsonObject json) {
 		super(file, json);
@@ -116,13 +119,11 @@ public final class Clip extends Draft {
 	}
 
 	public List<Float> times(String bone, Kind kind) {
-		JsonElement channel = channel(bone, kind);
-		if (channel == null) return List.of();
-		return isStatic(channel) ? List.of(0F) : List.copyOf(sorted(channel.getAsJsonObject()).keySet());
+		return List.copyOf(parsed(bone, kind).keySet());
 	}
 
 	public float keyAt(String bone, Kind kind, float time) {
-		return near(times(bone, kind), time);
+		return near(parsed(bone, kind).keySet(), time);
 	}
 
 	private static float near(Iterable<Float> times, float time) {
@@ -161,7 +162,7 @@ public final class Clip extends Draft {
 
 	public String[] formulas(String bone, Kind kind, float time) {
 		String[] formulas = new String[3];
-		TreeMap<Float, JsonElement> keys = keys(bone, kind);
+		TreeMap<Float, JsonElement> keys = parsed(bone, kind);
 		JsonElement key = keys.get(near(keys.keySet(), time));
 		if (key == null) return formulas;
 		for (int i = 0; i < 3; i++) {
@@ -305,10 +306,26 @@ public final class Clip extends Draft {
 		return copied;
 	}
 
-	public List<Key> pasteKeys(Map<Key, JsonObject> copied, @Nullable String bone, float time) {
-		boolean single = bone != null && copied.keySet().stream().map(key -> key.track.bone).distinct().count() == 1;
-		Map<Key, JsonObject> from = !single ? copied : copied.entrySet().stream()
+	// keys of a single bone go onto the picked one
+	public static Map<Key, JsonObject> retargeted(Map<Key, JsonObject> copied, @Nullable String bone) {
+		if (bone == null || copied.keySet().stream().map(key -> key.track.bone).distinct().count() != 1) return copied;
+		return copied.entrySet().stream()
 			.collect(Collectors.toMap(entry -> new Key(new Track(bone, entry.getKey().track.kind), entry.getKey().time), Map.Entry::getValue));
+	}
+
+	// copies go between mobs, and a bone the model lacks hides the animation from that mob
+	public <K, V> Map<K, V> fitting(Map<K, V> copied, Function<K, String> boneOf, Collection<String> bones, Set<String> leftOut) {
+		Map<K, V> fitting = new LinkedHashMap<>();
+		copied.forEach((key, value) -> {
+			String bone = boneOf.apply(key);
+			if (bones.contains(bone) || animation.bones().containsKey(bone)) fitting.put(key, value);
+			else leftOut.add(bone);
+		});
+		return fitting;
+	}
+
+	public List<Key> pasteKeys(Map<Key, JsonObject> copied, @Nullable String bone, float time) {
+		Map<Key, JsonObject> from = retargeted(copied, bone);
 		List<Key> fits = from.keySet().stream().sorted(Comparator.comparing(Key::time)).toList(), pasted = new ArrayList<>();
 		if (fits.isEmpty()) return fits;
 		edit(() -> {
@@ -326,27 +343,27 @@ public final class Clip extends Draft {
 	public Easing easing(String bone, Kind kind, float time) {
 		float at = keyAt(bone, kind, time);
 		if (Float.isNaN(at)) return Easing.LINEAR;
-		TreeMap<Float, JsonElement> keys = keys(bone, kind);
+		TreeMap<Float, JsonElement> keys = parsed(bone, kind);
 		Easing own = keys.get(at) instanceof JsonObject key && key.has("easing") ? Easing.byName(key.get("easing").getAsString()) : Easing.LINEAR;
 		if (own != Easing.LINEAR) return own;
 		return keys.lowerKey(at) != null && (isSmooth(keys.get(at)) || isSmooth(keys.lowerEntry(at).getValue())) ? Easing.CATMULLROM : Easing.LINEAR;
 	}
 
 	public float easingArg(String bone, Kind kind, float time) {
-		JsonElement value = keys(bone, kind).get(keyAt(bone, kind, time));
+		JsonElement value = parsed(bone, kind).get(keyAt(bone, kind, time));
 		if (!(value instanceof JsonObject key) || !(key.get("easingArgs") instanceof JsonArray args) || args.isEmpty()) return Float.NaN;
 		return args.get(0).getAsFloat();
 	}
 
 	public boolean jumps(String bone, Kind kind, float from, float to) {
-		TreeMap<Float, JsonElement> keys = keys(bone, kind);
+		TreeMap<Float, JsonElement> keys = parsed(bone, kind);
 		Map.Entry<Float, JsonElement> before = keys.floorEntry(from + SAME_TIME), after = keys.ceilingEntry(to - SAME_TIME);
 		if (before == null || after == null) return false;
 		return isMode(before.getValue(), "step") || easing(bone, kind, after.getKey()) == Easing.STEP;
 	}
 
 	public boolean holds(String bone, Kind kind, float time) {
-		return isMode(keys(bone, kind).get(keyAt(bone, kind, time)), "step");
+		return isMode(parsed(bone, kind).get(keyAt(bone, kind, time)), "step");
 	}
 
 	public boolean easing(String bone, Kind kind, float time, Easing easing) {
@@ -406,7 +423,7 @@ public final class Clip extends Draft {
 	public Map<Track, JsonElement> pose(float time) {
 		Map<Track, JsonElement> pose = new LinkedHashMap<>();
 		for (Track track : tracks()) {
-			JsonElement key = keys(track.bone, track.kind).get(keyAt(track.bone, track.kind, time));
+			JsonElement key = parsed(track.bone, track.kind).get(keyAt(track.bone, track.kind, time));
 			pose.put(track, key == null ? vector(value(track.bone, track.kind, time)) : wholeKey(track, time, key));
 		}
 		return pose;
@@ -486,6 +503,7 @@ public final class Clip extends Draft {
 
 	@Override
 	protected void compile() {
+		parsed.clear();
 		animation = Animations.parse(file(), name, json);
 		if (animation == null) throw new IllegalStateException(name + " in " + file() + " doesn't load");
 	}
@@ -496,7 +514,17 @@ public final class Clip extends Draft {
 		return bones == null || !bones.has(bone) ? null : bones.getAsJsonObject(bone).get(kind.key());
 	}
 
+	// a copy to change and write back
 	private TreeMap<Float, JsonElement> keys(String bone, Kind kind) {
+		return new TreeMap<>(parsed(bone, kind));
+	}
+
+	// the editor reads these every frame, so only parse after a change
+	private TreeMap<Float, JsonElement> parsed(String bone, Kind kind) {
+		return parsed.computeIfAbsent(new Track(bone, kind), track -> parse(track.bone, track.kind));
+	}
+
+	private TreeMap<Float, JsonElement> parse(String bone, Kind kind) {
 		JsonElement channel = channel(bone, kind);
 		if (channel == null) return new TreeMap<>();
 		if (!isStatic(channel)) return sorted(channel.getAsJsonObject());
@@ -512,6 +540,7 @@ public final class Clip extends Draft {
 	}
 
 	private void write(String bone, Kind kind, TreeMap<Float, JsonElement> keys) {
+		parsed.remove(new Track(bone, kind));
 		if (!json.has("bones")) json.add("bones", new JsonObject());
 		JsonObject bones = json.getAsJsonObject("bones");
 		if (!bones.has(bone)) bones.add(bone, new JsonObject());

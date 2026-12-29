@@ -59,6 +59,11 @@ public final class ModelAnimator {
 		return model instanceof ModelPart ? resolve(model) : BONES.computeIfAbsent(model, ModelAnimator::resolve);
 	}
 
+	// citadel boxes point back at their model, so the weak keys never go on their own
+	public static void forget() {
+		BONES.clear();
+	}
+
 	private static Map<String, Bone> resolve(Object model) {
 		// keep discovery order, the first name of a part is the familiar one
 		Map<String, Bone> bones = new LinkedHashMap<>();
