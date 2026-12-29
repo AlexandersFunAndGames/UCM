@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -138,12 +139,12 @@ class ClipTests {
 	void aFormulaStaysOnItsAxis() {
 		Clip clip = clip();
 		String formula = "10 * math.sin(q.anim_time * 360)";
-		assertNull(clip.type("right_arm", Kind.ROTATION, 0.5F, 1, formula));
+		assertNull(clip.type("right_arm", Kind.ROTATION, 0.5F, 1, formula, Set.of()));
 		JsonObject key = bone(clip, "right_arm").getAsJsonObject().getAsJsonObject("rotation").getAsJsonObject("0.5");
 		assertEquals(JsonParser.parseString("[-90, \"" + formula + "\", 0]"), key.get("vector"));
 		assertEquals(formula, clip.formulas("right_arm", Kind.ROTATION, 0.5F)[1]);
 		JsonObject before = clip.json().deepCopy();
-		assertNotNull(clip.type("right_arm", Kind.ROTATION, 0.5F, 0, "q.nothing"));
+		assertNotNull(clip.type("right_arm", Kind.ROTATION, 0.5F, 0, "q.nothing", Set.of()));
 		assertEquals(before, clip.json());
 	}
 
@@ -154,8 +155,8 @@ class ClipTests {
 				"head": {"scale": "1 + q.anim_time"},
 				"right_arm": {"position": {"0.5": {"pre": [1, 2, 3], "post": ["q.anim_time", 5, 6]}}}
 			}}"""));
-		assertNull(clip.type("head", Kind.SCALE, 0, 1, "2"));
-		assertNull(clip.type("right_arm", Kind.POSITION, 0.5F, 2, "7"));
+		assertNull(clip.type("head", Kind.SCALE, 0, 1, "2", Set.of()));
+		assertNull(clip.type("right_arm", Kind.POSITION, 0.5F, 2, "7", Set.of()));
 		assertEquals(json("""
 			{"scale": {"0": ["1 + q.anim_time", 2, "1 + q.anim_time"]}}"""), bone(clip, "head"));
 		assertEquals(json("""

@@ -5,6 +5,7 @@ import com.alexander.ucm.ai.AiMob;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.anim.QuerySync;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.input.HeldKeys;
@@ -15,6 +16,7 @@ import com.alexander.ucm.store.Behavior;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -34,6 +36,8 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
+
+import java.util.Map;
 
 final class LifecycleEvents {
 	static void register() {
@@ -117,6 +121,8 @@ final class LifecycleEvents {
 	private static void startTracking(PlayerEvent.StartTracking event) {
 		Entity target = event.getTarget();
 		ServerPlayer player = (ServerPlayer) event.getEntity();
+		Map<ResourceLocation, Float> queries = QuerySync.sent(target);
+		if (!queries.isEmpty()) UCMNeoForge.sendIfListening(player, new QueryValuesPayload(target.getId(), Map.copyOf(queries)));
 		for (Playing playing : Animator.visible(target)) {
 			UCMNeoForge.sendIfListening(player, AnimationPlayPayload.of(target, playing));
 		}

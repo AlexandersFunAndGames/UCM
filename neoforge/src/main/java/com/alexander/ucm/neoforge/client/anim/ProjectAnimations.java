@@ -16,6 +16,7 @@ import javax.annotation.Nullable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -32,7 +33,7 @@ final class ProjectAnimations {
 			if (!(json instanceof JsonObject root) || !(root.get("animations") instanceof JsonObject list)) return;
 			String path = path(file);
 			for (Map.Entry<String, JsonElement> entry : list.entrySet()) {
-				Animation animation = Animations.parse(file, entry.getKey(), entry.getValue());
+				Animation animation = Animations.parse(file, entry.getKey(), entry.getValue(), new ArrayList<>(), ClientAnimations.queries());
 				if (animation == null || !ids.add(animation.id())) continue;
 				if (animation.bones().isEmpty() || !groups.keySet().containsAll(animation.bones().keySet())) continue;
 				JsonObject project = animation(entry.getKey(), animation, entry.getValue().getAsJsonObject().getAsJsonObject("bones"), groups);

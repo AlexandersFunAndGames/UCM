@@ -16,6 +16,7 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -31,7 +32,8 @@ final class AnimationSaves {
 		return change(server, pack, edit.id(), EditorFiles.ANIMATIONS, base.equals("null") ? empty : null, (file, source, root) -> {
 			JsonElement animation = JsonParser.parseString(edit.json());
 			if (!(source.get("animations") instanceof JsonObject from) || !(root.get("animations") instanceof JsonObject to)
-				|| !from.has(name) && !to.has(name) && !base.equals("null") || Animations.parse(file, name, animation) == null) return "ucm.editor.bad_animation";
+				|| !from.has(name) && !to.has(name) && !base.equals("null")
+				|| Animations.parse(file, name, animation, new ArrayList<>(), Scripts.current().queries().keySet()) == null) return "ucm.editor.bad_animation";
 			// the game skips a second animation with the same id
 			if (!from.has(name) && !to.has(name)
 				&& Scripts.current().animation(Animations.parse(file, name, animation).id()) != null) return "ucm.editor.name_taken";

@@ -20,8 +20,10 @@ import net.minecraft.world.entity.player.Player;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 public final class Animator {
@@ -73,6 +75,7 @@ public final class Animator {
 		boolean model, Map<String, Object> values) {
 		Playing playing = workOut(entity, new Playing(animation, entity.level().getGameTime(),
 			speed, fadeIn, fadeOut, firstPerson, model, false, true, plays++).lasting(duration), values);
+		QuerySync.play(entity, playing);
 		add(entity, playing, values, null);
 		PlatformHelper.getInstance().playAnimation(entity, playing);
 	}
@@ -239,6 +242,7 @@ public final class Animator {
 				if (list != null && track.playing.done(now) && list.remove(track) && entity instanceof Player player) keep(player, track);
 			}
 			if (tracks(entity).isEmpty()) PLAYING.remove(entity);
+			else if (!Scripts.current().animationQueries().isEmpty()) sendQueries(entity);
 		}
 		FADING.entrySet().removeIf(entry -> {
 			long now = entry.getKey().level().getGameTime();
@@ -247,6 +251,12 @@ public final class Animator {
 		});
 		ENDED.forEach(Animator::dropOld);
 		ENDED.values().removeIf(List::isEmpty);
+	}
+
+	private static void sendQueries(LivingEntity entity) {
+		Set<CustomQuery> read = new HashSet<>();
+		for (Track track : tracks(entity)) QuerySync.read(track.playing, read);
+		QuerySync.send(entity, read);
 	}
 
 	private static void advance(LivingEntity entity, Track track, long now) {
@@ -458,6 +468,7 @@ public final class Animator {
 		FADING.remove(entity);
 		ENDED.remove(entity);
 		ThrownRow.forget(entity);
+		QuerySync.forget(entity);
 	}
 
 	public static void clear() {
@@ -465,6 +476,7 @@ public final class Animator {
 		FADING.clear();
 		ENDED.clear();
 		ThrownRow.clear();
+		QuerySync.clear();
 	}
 
 	private Animator() {

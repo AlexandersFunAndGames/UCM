@@ -44,6 +44,7 @@ public final class ScriptFile {
 		DATA,
 		TABLE,
 		TYPE,
+		QUERY("value"),
 		AI,
 		KEY,
 		TAG,
@@ -71,6 +72,7 @@ public final class ScriptFile {
 				case "data" -> DATA;
 				case "tables" -> TABLE;
 				case "types" -> TYPE;
+				case "queries" -> QUERY;
 				case "ai" -> AI;
 				case "keys" -> KEY;
 				case "tags" -> TAG;

@@ -151,7 +151,7 @@ public class UCMNeoForgeClient {
 		});
 		NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, event -> {
 			if (!event.getLevel().isClientSide) return;
-			ClientAnimations.remove(event.getEntity().getId());
+			ClientAnimations.remove(event.getEntity());
 			if (event.getEntity() instanceof ThrownWeapon weapon) EmptyHands.gone(weapon);
 		});
 		NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {

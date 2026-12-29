@@ -31,8 +31,16 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 
 	// what the formulas read, without the q.
 	public Set<String> queries() {
+		return formulas().flatMap(formula -> formula.queries().stream()).collect(Collectors.toSet());
+	}
+
+	public Set<ResourceLocation> customQueries() {
+		return formulas().flatMap(Molang::customQueries).collect(Collectors.toSet());
+	}
+
+	private Stream<Molang> formulas() {
 		return bones.values().stream().flatMap(bone -> Stream.of(bone.rotation, bone.position, bone.scale))
-			.filter(Objects::nonNull).flatMap(Channel::queries).collect(Collectors.toSet());
+			.filter(Objects::nonNull).flatMap(Channel::formulas);
 	}
 
 	public record Bone(@Nullable Channel rotation, @Nullable Channel position, @Nullable Channel scale) {
@@ -86,8 +94,11 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 		}
 
 		public Stream<String> queries() {
-			return Stream.of(preExpr, postExpr).filter(Objects::nonNull).flatMap(Arrays::stream).filter(Objects::nonNull)
-				.flatMap(expression -> expression.queries().stream());
+			return formulas().flatMap(formula -> formula.queries().stream());
+		}
+
+		Stream<Molang> formulas() {
+			return Stream.of(preExpr, postExpr).filter(Objects::nonNull).flatMap(Arrays::stream).filter(Objects::nonNull);
 		}
 
 		public float[] times() {

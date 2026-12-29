@@ -12,6 +12,7 @@ import com.alexander.ucm.anim.AnimationStop;
 import com.alexander.ucm.anim.AnimationTicks;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.AnimationWindow;
+import com.alexander.ucm.anim.CustomQuery;
 import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.attack.Attacks;
 import com.alexander.ucm.event.EventIndex;
@@ -188,6 +189,15 @@ public final class Scripts {
 		return animations.playRows();
 	}
 
+	public Map<ResourceLocation, CustomQuery> queries() {
+		return animations.queries();
+	}
+
+	// only animations that read one
+	public Map<ResourceLocation, List<CustomQuery>> animationQueries() {
+		return animations.queriesOf();
+	}
+
 	public Map<ResourceLocation, JsonElement> animationFiles() {
 		return animations.files();
 	}
@@ -261,6 +271,7 @@ public final class Scripts {
 		Map<ResourceLocation, List<AnimationHitbox>> hitboxes, Map<ResourceLocation, List<AnimationMovement>> movements,
 		Map<ResourceLocation, List<AnimationWindow>> windows, Map<ResourceLocation, List<AnimationStop>> stops,
 		Map<ResourceLocation, List<AnimationSkip>> skips, Map<ResourceLocation, List<AnimationCarry>> carries,
-		Map<ResourceLocation, AnimationValues> values, Map<ResourceLocation, PlayRows.Script> playRows) {
+		Map<ResourceLocation, AnimationValues> values, Map<ResourceLocation, PlayRows.Script> playRows,
+		Map<ResourceLocation, CustomQuery> queries, Map<ResourceLocation, List<CustomQuery>> queriesOf) {
 	}
 }

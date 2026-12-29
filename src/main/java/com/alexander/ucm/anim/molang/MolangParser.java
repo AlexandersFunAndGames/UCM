@@ -12,6 +12,7 @@ import com.alexander.ucm.anim.molang.MolangNode.Query;
 import com.alexander.ucm.anim.molang.MolangNode.Ternary;
 import com.alexander.ucm.anim.molang.MolangNode.Variable;
 import com.alexander.ucm.script.Where;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,6 +28,7 @@ final class MolangParser {
 	private final Where where;
 	private final Map<String, Integer> slots = new HashMap<>();
 	private final Set<String> queries = new LinkedHashSet<>();
+	private final List<Molang.Custom> custom = new ArrayList<>();
 	private int globals;
 	private int pos;
 
@@ -55,7 +57,7 @@ final class MolangParser {
 		}
 		boolean[] flags = new boolean[statements.size()];
 		for (int i = 0; i < flags.length; i++) flags[i] = !complex || returns.get(i);
-		return new Molang(statements.toArray(new MolangNode[0]), flags, slots.size(), globals, queries);
+		return new Molang(statements.toArray(new MolangNode[0]), flags, slots.size(), globals, queries, custom, source, where);
 	}
 
 	private MolangNode statement() {
@@ -171,15 +173,20 @@ final class MolangParser {
 		String prefix = dot < 0 ? name : name.substring(0, dot), rest = dot < 0 ? "" : name.substring(dot + 1);
 		return switch (prefix) {
 			case "math" -> function(name, rest, start);
-			case "q", "query" -> {
-				Expr query = Queries.get(rest);
-				if (query == null) throw error("unknown query '" + name + "'", start);
-				queries.add(rest);
-				yield new Query(rest, query);
-			}
+			case "q", "query" -> query(name, rest, start);
 			case "t", "temp", "v", "variable" -> variable(name, start);
 			default -> throw error("unknown name '" + name + "'", start);
 		};
+	}
+
+	private MolangNode query(String name, String query, int start) {
+		Expr builtIn = Queries.get(query);
+		queries.add(query);
+		if (builtIn != null) return new Query(query, builtIn);
+		ResourceLocation id = Molang.queryId(query, where.file().getNamespace());
+		if (id == null) throw error("unknown query '" + name + "'", start);
+		custom.add(new Molang.Custom(id, name, start));
+		return new Query(query, c -> SentQuery.get(c.entity, id, c.partialTick));
 	}
 
 	private MolangNode function(String name, String function, int start) {

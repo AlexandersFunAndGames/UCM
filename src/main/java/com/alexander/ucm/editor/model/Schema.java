@@ -113,6 +113,8 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("default", Simple.STRING));
 	private static final Obj TYPE = object(
 		required("fields", new Dict(null, TYPE_FIELD)));
+	private static final Obj QUERY = object(
+		required("value", ANY));
 	private static final Obj ACTIVITY = object(
 		field("remove", Simple.BOOLEAN),
 		field("before", new Ids(IdKind.ACTIVITY)),
@@ -280,6 +282,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case "data" -> DATA;
 			case "tables" -> TABLE;
 			case "types" -> TYPE;
+			case "queries" -> QUERY;
 			case "ai" -> AI;
 			case "rows" -> ROW;
 			case "keys" -> KEY;
@@ -656,6 +659,10 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case OVERRIDE -> {
 				vars.put("original", "any");
 				vars.put("this", "any");
+				vars.put("level", "level");
+			}
+			case QUERY -> {
+				vars.put("this", "living");
 				vars.put("level", "level");
 			}
 			case ROW -> given.forEach((name, type) -> vars.put(name, type.toString()));

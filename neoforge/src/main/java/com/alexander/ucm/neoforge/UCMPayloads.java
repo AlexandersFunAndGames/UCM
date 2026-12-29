@@ -4,7 +4,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 final class UCMPayloads {
 	static void register(RegisterPayloadHandlersEvent event) {
-		event.registrar("36")
+		event.registrar("37")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)
@@ -25,6 +25,7 @@ final class UCMPayloads {
 			.playToClient(AnimationFilesPayload.TYPE, AnimationFilesPayload.CODEC, AnimationFilesPayload::handle)
 			.playToClient(MoveFilesPayload.TYPE, MoveFilesPayload.CODEC, MoveFilesPayload::handle)
 			.playToClient(AttackFilesPayload.TYPE, AttackFilesPayload.CODEC, AttackFilesPayload::handle)
+			.playToClient(QueryValuesPayload.TYPE, QueryValuesPayload.CODEC, QueryValuesPayload::handle)
 			.playToClient(AnimationPlayPayload.TYPE, AnimationPlayPayload.CODEC, AnimationPlayPayload::handle)
 			.playToClient(AnimationStopPayload.TYPE, AnimationStopPayload.CODEC, AnimationStopPayload::handle)
 			.playToClient(AnimationJumpPayload.TYPE, AnimationJumpPayload.CODEC, AnimationJumpPayload::handle)

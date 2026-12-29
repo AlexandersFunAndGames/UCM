@@ -5,6 +5,7 @@ import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.ScriptBehavior;
 import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.anim.QuerySync;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.editor.DamageFiles;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -102,6 +103,7 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 		PlayerAttacks.endAll();
 		scripts.install();
 		Animator.stopWorkedOut();
+		QuerySync.clear();
 		List<LoadError> ties = Stream.concat(scripts.moves().ties().stream(), scripts.attacks().ties().stream()).toList();
 		if (!ties.isEmpty()) {
 			String list = ties.stream().map(LoadError::toString).collect(Collectors.joining("\n  ", "\n  ", ""));

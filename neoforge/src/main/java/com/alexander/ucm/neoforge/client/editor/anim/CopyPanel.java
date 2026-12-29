@@ -82,6 +82,8 @@ final class CopyPanel extends UIElement {
 		replaces.setDisplay(original == null);
 		easings.setDisplay(original != null && !original.easings().isEmpty());
 		if (of != null) from.style(s -> s.tooltips(Component.literal(of.file().toString())));
+		// the server never knows when a replaced one plays, so it can't send their values
+		boolean readsQueries = !screen.animation().replaces() && !screen.animation().customQueries().isEmpty();
 		if (original != null) {
 			if (clip == null) from.setText(Component.translatable("ucm.animator.native.refused", original.refused()));
 			else {
@@ -92,11 +94,11 @@ final class CopyPanel extends UIElement {
 		} else {
 			from.setText(Component.translatable("ucm.animator.copy.of", Native.name(of)));
 			replaces.setOn(screen.animation().replaces(), false);
-			replaces.style(s -> s.tooltips(replacesTooltip(of)));
+			replaces.style(s -> s.tooltips(readsQueries ? Component.translatable("ucm.animator.copy.replaces.queries") : replacesTooltip(of)));
 		}
 		ResourceLocation rival = original == null ? drafts.rival(screen.animation()) : null;
 		boolean both = rival != null && screen.animation().replaces();
-		replaces.setActive(rival == null || both);
+		replaces.setActive(!readsQueries && (rival == null || both));
 		taken.setDisplay(rival != null);
 		if (rival != null) taken.setText(Component.translatable(both ? "ucm.animator.copy.both" : "ucm.animator.copy.taken", rival.getPath()));
 		boolean unread = of != null && !of.recorded() && ModList.get().isLoaded("geckolib") && Float.isNaN(GeckoAnimations.length(of));

@@ -1,7 +1,9 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -49,7 +51,9 @@ final class TestValuesDialog extends Dialog {
 		Label label = new Label();
 		label.setText(Component.literal("q." + name)).layout(l -> l.width(NAMES));
 		label.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false);
-		UIElement input = name.startsWith("is_") || name.startsWith("has_") ? choice(name) : number(name);
+		boolean flag = Molang.isBuiltIn(name) ? name.startsWith("is_") || name.startsWith("has_")
+			: Molang.isQuery(name, screen.clip().file().getNamespace(), ClientAnimations::isFlag);
+		UIElement input = flag ? choice(name) : number(name);
 		input.layout(l -> l.flex(1).height(LINE)).setId("test_" + name);
 		return AnimationScreen.row().layout(l -> l.paddingBottom(3)).addChildren(label, input);
 	}

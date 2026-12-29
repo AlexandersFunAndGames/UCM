@@ -48,7 +48,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 class NewKinds extends Dialog {
-	static final List<String> FOLDERS = List.of("events", "functions", "data", "tables", "types", "goals", "ai", "attacks", "animations",
+	static final List<String> FOLDERS = List.of("events", "functions", "queries", "data", "tables", "types", "goals", "ai", "attacks", "animations",
 		"keys", "tags", "damage_type", "textures", "sounds", "lang");
 
 	private final EditorScreen screen;

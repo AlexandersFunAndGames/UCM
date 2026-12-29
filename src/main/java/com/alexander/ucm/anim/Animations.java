@@ -67,10 +67,16 @@ public final class Animations {
 
 	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Original, JsonObject> replacing,
 		Map<Where, Animation> spots) {
+		return load(files, errors, replacing, spots, null);
+	}
+
+	// null takes any query
+	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Original, JsonObject> replacing,
+		Map<Where, Animation> spots, @Nullable Set<ResourceLocation> queries) {
 		Map<ResourceLocation, Animation> animations = new HashMap<>();
 		Map<ResourceLocation, ResourceLocation> fileOf = new HashMap<>();
 		Map<Original, ResourceLocation> copies = new HashMap<>();
-		new TreeMap<>(files).forEach((file, json) -> parse(file, json, errors).forEach((name, animation) -> {
+		new TreeMap<>(files).forEach((file, json) -> parse(file, json, errors, queries).forEach((name, animation) -> {
 			ResourceLocation other = fileOf.putIfAbsent(animation.id(), file);
 			if (other != null) {
 				errors.add(new LoadError(file, "animations", "animation " + animation.id() + " is already defined in " + other));
@@ -93,19 +99,19 @@ public final class Animations {
 
 	@Nullable
 	public static Animation parse(ResourceLocation file, String name, JsonElement json) {
-		return parse(file, name, json, new ArrayList<>());
+		return parse(file, name, json, new ArrayList<>(), null);
 	}
 
 	@Nullable
-	public static Animation parse(ResourceLocation file, String name, JsonElement json, List<LoadError> errors) {
+	public static Animation parse(ResourceLocation file, String name, JsonElement json, List<LoadError> errors, @Nullable Set<ResourceLocation> queries) {
 		JsonObject list = new JsonObject();
 		list.add(name, json);
 		JsonObject root = new JsonObject();
 		root.add("animations", list);
-		return load(Map.of(file, root), errors).values().stream().findFirst().orElse(null);
+		return load(Map.of(file, root), errors, new HashMap<>(), new HashMap<>(), queries).values().stream().findFirst().orElse(null);
 	}
 
-	private static Map<String, Animation> parse(ResourceLocation file, JsonElement json, List<LoadError> errors) {
+	private static Map<String, Animation> parse(ResourceLocation file, JsonElement json, List<LoadError> errors, @Nullable Set<ResourceLocation> queries) {
 		Where where = new Where(file, "animations");
 		if (!(json instanceof JsonObject root) || !(root.get("animations") instanceof JsonObject list) || list.isEmpty()) {
 			errors.add(new LoadError(where, "expected an object of animations, like a Blockbench \"Bedrock animation\" export"));
@@ -114,7 +120,7 @@ public final class Animations {
 		Map<String, Animation> animations = new LinkedHashMap<>();
 		for (Map.Entry<String, JsonElement> entry : list.entrySet()) {
 			try {
-				animations.put(entry.getKey(), animation(file, entry.getKey(), entry.getValue(), where.child(entry.getKey())));
+				animations.put(entry.getKey(), animation(file, entry.getKey(), entry.getValue(), where.child(entry.getKey()), queries));
 			} catch (CompileException e) {
 				errors.add(new LoadError(e.where(), e.getMessage()));
 			}
@@ -126,7 +132,7 @@ public final class Animations {
 		return name.startsWith("animation.") ? name.substring("animation.".length()) : name;
 	}
 
-	private static Animation animation(ResourceLocation file, String name, JsonElement json, Where where) {
+	private static Animation animation(ResourceLocation file, String name, JsonElement json, Where where, @Nullable Set<ResourceLocation> queries) {
 		String path = path(name);
 		ResourceLocation id = ResourceLocation.tryBuild(file.getNamespace(), path);
 		if (id == null) throw new CompileException(where, "'" + path + "' isn't a valid animation id, use lowercase letters, numbers, dots and _");
@@ -159,7 +165,9 @@ public final class Animations {
 			Animation.Channel position = channel(channels.get("position"), at.child("position"), Kind.POSITION, copyOf != null);
 			Animation.Channel scale = channel(channels.get("scale"), at.child("scale"), Kind.SCALE, copyOf != null);
 			for (Animation.Channel channel : new Animation.Channel[] {rotation, position, scale}) {
-				if (channel != null) lastKey = Math.max(lastKey, channel.lastTime());
+				if (channel == null) continue;
+				lastKey = Math.max(lastKey, channel.lastTime());
+				if (queries != null) channel.formulas().forEach(formula -> formula.check(queries, replaces));
 			}
 			bones.put(bone.getKey(), new Animation.Bone(rotation, position, scale));
 		}

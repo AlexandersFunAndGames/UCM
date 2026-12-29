@@ -21,6 +21,7 @@ public final class Starters {
 			case "data" -> "{\n\t\"type\": \"number\"\n}";
 			case "tables" -> "{\n\t\"keys\": \"entity\",\n\t\"type\": \"number\",\n\t\"entries\": {}\n}";
 			case "types" -> "{\n\t\"fields\": {\n\t\t\"value\": {\"type\": \"number\", \"default\": 0}\n\t}\n}";
+			case "queries" -> "{\n\t\"value\": 0\n}";
 			case "keys" -> "{\n\t\"name\": \"New key\"\n}";
 			case "tags" -> "{\n\t\"values\": []\n}";
 			default -> "{\n}";

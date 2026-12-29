@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -10,6 +11,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import net.minecraft.network.chat.Component;
 
+import javax.annotation.Nullable;
 import java.util.function.Consumer;
 
 class NewFile extends Dialog {
@@ -30,9 +32,11 @@ class NewFile extends Dialog {
 		file.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100));
 		Runnable check = () -> {
 			String fileName = EditorFiles.name(name.getValue());
-			if (!fileName.isEmpty()) file.setText(Component.translatable("ucm.editor.new.saved_as", fileName));
+			Component refused = folder.equals("queries") && !fileName.isEmpty() ? queryProblem(fileName) : null;
+			if (refused != null) file.setText(refused);
+			else if (!fileName.isEmpty()) file.setText(Component.translatable("ucm.editor.new.saved_as", fileName));
 			else file.setText(name.getValue().isBlank() ? Component.empty() : Component.translatable("ucm.editor.pack.bad_name"));
-			create.setActive(!fileName.isEmpty() && !namespace.getValue().isEmpty());
+			create.setActive(refused == null && !fileName.isEmpty() && !namespace.getValue().isEmpty());
 		};
 		check.run();
 		name.setId(folder + "_name");
@@ -62,5 +66,11 @@ class NewFile extends Dialog {
 		addContent(hidden);
 		addButton(create);
 		addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> close()));
+	}
+
+	@Nullable
+	private static Component queryProblem(String name) {
+		if (!name.matches("[a-z0-9_]+")) return Component.translatable("ucm.editor.new.query.letters");
+		return Molang.isBuiltIn(name) ? Component.translatable("ucm.editor.new.query.built_in", name) : null;
 	}
 }

@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
@@ -170,12 +171,12 @@ public final class Clip extends Draft {
 	}
 
 	@Nullable
-	public String type(String bone, Kind kind, float time, int axis, String text) {
+	public String type(String bone, Kind kind, float time, int axis, String text, Set<ResourceLocation> queries) {
 		String typed = text.trim();
 		boolean number = Animations.isNumber(typed);
 		if (!number) {
 			try {
-				Molang.compile(typed, new Where(file(), name));
+				Molang.compile(typed, new Where(file(), name)).check(queries, animation.replaces());
 			} catch (MolangException e) {
 				return e.reason();
 			}

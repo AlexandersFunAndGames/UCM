@@ -33,6 +33,7 @@ import javax.annotation.Nullable;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public interface PlatformHelper {
@@ -86,6 +87,8 @@ public interface PlatformHelper {
 	void openAnimationEditor(ServerPlayer player);
 
 	void sendFiles(Collection<ServerPlayer> players);
+
+	void sendQueries(LivingEntity entity, Map<ResourceLocation, Float> values);
 
 	void playAnimation(LivingEntity entity, Playing playing);
 

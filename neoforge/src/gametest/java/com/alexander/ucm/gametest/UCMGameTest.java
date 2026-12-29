@@ -4,6 +4,7 @@ import com.alexander.ucm.neoforge.AnimationJumpPayload;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.AnimationStopPayload;
 import com.alexander.ucm.neoforge.NativeStatePayload;
+import com.alexander.ucm.neoforge.QueryValuesPayload;
 import com.alexander.ucm.neoforge.TargetPayload;
 import com.alexander.ucm.neoforge.WorldDataPayload;
 import com.alexander.ucm.script.ActionNode;
@@ -34,6 +35,6 @@ public class UCMGameTest {
 			ChannelAttributes.getOrCreateCommonChannels(((ServerPlayer) event.getEntity()).connection.getConnection(),
 				ConnectionProtocol.PLAY).addAll(List.of(
 				AnimationPlayPayload.TYPE.id(), AnimationJumpPayload.TYPE.id(), AnimationStopPayload.TYPE.id(), NativeStatePayload.TYPE.id(),
-					TargetPayload.TYPE.id(), WorldDataPayload.TYPE.id())));
+					TargetPayload.TYPE.id(), QueryValuesPayload.TYPE.id(), WorldDataPayload.TYPE.id())));
 	}
 }

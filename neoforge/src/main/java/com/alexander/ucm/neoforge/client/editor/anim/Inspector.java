@@ -3,7 +3,9 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.anim.Easing;
+import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.GuideDialogs;
@@ -28,6 +30,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -36,6 +39,7 @@ import static com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen.roll
 
 final class Inspector extends UIElement {
 	private static final String[] AXES = {"X", "Y", "Z"};
+	private static final int NAMED = 4;
 
 	private final AnimationScreen screen;
 	private final Aim aim;
@@ -53,6 +57,7 @@ final class Inspector extends UIElement {
 	private final float[] shown = new float[3];
 	private boolean hasKey;
 	private Set<String> readable = Set.of();
+	private List<String> custom = List.of();
 	@Nullable
 	private Object refusedOn;
 	private int numberStep;
@@ -188,7 +193,24 @@ final class Inspector extends UIElement {
 			String names = readable.stream().map(name -> "v." + name).collect(Collectors.joining(", "));
 			lines.add(1, Component.translatable("ucm.animator.formula.reads.values", names));
 		}
+		if (!custom.isEmpty()) {
+			Object names = String.join(", ", custom.subList(0, Math.min(NAMED, custom.size())));
+			if (custom.size() > NAMED) names = Component.translatable("ucm.animator.formula.reads.more", names, custom.size() - NAMED);
+			lines.add(1, Component.translatable("ucm.animator.formula.reads.custom", names));
+		}
 		formula.style(s -> s.tooltips(lines.toArray(Component[]::new)));
+	}
+
+	private static List<String> customQueries(@Nullable Clip clip) {
+		// a replacing animation can't read any
+		if (clip == null || clip.animation().replaces()) return List.of();
+		String namespace = clip.file().getNamespace();
+		return ClientAnimations.queries().stream()
+			.sorted()
+			.map(id -> Molang.queryName(id, namespace))
+			.filter(Objects::nonNull)
+			.map(name -> "q." + name)
+			.toList();
 	}
 
 	private static UIElement row() {
@@ -277,8 +299,10 @@ final class Inspector extends UIElement {
 		formula.setDisplay(clip != null && !screen.bone().isEmpty());
 		testValues.setDisplay(clip != null);
 		Set<String> named = screen.rows.get() == null ? Set.of() : screen.rows.get().defaults().keySet();
-		if (!named.equals(readable)) {
+		List<String> queries = customQueries(clip);
+		if (!named.equals(readable) || !queries.equals(custom)) {
 			readable = named;
+			custom = queries;
 			formulaHelp();
 		}
 		refused.setDisplay(playheadKey().equals(refusedOn));

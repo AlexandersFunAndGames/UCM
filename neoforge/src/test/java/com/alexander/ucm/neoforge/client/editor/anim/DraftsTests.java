@@ -21,7 +21,7 @@ class DraftsTests {
 		Clip kept = new Clip(file, "animation.swing", JsonParser.parseString("{\"animation_length\": 1}").getAsJsonObject());
 		EditorClient.HISTORY.addAll(List.of(kept, new Rows(file, "animation.swing", new JsonObject(), 1)));
 		Drafts drafts = new Drafts();
-		ClientAnimations.load(Map.of(file, "{\"animations\": {\"animation.swing\": {\"animation_length\": 2}}}"));
+		ClientAnimations.load(Map.of(file, "{\"animations\": {\"animation.swing\": {\"animation_length\": 2}}}"), Map.of());
 		drafts.reload();
 		assertNull(drafts.rows(drafts.clip(kept.animation().id())));
 	}

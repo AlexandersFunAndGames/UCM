@@ -1,10 +1,14 @@
 package com.alexander.ucm.anim.molang;
 
 import com.alexander.ucm.script.Where;
+import net.minecraft.resources.ResourceLocation;
 
+import javax.annotation.Nullable;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 public final class Molang {
 	private final MolangNode[] statements;
@@ -12,17 +16,56 @@ public final class Molang {
 	private final int variables;
 	private final int globals;
 	private final Set<String> queries;
+	private final List<Custom> custom;
+	private final String source;
+	private final Where where;
 
-	Molang(MolangNode[] statements, boolean[] returns, int variables, int globals, Set<String> queries) {
+	record Custom(ResourceLocation id, String name, int at) {
+	}
+
+	Molang(MolangNode[] statements, boolean[] returns, int variables, int globals, Set<String> queries, List<Custom> custom, String source, Where where) {
 		this.statements = statements;
 		this.returns = returns;
 		this.variables = variables;
 		this.globals = globals;
 		this.queries = Collections.unmodifiableSet(queries);
+		this.custom = custom;
+		this.source = source;
+		this.where = where;
 	}
 
 	public static Molang compile(String source, Where where) {
 		return new MolangParser(source, where).program();
+	}
+
+	public static boolean isBuiltIn(String query) {
+		return Queries.get(query) != null;
+	}
+
+	@Nullable
+	static ResourceLocation queryId(String query, String namespace) {
+		int dot = query.lastIndexOf('.');
+		return ResourceLocation.tryBuild(dot < 0 ? namespace : query.substring(0, dot), query.substring(dot + 1));
+	}
+
+	public static boolean isQuery(String query, String namespace, Predicate<ResourceLocation> test) {
+		ResourceLocation id = queryId(query, namespace);
+		return id != null && test.test(id);
+	}
+
+	// null when a formula in that namespace has no way to write it
+	@Nullable
+	public static String queryName(ResourceLocation id, String namespace) {
+		if (id.getNamespace().equals(namespace)) return id.getPath();
+		return id.getNamespace().contains("-") ? null : id.getNamespace() + "." + id.getPath();
+	}
+
+	public void check(Set<ResourceLocation> known, boolean replaces) {
+		for (Custom query : custom) {
+			if (!known.contains(query.id)) throw new MolangException(where, source, "unknown query '" + query.name + "' at character " + (query.at + 1));
+			if (replaces) throw new MolangException(where, source,
+				query.name + " only works in animations started by Play Animation or an attack, not in ones that replace another");
+		}
 	}
 
 	public float eval(MolangContext context) {
@@ -42,6 +85,10 @@ public final class Molang {
 	// without the q.
 	public Set<String> queries() {
 		return queries;
+	}
+
+	public Stream<ResourceLocation> customQueries() {
+		return custom.stream().map(Custom::id);
 	}
 
 	public String text() {

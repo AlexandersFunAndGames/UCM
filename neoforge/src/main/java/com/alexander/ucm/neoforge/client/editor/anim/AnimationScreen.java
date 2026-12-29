@@ -7,6 +7,7 @@ import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorSectionPayload;
+import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.editor.ActionsWindow;
 import com.alexander.ucm.neoforge.client.editor.Divider;
@@ -462,7 +463,7 @@ public class AnimationScreen extends FittedScreen {
 		if (clip == null || copyPanel.asksFirst()) return null;
 		play(false);
 		boneKeys.clear();
-		String refused = clip.type(bone, kind, time(), axis, text);
+		String refused = clip.type(bone, kind, time(), axis, text, ClientAnimations.queries());
 		edited();
 		return refused;
 	}

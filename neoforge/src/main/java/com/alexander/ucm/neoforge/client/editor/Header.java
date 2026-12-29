@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.anim.CustomQuery;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
@@ -11,6 +12,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -75,6 +77,7 @@ class Header {
 				form.addChild(setting("functions", "params", types("params", header.get("params"))));
 				form.addChild(setting("functions", "returns", returns(header.get("returns"))));
 			}
+			case QUERY -> form.addChild(queryHint());
 			case OVERRIDE -> {
 				form.addChild(row("overrides", "target", field("target", header.get("target"))));
 				form.addChild(row("overrides", "path", field("path", header.get("path"))));
@@ -82,6 +85,15 @@ class Header {
 			}
 		}
 		return form;
+	}
+
+	private Label queryHint() {
+		ResourceLocation id = view.schema.file();
+		String namespace = id.getNamespace(), name = id.getPath().substring(CustomQuery.QUERIES.length());
+		Label hint = BlockView.plain(Component.translatable(namespace.contains("-") ? "ucm.editor.queries.reads.own" : "ucm.editor.queries.reads",
+			"q." + name, namespace.contains("-") ? namespace : "q." + namespace + "." + name));
+		hint.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.WRAP));
+		return hint;
 	}
 
 	UIElement fold() {

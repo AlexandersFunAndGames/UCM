@@ -6,6 +6,7 @@ import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.anim.QuerySync;
 import com.alexander.ucm.anim.ThrownRow;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
@@ -355,6 +356,7 @@ public final class PlayerAttacks {
 
 	public static void playOwn(Player player, Run run, Playing playing, Map<String, Object> values) {
 		Playing own = Animator.workOut(player, playing, values);
+		QuerySync.play(player, own);
 		State state = STATES.get(player);
 		// working out the values can have stopped the attack
 		if (state.running != run) return;

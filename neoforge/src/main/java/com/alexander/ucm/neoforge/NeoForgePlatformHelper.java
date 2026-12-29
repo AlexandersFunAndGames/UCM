@@ -199,7 +199,9 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	public void sendFiles(Collection<ServerPlayer> players) {
 		Map<ResourceLocation, String> files = new HashMap<>();
 		Scripts.current().animationFiles().forEach((file, json) -> files.put(file, AnimationRows.forClients(json).toString()));
-		AnimationFilesPayload payload = new AnimationFilesPayload(files);
+		Map<ResourceLocation, Boolean> queries = new HashMap<>();
+		Scripts.current().queries().forEach((id, query) -> queries.put(id, query.flag()));
+		AnimationFilesPayload payload = new AnimationFilesPayload(files, queries);
 		Map<ResourceLocation, String> moveFiles = new HashMap<>();
 		Scripts.current().moves().files().forEach((file, json) -> moveFiles.put(file, json.toString()));
 		MoveFilesPayload moves = new MoveFilesPayload(moveFiles);
@@ -213,6 +215,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 			UCMNeoForge.sendIfListening(player, moves);
 			UCMNeoForge.sendIfListening(player, attacks);
 		});
+	}
+
+	@Override
+	public void sendQueries(LivingEntity entity, Map<ResourceLocation, Float> values) {
+		PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, new QueryValuesPayload(entity.getId(), values));
 	}
 
 	@Override

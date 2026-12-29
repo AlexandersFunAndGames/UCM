@@ -13,6 +13,7 @@ import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.anim.molang.SentQuery;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.AttackValuesPayload;
 import com.alexander.ucm.script.Where;
@@ -22,6 +23,7 @@ import com.google.gson.JsonParser;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.neoforged.fml.ModList;
 
@@ -46,17 +48,20 @@ public final class ClientAnimations {
 	private static Map<ResourceLocation, List<AnimationCamera>> cameras = Map.of();
 	private static Map<ResourceLocation, PlayRows.Source> playRows = Map.of();
 	private static Map<ResourceLocation, Map<String, Float>> values = Map.of();
+	// true for the ones that are true or false
+	private static Map<ResourceLocation, Boolean> queries = Map.of();
 	@Nullable
 	private static Animation edited;
 	private static Map<String, Float> tests = Map.of();
 
-	public static void load(Map<ResourceLocation, String> sent) {
+	public static void load(Map<ResourceLocation, String> sent, Map<ResourceLocation, Boolean> sentQueries) {
+		queries = sentQueries;
 		Map<ResourceLocation, JsonElement> json = new HashMap<>();
 		sent.forEach((file, text) -> json.put(file, JsonParser.parseString(text)));
 		files = json;
 		Map<Original, JsonObject> replacing = new HashMap<>();
 		Map<Where, Animation> spots = new HashMap<>();
-		animations = Animations.load(json, new ArrayList<>(), replacing, spots);
+		animations = Animations.load(json, new ArrayList<>(), replacing, spots, queries.keySet());
 		movements = AnimationMovement.load(json, spots);
 		hitboxes = HitboxRow.load(json, spots);
 		windows = AnimationWindow.load(json, spots);
@@ -79,6 +84,18 @@ public final class ClientAnimations {
 
 	public static Map<ResourceLocation, JsonElement> files() {
 		return files;
+	}
+
+	public static Set<ResourceLocation> queries() {
+		return queries.keySet();
+	}
+
+	public static boolean isFlag(ResourceLocation query) {
+		return queries.getOrDefault(query, false);
+	}
+
+	public static void sent(Entity entity, Map<ResourceLocation, Float> values) {
+		values.forEach((id, value) -> SentQuery.set(entity, id, value, queries.getOrDefault(id, false)));
 	}
 
 	public static Set<ResourceLocation> ids() {
@@ -234,12 +251,14 @@ public final class ClientAnimations {
 		return null;
 	}
 
-	public static void remove(int entity) {
-		PLAYING.remove(entity);
+	public static void remove(Entity entity) {
+		PLAYING.remove(entity.getId());
+		SentQuery.forget(entity);
 	}
 
 	public static void clear() {
 		PLAYING.clear();
+		SentQuery.clear();
 	}
 
 	public static void reset() {
@@ -256,6 +275,7 @@ public final class ClientAnimations {
 		cameras = Map.of();
 		playRows = Map.of();
 		values = Map.of();
+		queries = Map.of();
 		replace(Map.of());
 		RecordedCopies.replace(List.of());
 	}

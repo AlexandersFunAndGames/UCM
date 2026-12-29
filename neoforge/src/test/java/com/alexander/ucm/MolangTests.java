@@ -2,6 +2,7 @@ package com.alexander.ucm;
 
 import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.anim.molang.MolangContext;
+import com.alexander.ucm.anim.molang.SentQuery;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.CompileException;
 import net.minecraft.resources.ResourceLocation;
@@ -64,6 +65,23 @@ class MolangTests {
 		assertEquals(55, molang.eval(context));
 		context.values = Map.of("other", 1F);
 		assertEquals(33, molang.eval(context), "the entity's own");
+	}
+
+	@Test
+	void sentNumbersMoveAndFlagsJump() {
+		SentQuery number = new SentQuery(2, false, 10), flag = new SentQuery(0, true, 10);
+		assertEquals(2, number.at(10, 0.5F));
+		number.set(4, 10);
+		flag.set(1, 10);
+		assertEquals(2, number.at(10, 0.5F), "waits for the next tick");
+		assertEquals(3, number.at(11, 0.5F));
+		assertEquals(1, flag.at(11, 0.1F));
+		number.set(8, 11);
+		assertEquals(3, number.at(11, 0.5F), "no jump when the next one comes in");
+		assertEquals(6, number.at(12, 0.5F));
+		assertEquals(8, number.at(13, 0.5F));
+		number.set(20, 40);
+		assertEquals(20, number.at(40, 0), "a later play starts at its own value");
 	}
 
 	@Test
@@ -211,8 +229,9 @@ class MolangTests {
 		assertEquals(WHERE, syntax.where());
 		assertTrue(syntax.getMessage().contains("\"1 +\"") && syntax.getMessage().contains("character 4"), syntax.getMessage());
 		assertTrue(error("math.nope(1)").getMessage().contains("unknown function 'math.nope'"));
-		assertTrue(error("1 + q.nope").getMessage().contains("unknown query 'q.nope'"));
-		assertTrue(error("1 + q.nope").getMessage().contains("character 5"));
+		CompileException unknown = assertThrows(CompileException.class, () -> Molang.compile("1 + q.nope", WHERE).check(Set.of(), false));
+		assertEquals(WHERE, unknown.where());
+		assertTrue(unknown.getMessage().contains("unknown query 'q.nope'") && unknown.getMessage().contains("character 5"), unknown.getMessage());
 		assertTrue(error("math.sin()").getMessage().contains("math.sin takes 1 argument, got 0"));
 		assertTrue(error("math.sin(1, 2)").getMessage().contains("got 2"));
 		assertTrue(error("math.clamp(1, 2)").getMessage().contains("takes 3"));

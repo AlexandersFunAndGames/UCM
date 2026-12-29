@@ -95,6 +95,7 @@ final class Drafts {
 		new TreeMap<>(files).forEach((file, json) -> {
 			if (!(json instanceof JsonObject object) || !(object.get("animations") instanceof JsonObject list)) return;
 			for (String name : list.keySet()) {
+				// unknown queries too, the formula gets fixed in here
 				Animation animation = Animations.parse(file, name, list.get(name));
 				if (animation != null) sources.putIfAbsent(animation.id(), new Source(file, name, animation));
 			}
@@ -138,7 +139,7 @@ final class Drafts {
 		for (Map.Entry<String, JsonElement> entry : converted.getAsJsonObject("animations").entrySet()) {
 			String key = entry.getKey();
 			List<LoadError> broken = new ArrayList<>();
-			Animation parsed = Animations.parse(file, key, entry.getValue(), broken);
+			Animation parsed = Animations.parse(file, key, entry.getValue(), broken, ClientAnimations.queries());
 			if (parsed == null) {
 				notes.add(Component.translatable("ucm.import.left_out.broken", key, broken.getFirst().message()));
 				continue;

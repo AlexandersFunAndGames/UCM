@@ -1,6 +1,8 @@
 package com.alexander.ucm.editor;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.CustomQuery;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.script.IdKind;
@@ -22,6 +24,7 @@ import net.minecraft.server.MinecraftServer;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -31,6 +34,7 @@ final class FileUsers {
 		if (TagFiles.isTag(old.getPath())) return tagUsers(server, old);
 		if (DamageFiles.isDamageType(old.getPath())) return damageUsers(server, old, to);
 		if (old.getPath().startsWith(DataTypes.TYPES)) return typeUsers(server, old, to);
+		if (old.getPath().startsWith(CustomQuery.QUERIES)) return queryUsers(server, old);
 		if (AssetFiles.isAsset(old.getPath())) return assetUsers(server, old);
 		String[] path = old.getPath().split("/", 2);
 		Set<String> ids = Set.of(from, old.getNamespace() + ":" + path[1]);
@@ -139,6 +143,14 @@ final class FileUsers {
 
 	private static boolean isType(ResourceLocation file, JsonElement name, ResourceLocation type) {
 		return name instanceof JsonPrimitive p && type.equals(ValueType.id(ValueType.base(p.getAsString()), file.getNamespace()));
+	}
+
+	private static List<String> queryUsers(MinecraftServer server, ResourceLocation old) {
+		ResourceLocation query = old.withPath(old.getPath().substring(CustomQuery.QUERIES.length()));
+		return EditorFiles.parsed(server, EditorFiles.ANIMATIONS).entrySet().stream()
+			.filter(entry -> Animations.load(Map.of(entry.getKey(), entry.getValue()), new ArrayList<>()).values().stream()
+				.anyMatch(animation -> animation.customQueries().contains(query)))
+			.map(entry -> entry.getKey().toString()).filter(id -> id.length() <= EditorFiles.MAX_ID).sorted().toList();
 	}
 
 	private static List<String> assetUsers(MinecraftServer server, ResourceLocation old) {

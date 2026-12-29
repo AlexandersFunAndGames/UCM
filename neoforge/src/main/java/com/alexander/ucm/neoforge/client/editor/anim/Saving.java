@@ -35,7 +35,8 @@ final class Saving {
 	private final Set<Draft> overwrite = new HashSet<>();
 	private final Set<Draft> gone = new HashSet<>();
 	@Nullable
-	private String failed, named;
+	private String failed;
+	private String named = "";
 	@Nullable
 	private String warning;
 	@Nullable

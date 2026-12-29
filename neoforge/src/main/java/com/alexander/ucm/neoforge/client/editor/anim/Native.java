@@ -4,6 +4,7 @@ import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.GeckoJson;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.MobInputs;
 import com.alexander.ucm.neoforge.client.anim.RecordedAnimations;
 import com.alexander.ucm.script.compile.LoadError;
@@ -28,7 +29,7 @@ record Native(@Nullable Clip clip, Component refused, Set<String> easings) {
 		JsonObject copy = GeckoJson.copy(json, original, easings);
 		List<LoadError> errors = new ArrayList<>();
 		String name = path(original);
-		if (Animations.parse(original.file(), name, copy, errors) == null) {
+		if (Animations.parse(original.file(), name, copy, errors, ClientAnimations.queries()) == null) {
 			LoadError first = errors.getFirst();
 			return new Native(null, Component.literal(first.path() + ": " + first.message()), easings);
 		}

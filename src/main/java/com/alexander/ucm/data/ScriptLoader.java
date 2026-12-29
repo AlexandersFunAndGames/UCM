@@ -11,6 +11,7 @@ import com.alexander.ucm.anim.AnimationTicks;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.CustomQuery;
 import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.attack.Attacks;
@@ -85,6 +86,8 @@ final class ScriptLoader {
 	private final Map<ResourceLocation, PackKey> packKeys;
 	private final Map<ResourceLocation, Table> tables;
 	private final Map<ResourceLocation, ScriptFunction> functions = new HashMap<>();
+	private final Map<ResourceLocation, JsonElement> queryFiles = new HashMap<>();
+	private final Map<ResourceLocation, CustomQuery> queries = new HashMap<>();
 	private final Set<ScriptFunction> failed = new HashSet<>();
 	private Map<ResourceLocation, Animation> animations;
 	private AnimationRows rows;
@@ -92,6 +95,7 @@ final class ScriptLoader {
 	private final Map<ResourceLocation, List<AnimationTicks>> animationTicks = new HashMap<>();
 	private final Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes = new HashMap<>();
 	private final Map<ResourceLocation, PlayRows.Script> playRows = new HashMap<>();
+	private final Map<ResourceLocation, List<CustomQuery>> animationQueries = new HashMap<>();
 
 	ScriptLoader(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, List<Table.Copy>> copies,
 		@Nullable Scripts loaded, Set<ResourceLocation> savedDamageTypes, Side side, @Nullable HolderLookup.Provider registries) {
@@ -113,6 +117,7 @@ final class ScriptLoader {
 		compileFunctions();
 		Map<Trigger, EventIndex> events = compileEvents();
 		List<GoalScript> goals = compileGoals();
+		compileQueries();
 		compileAnimations();
 		Attacks attacks = loadAttacks();
 
@@ -124,7 +129,8 @@ final class ScriptLoader {
 			.filter(error -> errors.stream().noneMatch(known -> known.file().equals(file) && known.path().equals(error.path()))).forEach(errors::add));
 		var animated = new Scripts.Animated(Map.copyOf(animationFiles), Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationTicks),
 			Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()), Map.copyOf(rows.stops()),
-			Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(playRows));
+			Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(playRows),
+			Map.copyOf(queries), Map.copyOf(animationQueries));
 		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(types), Map.copyOf(keys), Map.copyOf(tables), Map.copyOf(packKeys),
 			List.copyOf(goals), List.copyOf(ai.values()), animated, moves, attacks, savedDamageTypes, List.copyOf(errors), warnings);
 	}
@@ -149,6 +155,8 @@ final class ScriptLoader {
 				if (edit != null) ai.put(file, edit);
 			} else if (file.getPath().startsWith(ANIMATIONS)) {
 				animationFiles.put(file, json);
+			} else if (file.getPath().startsWith(CustomQuery.QUERIES)) {
+				queryFiles.put(file, json);
 			} else if (file.getPath().startsWith(Moves.WEAPONS)) {
 				weaponFiles.put(file, json);
 			} else if (file.getPath().startsWith(Attacks.ATTACKS)) {
@@ -165,7 +173,7 @@ final class ScriptLoader {
 			} else if (!file.getPath().startsWith(Scripts.OVERRIDES) && !file.getPath().startsWith(DataTypes.TYPES) && !file.getPath().startsWith("moves/")) {
 				// old move files are ignored on purpose
 				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, "
-					+ "ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/, ucm/types/ or ucm/keys/"));
+					+ "ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/, ucm/types/, ucm/queries/ or ucm/keys/"));
 			}
 		});
 	}
@@ -322,9 +330,30 @@ final class ScriptLoader {
 		return goals;
 	}
 
+	private void compileQueries() {
+		queryFiles.forEach((file, json) -> {
+			ResourceLocation id = file.withPath(file.getPath().substring(CustomQuery.QUERIES.length()));
+			Expr value = CustomQuery.parse(id, json, overrides.parser(file, errors));
+			if (value == null) return;
+			Compiler compiler = compiler(file);
+			int self = compiler.declareContext("this", ValueType.LIVING);
+			int level = compiler.declareContext("level", ValueType.LEVEL);
+			Node node = compiler.value(value, ValueType.ANY);
+			if (compiler.failed()) return;
+			ScriptFunction callee = brokenCallee(compiler.calls(), failed);
+			if (callee != null) errors.add(new LoadError(file, "value", "calls " + callee.id() + ", which failed to load"));
+			else if (node instanceof NumberNode || node instanceof BoolNode) queries.put(id, new CustomQuery(id, node, compiler.frameSize(), self, level));
+			else errors.add(new LoadError(file, "value", "a query needs a number or true/false"));
+		});
+	}
+
 	private void compileAnimations() {
 		Map<Where, Animation> spots = new HashMap<>();
-		animations = Animations.load(animationFiles, errors, new HashMap<>(), spots);
+		animations = Animations.load(animationFiles, errors, new HashMap<>(), spots, queries.keySet());
+		animations.forEach((id, animation) -> {
+			List<CustomQuery> read = animation.customQueries().stream().map(queries::get).toList();
+			if (!read.isEmpty()) animationQueries.put(id, read);
+		});
 		rows = AnimationRows.parse(animationFiles, spots, packKeys.keySet(), errors);
 		for (AnimationEvent.Source source : rows.events()) {
 			Compiler compiler = compiler(source.where().file());

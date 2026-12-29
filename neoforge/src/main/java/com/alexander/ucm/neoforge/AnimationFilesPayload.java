@@ -12,13 +12,15 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.HashMap;
 import java.util.Map;
 
-public record AnimationFilesPayload(Map<ResourceLocation, String> files) implements CustomPacketPayload {
+public record AnimationFilesPayload(Map<ResourceLocation, String> files, Map<ResourceLocation, Boolean> queries) implements CustomPacketPayload {
 	public static final Type<AnimationFilesPayload> TYPE = new Type<>(Constants.id("animation_files"));
-	public static final StreamCodec<ByteBuf, AnimationFilesPayload> CODEC = ByteBufCodecs.<ByteBuf, ResourceLocation, String, Map<ResourceLocation, String>>map(
-		HashMap::new, ResourceLocation.STREAM_CODEC, ByteBufCodecs.stringUtf8(1 << 22)).map(AnimationFilesPayload::new, AnimationFilesPayload::files);
+	public static final StreamCodec<ByteBuf, AnimationFilesPayload> CODEC = StreamCodec.composite(
+		ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, ByteBufCodecs.stringUtf8(1 << 22)), AnimationFilesPayload::files,
+		ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, ByteBufCodecs.BOOL), AnimationFilesPayload::queries,
+		AnimationFilesPayload::new);
 
 	public void handle(IPayloadContext context) {
-		ClientAnimations.load(files);
+		ClientAnimations.load(files, queries);
 	}
 
 	@Override
