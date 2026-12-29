@@ -145,6 +145,30 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("trail", object(required("particle", new Ids(IdKind.CUSTOM_PARTICLE)), field("every", Simple.FORMULA, "0.1"))),
 		field("on_end", object(required("particle", new Ids(IdKind.CUSTOM_PARTICLE)), field("count", Simple.FORMULA, "1"))),
 		field("values", new Dict(null, new Stored(ValueType.ANY))));
+	// sound and particle layers in one, the loader sorts them out
+	private static final Obj LAYER = object(
+		required("type", words("sound", "particle")),
+		field("time", Simple.NUMBER, "0"),
+		field("sound", new Stored(ValueType.ANY)),
+		field("volume", Simple.FORMULA, "1"),
+		field("pitch", Simple.FORMULA, "1"),
+		field("pitch_spread", Simple.NUMBER, "0"),
+		field("source", new Ids(IdKind.SOUND_SOURCE)),
+		field("loop", Simple.BOOLEAN, "false"),
+		field("fade_in", Simple.NUMBER, "0"),
+		field("fade_out", Simple.NUMBER, "0"),
+		field("particle", new Ids(IdKind.CUSTOM_PARTICLE)),
+		field("count", Simple.FORMULA, "1"),
+		field("offset", FORMULAS),
+		field("spread", FORMULAS),
+		field("motion", FORMULAS),
+		field("follow", Simple.BOOLEAN, "false"),
+		field("every", Simple.NUMBER, "0"),
+		field("until", Simple.NUMBER, "0"),
+		field("values", new Dict(null, new Stored(ValueType.ANY))));
+	private static final Obj EFFECT = object(
+		field("values", new Dict(null, new Stored(ValueType.ANY))),
+		required("layers", new ListOf(LAYER)));
 	private static final Obj ACTIVITY = object(
 		field("remove", Simple.BOOLEAN),
 		field("before", new Ids(IdKind.ACTIVITY)),
@@ -316,6 +340,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case "types" -> TYPE;
 			case "queries" -> QUERY;
 			case "particles" -> PARTICLE;
+			case "effects" -> EFFECT;
 			case "ai" -> AI;
 			case "rows" -> ROW;
 			case "molang" -> FORMULA;
@@ -699,7 +724,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				vars.put("level", "level");
 			}
 			case ROW -> given.forEach((name, type) -> vars.put(name, type.toString()));
-			case FUNCTION, DATA, AI, KEY, DAMAGE_TYPE, PARTICLE, FORMULA, OTHER -> {
+			case FUNCTION, DATA, AI, KEY, DAMAGE_TYPE, PARTICLE, EFFECT, FORMULA, OTHER -> {
 			}
 		}
 		return vars;

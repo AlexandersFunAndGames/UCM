@@ -9,8 +9,11 @@ import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Set;
 
 final class FileLabels {
+	private static final Set<String> NAMED_FOLDERS = Set.of("lang", "damage_type", "queries", "particles", "effects");
+
 	static Component colored(TreeNode<String, EditorFiles.File> node) {
 		String pack = FileTree.otherPack(node);
 		if (node.getContent() != null ? !node.getContent().editable() : pack != null && !PackPicker.isListed(pack)) {
@@ -40,7 +43,7 @@ final class FileLabels {
 			return PackPicker.isListed(key) ? name : Component.translatable("ucm.editor.file.read_only", name);
 		}
 		String folder = key.substring(Math.max(key.lastIndexOf('/'), key.lastIndexOf(':')) + 1);
-		return folder.equals("lang") || folder.equals("damage_type") || folder.equals("queries") || folder.equals("particles") ? Component.translatable("ucm.editor.folder." + folder) : Component.literal(folder);
+		return NAMED_FOLDERS.contains(folder) ? Component.translatable("ucm.editor.folder." + folder) : Component.literal(folder);
 	}
 
 	static Component result(EditorFiles.Result result, FileTree tree, @Nullable EditorRenamePayload renaming) {

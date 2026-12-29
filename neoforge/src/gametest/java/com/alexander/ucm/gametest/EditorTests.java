@@ -310,6 +310,65 @@ public class EditorTests {
 			.thenSucceed();
 	}
 
+	@GameTest(template = "empty", batch = "ucm_editor", timeoutTicks = 200)
+	public static void renamedEffectsAndParticlesListTheirUsers(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		String spark = "ucmgametest:particles/editor_spark", glint = "ucmgametest:particles/editor_glint";
+		String hit = "ucmgametest:effects/editor_hit", smack = "ucmgametest:effects/editor_smack";
+		String puff = "ucmgametest:functions/editor_puff";
+		Map<String, String> users = Map.of(
+			"ucmgametest:animations/editor_swing", "{\"animations\": {\"swing\": {\"ucm\": {\"effects\": [{\"time\": 0, \"effect\": \"editor_hit\"}]}}}}",
+			"ucmgametest:functions/editor_attack", "{\"body\": [{\"type\": \"attack\", \"effect\": \"editor_hit\"}]}",
+			"ucmgametest:functions/editor_play", "{\"body\": [{\"type\": \"play_effect\", \"effect\": \"ucmgametest:editor_hit\"}]}",
+			"ucmgametest:functions/editor_pick", "{\"body\": [{\"type\": \"play_effect\", \"effect\": {\"type\": \"if\", \"condition\": true, \"then\": \"editor_hit\", \"else\": \"editor_miss\"}}]}",
+			"ucmgametest:functions/editor_playing", "{\"body\": [{\"type\": \"ucm:effect_playing\", \"effect\": \"editor_hit\"}]}",
+			"ucmgametest:functions/editor_start", "{\"body\": [{\"type\": \"start_effect\", \"effect\": \"editor_hit\"}]}",
+			"ucmgametest:functions/editor_stop", "{\"body\": [{\"type\": \"stop_effect\", \"effect\": \"editor_hit\"}]}");
+		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>(), particle = new AtomicReference<>(), effect = new AtomicReference<>();
+		// a failed run leaves these behind
+		try {
+			for (String id : List.of(spark, glint, smack)) Files.deleteIfExists(path(server, id));
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		EditorFiles.save(server, EditorFiles.PACK, spark, "{\"texture\": \"minecraft:flame\"}", "null", saved::set);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the particle"))
+			.thenExecute(() -> {
+				try {
+					Files.createDirectories(path(server, hit).getParent());
+					Files.writeString(path(server, hit), "{\"layers\": [{\"type\": \"particle\", \"particle\": \"editor_spark\"}]}");
+					Files.createDirectories(path(server, puff).getParent());
+					Files.writeString(path(server, puff), "{\"body\": [{\"type\": \"custom_particle\", \"particle\": {\"type\": \"if\", \"condition\": true, \"then\": \"editor_spark\", \"else\": \"editor_miss\"}}]}");
+					for (var user : users.entrySet()) {
+						Files.createDirectories(path(server, user.getKey()).getParent());
+						Files.writeString(path(server, user.getKey()), user.getValue());
+					}
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+				EditorFiles.rename(server, spark, glint, particle::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(particle.get() != null, "waiting for the particle rename"))
+			.thenExecute(() -> {
+				helper.assertValueEqual(List.of(hit, puff), particle.get().used(), "files using the particle");
+				EditorFiles.rename(server, hit, smack, effect::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(effect.get() != null, "waiting for the effect rename"))
+			.thenExecute(() -> {
+				helper.assertValueEqual(users.keySet().stream().sorted().toList(), effect.get().used(), "files using the effect");
+				try {
+					Files.delete(path(server, glint));
+					Files.delete(path(server, smack));
+					Files.delete(path(server, puff));
+					for (String id : users.keySet()) Files.delete(path(server, id));
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+			})
+			.thenSucceed();
+	}
+
 	@GameTest(template = "empty", batch = "ucm_editor")
 	public static void needsPermission(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();

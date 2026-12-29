@@ -38,7 +38,7 @@ public final class ClientParticles {
 		particles = Map.of();
 	}
 
-	static Map<ResourceLocation, ParticleFile> loaded() {
+	public static Map<ResourceLocation, ParticleFile> loaded() {
 		return particles;
 	}
 

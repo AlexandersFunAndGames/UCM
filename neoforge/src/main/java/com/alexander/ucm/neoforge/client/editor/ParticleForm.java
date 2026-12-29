@@ -140,11 +140,12 @@ class ParticleForm {
 		row.addChild(Header.name("particles", key));
 		int width = parts.getFirst().equals("x") ? 90 : 50;
 		TextField[] boxes = new TextField[3];
+		UIElement[] pairs = new UIElement[3];
 		for (int i = 0; i < 3; i++) {
 			JsonElement part = value == null ? null : value.getAsJsonArray().get(i);
 			String empty = key.equals("color_end") ? "same" : optional ? "none" : fill;
 			TextField field = boxes[i] = box(key + "[" + i + "]", part, empty.equals("none") ? "0" : empty);
-			field.layout(l -> l.width(width));
+			field.layout(l -> l.width(width).flexShrink(1).minWidth(24));
 			view.commitOn(field, text(part), typed -> {
 				if (Stream.of(boxes).allMatch(box -> box.getValue().isBlank())) {
 					view.file.clear(key);
@@ -158,8 +159,9 @@ class ParticleForm {
 				view.file.setHeader(key, written);
 			});
 			Label name = BlockView.plain(Component.translatable("ucm.editor.particles.part." + parts.get(i)));
-			row.addChild(new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2)).addChildren(name, field));
+			pairs[i] = Header.together(2, name, field);
 		}
+		row.addChild(Header.together(4, pairs));
 		form.addChild(row);
 	}
 
@@ -223,7 +225,7 @@ class ParticleForm {
 		view.file.setHeader(key, object);
 	}
 
-	private UIElement declared(@Nullable JsonElement value) {
+	UIElement declared(@Nullable JsonElement value) {
 		if (value != null && !(value instanceof JsonObject object && object.asMap().values().stream().allMatch(JsonElement::isJsonPrimitive))) {
 			return view.raw("values", value);
 		}

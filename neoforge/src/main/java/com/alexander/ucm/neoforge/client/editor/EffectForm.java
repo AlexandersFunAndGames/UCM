@@ -1,0 +1,446 @@
+package com.alexander.ucm.neoforge.client.editor;
+
+import com.alexander.ucm.neoforge.client.ClientParticles;
+import com.alexander.ucm.particle.ParticleFile;
+import com.alexander.ucm.script.IdKind;
+import com.alexander.ucm.script.compile.Parser;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.FlexWrap;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+
+import javax.annotation.Nullable;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+
+class EffectForm {
+	private static final int MOST_LAYERS = 16;
+	private static final String SOUND = "minecraft:ui.button.click", PARTICLE = "minecraft:flame";
+
+	private final BlockView view;
+	private final UIElement form = new UIElement().layout(l -> l.gapAll(3).paddingVertical(2));
+
+	EffectForm(BlockView view) {
+		this.view = view;
+	}
+
+	UIElement form() {
+		heading("values");
+		form.addChild(TagForm.note(Component.translatable("ucm.editor.effects.reads")));
+		form.addChild(new ParticleForm(view).declared(view.file.header().get("values")));
+
+		heading("layers");
+		JsonElement value = view.file.header().get("layers");
+		if (value != null && !(value instanceof JsonArray list && list.asList().stream().allMatch(JsonElement::isJsonObject))) {
+			form.addChild(view.raw("layers", value));
+			return form;
+		}
+		JsonArray layers = value == null ? new JsonArray() : value.getAsJsonArray();
+		UIElement column = new UIElement().layout(l -> l.gapAll(8));
+		for (int i = 0; i < layers.size(); i++) column.addChild(layer(i, layers.size(), layers.get(i).getAsJsonObject()));
+		view.fields.put("layers", column);
+		form.addChild(column);
+
+		if (view.editable() && layers.size() < MOST_LAYERS) {
+			UIElement add = line();
+			add.addChildren(adder("sound", SOUND), adder("particle", PARTICLE));
+			form.addChild(add);
+		}
+		return form;
+	}
+
+	private Button adder(String type, String picked) {
+		Button button = new Button().setText("ucm.editor.effects.add_" + type).addPreIcon(Themes.ADD);
+		button.setOnClick(e -> {
+			view.flush();
+			BlockView.later(() -> add(type, picked));
+		});
+		button.setId("add_" + type);
+		return button;
+	}
+
+	private void heading(String key) {
+		Label label = BlockView.plain(Component.translatable("ucm.editor.effects." + key));
+		label.layout(l -> l.marginTop(6));
+		form.addChild(label);
+	}
+
+	private static UIElement line() {
+		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(4));
+	}
+
+	private UIElement layer(int i, int count, JsonObject layer) {
+		String path = "layers[" + i + "]";
+		String type = layer.get("type") instanceof JsonPrimitive p ? p.getAsString() : "";
+		boolean known = type.equals("sound") || type.equals("particle");
+		UIElement column = new UIElement().layout(l -> l.gapAll(3));
+		UIElement title = line();
+		title.addChild(BlockView.plain(Component.translatable("ucm.editor.effects.layer", i + 1,
+			known ? Component.translatable("ucm.editor.effects." + type) : Component.literal(type))));
+		if (view.editable()) {
+			if (i > 0) title.addChild(view.button(Themes.UP, "ucm.editor.effects.up", () -> move(i, i - 1)).setId(path + ".up"));
+			if (i < count - 1) title.addChild(view.button(Themes.DOWN, "ucm.editor.effects.down", () -> move(i, i + 1)).setId(path + ".down"));
+			if (count > 1) title.addChild(view.button(Themes.REMOVE, "ucm.editor.effects.remove", () -> remove(i)).setId(path + ".remove"));
+		}
+		column.addChild(title);
+		view.fields.put(path, column);
+
+		if (type.equals("sound")) sound(column, i, layer);
+		else if (type.equals("particle")) particle(column, i, layer);
+		else column.addChild(BlockView.rawBox(layer));
+		return column;
+	}
+
+	private void sound(UIElement column, int i, JsonObject layer) {
+		row(column, "time", number(i, layer, "time", "0"));
+		row(column, "sound", sounds(i, layer.get("sound")));
+		row(column, "volume", number(i, layer, "volume", "1"));
+		row(column, "pitch", number(i, layer, "pitch", "1"));
+		row(column, "pitch_spread", number(i, layer, "pitch_spread", "0"));
+		row(column, "source", source(i, layer.get("source")));
+		row(column, "follow", flag(i, layer, "follow"));
+		row(column, "loop", flag(i, layer, "loop"));
+		row(column, "fade_in", number(i, layer, "fade_in", "0"));
+		row(column, "fade_out", number(i, layer, "fade_out", "0"));
+	}
+
+	private void particle(UIElement column, int i, JsonObject layer) {
+		String name = layer.get("particle") instanceof JsonPrimitive p ? p.getAsString() : "";
+		ParticleFile file = custom(name);
+		row(column, "time", number(i, layer, "time", "0"));
+		row(column, "particle", particles(i, layer.get("particle")));
+		row(column, "count", number(i, layer, "count", "1"));
+		three(column, i, layer, "offset");
+		three(column, i, layer, "spread");
+		three(column, i, layer, "motion");
+		// vanilla particles can't follow
+		if (file != null || layer.has("follow")) row(column, "follow", flag(i, layer, "follow"));
+		row(column, "every", number(i, layer, "every", "0"));
+		row(column, "until", number(i, layer, "until", "0"));
+		passed(column, i, layer.get("values"), file);
+	}
+
+	private static void row(UIElement column, String key, UIElement input) {
+		column.addChild(Header.row("effects", key, input));
+	}
+
+	// not view.raw, deleting a picked one inside a list crashes
+	private UIElement raw(String path, JsonElement value) {
+		Label label = BlockView.rawBox(value);
+		view.fields.put(path, label);
+		return label;
+	}
+
+	private UIElement number(int i, JsonObject layer, String key, String empty) {
+		String path = "layers[" + i + "]." + key;
+		JsonElement value = layer.get(key);
+		if (value != null && !value.isJsonPrimitive()) return raw(path, value);
+		return box(path, value, empty, typed -> set(i, key, typed.isEmpty() ? null : BlockView.number(typed)));
+	}
+
+	private TextField box(String path, @Nullable JsonElement value, String empty, Consumer<String> write) {
+		TextField field = new TextField();
+		field.textFieldStyle(s -> s.placeholder(Component.literal(empty)));
+		view.commitOn(field, value == null ? "" : value.getAsString(), typed -> write.accept(typed.trim()));
+		view.fields.put(path, field);
+		return field;
+	}
+
+	private UIElement flag(int i, JsonObject layer, String key) {
+		String path = "layers[" + i + "]." + key;
+		JsonElement value = layer.get(key);
+		if (value != null && !(value instanceof JsonPrimitive p && p.isBoolean())) return raw(path, value);
+		Switch toggle = new Switch().setOn(value != null && value.getAsBoolean(), false);
+		toggle.setOnSwitchChanged(on -> {
+			view.flush();
+			set(i, key, on ? new JsonPrimitive(true) : null);
+			view.edited(false);
+		});
+		toggle.setActive(view.editable());
+		view.fields.put(path, toggle);
+		return new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).height(14)).addChild(toggle);
+	}
+
+	private UIElement source(int i, @Nullable JsonElement value) {
+		String path = "layers[" + i + "].source";
+		Map<String, Component> sources = IdSearch.known(IdKind.SOUND_SOURCE);
+		String current = value instanceof JsonPrimitive p ? p.getAsString() : "own";
+		if (value != null && !sources.containsKey(current)) return raw(path, value);
+		List<String> options = Stream.concat(Stream.of("own"), sources.keySet().stream()).toList();
+		Selector<String> selector = new Header(view).picker(options, current, "ucm.editor.effects.source.", picked -> set(i, "source", picked.equals("own") ? null : new JsonPrimitive(picked)));
+		selector.setCandidateUIProvider(id -> {
+			Label label = Header.described(new Label(), "ucm.editor.effects.source." + id, id);
+			if (!id.equals("own")) label.setText(sources.get(id));
+			return label;
+		});
+		view.fields.put(path, selector);
+		return selector;
+	}
+
+	// one sound is a plain string, more of them a list with weights
+	private UIElement sounds(int i, @Nullable JsonElement value) {
+		String path = "layers[" + i + "].sound";
+		List<JsonElement> entries = value instanceof JsonArray list ? list.asList() : value == null ? List.of() : List.of(value);
+		// weights only go with a list
+		if (!entries.stream().allMatch(entry -> entry.isJsonPrimitive() || value instanceof JsonArray
+			&& entry instanceof JsonObject object && object.get("sound") instanceof JsonPrimitive
+			&& (!object.has("weight") || object.get("weight").isJsonPrimitive()))) return raw(path, value);
+		UIElement column = new UIElement().layout(l -> l.gapAll(3));
+		if (value instanceof JsonArray) {
+			for (int j = 0; j < entries.size(); j++) column.addChild(choice(i, j, entries.size(), entries.get(j)));
+			view.fields.put(path, column);
+		} else {
+			column.addChild(picker(path, IdKind.SOUND, IdSearch.known(IdKind.SOUND), value, picked -> set(i, "sound", picked)));
+		}
+		if (view.editable()) {
+			column.addChild(view.button(Themes.ADD, "ucm.editor.effects.add_choice", () -> addChoice(i)).setId(path + ".add"));
+		}
+		return column;
+	}
+
+	private UIElement choice(int i, int j, int count, JsonElement entry) {
+		String path = "layers[" + i + "].sound[" + j + "]";
+		JsonElement sound = entry instanceof JsonObject object ? object.get("sound") : entry;
+		JsonElement weight = entry instanceof JsonObject object ? object.get("weight") : null;
+		UIElement row = line();
+		UIElement search = picker(path, IdKind.SOUND, IdSearch.known(IdKind.SOUND), sound,
+			picked -> setChoice(i, j, picked, choiceWeight(i, j)));
+		search.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(100));
+		TextField field = box(path + ".weight", weight, "1",
+			typed -> setChoice(i, j, choiceSound(i, j), typed.isEmpty() ? null : BlockView.number(typed)));
+		field.layout(l -> l.width(36));
+		UIElement weighted = Header.together(4, BlockView.plain(Component.translatable("ucm.editor.effects.weight")), field);
+		if (view.editable() && count > 1) {
+			weighted.addChild(view.button(Themes.REMOVE, "ucm.editor.effects.remove_choice", () -> removeChoice(i, j)).setId(path + ".remove"));
+		}
+		row.addChildren(search, weighted);
+		return row;
+	}
+
+	private UIElement particles(int i, @Nullable JsonElement value) {
+		String path = "layers[" + i + "].particle";
+		if (value != null && !(value instanceof JsonPrimitive)) return raw(path, value);
+		Map<String, Component> known = new LinkedHashMap<>(IdSearch.known(IdKind.CUSTOM_PARTICLE));
+		IdSearch.known(IdKind.PARTICLE).forEach((id, name) -> {
+			if (BuiltInRegistries.PARTICLE_TYPE.get(ResourceLocation.parse(id)) instanceof SimpleParticleType) known.putIfAbsent(id, name);
+		});
+		return picker(path, IdKind.CUSTOM_PARTICLE, known, value, picked -> {
+			pickParticle(i, picked);
+			BlockView.later(view::rebuild);
+		});
+	}
+
+	private IdSearch picker(String path, IdKind kind, Map<String, Component> known, @Nullable JsonElement value,
+		Consumer<JsonPrimitive> write) {
+		IdSearch search = IdSearch.of(kind, known, Component.translatable("ucm.editor.id.pick"));
+		if (value != null) search.setSelected(value.getAsString(), false);
+		search.setOnValueChanged(picked -> {
+			view.flush();
+			// a layer needs one, the old one comes back
+			if (picked.isEmpty()) {
+				BlockView.later(view::rebuild);
+				return;
+			}
+			write.accept(new JsonPrimitive(picked));
+			view.edited(false);
+		});
+		search.setActive(view.editable());
+		view.fields.put(path, search);
+		return search;
+	}
+
+	@Nullable
+	private ParticleFile custom(String name) {
+		ResourceLocation id = name.isEmpty() ? null : Parser.id(name, view.schema.file().getNamespace());
+		return id == null ? null : ClientParticles.loaded().get(id);
+	}
+
+	// one write, so undo takes back both
+	private void pickParticle(int i, JsonPrimitive picked) {
+		JsonArray layers = layers();
+		JsonObject layer = layers.get(i).getAsJsonObject();
+		layer.add("particle", picked);
+		ParticleFile file = custom(picked.getAsString());
+		// a custom one that isn't loaded may well declare them
+		boolean unloaded = file == null && IdSearch.known(IdKind.CUSTOM_PARTICLE).containsKey(picked.getAsString());
+		if (!unloaded && layer.get("values") instanceof JsonObject values) {
+			// it doesn't load with values it never declared
+			values.keySet().removeIf(name -> file == null || !file.values().defaults().containsKey(name));
+			if (values.isEmpty()) layer.remove("values");
+		}
+		view.file.setHeader("layers", layers);
+	}
+
+	// x, y and z share one list, it goes away once all three boxes are empty
+	private void three(UIElement column, int i, JsonObject layer, String key) {
+		String path = "layers[" + i + "]." + key;
+		JsonElement value = layer.get(key);
+		if (value != null && !(value instanceof JsonArray list && list.size() == 3 && list.asList().stream().allMatch(JsonElement::isJsonPrimitive))) {
+			row(column, key, raw(path, value));
+			return;
+		}
+		UIElement row = line();
+		row.addChild(Header.name("effects", key));
+		TextField[] boxes = new TextField[3];
+		UIElement[] pairs = new UIElement[3];
+		for (int j = 0; j < 3; j++) {
+			boxes[j] = box(path + "[" + j + "]", value == null ? null : value.getAsJsonArray().get(j), "0", typed -> {
+				if (Stream.of(boxes).allMatch(box -> box.getValue().isBlank())) {
+					set(i, key, null);
+					return;
+				}
+				JsonArray written = new JsonArray();
+				for (TextField box : boxes) {
+					String text = box.getValue().trim();
+					written.add(BlockView.number(text.isEmpty() ? "0" : text));
+				}
+				set(i, key, written);
+			});
+			boxes[j].layout(l -> l.width(90).flexShrink(1).minWidth(24));
+			Label name = BlockView.plain(Component.translatable("ucm.editor.particles.part." + List.of("x", "y", "z").get(j)));
+			pairs[j] = Header.together(2, name, boxes[j]);
+		}
+		row.addChild(Header.together(4, pairs));
+		column.addChild(row);
+	}
+
+	// what a custom particle declares, plus leftovers so they can be cleared
+	private void passed(UIElement column, int i, @Nullable JsonElement value, @Nullable ParticleFile file) {
+		String path = "layers[" + i + "].values";
+		if (value != null && !(value instanceof JsonObject object && object.asMap().values().stream().allMatch(JsonElement::isJsonPrimitive))) {
+			column.addChild(BlockView.plain(Component.translatable("ucm.editor.effects.passed")));
+			column.addChild(raw(path, value));
+			return;
+		}
+		Set<String> names = new LinkedHashSet<>(file == null ? List.of() : file.values().defaults().keySet());
+		if (value != null) names.addAll(value.getAsJsonObject().keySet());
+		if (names.isEmpty()) return;
+		column.addChild(BlockView.plain(Component.translatable("ucm.editor.effects.passed")));
+		for (String name : names) {
+			Label label = BlockView.plain(Component.literal(name));
+			label.layout(l -> l.width(84));
+			Object fallback = file == null ? null : file.values().defaults().get(name);
+			TextField field = box(path + "." + name, value == null ? null : value.getAsJsonObject().get(name),
+				fallback == null ? "" : fallback.toString(), typed -> pass(i, name, typed));
+			field.layout(l -> l.width(120));
+			UIElement row = line();
+			row.addChildren(label, field);
+			column.addChild(row);
+		}
+	}
+
+	private void pass(int i, String name, String typed) {
+		JsonObject values = layer(i).get("values") instanceof JsonObject object ? object.deepCopy() : new JsonObject();
+		if (typed.isEmpty()) values.remove(name);
+		else if (typed.equals("true") || typed.equals("false")) values.addProperty(name, typed.equals("true"));
+		else values.add(name, BlockView.number(typed));
+		set(i, "values", values.isEmpty() ? null : values);
+	}
+
+	// header() returns the file's live json, copy it
+	private JsonArray layers() {
+		return view.file.header().get("layers") instanceof JsonArray list ? list.deepCopy() : new JsonArray();
+	}
+
+	private JsonObject layer(int i) {
+		return layers().get(i).getAsJsonObject();
+	}
+
+	private void set(int i, String key, @Nullable JsonElement value) {
+		JsonArray layers = layers();
+		JsonObject layer = layers.get(i).getAsJsonObject();
+		if (value == null) layer.remove(key);
+		else layer.add(key, value);
+		view.file.setHeader("layers", layers);
+	}
+
+	private void add(String type, String picked) {
+		JsonObject layer = new JsonObject();
+		layer.addProperty("type", type);
+		layer.addProperty(type, picked);
+		JsonArray layers = layers();
+		layers.add(layer);
+		write(layers);
+	}
+
+	private void move(int from, int to) {
+		JsonArray layers = layers();
+		JsonElement moved = layers.get(from);
+		layers.set(from, layers.get(to));
+		layers.set(to, moved);
+		write(layers);
+	}
+
+	private void remove(int i) {
+		JsonArray layers = layers();
+		layers.remove(i);
+		write(layers);
+	}
+
+	private void write(JsonArray layers) {
+		view.file.setHeader("layers", layers);
+		view.edited(true);
+	}
+
+	private JsonArray choices(int i) {
+		JsonElement sound = layer(i).get("sound");
+		if (sound instanceof JsonArray list) return list;
+		JsonArray list = new JsonArray();
+		if (sound != null) list.add(sound);
+		return list;
+	}
+
+	private JsonPrimitive choiceSound(int i, int j) {
+		JsonElement entry = choices(i).get(j);
+		return (entry instanceof JsonObject object ? object.get("sound") : entry).getAsJsonPrimitive();
+	}
+
+	@Nullable
+	private JsonElement choiceWeight(int i, int j) {
+		return choices(i).get(j) instanceof JsonObject object ? object.get("weight") : null;
+	}
+
+	private void setChoice(int i, int j, JsonPrimitive sound, @Nullable JsonElement weight) {
+		JsonArray list = choices(i);
+		if (weight == null) list.set(j, sound);
+		else {
+			JsonObject entry = new JsonObject();
+			entry.add("sound", sound);
+			entry.add("weight", weight);
+			list.set(j, entry);
+		}
+		set(i, "sound", list);
+	}
+
+	private void addChoice(int i) {
+		JsonArray list = choices(i);
+		list.add(SOUND);
+		set(i, "sound", list);
+		view.edited(true);
+	}
+
+	private void removeChoice(int i, int j) {
+		JsonArray list = choices(i);
+		list.remove(j);
+		set(i, "sound", list.size() == 1 && list.get(0).isJsonPrimitive() ? list.get(0) : list);
+		view.edited(true);
+	}
+}

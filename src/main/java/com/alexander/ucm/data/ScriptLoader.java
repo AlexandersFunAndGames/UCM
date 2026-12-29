@@ -186,7 +186,7 @@ final class ScriptLoader {
 			} else if (!file.getPath().startsWith(Scripts.OVERRIDES) && !file.getPath().startsWith(DataTypes.TYPES) && !file.getPath().startsWith("moves/")) {
 				// old move files are ignored on purpose
 				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, "
-					+ "ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/, ucm/types/, ucm/queries/, ucm/particles/ or ucm/keys/"));
+					+ "ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/, ucm/types/, ucm/queries/, ucm/particles/, ucm/effects/ or ucm/keys/"));
 			}
 		});
 	}

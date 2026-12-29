@@ -3,6 +3,7 @@ package com.alexander.ucm.editor;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.CustomQuery;
+import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.particle.ParticleFile;
@@ -39,6 +40,7 @@ final class FileUsers {
 		if (old.getPath().startsWith(DataTypes.TYPES)) return typeUsers(server, old, to);
 		if (old.getPath().startsWith(CustomQuery.QUERIES)) return queryUsers(server, old);
 		if (old.getPath().startsWith(ParticleFile.PARTICLES)) return particleUsers(server, old, to);
+		if (old.getPath().startsWith(EffectFile.EFFECTS)) return effectUsers(server, old, to);
 		if (AssetFiles.isAsset(old.getPath())) return assetUsers(server, old);
 		String[] path = old.getPath().split("/", 2);
 		Set<String> ids = Set.of(from, old.getNamespace() + ":" + path[1]);
@@ -167,10 +169,36 @@ final class FileUsers {
 	private static boolean spawns(ResourceLocation file, @Nullable JsonElement json, ResourceLocation particle) {
 		if (json instanceof JsonArray array) return array.asList().stream().anyMatch(value -> spawns(file, value, particle));
 		if (!(json instanceof JsonObject object)) return false;
-		// trail and on_end have no type, the vanilla particle block has another one
-		boolean custom = !object.has("type") || object.get("type") instanceof JsonPrimitive type && CUSTOM_PARTICLE.equals(Parser.id(type.getAsString()));
-		if (custom && object.get("particle") instanceof JsonPrimitive p && particle.equals(Parser.id(p.getAsString(), file.getNamespace()))) return true;
+		// trail and on_end have no type, the vanilla particle block has another one. effect layers have their own
+		boolean custom = !object.has("type") || file.getPath().startsWith(EffectFile.EFFECTS)
+			|| object.get("type") instanceof JsonPrimitive type && CUSTOM_PARTICLE.equals(Parser.id(type.getAsString()));
+		if (custom && names(file, object.get("particle"), particle)) return true;
 		return object.asMap().values().stream().anyMatch(value -> spawns(file, value, particle));
+	}
+
+	private static List<String> effectUsers(MinecraftServer server, ResourceLocation old, String to) {
+		ResourceLocation effect = old.withPath(old.getPath().substring(EffectFile.EFFECTS.length()));
+		return EditorFiles.parsed(server, Sets.union(EditorFiles.FOLDERS, EditorFiles.ANIMATIONS)).entrySet().stream()
+			.filter(entry -> plays(entry.getKey(), entry.getValue(), effect))
+			.map(entry -> entry.getKey().toString()).filter(id -> !id.equals(to) && id.length() <= EditorFiles.MAX_ID).sorted().toList();
+	}
+
+	private static boolean plays(ResourceLocation file, @Nullable JsonElement json, ResourceLocation effect) {
+		if (json instanceof JsonArray array) return array.asList().stream().anyMatch(value -> plays(file, value, effect));
+		if (!(json instanceof JsonObject object)) return false;
+		if (names(file, object.get("effect"), effect)) {
+			// rows in animations have no type, potion blocks have an effect input too
+			NodeType.Input input = blockInput(object, "effect");
+			if (!object.has("type") || input != null && input.ids() == IdKind.CUSTOM_EFFECT) return true;
+		}
+		return object.asMap().values().stream().anyMatch(value -> plays(file, value, effect));
+	}
+
+	// a block can pick the name, so look inside it
+	private static boolean names(ResourceLocation file, @Nullable JsonElement json, ResourceLocation id) {
+		if (json instanceof JsonArray array) return array.asList().stream().anyMatch(value -> names(file, value, id));
+		if (json instanceof JsonObject object) return object.asMap().values().stream().anyMatch(value -> names(file, value, id));
+		return json instanceof JsonPrimitive p && id.equals(Parser.id(p.getAsString(), file.getNamespace()));
 	}
 
 	private static List<String> assetUsers(MinecraftServer server, ResourceLocation old) {
@@ -203,11 +231,16 @@ final class FileUsers {
 			Trigger trigger = id == null ? null : Triggers.REGISTRY.get(id);
 			return trigger == null ? null : trigger.key();
 		}
+		NodeType.Input input = blockInput(object, "key");
+		return input == null ? null : input.ids();
+	}
+
+	@Nullable
+	private static NodeType.Input blockInput(JsonObject object, String name) {
 		if (!(object.get("type") instanceof JsonPrimitive p)) return null;
 		ResourceLocation id = Parser.id(p.getAsString());
 		NodeType type = id == null ? null : ScriptRegistries.NODE_TYPES.get(id);
-		NodeType.Input input = type == null ? null : type.input("key");
-		return input == null ? null : input.ids();
+		return type == null ? null : type.input(name);
 	}
 
 	private FileUsers() {

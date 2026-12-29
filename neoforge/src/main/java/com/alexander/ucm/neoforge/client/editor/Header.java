@@ -322,6 +322,12 @@ class Header {
 			.addChildren(name(folder, key), input);
 	}
 
+	// never splits, the row around it wraps it as a whole
+	static UIElement together(float gap, UIElement... parts) {
+		return new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(gap).flexShrink(1).minWidth(0))
+			.addChildren(parts);
+	}
+
 	static Label name(String folder, String key) {
 		Label label = new Label();
 		label.setText(Component.translatable("ucm.editor." + folder + "." + key));
