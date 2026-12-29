@@ -41,6 +41,7 @@ import static com.alexander.ucm.script.ValueType.ENTITY;
 import static com.alexander.ucm.script.ValueType.ITEM_STACK;
 import static com.alexander.ucm.script.ValueType.LEVEL;
 import static com.alexander.ucm.script.ValueType.NUMBER;
+import static com.alexander.ucm.script.ValueType.STRING;
 import static com.alexander.ucm.script.ValueType.VEC3;
 import static com.alexander.ucm.script.ValueType.WORLD;
 
@@ -156,7 +157,7 @@ final class StoredData {
 	}
 
 	static ValueNode<?> storable(Args a, ValueType type) {
-		ValueNode<?> value = a.value("value", type);
+		ValueNode<?> value = type == STRING ? a.nullable("value", type) : a.value("value", type);
 		Where where = a.where("value");
 		return c -> {
 			Object v = value.eval(c);

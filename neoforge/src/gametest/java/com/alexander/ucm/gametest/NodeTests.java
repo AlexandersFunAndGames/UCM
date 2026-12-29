@@ -17,8 +17,10 @@ import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Skeleton;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -311,6 +313,7 @@ public class NodeTests {
 		helper.assertValueEqual(Map.of(zombie.getStringUUID(), 5.0), call(helper, scripts, "threat", zombie), "entity key");
 		helper.assertTrue(call(helper, scripts, "found", helper.getLevel(), zombie.getStringUUID()) == zombie, "not found by uuid");
 		helper.assertTrue(call(helper, scripts, "found", helper.getLevel(), "nonsense") == null, "found nonsense");
+		helper.assertTrue(call(helper, scripts, "found", helper.getLevel(), null) == null, "found an empty uuid");
 
 		assertScriptError(helper, "no value", () -> call(helper, scripts, "hold", null, "a"));
 		assertScriptError(helper, "key is empty", () -> call(helper, scripts, "hold", zombie, ""));
@@ -318,6 +321,40 @@ public class NodeTests {
 		String bad = load(helper, "functions/bad", change.formatted("boolean", "map_has", ", \"key\": 1")).errors().toString();
 		helper.assertTrue(bad.contains("To Text"), "a number key: " + bad);
 		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void emptyText(GameTestHelper helper) {
+		String missing = "{\"type\": \"map_get\", \"map\": {\"type\": \"new_map\", \"holds\": \"string\"}, \"key\": \"nope\"}";
+		Scripts scripts = load(helper,
+			"functions/run", "{\"body\": [{\"type\": \"command\", \"command\": " + missing + "}]}",
+			"functions/attack", "{\"params\": {\"p\": \"player\"}, \"body\": [{\"type\": \"start_attack\", \"of\": \"$p\", \"attack\": " + missing + "}]}");
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		assertScriptError(helper, "the value is empty", () -> call(helper, scripts, "run"));
+		assertScriptError(helper, "the value is empty", () -> call(helper, scripts, "attack", player));
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void nonFinitePoints(GameTestHelper helper) {
+		Scripts scripts = load(helper,
+			"functions/push", """
+				{"params": {"e": "living", "from": "vec3"}, "body": [{"type": "knockback", "of": "$e", "strength": 0.5, "from": "$from"}]}""",
+			"functions/look", """
+				{"params": {"m": "mob", "at": "vec3"}, "body": [{"type": "look_at", "of": "$m", "at": "$at"}]}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		for (double bad : new double[]{Double.NaN, Double.POSITIVE_INFINITY}) {
+			Vec3 point = new Vec3(bad, 0, 0);
+			assertScriptError(helper, "from can't be", () -> call(helper, scripts, "push", zombie, point));
+			assertScriptError(helper, "at can't be", () -> call(helper, scripts, "look", zombie, point));
+		}
+		helper.runAfterDelay(5, () -> {
+			Vec3 motion = zombie.getDeltaMovement();
+			helper.assertTrue(Double.isFinite(motion.x) && Double.isFinite(motion.y) && Double.isFinite(motion.z), "motion is " + motion);
+			helper.assertTrue(Float.isFinite(zombie.getYRot()) && Float.isFinite(zombie.getXRot()) && Float.isFinite(zombie.yHeadRot),
+				"rotation is " + zombie.getYRot() + " " + zombie.getXRot() + " " + zombie.yHeadRot);
+			helper.succeed();
+		});
 	}
 
 	private static void assertScriptError(GameTestHelper helper, String message, Runnable run) {

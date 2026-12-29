@@ -12,6 +12,7 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.platform.PlatformHelper;
+import net.minecraft.Util;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -21,9 +22,12 @@ import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 public final class PlayerAttacks {
 	private static final Map<Player, State> STATES = new HashMap<>();
+	// kept by uuid so relogging doesn't clear them
+	private static final Map<UUID, Map<ResourceLocation, Long>> COOLDOWNS = new HashMap<>();
 	private static final int LOOKBACK = 20;
 	public static final int FADE = 3;
 	// ticks, packets arrive a bit off the client timeline
@@ -67,9 +71,15 @@ public final class PlayerAttacks {
 		private int played;
 		private int told;
 		private boolean starting;
+		// millis, clients keep ticking at full speed when the server lags
+		@Nullable
+		private Long pressedAt;
+		private boolean holdUsed;
+		private int released;
 
 		private State(Player player) {
 			this.player = player;
+			ready.putAll(COOLDOWNS.getOrDefault(player.getUUID(), Map.of()));
 		}
 
 		@Override
@@ -193,8 +203,36 @@ public final class PlayerAttacks {
 			deny(state, id, sequence);
 			return;
 		}
-		state.waiting = new Request(attack, sequence, held, player.level().getGameTime() + slack(player));
+		state.waiting = new Request(attack, sequence, Math.min(held, seenHold(state, attack.input())), player.level().getGameTime() + slack(player));
 		answer(player, state);
+	}
+
+	public static void hold(Player player, boolean down, long at) {
+		State state = STATES.computeIfAbsent(player, State::new);
+		if (down) {
+			state.pressedAt = at;
+			state.holdUsed = false;
+		} else if (state.pressedAt != null) {
+			// the client can keep a release for later, short clicks after it don't replace it
+			state.released = Math.max(state.released, ticksHeld(state, at));
+			state.pressedAt = null;
+		}
+	}
+
+	private static int seenHold(State state, Move.Trigger input) {
+		if (input.equals(Move.Trigger.RELEASE)) {
+			int released = state.released;
+			state.released = 0;
+			return released;
+		}
+		if (!input.equals(Move.Trigger.HOLD) || state.pressedAt == null || state.holdUsed) return 0;
+		state.holdUsed = true;
+		return ticksHeld(state, Util.getMillis());
+	}
+
+	// the client counts the tick of the press too
+	private static int ticksHeld(State state, long at) {
+		return (int) ((at - state.pressedAt) / 50) + 1 + slack(state.player);
 	}
 
 	private static void answer(Player player, State state) {
@@ -435,7 +473,24 @@ public final class PlayerAttacks {
 	}
 
 	public static void forget(Player player) {
-		STATES.remove(player);
+		State state = STATES.remove(player);
+		if (state == null) return;
+		// leaving mid attack still costs the cooldown
+		if (state.running != null) close(state.player, state);
+		long now = player.level().getGameTime();
+		COOLDOWNS.put(player.getUUID(), state.ready);
+		COOLDOWNS.values().removeIf(ready -> {
+			ready.values().removeIf(at -> at <= now);
+			return ready.isEmpty();
+		});
+	}
+
+	public static void resetCooldowns(Player player) {
+		COOLDOWNS.remove(player.getUUID());
+	}
+
+	public static void clearCooldowns() {
+		COOLDOWNS.clear();
 	}
 
 	private PlayerAttacks() {

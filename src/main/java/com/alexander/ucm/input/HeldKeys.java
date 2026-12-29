@@ -29,6 +29,7 @@ public final class HeldKeys {
 			if (held.keys.remove(key)) Triggers.KEY_RELEASED.fire(player, key, PlatformHelper.getInstance().stepBudget());
 			return;
 		}
+		if (player.isSpectator() || !player.isAlive()) return;
 		int tick = player.getServer().getTickCount();
 		if (held.tick != tick) {
 			held.tick = tick;

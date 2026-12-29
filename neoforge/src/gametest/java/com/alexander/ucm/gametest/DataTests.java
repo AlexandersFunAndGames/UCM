@@ -79,6 +79,18 @@ public class DataTests {
 		helper.succeed();
 	}
 
+	@GameTest(template = "empty")
+	public static void spectatorsPressNoPackKeys(GameTestHelper helper) {
+		Player spectator = helper.makeMockPlayer(GameType.SPECTATOR);
+		HeldKeys.set(spectator, id("dash"), true);
+		helper.assertTrue(value(spectator, "dash_presses") == null, "a spectator's press ran the event");
+		helper.assertFalse(HeldKeys.held(spectator, id("dash")), "a spectator's key got held");
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		HeldKeys.set(player, id("dash"), true);
+		helper.assertValueEqual(1.0, value(player, "dash_presses"), "runs of a survival press");
+		helper.succeed();
+	}
+
 	private static Object dashHeld(Player player) {
 		return Scripts.current().function(id("dash_held")).invoke(new Ctx(0, 1000), player);
 	}
@@ -462,6 +474,33 @@ public class DataTests {
 		helper.assertValueEqual(5.0, value(back, "mana"), "plain entry after leaving the end");
 		helper.assertValueEqual(200, PlatformHelper.getInstance().dataStore(back).get(DataKey.active(id("mana"))).ticks(),
 			"ticks left after leaving the end");
+		helper.getLevel().getServer().getPlayerList().remove(player);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void parkedKeepOnDeath(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		DataStore store = PlatformHelper.getInstance().dataStore(player);
+		store.set(DataKey.active(id("kept")), 3.0, -1);
+		store.set(DataKey.active(id("mana")), 5.0, -1);
+
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		SimpleJsonResourceReloadListener.scanDirectory(helper.getLevel().getServer().getResourceManager(), "ucm", new Gson(), files);
+		files.remove(id("data/kept"));
+		files.remove(id("data/mana"));
+		Scripts before = Scripts.current();
+		Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess()).install();
+		ServerPlayer respawned;
+		try {
+			store.tick();
+			respawned = respawn(helper, player, false);
+		} finally {
+			before.install();
+		}
+
+		helper.assertValueEqual(3.0, value(respawned, "kept"), "parked keep_on_death entry after death");
+		helper.assertTrue(value(respawned, "mana") == null, "parked plain entry survived death");
 		helper.getLevel().getServer().getPlayerList().remove(player);
 		helper.succeed();
 	}

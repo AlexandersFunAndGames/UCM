@@ -266,7 +266,7 @@ public final class Entities {
 	}
 
 	private static ValueNode<Entity> byUuid(Args a) {
-		ValueNode<?> level = a.value("level"), uuid = a.value("uuid");
+		ValueNode<?> level = a.value("level"), uuid = a.nullable("uuid", STRING);
 		return c -> {
 			ServerLevel l = (ServerLevel) level.eval(c);
 			try {

@@ -182,9 +182,13 @@ public final class DataStore {
 	public DataStore keptOnDeath(Object holder) {
 		DataStore copy = new DataStore(holder);
 		copy.spawned = spawned;
+		copy.generation = generation;
 		for (Entry entry : entries.values()) {
 			if (entry.key.keepOnDeath()) copy.copyEntry(entry);
 		}
+		raw.forEach((id, saved) -> {
+			if (saved.getBoolean("keep_on_death")) copy.raw.put(id, saved.copy());
+		});
 		return copy;
 	}
 
@@ -359,6 +363,7 @@ public final class DataStore {
 		saved.putString("type", entry.key.type().toString());
 		saved.put("value", value.get());
 		saved.putInt("ticks", entry.ticks);
+		if (entry.key.keepOnDeath()) saved.putBoolean("keep_on_death", true);
 		return saved;
 	}
 

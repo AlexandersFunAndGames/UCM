@@ -61,7 +61,7 @@ final class BlockStates {
 	}
 
 	private static ValueNode<String> stateValue(Args a) {
-		ValueNode<?> state = a.value("state"), name = a.value("name");
+		ValueNode<?> state = a.value("state"), name = a.nullable("name", STRING);
 		Where where = a.where();
 		return c -> {
 			BlockState s = (BlockState) state.eval(c);

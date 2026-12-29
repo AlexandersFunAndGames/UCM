@@ -8,6 +8,7 @@ import com.alexander.ucm.script.Property;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.store.Behavior;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
@@ -26,6 +27,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.monster.Drowned;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
@@ -35,6 +37,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.List;
 import java.util.Map;
 
 @GameTestHolder("ucmgametest")
@@ -87,6 +90,24 @@ public class OverrideTests {
 		helper.assertFalse(loaded.saveWithoutId(new CompoundTag()).getCompound("neoforge:attachments").contains("ucm:behaviors"),
 			"behaviors still save after the reset");
 		helper.succeed();
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 40)
+	public static void convertedZombieKeepsOverrides(GameTestHelper helper) {
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		Behavior.HEIGHT.set(zombie, 3.0);
+		Behavior.PUSHABLE.set(zombie, false);
+		CompoundTag tag = new CompoundTag();
+		tag.putInt("DrownedConversionTime", 0);
+		// readAdditionalSaveData clears persistence
+		tag.putBoolean("PersistenceRequired", true);
+		zombie.readAdditionalSaveData(tag);
+		helper.succeedWhen(() -> {
+			List<Drowned> drowned = helper.getEntities(EntityType.DROWNED);
+			helper.assertValueEqual(1, drowned.size(), "converted zombies");
+			helper.assertValueEqual(3f, drowned.getFirst().getBbHeight(), "height after converting");
+			helper.assertValueEqual(false, Behavior.PUSHABLE.get(drowned.getFirst()), "pushable after converting");
+		});
 	}
 
 	@GameTest(template = "empty")

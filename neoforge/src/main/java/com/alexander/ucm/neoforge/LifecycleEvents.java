@@ -82,6 +82,7 @@ final class LifecycleEvents {
 		Animator.clear();
 		NativeMoves.clear();
 		Cracks.forgetAll();
+		PlayerAttacks.clearCooldowns();
 	}
 
 	private static void tickLevelData(LevelTickEvent.Post event) {
@@ -103,6 +104,7 @@ final class LifecycleEvents {
 		if (event.isWasDeath() && store != null) event.getEntity().setData(UCMAttachments.DATA, store.keptOnDeath(event.getEntity()));
 		// returning from the End makes a new player but leaves like a dimension change
 		PlayerAttacks.forget(event.getOriginal());
+		if (event.isWasDeath()) PlayerAttacks.resetCooldowns(event.getOriginal());
 	}
 
 	private static void converted(LivingConversionEvent.Post event) {
@@ -114,6 +116,12 @@ final class LifecycleEvents {
 			UCMAttachments.attachSynced(outcome, copy);
 		}
 		outcome.getData(UCMAttachments.DATA).markSpawned();
+		// every override belongs to entities or living ones, so they all fit the outcome
+		Behaviors behaviors = event.getEntity().getExistingDataOrNull(UCMAttachments.BEHAVIORS);
+		if (behaviors != null) {
+			outcome.setData(UCMAttachments.BEHAVIORS, behaviors);
+			outcome.refreshDimensions();
+		}
 		// zombies redo their door goal and flag after joining, edit their AI again
 		if (outcome instanceof Mob mob) AiEdit.reapply(mob);
 	}

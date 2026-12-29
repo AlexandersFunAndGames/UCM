@@ -22,6 +22,7 @@ import com.alexander.ucm.neoforge.StunPayload;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.Util;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -362,6 +363,60 @@ public class AttackFileTests {
 			request(player, "poke", 4);
 			helper.assertValueEqual("[attack.poke 4]", playing(player), "poke after the cooldown");
 		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void cooldownsSurviveARejoin(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		request(player, "poke", 1);
+		steps(helper, player, Map.of(1, () -> {
+			PlayerAttacks.forget(player);
+			Animator.forget(player);
+			request(player, "poke", 1);
+			helper.assertValueEqual(List.of(1), refused(player), "refused after leaving mid attack");
+		}, 2, () -> {
+			PlayerAttacks.forget(player);
+			request(player, "poke", 2);
+			helper.assertValueEqual(List.of(1, 2), refused(player), "refused after leaving again");
+		}, 24, () -> {
+			request(player, "poke", 3);
+			helper.assertValueEqual("[attack.poke 3]", playing(player), "poke after the cooldown");
+		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void aLongHoldNeedsAPress(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.FLINT));
+		charge(player, "charge_hold", 1);
+		steps(helper, player, Map.of(4, () -> {
+			helper.assertValueEqual(List.of(1), refused(player), "refused with no press");
+			PlayerAttacks.hold(player, true, Util.getMillis());
+			charge(player, "charge_hold", 2);
+		}, 8, () -> {
+			helper.assertValueEqual(List.of(1, 2), refused(player), "refused right after the press");
+			PlayerAttacks.hold(player, true, Util.getMillis() - 2000);
+			charge(player, "charge_hold", 3);
+			helper.assertValueEqual("[attack.poke 3]", playing(player), "playing after two seconds");
+		}, 14, () -> {
+			charge(player, "charge_hold", 4);
+		}, 18, () -> {
+			helper.assertValueEqual(List.of(1, 2, 4), refused(player), "refused the second time in one press");
+			PlayerAttacks.hold(player, false, Util.getMillis());
+			// a short click before the kept release starts
+			PlayerAttacks.hold(player, true, Util.getMillis());
+			PlayerAttacks.hold(player, false, Util.getMillis());
+			charge(player, "charge_release", 5);
+			helper.assertValueEqual("[attack.poke 5]", playing(player), "playing after the release");
+		}, 24, () -> {
+			charge(player, "charge_release", 6);
+		}, 28, () -> {
+			helper.assertValueEqual(List.of(1, 2, 4, 6), refused(player), "refused with the release used up");
+		}));
+	}
+
+	private static void charge(ServerPlayer player, String attack, int sequence) {
+		PlayerAttacks.request(player, id(attack), sequence, 72000, 0);
 	}
 
 	@GameTest(template = "empty")

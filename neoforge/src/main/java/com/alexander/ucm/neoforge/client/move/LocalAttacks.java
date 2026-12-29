@@ -18,6 +18,7 @@ import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.AnimationStopRowPayload;
+import com.alexander.ucm.neoforge.AttackHoldPayload;
 import com.alexander.ucm.neoforge.AttackStartPayload;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.PackKeys;
@@ -98,12 +99,19 @@ public final class LocalAttacks {
 	public static void tick() {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
-		if (player == null || mc.isPaused()) return;
+		if (player == null) return;
+		// screens let go of every key, that's not a release
+		boolean covered = mc.screen != null || mc.getOverlay() != null;
+		if (covered) held = 0;
+		if (mc.isPaused()) return;
 		// vanilla sends the slot change later in the tick, a click right after it would use the old item
 		((MultiPlayerGameModeAccessor) mc.gameMode).ucm$ensureHasSentCarriedItem();
-		boolean down = mc.options.keyAttack.isDown();
+		// an overlay leaves the button down
+		boolean down = !covered && mc.options.keyAttack.isDown();
 		int released = down ? 0 : held;
 		held = down ? held + 1 : 0;
+		// before any start, the server measures the hold itself
+		if (held == 1 || released > 0) PacketDistributor.sendToServer(new AttackHoldPayload(down));
 		// check first, a thrown row can empty the hand
 		if (running) check(player);
 		boolean free = free(player);

@@ -1,10 +1,11 @@
 package com.alexander.ucm.neoforge;
 
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.HandlerThread;
 
 final class UCMPayloads {
 	static void register(RegisterPayloadHandlersEvent event) {
-		event.registrar("38")
+		event.registrar("39")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)
@@ -70,7 +71,9 @@ final class UCMPayloads {
 			.playToServer(EditorImportPayload.TYPE, EditorImportPayload.CODEC, EditorImportPayload::handle)
 			.playBidirectional(EditorNextPayload.TYPE, EditorNextPayload.CODEC, EditorNextPayload::handle)
 			.playToServer(EditorDeletePayload.TYPE, EditorDeletePayload.CODEC, EditorDeletePayload::handle)
-			.playToServer(EditorRenamePayload.TYPE, EditorRenamePayload.CODEC, EditorRenamePayload::handle);
+			.playToServer(EditorRenamePayload.TYPE, EditorRenamePayload.CODEC, EditorRenamePayload::handle)
+			.executesOn(HandlerThread.NETWORK)
+			.playToServer(AttackHoldPayload.TYPE, AttackHoldPayload.CODEC, AttackHoldPayload::handle);
 	}
 
 	private UCMPayloads() {

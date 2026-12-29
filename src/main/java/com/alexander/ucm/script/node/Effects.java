@@ -282,7 +282,7 @@ public final class Effects {
 	}
 
 	private static ActionNode playAnimation(Args a) {
-		ValueNode<?> of = a.value("of"), name = a.value("animation");
+		ValueNode<?> of = a.value("of"), name = a.nullable("animation", STRING);
 		NumberNode speed = a.number("speed"), fadeIn = a.number("fade_in"), fadeOut = a.number("fade_out");
 		BoolNode swingTime = a.has("swing_time") ? a.bool("swing_time") : c -> false;
 		BoolNode lean = a.bool("lean"), loop = a.has("loop") ? a.bool("loop") : null;
@@ -370,7 +370,7 @@ public final class Effects {
 
 	private static ActionNode stopAnimation(Args a) {
 		ValueNode<?> of = a.value("of");
-		ValueNode<?> name = a.has("animation") ? a.value("animation") : null;
+		ValueNode<?> name = a.has("animation") ? a.nullable("animation", STRING) : null;
 		NumberNode fade = a.number("fade");
 		Where where = a.where();
 		return c -> {
@@ -382,7 +382,7 @@ public final class Effects {
 	}
 
 	private static BoolNode animationPlaying(Args a) {
-		ValueNode<?> of = a.value("of"), name = a.has("animation") ? a.value("animation") : null;
+		ValueNode<?> of = a.value("of"), name = a.has("animation") ? a.nullable("animation", STRING) : null;
 		Where where = a.where();
 		return c -> of.eval(c) instanceof LivingEntity e && Animator.playing(e, name == null ? null : animationId((String) name.eval(c), where));
 	}

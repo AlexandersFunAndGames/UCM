@@ -1,0 +1,6 @@
+{
+	"input": "hold",
+	"holding": ["minecraft:flint"],
+	"can_start": {"type": "greater_equal", "a": "$held", "b": 40},
+	"start": {"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.poke"}
+}

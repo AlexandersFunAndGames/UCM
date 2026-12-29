@@ -129,7 +129,7 @@ final class ItemStacks {
 	}
 
 	private static ValueNode<Item> itemId(Args a) {
-		ValueNode<?> item = a.value("item");
+		ValueNode<?> item = a.nullable("item", STRING);
 		String literal = a.literal("item");
 		if (literal != null && byId(literal) == null) throw a.error("item", "unknown item '" + literal + "'");
 		Where where = a.where();
@@ -149,7 +149,7 @@ final class ItemStacks {
 
 	private static ValueNode<EquipmentSlot> slot(Args a, String input, Map<String, EquipmentSlot> names) {
 		if (!a.has(input)) return c -> EquipmentSlot.MAINHAND;
-		ValueNode<?> value = a.value(input);
+		ValueNode<?> value = a.nullable(input, STRING);
 		String literal = a.literal(input);
 		if (literal != null && !names.containsKey(literal)) throw a.error(input, "unknown " + input + " '" + literal + "'");
 		Where where = a.where();

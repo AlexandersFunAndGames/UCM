@@ -38,6 +38,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
@@ -224,12 +225,13 @@ final class Combat {
 		ValueNode<?> of = a.value("of"), from = a.value("from");
 		NumberNode strength = a.number("strength");
 		Where where = a.where();
+		Map<String, Where> wheres = a.wheres();
 		return c -> {
 			LivingEntity e = (LivingEntity) of.eval(c);
 			if (e == null) throw new ScriptException("there's no entity to knock back", where);
 			double s = strength.eval(c);
 			if (!Double.isFinite(s)) throw new ScriptException("knockback strength can't be " + s, where);
-			Vec3 point = (Vec3) from.eval(c);
+			Vec3 point = Effects.finite("from", (Vec3) from.eval(c), wheres);
 			e.knockback(s, point.x - e.getX(), point.z - e.getZ());
 			// players only get their motion synced when this is set
 			e.hurtMarked = true;
@@ -319,10 +321,11 @@ final class Combat {
 		ValueNode<?> of = a.value("of"), at = a.value("at");
 		BoolNode instant = a.has("instant") ? a.bool("instant") : c -> false;
 		Where where = a.where();
+		Map<String, Where> wheres = a.wheres();
 		return c -> {
 			Mob mob = (Mob) of.eval(c);
 			if (mob == null) throw new ScriptException("there's no mob to turn", where);
-			Vec3 pos = (Vec3) at.eval(c);
+			Vec3 pos = Effects.finite("at", (Vec3) at.eval(c), wheres);
 			if (!instant.eval(c)) {
 				mob.getLookControl().setLookAt(pos);
 				return;
