@@ -124,6 +124,8 @@ public interface PlatformHelper {
 
 	boolean canBreak(Level level, BlockPos pos, BlockState state, Player player);
 
+	boolean canHarvest(Level level, BlockPos pos, BlockState state, Player player);
+
 	void itemBroke(Player player, ItemStack stack, InteractionHand hand);
 
 	EntityType<ThrownWeapon> thrownWeapon();

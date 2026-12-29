@@ -6,9 +6,12 @@ import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundPlayerLookAtPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
@@ -17,6 +20,7 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.List;
 import java.util.Map;
 
 @GameTestHolder("ucmgametest")
@@ -42,6 +46,28 @@ public class PropertyTests {
 		helper.assertFalse(zombie.isNoAi(), "zombie starts without AI");
 		call(helper, scripts, "freeze", zombie);
 		helper.assertTrue(zombie.isNoAi(), "no_ai didn't stick");
+		helper.succeed();
+	}
+
+	// a position packet would hold the player until the client confirms it
+	@GameTest(template = "empty")
+	public static void turningAPlayerKeepsMotion(GameTestHelper helper) {
+		Scripts scripts = Scripts.load(Map.<ResourceLocation, JsonElement>of(id("functions/turn"), JsonParser.parseString("""
+			{"params": {"e": "entity"}, "body": [{"type": "set", "property": "yaw", "of": "$e", "value": 90},
+				{"type": "set", "property": "pitch", "of": "$e", "value": 30}]}""")), Side.SERVER, helper.getLevel().registryAccess());
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+		channel.flushOutbound();
+		channel.outboundMessages().clear();
+		call(helper, scripts, "turn", player);
+		channel.flushOutbound();
+		long looks = channel.outboundMessages().stream().filter(ClientboundPlayerLookAtPacket.class::isInstance).count();
+		long moves = channel.outboundMessages().stream().filter(ClientboundPlayerPositionPacket.class::isInstance).count();
+		helper.getLevel().getServer().getPlayerList().remove(player);
+		helper.assertValueEqual(2L, looks, "look packets");
+		helper.assertValueEqual(0L, moves, "position packets");
+		helper.assertTrue(Math.abs(player.getYRot() - 90) < 0.1f, "yaw " + player.getYRot());
+		helper.assertTrue(Math.abs(player.getXRot() - 30) < 0.1f, "pitch " + player.getXRot());
 		helper.succeed();
 	}
 

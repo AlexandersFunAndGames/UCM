@@ -653,7 +653,7 @@
 	"ucm.node.ucm.break_block.drops": "drops",
 	"ucm.node.ucm.break_block.drops.desc": "Whether the block drops its items. On when empty",
 	"ucm.node.ucm.break_block.breaker": "breaker",
-	"ucm.node.ucm.break_block.breaker.desc": "Who breaks it. The item in their main hand decides the drops, and claim protection can stop a player. When empty, it drops as if broken by hand",
+	"ucm.node.ucm.break_block.breaker.desc": "Who breaks it. The item in their main hand decides the drops, a creative player gets none, and claim protection can stop a player. When empty, it drops as if broken by hand",
 	"ucm.node.ucm.crack_block": "Crack Block",
 	"ucm.node.ucm.crack_block.desc": "Shows breaking cracks on a block without breaking it",
 	"ucm.node.ucm.crack_block.level": "level",

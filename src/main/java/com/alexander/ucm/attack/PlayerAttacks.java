@@ -53,7 +53,19 @@ public final class PlayerAttacks {
 		}
 	}
 
-	private record Request(Attack attack, int sequence, int held, long until) {
+	// millis, clients keep ticking at full speed when the server lags
+	private static final class Press {
+		private final long at;
+		@Nullable
+		private Long up;
+		private boolean used;
+
+		private Press(long at) {
+			this.at = at;
+		}
+	}
+
+	private record Request(Attack attack, int sequence, int held, @Nullable Press press, long until) {
 	}
 
 	private static final class State implements Chain {
@@ -71,10 +83,8 @@ public final class PlayerAttacks {
 		private int played;
 		private int told;
 		private boolean starting;
-		// millis, clients keep ticking at full speed when the server lags
 		@Nullable
-		private Long pressedAt;
-		private boolean holdUsed;
+		private Press press;
 		private int released;
 
 		private State(Player player) {
@@ -203,36 +213,35 @@ public final class PlayerAttacks {
 			deny(state, id, sequence);
 			return;
 		}
-		state.waiting = new Request(attack, sequence, Math.min(held, seenHold(state, attack.input())), player.level().getGameTime() + slack(player));
+		// only hold and release attacks have a hold, a press counts for one hold attack
+		Press press = null;
+		int seen = 0;
+		if (attack.input().equals(Move.Trigger.RELEASE)) {
+			seen = state.released;
+			state.released = 0;
+		} else if (attack.input().equals(Move.Trigger.HOLD) && state.press != null && state.press.up == null && !state.press.used) {
+			press = state.press;
+			press.used = true;
+		}
+		state.waiting = new Request(attack, sequence, Math.min(held, press == null ? seen : held), press, player.level().getGameTime() + slack(player));
 		answer(player, state);
 	}
 
 	public static void hold(Player player, boolean down, long at) {
 		State state = STATES.computeIfAbsent(player, State::new);
 		if (down) {
-			state.pressedAt = at;
-			state.holdUsed = false;
-		} else if (state.pressedAt != null) {
+			state.press = new Press(at);
+		} else if (state.press != null && state.press.up == null) {
+			state.press.up = at;
 			// the client can keep a release for later, short clicks after it don't replace it
-			state.released = Math.max(state.released, ticksHeld(state, at));
-			state.pressedAt = null;
+			state.released = Math.max(state.released, ticksHeld(state, state.press));
 		}
-	}
-
-	private static int seenHold(State state, Move.Trigger input) {
-		if (input.equals(Move.Trigger.RELEASE)) {
-			int released = state.released;
-			state.released = 0;
-			return released;
-		}
-		if (!input.equals(Move.Trigger.HOLD) || state.pressedAt == null || state.holdUsed) return 0;
-		state.holdUsed = true;
-		return ticksHeld(state, Util.getMillis());
 	}
 
 	// the client counts the tick of the press too
-	private static int ticksHeld(State state, long at) {
-		return (int) ((at - state.pressedAt) / 50) + 1 + slack(state.player);
+	private static int ticksHeld(State state, Press press) {
+		long end = press.up == null ? Util.getMillis() : press.up;
+		return (int) ((end - press.at) / 50) + 1 + slack(state.player);
 	}
 
 	private static void answer(Player player, State state) {
@@ -240,10 +249,12 @@ public final class PlayerAttacks {
 		Request request = state.waiting;
 		Attack attack = request.attack;
 		boolean onHit = attack.input().equals(Move.Trigger.HIT);
+		// worked out again on every retry, the press packet can be late
+		int held = request.press == null ? request.held : Math.min(request.held, ticksHeld(state, request.press));
 		boolean may = !ThrownRow.threw(player) && player.isAlive() && !player.isSpectator() && !Hits.stunned(player)
 			&& attack.fits(player) && attack.ready(onHit ? new SinceHit(state) : state);
 		if (may && onHit) may = state.run().landedAt >= 0;
-		if (may && (attack.input().equals(Move.Trigger.LAND) && !grounded(player) || !attack.canStart(player, request.held))) {
+		if (may && (attack.input().equals(Move.Trigger.LAND) && !grounded(player) || !attack.canStart(player, held))) {
 			// sprinting and on ground reach the server late
 			if (player.level().getGameTime() < request.until) return;
 			may = false;

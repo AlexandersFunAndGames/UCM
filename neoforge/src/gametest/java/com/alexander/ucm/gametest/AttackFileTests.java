@@ -19,6 +19,7 @@ import com.alexander.ucm.neoforge.AttackLandedPayload;
 import com.alexander.ucm.neoforge.AttackPlayPayload;
 import com.alexander.ucm.neoforge.AttackValuesPayload;
 import com.alexander.ucm.neoforge.StunPayload;
+import com.google.common.util.concurrent.Uninterruptibles;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -50,6 +51,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 // the pack's slash is 20 ticks with a combo window from tick 10, poke is 4 ticks
 @GameTestHolder("ucmgametest")
@@ -412,6 +414,23 @@ public class AttackFileTests {
 			charge(player, "charge_release", 6);
 		}, 28, () -> {
 			helper.assertValueEqual(List.of(1, 2, 4, 6), refused(player), "refused with the release used up");
+		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void anEarlyHoldWaitsForTheServer(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.FLINT));
+		steps(helper, player, Map.of(4, () -> {
+			// 37 of the 40 ticks
+			PlayerAttacks.hold(player, true, Util.getMillis() - 1700);
+			charge(player, "charge_hold", 1);
+			helper.assertValueEqual("[]", playing(player), "playing too early");
+			// test ticks don't run in real time
+			Uninterruptibles.sleepUninterruptibly(200, TimeUnit.MILLISECONDS);
+		}, 5, () -> {
+			helper.assertValueEqual("[attack.poke 1]", playing(player), "playing on the retry");
+			helper.assertValueEqual(List.of(), refused(player), "refused");
 		}));
 	}
 

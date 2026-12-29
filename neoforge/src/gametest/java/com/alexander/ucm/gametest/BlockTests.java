@@ -126,6 +126,30 @@ public class BlockTests {
 		helper.succeed();
 	}
 
+	@GameTest(template = "empty")
+	public static void breakingNeedsTheTool(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "functions/mine", """
+			{"params": {"level": "level", "at": "vec3", "by": "player"}, "body": [{"type": "break_block", "level": "$level", "at": "$at", "breaker": "$by"}]}""");
+		Vec3 at = center(helper, AT);
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		helper.setBlock(AT, Blocks.DIAMOND_ORE);
+		call(helper, scripts, "mine", helper.getLevel(), at, player);
+		helper.assertBlockPresent(Blocks.AIR, AT);
+		helper.assertTrue(helper.getEntities(EntityType.ITEM, AT, 1.5).isEmpty(), "bare hand got drops");
+
+		Player creative = helper.makeMockPlayer(GameType.CREATIVE);
+		creative.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+		helper.setBlock(AT, Blocks.DIAMOND_ORE);
+		call(helper, scripts, "mine", helper.getLevel(), at, creative);
+		helper.assertTrue(helper.getEntities(EntityType.ITEM, AT, 1.5).isEmpty(), "creative got drops");
+
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+		helper.setBlock(AT, Blocks.DIAMOND_ORE);
+		call(helper, scripts, "mine", helper.getLevel(), at, player);
+		helper.assertItemEntityPresent(Items.DIAMOND, AT, 1.5);
+		helper.succeed();
+	}
+
 	private static List<ClientboundBlockDestructionPacket> cracks(ServerPlayer player) {
 		EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
 		channel.flushOutbound();

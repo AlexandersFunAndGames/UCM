@@ -21,6 +21,7 @@ import com.alexander.ucm.script.compile.Args;
 import com.alexander.ucm.script.compile.CompileException;
 import com.alexander.ucm.store.Behavior;
 import com.google.common.collect.ImmutableMap;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -147,7 +148,7 @@ public final class Entities {
 		p.accept("on_ground", Property.bool(ENTITY, Entity::onGround, null));
 		p.accept("no_gravity", Property.bool(ENTITY, Entity::isNoGravity, Entity::setNoGravity));
 		p.accept("is_baby", Property.bool(LIVING, LivingEntity::isBaby, null));
-		p.accept("health", Property.number(LIVING, LivingEntity::getHealth, (LivingEntity e, double health) -> e.setHealth((float) health)));
+		p.accept("health", Property.number(LIVING, LivingEntity::getHealth, Entities::setHealth));
 		p.accept("max_health", Property.number(LIVING, LivingEntity::getMaxHealth, null));
 		p.accept("no_ai", Property.bool(MOB, Mob::isNoAi, Mob::setNoAi));
 		p.accept("absorption", Property.number(LIVING, LivingEntity::getAbsorptionAmount, (LivingEntity e, double amount) -> e.setAbsorptionAmount((float) amount)));
@@ -176,7 +177,7 @@ public final class Entities {
 			float y = (float) Mth.wrapDegrees(yaw);
 			// players control their own rotation, teleport to sync it
 			if (e instanceof ServerPlayer player) {
-				player.connection.teleport(player.getX(), player.getY(), player.getZ(), y, player.getXRot());
+				turn(player, y, player.getXRot());
 				return;
 			}
 			e.setYRot(y);
@@ -185,7 +186,7 @@ public final class Entities {
 		}));
 		p.accept("pitch", Property.number(ENTITY, Entity::getXRot, (Entity e, double pitch) -> {
 			float x = (float) Mth.clamp(pitch, -90, 90);
-			if (e instanceof ServerPlayer player) player.connection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(), x);
+			if (e instanceof ServerPlayer player) turn(player, player.getYRot(), x);
 			else e.setXRot(x);
 		}));
 		p.accept("age", Property.number(ENTITY, (Entity e) -> e.tickCount, null));
@@ -226,6 +227,22 @@ public final class Entities {
 		brain.setMemory(MemoryModuleType.ATTACK_TARGET, stored);
 		// like StartAttacking, a stale timestamp makes the brain drop the target right away
 		if (stored != null) brain.eraseMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
+	}
+
+	private static void setHealth(LivingEntity e, double health) {
+		float value = (float) health;
+		boolean kills = value <= 0 && e.isAlive();
+		e.setHealth(value);
+		// setHealth alone skips death, a player then respawns with no items
+		if (kills) e.die(e.damageSources().genericKill());
+	}
+
+	private static void turn(ServerPlayer player, float yaw, float pitch) {
+		// a teleport would freeze the player until the client confirms it
+		// stays a hair off straight up or down so the point keeps the yaw
+		Vec3 look = Vec3.directionFromRotation(Mth.clamp(pitch, -89.9F, 89.9F), yaw);
+		// far away, the client aims from its own eyes which may have moved
+		player.lookAt(EntityAnchorArgument.Anchor.EYES, player.getEyePosition().add(look.scale(1000)));
 	}
 
 	private static void setMotion(Entity e, Vec3 motion) {

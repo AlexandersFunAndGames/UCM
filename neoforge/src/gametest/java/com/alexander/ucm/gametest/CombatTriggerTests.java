@@ -4,19 +4,27 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.event.EventIndex;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSources;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -137,6 +145,55 @@ public class CombatTriggerTests {
 		with(helper, scripts, () -> zombie.doHurtTarget(pig));
 		helper.assertTrue(pig.isDeadOrDying(), "pig survived the hit");
 		helper.assertValueEqual(19.0f, zombie.getHealth(), "zombie health after one death event");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void healthAtZeroKills(GameTestHelper helper) {
+		Scripts scripts = load(helper, "events/marked", """
+			{"trigger": "entity_death", "entities": "minecraft:pig", "actions": [
+				{"type": "set", "property": "custom_name", "of": "$this", "value": "died"}]}""",
+			"functions/health", """
+			{"params": {"e": "living", "v": "number"}, "body": [{"type": "set", "property": "health", "of": "$e", "value": "$v"}]}""");
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.moveTo(helper.absoluteVec(new Vec3(4.5, 1, 4.5)));
+		player.getInventory().add(new ItemStack(Items.DIAMOND));
+		ScriptFunction health = scripts.function(ResourceLocation.fromNamespaceAndPath("ucmgametest", "health"));
+		with(helper, scripts, () -> {
+			health.invoke(new Ctx(0, 100_000), pig, -5.0);
+			health.invoke(new Ctx(0, 100_000), player, 0.0);
+		});
+		boolean kept = player.getInventory().contains(new ItemStack(Items.DIAMOND));
+		helper.getLevel().getServer().getPlayerList().remove(player);
+		helper.assertTrue(pig.isDeadOrDying(), "pig survived");
+		helper.assertValueEqual(Component.literal("died"), pig.getCustomName(), "name set by the death event");
+		helper.assertItemEntityPresent(Items.PORKCHOP, new BlockPos(1, 1, 1), 2);
+		helper.assertFalse(kept, "player kept the diamond");
+		helper.assertItemEntityPresent(Items.DIAMOND, new BlockPos(4, 1, 4), 3);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void killedByHurtScriptDiesOnce(GameTestHelper helper) {
+		Scripts scripts = load(helper, "events/finish", """
+			{"trigger": "entity_hurt", "entities": "minecraft:pig",
+				"actions": [{"type": "set", "property": "health", "of": "$this", "value": 0}]}""",
+			"events/count", """
+			{"trigger": "entity_death", "entities": "minecraft:pig", "actions": [
+				{"type": "set", "property": "air", "of": "$this",
+					"value": {"type": "subtract", "a": {"type": "get", "property": "air", "of": "$this"}, "b": 1}}]}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		Pig hit = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1);
+		Pig voided = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 1, 3);
+		int air = hit.getAirSupply();
+		with(helper, scripts, () -> {
+			zombie.doHurtTarget(hit);
+			voided.hurt(helper.getLevel().damageSources().fellOutOfWorld(), 2);
+		});
+		helper.assertTrue(hit.isDeadOrDying() && voided.isDeadOrDying(), "a pig survived");
+		helper.assertValueEqual(air - 1, hit.getAirSupply(), "death events for the zombie hit");
+		helper.assertValueEqual(air - 1, voided.getAirSupply(), "death events for the void hit");
 		helper.succeed();
 	}
 

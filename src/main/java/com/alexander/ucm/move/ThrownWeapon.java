@@ -112,7 +112,8 @@ public final class ThrownWeapon extends Entity {
 			Vec3 to = position().lerp(next, 1.0 / steps--);
 			flown += to.distanceTo(position());
 			setPos(to);
-		} else if (thrower.flying(this)) {
+		// a copy made by a dimension change has no thrower
+		} else if (thrower != null && thrower.flying(this)) {
 			fly();
 		} else {
 			discard();

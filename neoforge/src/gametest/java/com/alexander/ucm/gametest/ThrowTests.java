@@ -7,6 +7,7 @@ import com.alexander.ucm.anim.ThrownRow;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.ThrownWeapon;
+import com.alexander.ucm.platform.PlatformHelper;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -226,6 +227,17 @@ public class ThrowTests {
 			helper.assertValueEqual(0, flying(helper).size(), "weapons in the air with another item");
 			done(helper, player);
 		});
+	}
+
+	// what a dimension change leaves behind
+	@GameTest(template = "empty")
+	public static void aWeaponWithoutAThrowerGoes(GameTestHelper helper) {
+		ThrownWeapon weapon = PlatformHelper.getInstance().thrownWeapon().create(helper.getLevel());
+		weapon.setPos(helper.absoluteVec(new Vec3(1.5, 2, 1.5)));
+		helper.getLevel().addFreshEntity(weapon);
+		weapon.tick();
+		helper.assertTrue(weapon.isRemoved(), "still there");
+		helper.succeed();
 	}
 
 	// out there the chunk doesn't tick, the entity can't expire after its 118 ticks by itself

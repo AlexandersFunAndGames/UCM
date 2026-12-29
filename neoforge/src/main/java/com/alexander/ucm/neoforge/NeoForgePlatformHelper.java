@@ -312,6 +312,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
+	public boolean canHarvest(Level level, BlockPos pos, BlockState state, Player player) {
+		return state.canHarvestBlock(level, pos, player);
+	}
+
+	@Override
 	public void itemBroke(Player player, ItemStack stack, InteractionHand hand) {
 		EventHooks.onPlayerDestroyItem(player, stack, hand);
 	}

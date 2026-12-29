@@ -98,6 +98,8 @@ final class World {
 			if (by instanceof Player player && !PlatformHelper.getInstance().canBreak(l, pos, state, player)) return;
 			Cracks.clear((ServerLevel) l, pos);
 			boolean drop = drops.eval(c);
+			// same check as mining it by hand
+			if (by instanceof Player player) drop &= !player.isCreative() && PlatformHelper.getInstance().canHarvest(l, pos, state, player);
 			// destroyBlock always drops as if nothing was held
 			if (drop && by instanceof LivingEntity living) {
 				Block.dropResources(state, l, pos, l.getBlockEntity(pos), by, Hits.held(living, InteractionHand.MAIN_HAND));

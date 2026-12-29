@@ -75,7 +75,13 @@ final class ScriptEvents {
 		if (event.getEntity().level().isClientSide || wontLand(event.getEntity(), event.getSource(), event.getAmount())) return;
 		int budget = UCMConfig.STEP_BUDGET.getAsInt();
 		if (event.getSource().getEntity() instanceof LivingEntity attacker && attackCancelled(event, attacker, budget)) return;
+		// a script killed it, hurt() would call die() again
+		if (!event.getEntity().isAlive()) {
+			event.setCanceled(true);
+			return;
+		}
 		hurt(event, budget);
+		if (!event.getEntity().isAlive()) event.setCanceled(true);
 	}
 
 	// vanilla drops these hits right after the event (i-frames or a full shield block)
