@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Slider;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -30,7 +31,7 @@ final class NumberRow extends UIElement {
 	private static final int NARROW = 20, FIELD = 44, BUTTON = 14, POPUP = 90;
 
 	private final Label name = new Label();
-	private final Slider slider = new Slider.Horizontal();
+	private final Slider slider = new ValueSlider();
 	private final TextField field = new TextField();
 	private final Popup popup = new SliderPopup();
 	private final Edit edit;
@@ -203,6 +204,30 @@ final class NumberRow extends UIElement {
 			if (at instanceof ScrollerView found) return found;
 		}
 		return null;
+	}
+
+	// setActive alone leaves a slider working
+	private static final class ValueSlider extends Slider.Horizontal {
+		// LSS selectors match by element name
+		@Override
+		public String name() {
+			return "slider-horizontal";
+		}
+
+		@Override
+		protected void onDraggingHandle(UIEvent event) {
+			if (isActive()) super.onDraggingHandle(event);
+		}
+
+		@Override
+		protected void clickTrackContainer(UIEvent event) {
+			if (isActive()) super.clickTrackContainer(event);
+		}
+
+		@Override
+		protected void onScrollWheel(UIEvent event) {
+			if (isActive()) super.onScrollWheel(event);
+		}
 	}
 
 	private final class SliderPopup extends Popup {

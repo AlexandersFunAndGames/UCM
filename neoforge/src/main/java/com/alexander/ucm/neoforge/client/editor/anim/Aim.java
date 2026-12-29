@@ -53,12 +53,12 @@ final class Aim extends MoveHandle {
 		Clip clip = screen.clip();
 		formula = clip != null && Stream.of(arm(), item())
 			.anyMatch(bone -> clip.hasFormula(bone, Kind.ROTATION) || clip.hasFormula(bone, Kind.POSITION));
-		toggle.setOn(on && !formula, false).setActive(!formula).setDisplay(canShow());
+		toggle.setOn(on && !formula, false).setActive(!formula && screen.canEdit()).setDisplay(canShow());
 		toggle.style(s -> s.tooltips(Component.translatable(formula ? "ucm.animator.blade.formula" : "ucm.animator.blade.tooltip")));
 	}
 
 	boolean isOn() {
-		return on && !formula && canShow() && screen.clip() != null && player.isPosed();
+		return on && !formula && canShow() && screen.canEdit() && player.isPosed();
 	}
 
 	void release() {

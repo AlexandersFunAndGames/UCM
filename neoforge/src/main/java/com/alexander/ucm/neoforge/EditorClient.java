@@ -196,6 +196,7 @@ public final class EditorClient {
 		gotPacks = false;
 		PackTransfer.clear();
 		Guide.leftWorld();
+		if (ModList.get().isLoaded("ldlib2")) AnimationScreen.leftWorld();
 		source = null;
 		result = null;
 		aiNames = new EditorAiNamesPayload(List.of(), NO_NAMES);

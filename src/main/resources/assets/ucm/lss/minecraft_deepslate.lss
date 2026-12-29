@@ -73,6 +73,12 @@ slider-horizontal .__slider_handle__ {
   pressed-background: vanilla-sprite(minecraft:widget/slider_handle_highlighted) color(#9c9ca6);
 }
 
+slider-horizontal:disabled .__slider_handle__ {
+  base-background: vanilla-sprite(minecraft:widget/button_disabled) color(#8c8c96);
+  hover-background: vanilla-sprite(minecraft:widget/button_disabled) color(#8c8c96);
+  pressed-background: vanilla-sprite(minecraft:widget/button_disabled) color(#8c8c96);
+}
+
 // scrollbars
 .__scroller_scroll_container__ {
   background: built-in(ui-mc:RECT_1) color(#6e6e78);

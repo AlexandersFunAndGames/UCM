@@ -198,6 +198,7 @@ slider-horizontal .__slider_handle__ {
 slider-horizontal:disabled .__slider_handle__ {
   base-background: vanilla-sprite(minecraft:widget/button_disabled);
   hover-background: vanilla-sprite(minecraft:widget/button_disabled);
+  pressed-background: vanilla-sprite(minecraft:widget/button_disabled);
 }
 
 // the creative inventory's scrollbar

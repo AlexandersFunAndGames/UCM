@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor;
 
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import org.joml.Vector2f;
 
 public class Dropdown<T> extends Selector<T> {
@@ -9,6 +10,12 @@ public class Dropdown<T> extends Selector<T> {
 	@Override
 	public String name() {
 		return "selector";
+	}
+
+	// setActive alone still opens the list
+	@Override
+	protected void onMouseDown(UIEvent event) {
+		if (isActive()) super.onMouseDown(event);
 	}
 
 	@Override

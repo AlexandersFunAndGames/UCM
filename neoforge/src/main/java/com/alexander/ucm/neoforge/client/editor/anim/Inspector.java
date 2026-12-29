@@ -51,7 +51,7 @@ final class Inspector extends UIElement {
 	private final NumberRow[] axes = new NumberRow[3];
 	private final EasingPicker easing = new EasingPicker();
 	private final Button key = new Button(), reset = new Button(), testValues = new Button();
-	private final Button arc;
+	private final Button arc, pastePose, keyPose;
 	private final UIElement blade;
 	private final HingePanel hinge;
 	private final TextField length = new TextField();
@@ -78,12 +78,14 @@ final class Inspector extends UIElement {
 		setupMessages();
 		arc = action("blade.arc", aim::arc);
 		blade = row().addChildren(name("blade"), action("blade.edge", () -> aim.edge(KeyState.isShiftDown())), arc);
+		pastePose = action("pose.paste", () -> screen.boneKeys().paste(screen.bone()));
+		keyPose = action("pose.key", screen::keyPose);
 		hinge = new HingePanel(screen);
 		Label animation = new Label();
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
 		addChildren(refused, formula, testValues, several, easingRow(), keyRow(),
-			poseRow(), blade, hinge,
-			animation, animationRow(), override);
+			blade, hinge,
+			animation, animationRow(), override, poseRow());
 	}
 
 	private UIElement kindTabs() {
@@ -184,8 +186,7 @@ final class Inspector extends UIElement {
 	private UIElement poseRow() {
 		return row().layout(l -> l.gapAll(2)).addChildren(name("pose").layout(l -> l.width(37)),
 			action("pose.copy", screen.boneKeys()::copyPose),
-			action("pose.paste", () -> screen.boneKeys().paste(screen.bone())),
-			action("pose.key", screen::keyPose));
+			pastePose, keyPose);
 	}
 
 	private void formulaHelp() {
@@ -343,18 +344,23 @@ final class Inspector extends UIElement {
 		several.setDisplay(multi);
 		several.setText(Component.translatable("ucm.animator.keys.picked", keys.picked().size()));
 		List<Clip.Key> eased = keys.eased();
-		easing.setActive((multi || hasKey) && !eased.isEmpty());
+		easing.setActive(screen.canEdit() && (multi || hasKey) && !eased.isEmpty());
 		easing.setSelected(keys.easing(eased), false);
 		key.setText(multi ? "ucm.animator.keys.delete" : hasKey ? "ucm.animator.key.delete" : "ucm.animator.key.add");
-		key.setActive(multi || editable && !leftOut);
+		key.setActive(screen.canEdit() && multi || editable && !leftOut);
 		reset.setText(multi ? "ucm.animator.keys.reset" : "ucm.animator.key.reset");
-		reset.setActive(multi || hasKey && editable && !leftOut);
+		reset.setActive(screen.canEdit() && multi || hasKey && editable && !leftOut);
 		hinge.refresh();
 		blade.setDisplay(aim.isOn());
 		if (aim.isOn()) {
 			String problem = aim.arcProblem();
 			arc.setActive(problem == null).style(s -> s.tooltips(Component.translatable("ucm.animator.blade.arc." + (problem == null ? "tooltip" : problem))));
 		}
+		pastePose.setActive(screen.canEdit());
+		keyPose.setActive(screen.canEdit());
+		length.setActive(screen.canEdit());
+		loop.setActive(screen.canEdit());
+		override.setActive(screen.canEdit());
 		loop.setSelected(screen.animation().loop(), false);
 		override.setDisplay(clip != null && screen.animation().copyOf() == null);
 		override.setOn(screen.animation().override(), false);

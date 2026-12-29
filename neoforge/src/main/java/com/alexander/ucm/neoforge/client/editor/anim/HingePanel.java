@@ -50,9 +50,10 @@ final class HingePanel extends UIElement {
 		setDisplay(hinges.canShow());
 		if (!hinges.canShow()) return;
 		boolean keyable = hinges.keyable(screen.bone());
-		on.setOn(hinges.isOn(), false).setActive(keyable).style(s -> s.tooltips(Component.translatable(keyable ? "ucm.animator.hinge.tooltip" : "ucm.animator.hinge.formula")));
-		settings.setDisplay(hinges.isOn());
-		if (!hinges.isOn()) return;
+		on.setOn(hinges.isOn(), false).setActive(keyable && screen.canEdit()).style(s -> s.tooltips(Component.translatable(keyable ? "ucm.animator.hinge.tooltip" : "ucm.animator.hinge.formula")));
+		boolean open = hinges.isOn() && screen.canEdit();
+		settings.setDisplay(open);
+		if (!open) return;
 		points.name(hinges.name());
 		List<Component> names = hinges.picked().stream().map(Preview::name).toList();
 		along.name(names.isEmpty() ? Component.translatable("ucm.animator.hinge.along.none") : ComponentUtils.formatList(names, Component.literal(", ")));

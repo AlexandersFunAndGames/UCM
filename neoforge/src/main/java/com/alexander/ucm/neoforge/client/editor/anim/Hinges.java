@@ -5,8 +5,10 @@ import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Hinge;
 import com.alexander.ucm.editor.anim.Hinge.Baked;
 import com.alexander.ucm.editor.anim.Hinge.Joint;
+import com.alexander.ucm.editor.anim.HingeSetups;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.google.gson.JsonObject;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
@@ -18,26 +20,17 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
 final class Hinges extends MoveHandle {
-	private static final class Setup {
-		private final Set<String> along = new LinkedHashSet<>();
-		private boolean on;
-		private Vector3f point = new Vector3f();
-		@Nullable
-		private Component name = OWN;
-	}
-
 	record Spot(Component name, Vector3f point) {
 	}
 
 	private static final Component OWN = Component.translatable("ucm.animator.hinge.point.own");
-	private static final Map<EntityType<?>, Map<String, Setup>> SETUPS = new HashMap<>();
+	private static final Map<EntityType<?>, HingeSetups> SETUPS = new HashMap<>();
 	private static final Map<ResourceLocation, Map<Clip.Key, Baked>> BAKED = new HashMap<>();
 
 	private final AnimationScreen screen;
@@ -49,12 +42,13 @@ final class Hinges extends MoveHandle {
 		this.screen = screen;
 	}
 
-	private Setup setup() {
-		return setup(screen.bone());
+	static void leftWorld() {
+		SETUPS.clear();
+		BAKED.clear();
 	}
 
-	private Setup setup(String bone) {
-		return SETUPS.computeIfAbsent(screen.mob(), mob -> new HashMap<>()).computeIfAbsent(bone, name -> new Setup());
+	HingeSetups setups() {
+		return SETUPS.computeIfAbsent(screen.mob(), mob -> new HingeSetups());
 	}
 
 	boolean canShow() {
@@ -75,17 +69,18 @@ final class Hinges extends MoveHandle {
 	}
 
 	private boolean isOn(String bone) {
-		return setup(bone).on && screen.preview().posed(bone) != null && keyable(bone);
+		return setups().on(bone) && screen.preview().posed(bone) != null && keyable(bone);
 	}
 
 	void on(boolean on) {
-		setup().on = on;
+		setups().on(screen.bone(), on);
+		screen.touched();
 		moving = false;
 		screen.refreshValues();
 	}
 
 	boolean isMoving() {
-		return moving && isOn();
+		return moving && isOn() && screen.canEdit();
 	}
 
 	void moving(boolean on) {
@@ -99,13 +94,16 @@ final class Hinges extends MoveHandle {
 	}
 
 	Component name() {
-		Component name = setup().name;
-		return name == null ? Component.translatable("ucm.animator.hinge.point.moved") : name;
+		if (!setups().moved(screen.bone())) return OWN;
+		String name = setups().name(screen.bone());
+		if (name == null) return Component.translatable("ucm.animator.hinge.point.moved");
+		return Component.Serializer.fromJson(name, RegistryAccess.EMPTY);
 	}
 
 	void point(Spot spot) {
-		setup().point = spot.point;
-		setup().name = spot.name;
+		if (spot.name.equals(name()) && spot.point.equals(setups().point(screen.bone()))) return;
+		setups().point(screen.bone(), spot.point, Component.Serializer.toJson(spot.name, RegistryAccess.EMPTY));
+		screen.touched();
 		screen.refreshValues();
 	}
 
@@ -146,7 +144,7 @@ final class Hinges extends MoveHandle {
 	@Override
 	public Vector3f position() {
 		Preview.Posed bone = bone();
-		return bone.parent().transformPosition(turn(bone).transform(new Vector3f(setup().point)).add(bone.position()).div(16));
+		return bone.parent().transformPosition(turn(bone).transform(setups().point(screen.bone())).add(bone.position()).div(16));
 	}
 
 	@Override
@@ -155,8 +153,8 @@ final class Hinges extends MoveHandle {
 		Vector3f point = local(to).mul(10).round().div(10);
 		// a parent scaled to 0 gives NaN
 		if (!point.isFinite()) return;
-		setup().point = point;
-		setup().name = null;
+		setups().point(screen.bone(), point, null);
+		screen.touched();
 		screen.refreshValues();
 	}
 
@@ -165,12 +163,12 @@ final class Hinges extends MoveHandle {
 	}
 
 	Set<String> picked() {
-		return setup().along;
+		return setups().along(screen.bone());
 	}
 
 	void attach(String other) {
-		Set<String> along = setup().along;
-		if (!along.remove(other)) along.add(other);
+		setups().attach(screen.bone(), other);
+		screen.touched();
 		screen.refreshValues();
 	}
 
@@ -191,7 +189,7 @@ final class Hinges extends MoveHandle {
 	}
 
 	private List<String> along(String from) {
-		List<String> along = setup(from).along.stream().filter(other -> canAttach(from, other)).toList();
+		List<String> along = setups().along(from).stream().filter(other -> canAttach(from, other)).toList();
 		return along.stream().filter(bone -> along.stream().noneMatch(other -> MobPose.under(screen.preview().parents(), bone, other))).toList();
 	}
 
@@ -211,7 +209,7 @@ final class Hinges extends MoveHandle {
 	}
 
 	private boolean isIdle(String bone) {
-		return setup(bone).point.lengthSquared() == 0 && along(bone).isEmpty();
+		return setups().point(bone).lengthSquared() == 0 && along(bone).isEmpty();
 	}
 
 	boolean reset(boolean whole) {
@@ -238,7 +236,7 @@ final class Hinges extends MoveHandle {
 	private Hinge hinge() {
 		List<String> along = along();
 		Map<Clip.Key, Baked> baked = BAKED.computeIfAbsent(screen.clip().animation().id(), id -> new HashMap<>());
-		return new Hinge(screen.clip(), screen.bone(), setup().point, along, time -> pose(time, along), baked);
+		return new Hinge(screen.clip(), screen.bone(), setups().point(screen.bone()), along, time -> pose(time, along), baked);
 	}
 
 	private Map<String, Joint> pose(float time, List<String> along) {

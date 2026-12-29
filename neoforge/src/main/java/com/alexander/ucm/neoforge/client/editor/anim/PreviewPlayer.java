@@ -302,6 +302,12 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 		return part != PlayerModelPart.CAPE && self.isModelPartShown(part);
 	}
 
+	// shares the profile, so a spectating user would only get a head
+	@Override
+	public boolean isSpectator() {
+		return false;
+	}
+
 	@Override
 	public boolean isInvisibleTo(Player player) {
 		return true;

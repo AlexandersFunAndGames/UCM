@@ -1,7 +1,8 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
-import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.editor.anim.HingeSetups;
 
 import javax.annotation.Nullable;
 import java.util.function.ToIntFunction;
@@ -17,18 +18,24 @@ final class History {
 
 	@Nullable
 	private Draft editing() {
-		return orRows(screen.clip(), Draft::undoAt);
+		// removing a new animation comes before hinge steps older than it
+		int since = drafts.canRemove(screen.clip(), screen.who.file()) ? screen.clip().created() : 0;
+		return newest(draft -> draft instanceof HingeSetups setups ? setups.undoAtSince(since) : draft.undoAt());
 	}
 
 	@Nullable
 	private Draft redoing() {
-		return orRows(screen.clip(), Draft::redoAt);
+		return newest(Draft::redoAt);
 	}
 
 	@Nullable
-	private Draft orRows(@Nullable Draft clip, ToIntFunction<Draft> step) {
-		Rows rows = screen.rows.get();
-		return rows != null && step.applyAsInt(rows) > (clip == null ? 0 : step.applyAsInt(clip)) ? rows : clip;
+	private Draft newest(ToIntFunction<Draft> step) {
+		Draft newest = screen.clip();
+		if (!screen.canEdit()) return newest;
+		for (Draft other : new Draft[]{screen.rows.get(), screen.hinges.setups()}) {
+			if (other != null && step.applyAsInt(other) > step.applyAsInt(newest)) newest = other;
+		}
+		return newest;
 	}
 
 	boolean canUndo() {
@@ -48,7 +55,7 @@ final class History {
 		if (editing().undoAt() < step) return;
 		// the button click already started a drag step
 		screen.press.endDrags();
-		if (drafts.canRemove(screen.clip(), screen.who.file())) {
+		if (!editing().canUndo() && drafts.canRemove(screen.clip(), screen.who.file())) {
 			drafts.remove(screen.clip());
 			screen.reload();
 		} else {
@@ -71,7 +78,7 @@ final class History {
 	}
 
 	private void undone(Draft draft) {
-		if (!(draft instanceof Rows)) screen.boneKeys.clear();
+		if (draft instanceof Clip) screen.boneKeys.clear();
 		screen.playback.trim();
 		screen.touched();
 		screen.follow();

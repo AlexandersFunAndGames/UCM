@@ -62,6 +62,7 @@ final class Press {
 	}
 
 	private Stream<Draft> drafts() {
-		return Stream.<Draft>of(screen.clip(), screen.rows.get()).filter(Objects::nonNull);
+		// hinges first, undo compares the newest drag step with the clip
+		return Stream.<Draft>of(screen.hinges.setups(), screen.clip(), screen.rows.get()).filter(Objects::nonNull);
 	}
 }

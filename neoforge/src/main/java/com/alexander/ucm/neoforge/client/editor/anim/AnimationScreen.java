@@ -173,6 +173,10 @@ public class AnimationScreen extends FittedScreen {
 	}
 
 	// keeps the screen class out of EditorClient's bytecode
+	public static void leftWorld() {
+		Hinges.leftWorld();
+	}
+
 	public static void open() {
 		open(AnimationScreen.class, AnimationScreen::new);
 	}
@@ -414,8 +418,9 @@ public class AnimationScreen extends FittedScreen {
 		return Math.max(0.05F, animation().length());
 	}
 
+	// a mod's or mob's own animation needs a copy first
 	boolean canEdit() {
-		return clip != null;
+		return clip != null && drafts.original(entry.id()) == null;
 	}
 
 	void select(String picked) {

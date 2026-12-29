@@ -17,6 +17,7 @@ public abstract class Draft {
 	protected JsonObject json;
 	// JsonNull while the file doesn't have it
 	private JsonElement saved;
+	private final int created;
 	private boolean dragging;
 	private int changed;
 
@@ -26,7 +27,7 @@ public abstract class Draft {
 		this.file = file;
 		this.json = json.deepCopy();
 		saved = json.deepCopy();
-		changed = ++edits;
+		created = changed = ++edits;
 	}
 
 	protected abstract void compile();
@@ -53,6 +54,11 @@ public abstract class Draft {
 
 	public int changed() {
 		return changed;
+	}
+
+	// on the same count as the undo steps
+	public int created() {
+		return created;
 	}
 
 	public int undoAt() {

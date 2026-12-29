@@ -1,0 +1,20 @@
+// goes on top of ldlib2:lss/paper.lss, which only greys out buttons
+
+selector:disabled:host {
+  background: sdf(#f0f1f4, 5, 1, #14000000);
+}
+
+.ucm_editor selector:disabled .__selector_preview__ label, .ucm_editor selector:disabled .__selector_preview__ text {
+  text-color: #9aa0ab;
+  text-shadow: false;
+}
+
+slider-horizontal:disabled .__slider_fill__ {
+  background: sdf(#9aa0ab, 2);
+}
+
+slider-horizontal:disabled .__slider_handle__ {
+  base-background: sdf(#9aa0ab, 3);
+  hover-background: sdf(#9aa0ab, 3);
+  pressed-background: sdf(#9aa0ab, 3);
+}

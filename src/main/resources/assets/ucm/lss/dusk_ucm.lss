@@ -9,3 +9,23 @@
 .ucm_editor .__selector_dialog__, .ucm_editor .__search-component_dialog__ {
   background: sdf(#ff171a21, 7, 1, #2effffff);
 }
+
+// dusk only greys out buttons
+selector:disabled:host {
+  background: sdf(#191d26, 5, 1, #0dffffff);
+}
+
+.ucm_editor selector:disabled .__selector_preview__ label, .ucm_editor selector:disabled .__selector_preview__ text {
+  text-color: #6b7280;
+  text-shadow: false;
+}
+
+slider-horizontal:disabled .__slider_fill__ {
+  background: sdf(#6b7280, 2);
+}
+
+slider-horizontal:disabled .__slider_handle__ {
+  base-background: sdf(#6b7280, 3);
+  hover-background: sdf(#6b7280, 3);
+  pressed-background: sdf(#6b7280, 3);
+}
