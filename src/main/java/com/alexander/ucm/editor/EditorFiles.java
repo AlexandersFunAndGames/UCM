@@ -330,21 +330,21 @@ public final class EditorFiles {
 		return written(id, packId, resource);
 	}
 
-	public static void upload(ServerPlayer player, String pack, String id, byte[] bytes, Consumer<Result> reply) {
-		if (allowed(player)) upload(player.server, pack, id, bytes, reply);
+	public static void upload(ServerPlayer player, String pack, String id, byte[] bytes, String subtitle, String event, Consumer<Result> reply) {
+		if (allowed(player)) upload(player.server, pack, id, bytes, subtitle, event, reply);
 		else reply.accept(denied(id));
 	}
 
-	public static void upload(MinecraftServer server, String pack, String id, byte[] bytes, Consumer<Result> reply) {
-		finish(server, List.of(saveUpload(server, pack, id, bytes)), results -> reply.accept(results.getFirst()));
+	public static void upload(MinecraftServer server, String pack, String id, byte[] bytes, String subtitle, String event, Consumer<Result> reply) {
+		finish(server, List.of(saveUpload(server, pack, id, bytes, subtitle, event)), results -> reply.accept(results.getFirst()));
 	}
 
-	private static Written saveUpload(MinecraftServer server, String open, String id, byte[] bytes) {
+	private static Written saveUpload(MinecraftServer server, String open, String id, byte[] bytes, String subtitle, String event) {
 		if (!isSafe(id, AssetFiles.FOLDERS)) return new Written(id, null, "ucm.editor.bad_id");
 		ResourceLocation file = ResourceLocation.parse(id);
 		if (!open.equals(PACK) && !EditorPacks.exists(server, open)) return new Written(id, null, "ucm.editor.pack.gone");
 		if (Files.exists(target(packDir(server, open), file)) || !stack(server, file).isEmpty()) return new Written(id, null, "ucm.editor.exists");
-		return saveBytes(server, open, file, bytes, null);
+		return saveBytes(server, open, file, bytes, subtitle, event, null);
 	}
 
 	public static void copy(ServerPlayer player, String pack, String from, String to, Consumer<Result> reply) {
@@ -370,26 +370,58 @@ public final class EditorFiles {
 			Constants.LOGGER.warn("Couldn't read {} to copy it", from, e);
 			return new Written(to, null, "ucm.editor.asset.unreadable");
 		}
-		return saveBytes(server, open, file, bytes, source);
+		return saveBytes(server, open, file, bytes, "", "", source);
 	}
 
-	private static Written saveBytes(MinecraftServer server, String open, ResourceLocation file, byte[] bytes, @Nullable Resource source) {
+	private static Written saveBytes(MinecraftServer server, String open, ResourceLocation file, byte[] bytes, String subtitle, String event,
+		@Nullable Resource source) {
 		String id = file.toString(), refused = AssetFiles.refused(file.getPath(), bytes);
 		if (refused != null) return new Written(id, null, refused);
 		if (saving) return new Written(id, null, "ucm.editor.busy");
 		Path pack = packDir(server, open), path = target(pack, file);
 		try {
+			SoundEvents sounds = new SoundEvents(pack);
+			sounds.added(file, subtitle, event);
 			Files.createDirectories(path.getParent());
 			if (!inside(pack, path) || Files.isSymbolicLink(path)) return new Written(id, null, "ucm.editor.bad_id");
 			makeMeta(pack, file);
-			AssetFiles.write(pack, file, path, bytes);
-		} catch (JsonParseException e) {
-			return new Written(id, null, "ucm.editor.asset.bad_sounds");
+			AssetFiles.write(path, bytes, sounds);
+		} catch (SoundEvents.Refused e) {
+			return new Written(id, null, e.getMessage());
 		} catch (IOException e) {
 			Constants.LOGGER.warn("Couldn't save {} from the UCM editor to {}", id, path, e);
 			return new Written(id, null, "ucm.editor.io_failed");
 		}
 		return written(id, open, source);
+	}
+
+	public static void changeSound(ServerPlayer player, String pack, String id, String event, String subtitle, List<String> names,
+		Consumer<Result> reply) {
+		if (allowed(player)) {
+			finish(player.server, List.of(saveSound(player.server, pack, id, event, subtitle, names)), results -> reply.accept(results.getFirst()));
+		} else {
+			reply.accept(denied(id));
+		}
+	}
+
+	private static Written saveSound(MinecraftServer server, String open, String id, String event, String subtitle, List<String> names) {
+		if (!isSafe(id, AssetFiles.FOLDERS) || !id.contains(":sounds/")) return new Written(id, null, "ucm.editor.bad_id");
+		if (!open.equals(PACK) && !EditorPacks.exists(server, open)) return new Written(id, null, "ucm.editor.pack.gone");
+		if (saving) return new Written(id, null, "ucm.editor.busy");
+		ResourceLocation file = ResourceLocation.parse(id);
+		Path pack = packDir(server, open);
+		try {
+			SoundEvents sounds = new SoundEvents(pack);
+			sounds.changed(file, event, subtitle, names);
+			makeMeta(pack, file);
+			sounds.save();
+		} catch (SoundEvents.Refused e) {
+			return new Written(id, null, e.getMessage());
+		} catch (IOException e) {
+			Constants.LOGGER.warn("Couldn't change the sound event {} of {}", event, id, e);
+			return new Written(id, null, "ucm.editor.io_failed");
+		}
+		return new Written(id, open, "ucm.editor.saved");
 	}
 
 	public record Edit(String id, String name, String json, String base, boolean rows) {
@@ -665,11 +697,11 @@ public final class EditorFiles {
 				reply.accept(fail(server, id, "ucm.editor.not_in_pack"));
 				return;
 			}
-			AssetFiles.checkSounds(pack, file);
-			Files.delete(path);
-			AssetFiles.soundRemoved(pack, file);
-		} catch (JsonParseException e) {
-			reply.accept(fail(server, id, "ucm.editor.asset.bad_sounds"));
+			SoundEvents sounds = new SoundEvents(pack);
+			sounds.removed(file);
+			sounds.save(() -> Files.delete(path), () -> {});
+		} catch (SoundEvents.Refused e) {
+			reply.accept(fail(server, id, e.getMessage()));
 			return;
 		} catch (IOException e) {
 			Constants.LOGGER.warn("Couldn't delete UCM file {}", path, e);
@@ -723,13 +755,11 @@ public final class EditorFiles {
 		try {
 			Files.createDirectories(path.getParent());
 			if (!inside(pack, source) || !inside(pack, path) || Files.isSymbolicLink(source)) return "ucm.editor.bad_id";
-			AssetFiles.checkSounds(pack, ResourceLocation.parse(from));
-			AssetFiles.checkSounds(pack, file);
-			Files.move(source, path);
-			AssetFiles.soundRemoved(pack, ResourceLocation.parse(from));
-			AssetFiles.soundAdded(pack, file);
-		} catch (JsonParseException e) {
-			return "ucm.editor.asset.bad_sounds";
+			SoundEvents sounds = new SoundEvents(pack);
+			sounds.renamed(ResourceLocation.parse(from), file);
+			sounds.save(() -> Files.move(source, path), () -> Files.move(path, source));
+		} catch (SoundEvents.Refused e) {
+			return e.getMessage();
 		} catch (IOException e) {
 			Constants.LOGGER.warn("Couldn't rename {} to {}", source, path, e);
 			return "ucm.editor.io_failed";

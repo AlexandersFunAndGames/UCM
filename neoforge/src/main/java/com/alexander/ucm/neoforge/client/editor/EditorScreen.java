@@ -112,7 +112,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private ScriptFile file;
 	@Nullable
 	private ScriptFile undoFile;
-	private boolean editable;
+	boolean editable;
 	private boolean dirty;
 	// expected text on disk, "null" for a new file, empty to overwrite
 	private String base = "null";

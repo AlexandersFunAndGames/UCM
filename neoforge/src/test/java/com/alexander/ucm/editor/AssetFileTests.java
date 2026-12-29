@@ -1,6 +1,7 @@
 package com.alexander.ucm.editor;
 
 import com.alexander.ucm.script.compile.LoadError;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.SharedConstants;
@@ -22,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -29,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AssetFileTests {
@@ -57,23 +60,165 @@ class AssetFileTests {
 		}
 	}
 
-	@Test
-	void soundsRegisterThemselves(@TempDir Path pack) throws IOException {
-		ResourceLocation hit = ResourceLocation.parse("mine:sounds/sword/hit.ogg"), byHand = ResourceLocation.parse("mine:sounds/roar.ogg");
-		String before = "{\"roar\": {\"subtitle\": \"mine.roar\", \"sounds\": [\"mine:roar\"]}, \"other\": 1.50}";
-		Path json = pack.resolve("assets/mine/sounds.json");
-		Files.createDirectories(json.getParent());
-		Files.writeString(json, before);
+	private static JsonElement json(Path file) throws IOException {
+		return JsonParser.parseString(Files.readString(file));
+	}
 
-		AssetFiles.soundAdded(pack, byHand);
-		AssetFiles.soundRemoved(pack, byHand);
+	private static Path put(Path file, String text) throws IOException {
+		Files.createDirectories(file.getParent());
+		return Files.writeString(file, text);
+	}
+
+	private static ResourceLocation sound(String name) {
+		return ResourceLocation.parse("mine:sounds/" + name + ".ogg");
+	}
+
+	@Test
+	void soundsRegisterThemselves(@TempDir Path pack) throws IOException, SoundEvents.Refused {
+		String before = "{\"roar\": {\"subtitle\": \"mine.roar\", \"replace\": true, \"sounds\": [\"mine:roar\"]},"
+			+ " \"many\": {\"sounds\": [{\"name\": \"mine:roar\", \"volume\": 0.5}, \"roar\", {\"name\": \"mine:roar\", \"type\": \"event\"}]}}";
+		Path json = put(pack.resolve("assets/mine/sounds.json"), before), lang = put(pack.resolve("assets/mine/lang/en_us.json"), "{\"mine.roar\": \"Roar\"}");
+
+		SoundEvents events = new SoundEvents(pack);
+		events.added(sound("roar"), "", "");
+		events.save();
 		assertEquals(before, Files.readString(json));
 
-		AssetFiles.soundAdded(pack, hit);
-		assertEquals(JsonParser.parseString(before.replace("1.50}", "1.50, \"sword.hit\": {\"sounds\": [\"mine:sword/hit\"]}}")),
-			JsonParser.parseString(Files.readString(json)));
-		AssetFiles.soundRemoved(pack, hit);
-		assertEquals(JsonParser.parseString(before), JsonParser.parseString(Files.readString(json)));
+		events.added(sound("sword/hit"), "Hit", "");
+		events.added(sound("sword/swing"), "Swoosh", "sword.hit");
+		events.save();
+		assertEquals(JsonParser.parseString("{\"subtitle\": \"subtitles.mine.sword.hit\", \"sounds\": [\"mine:sword/hit\", \"mine:sword/swing\"]}"),
+			json(json).getAsJsonObject().get("sword.hit"));
+		assertFalse(json(json).getAsJsonObject().has("sword.swing"));
+		assertEquals(JsonParser.parseString("{\"mine.roar\": \"Roar\", \"subtitles.mine.sword.hit\": \"Swoosh\"}"), json(lang));
+
+		events.renamed(sound("sword/hit"), sound("blade"));
+		events.renamed(sound("roar"), sound("growl"));
+		events.save();
+		assertEquals(JsonParser.parseString("{\"many\": {\"sounds\": [{\"name\": \"mine:growl\", \"volume\": 0.5}, \"roar\","
+			+ " {\"name\": \"mine:growl\", \"type\": \"event\"}]},"
+			+ " \"blade\": {\"subtitle\": \"subtitles.mine.blade\", \"sounds\": [\"mine:blade\", \"mine:sword/swing\"]},"
+			+ " \"growl\": {\"subtitle\": \"mine.roar\", \"replace\": true, \"sounds\": [\"mine:growl\"]}}"), json(json));
+		assertEquals(JsonParser.parseString("{\"mine.roar\": \"Roar\", \"subtitles.mine.blade\": \"Swoosh\"}"), json(lang));
+		assertEquals("ucm.editor.asset.event_exists", assertThrows(SoundEvents.Refused.class, () -> events.renamed(sound("blade"), sound("many"))).getMessage());
+
+		SoundEvents later = new SoundEvents(pack);
+		for (String gone : List.of("growl", "blade", "sword/swing")) later.removed(sound(gone));
+		later.save();
+		assertEquals(Set.of("many"), json(json).getAsJsonObject().keySet());
+		assertEquals(JsonParser.parseString("{\"mine.roar\": \"Roar\"}"), json(lang));
+	}
+
+	@Test
+	void soundEventsCanBeChanged(@TempDir Path pack) throws IOException, SoundEvents.Refused {
+		Path json = put(pack.resolve("assets/mine/sounds.json"), "{\"hit\": {\"sounds\": [\"mine:hit\"]},"
+			+ " \"all\": {\"subtitle\": \"mine.all\", \"sounds\": [{\"name\": \"mine:a\", \"weight\": 2}, \"mine:hit\"]}}");
+		put(pack.resolve("assets/mine/sounds/b.ogg"), "OggS");
+
+		SoundEvents events = new SoundEvents(pack);
+		assertEquals(new SoundEvents.Info("mine:sounds/hit.ogg", "", "hit", "", List.of("mine:hit"), Map.of("hit", "", "all", "")), events.info(sound("hit")));
+		assertEquals("all", events.info(sound("a")).event());
+		events.changed(sound("a"), "all", "", List.of("mine:a", "mine:b"));
+		events.save();
+		assertEquals(JsonParser.parseString("{\"subtitle\": \"mine.all\", \"sounds\": [{\"name\": \"mine:a\", \"weight\": 2}, \"mine:b\"]}"),
+			json(json).getAsJsonObject().get("all"));
+		events.changed(sound("a"), "all", "Everything", List.of("mine:b"));
+		events.save();
+		assertEquals("Everything", json(pack.resolve("assets/mine/lang/en_us.json")).getAsJsonObject().get("mine.all").getAsString());
+		events.changed(sound("a"), "all", "", List.of("mine:b"));
+		assertEquals("", new SoundEvents(pack).info(sound("a")).event());
+		events.save();
+		assertFalse(json(json).getAsJsonObject().getAsJsonObject("all").has("subtitle"));
+
+		for (List<String> bad : List.of(List.<String>of(), List.of("mine:missing"), List.of("mine:../sounds/b"), List.of("..:b"), List.of("b"))) {
+			assertThrows(SoundEvents.Refused.class, () -> new SoundEvents(pack).changed(sound("a"), "all", "", bad), bad.toString());
+		}
+		assertThrows(SoundEvents.Refused.class, () -> new SoundEvents(pack).changed(sound("a"), "none", "", List.of("mine:b")));
+		assertThrows(SoundEvents.Refused.class, () -> new SoundEvents(pack).added(sound("c"), "", "none"));
+	}
+
+	@Test
+	void sharedSubtitleTextsStay(@TempDir Path pack) throws IOException, SoundEvents.Refused {
+		String shared = "{\"a\": {\"subtitle\": \"subtitles.mine.a\", \"sounds\": [\"mine:a\"]},"
+			+ " \"b\": {\"subtitle\": \"subtitles.mine.a\", \"sounds\": [\"mine:b\"]},"
+			+ " \"c\": {\"subtitle\": \"subtitles.mine.c\", \"sounds\": [\"mine:c\"]}}";
+		String texts = "{\"subtitles.mine.a\": \"Shared\"}";
+		Path json = put(pack.resolve("assets/mine/sounds.json"), shared), lang = put(pack.resolve("assets/mine/lang/en_us.json"), texts);
+
+		SoundEvents events = new SoundEvents(pack);
+		events.changed(sound("a"), "a", "", List.of("mine:a"));
+		events.save();
+		assertEquals(JsonParser.parseString(texts), json(lang));
+		put(json, shared);
+		SoundEvents deleted = new SoundEvents(pack);
+		deleted.removed(sound("a"));
+		deleted.save();
+		assertEquals(JsonParser.parseString(texts), json(lang));
+
+		put(json, shared);
+		SoundEvents renamed = new SoundEvents(pack);
+		renamed.renamed(sound("a"), sound("d"));
+		renamed.renamed(sound("c"), sound("e"));
+		renamed.save();
+		assertEquals(JsonParser.parseString(texts), json(lang));
+		assertEquals("subtitles.mine.a", json(json).getAsJsonObject().getAsJsonObject("d").get("subtitle").getAsString());
+		assertEquals("subtitles.mine.c", json(json).getAsJsonObject().getAsJsonObject("e").get("subtitle").getAsString(), "no text to move");
+	}
+
+	@Test
+	void soundEventEntriesAreNotFiles(@TempDir Path pack) throws IOException, SoundEvents.Refused {
+		String ref = "{\"name\": \"mine:hit\", \"type\": \"event\"}";
+		Path json = put(pack.resolve("assets/mine/sounds.json"), "{\"hit\": {\"sounds\": [\"mine:other\"]},"
+			+ " \"mix\": {\"sounds\": [" + ref + ", \"mine:b\"]}}");
+		put(pack.resolve("assets/mine/sounds/hit.ogg"), "OggS");
+
+		SoundEvents events = new SoundEvents(pack);
+		assertEquals(List.of("mine:b"), events.info(sound("b")).sounds());
+		events.changed(sound("b"), "mix", "", List.of("mine:b", "mine:hit"));
+		events.save();
+		assertEquals(JsonParser.parseString("[" + ref + ", \"mine:b\", \"mine:hit\"]"),
+			json(json).getAsJsonObject().getAsJsonObject("mix").get("sounds"));
+		events.changed(sound("b"), "mix", "", List.of());
+		events.renamed(sound("hit"), sound("hop"));
+		events.save();
+		assertEquals(JsonParser.parseString("{\"hit\": {\"sounds\": [\"mine:other\"]}, \"mix\": {\"sounds\": [" + ref + "]},"
+			+ " \"hop\": {\"sounds\": [\"mine:hop\"]}}"), json(json));
+	}
+
+	@Test
+	void brokenSoundFilesStayAsTheyAre(@TempDir Path pack) throws IOException {
+		Path json = pack.resolve("assets/mine/sounds.json"), lang = pack.resolve("assets/mine/lang/en_us.json");
+		String fine = "{\"hit\": {\"subtitle\": \"subtitles.mine.hit\", \"sounds\": [\"mine:hit\"]}}";
+		List<List<String>> broken = List.of(List.of("{", "{}"), List.of("[]", "{}"), List.of("{\"a\": 1}", "{}"), List.of("{\"a\": {}}", "{}"),
+			List.of("{\"a\": {\"sounds\": \"mine:a\"}}", "{}"), List.of("{\"a\": {\"sounds\": [{}]}}", "{}"), List.of(fine, "[]"), List.of(fine, "{"),
+			List.of("{\"Sword Hit\": {\"sounds\": []}}", "{}"));
+		for (List<String> files : broken) {
+			put(json, files.get(0));
+			put(lang, files.get(1));
+			assertThrows(SoundEvents.Refused.class, () -> new SoundEvents(pack).added(sound("new"), "New", ""), files.toString());
+			assertThrows(SoundEvents.Refused.class, () -> new SoundEvents(pack).removed(sound("hit")), files.toString());
+			assertThrows(SoundEvents.Refused.class, () -> new SoundEvents(pack).renamed(sound("hit"), sound("new")), files.toString());
+			assertEquals(files, List.of(Files.readString(json), Files.readString(lang)));
+		}
+	}
+
+	@Test
+	void sharedSubtitlesStay(@TempDir Path pack) throws Exception {
+		Path json = pack.resolve("assets/mine/sounds.json"), lang = pack.resolve("assets/mine/lang/en_us.json");
+		Files.createDirectories(lang.getParent());
+		Files.writeString(json, """
+			{"b": {"subtitle": "subtitles.mine.a", "sounds": ["mine:b"]}, "c": {"subtitle": "subtitles.mine.c", "sounds": ["mine:c"]}}""");
+		Files.writeString(lang, """
+			{"subtitles.mine.a": "Roars", "subtitles.mine.c": "Bites"}""");
+		SoundEvents renamed = new SoundEvents(pack);
+		renamed.renamed(ResourceLocation.parse("mine:sounds/c.ogg"), ResourceLocation.parse("mine:sounds/a.ogg"));
+		assertEquals("Bites", renamed.info(ResourceLocation.parse("mine:sounds/a.ogg")).subtitle());
+		assertEquals("Roars", renamed.info(ResourceLocation.parse("mine:sounds/b.ogg")).subtitle());
+
+		SoundEvents added = new SoundEvents(pack);
+		added.added(ResourceLocation.parse("mine:sounds/a.ogg"), "Howls", "");
+		assertEquals("Howls", added.info(ResourceLocation.parse("mine:sounds/a.ogg")).subtitle());
+		assertEquals("Roars", added.info(ResourceLocation.parse("mine:sounds/b.ogg")).subtitle());
 	}
 
 	private static byte[] png(int width, int height) {

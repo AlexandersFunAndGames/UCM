@@ -3,8 +3,10 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.AssetFiles;
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.SoundEvents;
 import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.editor.model.Completion;
+import com.alexander.ucm.neoforge.EditorAskSoundPayload;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorCopyPayload;
 import com.alexander.ucm.neoforge.EditorUploadPayload;
@@ -15,6 +17,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -33,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 class Assets {
 	private static final String PARTICLES = "textures/particle/", OTHERS = "textures/";
@@ -87,8 +92,17 @@ class Assets {
 		UIElement useRow = EditorScreen.field("ucm.editor.asset.use", use);
 		useRow.setDisplay(type.equals(".png"));
 		UnaryOperator<String> id = name -> PackPicker.namespace() + ":" + (type.equals(".png") ? use.getValue() : "sounds/") + name + type;
+		Selector<String> event = new Dropdown<String>().setCandidates(List.of("")).setSelected("", false);
+		event.setCandidateUIProvider(in -> new Label().setText(in.isEmpty() ? Component.translatable("ucm.editor.asset.event.own") : Component.literal(in)));
+		event.style(s -> s.tooltips(Component.translatable("ucm.editor.asset.event.tooltip")));
+		TextField subtitle = subtitleField();
+		UIElement eventRow = EditorScreen.field("ucm.editor.asset.event", event);
+		UIElement subtitleRow = EditorScreen.field("ucm.editor.asset.subtitle", subtitle);
+		eventRow.setDisplay(type.equals(".ogg"));
+		subtitleRow.setDisplay(type.equals(".ogg"));
+		if (type.equals(".ogg")) events(event, subtitle);
 		NewThing ask = new NewThing("ucm.editor.asset.new." + folder, "ucm.editor.asset.hint." + folder, name -> taken(id.apply(name)),
-				name -> send(id.apply(name), bytes), useRow, note()) {
+				name -> send(id.apply(name), bytes, subtitle.getValue().trim(), event.getValue()), useRow, eventRow, subtitleRow, note()) {
 			// dots in a sound name read as folders in the event id
 			@Override
 			String name(String typed) {
@@ -99,6 +113,28 @@ class Assets {
 		ask.suggest(StringUtils.left(ask.name(fileName), 64));
 		ask.setId("new_asset");
 		screen.show(ask);
+	}
+
+	static TextField subtitleField() {
+		TextField field = new TextField().setTextRegexValidator(".{0," + SoundEvents.MAX_SUBTITLE + "}");
+		field.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.asset.subtitle.hint")));
+		field.style(s -> s.tooltips(Component.translatable("ucm.editor.asset.subtitle.tooltip")));
+		return field;
+	}
+
+	// any sound id of the namespace gets us its events
+	private static void events(Selector<String> event, TextField subtitle) {
+		String id = PackPicker.namespace() + ":sounds/new.ogg";
+		EditorClient.sound = null;
+		PacketDistributor.sendToServer(new EditorAskSoundPayload(EditorClient.pack, id));
+		Map<String, String> subtitles = new LinkedHashMap<>();
+		event.addEventListener(UIEvents.TICK, e -> {
+			SoundEvents.Info info = EditorClient.sound;
+			if (!subtitles.isEmpty() || info == null || !info.id().equals(id) || info.events().isEmpty()) return;
+			subtitles.putAll(info.events());
+			event.setCandidates(Stream.concat(Stream.of(""), subtitles.keySet().stream()).toList());
+		});
+		event.setOnValueChanged(picked -> subtitle.setText(subtitles.getOrDefault(picked, ""), false));
 	}
 
 	void language() {
@@ -137,9 +173,9 @@ class Assets {
 		return taken ? Component.translatable("ucm.animator.new.taken", id.substring(id.lastIndexOf('/') + 1)) : null;
 	}
 
-	private void send(String id, byte[] bytes) {
+	private void send(String id, byte[] bytes, String subtitle, String event) {
 		if (screen.waiting()) return;
-		boolean sent = PackTransfer.send(bytes, new EditorUploadPayload(EditorClient.pack, id));
+		boolean sent = PackTransfer.send(bytes, new EditorUploadPayload(EditorClient.pack, id, subtitle, event));
 		if (sent) adding = id;
 		screen.say(Component.translatable(sent ? "ucm.editor.asset.adding" : "ucm.editor.zip.busy"));
 	}

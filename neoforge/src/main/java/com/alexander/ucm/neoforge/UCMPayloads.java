@@ -4,7 +4,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 final class UCMPayloads {
 	static void register(RegisterPayloadHandlersEvent event) {
-		event.registrar("35")
+		event.registrar("36")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)
@@ -19,6 +19,7 @@ final class UCMPayloads {
 			.playToClient(EditorSectionPayload.TYPE, EditorSectionPayload.CODEC, EditorSectionPayload::handle)
 			.playToClient(EditorAiNamesPayload.TYPE, EditorAiNamesPayload.CODEC, EditorAiNamesPayload::handle)
 			.playToClient(EditorErrorsPayload.TYPE, EditorErrorsPayload.CODEC, EditorErrorsPayload::handle)
+			.playToClient(EditorSoundPayload.TYPE, EditorSoundPayload.CODEC, EditorSoundPayload::handle)
 			.playToClient(EditorResultPayload.TYPE, EditorResultPayload.CODEC, EditorResultPayload::handle)
 			.playToClient(AnimationFilesPayload.TYPE, AnimationFilesPayload.CODEC, AnimationFilesPayload::handle)
 			.playToClient(MoveFilesPayload.TYPE, MoveFilesPayload.CODEC, MoveFilesPayload::handle)
@@ -54,6 +55,8 @@ final class UCMPayloads {
 			.playToServer(EditorMakePackPayload.TYPE, EditorMakePackPayload.CODEC, EditorMakePackPayload::handle)
 			.playToServer(EditorPiecePayload.TYPE, EditorPiecePayload.CODEC, EditorPiecePayload::handle)
 			.playToServer(EditorUploadPayload.TYPE, EditorUploadPayload.CODEC, EditorUploadPayload::handle)
+			.playToServer(EditorAskSoundPayload.TYPE, EditorAskSoundPayload.CODEC, EditorAskSoundPayload::handle)
+			.playToServer(EditorChangeSoundPayload.TYPE, EditorChangeSoundPayload.CODEC, EditorChangeSoundPayload::handle)
 			.playToServer(EditorCopyPayload.TYPE, EditorCopyPayload.CODEC, EditorCopyPayload::handle)
 			.playToServer(EditorChangePackPayload.TYPE, EditorChangePackPayload.CODEC, EditorChangePackPayload::handle)
 			.playToServer(EditorAskIconPayload.TYPE, EditorAskIconPayload.CODEC, EditorAskIconPayload::handle)

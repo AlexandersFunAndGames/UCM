@@ -1,12 +1,10 @@
 package com.alexander.ucm.editor;
 
 import com.alexander.ucm.script.compile.LoadError;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.GsonHelper;
 import net.minecraft.util.PngInfo;
 import org.apache.commons.lang3.StringUtils;
 
@@ -18,7 +16,6 @@ import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 public final class AssetFiles {
@@ -66,11 +63,11 @@ public final class AssetFiles {
 			}).toList();
 	}
 
-	static void write(Path pack, ResourceLocation file, Path path, byte[] bytes) throws IOException {
+	static void write(Path path, byte[] bytes, SoundEvents sounds) throws IOException {
 		Path uploaded = path.resolveSibling(path.getFileName() + ".tmp");
 		try {
 			Files.write(uploaded, bytes);
-			soundAdded(pack, file);
+			sounds.save();
 			Files.move(uploaded, path, StandardCopyOption.REPLACE_EXISTING);
 		} finally {
 			Files.deleteIfExists(uploaded);
@@ -80,56 +77,13 @@ public final class AssetFiles {
 	@Nullable
 	public static String scriptId(ResourceLocation file) {
 		String path = file.getPath();
-		if (path.startsWith("sounds/")) return file.getNamespace() + ":" + event(file);
+		if (path.startsWith("sounds/")) return file.getNamespace() + ":" + SoundEvents.event(file);
 		if (path.startsWith("textures/particle/")) return file.getNamespace() + ":" + path.substring("textures/particle/".length(), path.length() - ".png".length());
 		return null;
 	}
 
-	private static String event(ResourceLocation sound) {
-		return name(sound).replace('/', '.');
-	}
-
-	private static String name(ResourceLocation sound) {
+	static String name(ResourceLocation sound) {
 		return sound.getPath().substring("sounds/".length(), sound.getPath().length() - ".ogg".length());
-	}
-
-	static void soundAdded(Path pack, ResourceLocation file) throws IOException {
-		changeSounds(pack, file, sounds -> {
-			if (sounds.has(event(file))) return false;
-			sounds.add(event(file), entry(file));
-			return true;
-		});
-	}
-
-	static void soundRemoved(Path pack, ResourceLocation file) throws IOException {
-		changeSounds(pack, file, sounds -> entry(file).equals(sounds.get(event(file))) && sounds.remove(event(file)) != null);
-	}
-
-	// throws on a broken sounds.json before the file is moved or deleted
-	static void checkSounds(Path pack, ResourceLocation file) throws IOException {
-		changeSounds(pack, file, sounds -> false);
-	}
-
-	private static JsonObject entry(ResourceLocation file) {
-		JsonArray files = new JsonArray();
-		// without the namespace the game looks in minecraft
-		files.add(file.getNamespace() + ":" + name(file));
-		JsonObject entry = new JsonObject();
-		entry.add("sounds", files);
-		return entry;
-	}
-
-	private static void changeSounds(Path pack, ResourceLocation file, Predicate<JsonObject> change) throws IOException {
-		if (!file.getPath().startsWith("sounds/")) return;
-		Path json = pack.resolve("assets").resolve(file.getNamespace()).resolve("sounds.json"), written = json.resolveSibling("sounds.json.tmp");
-		JsonObject sounds = Files.exists(json) ? GsonHelper.parse(Files.readString(json)) : new JsonObject();
-		if (!change.test(sounds)) return;
-		try {
-			Files.writeString(written, EditorFiles.pretty(sounds) + "\n");
-			Files.move(written, json, StandardCopyOption.REPLACE_EXISTING);
-		} finally {
-			Files.deleteIfExists(written);
-		}
 	}
 
 	private AssetFiles() {

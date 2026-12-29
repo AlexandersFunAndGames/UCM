@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.ai.AiNames;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
+import com.alexander.ucm.editor.SoundEvents;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.editor.anim.MobAttack;
 import com.alexander.ucm.editor.model.ScriptFile;
@@ -43,6 +44,8 @@ public final class EditorClient {
 	public static EditorFiles.Result result;
 	private static final AiNames NO_NAMES = new AiNames(List.of(), List.of());
 	public static EditorAiNamesPayload aiNames = new EditorAiNamesPayload(List.of(), NO_NAMES);
+	@Nullable
+	public static SoundEvents.Info sound;
 	@Nullable
 	public static Listener listener;
 	public static List<MobAttack> mobAttacks = List.of();
@@ -194,6 +197,7 @@ public final class EditorClient {
 		source = null;
 		result = null;
 		aiNames = new EditorAiNamesPayload(List.of(), NO_NAMES);
+		sound = null;
 	}
 
 	private static void openEditor() {

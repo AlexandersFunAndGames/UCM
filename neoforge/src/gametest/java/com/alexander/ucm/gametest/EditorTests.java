@@ -172,8 +172,8 @@ public class EditorTests {
 		String hit = "ucmgametest_assets:sounds/hit.ogg", copy = "ucmgametest_assets:sounds/hit_copy.ogg", lang = "ucmgametest_assets:lang/en_us";
 		byte[] first = {'O', 'g', 'g', 'S', 1}, second = {'O', 'g', 'g', 'S', 2};
 		List<EditorFiles.Result> results = new ArrayList<>();
-		EditorFiles.upload(server, EditorFiles.PACK, hit, first,
-			a -> EditorFiles.upload(server, EditorFiles.PACK, hit, second,
+		EditorFiles.upload(server, EditorFiles.PACK, hit, first, "", "",
+			a -> EditorFiles.upload(server, EditorFiles.PACK, hit, second, "", "",
 				b -> EditorFiles.copy(server, EditorFiles.PACK, hit, copy,
 					c -> EditorFiles.copy(server, EditorFiles.PACK, hit, copy,
 						d -> EditorFiles.save(server, EditorFiles.PACK, lang, "{\"mine.count\": 5}", "null",
