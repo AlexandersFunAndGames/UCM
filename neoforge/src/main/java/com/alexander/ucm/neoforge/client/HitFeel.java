@@ -47,7 +47,7 @@ public final class HitFeel {
 	}
 
 	// without a source, both is only the entity itself
-	private static List<Entity> who(EffectFile.Who who, @Nullable Entity anchor, @Nullable Entity source) {
+	static List<Entity> who(EffectFile.Who who, @Nullable Entity anchor, @Nullable Entity source) {
 		Stream<Entity> about = switch (who) {
 			case SELF -> Stream.of(anchor);
 			case SOURCE -> Stream.of(source);

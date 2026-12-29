@@ -100,6 +100,27 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 			implements Layer {
 	}
 
+	// color is 0xRRGGBB, size is the height of one bar as a part of the view
+	public record Screen(float time, Filter filter, Look look, int color, FormulaNumber strength, float fadeIn, float length, float fadeOut,
+			Blend blend, @Nullable ResourceLocation texture, float size, Who who) implements Layer {
+		public enum Look {
+			TINT, FLASH, VIGNETTE, TEXTURE, BARS
+		}
+
+		// age and stoppedAt count from the layer's start, stoppedAt is infinity while it runs
+		public float envelope(float age, boolean held, float stoppedAt) {
+			if (age > stoppedAt) return envelope(stoppedAt, held, Float.POSITIVE_INFINITY) * left(age - stoppedAt);
+			if (age < 0) return 0;
+			float end = held && length == 0 ? Float.POSITIVE_INFINITY : fadeIn + length;
+			if (age >= end) return left(age - end);
+			return age < fadeIn ? age / fadeIn : 1;
+		}
+
+		private float left(float since) {
+			return since < fadeOut ? 1 - since / fadeOut : 0;
+		}
+	}
+
 	public static Map<ResourceLocation, EffectFile> load(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, ParticleFile> particles,
 		Set<ResourceLocation> particleFiles, @Nullable Materials.Known materials, Function<ResourceLocation, Parser> parsers) {
 		Map<ResourceLocation, EffectFile> effects = new TreeMap<>();

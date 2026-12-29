@@ -78,7 +78,9 @@ public final class AssetFiles {
 	public static String scriptId(ResourceLocation file) {
 		String path = file.getPath();
 		if (path.startsWith("sounds/")) return file.getNamespace() + ":" + SoundEvents.event(file);
-		if (path.startsWith("textures/particle/")) return file.getNamespace() + ":" + path.substring("textures/particle/".length(), path.length() - ".png".length());
+		for (String folder : List.of("textures/particle/", "textures/screen/")) {
+			if (path.startsWith(folder)) return file.getNamespace() + ":" + path.substring(folder.length(), path.length() - ".png".length());
+		}
 		return null;
 	}
 

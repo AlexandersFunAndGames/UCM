@@ -265,6 +265,37 @@ public class EffectTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void screenLayersLoadOrSayWhy(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "effects/looks", """
+				{"layers": [
+					{"type": "screen", "look": "tint"},
+					{"type": "screen", "look": "flash"},
+					{"type": "screen", "look": "vignette"},
+					{"type": "screen", "look": "texture", "texture": "mypack:frost", "color": "#66ccff", "blend": "add", "who": "both"},
+					{"type": "screen", "look": "bars"}]}""",
+			"effects/look", "{\"layers\": [{\"type\": \"screen\", \"look\": \"blur\"}]}",
+			"effects/missing", "{\"layers\": [{\"type\": \"screen\", \"look\": \"texture\"}]}",
+			"effects/picture", "{\"layers\": [{\"type\": \"screen\", \"look\": \"tint\", \"texture\": \"mypack:frost\"}]}",
+			"effects/size", "{\"layers\": [{\"type\": \"screen\", \"look\": \"tint\", \"size\": 0.2}]}",
+			"effects/bars", "{\"layers\": [{\"type\": \"screen\", \"look\": \"bars\", \"blend\": \"add\"}]}",
+			"effects/never", "{\"layers\": [{\"type\": \"screen\", \"look\": \"tint\", \"fade_out\": 0}]}");
+		Map<String, String> errors = new HashMap<>();
+		scripts.errors().forEach(error -> errors.put(error.file().getPath(), error.path()));
+		helper.assertValueEqual(Map.of("effects/look", "layers[0].look", "effects/missing", "layers[0].texture", "effects/picture", "layers[0].texture",
+			"effects/size", "layers[0].size", "effects/bars", "layers[0].blend", "effects/never", "layers[0].length"), errors, "files with errors");
+		List<EffectFile.Screen> layers = scripts.effects().get(ResourceLocation.parse("ucmgametest:looks")).layers().stream()
+			.map(EffectFile.Screen.class::cast).toList();
+		helper.assertValueEqual(List.of(0xFFFFFF, 0xFFFFFF, 0, 0x66CCFF, 0), layers.stream().map(EffectFile.Screen::color).toList(), "colors");
+		helper.assertValueEqual(List.of(EffectFile.Blend.NORMAL, EffectFile.Blend.ADD, EffectFile.Blend.NORMAL, EffectFile.Blend.ADD, EffectFile.Blend.NORMAL),
+			layers.stream().map(EffectFile.Screen::blend).toList(), "blends");
+		helper.assertValueEqual(0.3F, layers.get(0).fadeOut(), "default fade_out");
+		helper.assertValueEqual(0.12F, layers.get(4).size(), "default size");
+		helper.assertValueEqual(EffectFile.Who.SELF, layers.get(0).who(), "default who");
+		helper.assertValueEqual(ResourceLocation.parse("mypack:frost"), layers.get(3).texture(), "texture");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
 	public static void materialsComeFromTags(GameTestHelper helper) {
 		Scripts scripts = MoveTests.load(helper, "functions/material",
 			"{\"params\": {\"e\": \"entity\"}, \"returns\": \"string\", \"result\": {\"type\": \"material_of\", \"of\": \"$e\"}}",

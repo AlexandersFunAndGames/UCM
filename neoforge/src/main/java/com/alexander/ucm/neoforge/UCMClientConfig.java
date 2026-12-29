@@ -39,7 +39,7 @@ public final class UCMClientConfig {
 		.defineInRange("hit_shake", 1.0, 0, 1);
 
 	public static final ModConfigSpec.BooleanValue HIT_FLASH = BUILDER
-		.comment("Effects can flash a mob or player in a color. Turn it off if flashing bothers you")
+		.comment("Effects can flash a mob, a player or your screen in a color. Turn it off if flashing bothers you")
 		.translation("ucm.configuration.hit_flash")
 		.define("hit_flash", true);
 
@@ -47,6 +47,11 @@ public final class UCMClientConfig {
 		.comment("Effects can draw a trail behind a swinging weapon or limb. Off hides them")
 		.translation("ucm.configuration.weapon_trails")
 		.define("weapon_trails", true);
+
+	public static final ModConfigSpec.DoubleValue SCREEN_EFFECTS = BUILDER
+		.comment("How strong tints, vignettes, black bars and other things effects draw over your view are. 0 turns them off")
+		.translation("ucm.configuration.screen_effects")
+		.defineInRange("screen_effects", 1.0, 0, 1);
 
 	public static final ModConfigSpec.DoubleValue FOV_KICK = BUILDER
 		.comment("How much effects can change your field of view for a moment. 0 turns it off")

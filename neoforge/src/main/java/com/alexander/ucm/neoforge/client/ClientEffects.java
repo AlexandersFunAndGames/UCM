@@ -13,6 +13,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundManager;
@@ -106,6 +107,7 @@ public final class ClientEffects {
 		// the particle engine stops in a tick freeze, its queue would only grow
 		if (minecraft.isPaused() || minecraft.level == null || !minecraft.level.tickRateManager().runsNormally()) return;
 		Trails.tick();
+		ScreenEffects.tick();
 		running.removeIf(effect -> !effect.tick());
 	}
 
@@ -122,6 +124,7 @@ public final class ClientEffects {
 		running.clear();
 		waiting.clear();
 		Trails.clear();
+		ScreenEffects.clear();
 		AnchorPoints.clear();
 		PoseHold.clear();
 		HitFlash.clear();
@@ -153,6 +156,7 @@ public final class ClientEffects {
 		private final int fadeOut;
 		private final List<LayerSound> loops = new ArrayList<>();
 		private final List<Ribboned> trails = new ArrayList<>();
+		private final List<ScreenEffects.Shown> screens = new ArrayList<>();
 		private int age;
 		private int stoppedAt = -1;
 
@@ -170,6 +174,7 @@ public final class ClientEffects {
 			for (EffectFile.Layer layer : file.layers()) {
 				if (layer instanceof EffectFile.Sound sound) longest = Math.max(longest, ticks(sound.fadeOut()));
 				if (layer instanceof EffectFile.Trail trail) longest = Math.max(longest, fadeTicks(trail));
+				if (layer instanceof EffectFile.Screen screen) longest = Math.max(longest, Mth.ceil(screen.fadeOut() * 20) + 1);
 			}
 			fadeOut = longest;
 		}
@@ -186,18 +191,24 @@ public final class ClientEffects {
 			return held && stoppedAt < 0 && anchor == entity;
 		}
 
-		// it stays around until its sounds and trails have faded
+		// it stays around until its sounds, trails and screen layers have faded
 		private void stop() {
 			if (stoppedAt < 0) stoppedAt = age;
 			trails.forEach(trail -> trail.laying.stop());
+			// one shot layers end on their own, just not after a respawn
+			if (held || anchor instanceof LocalPlayer) screens.forEach(ScreenEffects.Shown::stop);
 		}
 
-		// loops and trails that began before this player saw the entity
+		// loops, trails and screen layers that began before this player saw the entity
 		private void joinLate() {
 			life.age(age);
 			for (EffectFile.Layer layer : file.layers()) {
 				if (layer instanceof EffectFile.Sound sound && sound.loop() && ticks(sound.time()) < age && wanted(sound)) play(sound);
 				if (layer instanceof EffectFile.Trail trail && ticks(trail.time()) < age && wanted(trail)) lay(trail);
+				if (layer instanceof EffectFile.Screen screen && ticks(screen.time()) < age && wanted(screen)
+						&& (screen.length() == 0 || age < ticks(screen.time() + screen.fadeIn() + screen.length() + screen.fadeOut()))) {
+					show(screen, age - ticks(screen.time()));
+				}
 			}
 		}
 
@@ -209,6 +220,7 @@ public final class ClientEffects {
 			}
 			life.age(age);
 			trails.forEach(trail -> trail.laying.alpha(life.get(trail.layer.alpha())));
+			screens.forEach(screen -> screen.strength(life.get(screen.layer().strength())));
 			if (stoppedAt >= 0) {
 				age++;
 				return age - stoppedAt < fadeOut;
@@ -222,6 +234,7 @@ public final class ClientEffects {
 					if (particles.until() > 0) last = Math.max(start, ticks(particles.until()));
 					else if (held) last = Integer.MAX_VALUE;
 				}
+				if (layer instanceof EffectFile.Screen screen) last = start + ticks(screen.fadeIn() + screen.length() + screen.fadeOut());
 				more |= last > age;
 				boolean again = every > 0 && age > start && age <= last && (age - start) % every == 0;
 				if (age != start && !again || !wanted(layer)) continue;
@@ -236,6 +249,7 @@ public final class ClientEffects {
 					case EffectFile.Flash flash -> HitFeel.flash(flash, anchor, source, life.get(flash.strength()));
 					case EffectFile.Camera camera -> HitFeel.camera(camera, anchor, position(), source, life.get(camera.shake()),
 						life.get(camera.punch()), life.get(camera.fov()));
+					case EffectFile.Screen screen -> show(screen, 0);
 				}
 			}
 			for (Ribboned trail : trails) {
@@ -244,6 +258,12 @@ public final class ClientEffects {
 			}
 			age++;
 			return more;
+		}
+
+		// only ever on the player's own view
+		private void show(EffectFile.Screen layer, int since) {
+			if (!HitFeel.who(layer.who(), anchor, source).contains(Minecraft.getInstance().player)) return;
+			screens.add(ScreenEffects.show(layer, held, since, life.get(layer.strength())));
 		}
 
 		private void lay(EffectFile.Trail layer) {

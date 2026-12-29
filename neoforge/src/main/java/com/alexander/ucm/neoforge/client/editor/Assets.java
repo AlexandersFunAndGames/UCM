@@ -40,7 +40,7 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 class Assets {
-	private static final String PARTICLES = "textures/particle/", OTHERS = "textures/";
+	private static final String PARTICLES = "textures/particle/", SCREENS = "textures/screen/", OTHERS = "textures/";
 
 	private final EditorScreen screen;
 	@Nullable
@@ -87,8 +87,12 @@ class Assets {
 	}
 
 	private void ask(String folder, String type, String fileName, byte[] bytes) {
-		Selector<String> use = new Dropdown<String>().setCandidates(List.of(PARTICLES, OTHERS)).setSelected(PARTICLES, false);
-		use.setCandidateUIProvider(in -> new Label().setText(in.equals(OTHERS) ? "ucm.editor.asset.use.other" : "ucm.editor.asset.use.particle"));
+		Selector<String> use = new Dropdown<String>().setCandidates(List.of(PARTICLES, SCREENS, OTHERS)).setSelected(PARTICLES, false);
+		use.setCandidateUIProvider(in -> new Label().setText(switch (in) {
+			case PARTICLES -> "ucm.editor.asset.use.particle";
+			case SCREENS -> "ucm.editor.asset.use.screen";
+			default -> "ucm.editor.asset.use.other";
+		}));
 		UIElement useRow = EditorScreen.field("ucm.editor.asset.use", use);
 		useRow.setDisplay(type.equals(".png"));
 		UnaryOperator<String> id = name -> PackPicker.namespace() + ":" + (type.equals(".png") ? use.getValue() : "sounds/") + name + type;

@@ -33,7 +33,7 @@ import java.util.Set;
 
 final class EffectParser {
 	private static final int MAX_LAYERS = 16, MAX_WEIGHT = 1000;
-	private static final float LONGEST = 600, LONGEST_FADE = 60, LONGEST_KICK = 5, SHORTEST_EVERY = 0.05F, FARTHEST_PIXELS = 1024;
+	private static final float LONGEST = 600, LONGEST_FADE = 60, LONGEST_KICK = 5, LONGEST_SCREEN_FADE = 5, SHORTEST_EVERY = 0.05F, FARTHEST_PIXELS = 1024;
 	private static final Set<String> SOUND_KEYS = keys("sound", "volume", "pitch", "pitch_spread", "source", "follow", "loop", "fade_in", "fade_out");
 	private static final Set<String> PARTICLE_KEYS = keys("particle", "count", "offset", "spread", "motion", "follow", "every", "until", "values", "anchor",
 		"hand");
@@ -42,6 +42,7 @@ final class EffectParser {
 	private static final Set<String> HITSTOP_KEYS = keys("length", "jitter", "who");
 	private static final Set<String> FLASH_KEYS = keys("color", "strength", "length", "who");
 	private static final Set<String> CAMERA_KEYS = keys("shake", "punch", "fov", "length", "who");
+	private static final Set<String> SCREEN_KEYS = keys("look", "color", "strength", "fade_in", "length", "fade_out", "blend", "texture", "size", "who");
 
 	private static Set<String> keys(String... own) {
 		Set<String> keys = new HashSet<>(List.of(own));
@@ -106,7 +107,8 @@ final class EffectParser {
 		if (type.equals("hitstop")) return hitstop(layer, at + ".");
 		if (type.equals("flash")) return flash(layer, at + ".");
 		if (type.equals("camera")) return camera(layer, at + ".");
-		return parser.fail(at + ".type", "use one of sound, particle, trail, hitstop, flash, camera");
+		if (type.equals("screen")) return screen(layer, at + ".");
+		return parser.fail(at + ".type", "use one of sound, particle, trail, hitstop, flash, camera, screen");
 	}
 
 	private EffectFile.Sound sound(JsonObject json, String at) {
@@ -184,7 +186,7 @@ final class EffectParser {
 			anchor(json, at, "from", EffectFile.Anchor.Point.BLADE_BASE), anchor(json, at, "to", EffectFile.Anchor.Point.BLADE_TIP), hand(json, at),
 			color, color(json, at, "end_color", color), number(json, at, "alpha", 0.8F, 0, 1), ranged(json, at, "linger", 0.2F, 0.05F, 2),
 			ranged(json, at, "width", 1, 0.1F, 4), json.has("texture") ? parser.id(json.get("texture"), at + "texture", ResourceLocation.DEFAULT_NAMESPACE) : null,
-			blend(json, at), !json.has("glow") || flag(json, at, "glow"));
+			blend(json, at, EffectFile.Blend.ADD), !json.has("glow") || flag(json, at, "glow"));
 	}
 
 	@Nullable
@@ -244,8 +246,8 @@ final class EffectParser {
 		return InteractionHand.MAIN_HAND;
 	}
 
-	private EffectFile.Blend blend(JsonObject json, String at) {
-		if (!json.has("blend")) return EffectFile.Blend.ADD;
+	private EffectFile.Blend blend(JsonObject json, String at, EffectFile.Blend fallback) {
+		if (!json.has("blend")) return fallback;
 		String blend = json.get("blend") instanceof JsonPrimitive p ? p.getAsString() : "";
 		if (blend.equals("normal")) return EffectFile.Blend.NORMAL;
 		if (!blend.equals("add")) parser.fail(at + "blend", "use \"add\" or \"normal\"");
@@ -270,6 +272,33 @@ final class EffectParser {
 		return new EffectFile.Camera(seconds(json, at, "time", LONGEST), filter(json, at),
 			number(json, at, "shake", 0, 0, MoveParser.MAX_SHAKE), number(json, at, "punch", 0, -30, 30), number(json, at, "fov", 0, -0.5F, 0.5F),
 			json.has("length") ? seconds(json, at, "length", LONGEST_KICK) : 0.25F, who(json, at));
+	}
+
+	@Nullable
+	private EffectFile.Screen screen(JsonObject json, String at) {
+		checkKeys(json, at, SCREEN_KEYS);
+		EffectFile.Screen.Look look = look(json.get("look"));
+		if (look == null) return parser.fail(at + "look", "use \"tint\", \"flash\", \"vignette\", \"texture\" or \"bars\"");
+		boolean bars = look == EffectFile.Screen.Look.BARS, textured = look == EffectFile.Screen.Look.TEXTURE;
+		if (!textured && json.has("texture")) parser.fail(at + "texture", "only the texture look uses a texture");
+		if (!bars && json.has("size")) parser.fail(at + "size", "only the bars look uses a size");
+		if (bars && json.has("blend")) parser.fail(at + "blend", "bars don't blend");
+		float fadeIn = seconds(json, at, "fade_in", LONGEST_SCREEN_FADE), length = seconds(json, at, "length", LONGEST),
+			fadeOut = ranged(json, at, "fade_out", 0.3F, 0, LONGEST_SCREEN_FADE);
+		if (fadeIn + length + fadeOut == 0) parser.fail(at + "length", "fade_in, length and fade_out can't all be 0, give one of them some time");
+		return new EffectFile.Screen(seconds(json, at, "time", LONGEST), filter(json, at), look,
+			color(json, at, "color", bars || look == EffectFile.Screen.Look.VIGNETTE ? 0 : 0xFFFFFF), number(json, at, "strength", 1, 0, 1),
+			fadeIn, length, fadeOut, blend(json, at, look == EffectFile.Screen.Look.FLASH ? EffectFile.Blend.ADD : EffectFile.Blend.NORMAL),
+			textured ? parser.id(json.get("texture"), at + "texture", ResourceLocation.DEFAULT_NAMESPACE) : null,
+			ranged(json, at, "size", 0.12F, 0, 0.5F), who(json, at));
+	}
+
+	@Nullable
+	private static EffectFile.Screen.Look look(@Nullable JsonElement value) {
+		for (EffectFile.Screen.Look look : EffectFile.Screen.Look.values()) {
+			if (value instanceof JsonPrimitive p && p.getAsString().equals(look.name().toLowerCase(Locale.ROOT))) return look;
+		}
+		return null;
 	}
 
 	private EffectFile.Who who(JsonObject json, String at) {
