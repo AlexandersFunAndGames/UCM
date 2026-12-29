@@ -5,6 +5,8 @@ import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.attack.PlayerAttacks;
+import com.alexander.ucm.effect.EffectFile;
+import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.mixin.AttributeInstanceAccessor;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -39,7 +41,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -391,6 +395,8 @@ public final class Hits {
 		Deque<Runnable> undo = swap
 			? swapModifiers(player.getMainHandItem(), player.getOffhandItem(), player.getAttributes()::getInstance) : new ArrayDeque<>();
 		if (swap) swapHands(player, slot);
+		float health = entity.getHealth() + entity.getAbsorptionAmount();
+		float dealt;
 		boolean hurt;
 		try {
 			if (scale > 0) {
@@ -404,6 +410,7 @@ public final class Hits {
 				if (landed) player.setLastHurtMob(entity);
 			}
 			hurt = landed;
+			dealt = health - entity.getHealth() - entity.getAbsorptionAmount();
 		} finally {
 			hit = outerHit;
 			target = outerTarget;
@@ -421,7 +428,7 @@ public final class Hits {
 			waiting.clear();
 			queued.forEach(Runnable::run);
 		}
-		if (hurt) land(player, entity, with, open);
+		if (hurt) land(player, entity, with, open, dealt);
 		return hurt;
 	}
 
@@ -436,12 +443,15 @@ public final class Hits {
 		hit = with;
 		target = entity;
 		flight = null;
+		float health = entity.getHealth() + entity.getAbsorptionAmount();
+		float dealt;
 		boolean hurt;
 		try {
 			// Player.hurt refuses exactly 0, and a 0 damage stun has to land
 			damage.addOrUpdateTransientModifier(new AttributeModifier(DAMAGE,
 				Math.max(scale(with, open, first), 1.0E-6) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 			hurt = mob.doHurtTarget(entity);
+			dealt = health - entity.getHealth() - entity.getAbsorptionAmount();
 		} finally {
 			hit = outerHit;
 			target = outerTarget;
@@ -449,7 +459,7 @@ public final class Hits {
 			damage.removeModifier(DAMAGE);
 			if (outerDamage != null) damage.addTransientModifier(outerDamage);
 		}
-		if (hurt) land(mob, entity, with, open);
+		if (hurt) land(mob, entity, with, open, dealt);
 		return hurt;
 	}
 
@@ -457,7 +467,7 @@ public final class Hits {
 		return hit.damage() * (open ? hit.interrupt().damage() : 1) * (first ? 1 : hit.cleave());
 	}
 
-	private static void land(LivingEntity attacker, LivingEntity entity, Move.Hit hit, boolean open) {
+	private static void land(LivingEntity attacker, LivingEntity entity, Move.Hit hit, boolean open, float dealt) {
 		int hitstun = hit.hitstun();
 		if (open) {
 			Move.Interrupt interrupt = hit.interrupt();
@@ -468,6 +478,7 @@ public final class Hits {
 			feedback(attacker, entity, interrupt.sound(), interrupt.particle());
 		}
 		feedback(attacker, entity, hit.sound(), hit.particle());
+		if (hit.effect() != null) play(hit.effect(), entity, Math.max(0, dealt));
 		if (hitstun > 0) stun(entity, hitstun);
 	}
 
@@ -479,6 +490,13 @@ public final class Hits {
 			level.sendParticles(particle, entity.getX(), entity.getY(0.5), entity.getZ(),
 				20, entity.getBbWidth() / 2, entity.getBbHeight() / 4, entity.getBbWidth() / 2, 0.3);
 		}
+	}
+
+	private static void play(EffectFile effect, LivingEntity entity, float dealt) {
+		Map<String, Float> values = new HashMap<>(Map.of("damage", dealt, "health_share", Mth.clamp(dealt / entity.getMaxHealth(), 0, 1),
+			"killed", entity.isDeadOrDying() ? 1F : 0F));
+		values.keySet().retainAll(effect.values().defaults().keySet());
+		new PlayedEffect(effect.id(), entity.getId(), entity.position(), values).send((ServerLevel) entity.level());
 	}
 
 	// interrupts don't cancel native attacks, the stun just freezes them

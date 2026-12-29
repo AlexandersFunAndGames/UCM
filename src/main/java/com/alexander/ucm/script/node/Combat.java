@@ -1,6 +1,7 @@
 package com.alexander.ucm.script.node;
 
 import com.alexander.ucm.attack.PlayerAttacks;
+import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
@@ -40,6 +41,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
 import static com.alexander.ucm.script.ValueType.ENTITY;
@@ -70,7 +72,8 @@ final class Combat {
 		r.accept("attack", NodeType.action().in("attacker", LIVING).in("target", LIVING).optional("hand", STRING).in("damage", NUMBER, 1).in("knockback", NUMBER, 1)
 			.in("hitstun", NUMBER, 0).optional("crit", BOOLEAN).optional("ignore_iframes", BOOLEAN)
 			.in("cleave", NUMBER, 1).optional("interrupt", BOOLEAN).in("freeze", NUMBER, 0).in("shake", NUMBER, 0).optional("sound", IdKind.SOUND)
-			.optional("particle", IdKind.PARTICLE).optionalActions("landed").side(Side.SERVER).build(Combat::attack));
+			.optional("particle", IdKind.PARTICLE).in("sound_volume", NUMBER, 1).in("sound_pitch", NUMBER, 1)
+			.optional("effect", IdKind.CUSTOM_EFFECT).optionalActions("landed").side(Side.SERVER).build(Combat::attack));
 		r.accept("hitbox", NodeType.action().in("of", LIVING).in("shape", STRING).optional("range", NUMBER).optional("angle", NUMBER).optional("height", NUMBER).optional("size", VEC3)
 			.optional("offset", VEC3).in("yaw", NUMBER, 0).optional("allies", BOOLEAN).optionalName("target", "target").actions("actions")
 				.side(Side.SERVER).build(Combat::hitbox));
@@ -126,7 +129,9 @@ final class Combat {
 		BoolNode ignoreIframes = a.has("ignore_iframes") ? a.bool("ignore_iframes") : c -> false;
 		NumberNode cleave = a.number("cleave"), freeze = a.number("freeze"), shake = a.number("shake");
 		BoolNode interrupt = a.has("interrupt") ? a.bool("interrupt") : c -> false;
-		Move.Sound sound = a.has("sound") ? new Move.Sound(Holder.direct(SoundEvent.createVariableRangeEvent(id(a, "sound"))), 1, 1) : null;
+		Holder<SoundEvent> sound = a.has("sound") ? Holder.direct(SoundEvent.createVariableRangeEvent(id(a, "sound"))) : null;
+		NumberNode volume = a.number("sound_volume"), pitch = a.number("sound_pitch");
+		Function<Ctx, EffectFile> effect = a.has("effect") ? Effects.effectFile(a) : null;
 		ResourceLocation particle = a.has("particle") ? id(a, "particle") : null;
 		if (particle != null && !(BuiltInRegistries.PARTICLE_TYPE.get(particle) instanceof SimpleParticleType)) {
 			throw a.error("particle", "unknown particle '" + particle + "', or it needs extra settings like dust does");
@@ -149,7 +154,8 @@ final class Combat {
 			if (held != (int) held) throw new ScriptException("freeze can't be " + held + ", it's whole ticks", where);
 			Move.Interrupt cut = interrupt.eval(c) ? new Move.Interrupt(1, 0, null, null) : null;
 			Move.Hit hit = Move.Hit.plain(hand, scale, push, (int) ticks, ignoreIframes.eval(c), crit == null ? null : crit.eval(c))
-				.with(rest, cut, sound, particle);
+				.with(rest, cut, sound == null ? null : new Move.Sound(sound, Effects.positive("sound volume", volume, c, where),
+					Effects.positive("sound pitch", pitch, c, where)), particle, effect == null ? null : effect.apply(c));
 			if (e instanceof Player player) {
 				PlayerAttacks.Run run = PlayerAttacks.current(player);
 				// a spectator's attack puts their camera into the target

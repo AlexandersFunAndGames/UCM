@@ -1,5 +1,6 @@
 package com.alexander.ucm.script.compile;
 
+import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
@@ -211,6 +212,14 @@ public final class Args {
 
 	public Set<ResourceLocation> particleFiles() {
 		return compiler.particleFiles();
+	}
+
+	public Map<ResourceLocation, EffectFile> effects() {
+		return compiler.effects();
+	}
+
+	public Set<ResourceLocation> effectFiles() {
+		return compiler.effectFiles();
 	}
 
 	@Nullable

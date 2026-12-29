@@ -1,5 +1,7 @@
 package com.alexander.ucm.neoforge;
 
+import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
@@ -13,6 +15,7 @@ import net.neoforged.neoforge.attachment.AttachmentSyncHandler;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
 import net.neoforged.neoforge.attachment.IAttachmentSerializer;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 public final class UCMAttachments {
 	public static final AttachmentType<DataStore> DATA = AttachmentType.builder(DataStore::new)
@@ -104,6 +107,26 @@ public final class UCMAttachments {
 					entity.refreshDimensions();
 				}
 				return behaviors;
+			}
+		})
+		.build();
+
+	public static final AttachmentType<HeldEffects> EFFECTS = AttachmentType.builder(() -> HeldEffects.NONE)
+		.serialize(HeldEffects.CODEC, effects -> !effects.running().isEmpty())
+		// stays attached when empty like the behaviors, clients never hear of a removed one
+		.sync(new AttachmentSyncHandler<>() {
+			@Override
+			public void write(RegistryFriendlyByteBuf buf, HeldEffects effects, boolean initialSync) {
+				if (initialSync && effects.running().isEmpty()) return;
+				effects.write(buf, ServerLifecycleHooks.getCurrentServer().overworld().getGameTime());
+			}
+
+			@Override
+			public HeldEffects read(IAttachmentHolder holder, RegistryFriendlyByteBuf buf, HeldEffects previous) {
+				Entity entity = (Entity) holder;
+				HeldEffects effects = HeldEffects.read(buf, entity.level().getGameTime());
+				ClientEffects.hold(entity, effects);
+				return effects;
 			}
 		})
 		.build();

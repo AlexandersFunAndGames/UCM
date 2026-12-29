@@ -1,5 +1,7 @@
 package com.alexander.ucm.platform;
 
+import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.editor.EditorFiles;
@@ -111,6 +113,12 @@ public interface PlatformHelper {
 	void hitFeedback(ServerPlayer player, int freeze, float shake);
 
 	void customParticle(ServerPlayer player, CustomParticle particle);
+
+	void playEffect(ServerPlayer player, PlayedEffect effect);
+
+	HeldEffects heldEffects(Entity entity);
+
+	void setHeldEffects(Entity entity, HeldEffects effects);
 
 	void playAttack(ServerPlayer player, ResourceLocation attack, int sequence);
 

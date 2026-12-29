@@ -38,6 +38,10 @@ public final class ClientParticles {
 		particles = Map.of();
 	}
 
+	static Map<ResourceLocation, ParticleFile> loaded() {
+		return particles;
+	}
+
 	public static void spawn(CustomParticle sent) {
 		ParticleFile file = particles.get(sent.particle());
 		if (file == null) return;

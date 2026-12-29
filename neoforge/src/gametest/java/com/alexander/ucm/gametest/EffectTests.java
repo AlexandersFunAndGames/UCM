@@ -1,0 +1,211 @@
+package com.alexander.ucm.gametest;
+
+import com.alexander.ucm.Constants;
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.effect.PlayedEffect;
+import com.alexander.ucm.neoforge.EffectPayload;
+import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.Side;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.PlayLevelSoundEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.registration.ChannelAttributes;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Stream;
+
+@GameTestHolder("ucmgametest")
+@PrefixGameTestTemplate(false)
+public class EffectTests {
+	private static final String HIT = """
+		{"values": {"damage": 1}, "layers": [
+			{"type": "sound", "sound": ["minecraft:entity.pig.ambient", {"sound": "mypack:clang", "weight": 3}], "volume": "0.6 + v.damage / 20"},
+			{"type": "particle", "particle": "spark", "time": 0.2, "count": "4 + v.damage", "offset": [0, 1, 0], "values": {"heat": "v.damage / 10"}}]}""";
+
+	@GameTest(template = "empty")
+	public static void effectFilesLoadOrSayWhy(GameTestHelper helper) {
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		Stream.of(
+			Map.entry("one:particles/spark", "{\"texture\": \"flame\", \"values\": {\"heat\": 1}}"),
+			Map.entry("one:effects/hit", HIT),
+			Map.entry("one:effects/vanilla", "{\"layers\": [{\"type\": \"particle\", \"particle\": \"minecraft:flame\"}]}"),
+			Map.entry("one:effects/type", "{\"layers\": [{\"type\": \"shake\"}]}"),
+			Map.entry("one:effects/key", "{\"layers\": [{\"type\": \"sound\", \"sound\": \"a\", \"volum\": 1}]}"),
+			Map.entry("one:effects/value", "{\"layers\": [{\"type\": \"sound\", \"sound\": \"a\", \"volume\": \"v.damage\"}]}"),
+			Map.entry("one:effects/particle", "{\"layers\": [{\"type\": \"particle\", \"particle\": \"nope\"}]}"),
+			Map.entry("one:effects/missing", "{\"layers\": [{\"type\": \"particle\"}]}"),
+			Map.entry("one:effects/invalid", "{\"layers\": [{\"type\": \"particle\", \"particle\": \"Bad Name\"}]}"),
+			Map.entry("one:functions/unknown", """
+				{"params": {"e": "entity"}, "body": [{"type": "play_effect", "effect": "nope", "at": "$e"}]}""")
+		).forEach(entry -> files.put(ResourceLocation.parse(entry.getKey()), JsonParser.parseString(entry.getValue())));
+		Scripts scripts = Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
+		Map<String, String> errors = new HashMap<>();
+		scripts.errors().forEach(error -> errors.merge(error.file().getPath(), error.path() + ": " + error.message(), (a, b) -> a + " and " + b));
+		Map.of(
+			"effects/type", "layers[0].type: use \"sound\" or \"particle\"",
+			"effects/key", "layers[0].volum: unknown key 'volum'",
+			"effects/value", "layers[0].volume: there is no v.damage",
+			"effects/particle", "layers[0].particle: unknown custom particle 'one:nope'",
+			"effects/missing", "layers[0].particle: expected a name like",
+			"effects/invalid", "layers[0].particle: expected a name like",
+			"functions/unknown", "unknown effect 'one:nope'"
+		).forEach((file, wanted) -> helper.assertTrue(errors.getOrDefault(file, "no error").contains(wanted), file + " gave: " + errors.get(file)));
+		helper.assertValueEqual(7, errors.size(), "files with errors, they are " + errors);
+		helper.assertValueEqual(Set.of(ResourceLocation.parse("one:hit"), ResourceLocation.parse("one:vanilla")), scripts.effects().keySet(), "loaded effects");
+		helper.succeed();
+	}
+
+	// volume and pitch of the hit sounds
+	private static final List<String> HITS = new ArrayList<>();
+
+	static {
+		NeoForge.EVENT_BUS.addListener(PlayLevelSoundEvent.AtPosition.class, event -> {
+			if (event.getSound() != null && event.getSound().value().getLocation().equals(ResourceLocation.parse("ucmgametest:clang")))
+				HITS.add(event.getNewVolume() + " " + event.getNewPitch());
+		});
+	}
+
+	private static ServerPlayer player(GameTestHelper helper, Vec3 at) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(), ConnectionProtocol.PLAY).add(Constants.id("effect"));
+		player.moveTo(at);
+		return player;
+	}
+
+	private static List<PlayedEffect> sent(ServerPlayer player) {
+		EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+		// the server holds packets back while it ticks
+		channel.flushOutbound();
+		return channel.outboundMessages().stream()
+			.map(message -> message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof EffectPayload sent ? sent.effect() : null)
+			.filter(Objects::nonNull).toList();
+	}
+
+	@GameTest(template = "empty")
+	public static void playEffectReachesNearbyPlayers(GameTestHelper helper) {
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
+		ServerPlayer near = player(helper, pig.position().add(5, 0, 0)), far = player(helper, pig.position().add(100, 0, 0));
+		Scripts scripts = MoveTests.load(helper, "particles/spark", "{\"texture\": \"flame\", \"values\": {\"heat\": 1}}", "effects/hit", HIT,
+			"functions/play", """
+				{"params": {"e": "entity"}, "body": [{"type": "play_effect", "effect": "hit", "at": "$e", "values": {"damage": 8}}]}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "play_effect didn't compile: " + scripts.errors());
+		scripts.function(ResourceLocation.parse("ucmgametest:play")).invoke(new Ctx(0, 100_000), pig);
+		PlayedEffect wanted = new PlayedEffect(ResourceLocation.parse("ucmgametest:hit"), pig.getId(), pig.position(), Map.of("damage", 8F));
+		helper.assertValueEqual(List.of(wanted), sent(near), "what the near player got");
+		helper.assertValueEqual(List.of(), sent(far), "what the far player got");
+		for (ServerPlayer player : List.of(near, far)) helper.getLevel().getServer().getPlayerList().remove(player);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void heldEffectsRunUntilStopped(GameTestHelper helper) {
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
+		// only the aura is in the pack too
+		String aura = "{\"values\": {\"power\": 1}, \"layers\": [{\"type\": \"sound\", \"sound\": \"a\", \"loop\": true}]}";
+		Scripts scripts = MoveTests.load(helper, "effects/aura", aura, "effects/gone", aura,
+			"functions/start", """
+				{"params": {"e": "entity", "id": "string", "power": "number"}, "body": [
+					{"type": "start_effect", "effect": "$id", "on": "$e", "values": {"power": "$power"}}]}""",
+			"functions/stop", """
+				{"params": {"e": "entity"}, "body": [{"type": "stop_effect", "on": "$e", "effect": "aura"}]}""",
+			"functions/stop_all", """
+				{"params": {"e": "entity"}, "body": [{"type": "stop_effect", "on": "$e"}]}""",
+			"functions/playing", """
+				{"params": {"e": "entity", "id": "string"}, "returns": "boolean", "result": {"type": "effect_playing", "on": "$e", "effect": "$id"}}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "the held effect blocks didn't compile: " + scripts.errors());
+		run(scripts, "start", pig, "aura", 2.0);
+		run(scripts, "start", pig, "gone", 1.0);
+		helper.assertValueEqual(true, run(scripts, "playing", pig, "aura"), "playing after start_effect");
+		long start = helper.getLevel().getGameTime();
+		helper.runAfterDelay(5, () -> {
+			run(scripts, "start", pig, "aura", 3.0);
+			Pig loaded = EntityType.PIG.create(helper.getLevel());
+			loaded.load(pig.saveWithoutId(new CompoundTag()));
+			helper.assertValueEqual(Map.of(ResourceLocation.parse("ucmgametest:aura"), new HeldEffects.Held(Map.of("power", 3F), start)),
+				PlatformHelper.getInstance().heldEffects(loaded).running(), "effects after loading, without the one that lost its file");
+
+			CompoundTag edited = pig.saveWithoutId(new CompoundTag());
+			CompoundTag values = edited.getCompound("neoforge:attachments").getCompound("ucm:effects").getCompound("ucmgametest:aura").getCompound("values");
+			values.putFloat("power", Float.POSITIVE_INFINITY);
+			values.putFloat("undeclared", 1);
+			Pig broken = EntityType.PIG.create(helper.getLevel());
+			broken.load(edited);
+			helper.assertValueEqual(Map.of(ResourceLocation.parse("ucmgametest:aura"), new HeldEffects.Held(Map.of(), start)),
+				PlatformHelper.getInstance().heldEffects(broken).running(), "effects after loading bad values");
+
+			run(scripts, "stop", pig);
+			helper.assertValueEqual(false, run(scripts, "playing", pig, "aura"), "playing after stop_effect");
+			helper.assertValueEqual(true, run(scripts, "playing", pig, "gone"), "the other one after stop_effect");
+			run(scripts, "stop_all", pig);
+			helper.assertValueEqual(false, run(scripts, "playing", pig, "gone"), "playing after stopping all");
+
+			run(scripts, "start", pig, "aura", 1.0);
+			pig.kill();
+			helper.assertValueEqual(false, run(scripts, "playing", pig, "aura"), "playing after death");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void attackBlockPlaysItsEffect(GameTestHelper helper) {
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+		zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
+		Player attacker = helper.makeMockPlayer(GameType.SURVIVAL);
+		attacker.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1), punched = helper.spawnWithNoFreeWill(EntityType.PIG, 4, 1, 1);
+		ServerPlayer near = player(helper, pig.position().add(5, 0, 0));
+		Scripts scripts = MoveTests.load(helper, "effects/blood", """
+				{"values": {"damage": 0, "killed": 0, "health_share": 0}, "layers": [{"type": "sound", "sound": "a"}]}""",
+			"effects/bare", "{\"values\": {\"damage\": 0}, \"layers\": [{\"type\": \"sound\", \"sound\": \"a\"}]}",
+			"functions/hit", """
+				{"params": {"a": "living", "t": "living", "effect": "string", "power": "number"}, "body": [
+					{"type": "attack", "attacker": "$a", "target": "$t", "damage": 2, "knockback": 0, "ignore_iframes": true, "effect": "$effect",
+						"sound": "ucmgametest:clang", "sound_volume": {"type": "divide", "a": "$power", "b": 10}, "sound_pitch": 1.5}]}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "the attack block didn't compile: " + scripts.errors());
+		HITS.clear();
+		Vec3 first = pig.position();
+		run(scripts, "hit", zombie, pig, "blood", 8.0);
+		Vec3 second = pig.position();
+		run(scripts, "hit", zombie, pig, "blood", 20.0);
+		Vec3 third = punched.position();
+		run(scripts, "hit", attacker, punched, "bare", 10.0);
+		ResourceLocation blood = ResourceLocation.parse("ucmgametest:blood");
+		helper.assertValueEqual(List.of(
+			new PlayedEffect(blood, pig.getId(), first, Map.of("damage", 8F, "health_share", 0.8F, "killed", 0F)),
+			new PlayedEffect(blood, pig.getId(), second, Map.of("damage", 2F, "health_share", 0.2F, "killed", 1F)),
+			new PlayedEffect(ResourceLocation.parse("ucmgametest:bare"), punched.getId(), third, Map.of("damage", 8F))
+		), sent(near), "effects of the hits");
+		helper.assertValueEqual(List.of("0.8 1.5", "2.0 1.5", "1.0 1.5"), HITS, "hit sounds");
+		helper.getLevel().getServer().getPlayerList().remove(near);
+		helper.succeed();
+	}
+
+	private static Object run(Scripts scripts, String function, Object... args) {
+		return scripts.function(ResourceLocation.parse("ucmgametest:" + function)).invoke(new Ctx(0, 100_000), args);
+	}
+}

@@ -1,7 +1,8 @@
 package com.alexander.ucm.particle;
 
 import com.alexander.ucm.anim.AnimationValues;
-import com.alexander.ucm.particle.ParticleNumber.Three;
+import com.alexander.ucm.anim.molang.FormulaNumber;
+import com.alexander.ucm.anim.molang.FormulaNumber.Three;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -20,11 +21,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // seconds and blocks, the ends are null when nothing fades
-public record ParticleFile(ResourceLocation file, JsonObject json, ResourceLocation texture, Three motion, ParticleNumber speedSpread,
-		ParticleNumber gravity, ParticleNumber drag, @Nullable Three acceleration, @Nullable Three path,
-		ParticleNumber lifetime, ParticleNumber lifetimeSpread, ParticleNumber size, @Nullable ParticleNumber sizeEnd,
-		Three color, @Nullable Three colorEnd, ParticleNumber opacity, @Nullable ParticleNumber opacityEnd, ParticleNumber spin, ParticleNumber frameTime,
-		boolean glow, Collide collide, ParticleNumber bounciness, Face face, @Nullable Trail trail, @Nullable End onEnd, AnimationValues values, boolean formulas) {
+public record ParticleFile(ResourceLocation file, JsonObject json, ResourceLocation texture, Three motion, FormulaNumber speedSpread,
+		FormulaNumber gravity, FormulaNumber drag, @Nullable Three acceleration, @Nullable Three path,
+		FormulaNumber lifetime, FormulaNumber lifetimeSpread, FormulaNumber size, @Nullable FormulaNumber sizeEnd,
+		Three color, @Nullable Three colorEnd, FormulaNumber opacity, @Nullable FormulaNumber opacityEnd, FormulaNumber spin, FormulaNumber frameTime,
+		boolean glow, Collide collide, FormulaNumber bounciness, Face face, @Nullable Trail trail, @Nullable End onEnd, AnimationValues values, boolean formulas) {
 	public static final String PARTICLES = "particles/";
 
 	public enum Collide {
@@ -35,10 +36,10 @@ public record ParticleFile(ResourceLocation file, JsonObject json, ResourceLocat
 		CAMERA, MOTION, GROUND
 	}
 
-	public record Trail(ResourceLocation particle, ParticleNumber every) {
+	public record Trail(ResourceLocation particle, FormulaNumber every) {
 	}
 
-	public record End(ResourceLocation particle, ParticleNumber count) {
+	public record End(ResourceLocation particle, FormulaNumber count) {
 	}
 
 	public static Map<ResourceLocation, ParticleFile> load(Map<ResourceLocation, JsonElement> files, Function<ResourceLocation, Parser> parsers) {

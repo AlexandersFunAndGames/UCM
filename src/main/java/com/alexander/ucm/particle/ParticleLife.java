@@ -2,7 +2,8 @@ package com.alexander.ucm.particle;
 
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.molang.MolangContext;
-import com.alexander.ucm.particle.ParticleNumber.Three;
+import com.alexander.ucm.anim.molang.FormulaNumber;
+import com.alexander.ucm.anim.molang.FormulaNumber.Three;
 import com.alexander.ucm.script.CustomParticle;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -56,11 +57,11 @@ public final class ParticleLife {
 		context.values.put("life", life);
 	}
 
-	public float get(ParticleNumber number) {
+	public float get(FormulaNumber number) {
 		return number.get(context);
 	}
 
-	public float get(ParticleNumber from, @Nullable ParticleNumber to) {
+	public float get(FormulaNumber from, @Nullable FormulaNumber to) {
 		return to == null ? get(from) : Mth.lerp(life, get(from), get(to));
 	}
 

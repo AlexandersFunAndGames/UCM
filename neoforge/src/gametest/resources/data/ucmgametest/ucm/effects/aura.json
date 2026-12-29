@@ -1,0 +1,4 @@
+{
+	"values": {"power": 1},
+	"layers": [{"type": "sound", "sound": "minecraft:block.fire.ambient", "loop": true}]
+}

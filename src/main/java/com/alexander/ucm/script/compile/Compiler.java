@@ -1,5 +1,6 @@
 package com.alexander.ucm.script.compile;
 
+import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.input.PackKey;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.ActionNode;
@@ -48,6 +49,8 @@ public final class Compiler {
 	private final Set<ResourceLocation> packKeys;
 	private final Map<ResourceLocation, ParticleFile> particles;
 	private final Set<ResourceLocation> particleFiles;
+	private final Map<ResourceLocation, EffectFile> effects;
+	private final Set<ResourceLocation> effectFiles;
 	private final Set<ResourceLocation> savedDamageTypes;
 	private final List<LoadError> errors;
 	private final Set<ScriptFunction> calls = new HashSet<>();
@@ -62,7 +65,8 @@ public final class Compiler {
 	public Compiler(ResourceLocation file, Side side, @Nullable HolderLookup.Provider registries,
 		Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ValueType> types, Map<ResourceLocation, DataKey> keys,
 		Map<ResourceLocation, Table> tables, Set<ResourceLocation> packKeys, Map<ResourceLocation, ParticleFile> particles,
-		Set<ResourceLocation> particleFiles, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors) {
+		Set<ResourceLocation> particleFiles, Map<ResourceLocation, EffectFile> effects, Set<ResourceLocation> effectFiles,
+		Set<ResourceLocation> savedDamageTypes, List<LoadError> errors) {
 		this.file = file;
 		this.side = side;
 		this.registries = registries;
@@ -73,6 +77,8 @@ public final class Compiler {
 		this.packKeys = packKeys;
 		this.particles = particles;
 		this.particleFiles = particleFiles;
+		this.effects = effects;
+		this.effectFiles = effectFiles;
 		this.savedDamageTypes = savedDamageTypes;
 		this.errors = errors;
 		push();
@@ -88,6 +94,14 @@ public final class Compiler {
 
 	Set<ResourceLocation> particleFiles() {
 		return particleFiles;
+	}
+
+	Map<ResourceLocation, EffectFile> effects() {
+		return effects;
+	}
+
+	Set<ResourceLocation> effectFiles() {
+		return effectFiles;
 	}
 
 	public boolean failed() {

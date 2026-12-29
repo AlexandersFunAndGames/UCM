@@ -1,5 +1,6 @@
 package com.alexander.ucm.anim;
 
+import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.move.Fields;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.LoadError;
@@ -25,11 +26,12 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 	List<AnimationHitbox.Source> hitboxes, Map<ResourceLocation, List<AnimationMovement>> movements,
 	Map<ResourceLocation, List<AnimationWindow>> windows, Map<ResourceLocation, List<AnimationStop>> stops, Map<ResourceLocation, List<AnimationSkip>> skips,
 	Map<ResourceLocation, List<AnimationCarry>> carries, Map<ResourceLocation, AnimationValues> values, Map<ResourceLocation, PlayRows.Source> perPlay) {
-	private static final Set<String> KEYS = Set.of("events", "ticks", "hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "values");
-	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "values");
+	private static final Set<String> KEYS = Set.of("events", "ticks", "hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "effects", "values");
+	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "effects", "values");
 	private static final Set<String> HITBOX_SENT = HitboxRow.KEYS.stream().filter(key -> !key.equals("actions") && !key.equals("target")).collect(Collectors.toUnmodifiableSet());
 
-	public static AnimationRows parse(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, Set<ResourceLocation> keys, List<LoadError> errors) {
+	public static AnimationRows parse(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, Set<ResourceLocation> keys,
+		Map<ResourceLocation, EffectFile> effects, Set<ResourceLocation> effectFiles, List<LoadError> errors) {
 		AnimationRows rows = new AnimationRows(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
 			new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
 		new TreeMap<>(files).forEach((file, json) -> {
@@ -44,7 +46,10 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 				Animation animation = spots.get(new Where(file, "animations").child(entry.getKey()));
 				if (!animations.has(entry.getKey()))
 					parser.fail(where, "there's no animation '" + entry.getKey() + "' in this file, renaming it in Blockbench leaves the old name here");
-				else if (animation != null) rows.entry(animation, entry.getValue(), where, keys, parser, errors);
+				else if (animation != null) {
+					rows.entry(animation, entry.getValue(), where, keys, parser, errors);
+					checkEffects(animation, entry.getValue(), where, effects, effectFiles, parser, errors);
+				}
 			});
 		});
 		rows.events.sort(Comparator.comparing(AnimationEvent.Source::time));
@@ -81,6 +86,24 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		Set<String> taken = new HashSet<>(Set.of("this", "level"));
 		hitboxes.subList(before, hitboxes.size()).forEach(hitbox -> taken.add(hitbox.target()));
 		values.put(animation.id(), AnimationValues.parse(object.get("values"), where.child("values"), taken, parser));
+	}
+
+	// only clients run effect rows, parsed here to report mistakes
+	private static void checkEffects(Animation animation, JsonElement json, Where where, Map<ResourceLocation, EffectFile> effects,
+		Set<ResourceLocation> effectFiles, Parser parser, List<LoadError> errors) {
+		if (!(json instanceof JsonObject object) || !object.has("effects")) return;
+		PlayRows.Source source = PlayRows.Source.of(animation, object, where);
+		JsonElement rows = (source == null ? object : source.standIns()).get("effects");
+		AnimationEffect.parse(animation, rows, where.child("effects"), parser, errors, (row, at) -> {
+			EffectFile file = effects.get(row.effect());
+			if (file == null) {
+				parser.fail(at.child("effect"), EffectFile.unknown(row.effect(), effectFiles));
+				return;
+			}
+			row.values().keySet().forEach(name -> {
+				if (!file.values().defaults().containsKey(name)) parser.fail(at.child("values").child(name), row.effect() + " has no value '" + name + "'");
+			});
+		});
 	}
 
 	interface Rows<T> {
@@ -163,6 +186,11 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		sent(entry, "skips", row -> whole(row, AnimationSkip.KEYS));
 		sent(entry, "carry", row -> whole(row, AnimationCarry.KEYS));
 		sent(entry, "camera", row -> whole(row, AnimationCamera.KEYS));
+		sent(entry, "effects", row -> {
+			JsonObject effect = whole(row, AnimationEffect.KEYS);
+			// blocks stay on the server
+			return effect.get("effect") instanceof JsonPrimitive p && p.isString() ? effect : new JsonObject();
+		});
 		if (entry.get("windows") instanceof JsonObject windows) {
 			// a typo'd window would exist on clients but not the server
 			windows.entrySet().removeIf(window -> !(window.getValue() instanceof JsonObject object) || !AnimationWindow.KEYS.containsAll(object.keySet()));

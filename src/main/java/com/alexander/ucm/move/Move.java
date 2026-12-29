@@ -1,12 +1,12 @@
 package com.alexander.ucm.move;
 
 import com.alexander.ucm.anim.Easing;
+import com.alexander.ucm.effect.EffectFile;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -41,10 +41,6 @@ public final class Move {
 	}
 
 	public record Sound(Holder<SoundEvent> event, float volume, float pitch) {
-		// the server skips this player, their client plays it itself
-		public void play(Player player) {
-			player.level().playSound(player, player.getX(), player.getY(), player.getZ(), event, player.getSoundSource(), volume, pitch);
-		}
 	}
 
 	// forward, up, right from where the row started
@@ -148,18 +144,19 @@ public final class Move {
 
 	public record Hit(InteractionHand hand, Area area, List<Key> keys, float damage, float cleave, float knockback, int hitstun,
 		boolean ignoreIframes, @Nullable Boolean crit, @Nullable Interrupt interrupt, float from, float to,
-			@Nullable Sound sound, @Nullable ResourceLocation particle, @Nullable Thrown thrown) {
+			@Nullable Sound sound, @Nullable ResourceLocation particle, @Nullable EffectFile effect, @Nullable Thrown thrown) {
 		public static Hit plain(InteractionHand hand, float damage, float knockback, int hitstun, boolean ignoreIframes, @Nullable Boolean crit) {
 			Area none = new Area(Shape.SPHERE, 0, 0, Vec3.ZERO, Vec3.ZERO, 0, 0);
-			return new Hit(hand, none, List.of(), damage, 1, knockback, hitstun, ignoreIframes, crit, null, 0, 1, null, null, null);
+			return new Hit(hand, none, List.of(), damage, 1, knockback, hitstun, ignoreIframes, crit, null, 0, 1, null, null, null, null);
 		}
 
-		public Hit with(float cleave, @Nullable Interrupt interrupt, @Nullable Sound sound, @Nullable ResourceLocation particle) {
-			return new Hit(hand, area, keys, damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, from, to, sound, particle, thrown);
+		public Hit with(float cleave, @Nullable Interrupt interrupt, @Nullable Sound sound, @Nullable ResourceLocation particle,
+			@Nullable EffectFile effect) {
+			return new Hit(hand, area, keys, damage, cleave, knockback, hitstun, ignoreIframes, crit, interrupt, from, to, sound, particle, effect, thrown);
 		}
 
 		public static Hit shape(InteractionHand hand, Area area, List<Key> keys, float from, float to, @Nullable Thrown thrown) {
-			return new Hit(hand, area, keys, 1, 1, 1, 0, false, null, null, from, to, null, null, thrown);
+			return new Hit(hand, area, keys, 1, 1, 1, 0, false, null, null, from, to, null, null, null, thrown);
 		}
 
 		public Sweep sweep() {

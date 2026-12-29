@@ -8,6 +8,9 @@ import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.effect.EffectFile;
+import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
@@ -64,6 +67,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 import static com.alexander.ucm.script.ValueType.ANY;
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
@@ -85,6 +89,13 @@ public final class Effects {
 		r.accept("custom_particle", NodeType.action().in("particle", IdKind.CUSTOM_PARTICLE).in("at", ANY).optional("level", LEVEL).in("count", NUMBER, 1)
 			.optional("spread", VEC3).optional("motion", VEC3).optional("follow", ENTITY).optional("force", BOOLEAN).args("values").side(Side.SERVER)
 			.build(Effects::customParticle));
+		r.accept("play_effect", NodeType.action().in("effect", IdKind.CUSTOM_EFFECT).in("at", ANY).optional("level", LEVEL).args("values").side(Side.SERVER)
+			.build(Effects::playEffect));
+		r.accept("start_effect", NodeType.action().in("effect", IdKind.CUSTOM_EFFECT).in("on", ENTITY).args("values").side(Side.SERVER)
+			.build(Effects::startEffect));
+		r.accept("stop_effect", NodeType.action().in("on", ENTITY).optional("effect", IdKind.CUSTOM_EFFECT).side(Side.SERVER).build(Effects::stopEffect));
+		r.accept("effect_playing", NodeType.value(BOOLEAN).in("on", ENTITY).in("effect", IdKind.CUSTOM_EFFECT).side(Side.SERVER)
+			.build(Effects::effectPlaying));
 		r.accept("play_sound", NodeType.action().id("sound", IdKind.SOUND).in("at", ANY).optional("level", LEVEL).optional("source", IdKind.SOUND_SOURCE)
 			.in("volume", NUMBER, 1).in("pitch", NUMBER, 1).side(Side.SERVER)
 			.build(Effects::playSound));
@@ -198,10 +209,7 @@ public final class Effects {
 			if (Double.isNaN(amount)) throw new ScriptException("count can't be NaN", where.get("count"));
 			Vec3 delta = spread == null ? Vec3.ZERO : finite("spread", (Vec3) spread.eval(c), where);
 			Vec3 push = motion == null ? Vec3.ZERO : speed("motion", (Vec3) motion.eval(c), where);
-			Map<String, Float> passed = AnimationValues.numbers(given(id, file.values().defaults(), values, c, valueWhere));
-			passed.forEach((key, value) -> {
-				if (!Float.isFinite(value)) throw new ScriptException("'" + key + "' of " + id + " can't be " + value, valueWhere.get(key));
-			});
+			Map<String, Float> passed = passed(id, file.values(), values, c, valueWhere);
 			boolean forced = force.eval(c);
 			int n = (int) Mth.clamp(amount, 0, CustomParticle.MAX_COUNT);
 			if (n == 0) return;
@@ -224,6 +232,109 @@ public final class Effects {
 	private static String unknownParticle(String name, String namespace, Set<ResourceLocation> files) {
 		ResourceLocation id = Parser.id(name, namespace);
 		return id == null ? "'" + name + "' isn't a name like " + namespace + ":spark" : ParticleFile.unknown(id, files);
+	}
+
+	private static ActionNode playEffect(Args a) {
+		Function<Ctx, EffectFile> effect = effectFile(a);
+		ValueNode<?> at = a.value("at");
+		Map<String, Where> where = a.wheres(), valueWhere = new HashMap<>();
+		boolean atEntity = ENTITY.accepts(a.type("at"));
+		if (!atEntity && a.type("at") != VEC3) throw a.error("at", "needs an entity or a position, but this is " + a.type("at").words());
+		if (!atEntity && !a.has("level")) throw a.error("level", "missing, playing at a position needs a level, like $level");
+		ValueNode<?> level = atEntity ? null : a.value("level");
+		ValueNode<?> position = atEntity ? null : a.value("at", VEC3);
+		Map<String, ValueNode<?>> values = values(a, valueWhere);
+		return c -> {
+			EffectFile file = effect.apply(c);
+			ResourceLocation id = file.id();
+			Entity e = null;
+			Vec3 pos;
+			ServerLevel l;
+			if (atEntity) {
+				e = (Entity) at.eval(c);
+				if (e == null) throw new ScriptException("\"at\" is empty", where.get("at"));
+				pos = e.position();
+				l = (ServerLevel) e.level();
+			} else {
+				pos = finite("at", (Vec3) position.eval(c), where);
+				l = (ServerLevel) level.eval(c);
+			}
+			Map<String, Float> passed = passed(id, file.values(), values, c, valueWhere);
+			new PlayedEffect(id, e == null ? PlayedEffect.NO_ENTITY : e.getId(), pos, passed).send(l);
+		};
+	}
+
+	private static ActionNode startEffect(Args a) {
+		Function<Ctx, EffectFile> effect = effectFile(a);
+		ValueNode<?> on = a.value("on");
+		Where where = a.where("on");
+		Map<String, Where> valueWhere = new HashMap<>();
+		Map<String, ValueNode<?>> values = values(a, valueWhere);
+		return c -> {
+			EffectFile file = effect.apply(c);
+			Entity e = effectEntity(on, c, where);
+			HeldEffects.start(e, file.id(), passed(file.id(), file.values(), values, c, valueWhere));
+		};
+	}
+
+	private static ActionNode stopEffect(Args a) {
+		Function<Ctx, EffectFile> effect = a.has("effect") ? effectFile(a) : null;
+		ValueNode<?> on = a.value("on");
+		Where where = a.where("on");
+		return c -> {
+			Entity e = effectEntity(on, c, where);
+			if (effect == null) HeldEffects.stopAll(e);
+			else HeldEffects.stop(e, effect.apply(c).id());
+		};
+	}
+
+	private static BoolNode effectPlaying(Args a) {
+		Function<Ctx, EffectFile> effect = effectFile(a);
+		ValueNode<?> on = a.value("on");
+		Where where = a.where("on");
+		return c -> PlatformHelper.getInstance().heldEffects(effectEntity(on, c, where)).running().containsKey(effect.apply(c).id());
+	}
+
+	private static Entity effectEntity(ValueNode<?> on, Ctx c, Where where) {
+		Entity e = (Entity) on.eval(c);
+		if (e == null) throw new ScriptException("\"on\" is empty", where);
+		return e;
+	}
+
+	static Function<Ctx, EffectFile> effectFile(Args a) {
+		ValueNode<?> name = a.value("effect");
+		Where where = a.where("effect");
+		Map<ResourceLocation, EffectFile> effects = a.effects();
+		Set<ResourceLocation> files = a.effectFiles();
+		String fixed = a.literal("effect"), namespace = where.file().getNamespace();
+		if (fixed != null && effect(effects, fixed, namespace) == null) throw a.error("effect", unknownEffect(fixed, namespace, files));
+		return c -> {
+			String wanted = (String) name.eval(c);
+			EffectFile file = effect(effects, wanted, namespace);
+			if (file == null) throw new ScriptException(unknownEffect(wanted, namespace, files), where);
+			return file;
+		};
+	}
+
+	@Nullable
+	private static EffectFile effect(Map<ResourceLocation, EffectFile> effects, String name, String namespace) {
+		ResourceLocation id = Parser.id(name, namespace);
+		return id == null ? null : effects.get(id);
+	}
+
+	private static String unknownEffect(String name, String namespace, Set<ResourceLocation> files) {
+		ResourceLocation id = Parser.id(name, namespace);
+		return id == null ? "'" + name + "' isn't a name like " + namespace + ":slash" : EffectFile.unknown(id, files);
+	}
+
+	// the numbers to send to a particle or effect
+	private static Map<String, Float> passed(ResourceLocation id, AnimationValues declared, Map<String, ValueNode<?>> values, Ctx c,
+		Map<String, Where> where) {
+		Map<String, Float> passed = AnimationValues.numbers(given(id, declared.defaults(), values, c, where));
+		passed.forEach((key, value) -> {
+			if (!Float.isFinite(value)) throw new ScriptException("'" + key + "' of " + id + " can't be " + value, where.get(key));
+		});
+		return passed;
 	}
 
 	static Vec3 finite(String name, Vec3 v, Map<String, Where> where) {
@@ -275,7 +386,7 @@ public final class Effects {
 		return source;
 	}
 
-	private static float positive(String name, NumberNode value, Ctx c, Where where) {
+	static float positive(String name, NumberNode value, Ctx c, Where where) {
 		double v = value.eval(c);
 		if (!Double.isFinite(v) || v < 0) throw new ScriptException(name + " can't be " + v, where);
 		return (float) v;

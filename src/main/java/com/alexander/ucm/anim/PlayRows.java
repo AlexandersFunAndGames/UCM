@@ -27,11 +27,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
-public record PlayRows(List<Double> results, List<HitboxRow> hitboxes, List<AnimationMovement> movements, List<AnimationCamera> cameras) {
-	private static final Set<String> KINDS = Set.of("hitboxes", "movement", "camera");
+public record PlayRows(List<Double> results, List<HitboxRow> hitboxes, List<AnimationMovement> movements, List<AnimationCamera> cameras,
+	List<AnimationEffect> effects) {
+	private static final Set<String> KINDS = Set.of("hitboxes", "movement", "camera", "effects");
 	private static final Set<String> FLAGS = Set.of("allies", "through_walls", "returns", "recall", "reset", "turn");
 	// the editor timeline draws the times
-	private static final Set<String> FIXED = Set.of("from", "to", "time", "actions", "target");
+	private static final Set<String> FIXED = Set.of("from", "to", "time", "actions", "target", "effect");
 	private static final int MAX_NESTING = 16;
 	private static int nesting;
 	public static final String FIXED_TIME = "times stay numbers, a value or a block can't go here";
@@ -162,7 +163,8 @@ public record PlayRows(List<Double> results, List<HitboxRow> hitboxes, List<Anim
 			for (int i = 0; i < fields.size(); i++) fields.get(i).fill(results.get(i));
 			Parser parser = new Parser(where.file(), errors);
 			return new PlayRows(results, read(copy, "hitboxes", HitboxRow::parseAll, parser, errors), read(copy, "movement", AnimationMovement::parse, parser, errors),
-				read(copy, "camera", AnimationCamera::parse, parser, errors));
+				read(copy, "camera", AnimationCamera::parse, parser, errors), read(copy, "effects",
+				(animation, json, at, p, list) -> AnimationEffect.parse(animation, json, at, p, list, (row, where) -> {}), parser, errors));
 		}
 
 		private <T> List<T> read(JsonObject entry, String key, AnimationRows.Rows<T> rows, Parser parser, List<LoadError> errors) {

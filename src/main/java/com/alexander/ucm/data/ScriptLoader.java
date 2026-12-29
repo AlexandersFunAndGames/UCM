@@ -23,6 +23,7 @@ import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.input.PackKey;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
@@ -89,6 +90,8 @@ final class ScriptLoader {
 	private final Map<ResourceLocation, ScriptFunction> functions = new HashMap<>();
 	private final Map<ResourceLocation, JsonElement> particleFiles = new HashMap<>();
 	private Map<ResourceLocation, ParticleFile> particles;
+	private final Map<ResourceLocation, JsonElement> effectFiles = new HashMap<>();
+	private Map<ResourceLocation, EffectFile> effects;
 	private final Map<ResourceLocation, JsonElement> queryFiles = new HashMap<>();
 	private final Map<ResourceLocation, CustomQuery> queries = new HashMap<>();
 	private final Set<ScriptFunction> failed = new HashSet<>();
@@ -118,6 +121,7 @@ final class ScriptLoader {
 		sortFiles();
 		mergeTables();
 		particles = ParticleFile.load(particleFiles, file -> overrides.parser(file, errors));
+		effects = EffectFile.load(effectFiles, particles, particleFiles.keySet(), file -> overrides.parser(file, errors));
 		compileFunctions();
 		Map<Trigger, EventIndex> events = compileEvents();
 		List<GoalScript> goals = compileGoals();
@@ -136,7 +140,8 @@ final class ScriptLoader {
 			Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(playRows),
 			Map.copyOf(queries), Map.copyOf(animationQueries));
 		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(types), Map.copyOf(keys), Map.copyOf(tables), Map.copyOf(packKeys),
-			Map.copyOf(particles), List.copyOf(goals), List.copyOf(ai.values()), animated, moves, attacks, savedDamageTypes, List.copyOf(errors), warnings);
+			Map.copyOf(particles), Map.copyOf(effects), Set.copyOf(effectFiles.keySet()), List.copyOf(goals), List.copyOf(ai.values()), animated, moves, attacks, savedDamageTypes,
+			List.copyOf(errors), warnings);
 	}
 
 	private void sortFiles() {
@@ -163,6 +168,8 @@ final class ScriptLoader {
 				queryFiles.put(file, json);
 			} else if (file.getPath().startsWith(ParticleFile.PARTICLES)) {
 				particleFiles.put(file, json);
+			} else if (file.getPath().startsWith(EffectFile.EFFECTS)) {
+				effectFiles.put(file, json);
 			} else if (file.getPath().startsWith(Moves.WEAPONS)) {
 				weaponFiles.put(file, json);
 			} else if (file.getPath().startsWith(Attacks.ATTACKS)) {
@@ -360,7 +367,7 @@ final class ScriptLoader {
 			List<CustomQuery> read = animation.customQueries().stream().map(queries::get).toList();
 			if (!read.isEmpty()) animationQueries.put(id, read);
 		});
-		rows = AnimationRows.parse(animationFiles, spots, packKeys.keySet(), errors);
+		rows = AnimationRows.parse(animationFiles, spots, packKeys.keySet(), effects, effectFiles.keySet(), errors);
 		for (AnimationEvent.Source source : rows.events()) {
 			Compiler compiler = compiler(source.where().file());
 			int self = compiler.declareContext("this", ValueType.LIVING);
@@ -422,7 +429,8 @@ final class ScriptLoader {
 	}
 
 	private Compiler compiler(ResourceLocation file) {
-		return new Compiler(file, side, registries, functions, types, keys, tables, packKeys.keySet(), particles, particleFiles.keySet(), savedDamageTypes, errors);
+		return new Compiler(file, side, registries, functions, types, keys, tables, packKeys.keySet(), particles, particleFiles.keySet(),
+			effects, effectFiles.keySet(), savedDamageTypes, errors);
 	}
 
 	@Nullable

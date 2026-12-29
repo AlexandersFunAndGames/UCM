@@ -42,7 +42,7 @@ import java.util.stream.Stream;
 @PrefixGameTestTemplate(false)
 public class GoalTests {
 	static final Move.Hit STAGGER = Move.Hit.plain(InteractionHand.MAIN_HAND, 1, 0, 5, false, null).with(1, new Move.Interrupt(3, 15, null, null),
-		null, null);
+		null, null, null);
 
 	private static ResourceLocation id(String path) {
 		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);

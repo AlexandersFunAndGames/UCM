@@ -8,6 +8,7 @@ import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.anim.QuerySync;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.effect.HeldEffects;
 import com.alexander.ucm.input.HeldKeys;
 import com.alexander.ucm.move.Rewindable;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -122,6 +123,8 @@ final class LifecycleEvents {
 			outcome.setData(UCMAttachments.BEHAVIORS, behaviors);
 			outcome.refreshDimensions();
 		}
+		HeldEffects effects = event.getEntity().getExistingDataOrNull(UCMAttachments.EFFECTS);
+		if (effects != null) PlatformHelper.getInstance().setHeldEffects(outcome, effects);
 		// zombies redo their door goal and flag after joining, edit their AI again
 		if (outcome instanceof Mob mob) AiEdit.reapply(mob);
 	}

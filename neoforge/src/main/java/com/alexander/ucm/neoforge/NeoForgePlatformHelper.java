@@ -13,6 +13,8 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.registries.RegistryBuilder;
+import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.AnimationRows;
 import com.alexander.ucm.anim.Playing;
@@ -211,6 +213,9 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 		Map<ResourceLocation, String> particleFiles = new HashMap<>();
 		Scripts.current().particles().values().forEach(particle -> particleFiles.put(particle.file(), particle.json().toString()));
 		ParticleFilesPayload particles = new ParticleFilesPayload(particleFiles);
+		Map<ResourceLocation, String> effectFiles = new HashMap<>();
+		Scripts.current().effects().values().forEach(effect -> effectFiles.put(effect.file(), effect.json().toString()));
+		EffectFilesPayload effects = new EffectFilesPayload(effectFiles);
 		PackKeysPayload keys = new PackKeysPayload(List.copyOf(Scripts.current().packKeys().values()));
 		players.forEach(player -> {
 			UCMNeoForge.sendIfListening(player, keys);
@@ -218,7 +223,15 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 			UCMNeoForge.sendIfListening(player, moves);
 			UCMNeoForge.sendIfListening(player, attacks);
 			UCMNeoForge.sendIfListening(player, particles);
+			// after the particles, effects are checked against them
+			UCMNeoForge.sendIfListening(player, effects);
 		});
+		// clients never got a held effect whose file had an error until now
+		for (ServerLevel level : ServerLifecycleHooks.getCurrentServer().getAllLevels()) {
+			for (Entity entity : level.getAllEntities()) {
+				if (!heldEffects(entity).running().isEmpty()) entity.syncData(UCMAttachments.EFFECTS);
+			}
+		}
 	}
 
 	@Override
@@ -279,6 +292,22 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void customParticle(ServerPlayer player, CustomParticle particle) {
 		UCMNeoForge.sendIfListening(player, new CustomParticlePayload(particle));
+	}
+
+	@Override
+	public void playEffect(ServerPlayer player, PlayedEffect effect) {
+		UCMNeoForge.sendIfListening(player, new EffectPayload(effect));
+	}
+
+	@Override
+	public HeldEffects heldEffects(Entity entity) {
+		HeldEffects effects = entity.getExistingDataOrNull(UCMAttachments.EFFECTS);
+		return effects == null ? HeldEffects.NONE : effects;
+	}
+
+	@Override
+	public void setHeldEffects(Entity entity, HeldEffects effects) {
+		entity.setData(UCMAttachments.EFFECTS, effects);
 	}
 
 	@Override

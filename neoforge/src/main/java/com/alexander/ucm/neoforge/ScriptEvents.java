@@ -6,6 +6,7 @@ import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
+import com.alexander.ucm.effect.HeldEffects;
 import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.store.DataStore;
 import net.minecraft.tags.DamageTypeTags;
@@ -130,6 +131,7 @@ final class ScriptEvents {
 		LivingEntity dying = event.getEntity();
 		if (dying.level().isClientSide) return;
 		Animator.died(dying);
+		HeldEffects.stopAll(dying);
 		Frame frame = Triggers.ENTITY_DEATH.frame(dying);
 		if (frame == null) return;
 		frame.obj(Triggers.DEATH_KILLER.slot(), event.getSource().getEntity());

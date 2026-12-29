@@ -5,7 +5,7 @@ import net.neoforged.neoforge.network.registration.HandlerThread;
 
 final class UCMPayloads {
 	static void register(RegisterPayloadHandlersEvent event) {
-		event.registrar("40")
+		event.registrar("41")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)
@@ -27,6 +27,7 @@ final class UCMPayloads {
 			.playToClient(MoveFilesPayload.TYPE, MoveFilesPayload.CODEC, MoveFilesPayload::handle)
 			.playToClient(AttackFilesPayload.TYPE, AttackFilesPayload.CODEC, AttackFilesPayload::handle)
 			.playToClient(ParticleFilesPayload.TYPE, ParticleFilesPayload.CODEC, ParticleFilesPayload::handle)
+			.playToClient(EffectFilesPayload.TYPE, EffectFilesPayload.CODEC, EffectFilesPayload::handle)
 			.playToClient(QueryValuesPayload.TYPE, QueryValuesPayload.CODEC, QueryValuesPayload::handle)
 			.playToClient(AnimationPlayPayload.TYPE, AnimationPlayPayload.CODEC, AnimationPlayPayload::handle)
 			.playToClient(AnimationStopPayload.TYPE, AnimationStopPayload.CODEC, AnimationStopPayload::handle)
@@ -39,6 +40,7 @@ final class UCMPayloads {
 			.playToClient(MoveCarryPayload.TYPE, MoveCarryPayload.CODEC, MoveCarryPayload::handle)
 			.playToClient(HitFeedbackPayload.TYPE, HitFeedbackPayload.CODEC, HitFeedbackPayload::handle)
 			.playToClient(CustomParticlePayload.TYPE, CustomParticlePayload.CODEC, CustomParticlePayload::handle)
+			.playToClient(EffectPayload.TYPE, EffectPayload.CODEC, EffectPayload::handle)
 			.playToClient(AttackPlayPayload.TYPE, AttackPlayPayload.CODEC, AttackPlayPayload::handle)
 			.playToClient(StunPayload.TYPE, StunPayload.CODEC, StunPayload::handle)
 			.playToClient(PackKeysPayload.TYPE, PackKeysPayload.CODEC, PackKeysPayload::handle)

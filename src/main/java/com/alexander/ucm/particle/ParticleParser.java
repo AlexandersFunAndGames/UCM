@@ -1,10 +1,9 @@
 package com.alexander.ucm.particle;
 
 import com.alexander.ucm.anim.AnimationValues;
-import com.alexander.ucm.anim.molang.Molang;
-import com.alexander.ucm.particle.ParticleNumber.Three;
+import com.alexander.ucm.anim.molang.FormulaNumber;
+import com.alexander.ucm.anim.molang.FormulaNumber.Three;
 import com.alexander.ucm.script.Where;
-import com.alexander.ucm.script.compile.CompileException;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -55,17 +54,17 @@ final class ParticleParser {
 		ResourceLocation texture = json.has("texture") ? id(json.get("texture"), "texture", ResourceLocation.DEFAULT_NAMESPACE)
 			: parser.fail("texture", "missing \"texture\"");
 		Three motion = three(json, "motion", 0F, -MAX_SPEED, MAX_SPEED);
-		ParticleNumber speedSpread = number(json, "speed_spread", 0F, 0, MAX_SPEED);
-		ParticleNumber gravity = number(json, "gravity", 0F, -MAX_GRAVITY, MAX_GRAVITY), drag = number(json, "drag", 0F, 0, 1);
+		FormulaNumber speedSpread = number(json, "speed_spread", 0F, 0, MAX_SPEED);
+		FormulaNumber gravity = number(json, "gravity", 0F, -MAX_GRAVITY, MAX_GRAVITY), drag = number(json, "drag", 0F, 0, 1);
 		Three acceleration = three(json, "acceleration", null, -MAX_GRAVITY, MAX_GRAVITY), path = three(json, "path", null, -MAX_PATH, MAX_PATH);
-		ParticleNumber lifetime = number(json, "lifetime", 1F, 0, MAX_LIFETIME), lifetimeSpread = number(json, "lifetime_spread", 0F, 0, MAX_LIFETIME);
-		ParticleNumber size = number(json, "size", 0.2F, 0, MAX_SIZE), sizeEnd = number(json, "size_end", null, 0, MAX_SIZE);
+		FormulaNumber lifetime = number(json, "lifetime", 1F, 0, MAX_LIFETIME), lifetimeSpread = number(json, "lifetime_spread", 0F, 0, MAX_LIFETIME);
+		FormulaNumber size = number(json, "size", 0.2F, 0, MAX_SIZE), sizeEnd = number(json, "size_end", null, 0, MAX_SIZE);
 		Three color = three(json, "color", 1F, 0, 1), colorEnd = three(json, "color_end", null, 0, 1);
-		ParticleNumber opacity = number(json, "opacity", 1F, 0, 1), opacityEnd = number(json, "opacity_end", null, 0, 1);
-		ParticleNumber spin = number(json, "spin", 0F, -MAX_SPIN, MAX_SPIN), frameTime = number(json, "frame_time", 0.1F, SHORTEST_FRAME, MAX_LIFETIME);
+		FormulaNumber opacity = number(json, "opacity", 1F, 0, 1), opacityEnd = number(json, "opacity_end", null, 0, 1);
+		FormulaNumber spin = number(json, "spin", 0F, -MAX_SPIN, MAX_SPIN), frameTime = number(json, "frame_time", 0.1F, SHORTEST_FRAME, MAX_LIFETIME);
 		boolean glow = json.has("glow") && flag(json.get("glow"), "glow");
 		ParticleFile.Collide collide = word(json, "collide", ParticleFile.Collide.values());
-		ParticleNumber bounciness = number(json, "bounciness", 0.5F, 0, 1);
+		FormulaNumber bounciness = number(json, "bounciness", 0.5F, 0, 1);
 		ParticleFile.Face face = word(json, "face", ParticleFile.Face.values());
 		return new ParticleFile(file, json, texture, motion, speedSpread, gravity, drag, acceleration, path, lifetime, lifetimeSpread, size, sizeEnd,
 			color, colorEnd, opacity, opacityEnd, spin, frameTime, glow, collide, bounciness, face, trail(json.get("trail")), end(json.get("on_end")),
@@ -101,45 +100,24 @@ final class ParticleParser {
 	}
 
 	@Nullable
-	private ParticleNumber number(JsonObject json, String key, @Nullable Float fallback, float min, float max) {
+	private FormulaNumber number(JsonObject json, String key, @Nullable Float fallback, float min, float max) {
 		if (json.has(key)) return number(json.get(key), key, min, max);
-		return fallback == null ? null : new ParticleNumber(fallback, null, min, max);
+		return fallback == null ? null : new FormulaNumber(fallback, null, min, max);
 	}
 
 	@Nullable
-	private ParticleNumber number(JsonElement json, String at, float min, float max) {
-		if (!(json instanceof JsonPrimitive p) || p.isBoolean()) return parser.fail(at, "expected a number or a formula");
-		if (p.isNumber()) {
-			float value = p.getAsFloat();
-			if (!(value >= min && value <= max)) return parser.fail(at, "has to be from " + plain(min) + " to " + plain(max) + ", not " + p);
-			return new ParticleNumber(value, null, min, max);
-		}
-		try {
-			Molang formula = Molang.compile(p.getAsString(), new Where(file, at));
-			if (!formula.queries().isEmpty()) {
-				return parser.fail(at, "can't read q." + formula.queries().iterator().next() + ", a particle has no entity. Pass it in as a value instead");
-			}
-			for (String name : formula.reads()) {
-				if (!ParticleLife.BUILT_IN.contains(name) && !values.defaults().containsKey(name) && !values.broken().contains(name)) {
-					return parser.fail(at, "there is no v." + name + " here, add it under values or use v.age, v.life or v.random_1 to v.random_4");
-				}
-			}
-			formulas = true;
-			return new ParticleNumber(0, formula, min, max);
-		} catch (CompileException e) {
-			return parser.fail(at, e.getMessage());
-		}
-	}
-
-	private static String plain(float limit) {
-		return limit == (int) limit ? String.valueOf((int) limit) : String.valueOf(limit);
+	private FormulaNumber number(JsonElement json, String at, float min, float max) {
+		FormulaNumber number = FormulaNumber.parse(json, at, min, max, values, ParticleLife.BUILT_IN, "v.age, v.life or v.random_1 to v.random_4",
+			"a particle has no entity. Pass it in as a value instead", file, parser);
+		if (number != null && number.formula() != null) formulas = true;
+		return number;
 	}
 
 	@Nullable
 	private Three three(JsonObject json, String key, @Nullable Float fallback, float min, float max) {
 		if (!json.has(key)) {
 			if (fallback == null) return null;
-			ParticleNumber same = new ParticleNumber(fallback, null, min, max);
+			FormulaNumber same = new FormulaNumber(fallback, null, min, max);
 			return new Three(same, same, same);
 		}
 		if (!(json.get(key) instanceof JsonArray list) || list.size() != 3) return parser.fail(key, "expected a list of three numbers or formulas");
@@ -151,7 +129,7 @@ final class ParticleParser {
 		if (json == null) return null;
 		if (!(json instanceof JsonObject trail)) return parser.fail("trail", "expected an object like {\"particle\": \"smoke\", \"every\": 0.1}");
 		checkKeys(trail, "trail.", Set.of("particle", "every"));
-		ParticleNumber every = trail.has("every") ? number(trail.get("every"), "trail.every", TICK, MAX_LIFETIME) : new ParticleNumber(0.1F, null, TICK, MAX_LIFETIME);
+		FormulaNumber every = trail.has("every") ? number(trail.get("every"), "trail.every", TICK, MAX_LIFETIME) : new FormulaNumber(0.1F, null, TICK, MAX_LIFETIME);
 		return new ParticleFile.Trail(id(trail.get("particle"), "trail.particle", file.getNamespace()), every);
 	}
 
@@ -160,7 +138,7 @@ final class ParticleParser {
 		if (json == null) return null;
 		if (!(json instanceof JsonObject end)) return parser.fail("on_end", "expected an object like {\"particle\": \"smoke\", \"count\": 5}");
 		checkKeys(end, "on_end.", Set.of("particle", "count"));
-		ParticleNumber count = end.has("count") ? number(end.get("count"), "on_end.count", 0, MAX_COUNT) : new ParticleNumber(1, null, 0, MAX_COUNT);
+		FormulaNumber count = end.has("count") ? number(end.get("count"), "on_end.count", 0, MAX_COUNT) : new FormulaNumber(1, null, 0, MAX_COUNT);
 		return new ParticleFile.End(id(end.get("particle"), "on_end.particle", file.getNamespace()), count);
 	}
 

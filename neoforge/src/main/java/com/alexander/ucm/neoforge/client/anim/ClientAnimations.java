@@ -4,32 +4,40 @@ import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.AnimationCamera;
 import com.alexander.ucm.anim.AnimationCarry;
+import com.alexander.ucm.anim.AnimationEffect;
 import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationSkip;
 import com.alexander.ucm.anim.AnimationStop;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.HitboxRow;
+import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.anim.molang.SentQuery;
+import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.AttackValuesPayload;
+import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.script.Where;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,6 +54,7 @@ public final class ClientAnimations {
 	private static Map<ResourceLocation, List<AnimationSkip>> skips = Map.of();
 	private static Map<ResourceLocation, List<AnimationCarry>> carries = Map.of();
 	private static Map<ResourceLocation, List<AnimationCamera>> cameras = Map.of();
+	private static Map<ResourceLocation, List<AnimationEffect>> effects = Map.of();
 	private static Map<ResourceLocation, PlayRows.Source> playRows = Map.of();
 	private static Map<ResourceLocation, Map<String, Float>> values = Map.of();
 	// true for the ones that are true or false
@@ -53,6 +62,11 @@ public final class ClientAnimations {
 	@Nullable
 	private static Animation edited;
 	private static Map<String, Float> tests = Map.of();
+	// how far the effect rows of each animation have run
+	private static final Map<Played, Double> REACHED = new HashMap<>();
+
+	private record Played(int entity, ResourceLocation animation, int number) {
+	}
 
 	public static void load(Map<ResourceLocation, String> sent, Map<ResourceLocation, Boolean> sentQueries) {
 		queries = sentQueries;
@@ -69,6 +83,7 @@ public final class ClientAnimations {
 		skips = AnimationSkip.load(json, spots);
 		carries = AnimationCarry.load(json, spots);
 		cameras = AnimationCamera.load(json, spots);
+		effects = AnimationEffect.load(json, spots);
 		playRows = PlayRows.load(json, spots);
 		guessedHitboxes = new HashMap<>(hitboxes);
 		playRows.forEach((id, source) -> guessedHitboxes.put(id, source.guessHitboxes()));
@@ -201,6 +216,8 @@ public final class ClientAnimations {
 			payload.model(), payload.move(), payload.lean(), payload.number())
 			.lasting(payload.lasts()).stop(start + payload.stopped(), payload.stopFade());
 		list.add(played.with(rows(animation.id(), payload.results()), payload.values()));
+		// a late viewer skips the rows that are already over
+		REACHED.put(new Played(payload.entity(), animation.id(), played.number()), payload.elapsed() > 0 ? Animator.seconds(played, now) : -1);
 	}
 
 	@Nullable
@@ -225,8 +242,59 @@ public final class ClientAnimations {
 	public static void jump(long now, int entity, ResourceLocation id, int number, double seconds) {
 		List<Playing> list = PLAYING.get(entity);
 		if (list == null) return;
-		list.replaceAll(playing -> playing.number() == number && playing.animation().id().equals(id) && playing.stoppedAt() == Double.POSITIVE_INFINITY
-			? playing.jump(now, seconds) : playing);
+		list.replaceAll(playing -> {
+			if (playing.number() != number || !playing.animation().id().equals(id) || playing.stoppedAt() != Double.POSITIVE_INFINITY) return playing;
+			runUntilSkip(entity, playing, seconds);
+			return playing.jump(now, seconds);
+		});
+		REACHED.replace(new Played(entity, id, number), seconds - Animator.JUST_BEFORE);
+	}
+
+	// rows before the skip still play, the earliest one when two lead to the same spot
+	private static void runUntilSkip(int entity, Playing playing, double target) {
+		double length = playing.animation().length(), back = Double.POSITIVE_INFINITY;
+		for (AnimationSkip row : skips(playing.animation().id())) {
+			double loops = (target - row.to()) / length;
+			if (Math.abs(loops - Math.round(loops)) < Animator.JUST_BEFORE) back = Math.min(back, row.from() - row.to());
+		}
+		if (back != Double.POSITIVE_INFINITY) runEffects(entity, playing, target + back - Animator.JUST_BEFORE);
+	}
+
+	// for every entity, also the ones that aren't rendered
+	public static void tick() {
+		Level level = Minecraft.getInstance().level;
+		if (level == null || Minecraft.getInstance().isPaused()) return;
+		long now = level.getGameTime();
+		Set<Played> running = new HashSet<>();
+		for (int entity : PLAYING.keySet().toIntArray()) {
+			List<Playing> list = playing(entity, now);
+			if (list == null) continue;
+			for (Playing playing : list) {
+				// its rows may still be on the way
+				if (!waits(playing)) runEffects(entity, playing, seconds(playing, now));
+				running.add(new Played(entity, playing.animation().id(), playing.number()));
+			}
+		}
+		REACHED.keySet().retainAll(running);
+	}
+
+	private static double seconds(Playing playing, long now) {
+		return Animator.seconds(playing, (long) Math.min(now, playing.stoppedAt()));
+	}
+
+	private static void runEffects(int entity, Playing playing, double to) {
+		Played key = new Played(entity, playing.animation().id(), playing.number());
+		Double from = REACHED.get(key);
+		if (from == null) return;
+		List<AnimationEffect> rows = playing.rows() == null ? effects.getOrDefault(key.animation(), List.of()) : playing.rows().effects();
+		if (rows.isEmpty() || to <= from) return;
+		REACHED.put(key, to);
+		for (Pass pass : playing.passes(from, to)) {
+			for (AnimationEffect row : rows) {
+				if (row.time() > pass.from() && row.time() <= pass.to())
+					ClientEffects.play(new PlayedEffect(row.effect(), entity, Vec3.ZERO, row.values()));
+			}
+		}
 	}
 
 	public static void freeze(int entity, double at, int ticks) {
@@ -244,7 +312,11 @@ public final class ClientAnimations {
 		List<Playing> list = PLAYING.get(entity);
 		if (list == null) return null;
 		for (int i = list.size() - 1; i >= 0; i--) {
-			if (list.get(i).done(now)) list.remove(i);
+			// the frame after the end can come before the tick that runs the last rows
+			if (!list.get(i).done(now)) continue;
+			Playing over = list.remove(i);
+			// rounded up, the end is rarely on a whole tick
+			if (!waits(over)) runEffects(entity, over, seconds(over, (long) Math.ceil(now)));
 		}
 		if (!list.isEmpty()) return list;
 		PLAYING.remove(entity);
@@ -258,6 +330,7 @@ public final class ClientAnimations {
 
 	public static void clear() {
 		PLAYING.clear();
+		REACHED.clear();
 		SentQuery.clear();
 	}
 
@@ -273,6 +346,7 @@ public final class ClientAnimations {
 		skips = Map.of();
 		carries = Map.of();
 		cameras = Map.of();
+		effects = Map.of();
 		playRows = Map.of();
 		values = Map.of();
 		queries = Map.of();

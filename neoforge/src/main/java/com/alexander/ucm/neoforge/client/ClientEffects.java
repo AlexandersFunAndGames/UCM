@@ -1,0 +1,334 @@
+package com.alexander.ucm.neoforge.client;
+
+import com.alexander.ucm.effect.EffectFile;
+import com.alexander.ucm.effect.EffectLife;
+import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.effect.PlayedEffect;
+import com.alexander.ucm.neoforge.UCMAttachments;
+import com.alexander.ucm.script.CustomParticle;
+import com.alexander.ucm.script.compile.Parser;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.SoundManager;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+public final class ClientEffects {
+	private static final List<Running> running = new ArrayList<>();
+	private static Map<ResourceLocation, EffectFile> effects = Map.of();
+
+	public static void load(Map<ResourceLocation, String> sent) {
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		sent.forEach((file, text) -> files.put(file, JsonParser.parseString(text)));
+		effects = EffectFile.load(files, ClientParticles.loaded(), ClientParticles.loaded().keySet(), file -> new Parser(file, new ArrayList<>()));
+		for (Entity entity : Minecraft.getInstance().level.entitiesForRendering()) {
+			HeldEffects held = entity.getExistingDataOrNull(UCMAttachments.EFFECTS);
+			if (held != null) hold(entity, held);
+		}
+	}
+
+	public static void play(PlayedEffect played) {
+		EffectFile file = effects.get(played.effect());
+		if (file == null) return;
+		Entity anchor = null;
+		if (played.entity() != PlayedEffect.NO_ENTITY) {
+			anchor = Minecraft.getInstance().level.getEntity(played.entity());
+			if (anchor == null) return;
+		}
+		start(file, anchor, played.at(), played.values());
+	}
+
+	// at is only used without an anchor
+	static void start(EffectFile file, @Nullable Entity anchor, Vec3 at, Map<String, Float> values) {
+		Running effect = new Running(file, anchor, at, values, false, 0);
+		if (effect.tick()) running.add(effect);
+	}
+
+	// makes what runs on the entity match what the server says
+	public static void hold(Entity entity, HeldEffects wanted) {
+		for (Running effect : running) {
+			if (!effect.holds(entity)) continue;
+			EffectFile file = effects.get(effect.file.id());
+			HeldEffects.Held held = wanted.running().get(effect.file.id());
+			// files can change in a reload
+			if (held == null || file == null || !file.json().equals(effect.file.json())) effect.stop();
+			else effect.life.pass(file, held.values());
+		}
+		Set<ResourceLocation> kept = held(entity);
+		wanted.running().forEach((id, held) -> {
+			EffectFile file = effects.get(id);
+			if (file == null || kept.contains(id)) return;
+			int age = (int) Math.max(0, entity.level().getGameTime() - held.start());
+			Running effect = new Running(file, entity, Vec3.ZERO, held.values(), true, age);
+			effect.joinLoops();
+			effect.tick();
+			running.add(effect);
+		});
+	}
+
+	public static Set<ResourceLocation> held(Entity entity) {
+		Set<ResourceLocation> held = new HashSet<>();
+		for (Running effect : running) {
+			if (effect.holds(entity)) held.add(effect.file.id());
+		}
+		return held;
+	}
+
+	public static void tick() {
+		Minecraft minecraft = Minecraft.getInstance();
+		// the particle engine stops in a tick freeze, its queue would only grow
+		if (minecraft.isPaused() || minecraft.level == null || !minecraft.level.tickRateManager().runsNormally()) return;
+		running.removeIf(effect -> !effect.tick());
+	}
+
+	public static void clear() {
+		running.clear();
+	}
+
+	public static void reset() {
+		clear();
+		effects = Map.of();
+	}
+
+	private static final class Running {
+		private final EffectFile file;
+		@Nullable
+		private final Entity anchor;
+		private final Vec3 at;
+		private final EffectLife life;
+		private final boolean held;
+		private final int fadeOut;
+		private final List<LayerSound> loops = new ArrayList<>();
+		private int age;
+		private int stoppedAt = -1;
+
+		private Running(EffectFile file, @Nullable Entity anchor, Vec3 at, Map<String, Float> values, boolean held, int age) {
+			this.file = file;
+			this.anchor = anchor;
+			this.at = at;
+			this.held = held;
+			this.age = age;
+			life = new EffectLife(file, values, Minecraft.getInstance().level.random);
+			int longest = 0;
+			for (EffectFile.Layer layer : file.layers()) {
+				if (layer instanceof EffectFile.Sound sound) longest = Math.max(longest, ticks(sound.fadeOut()));
+			}
+			fadeOut = longest;
+		}
+
+		private static int ticks(float seconds) {
+			return Math.round(seconds * 20);
+		}
+
+		private boolean holds(Entity entity) {
+			return held && stoppedAt < 0 && anchor == entity;
+		}
+
+		// it stays around until its sounds have faded
+		private void stop() {
+			if (stoppedAt < 0) stoppedAt = age;
+		}
+
+		// loops that began before this player saw the entity
+		private void joinLoops() {
+			life.age(age);
+			for (EffectFile.Layer layer : file.layers()) {
+				if (layer instanceof EffectFile.Sound sound && sound.loop() && ticks(sound.time()) < age) play(sound);
+			}
+		}
+
+		// false once there is nothing left to do
+		private boolean tick() {
+			if (anchor != null && anchor.isRemoved()) {
+				if (!held) return false;
+				stop();
+			}
+			life.age(age);
+			if (stoppedAt >= 0) {
+				age++;
+				return age - stoppedAt < fadeOut;
+			}
+			if (age % 20 == 0) restartLoops();
+			boolean waiting = held;
+			for (EffectFile.Layer layer : file.layers()) {
+				int start = ticks(layer.time()), last = start, every = 0;
+				if (layer instanceof EffectFile.Particles particles && particles.every() > 0) {
+					every = ticks(particles.every());
+					if (particles.until() > 0) last = Math.max(start, ticks(particles.until()));
+					else if (held) last = Integer.MAX_VALUE;
+				}
+				waiting |= last > age;
+				boolean again = every > 0 && age > start && age <= last && (age - start) % every == 0;
+				if (age != start && !again) continue;
+				switch (layer) {
+					case EffectFile.Sound sound -> play(sound);
+					case EffectFile.Particles particles -> spawn(particles);
+				}
+			}
+			age++;
+			return waiting;
+		}
+
+		// a sound reload or a muted slider drops them, and isActive stays true for a muted one
+		private void restartLoops() {
+			Minecraft minecraft = Minecraft.getInstance();
+			SoundManager sounds = minecraft.getSoundManager();
+			for (int i = 0; i < loops.size(); i++) {
+				LayerSound loop = loops.get(i);
+				if (minecraft.options.getSoundSourceVolume(SoundSource.MASTER) <= 0 || minecraft.options.getSoundSourceVolume(loop.getSource()) <= 0) {
+					loop.muted = true;
+					continue;
+				}
+				if (!loop.muted && sounds.isActive(loop)) continue;
+				loop.end();
+				LayerSound again = new LayerSound(loop.layer, SoundEvent.createVariableRangeEvent(loop.getLocation()), loop.getSource(),
+					life.get(loop.layer.volume()), pitch(loop.layer, loop.detune), loop.detune);
+				loops.set(i, again);
+				sounds.play(again);
+			}
+		}
+
+		private Vec3 position() {
+			return anchor == null ? at : anchor.position();
+		}
+
+		private void play(EffectFile.Sound layer) {
+			ClientLevel level = Minecraft.getInstance().level;
+			RandomSource random = level.random;
+			SoundEvent sound = SoundEvent.createVariableRangeEvent(pick(layer.sounds(), random));
+			float volume = life.get(layer.volume());
+			float detune = (random.nextFloat() * 2 - 1) * layer.pitchSpread(), pitch = pitch(layer, detune);
+			SoundSource source = layer.source();
+			if (source == null) source = anchor == null ? SoundSource.NEUTRAL : anchor.getSoundSource();
+			if (layer.fadeIn() > 0 || held && (layer.loop() || layer.fadeOut() > 0)) {
+				LayerSound playing = new LayerSound(layer, sound, source, volume, pitch, detune);
+				if (playing.isLooping()) loops.add(playing);
+				Minecraft.getInstance().getSoundManager().play(playing);
+			} else if (layer.follow() && anchor != null) {
+				level.playLocalSound(anchor, sound, source, volume, pitch);
+			} else {
+				Vec3 pos = position();
+				level.playLocalSound(pos.x, pos.y, pos.z, sound, source, volume, pitch, false);
+			}
+		}
+
+		private float pitch(EffectFile.Sound layer, float detune) {
+			return Mth.clamp(life.get(layer.pitch()) + detune, 0.5F, 2);
+		}
+
+		private static ResourceLocation pick(List<EffectFile.Choice> choices, RandomSource random) {
+			int left = random.nextInt(choices.stream().mapToInt(EffectFile.Choice::weight).sum());
+			for (EffectFile.Choice choice : choices) {
+				left -= choice.weight();
+				if (left < 0) return choice.sound();
+			}
+			throw new IllegalStateException("no sound to pick");
+		}
+
+		private void spawn(EffectFile.Particles layer) {
+			int count = (int) life.get(layer.count());
+			Vec3 offset = life.get(layer.offset()), spread = life.get(layer.spread()), motion = life.get(layer.motion());
+			if (layer.custom()) {
+				Map<String, Float> values = new LinkedHashMap<>();
+				layer.values().forEach((name, value) -> values.put(name, life.get(value)));
+				boolean follow = layer.follow() && anchor != null;
+				ClientParticles.spawn(new CustomParticle(layer.particle(), follow ? offset : position().add(offset), count, spread, motion,
+					follow ? anchor.getId() : CustomParticle.NO_FOLLOW, false, values));
+				return;
+			}
+			ClientLevel level = Minecraft.getInstance().level;
+			RandomSource random = level.random;
+			SimpleParticleType type = (SimpleParticleType) BuiltInRegistries.PARTICLE_TYPE.get(layer.particle());
+			Vec3 pos = position().add(offset), speed = motion.scale(1.0 / 20);
+			for (int i = 0; i < count; i++) {
+				level.addParticle(type, pos.x + random.nextGaussian() * spread.x, pos.y + random.nextGaussian() * spread.y,
+					pos.z + random.nextGaussian() * spread.z, speed.x, speed.y, speed.z);
+			}
+		}
+
+		// a sound that loops or fades
+		private final class LayerSound extends AbstractTickableSoundInstance {
+			private final EffectFile.Sound layer;
+			private final float detune;
+			private float full;
+			private int played;
+			private boolean muted;
+
+			private LayerSound(EffectFile.Sound layer, SoundEvent sound, SoundSource source, float full, float pitch, float detune) {
+				super(sound, source, SoundInstance.createUnseededRandom());
+				this.layer = layer;
+				this.detune = detune;
+				this.full = full;
+				this.pitch = pitch;
+				looping = held && layer.loop();
+				played = age - ticks(layer.time());
+				volume = full * fade();
+				moveTo(position());
+			}
+
+			private void end() {
+				stop();
+			}
+
+			private void moveTo(Vec3 pos) {
+				x = pos.x;
+				y = pos.y;
+				z = pos.z;
+			}
+
+			private float fade() {
+				float fade = layer.fadeIn() > 0 ? Math.min(1, played / 20F / layer.fadeIn()) : 1;
+				if (stoppedAt >= 0 && layer.fadeOut() > 0) fade *= Math.max(0, 1 - (age - stoppedAt) / 20F / layer.fadeOut());
+				return fade;
+			}
+
+			@Override
+			public void tick() {
+				if (stoppedAt >= 0 && (looping || layer.fadeOut() > 0) && age - stoppedAt >= ticks(layer.fadeOut())) {
+					stop();
+					return;
+				}
+				played++;
+				if (looping) {
+					full = life.get(layer.volume());
+					pitch = pitch(layer, detune);
+				}
+				volume = full * fade();
+				if (layer.follow() && anchor != null) moveTo(anchor.position());
+			}
+
+			@Override
+			public boolean canStartSilent() {
+				return true;
+			}
+
+			@Override
+			public boolean canPlaySound() {
+				return !layer.follow() || anchor == null || !anchor.isSilent();
+			}
+		}
+	}
+
+	private ClientEffects() {
+	}
+}

@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.ThrownWeapon;
+import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.ClientParticles;
 import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.WorldAssets;
@@ -94,6 +95,7 @@ public class UCMNeoForgeClient {
 			ClientAnimations.reset();
 			ClientMoves.reset();
 			ClientParticles.reset();
+			ClientEffects.reset();
 			ClientAttacks.reset();
 			LocalAttacks.reset();
 			LocalMoves.reset();
@@ -125,6 +127,8 @@ public class UCMNeoForgeClient {
 		// after everyone moved, the server's positions lag a few ticks
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalRows.carryAlong());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> GuideToast.tick());
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientAnimations.tick());
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientEffects.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> EditorClient.keys());
 	}
 
@@ -163,6 +167,7 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
 			if (!event.getLevel().isClientSide()) return;
 			ClientAnimations.clear();
+			ClientEffects.clear();
 			EmptyHands.clear();
 		});
 	}
