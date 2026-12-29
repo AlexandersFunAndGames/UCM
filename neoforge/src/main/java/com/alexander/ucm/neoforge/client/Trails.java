@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
+import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -26,6 +27,7 @@ import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -39,6 +41,9 @@ public final class Trails {
 	private static final ResourceLocation PLAIN = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
 	private static ShaderInstance shader;
 	private static final RenderStateShard.ShaderStateShard SHADER = new RenderStateShard.ShaderStateShard(() -> shader);
+	// the hand pass starts with a cleared depth buffer, at the far end only pixels without arm or item pass
+	private static final RenderStateShard.LayeringStateShard BEHIND_HANDS = new RenderStateShard.LayeringStateShard("ucm_behind_hands",
+		() -> GL11.glDepthRange(1, 1), () -> GL11.glDepthRange(0, 1));
 	// own clock, the level's game time jumps when the server syncs it
 	private static int ticks, frame;
 	private static double now;
@@ -61,6 +66,15 @@ public final class Trails {
 
 	static void tick() {
 		ticks++;
+	}
+
+	public static boolean anyInHand() {
+		for (Laying trail : trails) {
+			for (Strip strip : trail.strips) {
+				if (strip.hand) return true;
+			}
+		}
+		return false;
 	}
 
 	static void clear() {
@@ -90,6 +104,7 @@ public final class Trails {
 		Matrix4fStack view = RenderSystem.getModelViewStack();
 		view.pushMatrix().identity();
 		RenderSystem.applyModelViewMatrix();
+		if (anyInHand()) SeeThrough.stamp();
 		for (Laying trail : trails) {
 			trail.sample(true);
 			trail.draw(true, Vec3.ZERO);
@@ -107,6 +122,7 @@ public final class Trails {
 			.setLightmapState(RenderStateShard.LIGHTMAP)
 			.setCullState(RenderStateShard.NO_CULL)
 			.setWriteMaskState(RenderStateShard.COLOR_WRITE)
+			.setLayeringState(look.hand ? BEHIND_HANDS : RenderStateShard.NO_LAYERING)
 			// fabulous graphics sorts the world by target, the hands come after that
 			.setOutputState(look.hand ? RenderStateShard.MAIN_TARGET : RenderStateShard.PARTICLES_TARGET);
 		return RenderType.create("ucm_trail", DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 1536, state.createCompositeState(false));

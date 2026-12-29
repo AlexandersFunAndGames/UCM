@@ -187,7 +187,10 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, event -> ClientEffects.frameDrawn());
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, CameraRows::camera);
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, event -> {
-			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) AnchorPoints.beginFrame(event);
+			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
+				AnchorPoints.beginFrame(event);
+				SeeThrough.beginFrame();
+			}
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) SeeThrough.composite();
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) Trails.world(event);
 			// fancy rain and clouds draw after particles, the depth from cover() keeps them off the body

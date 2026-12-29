@@ -1,6 +1,7 @@
 package com.alexander.ucm.mixin;
 
 import com.alexander.ucm.neoforge.client.PoseHold;
+import com.alexander.ucm.neoforge.client.Trails;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
@@ -32,7 +33,8 @@ public abstract class LevelRendererMixin {
 		AnchorPoints.begin(entity);
 		boolean own = entity == Minecraft.getInstance().player && FirstPerson.on();
 		if (own) FirstPerson.drawing = entity;
-		boolean layer = own && SeeThrough.on() && !FirstPerson.punchy();
+		// a trail needs the layer too, to know where your body is
+		boolean layer = own && !FirstPerson.punchy() && (SeeThrough.on() || Trails.anyInHand() && !SeeThrough.shaders());
 		try {
 			original.call(renderer, entity, x, y, z, partialTick, pose, layer ? SeeThrough.begin(buffers) : buffers);
 			if (layer) SeeThrough.end();

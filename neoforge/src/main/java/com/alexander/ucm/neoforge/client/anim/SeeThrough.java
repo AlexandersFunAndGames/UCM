@@ -72,7 +72,11 @@ public final class SeeThrough {
 	}
 
 	public static boolean on() {
-		return UCMClientConfig.SEE_THROUGH.get() && !SHADER_PACK.getAsBoolean();
+		return UCMClientConfig.SEE_THROUGH.get() && !shaders();
+	}
+
+	public static boolean shaders() {
+		return SHADER_PACK.getAsBoolean();
 	}
 
 	private static BooleanSupplier shaderPack() {
@@ -92,6 +96,10 @@ public final class SeeThrough {
 		} catch (ReflectiveOperationException e) {
 			throw new IllegalStateException("Unexpected Iris API", e);
 		}
+	}
+
+	public static void beginFrame() {
+		drawn = false;
 	}
 
 	public static MultiBufferSource begin(MultiBufferSource buffers) {
@@ -137,7 +145,6 @@ public final class SeeThrough {
 	static void endHands() {
 		end();
 		composite();
-		drawn = false;
 	}
 
 	// call after all entities and before translucents, those draw over the body
@@ -149,14 +156,13 @@ public final class SeeThrough {
 		main.bindWrite(false);
 		RenderSystem.enableDepthTest();
 		RenderSystem.depthFunc(GL11.GL_LEQUAL);
-		RenderSystem.depthMask(false);
+		RenderSystem.depthMask(!on());
 		draw(shader);
 		RenderSystem.depthMask(true);
 	}
 
 	public static void cover() {
 		if (!drawn) return;
-		drawn = false;
 		Minecraft mc = Minecraft.getInstance();
 		RenderTarget main = mc.getMainRenderTarget();
 		LevelRenderer level = mc.levelRenderer;
@@ -181,13 +187,27 @@ public final class SeeThrough {
 		RenderSystem.depthFunc(GL11.GL_LEQUAL);
 	}
 
+	// the depth clear before the hands wiped the body, put it back next to them
+	public static void stamp() {
+		if (!drawn) return;
+		RenderSystem.enableDepthTest();
+		RenderSystem.depthFunc(GL11.GL_ALWAYS);
+		RenderSystem.depthMask(true);
+		RenderSystem.colorMask(false, false, false, false);
+		draw(shader);
+		RenderSystem.colorMask(true, true, true, true);
+		RenderSystem.depthFunc(GL11.GL_LEQUAL);
+		RenderSystem.disableDepthTest();
+	}
+
 	private static void draw(ShaderInstance program) {
 		float near = 1 - Mth.clamp((closest - NEAR) / (FAR - NEAR), 0, 1);
 		float body = FirstPerson.punchy() ? FirstPerson.moveWeight(Minecraft.getInstance().player) : FirstPerson.bodyWeight();
 		float strength = near * near * (3 - 2 * near) * body;
 		program.setSampler("Color", target.getColorTextureId());
 		program.setSampler("Depth", target.getDepthTextureId());
-		program.safeGetUniform("Alpha").set(Mth.lerp(strength, 1, UCMClientConfig.SEE_THROUGH_OPACITY.get().floatValue()));
+		float opacity = UCMClientConfig.SEE_THROUGH.get() ? UCMClientConfig.SEE_THROUGH_OPACITY.get().floatValue() : 1;
+		program.safeGetUniform("Alpha").set(Mth.lerp(strength, 1, opacity));
 		RenderSystem.setShader(() -> program);
 		RenderSystem.enableBlend();
 		// the target colors are premultiplied
@@ -295,6 +315,7 @@ public final class SeeThrough {
 			if (made != null) made.destroyBuffers();
 		}
 		target = opaque = translucent = null;
+		drawn = false;
 	}
 
 	private SeeThrough() {
