@@ -199,6 +199,10 @@ public final class Args {
 		return compiler.registries(spec.where());
 	}
 
+	public boolean savedDamageType(ResourceLocation id) {
+		return compiler.savedDamageType(id);
+	}
+
 	public DataKey dataKey(String input) {
 		return compiler.dataKey(name(input), spec.args().get(input).where());
 	}

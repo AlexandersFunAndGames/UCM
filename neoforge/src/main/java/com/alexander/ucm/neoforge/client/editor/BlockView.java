@@ -178,6 +178,7 @@ class BlockView extends ScrollerView {
 			case ATTACK -> new AttackForm(this).form();
 			case KEY -> new KeyForm(this).form();
 			case TAG -> new TagForm(this).form();
+			case DAMAGE_TYPE -> new DamageForm(this).form();
 			case LANG -> new LangForm(this).form();
 			default -> new Header(this).form();
 		});
@@ -742,7 +743,9 @@ class BlockView extends ScrollerView {
 			edited(parsed == null || input.ids() == IdKind.PROPERTY);
 		});
 		search.setActive(editable);
-		search.layout(l -> l.width(120)).setId(path);
+		// room for the after reopening mark
+		float width = input.ids() == IdKind.DAMAGE_TYPE ? 200 : 120;
+		search.layout(l -> l.width(width)).setId(path);
 		fields.put(path, search);
 		return search;
 	}

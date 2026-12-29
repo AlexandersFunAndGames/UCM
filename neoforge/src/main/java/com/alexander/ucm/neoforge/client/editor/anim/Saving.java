@@ -35,7 +35,7 @@ final class Saving {
 	private final Set<Draft> overwrite = new HashSet<>();
 	private final Set<Draft> gone = new HashSet<>();
 	@Nullable
-	private String failed;
+	private String failed, named;
 	@Nullable
 	private String warning;
 	@Nullable
@@ -119,7 +119,10 @@ final class Saving {
 			copy.draft.saved(copy.json);
 			if (copy.draft instanceof Clip clip && clip.goal() != null) goals.add(clip);
 		}
-		else if (failed == null) failed = result.message();
+		else if (failed == null) {
+			failed = result.message();
+			named = String.join(", ", result.used());
+		}
 		if (result.message().equals(EditorFiles.CHANGED)) overwrite.add(copy.draft);
 		if (result.message().equals("ucm.editor.shadowed")) warning = result.message();
 		if (!sent.isEmpty()) return null;
@@ -129,7 +132,7 @@ final class Saving {
 			return null;
 		}
 		if (failed == null && warning == null && then != null) then.run();
-		return PackPicker.message(failed != null ? failed : warning != null ? warning : result.message());
+		return PackPicker.message(failed != null ? failed : warning != null ? warning : result.message(), named);
 	}
 
 	// goals go after their animation, or they'd play nothing

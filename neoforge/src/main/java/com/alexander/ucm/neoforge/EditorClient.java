@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.ai.AiNames;
+import com.alexander.ucm.editor.DeathMessages;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.SoundEvents;
@@ -46,6 +47,7 @@ public final class EditorClient {
 	public static EditorAiNamesPayload aiNames = new EditorAiNamesPayload(List.of(), NO_NAMES);
 	@Nullable
 	public static SoundEvents.Info sound;
+	public static DeathMessages.Info death;
 	@Nullable
 	public static Listener listener;
 	public static List<MobAttack> mobAttacks = List.of();
@@ -198,6 +200,7 @@ public final class EditorClient {
 		result = null;
 		aiNames = new EditorAiNamesPayload(List.of(), NO_NAMES);
 		sound = null;
+		death = null;
 	}
 
 	private static void openEditor() {

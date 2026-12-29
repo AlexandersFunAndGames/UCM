@@ -156,13 +156,13 @@ public final class PackZip {
 		return found.getFirst().substring(0, found.getFirst().length() - META.length());
 	}
 
-	private static boolean isPart(String name, Set<String> overlays) {
+	static boolean isPart(String name, Set<String> overlays) {
 		if (name.startsWith(".") || name.contains("/.")) return false;
 		return name.equals(META) || name.equals("pack.png") || name.matches("(data|assets)/.+") || overlays.contains(name.replaceFirst("/(data|assets)/.*", ""));
 	}
 
 	// the game only logs a bad overlays section, refuse it here instead
-	private static Set<String> overlays(byte[] meta) throws Refused {
+	static Set<String> overlays(byte[] meta) throws Refused {
 		Set<String> folders = new HashSet<>();
 		try {
 			JsonObject root = GsonHelper.parse(new String(meta, StandardCharsets.UTF_8));

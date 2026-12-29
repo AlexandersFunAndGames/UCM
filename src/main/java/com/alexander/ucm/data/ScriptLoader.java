@@ -64,6 +64,7 @@ final class ScriptLoader {
 	private final Map<ResourceLocation, JsonElement> files;
 	@Nullable
 	private final Scripts loaded;
+	private final Set<ResourceLocation> savedDamageTypes;
 	private final Side side;
 	@Nullable
 	private final HolderLookup.Provider registries;
@@ -91,8 +92,9 @@ final class ScriptLoader {
 	private final Map<ResourceLocation, PlayRows.Script> playRows = new HashMap<>();
 
 	ScriptLoader(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, List<Table.Copy>> copies,
-		@Nullable Scripts loaded, Side side, @Nullable HolderLookup.Provider registries) {
+		@Nullable Scripts loaded, Set<ResourceLocation> savedDamageTypes, Side side, @Nullable HolderLookup.Provider registries) {
 		this.files = files;
+		this.savedDamageTypes = savedDamageTypes;
 		this.loaded = loaded;
 		this.side = side;
 		this.registries = registries;
@@ -121,7 +123,7 @@ final class ScriptLoader {
 			Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()), Map.copyOf(rows.stops()),
 			Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(playRows));
 		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(keys), Map.copyOf(tables), Map.copyOf(packKeys),
-			List.copyOf(goals), List.copyOf(ai.values()), animated, moves, attacks, List.copyOf(errors), warnings);
+			List.copyOf(goals), List.copyOf(ai.values()), animated, moves, attacks, savedDamageTypes, List.copyOf(errors), warnings);
 	}
 
 	private void sortFiles() {
@@ -382,7 +384,7 @@ final class ScriptLoader {
 	}
 
 	private Compiler compiler(ResourceLocation file) {
-		return new Compiler(file, side, registries, functions, keys, tables, packKeys.keySet(), errors);
+		return new Compiler(file, side, registries, functions, keys, tables, packKeys.keySet(), savedDamageTypes, errors);
 	}
 
 	@Nullable

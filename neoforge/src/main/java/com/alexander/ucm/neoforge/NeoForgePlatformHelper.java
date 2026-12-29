@@ -6,6 +6,8 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
 import net.neoforged.neoforge.common.CommonHooks;
+import net.neoforged.neoforge.common.conditions.ConditionalOps;
+import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -26,8 +28,14 @@ import com.alexander.ucm.script.CustomParticle;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
+import com.google.gson.JsonElement;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -91,6 +99,17 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public String getModVersion() {
 		return ModList.get().getModFileById(Constants.MOD_ID).versionString();
+	}
+
+	@Override
+	public <T> DataResult<Optional<T>> decodeData(Codec<T> codec, JsonElement json) {
+		ConditionalOps<JsonElement> ops = new ConditionalOps<>(RegistryOps.create(JsonOps.INSTANCE, RegistryAccess.EMPTY), ICondition.IContext.TAGS_INVALID);
+		try {
+			return ConditionalOps.createConditionalCodec(codec).parse(ops, json);
+		} catch (RuntimeException e) {
+			// tag conditions throw here, the game counts such a file as broken
+			return DataResult.error(e::toString);
+		}
 	}
 
 	@Override

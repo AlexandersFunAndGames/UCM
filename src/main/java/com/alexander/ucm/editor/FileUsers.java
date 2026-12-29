@@ -25,6 +25,7 @@ final class FileUsers {
 	static List<String> of(MinecraftServer server, String from, String to) {
 		ResourceLocation old = ResourceLocation.parse(from);
 		if (TagFiles.isTag(old.getPath())) return tagUsers(server, old);
+		if (DamageFiles.isDamageType(old.getPath())) return damageUsers(server, old, to);
 		if (AssetFiles.isAsset(old.getPath())) return assetUsers(server, old);
 		String[] path = old.getPath().split("/", 2);
 		Set<String> ids = Set.of(from, old.getNamespace() + ":" + path[1]);
@@ -58,17 +59,55 @@ final class FileUsers {
 		return users;
 	}
 
+	// the game drops a whole tag when a required entry is missing
+	static List<String> requiring(MinecraftServer server, ResourceLocation type) {
+		ResourceLocation id = type.withPath(type.getPath().substring(DamageFiles.TYPES.length()));
+		return EditorFiles.tags(server).stream()
+			.filter(tag -> tag.getPath().startsWith(TagFiles.DAMAGE_TYPES))
+			.filter(tag -> EditorFiles.stack(server, tag).stream().anyMatch(copy -> requires(EditorFiles.parse(tag, copy), id)))
+			.map(ResourceLocation::toString).sorted().toList();
+	}
+
+	private static boolean requires(@Nullable JsonElement json, ResourceLocation id) {
+		if (!(json instanceof JsonObject tag) || !(tag.get("values") instanceof JsonArray values)) return false;
+		return values.asList().stream().anyMatch(value -> {
+			if (value instanceof JsonObject entry) {
+				if (entry.get("required") instanceof JsonPrimitive p && !p.getAsBoolean()) return false;
+				value = entry.get("id");
+			}
+			return value instanceof JsonPrimitive p && id.equals(ResourceLocation.tryParse(p.getAsString()));
+		});
+	}
+
 	private static List<String> tagUsers(MinecraftServer server, ResourceLocation old) {
-		String folder = old.getPath().startsWith(TagFiles.ITEMS) ? TagFiles.ITEMS : TagFiles.ENTITIES;
+		String folder = TagFiles.folder(old.getPath());
 		Set<String> ids = Set.of("#" + old.getNamespace() + ":" + old.getPath().substring(folder.length()));
 		List<String> users = new ArrayList<>();
 		EditorFiles.parsed(server, EditorFiles.FOLDERS).forEach((file, json) -> {
 			if (file.toString().length() <= EditorFiles.MAX_ID && mentions(json, ids, null, null, JsonNull.INSTANCE)) users.add(file.toString());
 		});
-		for (ResourceLocation tag : EditorFiles.tags(server)) {
-			if (!tag.getPath().startsWith(folder)) continue;
-			if (EditorFiles.stack(server, tag).stream().anyMatch(copy -> mentions(EditorFiles.parse(tag, copy), ids, null, null, JsonNull.INSTANCE))) users.add(tag.toString());
-		}
+		users.addAll(tagsWith(server, folder, ids));
+		users.sort(null);
+		return users;
+	}
+
+	private static List<String> tagsWith(MinecraftServer server, String folder, Set<String> ids) {
+		return EditorFiles.tags(server).stream()
+			.filter(tag -> tag.getPath().startsWith(folder))
+			.filter(tag -> EditorFiles.stack(server, tag).stream().anyMatch(copy -> mentions(EditorFiles.parse(tag, copy), ids, null, null, JsonNull.INSTANCE)))
+			.map(ResourceLocation::toString).toList();
+	}
+
+	private static List<String> damageUsers(MinecraftServer server, ResourceLocation old, String to) {
+		String name = old.getPath().substring(DamageFiles.TYPES.length());
+		Set<String> ids = Set.of(old.getNamespace() + ":" + name);
+		// scripts can leave out ucm:
+		String field = old.getNamespace().equals(Constants.MOD_ID) ? "damage_type" : null;
+		List<String> users = new ArrayList<>(tagsWith(server, TagFiles.DAMAGE_TYPES, ids));
+		EditorFiles.parsed(server, Sets.union(EditorFiles.FOLDERS, EditorFiles.ANIMATIONS)).forEach((file, json) -> {
+			String id = file.toString();
+			if (!id.equals(to) && id.length() <= EditorFiles.MAX_ID && mentions(json, ids, field, null, new JsonPrimitive(name))) users.add(id);
+		});
 		users.sort(null);
 		return users;
 	}

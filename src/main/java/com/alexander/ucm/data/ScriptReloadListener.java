@@ -6,6 +6,7 @@ import com.alexander.ucm.ai.ScriptBehavior;
 import com.alexander.ucm.ai.ScriptGoal;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.attack.PlayerAttacks;
+import com.alexander.ucm.editor.DamageFiles;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
@@ -60,7 +61,7 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 	}
 
 	private static Scripts load(Map<ResourceLocation, JsonElement> files, ResourceManager manager, HolderLookup.Provider registries) {
-		Scripts scripts = Scripts.load(files, tables(manager), null, Side.SERVER, registries);
+		Scripts scripts = Scripts.load(files, tables(manager), null, DamageFiles.saved(manager), Side.SERVER, registries);
 		if (scripts.errors().isEmpty()) return scripts;
 		String list = scripts.errors().stream().map(LoadError::toString).collect(Collectors.joining("\n  ", "\n  ", ""));
 		Constants.LOGGER.warn("{} UCM script errors, a file that fails to load is skipped:{}", scripts.errors().size(), list);

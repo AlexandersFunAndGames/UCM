@@ -189,6 +189,8 @@ class IdSearch extends SearchComponent<String> {
 				case HAND -> Component.translatable("ucm.editor.hand." + id);
 				case SLOT -> Component.translatable("ucm.editor.slot." + id);
 				case SOUND_SOURCE -> Component.translatable("soundCategory." + id);
+				case DAMAGE_TYPE -> ClientIds.loadedDamageType(id) ? Component.literal(shortName(id))
+					: Component.translatable("ucm.editor.damage_type.unloaded", shortName(id));
 				default -> Component.literal(shortName(id));
 			});
 		}

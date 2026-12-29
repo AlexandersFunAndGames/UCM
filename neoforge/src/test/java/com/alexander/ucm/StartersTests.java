@@ -10,7 +10,9 @@ import com.alexander.ucm.move.Move;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.Test;
 
@@ -38,6 +40,13 @@ class StartersTests {
 			load("events/starter", Starters.event(id, "minecraft:zombie", "starter"));
 			load("events/starter", Starters.event(id, "#minecraft:undead", "starter"));
 		}
+	}
+
+	@Test
+	void damageTypeIsReadByTheGame() {
+		String json = Starters.damageType(ResourceLocation.parse("ucmtest:damage_type/acid"));
+		DamageType type = DamageType.DIRECT_CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(json)).getOrThrow();
+		assertEquals("ucmtest.acid", type.msgId());
 	}
 
 	@Test

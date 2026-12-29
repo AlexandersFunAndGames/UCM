@@ -32,12 +32,19 @@ class TagForm {
 		this.view = view;
 		data = new DataForm(view);
 		file = view.schema.file();
-		kind = file.getPath().startsWith(TagFiles.ITEMS) ? IdKind.ITEM : IdKind.ENTITIES;
-		tag = "#" + file.withPath(path -> path.substring((kind == IdKind.ITEM ? TagFiles.ITEMS : TagFiles.ENTITIES).length()));
+		String path = file.getPath();
+		kind = path.startsWith(TagFiles.ITEMS) ? IdKind.ITEM : path.startsWith(TagFiles.DAMAGE_TYPES) ? IdKind.DAMAGE_TYPE : IdKind.ENTITIES;
+		String folder = switch (kind) {
+			case ITEM -> TagFiles.ITEMS;
+			case DAMAGE_TYPE -> TagFiles.DAMAGE_TYPES;
+			default -> TagFiles.ENTITIES;
+		};
+		tag = "#" + file.withPath(path.substring(folder.length()));
 	}
 
 	UIElement form() {
 		UIElement form = new UIElement().layout(l -> l.gapAll(2).paddingVertical(2));
+		if (kind == IdKind.DAMAGE_TYPE) form.addChild(note(Component.translatable("ucm.editor.tags.damage")));
 		if (view.editable()) {
 			form.addChild(note(Component.translatable("ucm.editor.tags.reload")));
 			if (exists()) form.addChild(note(Component.translatable("ucm.editor.tags.adds", tag)));
@@ -47,7 +54,7 @@ class TagForm {
 		return form;
 	}
 
-	private static Label note(Component text) {
+	static Label note(Component text) {
 		Label note = BlockView.plain(text);
 		note.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.WRAP));
 		return note;
@@ -55,7 +62,7 @@ class TagForm {
 
 	private boolean exists() {
 		EditorFiles.File listed = TableForm.listed(file.toString());
-		if (listed == null) return ClientIds.ids(kind).contains(tag);
+		if (listed == null) return (kind == IdKind.DAMAGE_TYPE ? ClientIds.damageTags() : ClientIds.ids(kind)).contains(tag);
 		return listed.packs().keySet().stream().anyMatch(pack -> !pack.equals(EditorClient.pack));
 	}
 
@@ -74,7 +81,12 @@ class TagForm {
 		}
 		Map<String, Component> known = known();
 		ids.forEach(known::remove);
-		IdSearch search = new IdSearch(known, Component.translatable("ucm.editor.tags.values.add." + (kind == IdKind.ITEM ? "item" : "entity")));
+		String add = switch (kind) {
+			case ITEM -> "item";
+			case DAMAGE_TYPE -> "damage_type";
+			default -> "entity";
+		};
+		IdSearch search = new IdSearch(known, Component.translatable("ucm.editor.tags.values.add." + add));
 		search.setOnValueChanged(picked -> {
 			view.flush();
 			if (!isNew(picked)) {
@@ -82,7 +94,7 @@ class TagForm {
 				return;
 			}
 			JsonArray added = entries();
-			added.add(picked);
+			added.add(kind == IdKind.DAMAGE_TYPE ? optionalEntry(picked) : new JsonPrimitive(picked));
 			write(added);
 			view.edited(true);
 		});
@@ -93,6 +105,7 @@ class TagForm {
 	// a self containing tag makes the game drop the whole tag
 	private Map<String, Component> known() {
 		Map<String, Component> known = new LinkedHashMap<>(IdSearch.known(kind));
+		if (kind == IdKind.DAMAGE_TYPE) ClientIds.damageTags().forEach(id -> known.put(id, Component.literal(id)));
 		known.remove(tag);
 		return known;
 	}
@@ -125,7 +138,9 @@ class TagForm {
 		else {
 			IdSearch search = search(index, id);
 			view.fields.put(path, search);
-			row.addChildren(search, optional(index, id, required != null && !required.getAsBoolean()));
+			row.addChild(search);
+			// damage type entries are always optional
+			if (kind != IdKind.DAMAGE_TYPE) row.addChild(optional(index, id, required != null && !required.getAsBoolean()));
 		}
 		if (view.editable()) row.addChild(view.button(Themes.REMOVE, "ucm.editor.tags.values.remove", () -> {
 			take(index);
@@ -156,7 +171,7 @@ class TagForm {
 			if (isNew(picked)) {
 				JsonElement entry = entries().get(index);
 				if (entry instanceof JsonObject object) object.addProperty("id", picked);
-				else entry = new JsonPrimitive(picked);
+				else entry = kind == IdKind.DAMAGE_TYPE ? optionalEntry(picked) : new JsonPrimitive(picked);
 				put(index, entry);
 				view.edited(true);
 			} else BlockView.later(view::rebuild);
@@ -164,15 +179,19 @@ class TagForm {
 		return search;
 	}
 
+	private static JsonObject optionalEntry(String id) {
+		JsonObject entry = new JsonObject();
+		entry.addProperty("id", id);
+		entry.addProperty("required", false);
+		return entry;
+	}
+
 	private UIElement optional(int index, String id, boolean on) {
 		Label label = BlockView.plain(Component.translatable("ucm.editor.tags.optional"));
 		Switch toggle = new Switch().setOn(on, false);
 		toggle.setOnSwitchChanged(picked -> {
 			view.flush();
-			JsonObject optional = new JsonObject();
-			optional.addProperty("id", id);
-			optional.addProperty("required", false);
-			put(index, picked ? optional : new JsonPrimitive(id));
+			put(index, picked ? optionalEntry(id) : new JsonPrimitive(id));
 			view.edited(false);
 		});
 		toggle.setActive(view.editable());

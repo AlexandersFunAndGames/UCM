@@ -4,7 +4,10 @@ import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.GsonHelper;
 
 public final class Starters {
 	public static String of(String folder) {
@@ -21,6 +24,28 @@ public final class Starters {
 			case "tags" -> "{\n\t\"values\": []\n}";
 			default -> "{\n}";
 		};
+	}
+
+	public static String damageType(ResourceLocation id) {
+		return "{\n\t\"message_id\": \"%s\",\n\t\"scaling\": \"when_caused_by_living_non_player\",\n\t\"exhaustion\": 0.1\n}"
+			.formatted(messageId(id));
+	}
+
+	// a copy with the same message_id would share the death message
+	public static String copiedDamageType(String json, ResourceLocation id) {
+		JsonObject root;
+		try {
+			root = GsonHelper.parse(json);
+		} catch (JsonParseException e) {
+			return json;
+		}
+		JsonObject type = root.get("neoforge:value") instanceof JsonObject value ? value : root;
+		type.addProperty("message_id", messageId(id));
+		return EditorFiles.pretty(root);
+	}
+
+	private static String messageId(ResourceLocation id) {
+		return id.getNamespace() + "." + id.getPath().substring(DamageFiles.TYPES.length()).replace('/', '.');
 	}
 
 	public static String goal(String mob) {

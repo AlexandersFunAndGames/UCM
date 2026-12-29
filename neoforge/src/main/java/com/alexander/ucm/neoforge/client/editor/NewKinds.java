@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.editor.TagFiles;
+import com.alexander.ucm.editor.model.Completion;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.neoforge.EditorClient;
@@ -37,6 +38,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.LinkedHashMap;
@@ -47,7 +49,7 @@ import java.util.function.Consumer;
 
 class NewKinds extends Dialog {
 	static final List<String> FOLDERS = List.of("events", "functions", "data", "tables", "goals", "ai", "attacks", "animations",
-		"keys", "tags", "textures", "sounds", "lang");
+		"keys", "tags", "damage_type", "textures", "sounds", "lang");
 
 	private final EditorScreen screen;
 	private final Consumer<String> plain;
@@ -200,10 +202,18 @@ class NewKinds extends Dialog {
 	}
 
 	private void askTag() {
-		Selector<String> tagType = new Dropdown<String>().setCandidates(List.of(TagFiles.ENTITIES, TagFiles.ITEMS)).setSelected(TagFiles.ENTITIES, false);
-		tagType.setCandidateUIProvider(folder -> new Label()
-			.setText(folder.equals(TagFiles.ITEMS) ? "ucm.editor.start.tag.items" : "ucm.editor.start.tag.entities"));
-		NewThing ask = new NewThing("ucm.editor.start.tag", "ucm.editor.start.tag.hint", name -> {
+		Selector<String> tagType = new Dropdown<String>().setCandidates(List.of(TagFiles.ENTITIES, TagFiles.ITEMS, TagFiles.DAMAGE_TYPES))
+			.setSelected(TagFiles.ENTITIES, false);
+		tagType.setCandidateUIProvider(folder -> new Label().setText(FileLabels.tagKind(folder)));
+		List<Completion> damageTags = ClientIds.damageTags().stream()
+			.map(tag -> tag.substring(1))
+			.map(tag -> new Completion(tag, tag, Component.empty(), "", false, null, null))
+			.toList();
+		SuggestField typed = new SuggestField(word -> tagType.getValue().equals(TagFiles.DAMAGE_TYPES)
+			? SuggestField.matching(damageTags, word) : List.of());
+		// new names have to stay as typed
+		typed.preselects = (first, word) -> false;
+		NewThing ask = new NewThing(typed, "ucm.editor.start.tag", "ucm.editor.start.tag.hint", name -> {
 			boolean taken = EditorClient.files.stream()
 				.anyMatch(file -> file.id().equals(tag(tagType.getValue(), name)) && file.packs().containsKey(EditorClient.pack));
 			return taken ? Component.translatable("ucm.animator.new.taken", name) : null;
@@ -218,7 +228,18 @@ class NewKinds extends Dialog {
 				return namespace.matches("\\.*") ? "" : namespace + ":" + name;
 			}
 		};
-		tagType.setOnValueChanged(picked -> ask.check());
+		// added last so it runs first, enter only picks or closes while the list is open
+		typed.addEventListener(UIEvents.KEY_DOWN, e -> {
+			if (e.keyCode != GLFW.GLFW_KEY_ENTER || !typed.open()) return;
+			if (!typed.popup.key(e.keyCode)) typed.hide();
+			e.stopImmediatePropagation();
+		});
+		tagType.setOnValueChanged(picked -> {
+			typed.hide();
+			String hint = picked.equals(TagFiles.DAMAGE_TYPES) ? "ucm.editor.start.tag.hint.damage_types" : "ucm.editor.start.tag.hint";
+			typed.textFieldStyle(s -> s.placeholder(Component.translatable(hint)));
+			ask.check();
+		});
 		ask.setId("new_tag");
 		screen.show(ask);
 	}

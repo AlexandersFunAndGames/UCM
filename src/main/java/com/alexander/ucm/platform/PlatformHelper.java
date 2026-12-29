@@ -9,6 +9,9 @@ import com.alexander.ucm.script.CustomParticle;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
+import com.google.gson.JsonElement;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
@@ -30,6 +33,7 @@ import javax.annotation.Nullable;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface PlatformHelper {
 
@@ -50,6 +54,9 @@ public interface PlatformHelper {
 	String getModVersion();
 
 	Path getConfigDir();
+
+	// like a registry file of a data pack, empty when its conditions don't match
+	<T> DataResult<Optional<T>> decodeData(Codec<T> codec, JsonElement json);
 
 	<T> Registry<T> createRegistry(ResourceKey<Registry<T>> key);
 

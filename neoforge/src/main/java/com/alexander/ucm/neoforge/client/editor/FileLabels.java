@@ -39,14 +39,19 @@ final class FileLabels {
 			return PackPicker.isListed(key) ? name : Component.translatable("ucm.editor.file.read_only", name);
 		}
 		String folder = key.substring(Math.max(key.lastIndexOf('/'), key.lastIndexOf(':')) + 1);
-		return folder.equals("lang") ? Component.translatable("ucm.editor.folder.lang") : Component.literal(folder);
+		return folder.equals("lang") || folder.equals("damage_type") ? Component.translatable("ucm.editor.folder." + folder) : Component.literal(folder);
 	}
 
-	static Component renamed(List<String> used, @Nullable EditorFiles.File back) {
+	static boolean isRenamed(String message) {
+		return message.equals("ucm.editor.renamed") || message.equals("ucm.editor.damage_type.renamed");
+	}
+
+	static Component renamed(String message, List<String> used, @Nullable EditorFiles.File back) {
 		Object names = String.join(", ", used.subList(0, Math.min(3, used.size())));
 		if (used.size() > 3) names = Component.translatable("ucm.editor.renamed.more", names, used.size() - 3);
-		if (back == null) {
-			return used.isEmpty() ? Component.translatable("ucm.editor.renamed") : Component.translatable("ucm.editor.renamed.used", names);
+		// a damage type only changes on the next world open, so nothing loads the old name yet
+		if (back == null || !message.equals("ucm.editor.renamed")) {
+			return used.isEmpty() ? Component.translatable(message) : Component.translatable(message + ".used", names);
 		}
 		String pack = back.pack().substring(back.pack().indexOf('/') + 1);
 		return used.isEmpty() ? Component.translatable("ucm.editor.renamed.back", pack)
@@ -56,8 +61,12 @@ final class FileLabels {
 	static Component name(String path) {
 		String name = path.substring(path.indexOf('/') + 1);
 		if (!TagFiles.isTag(path)) return Component.literal(name);
-		String kind = path.startsWith(TagFiles.ITEMS) ? "ucm.editor.start.tag.items" : "ucm.editor.start.tag.entities";
-		return Component.translatable(kind).append(name.substring(name.indexOf('/')));
+		return Component.translatable(tagKind(path)).append(name.substring(name.indexOf('/')));
+	}
+
+	static String tagKind(String path) {
+		if (path.startsWith(TagFiles.ITEMS)) return "ucm.editor.start.tag.items";
+		return path.startsWith(TagFiles.DAMAGE_TYPES) ? "ucm.editor.start.tag.damage_types" : "ucm.editor.start.tag.entities";
 	}
 
 	private FileLabels() {

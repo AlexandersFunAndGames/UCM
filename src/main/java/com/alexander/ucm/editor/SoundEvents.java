@@ -4,18 +4,14 @@ import com.alexander.ucm.Constants;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.GsonHelper;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,10 +19,8 @@ import java.util.Map;
 import java.util.Set;
 
 // sounds.json and subtitle texts of one pack, nothing is written before save()
-public final class SoundEvents {
+public final class SoundEvents extends PackJson {
 	public static final int MAX_SUBTITLE = 1024, MAX_SOUNDS = 1024;
-	private final Path pack;
-	private final Map<Path, JsonObject> files = new LinkedHashMap<>(), disk = new HashMap<>();
 
 	public record Info(String id, String message, String event, String subtitle, List<String> sounds,
 		Map<String, String> events) {
@@ -35,18 +29,8 @@ public final class SoundEvents {
 		}
 	}
 
-	static class Refused extends Exception {
-		Refused(String message) {
-			super(message);
-		}
-	}
-
-	interface Step {
-		void run() throws IOException;
-	}
-
 	SoundEvents(Path pack) {
-		this.pack = pack;
+		super(pack);
 	}
 
 	public static Info info(MinecraftServer server, String open, String id) {
@@ -202,50 +186,6 @@ public final class SoundEvents {
 
 	private JsonObject texts(String namespace) throws IOException, Refused {
 		return load(pack.resolve("assets").resolve(namespace).resolve("lang/en_us.json"), "ucm.editor.asset.bad_sound_texts");
-	}
-
-	private JsonObject load(Path path, String refused) throws IOException, Refused {
-		JsonObject json = files.get(path);
-		if (json != null) return json;
-		try {
-			json = Files.exists(path) ? GsonHelper.parse(Files.readString(path)) : new JsonObject();
-		} catch (JsonParseException e) {
-			throw new Refused(refused);
-		}
-		files.put(path, json);
-		disk.put(path, json.deepCopy());
-		return json;
-	}
-
-	void save() throws IOException {
-		save(() -> {}, () -> {});
-	}
-
-	// the sound is only touched once the new files are written, undo runs when they can't be swapped in
-	void save(Step sound, Step undo) throws IOException {
-		List<Path> changed = new ArrayList<>();
-		try {
-			for (Map.Entry<Path, JsonObject> file : files.entrySet()) {
-				Path path = file.getKey();
-				if (file.getValue().equals(disk.get(path))) continue;
-				Files.createDirectories(path.getParent());
-				Files.writeString(temp(path), EditorFiles.pretty(file.getValue()) + "\n");
-				changed.add(path);
-			}
-			sound.run();
-			try {
-				for (Path path : changed) Files.move(temp(path), path, StandardCopyOption.REPLACE_EXISTING);
-			} catch (IOException e) {
-				undo.run();
-				throw e;
-			}
-		} finally {
-			for (Path path : files.keySet()) Files.deleteIfExists(temp(path));
-		}
-	}
-
-	private static Path temp(Path path) {
-		return path.resolveSibling(path.getFileName() + ".tmp");
 	}
 
 	private static boolean isEvent(JsonElement json) {

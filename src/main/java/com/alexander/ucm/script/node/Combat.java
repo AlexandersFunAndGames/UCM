@@ -216,7 +216,8 @@ final class Combat {
 		ResourceLocation id = Parser.id(name);
 		if (id == null) throw new CompileException(where, "'" + name + "' isn't a valid id");
 		return a.registries().lookupOrThrow(Registries.DAMAGE_TYPE).get(ResourceKey.create(Registries.DAMAGE_TYPE, id))
-			.orElseThrow(() -> new CompileException(where, "unknown damage type '" + id + "'"));
+			.orElseThrow(() -> new CompileException(where, a.savedDamageType(id)
+				? "damage type '" + id + "' loads the next time you open the world" : "unknown damage type '" + id + "'"));
 	}
 
 	private static ActionNode knockback(Args a) {

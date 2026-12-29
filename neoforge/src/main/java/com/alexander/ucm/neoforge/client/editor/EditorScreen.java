@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.editor.DamageFiles;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.Starters;
@@ -240,7 +241,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		boolean added = assets.added(result);
 		if (result.id().equals(loading)) loading = null;
 		if (renaming != null && result.id().equals(renaming.to())) {
-			if (result.message().equals("ucm.editor.renamed") && renaming.from().equals(id)) renamed(result);
+			if (FileLabels.isRenamed(result.message()) && renaming.from().equals(id)) renamed(result);
 			renaming = null;
 		} else if (result.id().equals(id)) {
 			if (result.ok() && sent != null) base = sent;
@@ -268,8 +269,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		if (result.message().equals("ucm.editor.copied") && tree.has(result.id())) {
 			return Component.translatable("ucm.editor.copied.pack", PackPicker.name(tree.file(result.id()).pack(), false));
 		}
-		if (renaming == null || !result.message().equals("ucm.editor.renamed")) return PackPicker.message(result.message());
-		return FileLabels.renamed(result.used(), tree.file(renaming.from()));
+		if (renaming == null || !FileLabels.isRenamed(result.message())) return PackPicker.message(result.message(), String.join(", ", result.used()));
+		return FileLabels.renamed(result.message(), result.used(), tree.file(renaming.from()));
 	}
 
 	private void renamed(EditorFiles.Result result) {
@@ -436,7 +437,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 				dirty = edits != savedAt;
 				boolean other = switch (result.message()) {
 					case "ucm.editor.shadowed" -> !dirty;
-					case "ucm.editor.deleted", "ucm.editor.tables.added" -> true;
+					case "ucm.editor.deleted", "ucm.editor.damage_type.deleted", "ucm.editor.tables.added" -> true;
 					default -> false;
 				};
 				if (other) {
@@ -666,7 +667,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		palette.update(json.schema, String.join("\n", json.getValue()));
 		workspace.addChild(blockView);
 		var noBlocks = Set.of(ScriptFile.Kind.DATA, ScriptFile.Kind.TABLE, ScriptFile.Kind.AI, ScriptFile.Kind.KEY, ScriptFile.Kind.TAG,
-			ScriptFile.Kind.LANG);
+			ScriptFile.Kind.DAMAGE_TYPE, ScriptFile.Kind.LANG);
 		if (editable && !noBlocks.contains(file.kind())) workspace.addChild(palette);
 	}
 
@@ -815,8 +816,10 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			blockView.flush();
 			String typed = String.join("\n", json.getValue());
 			String text = file != null && file.kind() == ScriptFile.Kind.TABLE ? TableForm.whole(fileId, typed) : typed;
+			String copied = DamageFiles.isDamageType(free.substring(free.indexOf(':') + 1))
+				? Starters.copiedDamageType(text, ResourceLocation.parse(free)) : text;
 			leave(() -> {
-				open(free, text);
+				open(free, copied);
 				save();
 			});
 		});
@@ -838,7 +841,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			return;
 		}
 		String folder = fileId.substring(fileId.indexOf(':') + 1, fileId.indexOf('/'));
-		open(fileId, Starters.of(folder));
+		open(fileId, folder.equals("damage_type") ? Starters.damageType(ResourceLocation.parse(fileId)) : Starters.of(folder));
 	}
 
 	void open(String fileId, String text) {

@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.editor.DamageFiles;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.TagFiles;
 import com.alexander.ucm.editor.model.IdSource;
@@ -18,6 +19,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.damagesource.DamageType;
 
 import java.util.Collection;
 import java.util.EnumMap;
@@ -59,7 +61,8 @@ public final class ClientIds {
 			case ATTRIBUTE -> names(BuiltInRegistries.ATTRIBUTE);
 			case BLOCK -> names(BuiltInRegistries.BLOCK);
 			case BLOCKS -> tagged(BuiltInRegistries.BLOCK);
-			case DAMAGE_TYPE -> names(Minecraft.getInstance().getConnection().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE));
+			// saved ones load the next time the world opens
+			case DAMAGE_TYPE -> Stream.concat(names(damageTypes()).stream(), files(DamageFiles.TYPES).stream()).distinct().sorted().toList();
 			case DATA_KEY -> files("data/");
 			case EFFECT -> names(BuiltInRegistries.MOB_EFFECT);
 			case ENTITY -> names(BuiltInRegistries.ENTITY_TYPE);
@@ -79,6 +82,18 @@ public final class ClientIds {
 			case TABLE -> files(Table.TABLES);
 			case COMBINE, ENTITY_KINDS, HAND, OPERATION, PROPERTY, SLOT, SOUND_SOURCE, VALUE_TYPE -> IdSource.COMMON.ids(kind);
 		};
+	}
+
+	private static Registry<DamageType> damageTypes() {
+		return Minecraft.getInstance().getConnection().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE);
+	}
+
+	static boolean loadedDamageType(String id) {
+		return damageTypes().containsKey(ResourceLocation.parse(id));
+	}
+
+	static List<String> damageTags() {
+		return tagged(damageTypes()).stream().filter(id -> id.startsWith("#")).toList();
 	}
 
 	private static List<String> scripted(Collection<ResourceLocation> ids) {

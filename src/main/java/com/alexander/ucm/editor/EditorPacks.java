@@ -1,8 +1,10 @@
 package com.alexander.ucm.editor;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.SharedConstants;
@@ -18,9 +20,11 @@ import net.minecraft.world.level.storage.LevelResource;
 import org.apache.commons.io.FileUtils;
 
 import javax.annotation.Nullable;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
@@ -36,6 +40,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -68,7 +73,7 @@ public final class EditorPacks {
 		}
 	}
 
-	private record Unpacked(String folder, boolean later, @Nullable String refused) {
+	private record Unpacked(String folder, boolean later, @Nullable String refused, @Nullable String broken) {
 	}
 
 	public static List<Pack> list(MinecraftServer server) {
@@ -111,7 +116,8 @@ public final class EditorPacks {
 			for (Path namespace : namespaces(folder.resolve("assets"))) files.put(namespace.getFileName().toString(), 0);
 			for (Path namespace : namespaces(folder.resolve("data"))) {
 				Path scripts = namespace.resolve(Constants.MOD_ID);
-				if (isFolder(namespace.resolve(TagFiles.ENTITIES)) || isFolder(namespace.resolve(TagFiles.ITEMS))) files.put(namespace.getFileName().toString(), 0);
+				Stream<String> vanilla = Stream.concat(TagFiles.FOLDERS.stream(), Stream.of(DamageFiles.TYPES));
+				if (vanilla.anyMatch(kind -> isFolder(namespace.resolve(kind)))) files.put(namespace.getFileName().toString(), 0);
 				if (!isFolder(scripts)) continue;
 				try (Stream<Path> all = Files.find(scripts, Integer.MAX_VALUE, (path, attributes) -> attributes.isRegularFile() && path.toString().endsWith(".json"))) {
 					files.put(namespace.getFileName().toString(), (int) all.count());
@@ -430,22 +436,74 @@ public final class EditorPacks {
 	private static Unpacked unpack(MinecraftServer server, String file, byte[] zip, Path unpacked) {
 		try {
 			PackZip.Content content = PackZip.read(zip);
+			String broken = brokenDamageType(content.files());
+			if (broken != null) return new Unpacked("", false, "ucm.editor.zip.bad_damage_type", broken);
 			String folder = folderFor(content, file);
 			boolean later = PackZip.hasRegistries(server, content.files().keySet());
 			if (later && server.isDedicatedServer()) throw new PackZip.Refused("ucm.editor.zip.by_hand");
 			FileUtils.deleteDirectory(unpacked.toFile());
 			PackZip.unpack(content.files(), unpacked);
-			String listed = "data/[^/]+/(ucm/|" + TagFiles.ENTITIES + "|" + TagFiles.ITEMS + ").+|assets/[a-z0-9_.-]+/.+";
+			String listed = "data/[^/]+/(ucm/|" + String.join("|", TagFiles.FOLDERS) + "|" + DamageFiles.TYPES + ").+|assets/[a-z0-9_.-]+/.+";
 			if (content.files().keySet().stream().noneMatch(name -> name.matches(listed))) {
 				Files.createDirectories(unpacked.resolve("data").resolve(folder).resolve(Constants.MOD_ID));
 			}
-			return new Unpacked(folder, later, null);
+			return new Unpacked(folder, later, null, null);
 		} catch (PackZip.Refused e) {
-			return new Unpacked("", false, e.getMessage());
+			return new Unpacked("", false, e.getMessage(), null);
 		} catch (IOException e) {
 			Constants.LOGGER.warn("Couldn't unpack {}", file, e);
-			return new Unpacked("", false, "ucm.editor.zip.write_failed");
+			return new Unpacked("", false, "ucm.editor.zip.write_failed", null);
 		}
+	}
+
+	// the file that keeps a pack from being turned on, the world wouldn't open with it
+	@Nullable
+	static String keptOff(MinecraftServer server, String pack) {
+		if (!pack.startsWith(EditorFiles.FOLDER_PACK) || server.getPackRepository().getSelectedIds().contains(pack)) return null;
+		Path folder = EditorFiles.packDir(server, pack);
+		if (!Files.isDirectory(folder)) return null;
+		try (Stream<Path> all = Files.walk(folder)) {
+			Set<String> overlays = overlays(folder);
+			for (Path file : all.filter(Files::isRegularFile).toList()) {
+				String name = folder.relativize(file).toString().replace(File.separatorChar, '/');
+				if (PackZip.isPart(name, overlays) && isDamageTypeFile(name) && isBroken(name, Files.readAllBytes(file))) return name;
+			}
+		} catch (IOException | UncheckedIOException e) {
+			Constants.LOGGER.warn("Couldn't check the damage types of {}", folder, e);
+		}
+		return null;
+	}
+
+	private static Set<String> overlays(Path folder) throws IOException {
+		try {
+			return PackZip.overlays(Files.readAllBytes(folder.resolve("pack.mcmeta")));
+		} catch (PackZip.Refused e) {
+			// the game skips the overlays too
+			return Set.of();
+		}
+	}
+
+	@Nullable
+	private static String brokenDamageType(Map<String, byte[]> files) {
+		return files.entrySet().stream()
+			.filter(file -> isDamageTypeFile(file.getKey()) && isBroken(file.getKey(), file.getValue()))
+			.map(Map.Entry::getKey).findFirst().orElse(null);
+	}
+
+	// overlays have their own data folder
+	private static boolean isDamageTypeFile(String name) {
+		return name.matches("([^/]+/)?data/[^/]+/" + DamageFiles.TYPES + ".+\\.json");
+	}
+
+	private static boolean isBroken(String name, byte[] bytes) {
+		List<LoadError> errors;
+		try {
+			errors = DamageFiles.check(Constants.id("check"), JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)));
+		} catch (JsonParseException e) {
+			return true;
+		}
+		if (!errors.isEmpty()) Constants.LOGGER.warn("Broken damage type {}: {}", name, errors.getFirst().message());
+		return !errors.isEmpty();
 	}
 
 	private static String folderFor(PackZip.Content content, String file) throws PackZip.Refused {
@@ -457,7 +515,8 @@ public final class EditorPacks {
 
 	private static void place(MinecraftServer server, Unpacked in, Path unpacked, Choice choice, Consumer<Imported> reply) {
 		if (in.refused() != null || EditorFiles.saving) {
-			reply.accept(Imported.refused("", in.refused() != null ? in.refused() : "ucm.editor.busy"));
+			List<String> named = in.broken() == null ? List.of() : List.of(in.broken());
+			reply.accept(new Imported("", false, in.refused() != null ? in.refused() : "ucm.editor.busy", named, named.size()));
 			return;
 		}
 		Path packs = server.getWorldPath(LevelResource.DATAPACK_DIR), folder, old, aside;

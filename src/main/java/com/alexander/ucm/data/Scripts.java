@@ -66,12 +66,14 @@ public final class Scripts {
 	private final Animated animations;
 	private final Moves moves;
 	private final Attacks attacks;
+	private final Set<ResourceLocation> savedDamageTypes;
 	private final List<LoadError> errors;
 	private final List<LoadError> warnings;
 
 	Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ScriptFunction> declared, Map<Trigger, EventIndex> events,
 		Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables, Map<ResourceLocation, PackKey> packKeys, List<GoalScript> goals,
-		List<AiEdit> ai, Animated animations, Moves moves, Attacks attacks, List<LoadError> errors, List<LoadError> warnings) {
+		List<AiEdit> ai, Animated animations, Moves moves, Attacks attacks, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors,
+		List<LoadError> warnings) {
 		this.functions = functions;
 		this.declared = declared;
 		this.events = events;
@@ -83,6 +85,7 @@ public final class Scripts {
 		this.animations = animations;
 		this.moves = moves;
 		this.attacks = attacks;
+		this.savedDamageTypes = savedDamageTypes;
 		this.errors = errors;
 		this.warnings = warnings;
 	}
@@ -209,7 +212,12 @@ public final class Scripts {
 
 	public static Scripts load(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, List<Table.Copy>> copies,
 		@Nullable Scripts loaded, Side side, @Nullable HolderLookup.Provider registries) {
-		return new ScriptLoader(files, copies, loaded, side, registries).load();
+		return load(files, copies, loaded, loaded == null ? Set.of() : loaded.savedDamageTypes, side, registries);
+	}
+
+	static Scripts load(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, List<Table.Copy>> copies,
+		@Nullable Scripts loaded, Set<ResourceLocation> savedDamageTypes, Side side, @Nullable HolderLookup.Provider registries) {
+		return new ScriptLoader(files, copies, loaded, savedDamageTypes, side, registries).load();
 	}
 
 	public List<LoadError> checkRow(ResourceLocation file, JsonElement actions, Map<String, ValueType> variables, HolderLookup.Provider registries) {
@@ -227,7 +235,7 @@ public final class Scripts {
 		Where where = new Where(file, at);
 		Expr parsed = new Parser(file, errors).expr(json, where);
 		if (!errors.isEmpty()) return errors;
-		Compiler compiler = new Compiler(file, Side.SERVER, registries, declared, keys, tables, packKeys.keySet(), errors);
+		Compiler compiler = new Compiler(file, Side.SERVER, registries, declared, keys, tables, packKeys.keySet(), savedDamageTypes, errors);
 		variables.forEach((name, type) -> {
 			// ANY was already reported by the load
 			if (type == ValueType.ANY) compiler.broken(name);

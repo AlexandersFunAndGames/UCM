@@ -46,6 +46,7 @@ public final class ScriptFile {
 		AI,
 		KEY,
 		TAG,
+		DAMAGE_TYPE,
 		TEXTURE,
 		SOUND,
 		LANG,
@@ -71,6 +72,7 @@ public final class ScriptFile {
 				case "ai" -> AI;
 				case "keys" -> KEY;
 				case "tags" -> TAG;
+				case "damage_type" -> DAMAGE_TYPE;
 				case "textures" -> TEXTURE;
 				case "sounds" -> SOUND;
 				case "lang" -> LANG;

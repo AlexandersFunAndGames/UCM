@@ -44,6 +44,7 @@ public final class Compiler {
 	private final Map<ResourceLocation, DataKey> keys;
 	private final Map<ResourceLocation, Table> tables;
 	private final Set<ResourceLocation> packKeys;
+	private final Set<ResourceLocation> savedDamageTypes;
 	private final List<LoadError> errors;
 	private final Set<ScriptFunction> calls = new HashSet<>();
 	private final ArrayDeque<Map<String, Var>> scopes = new ArrayDeque<>();
@@ -56,7 +57,7 @@ public final class Compiler {
 
 	public Compiler(ResourceLocation file, Side side, @Nullable HolderLookup.Provider registries,
 		Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables,
-		Set<ResourceLocation> packKeys, List<LoadError> errors) {
+		Set<ResourceLocation> packKeys, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors) {
 		this.file = file;
 		this.side = side;
 		this.registries = registries;
@@ -64,8 +65,13 @@ public final class Compiler {
 		this.keys = keys;
 		this.tables = tables;
 		this.packKeys = packKeys;
+		this.savedDamageTypes = savedDamageTypes;
 		this.errors = errors;
 		push();
+	}
+
+	boolean savedDamageType(ResourceLocation id) {
+		return savedDamageTypes.contains(id);
 	}
 
 	public boolean failed() {

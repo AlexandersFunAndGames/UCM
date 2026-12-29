@@ -69,8 +69,8 @@ public class PackPicker extends Dropdown<String> {
 		return EditorClient.packs.stream().anyMatch(listed -> listed.id().equals(pack));
 	}
 
-	public static Component message(String key) {
-		if (!EditorClient.packGone || !key.equals("ucm.editor.saved") && !key.equals("ucm.editor.pack.gone")) return Component.translatable(key);
+	public static Component message(String key, Object... args) {
+		if (!EditorClient.packGone || !key.equals("ucm.editor.saved") && !key.equals("ucm.editor.pack.gone")) return Component.translatable(key, args);
 		EditorClient.packGone = false;
 		return Component.translatable("ucm.editor.pack.gone.now", name(EditorClient.pack, false));
 	}

@@ -126,8 +126,16 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		required("name", Simple.TEXT),
 		field("default", Simple.STRING));
 
+	private static final Obj DAMAGE_TYPE = object(
+		required("message_id", Simple.STRING),
+		required("scaling", words("never", "when_caused_by_living_non_player", "always")),
+		required("exhaustion", Simple.NUMBER),
+		field("effects", words("hurt", "thorns", "drowning", "burning", "poking", "freezing"), "hurt"),
+		field("death_message_type", words("default", "fall_variants", "intentional_game_design"), "default"));
+
 	private static final Obj ENTITY_TAG = tag(IdKind.ENTITIES);
 	private static final Obj ITEM_TAG = tag(IdKind.ITEM);
+	private static final Obj DAMAGE_TAG = tag(IdKind.DAMAGE_TYPE);
 	private static final Dict LANG = new Dict(null, Simple.STRING);
 
 	public Schema(ResourceLocation file, IdSource ids) {
@@ -267,7 +275,9 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case "ai" -> AI;
 			case "rows" -> ROW;
 			case "keys" -> KEY;
-			case "tags" -> file.getPath().startsWith(TagFiles.ITEMS) ? ITEM_TAG : ENTITY_TAG;
+			case "damage_type" -> DAMAGE_TYPE;
+			case "tags" -> file.getPath().startsWith(TagFiles.ITEMS) ? ITEM_TAG
+				: file.getPath().startsWith(TagFiles.DAMAGE_TYPES) ? DAMAGE_TAG : ENTITY_TAG;
 			case "lang" -> LANG;
 			default -> null;
 		};
@@ -607,7 +617,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				vars.put("level", "level");
 			}
 			case ROW -> given.forEach((name, type) -> vars.put(name, type.toString()));
-			case FUNCTION, DATA, AI, KEY, OTHER -> {
+			case FUNCTION, DATA, AI, KEY, DAMAGE_TYPE, OTHER -> {
 			}
 		}
 		return vars;
