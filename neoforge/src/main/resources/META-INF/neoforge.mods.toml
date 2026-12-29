@@ -43,6 +43,9 @@ config = "${mod_id}.box.mixins.json"
 [[mixins]]
 config = "${mod_id}.dummmmmmy.mixins.json"
 
+[[mixins]]
+config = "${mod_id}.emf.mixins.json"
+
 # only the block editor screen uses it
 [[dependencies.${mod_id}]]
 modId = "ldlib2"
@@ -72,6 +75,22 @@ side = "CLIENT"
 modId = "punchy"
 type = "optional"
 versionRange = "[3.2,)"
+ordering = "NONE"
+side = "CLIENT"
+
+# our animations go on top of the resource pack's
+[[dependencies.${mod_id}]]
+modId = "entity_model_features"
+type = "optional"
+versionRange = "[3.3.17,)"
+ordering = "NONE"
+side = "CLIENT"
+
+# tints and flashes keep its glowing and enchanted textures
+[[dependencies.${mod_id}]]
+modId = "entity_texture_features"
+type = "optional"
+versionRange = "[7.2.11,)"
 ordering = "NONE"
 side = "CLIENT"
 

@@ -15,6 +15,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.model.pipeline.VertexConsumerWrapper;
 
@@ -25,6 +26,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 
 // vanilla only ever reads rows 3 and 10 of the overlay texture, flashes and tints put their colors in the others
 public final class HitFlash {
@@ -111,13 +113,29 @@ public final class HitFlash {
 		Overlay overlay = OVERLAYS.get(entity);
 		if (overlay == null) return buffers;
 		// a dropped item is its own item
-		boolean holds = entity instanceof LivingEntity;
+		return tint(overlay, entity instanceof LivingEntity, buffers);
+	}
+
+	private static MultiBufferSource tint(Overlay overlay, boolean holds, MultiBufferSource buffers) {
 		return type -> {
 			if (holds && drawingItem) return buffers.getBuffer(type);
 			ResourceLocation armor = ARMOR.get(type);
-			VertexConsumer buffer = buffers.getBuffer(armor == null ? type : RenderType.entityCutoutNoCullZOffset(armor));
-			return type.format().contains(VertexFormatElement.UV1) ? new Tinted(buffer, overlay) : buffer;
+			RenderType drawn = armor == null ? type : RenderType.entityCutoutNoCullZOffset(armor);
+			VertexConsumer buffer = buffers.getBuffer(drawn);
+			if (!type.format().contains(VertexFormatElement.UV1)) return buffer;
+			if (!etf()) return new Tinted(buffer, overlay);
+			// etf's emissive, glint and emf texture passes get tinted buffers too
+			return EtfCompat.wrap(buffers, drawn, buffer, raw -> new Tinted(raw, overlay), passes -> tint(overlay, holds, passes));
 		};
+	}
+
+	// for anything that pairs one of the game's buffers with its own
+	static VertexConsumer keep(MultiBufferSource buffers, RenderType type, VertexConsumer buffer) {
+		return etf() ? EtfCompat.wrap(buffers, type, buffer, UnaryOperator.identity(), UnaryOperator.identity()) : buffer;
+	}
+
+	private static boolean etf() {
+		return ModList.get().isLoaded("entity_texture_features");
 	}
 
 	static void clear() {

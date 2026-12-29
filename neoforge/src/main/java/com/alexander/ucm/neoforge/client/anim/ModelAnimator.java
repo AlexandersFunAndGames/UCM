@@ -8,12 +8,15 @@ import com.google.common.collect.MapMaker;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.fml.ModList;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
@@ -27,6 +30,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 public final class ModelAnimator {
+	private static final boolean EMF = ModList.get().isLoaded("entity_model_features");
 	private static final List<BoneAdapter> ADAPTERS = List.of(new ModelPartBones(), new FieldBones(), new MethodBones());
 	private static final Map<Object, Map<String, Bone>> BONES = new MapMaker().weakKeys().makeMap();
 	private static final Map<EntityType<?>, Set<ResourceLocation>> WARNED = new HashMap<>();
@@ -46,7 +50,7 @@ public final class ModelAnimator {
 	@Nullable
 	private static Entity showing;
 	@Nullable
-	private static Object followed;
+	static Object followed;
 	@Nullable
 	private static Object posed;
 	public static boolean preview;
@@ -74,9 +78,15 @@ public final class ModelAnimator {
 		return bones;
 	}
 
+	// emf waits for the first draw and would put the pack's pose over ours
+	private static void packPose(Object model) {
+		if (EMF) EmfCompat.animate(model);
+	}
+
 	@Nullable
 	public static List<Bone> apply(Object model, Entity entity, float partialTick) {
 		posed = model;
+		packPose(model);
 		List<Bone> copied = RecordedCopies.takeTouched();
 		MobPose.start(model, entity);
 		AnchorPoints.posed(model, entity);
@@ -349,8 +359,15 @@ public final class ModelAnimator {
 	}
 
 	public static boolean beginCopy(Object model) {
-		if (followed == null || model == followed || model == posed || model.getClass() != followed.getClass()) return false;
+		if (followed == null || model == followed || model == posed) return false;
+		if (model.getClass() != followed.getClass()) {
+			// player and piglin armor, emf would animate over what vanilla copied from the body
+			if (EMF && followed instanceof HumanoidModel<?> && model instanceof HumanoidModel<?> && EmfCompat.animate(model))
+				((HumanoidModel<LivingEntity>) followed).copyPropertiesTo((HumanoidModel<LivingEntity>) model);
+			return false;
+		}
 		posed = model;
+		packPose(model);
 		Map<String, Bone> from = bones(followed), bones = bones(model);
 		// two names can be one part, save them all before anything moves
 		bones.values().forEach(Bone::save);

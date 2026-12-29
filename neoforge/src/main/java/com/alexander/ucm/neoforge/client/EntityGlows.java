@@ -73,7 +73,7 @@ public final class EntityGlows {
 		return type -> {
 			VertexConsumer buffer = buffers.getBuffer(type);
 			if (HitFlash.drawingItem || type.format() != DefaultVertexFormat.NEW_ENTITY || type.mode() != VertexFormat.Mode.QUADS) return buffer;
-			return VertexMultiConsumer.create(new Inflated(auras, seen), buffer);
+			return VertexMultiConsumer.create(new Inflated(auras, seen), HitFlash.keep(buffers, type, buffer));
 		};
 	}
 
@@ -92,6 +92,7 @@ public final class EntityGlows {
 			if (type.format() != DefaultVertexFormat.NEW_ENTITY) return buffer;
 			Optional<ResourceLocation> own = texture(type);
 			if (own.isEmpty()) return buffer;
+			buffer = HitFlash.keep(buffers, type, buffer);
 			for (int i = 0; i < glows.size(); i++) {
 				EffectFile.EntityLook layer = glows.get(i).layer();
 				int color = color(layer, glows.get(i).amount(), true);

@@ -75,7 +75,7 @@ public final class Afterimages {
 				&& ((CompositeStateAccessor) (Object) composite.ucm$state()).ucm$texturingState() != RenderStateShard.DEFAULT_TEXTURING) return buffer;
 			Optional<ResourceLocation> texture = EntityGlows.texture(type);
 			if (texture.isEmpty()) return buffer;
-			return VertexMultiConsumer.create(new Recorder(recorded.computeIfAbsent(texture.get(), key -> new ArrayList<>())), buffer);
+			return VertexMultiConsumer.create(new Recorder(recorded.computeIfAbsent(texture.get(), key -> new ArrayList<>())), HitFlash.keep(buffers, type, buffer));
 		};
 	}
 

@@ -71,18 +71,28 @@ public abstract class ModelPartMixin implements BakedPart {
 		ucm$name = name;
 	}
 
-	@Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V", at = @At("HEAD"))
-	private void ucm$pose(PoseStack pose, VertexConsumer buffer, int light, int overlay, int color, CallbackInfo ci) {
+	@Override
+	public void ucm$pose(PoseStack pose) {
 		Bone posed = ModelAnimator.pose((ModelPart) (Object) this);
 		MobPose.drawn((ModelPart) (Object) this, pose);
 		AnchorPoints.part((ModelPart) (Object) this, pose);
 		if (posed != null) ucm$posed = posed;
 	}
 
-	@Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V", at = @At("TAIL"))
-	private void ucm$unpose(PoseStack pose, VertexConsumer buffer, int light, int overlay, int color, CallbackInfo ci) {
+	@Override
+	public void ucm$unpose() {
 		if (ucm$posed == null) return;
 		ucm$posed.restore();
 		ucm$posed = null;
+	}
+
+	@Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V", at = @At("HEAD"))
+	private void ucm$before(PoseStack pose, VertexConsumer buffer, int light, int overlay, int color, CallbackInfo ci) {
+		ucm$pose(pose);
+	}
+
+	@Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V", at = @At("TAIL"))
+	private void ucm$after(PoseStack pose, VertexConsumer buffer, int light, int overlay, int color, CallbackInfo ci) {
+		ucm$unpose();
 	}
 }
