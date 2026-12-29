@@ -44,6 +44,10 @@ public final class Trigger {
 		return new Trigger(ValueType.PLAYER, IdKind.KEY, null, false);
 	}
 
+	static Trigger state(@Nullable String flag) {
+		return new Trigger(ValueType.LIVING, IdKind.STATE, flag, false);
+	}
+
 	public Var input(String name, ValueType type) {
 		return add(name, type, false);
 	}

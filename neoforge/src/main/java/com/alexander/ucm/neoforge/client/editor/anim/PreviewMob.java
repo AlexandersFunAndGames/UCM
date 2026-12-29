@@ -139,7 +139,7 @@ final class PreviewMob implements Preview {
 
 	private List<Playing> playing(List<Animation> along, Animation animation, long start, float speed) {
 		return Stream.concat(along.stream(), Stream.of(animation.hold()))
-			.map(each -> isRecorded(each) ? new Animation(each.id(), each.length(), each.loop(), each.override(), each.bones(), null, false) : each)
+			.map(each -> isRecorded(each) ? new Animation(each.id(), each.length(), each.loop(), each.override(), each.bones(), null, false, null) : each)
 			.map(each -> new Playing(each, start, speed, 0, 20).with(null, drafts.values(each.id()))).toList();
 	}
 

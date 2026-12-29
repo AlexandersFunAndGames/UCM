@@ -28,6 +28,7 @@ import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataStore;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.alexander.ucm.state.StateFile;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -90,6 +91,7 @@ public final class UCMCommand {
 				if (event.failures() > 0) failing.add(event);
 			}
 		}
+		scripts.states().values().stream().flatMap(StateFile::actions).filter(event -> event.failures() > 0).forEach(failing::add);
 		List<AnimationEvent> failingKeyframes = scripts.animationEvents().values().stream().flatMap(List::stream)
 			.filter(event -> event.failures() > 0).toList();
 		List<AnimationTicks> failingTicks = scripts.animationTicks().values().stream().flatMap(List::stream).filter(row -> row.failures() > 0).toList();

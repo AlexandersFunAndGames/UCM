@@ -6,10 +6,13 @@ import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.NativeMoves.Kind;
 import com.alexander.ucm.anim.NativeMoves.Move;
 import com.alexander.ucm.mixin.AnimationStateAccessor;
+import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.state.States;
 import com.google.gson.JsonObject;
 import net.minecraft.client.animation.AnimationDefinition;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.AnimationState;
 import net.minecraft.world.entity.Entity;
@@ -26,7 +29,7 @@ import java.util.Map;
 import java.util.Set;
 
 public final class RecordedCopies {
-	private static Map<EntityType<?>, Copied> copied = Map.of();
+	private static Map<EntityType<?>, Candidates> copied = Map.of();
 	@Nullable
 	private static Copied posing;
 	@Nullable
@@ -35,6 +38,31 @@ public final class RecordedCopies {
 	private static List<Bone> touched;
 
 	private record State(Move move, Animation copy, @Nullable AnimationDefinition definition) {
+	}
+
+	// copies by name and state, resolved by the ids that got picked
+	private static final class Candidates {
+		private final Map<String, Map<ResourceLocation, Animation>> byName = new HashMap<>();
+		private final Map<Set<ResourceLocation>, Copied> resolved = new HashMap<>();
+		// the one without any state, asked for every frame
+		@Nullable
+		private Copied stateless;
+
+		private Copied resolve(Map<ResourceLocation, States.On> on) {
+			Set<ResourceLocation> picked = new HashSet<>();
+			for (var byState : byName.values()) {
+				Animation copy = Animation.pick(byState, on);
+				if (copy != null) picked.add(copy.id());
+			}
+			Copied made = resolved.get(picked);
+			if (made != null) return made;
+			resolved.put(picked, made = new Copied());
+			for (var entry : byName.entrySet()) {
+				Animation copy = Animation.pick(entry.getValue(), on);
+				if (copy != null) made.copies.put(entry.getKey(), copy);
+			}
+			return made;
+		}
 	}
 
 	private static final class Copied {
@@ -82,29 +110,35 @@ public final class RecordedCopies {
 	}
 
 	static void replace(Collection<Animation> animations) {
-		Map<EntityType<?>, Copied> byType = new IdentityHashMap<>();
+		Map<EntityType<?>, Candidates> byType = new IdentityHashMap<>();
 		for (Animation animation : animations) {
 			if (!animation.replaces() || !animation.copyOf().recorded()) continue;
 			Original original = animation.copyOf();
 			BuiltInRegistries.ENTITY_TYPE.getOptional(original.file())
-				.ifPresent(type -> byType.computeIfAbsent(type, t -> new Copied()).copies.put(original.animation(), animation));
+				.ifPresent(type -> byType.computeIfAbsent(type, t -> new Candidates())
+					.byName.computeIfAbsent(original.animation(), name -> new HashMap<>()).put(animation.state(), animation));
 		}
 		copied = byType;
 	}
 
 	public static void remeasure() {
-		List<Animation> animations = new ArrayList<>();
-		copied.values().forEach(mob -> animations.addAll(mob.copies.values()));
-		replace(animations);
+		copied.values().forEach(mob -> {
+			mob.resolved.clear();
+			mob.stateless = null;
+		});
 	}
 
 	@Nullable
 	private static Copied of(Entity entity) {
-		Copied mob = copied.get(entity.getType());
+		Candidates mob = copied.get(entity.getType());
 		// partialTick is set while recording and for the editor, both need the bare stance
 		if (mob == null || !Float.isNaN(MobInputs.partialTick)) return null;
-		if (mob.inputs == null) mob.measure(entity);
-		return mob.leftOut.isEmpty() && mob.states.isEmpty() ? null : mob;
+		var on = PlatformHelper.getInstance().states(entity).on();
+		Copied made = on.isEmpty() ? mob.stateless : null;
+		if (made == null) made = mob.resolve(on);
+		if (on.isEmpty()) mob.stateless = made;
+		if (made.inputs == null) made.measure(entity);
+		return made.leftOut.isEmpty() && made.states.isEmpty() ? null : made;
 	}
 
 	public static <T extends Entity> boolean prepareMobModel(EntityModel<T> model, T entity, float limbSwing, float limbSwingAmount, float partialTick) {

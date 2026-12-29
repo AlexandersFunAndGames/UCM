@@ -1,0 +1,6 @@
+{
+	"input": "key_3",
+	"holding": ["minecraft:rabbit_hide"],
+	"can_start": {"type": "has_state", "state": "rage"},
+	"start": {"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.poke"}
+}

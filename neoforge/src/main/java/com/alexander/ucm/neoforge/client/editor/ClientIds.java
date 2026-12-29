@@ -7,6 +7,7 @@ import com.alexander.ucm.editor.TagFiles;
 import com.alexander.ucm.editor.model.IdSource;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.PackKeys;
+import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.move.ClientAttacks;
 import com.alexander.ucm.effect.EffectFile;
@@ -142,6 +143,7 @@ public final class ClientIds {
 			}
 			case SOUND -> sorted(Stream.concat(BuiltInRegistries.SOUND_EVENT.keySet().stream(),
 				Minecraft.getInstance().getSoundManager().getAvailableSounds().stream()).distinct());
+			case STATE -> sorted(ClientEffects.states().stream());
 			case TABLE -> files(Table.TABLES);
 			case COMBINE, ENTITY_KINDS, HAND, OPERATION, PROPERTY, SLOT, SOUND_SOURCE,
 				MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_QUERY, MOLANG_RANDOM -> IdSource.COMMON.ids(kind);

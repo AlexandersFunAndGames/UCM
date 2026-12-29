@@ -77,14 +77,16 @@ public final class ScriptEvent {
 		return this.key == null || this.key.equals(key);
 	}
 
+	public void run(Entity self, boolean flag, int budget) {
+		run(self, self.level(), null, flag, budget);
+	}
+
 	void run(Object self, Level level, @Nullable ResourceLocation key, boolean flag, int budget) {
 		Frame frame = new Frame(frameSize);
 		frame.obj(this.self, self);
 		frame.obj(this.level, level);
-		if (key != null) {
-			frame.obj(keySlot, key.toString());
-			if (flagSlot >= 0) frame.num(flagSlot, flag ? 1 : 0);
-		}
+		if (key != null) frame.obj(keySlot, key.toString());
+		if (flagSlot >= 0) frame.num(flagSlot, flag ? 1 : 0);
 		run(frame, budget);
 	}
 

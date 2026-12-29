@@ -7,7 +7,9 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
 import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Frame;
+import com.alexander.ucm.state.States;
 import com.alexander.ucm.store.DataStore;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
@@ -35,7 +37,10 @@ final class ScriptEvents {
 
 	private static void tick(EntityTickEvent.Pre event) {
 		Entity entity = event.getEntity();
-		if (entity.level().isClientSide) return;
+		if (entity.level().isClientSide) {
+			PlatformHelper.getInstance().states(entity).countDown();
+			return;
+		}
 		if (!(entity instanceof LivingEntity living)) {
 			DataStore store = entity.getExistingDataOrNull(UCMAttachments.DATA);
 			if (store != null) store.tick();
@@ -43,6 +48,7 @@ final class ScriptEvents {
 		}
 		DataStore store = living.getData(UCMAttachments.DATA);
 		store.tick();
+		States.tick(living);
 		int budget = UCMConfig.STEP_BUDGET.getAsInt();
 		// world access isn't safe during chunk load joins, spawn fires on the first tick
 		if (store.markSpawned()) Triggers.ENTITY_SPAWN.fire(living, budget);
@@ -132,6 +138,7 @@ final class ScriptEvents {
 		if (dying.level().isClientSide) return;
 		Animator.died(dying);
 		HeldEffects.stopAll(dying);
+		States.died(dying);
 		Frame frame = Triggers.ENTITY_DEATH.frame(dying);
 		if (frame == null) return;
 		frame.obj(Triggers.DEATH_KILLER.slot(), event.getSource().getEntity());

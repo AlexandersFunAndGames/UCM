@@ -12,6 +12,7 @@ import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.state.States;
 import com.alexander.ucm.store.Table;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
@@ -20,6 +21,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -108,7 +110,9 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 		// old stop actions need the old keys and triggers
 		mobs.forEach(ScriptReloadListener::detach);
 		PlayerAttacks.endAll();
+		List<LivingEntity> inStates = server == null ? List.of() : States.beforeReload(server);
 		scripts.install();
+		inStates.forEach(States::afterReload);
 		Animator.stopWorkedOut();
 		QuerySync.clear();
 		List<LoadError> ties = Stream.concat(scripts.moves().ties().stream(), scripts.attacks().ties().stream()).toList();

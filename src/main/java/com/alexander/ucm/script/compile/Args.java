@@ -99,6 +99,13 @@ public final class Args {
 		};
 	}
 
+	// $this when the input is left out
+	public ValueNode<?> valueOrThis(String input) {
+		if (has(input)) return value(input);
+		Where where = where(input);
+		return Compiler.asValue(compiler.compile(new Expr.Var("this", where), type.input(input).type(), where));
+	}
+
 	// for variables and memories, an empty value is fine there
 	public ValueNode<?> nullable(String input, ValueType want) {
 		return Compiler.asValue(get(input, want));
@@ -220,6 +227,11 @@ public final class Args {
 
 	public Set<ResourceLocation> effectFiles() {
 		return compiler.effectFiles();
+	}
+
+	@Nullable
+	public Set<ResourceLocation> stateFiles() {
+		return compiler.stateFiles();
 	}
 
 	@Nullable

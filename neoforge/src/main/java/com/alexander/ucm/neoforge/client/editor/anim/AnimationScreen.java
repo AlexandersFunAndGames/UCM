@@ -55,7 +55,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 public class AnimationScreen extends FittedScreen {
-	static final Animation NOTHING = new Animation(ResourceLocation.withDefaultNamespace("empty"), 1, Animation.Loop.ONCE, false, Map.of(), null, false);
+	static final Animation NOTHING = new Animation(ResourceLocation.withDefaultNamespace("empty"), 1, Animation.Loop.ONCE, false, Map.of(), null, false, null);
 
 	private static final Map<EntityType<?>, Entry> LAST = new HashMap<>();
 	private static float sideWidth = 150, timelineHeight;

@@ -34,7 +34,8 @@ import java.util.regex.Pattern;
 
 public final class ScriptFile {
 	private static final int HISTORY = 100, DEEPEST = 255;
-	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body", "start", "tick", "stop", "statements");
+	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body", "start", "tick", "stop", "statements",
+		"on_start", "on_tick", "on_end");
 	private static final Set<String> PHASE_ROOTS = Set.of("start", "tick", "until");
 	private static final Pattern ROOT = Pattern.compile("(phases\\[\\d+]\\.)?[^.\\[]+");
 	private static final Pattern INDEX = Pattern.compile("\\[(\\d+)]");
@@ -52,6 +53,7 @@ public final class ScriptFile {
 		AI,
 		PARTICLE,
 		EFFECT,
+		STATE("on_start", "on_tick", "on_end"),
 		KEY,
 		TAG,
 		DAMAGE_TYPE,
@@ -84,6 +86,7 @@ public final class ScriptFile {
 				case "ai" -> AI;
 				case "particles" -> PARTICLE;
 				case "effects" -> EFFECT;
+				case "states" -> STATE;
 				case "keys" -> KEY;
 				case "tags" -> TAG;
 				case "damage_type" -> DAMAGE_TYPE;

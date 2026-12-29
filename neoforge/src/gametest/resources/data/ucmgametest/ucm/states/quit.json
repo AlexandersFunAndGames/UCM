@@ -1,0 +1,9 @@
+{
+	"on_start": [
+		{"type": "store", "key": "state_log", "of": "$this", "value": {"type": "concat", "parts": [{"type": "data", "key": "state_log", "of": "$this"}, "start "]}},
+		{"type": "stop_state", "on": "$this", "state": "quit"}
+	],
+	"on_end": [
+		{"type": "store", "key": "state_log", "of": "$this", "value": {"type": "concat", "parts": [{"type": "data", "key": "state_log", "of": "$this"}, "end "]}}
+	]
+}

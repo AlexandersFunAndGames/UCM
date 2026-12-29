@@ -41,6 +41,7 @@ import com.alexander.ucm.script.compile.Compiler;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Overrides;
 import com.alexander.ucm.script.compile.Parser;
+import com.alexander.ucm.state.StateFile;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataTypes;
 import com.alexander.ucm.store.Table;
@@ -95,6 +96,7 @@ final class ScriptLoader {
 	private Map<ResourceLocation, ParticleFile> particles;
 	private final Map<ResourceLocation, JsonElement> effectFiles = new HashMap<>();
 	private Map<ResourceLocation, EffectFile> effects;
+	private final Map<ResourceLocation, JsonElement> stateFiles = new HashMap<>();
 	private final Map<ResourceLocation, JsonElement> queryFiles = new HashMap<>();
 	private final Map<ResourceLocation, CustomQuery> queries = new HashMap<>();
 	private final Set<ScriptFunction> failed = new HashSet<>();
@@ -130,6 +132,7 @@ final class ScriptLoader {
 		compileFunctions();
 		Map<Trigger, EventIndex> events = compileEvents();
 		List<GoalScript> goals = compileGoals();
+		Map<ResourceLocation, StateFile> states = loadStates();
 		compileQueries();
 		compileAnimations();
 		Attacks attacks = loadAttacks();
@@ -145,7 +148,8 @@ final class ScriptLoader {
 			Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(playRows),
 			Map.copyOf(queries), Map.copyOf(animationQueries));
 		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(types), Map.copyOf(keys), Map.copyOf(tables), Map.copyOf(packKeys),
-			Map.copyOf(particles), Map.copyOf(effects), Set.copyOf(effectFiles.keySet()), List.copyOf(goals), List.copyOf(ai.values()), animated, moves, attacks, savedDamageTypes,
+			Map.copyOf(particles), Map.copyOf(effects), Set.copyOf(effectFiles.keySet()), Map.copyOf(states), Set.copyOf(stateFiles.keySet()),
+			List.copyOf(goals), List.copyOf(ai.values()), animated, moves, attacks, savedDamageTypes,
 			List.copyOf(errors), warnings);
 	}
 
@@ -175,6 +179,8 @@ final class ScriptLoader {
 				particleFiles.put(file, json);
 			} else if (file.getPath().startsWith(EffectFile.EFFECTS)) {
 				effectFiles.put(file, json);
+			} else if (file.getPath().startsWith(StateFile.STATES)) {
+				stateFiles.put(file, json);
 			} else if (file.getPath().startsWith(Moves.WEAPONS)) {
 				weaponFiles.put(file, json);
 			} else if (file.getPath().startsWith(Attacks.ATTACKS)) {
@@ -191,7 +197,7 @@ final class ScriptLoader {
 			} else if (!file.getPath().startsWith(Scripts.OVERRIDES) && !file.getPath().startsWith(DataTypes.TYPES) && !file.getPath().startsWith("moves/")) {
 				// old move files are ignored on purpose
 				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, "
-					+ "ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/, ucm/types/, ucm/queries/, ucm/particles/, ucm/effects/ or ucm/keys/"));
+					+ "ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/, ucm/types/, ucm/queries/, ucm/particles/, ucm/effects/, ucm/states/ or ucm/keys/"));
 			}
 		});
 	}
@@ -255,9 +261,9 @@ final class ScriptLoader {
 		Map<Trigger, List<ScriptEvent>> byTrigger = new HashMap<>();
 		eventSources.forEach((file, source) -> {
 			int firstError = errors.size();
-			boolean pressed = source.trigger().key() == IdKind.KEY;
-			if (source.key() != null && !(pressed ? packKeys : keys).containsKey(source.key())) {
-				overrides.parser(file, errors).fail("key", pressed ? PackKey.unknown(source.key()) : "unknown data key '" + source.key() + "'");
+			String unknown = source.key() == null ? null : unknownKey(source.trigger().key(), source.key());
+			if (unknown != null) {
+				overrides.parser(file, errors).fail("key", unknown);
 				overrides.blame(file, errors, firstError);
 				return;
 			}
@@ -292,6 +298,16 @@ final class ScriptLoader {
 			events.put(trigger, new EventIndex(byTrigger.getOrDefault(trigger, List.of())));
 		}
 		return events;
+	}
+
+	// null when it's there
+	@Nullable
+	private String unknownKey(IdKind kind, ResourceLocation key) {
+		return switch (kind) {
+			case KEY -> packKeys.containsKey(key) ? null : PackKey.unknown(key);
+			case STATE -> stateFiles.containsKey(key.withPrefix(StateFile.STATES)) ? null : StateFile.unknown(key, stateFiles.keySet());
+			default -> keys.containsKey(key) ? null : "unknown data key '" + key + "'";
+		};
 	}
 
 	private List<GoalScript> compileGoals() {
@@ -348,6 +364,22 @@ final class ScriptLoader {
 		return goals;
 	}
 
+	private Map<ResourceLocation, StateFile> loadStates() {
+		Map<ResourceLocation, StateFile> states = new HashMap<>();
+		stateFiles.forEach((file, json) -> {
+			StateFile state = StateFile.parse(file, json, effects.keySet(), effectFiles.keySet(), (actions, trigger) -> {
+				Compiler compiler = compiler(file);
+				int self = compiler.declareContext("this", ValueType.LIVING);
+				int level = compiler.declareContext("level", ValueType.LEVEL);
+				int flag = trigger.flag() == null ? -1 : compiler.declareContext(trigger.flag(), ValueType.BOOLEAN);
+				ActionNode body = rowActions(compiler, actions, actions.where());
+				return body == null ? null : new ScriptEvent(file, trigger, 0, null, null, body, compiler.frameSize(), self, level, -1, flag);
+			}, new Parser(file, errors));
+			if (state != null) states.put(state.id(), state);
+		});
+		return states;
+	}
+
 	private void compileQueries() {
 		queryFiles.forEach((file, json) -> {
 			ResourceLocation id = file.withPath(file.getPath().substring(CustomQuery.QUERIES.length()));
@@ -371,6 +403,11 @@ final class ScriptLoader {
 		animations.forEach((id, animation) -> {
 			List<CustomQuery> read = animation.customQueries().stream().map(queries::get).toList();
 			if (!read.isEmpty()) animationQueries.put(id, read);
+		});
+		spots.forEach((where, animation) -> {
+			ResourceLocation state = animation.state();
+			if (state != null && !stateFiles.containsKey(state.withPrefix(StateFile.STATES)))
+				errors.add(new LoadError(where.child("state"), StateFile.unknown(state, stateFiles.keySet())));
 		});
 		rows = AnimationRows.parse(animationFiles, spots, packKeys.keySet(), effects, effectFiles.keySet(), errors);
 		for (AnimationEvent.Source source : rows.events()) {
@@ -430,12 +467,12 @@ final class ScriptLoader {
 			int level = compiler.declareContext("level", ValueType.LEVEL);
 			ActionNode body = rowActions(compiler, actions, actions.where());
 			return body == null ? null : new Attack.Start(actions.where(), body, compiler.frameSize(), self, level);
-		}, id -> animations.containsKey(id) || loaded != null && loaded.animation(id) != null, attackWindows, packKeys.keySet(), errors);
+		}, id -> animations.containsKey(id) || loaded != null && loaded.animation(id) != null, attackWindows, packKeys.keySet(), stateFiles.keySet(), errors);
 	}
 
 	private Compiler compiler(ResourceLocation file) {
 		return new Compiler(file, side, registries, functions, types, keys, tables, packKeys.keySet(), particles, particleFiles.keySet(),
-			effects, effectFiles.keySet(), savedDamageTypes, errors);
+			effects, effectFiles.keySet(), stateFiles.keySet(), savedDamageTypes, errors);
 	}
 
 	@Nullable

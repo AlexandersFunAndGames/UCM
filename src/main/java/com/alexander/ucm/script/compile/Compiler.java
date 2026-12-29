@@ -51,6 +51,9 @@ public final class Compiler {
 	private final Set<ResourceLocation> particleFiles;
 	private final Map<ResourceLocation, EffectFile> effects;
 	private final Set<ResourceLocation> effectFiles;
+	// null on clients, they only hear of the ones that loaded
+	@Nullable
+	private final Set<ResourceLocation> stateFiles;
 	private final Set<ResourceLocation> savedDamageTypes;
 	private final List<LoadError> errors;
 	private final Set<ScriptFunction> calls = new HashSet<>();
@@ -66,7 +69,7 @@ public final class Compiler {
 		Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ValueType> types, Map<ResourceLocation, DataKey> keys,
 		Map<ResourceLocation, Table> tables, Set<ResourceLocation> packKeys, Map<ResourceLocation, ParticleFile> particles,
 		Set<ResourceLocation> particleFiles, Map<ResourceLocation, EffectFile> effects, Set<ResourceLocation> effectFiles,
-		Set<ResourceLocation> savedDamageTypes, List<LoadError> errors) {
+		@Nullable Set<ResourceLocation> stateFiles, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors) {
 		this.file = file;
 		this.side = side;
 		this.registries = registries;
@@ -79,6 +82,7 @@ public final class Compiler {
 		this.particleFiles = particleFiles;
 		this.effects = effects;
 		this.effectFiles = effectFiles;
+		this.stateFiles = stateFiles;
 		this.savedDamageTypes = savedDamageTypes;
 		this.errors = errors;
 		push();
@@ -102,6 +106,11 @@ public final class Compiler {
 
 	Set<ResourceLocation> effectFiles() {
 		return effectFiles;
+	}
+
+	@Nullable
+	Set<ResourceLocation> stateFiles() {
+		return stateFiles;
 	}
 
 	public boolean failed() {

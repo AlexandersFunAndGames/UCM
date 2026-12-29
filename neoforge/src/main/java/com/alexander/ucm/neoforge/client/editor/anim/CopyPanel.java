@@ -3,11 +3,15 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.neoforge.client.anim.GeckoAnimations;
+import com.alexander.ucm.neoforge.client.editor.ClientIds;
+import com.alexander.ucm.neoforge.client.editor.Dropdown;
+import com.alexander.ucm.script.IdKind;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -16,6 +20,9 @@ import net.minecraft.world.entity.EntityType;
 import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 final class CopyPanel extends UIElement {
@@ -24,6 +31,8 @@ final class CopyPanel extends UIElement {
 	private final Label from = text(), taken = text(), easings = text(), formulas = text(), effects = text(), timing = text(), broken = text();
 	private final Button copy = new Button();
 	private final Toggle replaces = new Toggle();
+	private final Selector<String> state = new Dropdown<>();
+	private final UIElement stateRow = new UIElement();
 	private int checked;
 	@Nullable
 	private Dialog asking;
@@ -38,11 +47,20 @@ final class CopyPanel extends UIElement {
 		replaces.setText("ucm.animator.copy.replaces").setOnToggleChanged(on -> screen.changed(() -> screen.clip().replaces(on)));
 		replaces.layout(l -> l.widthPercent(100));
 		AnimationScreen.roll(replaces.toggleLabel);
+		List<String> states = new ArrayList<>(List.of(""));
+		states.addAll(ClientIds.ids(IdKind.STATE));
+		state.setCandidates(states);
+		state.setCandidateUIProvider(id -> new Label().setText(id == null || id.isEmpty() ? Component.translatable("ucm.animator.copy.state.always") : Component.literal(id)));
+		state.setOnValueChanged(picked -> screen.changed(() -> screen.clip().state(picked.isEmpty() ? null : ResourceLocation.parse(picked))));
+		Label when = new Label();
+		when.setText("ucm.animator.copy.state");
+		stateRow.layout(l -> l.widthPercent(100).gapAll(1)).addChildren(when, state);
+		stateRow.style(s -> s.tooltips(Component.translatable("ucm.animator.copy.state.tooltip")));
 		formulas.setText("ucm.animator.copy.formulas");
 		effects.setText("ucm.animator.copy.effects");
 		timing.setText("ucm.animator.copy.timing");
 		broken.setText("ucm.animator.copy.broken");
-		addChildren(from, broken, copy, replaces, taken, timing, easings, formulas, effects);
+		addChildren(from, broken, copy, replaces, stateRow, taken, timing, easings, formulas, effects);
 	}
 
 	private static Label text() {
@@ -95,9 +113,12 @@ final class CopyPanel extends UIElement {
 			replaces.setOn(screen.animation().replaces(), false);
 			replaces.style(s -> s.tooltips(readsQueries ? Component.translatable("ucm.animator.copy.replaces.queries") : replacesTooltip(of)));
 		}
+		stateRow.setDisplay(original == null && screen.animation().replaces());
+		state.setActive(screen.canEdit());
+		state.setSelected(Objects.toString(screen.animation().state(), ""), false);
 		ResourceLocation rival = original == null ? drafts.rival(screen.animation()) : null;
 		boolean both = rival != null && screen.animation().replaces();
-		replaces.setActive(!readsQueries && (rival == null || both));
+		replaces.setActive(!readsQueries);
 		taken.setDisplay(rival != null);
 		if (rival != null) taken.setText(Component.translatable(both ? "ucm.animator.copy.both" : "ucm.animator.copy.taken", rival.getPath()));
 		boolean unread = of != null && !of.recorded() && ModList.get().isLoaded("geckolib") && Float.isNaN(GeckoAnimations.length(of));

@@ -481,7 +481,17 @@ public final class Clip extends Draft {
 	public void replaces(boolean on) {
 		edit(() -> {
 			if (on) json.addProperty("replaces_original", true);
-			else json.remove("replaces_original");
+			else {
+				json.remove("replaces_original");
+				json.remove("state");
+			}
+		});
+	}
+
+	public void state(@Nullable ResourceLocation state) {
+		edit(() -> {
+			if (state == null) json.remove("state");
+			else json.addProperty("state", state.toString());
 		});
 	}
 

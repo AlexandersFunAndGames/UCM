@@ -303,7 +303,7 @@ public final class Effects {
 		return c -> PlatformHelper.getInstance().heldEffects(effectEntity(on, c, where)).running().containsKey(effect.apply(c).id());
 	}
 
-	private static Entity effectEntity(ValueNode<?> on, Ctx c, Where where) {
+	static Entity effectEntity(ValueNode<?> on, Ctx c, Where where) {
 		Entity e = (Entity) on.eval(c);
 		if (e == null) throw new ScriptException("\"on\" is empty", where);
 		return e;

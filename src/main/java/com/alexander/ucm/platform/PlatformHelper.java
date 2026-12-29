@@ -8,6 +8,7 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.script.CustomParticle;
+import com.alexander.ucm.state.States;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
@@ -119,6 +120,10 @@ public interface PlatformHelper {
 	HeldEffects heldEffects(Entity entity);
 
 	void setHeldEffects(Entity entity, HeldEffects effects);
+
+	States states(Entity entity);
+
+	void setStates(Entity entity, States states);
 
 	void playAttack(ServerPlayer player, ResourceLocation attack, int sequence);
 

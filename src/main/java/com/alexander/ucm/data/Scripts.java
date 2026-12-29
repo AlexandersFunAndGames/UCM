@@ -28,6 +28,7 @@ import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
+import com.alexander.ucm.state.StateFile;
 import com.alexander.ucm.script.compile.Compiler;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
@@ -68,6 +69,8 @@ public final class Scripts {
 	private final Map<ResourceLocation, ParticleFile> particles;
 	private final Map<ResourceLocation, EffectFile> effects;
 	private final Set<ResourceLocation> effectFiles;
+	private final Map<ResourceLocation, StateFile> states;
+	private final Set<ResourceLocation> stateFiles;
 	private final List<GoalScript> goals;
 	private final Map<EntityType<?>, List<GoalScript>> goalsByType = new IdentityHashMap<>();
 	private final List<AiEdit> ai;
@@ -82,7 +85,8 @@ public final class Scripts {
 	Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ScriptFunction> declared, Map<Trigger, EventIndex> events,
 		Map<ResourceLocation, ValueType> types, Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables,
 		Map<ResourceLocation, PackKey> packKeys, Map<ResourceLocation, ParticleFile> particles,
-		Map<ResourceLocation, EffectFile> effects, Set<ResourceLocation> effectFiles, List<GoalScript> goals, List<AiEdit> ai, Animated animations,
+		Map<ResourceLocation, EffectFile> effects, Set<ResourceLocation> effectFiles, Map<ResourceLocation, StateFile> states,
+		Set<ResourceLocation> stateFiles, List<GoalScript> goals, List<AiEdit> ai, Animated animations,
 		Moves moves, Attacks attacks, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
 		this.declared = declared;
@@ -94,6 +98,8 @@ public final class Scripts {
 		this.particles = particles;
 		this.effects = effects;
 		this.effectFiles = effectFiles;
+		this.states = states;
+		this.stateFiles = stateFiles;
 		this.goals = goals;
 		this.ai = ai;
 		this.animations = animations;
@@ -154,6 +160,15 @@ public final class Scripts {
 	// also the ones that failed to load
 	public Set<ResourceLocation> effectFiles() {
 		return effectFiles;
+	}
+
+	public Map<ResourceLocation, StateFile> states() {
+		return states;
+	}
+
+	// also the ones that failed to load
+	public Set<ResourceLocation> stateFiles() {
+		return stateFiles;
 	}
 
 	public List<GoalScript> goals() {
@@ -279,7 +294,7 @@ public final class Scripts {
 		if (!errors.isEmpty()) return errors;
 		Set<ResourceLocation> broken = this.errors.stream().map(LoadError::file).collect(Collectors.toSet());
 		Compiler compiler = new Compiler(file, Side.SERVER, registries, declared, types, keys, tables, packKeys.keySet(), particles, broken,
-			effects, broken, savedDamageTypes, errors);
+			effects, broken, stateFiles, savedDamageTypes, errors);
 		variables.forEach((name, type) -> {
 			// ANY was already reported by the load
 			if (type == ValueType.ANY) compiler.broken(name);

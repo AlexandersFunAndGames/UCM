@@ -1,0 +1,7 @@
+{
+	"trigger": "state_end",
+	"key": "quit",
+	"actions": [
+		{"type": "store", "key": "state_log", "of": "$this", "value": {"type": "concat", "parts": [{"type": "data", "key": "state_log", "of": "$this"}, "quit_ended "]}}
+	]
+}

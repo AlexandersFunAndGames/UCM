@@ -24,6 +24,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.entity.EntityEvent;
@@ -65,8 +66,9 @@ final class LifecycleEvents {
 		NeoForge.EVENT_BUS.addListener(EntityEvent.Size.class, LifecycleEvents::resize);
 		NeoForge.EVENT_BUS.addListener(LivingExperienceDropEvent.class, event ->
 			event.setDroppedExperience(Math.max(0, (int) Behavior.EXPERIENCE_REWARD.apply(event.getEntity(), event.getDroppedExperience()))));
-		NeoForge.EVENT_BUS.addListener(PlayerEvent.Clone.class, LifecycleEvents::cloned);
-		NeoForge.EVENT_BUS.addListener(LivingConversionEvent.Post.class, LifecycleEvents::converted);
+		// after NeoForge has copied the attachments
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOW, PlayerEvent.Clone.class, LifecycleEvents::cloned);
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOW, LivingConversionEvent.Post.class, LifecycleEvents::converted);
 		// fires on join and after /reload, scripts are installed by then
 		NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> PlatformHelper.getInstance().sendFiles(event.getRelevantPlayers().toList()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.StartTracking.class, LifecycleEvents::startTracking);
@@ -103,6 +105,11 @@ final class LifecycleEvents {
 	private static void cloned(PlayerEvent.Clone event) {
 		DataStore store = event.getOriginal().getExistingDataOrNull(UCMAttachments.DATA);
 		if (event.isWasDeath() && store != null) event.getEntity().setData(UCMAttachments.DATA, store.keptOnDeath(event.getEntity()));
+		Player player = event.getEntity();
+		// health was set before the states brought their max health
+		if (!PlatformHelper.getInstance().states(player).on().isEmpty()) {
+			player.setHealth(event.isWasDeath() ? player.getMaxHealth() : event.getOriginal().getHealth());
+		}
 		// returning from the End makes a new player but leaves like a dimension change
 		PlayerAttacks.forget(event.getOriginal());
 		if (event.isWasDeath()) PlayerAttacks.resetCooldowns(event.getOriginal());
@@ -125,6 +132,8 @@ final class LifecycleEvents {
 		}
 		HeldEffects effects = event.getEntity().getExistingDataOrNull(UCMAttachments.EFFECTS);
 		if (effects != null) PlatformHelper.getInstance().setHeldEffects(outcome, effects);
+		// NeoForge copied them, the client doesn't know yet
+		if (!PlatformHelper.getInstance().states(outcome).on().isEmpty()) outcome.syncData(UCMAttachments.STATES);
 		// zombies redo their door goal and flag after joining, edit their AI again
 		if (outcome instanceof Mob mob) AiEdit.reapply(mob);
 	}

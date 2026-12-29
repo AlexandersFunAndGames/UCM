@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Set;
 
 final class FileLabels {
-	private static final Set<String> NAMED_FOLDERS = Set.of("lang", "damage_type", "queries", "particles", "effects");
+	private static final Set<String> NAMED_FOLDERS = Set.of("lang", "damage_type", "queries", "particles", "effects", "states");
 
 	static Component colored(TreeNode<String, EditorFiles.File> node) {
 		String pack = FileTree.otherPack(node);

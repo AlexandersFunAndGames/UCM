@@ -1,0 +1,16 @@
+{
+	"length": 1,
+	"effects": ["aura"],
+	"modifiers": [
+		{"attribute": "minecraft:generic.attack_damage", "amount": 4, "operation": "add_value"}
+	],
+	"on_start": [
+		{"type": "store", "key": "state_log", "of": "$this", "value": {"type": "concat", "parts": [{"type": "data", "key": "state_log", "of": "$this"}, "start "]}}
+	],
+	"on_tick": [
+		{"type": "store", "key": "state_ticks", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "state_ticks", "of": "$this"}, "b": 1}}
+	],
+	"on_end": [
+		{"type": "store", "key": "state_log", "of": "$this", "value": {"type": "concat", "parts": [{"type": "data", "key": "state_log", "of": "$this"}, "end:", "$expired", " "]}}
+	]
+}

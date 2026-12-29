@@ -47,6 +47,7 @@ public final class Nodes {
 		ItemStacks.register(in("data", registry));
 		Modifiers.register(in("modifiers", registry));
 		Effects.register(in("effects", registry));
+		StateBlocks.register(in("states", registry));
 	}
 
 	public static String category(ResourceLocation id) {

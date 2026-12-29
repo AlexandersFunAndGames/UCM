@@ -52,7 +52,7 @@ record EventSource(Trigger trigger, int priority, @Nullable EntityFilter filter,
 			String name = object.get("key") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
 			key = name.indexOf(':') < 0 ? ResourceLocation.tryBuild(file.getNamespace(), name) : ResourceLocation.tryParse(name);
 			if (key == null || key.getPath().isEmpty()) parser.fail("key", "expected an id like \"mana\"");
-			else if (trigger != null && trigger.key() == null) parser.fail("key", "only data and key triggers take a key");
+			else if (trigger != null && trigger.key() == null) parser.fail("key", "only data, key and state triggers take a key");
 		}
 		Map<String, Expr> roots = new LinkedHashMap<>();
 		if (object.has("actions")) roots.put("actions", parser.expr(object.get("actions"), "actions"));

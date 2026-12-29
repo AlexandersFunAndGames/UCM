@@ -62,8 +62,9 @@ class Header {
 					form.addChild(setting("events", "entities", entities(header.get("entities"))));
 				form.addChild(setting("events", "priority", field("priority", header.get("priority")), new JsonPrimitive(0)));
 				if (picked != null && picked.key() != null || header.containsKey("key")) {
-					boolean pack = picked != null && picked.key() == IdKind.KEY;
-					form.addChild(setting("events", "key", pack ? packKey(header.get("key")) : field("key", header.get("key"))));
+					IdKind kind = picked == null ? null : picked.key();
+					boolean listed = kind == IdKind.KEY || kind == IdKind.STATE;
+					form.addChild(setting("events", "key", listed ? listedKey(kind, header.get("key")) : field("key", header.get("key"))));
 				}
 			}
 			case GOAL -> {
@@ -163,9 +164,9 @@ class Header {
 		return label;
 	}
 
-	private UIElement packKey(@Nullable JsonElement value) {
+	private UIElement listedKey(IdKind kind, @Nullable JsonElement value) {
 		if (value != null && !(value instanceof JsonPrimitive)) return view.raw("key", value);
-		IdSearch search = new IdSearch(IdSearch.known(IdKind.KEY), Component.translatable("ucm.editor.header.key.any"));
+		IdSearch search = new IdSearch(IdSearch.known(kind), Component.translatable("ucm.editor.header.key.any"));
 		if (value != null) search.setSelected(value.getAsString(), false);
 		search.setOnValueChanged(picked -> {
 			view.flush();

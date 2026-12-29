@@ -23,6 +23,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 
+import javax.annotation.Nullable;
 import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
@@ -30,7 +31,7 @@ import static com.alexander.ucm.script.ValueType.LIVING;
 import static com.alexander.ucm.script.ValueType.NUMBER;
 import static com.alexander.ucm.script.ValueType.PLAYER;
 
-final class Modifiers {
+public final class Modifiers {
 	static void register(BiConsumer<String, NodeType> r) {
 		r.accept("add_modifier", NodeType.action().in("of", LIVING).id("attribute", IdKind.ATTRIBUTE).id("modifier").in("amount", NUMBER).id("operation", IdKind.OPERATION)
 			.optional("duration", NUMBER).side(Side.SERVER)
@@ -82,18 +83,35 @@ final class Modifiers {
 
 	private static Holder<Attribute> attribute(Args a) {
 		ResourceLocation id = ResourceLocation.tryParse(a.name("attribute"));
-		Holder<Attribute> attribute = BuiltInRegistries.ATTRIBUTE.getHolder(id).orElseThrow(() -> a.error("attribute", "unknown attribute '" + id + "'"));
+		Holder<Attribute> attribute = attribute(a.name("attribute"));
+		if (attribute == null) throw a.error("attribute", "unknown attribute '" + id + "'");
 		if (a.type("of") == PLAYER && !DefaultAttributes.getSupplier(EntityType.PLAYER).hasAttribute(attribute))
 			throw a.error("attribute", "players don't have " + id);
 		return attribute;
 	}
 
+	@Nullable
+	public static Holder<Attribute> attribute(String name) {
+		return BuiltInRegistries.ATTRIBUTE.getHolder(ResourceLocation.tryParse(name)).orElse(null);
+	}
+
 	private static AttributeModifier.Operation operation(Args a) {
 		String name = a.name("operation");
+		AttributeModifier.Operation operation = operation(name);
+		if (operation == null) throw a.error("operation", unknownOperation(name));
+		return operation;
+	}
+
+	@Nullable
+	public static AttributeModifier.Operation operation(String name) {
 		for (AttributeModifier.Operation operation : AttributeModifier.Operation.values()) {
 			if (operation.getSerializedName().equals(name)) return operation;
 		}
-		throw a.error("operation", "unknown operation '" + name + "', use add_value, add_multiplied_base or add_multiplied_total");
+		return null;
+	}
+
+	public static String unknownOperation(String name) {
+		return "unknown operation '" + name + "', use add_value, add_multiplied_base or add_multiplied_total";
 	}
 
 	private static LivingEntity entity(ValueNode<?> of, Ctx c, Where where) {

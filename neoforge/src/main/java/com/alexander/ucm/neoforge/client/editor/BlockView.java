@@ -89,6 +89,7 @@ class BlockView extends ScrollerView {
 		Map.entry("combat", 0x46505E),
 		Map.entry("ai", 0x6A8F3C),
 		Map.entry("effects", 0x8A5A3C),
+		Map.entry("states", 0xA8483C),
 		Map.entry("variables", 0x7A7A9A));
 
 	record Drag(Slot slot, @Nullable String from) {
@@ -187,6 +188,7 @@ class BlockView extends ScrollerView {
 			case DAMAGE_TYPE -> new DamageForm(this).form();
 			case PARTICLE -> new ParticleForm(this).form();
 			case EFFECT -> new EffectForm(this).form();
+			case STATE -> new StateForm(this).form();
 			case LANG -> new LangForm(this).form();
 			default -> new Header(this).form();
 		});
@@ -194,6 +196,7 @@ class BlockView extends ScrollerView {
 		if (file.kind() == ScriptFile.Kind.GOAL) goal(roots);
 		else if (file.kind() == ScriptFile.Kind.ATTACK) attack(roots);
 		else if (file.kind() == ScriptFile.Kind.FORMULA) formula(roots);
+		else if (file.kind() == ScriptFile.Kind.STATE) state(roots);
 		else if (host.fieldType() != null) {
 			addScrollViewChild(plain(Component.translatable("ucm.animator.rows.block.hint")));
 			addScrollViewChild(value("value", roots.get("value"), new NodeType.Input("value", InputKind.VALUE, host.fieldType(), false, null, null)));
@@ -327,6 +330,13 @@ class BlockView extends ScrollerView {
 			file.addPhase(name.trim());
 			edited(true);
 		})));
+	}
+
+	private void state(Map<String, Slot> roots) {
+		for (String name : List.of("on_start", "on_tick", "on_end")) {
+			addScrollViewChild(section(name));
+			addScrollViewChild(actions(name, roots.get(name) instanceof ListOf list ? list : null));
+		}
 	}
 
 	private void formula(Map<String, Slot> roots) {

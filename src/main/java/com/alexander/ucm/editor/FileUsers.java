@@ -1,5 +1,6 @@
 package com.alexander.ucm.editor;
 
+import com.alexander.ucm.state.StateFile;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.CustomQuery;
@@ -41,6 +42,7 @@ final class FileUsers {
 		if (old.getPath().startsWith(CustomQuery.QUERIES)) return queryUsers(server, old);
 		if (old.getPath().startsWith(ParticleFile.PARTICLES)) return particleUsers(server, old, to);
 		if (old.getPath().startsWith(EffectFile.EFFECTS)) return effectUsers(server, old, to);
+		if (old.getPath().startsWith(StateFile.STATES)) return stateUsers(server, old, to);
 		if (AssetFiles.isAsset(old.getPath())) return assetUsers(server, old);
 		String[] path = old.getPath().split("/", 2);
 		Set<String> ids = Set.of(from, old.getNamespace() + ":" + path[1]);
@@ -186,12 +188,30 @@ final class FileUsers {
 	private static boolean plays(ResourceLocation file, @Nullable JsonElement json, ResourceLocation effect) {
 		if (json instanceof JsonArray array) return array.asList().stream().anyMatch(value -> plays(file, value, effect));
 		if (!(json instanceof JsonObject object)) return false;
+		if (file.getPath().startsWith(StateFile.STATES) && names(file, object.get("effects"), effect)) return true;
 		if (names(file, object.get("effect"), effect)) {
 			// rows in animations have no type, potion blocks have an effect input too
 			NodeType.Input input = blockInput(object, "effect");
 			if (!object.has("type") || input != null && input.ids() == IdKind.CUSTOM_EFFECT) return true;
 		}
 		return object.asMap().values().stream().anyMatch(value -> plays(file, value, effect));
+	}
+
+	private static List<String> stateUsers(MinecraftServer server, ResourceLocation old, String to) {
+		ResourceLocation state = old.withPath(old.getPath().substring(StateFile.STATES.length()));
+		return EditorFiles.parsed(server, Sets.union(EditorFiles.FOLDERS, EditorFiles.ANIMATIONS)).entrySet().stream()
+			.filter(entry -> uses(entry.getKey(), entry.getValue(), state))
+			.map(entry -> entry.getKey().toString()).filter(id -> !id.equals(to) && id.length() <= EditorFiles.MAX_ID).sorted().toList();
+	}
+
+	// goals have a "state" too, those are their own variables
+	private static boolean uses(ResourceLocation file, @Nullable JsonElement json, ResourceLocation state) {
+		if (json instanceof JsonArray array) return array.asList().stream().anyMatch(value -> uses(file, value, state));
+		if (!(json instanceof JsonObject object)) return false;
+		NodeType.Input input = blockInput(object, "state");
+		if ((object.has("replaces_original") || input != null && input.ids() == IdKind.STATE) && names(file, object.get("state"), state)) return true;
+		if (keyKind(object) == IdKind.STATE && names(file, object.get("key"), state)) return true;
+		return object.asMap().values().stream().anyMatch(value -> uses(file, value, state));
 	}
 
 	// a block can pick the name, so look inside it

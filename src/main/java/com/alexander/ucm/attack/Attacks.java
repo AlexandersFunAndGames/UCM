@@ -46,8 +46,9 @@ public final class Attacks {
 	}
 
 	public static Attacks load(Map<ResourceLocation, JsonElement> files, @Nullable HolderLookup.Provider registries, Function<Expr, Attack.Start> starts,
-		Predicate<ResourceLocation> animations, Map<ResourceLocation, List<AnimationWindow>> windows, Set<ResourceLocation> keys, List<LoadError> errors) {
-		Map<ResourceLocation, Attack> attacks = parse(files, registries, starts, errors);
+		Predicate<ResourceLocation> animations, Map<ResourceLocation, List<AnimationWindow>> windows, Set<ResourceLocation> keys,
+		Set<ResourceLocation> stateFiles, List<LoadError> errors) {
+		Map<ResourceLocation, Attack> attacks = parse(files, registries, starts, stateFiles, errors);
 		attacks.values().removeIf(attack -> !AttackParser.checkKey(attack, keys, errors));
 		attacks.values().removeIf(attack -> !AttackParser.checkAnimations(attack, files.get(attack.file()).getAsJsonObject(), animations, errors));
 		boolean dropped = true;
@@ -61,15 +62,15 @@ public final class Attacks {
 	}
 
 	public static Attacks load(Map<ResourceLocation, JsonElement> files, @Nullable HolderLookup.Provider registries) {
-		return new Attacks(parse(files, registries, null, new ArrayList<>()), files);
+		return new Attacks(parse(files, registries, null, null, new ArrayList<>()), files);
 	}
 
 	private static Map<ResourceLocation, Attack> parse(Map<ResourceLocation, JsonElement> files, @Nullable HolderLookup.Provider registries,
-		@Nullable Function<Expr, Attack.Start> starts, List<LoadError> errors) {
+		@Nullable Function<Expr, Attack.Start> starts, @Nullable Set<ResourceLocation> stateFiles, List<LoadError> errors) {
 		DynamicOps<JsonElement> ops = registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE);
 		Map<ResourceLocation, Attack> attacks = new TreeMap<>();
 		new TreeMap<>(files).forEach((file, json) -> {
-			Attack attack = AttackParser.parse(file, json, registries, ops, starts, errors);
+			Attack attack = AttackParser.parse(file, json, registries, ops, starts, stateFiles, errors);
 			if (attack != null) attacks.put(attack.id(), attack);
 		});
 		return attacks;

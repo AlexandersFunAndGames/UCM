@@ -5,6 +5,7 @@ import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.CompileException;
 import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -61,21 +62,21 @@ public final class Animations {
 		return load(files, errors, new HashMap<>());
 	}
 
-	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Original, JsonObject> replacing) {
+	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Animation, JsonObject> replacing) {
 		return load(files, errors, replacing, new HashMap<>());
 	}
 
-	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Original, JsonObject> replacing,
+	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Animation, JsonObject> replacing,
 		Map<Where, Animation> spots) {
 		return load(files, errors, replacing, spots, null);
 	}
 
 	// null takes any query
-	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Original, JsonObject> replacing,
+	public static Map<ResourceLocation, Animation> load(Map<ResourceLocation, JsonElement> files, List<LoadError> errors, Map<Animation, JsonObject> replacing,
 		Map<Where, Animation> spots, @Nullable Set<ResourceLocation> queries) {
 		Map<ResourceLocation, Animation> animations = new HashMap<>();
 		Map<ResourceLocation, ResourceLocation> fileOf = new HashMap<>();
-		Map<Original, ResourceLocation> copies = new HashMap<>();
+		Map<Original, Map<ResourceLocation, ResourceLocation>> copies = new HashMap<>();
 		new TreeMap<>(files).forEach((file, json) -> parse(file, json, errors, queries).forEach((name, animation) -> {
 			ResourceLocation other = fileOf.putIfAbsent(animation.id(), file);
 			if (other != null) {
@@ -83,13 +84,13 @@ public final class Animations {
 				return;
 			}
 			if (animation.replaces()) {
-				ResourceLocation copy = copies.putIfAbsent(animation.copyOf(), animation.id());
+				ResourceLocation copy = copies.computeIfAbsent(animation.copyOf(), o -> new HashMap<>()).putIfAbsent(animation.state(), animation.id());
 				if (copy != null) {
 					errors.add(new LoadError(new Where(file, "animations").child(name).child("replaces_original"),
 						copy + " already replaces " + animation.copyOf().animation() + " in " + animation.copyOf().file()));
 					return;
 				}
-				replacing.put(animation.copyOf(), json.getAsJsonObject().getAsJsonObject("animations").getAsJsonObject(name));
+				replacing.put(animation, json.getAsJsonObject().getAsJsonObject("animations").getAsJsonObject(name));
 			}
 			animations.put(animation.id(), animation);
 			spots.put(new Where(file, "animations").child(name), animation);
@@ -153,6 +154,12 @@ public final class Animations {
 		Original copyOf = object.has("copy_of") ? original(object.get("copy_of"), where.child("copy_of")) : null;
 		boolean replaces = bool(object, "replaces_original", where);
 		if (replaces && copyOf == null) throw new CompileException(where.child("replaces_original"), "only works with copy_of");
+		ResourceLocation state = null;
+		if (object.has("state")) {
+			if (!replaces) throw new CompileException(where.child("state"), "only works with replaces_original");
+			state = object.get("state") instanceof JsonPrimitive p ? Parser.id(p.getAsString(), file.getNamespace()) : null;
+			if (state == null) throw new CompileException(where.child("state"), "expected a state id, like \"mypack:rage\"");
+		}
 
 		Map<String, Animation.Bone> bones = new HashMap<>();
 		float lastKey = 0;
@@ -173,7 +180,7 @@ public final class Animations {
 		}
 		float length = object.has("animation_length") ? number(object.get("animation_length"), where.child("animation_length")) : lastKey;
 		if (length < 0) throw new CompileException(where.child("animation_length"), "can't be negative");
-		return new Animation(id, length, loop, override, Map.copyOf(bones), copyOf, replaces);
+		return new Animation(id, length, loop, override, Map.copyOf(bones), copyOf, replaces, state);
 	}
 
 	private static boolean bool(JsonObject object, String field, Where where) {

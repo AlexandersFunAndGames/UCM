@@ -43,7 +43,7 @@ final class AttackParser {
 
 	@Nullable
 	static Attack parse(ResourceLocation file, JsonElement json, @Nullable HolderLookup.Provider registries, DynamicOps<JsonElement> ops,
-		@Nullable Function<Expr, Attack.Start> starts, List<LoadError> errors) {
+		@Nullable Function<Expr, Attack.Start> starts, @Nullable Set<ResourceLocation> stateFiles, List<LoadError> errors) {
 		Parser parser = new Parser(file, errors);
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 		unknownKeys(object, KEYS, "", parser);
@@ -71,7 +71,7 @@ final class AttackParser {
 		if (parser.failed()) return null;
 
 		int before = errors.size();
-		CanStart canStart = check == null ? null : CanStart.compile(check, registries, errors);
+		CanStart canStart = check == null ? null : CanStart.compile(check, registries, stateFiles, errors);
 		Attack.Start start = starts == null ? null : starts.apply(actions);
 		if (errors.size() > before) return null;
 		return new Attack(file.withPath(file.getPath().substring(Attacks.ATTACKS.length())), name, input, holding, offhand,

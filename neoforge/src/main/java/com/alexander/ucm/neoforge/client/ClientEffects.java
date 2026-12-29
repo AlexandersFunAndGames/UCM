@@ -8,7 +8,9 @@ import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.neoforge.UCMAttachments;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.script.CustomParticle;
+import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.compile.Parser;
+import com.alexander.ucm.state.States;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
@@ -41,15 +43,17 @@ public final class ClientEffects {
 	private static final List<Running> running = new ArrayList<>();
 	private static final List<Waiting> waiting = new ArrayList<>();
 	private static Map<ResourceLocation, EffectFile> effects = Map.of();
+	private static Map<ResourceLocation, List<ResourceLocation>> states = Map.of();
 
-	public static void load(Map<ResourceLocation, String> sent) {
+	public static void load(Map<ResourceLocation, String> sent, Map<ResourceLocation, List<ResourceLocation>> sentStates) {
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
 		sent.forEach((file, text) -> files.put(file, JsonParser.parseString(text)));
 		effects = EffectFile.load(files, ClientParticles.loaded(), ClientParticles.loaded().keySet(), null,
 			file -> new Parser(file, new ArrayList<>()));
+		states = sentStates;
 		for (Entity entity : Minecraft.getInstance().level.entitiesForRendering()) {
-			HeldEffects held = entity.getExistingDataOrNull(UCMAttachments.EFFECTS);
-			if (held != null) hold(entity, held);
+			if (!entity.hasData(UCMAttachments.EFFECTS) && !entity.hasData(UCMAttachments.STATES)) continue;
+			hold(entity, PlatformHelper.getInstance().heldEffects(entity), PlatformHelper.getInstance().states(entity));
 		}
 	}
 
@@ -70,6 +74,21 @@ public final class ClientEffects {
 			@Nullable ResourceLocation weapon) {
 		Running effect = new Running(file, anchor, at, values, source, weapon, false, 0);
 		if (effect.tick()) running.add(effect);
+	}
+
+	public static void hold(Entity entity, HeldEffects own, States in) {
+		Map<ResourceLocation, HeldEffects.Held> wanted = new HashMap<>();
+		in.on().forEach((id, on) -> {
+			for (ResourceLocation effect : states.getOrDefault(id, List.of())) wanted.put(effect, new HeldEffects.Held(Map.of(), on.start()));
+		});
+		// its own ones have values
+		wanted.putAll(own.running());
+		hold(entity, new HeldEffects(wanted));
+	}
+
+	// the state files the server loaded
+	public static Set<ResourceLocation> states() {
+		return states.keySet();
 	}
 
 	// makes what runs on the entity match what the server says
@@ -135,6 +154,7 @@ public final class ClientEffects {
 	public static void reset() {
 		clear();
 		effects = Map.of();
+		states = Map.of();
 	}
 
 	private record Waiting(Running effect, EffectFile.Particles layer, AnchorPoints.Spot spot) {

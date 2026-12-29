@@ -1,7 +1,6 @@
 package com.alexander.ucm.neoforge.client.anim;
 
 import com.alexander.ucm.anim.Animation;
-import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.AnimationCamera;
 import com.alexander.ucm.anim.AnimationCarry;
 import com.alexander.ucm.anim.AnimationEffect;
@@ -23,6 +22,7 @@ import com.alexander.ucm.neoforge.AttackValuesPayload;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.PoseHold;
 import com.alexander.ucm.script.Where;
+import com.alexander.ucm.state.States;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -74,7 +74,7 @@ public final class ClientAnimations {
 		Map<ResourceLocation, JsonElement> json = new HashMap<>();
 		sent.forEach((file, text) -> json.put(file, JsonParser.parseString(text)));
 		files = json;
-		Map<Original, JsonObject> replacing = new HashMap<>();
+		Map<Animation, JsonObject> replacing = new HashMap<>();
 		Map<Where, Animation> spots = new HashMap<>();
 		animations = Animations.load(json, new ArrayList<>(), replacing, spots, queries.keySet());
 		movements = AnimationMovement.load(json, spots);
@@ -89,12 +89,17 @@ public final class ClientAnimations {
 		guessedHitboxes = new HashMap<>(hitboxes);
 		playRows.forEach((id, source) -> guessedHitboxes.put(id, source.guessHitboxes()));
 		values = AnimationValues.load(json, spots);
-		replacing.keySet().removeIf(Original::recorded);
+		replacing.keySet().removeIf(animation -> animation.copyOf().recorded());
 		replace(replacing);
 		RecordedCopies.replace(animations.values());
 	}
 
-	private static void replace(Map<Original, JsonObject> copies) {
+	// recorded copies check them every frame, geckolib holds on to its animation
+	public static void statesChanged(Entity entity, States states) {
+		if (ModList.get().isLoaded("geckolib")) GeckoAnimations.statesChanged(entity, states.on());
+	}
+
+	private static void replace(Map<Animation, JsonObject> copies) {
 		if (ModList.get().isLoaded("geckolib")) GeckoAnimations.replace(copies);
 	}
 

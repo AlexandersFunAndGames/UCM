@@ -14,6 +14,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.registries.RegistryBuilder;
 import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.state.States;
 import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.AnimationRows;
@@ -215,7 +216,9 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 		ParticleFilesPayload particles = new ParticleFilesPayload(particleFiles);
 		Map<ResourceLocation, String> effectFiles = new HashMap<>();
 		Scripts.current().effects().values().forEach(effect -> effectFiles.put(effect.file(), effect.json().toString()));
-		EffectFilesPayload effects = new EffectFilesPayload(effectFiles);
+		Map<ResourceLocation, List<ResourceLocation>> stateEffects = new HashMap<>();
+		Scripts.current().states().forEach((id, state) -> stateEffects.put(id, state.effects()));
+		EffectFilesPayload effects = new EffectFilesPayload(effectFiles, stateEffects);
 		PackKeysPayload keys = new PackKeysPayload(List.copyOf(Scripts.current().packKeys().values()));
 		players.forEach(player -> {
 			UCMNeoForge.sendIfListening(player, keys);
@@ -230,6 +233,7 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 		for (ServerLevel level : ServerLifecycleHooks.getCurrentServer().getAllLevels()) {
 			for (Entity entity : level.getAllEntities()) {
 				if (!heldEffects(entity).running().isEmpty()) entity.syncData(UCMAttachments.EFFECTS);
+				if (!states(entity).on().isEmpty()) entity.syncData(UCMAttachments.STATES);
 			}
 		}
 	}
@@ -308,6 +312,17 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void setHeldEffects(Entity entity, HeldEffects effects) {
 		entity.setData(UCMAttachments.EFFECTS, effects);
+	}
+
+	@Override
+	public States states(Entity entity) {
+		States states = entity.getExistingDataOrNull(UCMAttachments.STATES);
+		return states == null ? States.NONE : states;
+	}
+
+	@Override
+	public void setStates(Entity entity, States states) {
+		entity.setData(UCMAttachments.STATES, states);
 	}
 
 	@Override

@@ -169,6 +169,18 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	private static final Obj EFFECT = object(
 		field("values", new Dict(null, new Stored(ValueType.ANY))),
 		required("layers", new ListOf(LAYER)));
+	private static final Obj BOOST = object(
+		required("attribute", new Ids(IdKind.ATTRIBUTE)),
+		required("amount", Simple.NUMBER),
+		required("operation", new Ids(IdKind.OPERATION)));
+	private static final Obj STATE = object(
+		field("length", Simple.NUMBER),
+		field("effects", new ListOf(new Ids(IdKind.CUSTOM_EFFECT))),
+		field("modifiers", new ListOf(BOOST)),
+		field("keep_on_death", Simple.BOOLEAN, "false"),
+		field("on_start", Simple.ACTIONS),
+		field("on_tick", Simple.ACTIONS),
+		field("on_end", Simple.ACTIONS));
 	private static final Obj ACTIVITY = object(
 		field("remove", Simple.BOOLEAN),
 		field("before", new Ids(IdKind.ACTIVITY)),
@@ -341,6 +353,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case "queries" -> QUERY;
 			case "particles" -> PARTICLE;
 			case "effects" -> EFFECT;
+			case "states" -> STATE;
 			case "ai" -> AI;
 			case "rows" -> ROW;
 			case "molang" -> FORMULA;
@@ -656,6 +669,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		Map<String, String> own = own(cursor);
 		Map<String, String> vars = scope(root);
 		if (ScriptFile.Kind.of(file) == ScriptFile.Kind.ATTACK && !inCanStart(cursor.path().getFirst().toString())) vars.remove("held");
+		if (ScriptFile.Kind.of(file) == ScriptFile.Kind.STATE && !"on_end".equals(cursor.path().getFirst())) vars.remove("expired");
 		vars.putAll(own);
 		return vars.entrySet().stream()
 			.filter(e -> {
@@ -722,6 +736,11 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case QUERY -> {
 				vars.put("this", "living");
 				vars.put("level", "level");
+			}
+			case STATE -> {
+				vars.put("this", "living");
+				vars.put("level", "level");
+				vars.put("expired", "boolean");
 			}
 			case ROW -> given.forEach((name, type) -> vars.put(name, type.toString()));
 			case FUNCTION, DATA, AI, KEY, DAMAGE_TYPE, PARTICLE, EFFECT, FORMULA, OTHER -> {

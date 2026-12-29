@@ -2,6 +2,7 @@ package com.alexander.ucm.anim;
 
 import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.anim.molang.MolangContext;
+import com.alexander.ucm.state.States;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.joml.Vector3f;
@@ -14,7 +15,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-public record Animation(ResourceLocation id, float length, Loop loop, boolean override, Map<String, Bone> bones, @Nullable Original copyOf, boolean replaces) {
+public record Animation(ResourceLocation id, float length, Loop loop, boolean override, Map<String, Bone> bones, @Nullable Original copyOf, boolean replaces,
+		@Nullable ResourceLocation state) {
 	public record Original(ResourceLocation file, String animation) {
 		public boolean recorded() {
 			return !file.getPath().endsWith(".json");
@@ -27,6 +29,25 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 		public static Loop of(boolean repeat) {
 			return repeat ? LOOP : ONCE;
 		}
+	}
+
+	// which of an original's copies plays, null is the one without a state
+	@Nullable
+	public static <T> T pick(Map<ResourceLocation, T> byState, Map<ResourceLocation, States.On> on) {
+		T best = byState.get(null);
+		ResourceLocation newest = null;
+		long start = 0;
+		for (var entry : on.entrySet()) {
+			ResourceLocation id = entry.getKey();
+			T copy = byState.get(id);
+			long since = entry.getValue().start();
+			// same tick goes by id, or it could flip between syncs
+			if (copy == null || newest != null && (since < start || since == start && id.compareTo(newest) < 0)) continue;
+			best = copy;
+			newest = id;
+			start = since;
+		}
+		return best;
 	}
 
 	// what the formulas read, without the q.
@@ -51,7 +72,7 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 	}
 
 	public Animation with(Loop loop) {
-		return loop == this.loop ? this : new Animation(id, length, loop, override, bones, copyOf, replaces);
+		return loop == this.loop ? this : new Animation(id, length, loop, override, bones, copyOf, replaces, state);
 	}
 
 	public float wrap(float seconds) {

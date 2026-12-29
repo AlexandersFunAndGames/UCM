@@ -2,6 +2,9 @@ package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.effect.HeldEffects;
 import com.alexander.ucm.neoforge.client.ClientEffects;
+import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.state.States;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
@@ -11,6 +14,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.attachment.AttachmentSyncHandler;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
@@ -125,8 +129,45 @@ public final class UCMAttachments {
 			public HeldEffects read(IAttachmentHolder holder, RegistryFriendlyByteBuf buf, HeldEffects previous) {
 				Entity entity = (Entity) holder;
 				HeldEffects effects = HeldEffects.read(buf, entity.level().getGameTime());
-				ClientEffects.hold(entity, effects);
+				ClientEffects.hold(entity, effects, PlatformHelper.getInstance().states(entity));
 				return effects;
+			}
+		})
+		.build();
+
+	public static final AttachmentType<States> STATES = AttachmentType.builder(() -> States.NONE)
+		.serialize(new IAttachmentSerializer<CompoundTag, States>() {
+			// this runs before the saved health is read, that needs the max health of the states
+			@Override
+			public States read(IAttachmentHolder holder, CompoundTag tag, HolderLookup.Provider registries) {
+				if (!(holder instanceof LivingEntity entity)) return States.NONE;
+				PlatformHelper.getInstance().states(entity).removeModifiers(entity);
+				States states = States.load(tag);
+				states.addModifiers(entity);
+				return states;
+			}
+
+			@Override
+			public CompoundTag write(States states, HolderLookup.Provider registries) {
+				return states.save();
+			}
+		})
+		// death already ended the ones without keep_on_death
+		.copyOnDeath()
+		.sync(new AttachmentSyncHandler<>() {
+			@Override
+			public void write(RegistryFriendlyByteBuf buf, States states, boolean initialSync) {
+				if (initialSync && states.on().isEmpty()) return;
+				states.write(buf, ServerLifecycleHooks.getCurrentServer().overworld().getGameTime());
+			}
+
+			@Override
+			public States read(IAttachmentHolder holder, RegistryFriendlyByteBuf buf, States previous) {
+				Entity entity = (Entity) holder;
+				States states = States.read(buf, entity.level().getGameTime());
+				ClientEffects.hold(entity, PlatformHelper.getInstance().heldEffects(entity), states);
+				ClientAnimations.statesChanged(entity, states);
+				return states;
 			}
 		})
 		.build();

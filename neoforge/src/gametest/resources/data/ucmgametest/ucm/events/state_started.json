@@ -1,0 +1,7 @@
+{
+	"trigger": "state_start",
+	"key": "rage",
+	"actions": [
+		{"type": "store", "key": "state_log", "of": "$this", "value": {"type": "concat", "parts": [{"type": "data", "key": "state_log", "of": "$this"}, "started "]}}
+	]
+}

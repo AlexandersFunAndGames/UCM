@@ -12,6 +12,7 @@ import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.Compiler;
 import com.alexander.ucm.script.compile.LoadError;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 
 import javax.annotation.Nullable;
@@ -41,8 +42,9 @@ public final class CanStart {
 
 	// compiled for both sides, so no functions or stored data, those only exist on the server
 	@Nullable
-	static CanStart compile(Expr expr, @Nullable HolderLookup.Provider registries, List<LoadError> errors) {
-		Compiler compiler = new Compiler(expr.where().file(), Side.COMMON, registries, Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), Map.of(), Set.of(), Map.of(), Set.of(), Set.of(), errors);
+	static CanStart compile(Expr expr, @Nullable HolderLookup.Provider registries, @Nullable Set<ResourceLocation> stateFiles, List<LoadError> errors) {
+		Compiler compiler = new Compiler(expr.where().file(), Side.COMMON, registries, Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), Map.of(), Set.of(),
+			Map.of(), Set.of(), stateFiles, Set.of(), errors);
 		int self = compiler.declareContext("this", ValueType.PLAYER);
 		int level = compiler.declareContext("level", ValueType.LEVEL);
 		int held = compiler.declareContext("held", ValueType.NUMBER);

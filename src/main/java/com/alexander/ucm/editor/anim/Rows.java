@@ -263,7 +263,7 @@ public final class Rows extends Draft {
 
 	// the parsers only read the length
 	private Animation timed() {
-		return new Animation(animation(), length, Animation.Loop.ONCE, false, Map.of(), null, false);
+		return new Animation(animation(), length, Animation.Loop.ONCE, false, Map.of(), null, false, null);
 	}
 
 	private Where where(Kind kind) {

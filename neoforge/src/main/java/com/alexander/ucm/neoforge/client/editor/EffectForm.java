@@ -97,7 +97,7 @@ class EffectForm {
 		form.addChild(label);
 	}
 
-	private static UIElement line() {
+	static UIElement line() {
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(4));
 	}
 

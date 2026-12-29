@@ -41,6 +41,9 @@ public final class Triggers {
 	public static final Trigger.Var NEW_TARGET = TARGET_CHANGE.output("new_target", ValueType.LIVING);
 	public static final Trigger.Var OLD_TARGET = TARGET_CHANGE.input("old_target", ValueType.LIVING);
 
+	public static final Trigger STATE_START = Trigger.state(null);
+	public static final Trigger STATE_END = Trigger.state("expired");
+
 	public static final Trigger KEY_PRESSED = Trigger.packKey();
 	public static final Trigger KEY_RELEASED = Trigger.packKey();
 
@@ -56,6 +59,8 @@ public final class Triggers {
 		registry.accept(Constants.id("entity_attack"), ENTITY_ATTACK);
 		registry.accept(Constants.id("entity_death"), ENTITY_DEATH);
 		registry.accept(Constants.id("target_change"), TARGET_CHANGE);
+		registry.accept(Constants.id("state_start"), STATE_START);
+		registry.accept(Constants.id("state_end"), STATE_END);
 		registry.accept(Constants.id("key_pressed"), KEY_PRESSED);
 		registry.accept(Constants.id("key_released"), KEY_RELEASED);
 	}

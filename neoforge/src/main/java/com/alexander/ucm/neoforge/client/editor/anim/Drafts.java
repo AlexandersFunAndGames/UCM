@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -349,7 +350,8 @@ final class Drafts {
 	@Nullable
 	ResourceLocation rival(Animation copy) {
 		return Stream.concat(sources.values().stream().map(Source::animation), clips.values().stream().map(Clip::animation))
-			.filter(other -> other.replaces() && other.copyOf().equals(copy.copyOf()) && !other.id().equals(copy.id()))
+			.filter(other -> other.replaces() && other.copyOf().equals(copy.copyOf()) && Objects.equals(other.state(), copy.state())
+				&& !other.id().equals(copy.id()))
 			.map(Animation::id).findFirst().orElse(null);
 	}
 

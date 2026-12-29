@@ -3,6 +3,9 @@ package com.alexander.ucm;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.script.Side;
+import com.alexander.ucm.state.States;
 import com.alexander.ucm.anim.GeckoJson;
 import com.alexander.ucm.anim.molang.MolangContext;
 import com.alexander.ucm.editor.anim.Clip;
@@ -23,6 +26,7 @@ import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CopyTests {
@@ -75,10 +79,10 @@ class CopyTests {
 	void onlyOneCopyReplaces() {
 		String on = "{" + OF + ", \"replaces_original\": true}";
 		List<LoadError> errors = new ArrayList<>();
-		Map<Original, JsonObject> replacing = new HashMap<>();
+		Map<Animation, JsonObject> replacing = new HashMap<>();
 		Map<ResourceLocation, Animation> loaded = Animations.load(Map.of(FILE, file("first", on), OTHER, file("second", on)), errors, replacing);
 		assertEquals(Set.of(ResourceLocation.parse("ucm:first")), loaded.keySet());
-		assertEquals(Map.of(ATTACK, json(on)), replacing);
+		assertEquals(Map.of(loaded.get(ResourceLocation.parse("ucm:first")), json(on)), replacing);
 		assertEquals(1, errors.size());
 		assertEquals(OTHER, errors.getFirst().file());
 		assertTrue(errors.getFirst().message().contains("ucm:first"), errors.getFirst().message());
@@ -88,7 +92,42 @@ class CopyTests {
 		loaded = Animations.load(Map.of(FILE, file("first", "{" + OF + "}"), OTHER, file("second", on)), errors, replacing);
 		assertEquals(2, loaded.size());
 		assertEquals(List.of(), errors);
-		assertEquals(Set.of(ATTACK), replacing.keySet());
+		assertEquals(Set.of(loaded.get(ResourceLocation.parse("ucm:second"))), replacing.keySet());
+	}
+
+	@Test
+	void oneCopyPerState() {
+		String plain = "{" + OF + ", \"replaces_original\": true}";
+		String rage = "{" + OF + ", \"replaces_original\": true, \"state\": \"ucm:rage\"}";
+		List<LoadError> errors = new ArrayList<>();
+		assertEquals(2, Animations.load(Map.of(FILE, file("first", plain), OTHER, file("second", rage)), errors).size());
+		assertEquals(List.of(), errors);
+		assertEquals(1, Animations.load(Map.of(FILE, file("first", rage), OTHER, file("second", rage)), errors).size());
+		assertEquals("animations.second.replaces_original", errors.getFirst().path());
+		assertTrue(errors("{" + OF + ", \"state\": \"ucm:rage\"}").getFirst().startsWith("animations.a.state "));
+		Animation named = Animations.parse(ResourceLocation.parse("mypack:animations/golem"), "a",
+			json("{" + OF + ", \"replaces_original\": true, \"state\": \"rage\"}"));
+		assertEquals(ResourceLocation.parse("mypack:rage"), named.state());
+	}
+
+	@Test
+	void newestStateOnWins() {
+		ResourceLocation rage = ResourceLocation.parse("ucm:rage"), calm = ResourceLocation.parse("ucm:calm");
+		Map<ResourceLocation, String> copies = new HashMap<>(Map.of(rage, "raging", calm, "calm"));
+		copies.put(null, "plain");
+		assertEquals("plain", Animation.pick(copies, Map.of()));
+		assertEquals("plain", Animation.pick(copies, Map.of(ResourceLocation.parse("ucm:other"), new States.On(-1, 9))));
+		assertEquals("raging", Animation.pick(copies, Map.of(rage, new States.On(-1, 5))));
+		assertEquals("calm", Animation.pick(copies, Map.of(rage, new States.On(-1, 5), calm, new States.On(20, 8))));
+		assertEquals("raging", Animation.pick(copies, Map.of(rage, new States.On(-1, 9), calm, new States.On(20, 8))));
+		copies.remove(null);
+		assertNull(Animation.pick(copies, Map.of()));
+	}
+
+	@Test
+	void unknownStateOfACopy() {
+		Scripts scripts = Scripts.load(Map.of(FILE, (JsonElement) file("a", "{" + OF + ", \"replaces_original\": true, \"state\": \"ucm:rage\"}")), Side.SERVER, null);
+		assertEquals("animations.a.state", scripts.errors().getFirst().path());
 	}
 
 	@Test
