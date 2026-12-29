@@ -1272,6 +1272,7 @@
 	"commands.ucm.export": "Exported %s to %s",
 	"commands.ucm.export.project": "Blockbench project with your animations and hotbar items: %s",
 	"commands.ucm.export.geckolib": "Version for the GeckoLib Blockbench plugin, which keeps easings and saves into your data pack: %s",
+	"commands.ucm.export.kept": "Kept your old %s as %s",
 	"commands.ucm.export.plugin": "Blockbench plugin for the first person view: %s",
 	"commands.ucm.export.no_entity": "Can't export %s, the client can't create it",
 	"commands.ucm.export.no_layer": "Can't export %s, its model doesn't come from a model layer",

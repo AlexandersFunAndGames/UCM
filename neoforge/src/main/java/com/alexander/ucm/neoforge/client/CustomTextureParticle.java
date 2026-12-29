@@ -28,8 +28,8 @@ import java.util.List;
 
 public class CustomTextureParticle extends TextureSheetParticle {
 	private static final double FASTEST = CustomParticle.MAX_SPEED / 10;
-	// where vanilla stops checking blocks too
-	private static final double TOO_FAR = 100;
+	// further than this in a tick is a teleport, colliding would check every block on the way
+	private static final double TOO_FAR = 8;
 	private static final float ROUNDING = 1.0E-4F, ABOVE_GROUND = 0.01F;
 
 	private final ParticleFile file;
@@ -130,7 +130,6 @@ public class CustomTextureParticle extends TextureSheetParticle {
 		if (followed != null) {
 			Vec3 carried = followed.position().subtract(followedAt);
 			followedAt = followed.position();
-			// a teleport would check every block on the way
 			if (carried.lengthSqr() < TOO_FAR * TOO_FAR) {
 				step = step.add(carried);
 			} else {

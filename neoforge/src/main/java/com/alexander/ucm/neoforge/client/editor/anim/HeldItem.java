@@ -4,28 +4,34 @@ import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import javax.annotation.Nullable;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 final class HeldItem extends SearchList {
+	private record Listed(ItemStack stack, String name, String searched) {
+	}
+
 	private static final ItemStack SWORD = new ItemStack(Items.IRON_SWORD);
 	@Nullable
 	private static ItemStack picked;
 	private static boolean chosen;
 	@Nullable
 	private static ItemStack offStandIn;
+	private static List<Listed> all = List.of();
+	@Nullable
+	private static Language sortedIn;
 
 	private final AnimationScreen screen;
-	private List<ItemStack> items = List.of();
 
 	HeldItem(AnimationScreen screen) {
 		this.screen = screen;
@@ -63,16 +69,20 @@ final class HeldItem extends SearchList {
 		screen.refreshValues();
 	}
 
-	static List<ItemStack> all() {
-		return BuiltInRegistries.ITEM.stream().filter(item -> item != Items.AIR).map(Item::getDefaultInstance)
-			.sorted(Comparator.comparing(stack -> stack.getHoverName().getString()))
-			.toList();
+	// a resource or language reload makes a new Language
+	private static List<Listed> all() {
+		if (sortedIn != Language.getInstance()) {
+			sortedIn = Language.getInstance();
+			all = BuiltInRegistries.ITEM.stream().filter(item -> item != Items.AIR).map(item -> listed(item.getDefaultInstance()))
+				.sorted(Comparator.comparing(Listed::name))
+				.toList();
+		}
+		return all;
 	}
 
-	@Override
-	public void show() {
-		items = all();
-		super.show();
+	private static Listed listed(ItemStack stack) {
+		String name = stack.getHoverName().getString();
+		return new Listed(stack, name, (name + " " + id(stack)).toLowerCase(Locale.ROOT));
 	}
 
 	@Override
@@ -80,15 +90,15 @@ final class HeldItem extends SearchList {
 		Inventory inventory = Minecraft.getInstance().player.getInventory();
 		Component own = Component.translatable("ucm.animator.item.own");
 		if (matches(own.getString())) row(own, id(inventory.getSelected()), picked == null && (chosen || screen.mob() == null), 2, () -> pick(null));
-		Stream<ItemStack> hotbar = IntStream.range(0, Inventory.getSelectionSize()).mapToObj(inventory::getItem)
-			.filter(stack -> !stack.isEmpty()).map(ItemStack::copy);
+		Stream<Listed> hotbar = IntStream.range(0, Inventory.getSelectionSize()).mapToObj(inventory::getItem)
+			.filter(stack -> !stack.isEmpty()).map(stack -> listed(stack.copy()));
 		rows("ucm.animator.item.hotbar", hotbar);
 		if (search.getText().isBlank()) note("ucm.animator.item.type");
-		else rows("ucm.animator.item.all", items.stream());
+		else rows("ucm.animator.item.all", all().stream());
 	}
 
-	private void rows(String group, Stream<ItemStack> stacks) {
-		List<ItemStack> found = stacks.filter(stack -> matches(stack.getHoverName().getString() + " " + id(stack))).toList();
+	private void rows(String group, Stream<Listed> items) {
+		List<ItemStack> found = items.filter(item -> matchesLower(item.searched())).map(Listed::stack).toList();
 		if (found.isEmpty()) return;
 		header(Component.translatable(group));
 		found.stream().limit(MOST).forEach(stack -> {

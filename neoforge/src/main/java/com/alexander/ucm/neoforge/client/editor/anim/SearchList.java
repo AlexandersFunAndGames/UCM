@@ -26,6 +26,7 @@ public abstract class SearchList extends Popup {
 	protected float listWidth = 190;
 	@Nullable
 	private Runnable firstPick;
+	private List<String> words = List.of();
 
 	protected SearchList() {
 		AnimationScreen.roll(button);
@@ -91,6 +92,7 @@ public abstract class SearchList extends Popup {
 	protected void refill() {
 		rows.clearAllScrollViewChildren();
 		firstPick = null;
+		words = List.of(search.getText().toLowerCase(Locale.ROOT).split(" "));
 		fill();
 		if (firstPick == null) note("ucm.animator.search.nothing");
 	}
@@ -103,7 +105,11 @@ public abstract class SearchList extends Popup {
 	}
 
 	protected boolean matches(String text) {
-		return List.of(search.getText().toLowerCase(Locale.ROOT).split(" ")).stream().allMatch(text.toLowerCase(Locale.ROOT)::contains);
+		return matchesLower(text.toLowerCase(Locale.ROOT));
+	}
+
+	protected boolean matchesLower(String text) {
+		return words.stream().allMatch(text::contains);
 	}
 
 	protected void header(Component name) {

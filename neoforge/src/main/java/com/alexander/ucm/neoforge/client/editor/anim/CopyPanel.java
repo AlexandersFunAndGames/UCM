@@ -24,8 +24,7 @@ final class CopyPanel extends UIElement {
 	private final Label from = text(), taken = text(), easings = text(), formulas = text(), effects = text(), timing = text(), broken = text();
 	private final Button copy = new Button();
 	private final Toggle replaces = new Toggle();
-	@Nullable
-	private Clip checked;
+	private int checked;
 	@Nullable
 	private Dialog asking;
 
@@ -104,8 +103,10 @@ final class CopyPanel extends UIElement {
 		boolean unread = of != null && !of.recorded() && ModList.get().isLoaded("geckolib") && Float.isNaN(GeckoAnimations.length(of));
 		broken.setDisplay(unread);
 		timing.setDisplay(original == null && !unread && isOtherLength(of));
-		if (clip == checked && clip != null) return;
-		checked = clip;
+		// edits change the clip in place, and no two clips share a stamp
+		int stamp = clip == null ? 0 : clip.changed();
+		if (clip != null && stamp == checked) return;
+		checked = stamp;
 		formulas.setDisplay(clip != null && clip.tracks().stream().anyMatch(track -> clip.hasFormula(track.bone(), track.kind())));
 		effects.setDisplay(clip != null && Stream.of("sound_effects", "particle_effects", "timeline").anyMatch(clip.json()::has));
 	}

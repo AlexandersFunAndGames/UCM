@@ -40,6 +40,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Vector3f;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -100,6 +101,11 @@ public final class ModelExport {
 			}
 			JsonObject json = PlayerProject.create(geometry("player", roots.get(ModelLayers.PLAYER)), skin, held, items);
 			json.getAsJsonObject("meta").addProperty("model_format", "geckolib_model");
+			for (Path old : List.of(geckolib, project)) {
+				Path kept = backUp(old);
+				if (kept == null) continue;
+				source.sendSuccess(() -> Component.translatable("commands.ucm.export.kept", old.getFileName().toString(), link(kept)), false);
+			}
 			Files.writeString(geckolib, json.toString());
 			// bedrock format drops easings, drop the path so it never saves over the datapack
 			json.getAsJsonObject("meta").addProperty("model_format", "bedrock");
@@ -114,6 +120,18 @@ public final class ModelExport {
 		source.sendSuccess(() -> Component.translatable("commands.ucm.export.geckolib", link(geckolib)), false);
 		source.sendSuccess(() -> Component.translatable("commands.ucm.export.plugin", link(plugin)), false);
 		return 1;
+	}
+
+	// null when there was no project yet
+	@Nullable
+	public static Path backUp(Path project) throws IOException {
+		if (!Files.exists(project)) return null;
+		String name = project.getFileName().toString().replace(".bbmodel", "");
+		int number = 1;
+		Path backup;
+		do backup = project.resolveSibling(name + "_backup_" + number++ + ".bbmodel");
+		while (Files.exists(backup));
+		return Files.move(project, backup);
 	}
 
 	private static Component link(Path file) {
