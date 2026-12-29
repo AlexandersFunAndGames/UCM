@@ -304,7 +304,8 @@ class Header {
 	}
 
 	static UIElement row(String folder, String key, UIElement input) {
-		input.layout(l -> l.flex(1).minWidth(100));
+		// taffy gets the height wrong with flex(1) once the input has to wrap
+		input.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(100));
 		Label label = new Label();
 		label.setText(Component.translatable("ucm.editor." + folder + "." + key));
 		label.textStyle(s -> s.textAlignVertical(Vertical.CENTER));

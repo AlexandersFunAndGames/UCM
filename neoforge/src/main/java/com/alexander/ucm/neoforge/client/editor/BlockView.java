@@ -729,8 +729,7 @@ class BlockView extends ScrollerView {
 		Map<String, Component> known = IdSearch.known(input.ids());
 		// copy, offer() adds variables into the map
 		if (input.kind() == InputKind.VALUE) known = new LinkedHashMap<>(known);
-		IdSearch search = new IdSearch(known, input.fallback() == null ? Component.translatable("ucm.editor.id.pick") : placeholder(input),
-			input.ids() == IdKind.PROPERTY ? IdSearch::property : id -> List.of());
+		IdSearch search = IdSearch.of(input.ids(), known, input.fallback() == null ? Component.translatable("ucm.editor.id.pick") : placeholder(input));
 		if (input.kind() == InputKind.VALUE) search.offer(() -> variables.at(path));
 		infos.put(path, () -> input.ids() == IdKind.PROPERTY && search.getValue() != null ? IdSearch.property(search.getValue()) : List.of());
 		if (input.kind() != InputKind.VALUE) search.textField.setTextRegexValidator("(?!\\$).*");

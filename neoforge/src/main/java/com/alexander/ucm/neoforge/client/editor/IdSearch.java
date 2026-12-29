@@ -23,27 +23,32 @@ import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 class IdSearch extends SearchComponent<String> {
+	private static final Set<IdKind> NAMED = EnumSet.of(IdKind.HAND, IdKind.SLOT, IdKind.OPERATION, IdKind.COMBINE, IdKind.VALUE_TYPE,
+		IdKind.SOUND_SOURCE, IdKind.ENTITY_KINDS);
 	private static final Map<IdKind, Map<String, Component>> KNOWN = new EnumMap<>(IdKind.class);
 
 	private final Map<String, Component> known;
+	private final boolean named;
 
 	IdSearch(Map<String, Component> known, Component empty) {
-		this(known, empty, id -> List.of());
+		this(known, empty, id -> List.of(), false);
 	}
 
-	IdSearch(Map<String, Component> known, Component empty, Function<String, List<Component>> info) {
+	private IdSearch(Map<String, Component> known, Component empty, Function<String, List<Component>> info, boolean named) {
 		super(new ISearchUI<>() {
 			@Override
 			public String resultText(String value) {
-				return value;
+				return named && known.containsKey(value) ? known.get(value).getString() : value;
 			}
 
 			@Override
@@ -59,6 +64,7 @@ class IdSearch extends SearchComponent<String> {
 			}
 		});
 		this.known = known;
+		this.named = named;
 		dialog.style(s -> s.zIndex(3));
 		searchStyle(s -> s.maxItemCount(10).scrollerViewHeight(94));
 		UIElementProvider<String> names = UIElementProvider.text(id -> known.getOrDefault(id, Component.literal(id)));
@@ -90,6 +96,12 @@ class IdSearch extends SearchComponent<String> {
 		}, true);
 	}
 
+	// closed lists show the name in the open field too, the rest show the id people type
+	static IdSearch of(IdKind kind, Map<String, Component> known, Component empty) {
+		Function<String, List<Component>> info = kind == IdKind.PROPERTY ? IdSearch::property : id -> List.of();
+		return new IdSearch(known, empty, info, NAMED.contains(kind));
+	}
+
 	void offer(Supplier<List<Completion>> variables) {
 		textField.addEventListener(UIEvents.FOCUS, e -> {
 			known.keySet().removeIf(id -> id.startsWith("$"));
@@ -116,6 +128,14 @@ class IdSearch extends SearchComponent<String> {
 	@Nullable
 	private String typed() {
 		String text = textField.getValue().trim();
+		if (named) {
+			// an untouched field keeps its value, two options can have the same name
+			String value = getValue();
+			if (value != null && known.containsKey(value) && known.get(value).getString().equals(text)) return value;
+			for (Map.Entry<String, Component> entry : known.entrySet()) {
+				if (entry.getValue().getString().equalsIgnoreCase(text)) return entry.getKey();
+			}
+		}
 		if (text.isEmpty() || text.equals(getValue()) || known.containsKey(text) || text.contains(":") || text.startsWith("$")) return text;
 		return text.matches(".+\\.[A-Z][\\w$]*") ? text : null;
 	}
@@ -164,6 +184,7 @@ class IdSearch extends SearchComponent<String> {
 				case OPERATION -> Component.translatable("ucm.editor.operation." + id);
 				case COMBINE -> Component.translatable("ucm.editor.combine." + id);
 				case ENTITY_KINDS -> Component.translatable("ucm.editor.kind." + id);
+				case VALUE_TYPE -> Component.translatable("ucm.editor.type." + id);
 				case KEY -> Component.literal(PackKeys.name(id));
 				case HAND -> Component.translatable("ucm.editor.hand." + id);
 				case SLOT -> Component.translatable("ucm.editor.slot." + id);

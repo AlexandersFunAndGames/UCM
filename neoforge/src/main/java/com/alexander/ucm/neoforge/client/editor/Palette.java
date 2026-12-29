@@ -6,6 +6,7 @@ import com.alexander.ucm.editor.model.Schema;
 import com.alexander.ucm.editor.model.Slot;
 import com.alexander.ucm.script.ValueType;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollDisplay;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
@@ -54,6 +55,8 @@ class Palette extends UIElement {
 		});
 		find.setId("block_search");
 		entries.layout(l -> l.flex(1));
+		// a bar that shows up late leaves wrapped names one line tall
+		entries.scrollerStyle(s -> s.verticalScrollDisplay(ScrollDisplay.ALWAYS));
 		layout(l -> l.width(120).gapAll(2)).addChildren(categories, find, entries);
 
 		addEventListener(UIEvents.DRAG_PERFORM, e -> {
