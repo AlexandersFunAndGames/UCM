@@ -11,7 +11,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
-import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,8 +32,7 @@ public final class ScreenEffects {
 
 	static Shown show(EffectFile.Screen layer, boolean held, int age, float strength) {
 		Shown next = new Shown(layer, held, texture(layer), age);
-		next.strength(strength);
-		next.last = next.now;
+		next.start(strength);
 		shown.add(next);
 		if (shown.size() > MOST) shown.removeFirst();
 		return next;
@@ -47,7 +45,7 @@ public final class ScreenEffects {
 	}
 
 	static void tick() {
-		for (Shown next : shown) next.tick();
+		shown.forEach(Shown::tick);
 		shown.removeIf(Shown::over);
 	}
 
@@ -59,11 +57,11 @@ public final class ScreenEffects {
 		Minecraft minecraft = Minecraft.getInstance();
 		// the vanilla camera overlays are gone with F1 too
 		if (shown.isEmpty() || minecraft.options.hideGui || minecraft.getCameraEntity() != minecraft.player) return;
-		float scale = UCMClientConfig.SCREEN_EFFECTS.get().floatValue(), partial = delta.getGameTimeDeltaPartialTick(false);
+		float scale = UCMClientConfig.SCREEN_EFFECTS.get().floatValue();
 		int width = graphics.guiWidth(), height = graphics.guiHeight();
 		for (Shown next : shown) {
 			EffectFile.Screen layer = next.layer;
-			float strength = Mth.lerp(partial, next.last, next.now) * scale;
+			float strength = next.amount() * scale;
 			if (strength <= 0 || layer.look() == EffectFile.Screen.Look.FLASH && !UCMClientConfig.HIT_FLASH.get()) continue;
 			int color = FastColor.ARGB32.opaque(layer.color());
 			if (layer.look() == EffectFile.Screen.Look.BARS) {
@@ -88,50 +86,12 @@ public final class ScreenEffects {
 		}
 	}
 
-	static final class Shown {
-		private final EffectFile.Screen layer;
-		private final boolean held;
+	static final class Shown extends FadedLayer<EffectFile.Screen> {
 		private final ResourceLocation texture;
-		private int age;
-		private int stoppedAt = -1;
-		private float strength, last, now;
 
 		private Shown(EffectFile.Screen layer, boolean held, ResourceLocation texture, int age) {
-			this.layer = layer;
-			this.held = held;
+			super(layer, held, age);
 			this.texture = texture;
-			this.age = age;
-		}
-
-		EffectFile.Screen layer() {
-			return layer;
-		}
-
-		void strength(float strength) {
-			this.strength = strength;
-			now = value();
-		}
-
-		// it fades out on its own from here
-		void stop() {
-			if (stoppedAt < 0) stoppedAt = age;
-		}
-
-		private void tick() {
-			age++;
-			last = now;
-			now = value();
-		}
-
-		private float value() {
-			return layer.envelope(age / 20F, held, stoppedAt < 0 ? Float.POSITIVE_INFINITY : stoppedAt / 20F) * strength;
-		}
-
-		// one tick past the end, the last frames still fade to 0
-		private boolean over() {
-			int end = held && layer.length() == 0 ? Integer.MAX_VALUE : Mth.ceil((layer.fadeIn() + layer.length() + layer.fadeOut()) * 20);
-			if (stoppedAt >= 0) end = Math.min(end, stoppedAt + Mth.ceil(layer.fadeOut() * 20));
-			return age > end;
 		}
 	}
 

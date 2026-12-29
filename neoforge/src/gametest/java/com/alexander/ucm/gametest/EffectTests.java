@@ -336,6 +336,56 @@ public class EffectTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void entityLayersLoadOrSayWhy(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "effects/looks", """
+				{"layers": [
+					{"type": "entity", "look": "tint"},
+					{"type": "entity", "look": "outline"},
+					{"type": "entity", "look": "aura"},
+					{"type": "entity", "look": "afterimage"},
+					{"type": "entity", "look": "item_glow"},
+					{"type": "entity", "look": "size", "strength": 1.3}]}""",
+			"effects/look", "{\"layers\": [{\"type\": \"entity\", \"look\": \"blur\"}]}",
+			"effects/grow", "{\"layers\": [{\"type\": \"entity\", \"look\": \"size\"}]}",
+			"effects/colored", "{\"layers\": [{\"type\": \"entity\", \"look\": \"size\", \"strength\": 2, \"color\": \"#ff0000\"}]}",
+			"effects/size", "{\"layers\": [{\"type\": \"entity\", \"look\": \"tint\", \"size\": 2}]}",
+			"effects/scroll", "{\"layers\": [{\"type\": \"entity\", \"look\": \"outline\", \"scroll\": [1, 1]}]}",
+			"effects/every", "{\"layers\": [{\"type\": \"entity\", \"look\": \"aura\", \"every\": 0.1}]}",
+			"effects/hand", "{\"layers\": [{\"type\": \"entity\", \"look\": \"tint\", \"hand\": \"off\"}]}",
+			"effects/picture", "{\"layers\": [{\"type\": \"entity\", \"look\": \"size\", \"strength\": 2, \"texture\": \"mypack:flames\"}]}",
+			"effects/depth", "{\"layers\": [{\"type\": \"entity\", \"look\": \"tint\", \"pulse_depth\": 0.5}]}",
+			"effects/pulse", "{\"layers\": [{\"type\": \"entity\", \"look\": \"tint\", \"pulse\": 11}]}",
+			"effects/often", "{\"layers\": [{\"type\": \"entity\", \"look\": \"afterimage\", \"every\": 0.01}]}",
+			"effects/never", "{\"layers\": [{\"type\": \"entity\", \"look\": \"tint\", \"fade_out\": 0}]}");
+		Map<String, String> errors = new HashMap<>();
+		scripts.errors().forEach(error -> errors.put(error.file().getPath(), error.path()));
+		Map<String, String> wanted = new HashMap<>();
+		Map.of("look", "look", "grow", "strength", "colored", "color", "size", "size", "scroll", "scroll", "every", "every", "hand", "hand",
+			"picture", "texture", "depth", "pulse_depth", "pulse", "pulse").forEach((file, key) -> wanted.put("effects/" + file, "layers[0]." + key));
+		wanted.put("effects/often", "layers[0].every");
+		wanted.put("effects/never", "layers[0].length");
+		helper.assertValueEqual(wanted, errors, "files with errors");
+		List<EffectFile.EntityLook> layers = scripts.effects().get(ResourceLocation.parse("ucmgametest:looks")).layers().stream()
+			.map(EffectFile.EntityLook.class::cast).toList();
+		helper.assertValueEqual(List.of(EffectFile.EntityLook.Look.values()), layers.stream().map(EffectFile.EntityLook::look).toList(), "looks");
+		EffectFile.EntityLook tint = layers.get(0), aura = layers.get(2), afterimage = layers.get(3);
+		helper.assertValueEqual(1F, tint.strength().number(), "default strength");
+		helper.assertValueEqual(0.3F, tint.fadeOut(), "default fade_out");
+		helper.assertValueEqual(EffectFile.Who.SELF, tint.who(), "default who");
+		helper.assertValueEqual(0F, tint.pulse(), "default pulse");
+		helper.assertValueEqual(0.5F, tint.pulseDepth(), "default pulse_depth");
+		helper.assertValueEqual(1F, aura.size(), "default size");
+		helper.assertValueEqual(0.2F, aura.scroll().x, "default scroll u");
+		helper.assertValueEqual(0.2F, aura.scroll().y, "default scroll v");
+		helper.assertValueEqual(EffectFile.Blend.ADD, aura.blend(), "default aura blend");
+		helper.assertValueEqual(0.08F, afterimage.every(), "default every");
+		helper.assertValueEqual(0.3F, afterimage.linger(), "default linger");
+		helper.assertValueEqual(EffectFile.Blend.NORMAL, afterimage.blend(), "default afterimage blend");
+		helper.assertValueEqual(InteractionHand.MAIN_HAND, layers.get(4).hand(), "default hand");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
 	public static void materialsComeFromTags(GameTestHelper helper) {
 		Scripts scripts = MoveTests.load(helper, "functions/material",
 			"{\"params\": {\"e\": \"entity\"}, \"returns\": \"string\", \"result\": {\"type\": \"material_of\", \"of\": \"$e\"}}",

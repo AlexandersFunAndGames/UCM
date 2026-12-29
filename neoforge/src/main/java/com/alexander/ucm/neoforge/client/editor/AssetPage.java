@@ -61,7 +61,7 @@ class AssetPage extends ScrollerView {
 			ask(file);
 		} else {
 			picture(file);
-			String use = id == null ? "other" : file.getPath().startsWith("textures/screen/") ? "screen" : "particle";
+			String use = id == null ? "other" : file.getPath().startsWith("textures/screen/") ? "screen" : file.getPath().startsWith("textures/auras/") ? "aura" : "particle";
 			id(id == null ? file.toString() : id, "ucm.editor.asset.use_in." + use);
 		}
 	}

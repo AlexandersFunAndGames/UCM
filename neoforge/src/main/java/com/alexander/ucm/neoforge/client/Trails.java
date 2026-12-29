@@ -69,6 +69,11 @@ public final class Trails {
 		ticks++;
 	}
 
+	// this frame's time, world() only gets to it after the entities drew
+	static double clock() {
+		return (ticks + Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false)) / 20.0;
+	}
+
 	public static boolean anyInHand() {
 		for (Laying trail : trails) {
 			for (Strip strip : trail.strips) {

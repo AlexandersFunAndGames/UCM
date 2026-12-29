@@ -36,17 +36,18 @@ import java.util.stream.Stream;
 class EffectForm {
 	private static final int MOST_LAYERS = 16;
 	private static final String SOUND = "minecraft:ui.button.click", PARTICLE = "minecraft:flame";
-	private static final List<String> TYPES = List.of("sound", "particle", "trail", "hitstop", "flash", "camera", "screen");
+	private static final List<String> TYPES = List.of("sound", "particle", "trail", "hitstop", "flash", "camera", "screen", "entity");
 	private static final List<String> FILTERS = List.of("material", "except_material", "weapon", "except_weapon");
-	private static final List<String> WHO = List.of("self", "source", "both");
+	static final List<String> WHO = List.of("self", "source", "both");
 	private static final List<String> ANCHORS = List.of("entity", "hand", "blade_base", "blade_tip", "bone");
 	private static final List<String> HELD = List.of("hand", "blade_base", "blade_tip");
-	private static final List<String> HANDS = List.of("main", "off");
-	private static final List<String> BLENDS = List.of("add", "normal");
+	static final List<String> HANDS = List.of("main", "off");
+	static final List<String> BLENDS = List.of("add", "normal");
 	private static final List<String> EDGES = List.of("trailing", "middle");
+	private static final List<String> XYZ = List.of("ucm.editor.particles.part.x", "ucm.editor.particles.part.y", "ucm.editor.particles.part.z");
 	private static final List<String> LOOKS = List.of("tint", "flash", "vignette", "texture", "bars");
 
-	private final BlockView view;
+	final BlockView view;
 	private final UIElement form = new UIElement().layout(l -> l.gapAll(3).paddingVertical(2));
 
 	EffectForm(BlockView view) {
@@ -73,7 +74,8 @@ class EffectForm {
 		if (view.editable() && layers.size() < MOST_LAYERS) {
 			UIElement add = line();
 			add.addChildren(adder("sound", SOUND), adder("particle", PARTICLE), adder("trail", null), adder("hitstop", null),
-				adder("flash", null), adder("camera", null), adder("screen", null));
+				adder("flash", null), adder("camera", null), adder("screen", null),
+				adder("entity", null));
 			form.addChild(add);
 		}
 		return form;
@@ -123,6 +125,7 @@ class EffectForm {
 			case "flash" -> flash(column, i, layer);
 			case "camera" -> camera(column, i, layer);
 			case "screen" -> screen(column, i, layer);
+			case "entity" -> EntityRows.add(this, column, i, layer);
 			default -> column.addChild(BlockView.rawBox(layer));
 		}
 		if (known) filters(column, i, layer);
@@ -173,7 +176,8 @@ class EffectForm {
 		row(column, "linger", number(i, layer, "linger", "0.2"));
 		row(column, "width", number(i, layer, "width", "1"));
 		row(column, "taper", number(i, layer, "taper", "0"));
-		row(column, "texture", texture(i, layer.get("texture")));
+		row(column, "texture", texture(i, layer.get("texture"), Component.translatable("ucm.editor.effects.plain_color"),
+			IdSearch.known(IdKind.PARTICLE_SPRITE)));
 		row(column, "blend", option(i, "blend", layer.get("blend"), BLENDS.reversed(), "ucm.editor.effects.blend."));
 		row(column, "glow", flag(i, layer, "glow", true));
 		row(column, "ramp", ramp(i, layer.get("ramp")));
@@ -229,7 +233,7 @@ class EffectForm {
 	}
 
 	// extra is a load error without key, so it only shows with it and goes with it
-	private void gated(UIElement column, int i, JsonObject layer, String key, String extra, UIElement input) {
+	void gated(UIElement column, int i, JsonObject layer, String key, String extra, UIElement input) {
 		String path = "layers[" + i + "]." + key;
 		JsonElement value = layer.get(key);
 		UIElement hidden = Header.row("effects", extra, input);
@@ -332,7 +336,7 @@ class EffectForm {
 	}
 
 	// the first option is the default and isn't written
-	private UIElement option(int i, String key, @Nullable JsonElement value, List<String> options, String lang) {
+	UIElement option(int i, String key, @Nullable JsonElement value, List<String> options, String lang) {
 		String path = "layers[" + i + "]." + key;
 		String current = value == null ? options.getFirst() : value instanceof JsonPrimitive p ? p.getAsString() : "";
 		if (!options.contains(current)) return raw(path, value);
@@ -388,7 +392,7 @@ class EffectForm {
 	private void offset(UIElement column, String path, String lang, @Nullable JsonElement value, Consumer<JsonArray> write) {
 		Label name = Header.name("effects", lang);
 		name.style(s -> s.tooltips(Component.translatable("ucm.editor.field.effects." + lang)));
-		three(column, path + ".offset", name, value, written -> {
+		boxes(column, path + ".offset", name, value, XYZ, "0", written -> {
 			boolean zero = written == null || written.asList().stream().allMatch(EffectForm::zero);
 			write.accept(zero ? null : written);
 		});
@@ -401,28 +405,28 @@ class EffectForm {
 		set(i, key, bone);
 	}
 
-	// the same sprites a particle file picks from, empty is a plain color
-	private UIElement texture(int i, @Nullable JsonElement value) {
+	// empty picks the plain one
+	UIElement texture(int i, @Nullable JsonElement value, Component plain, Map<String, Component> found) {
 		String path = "layers[" + i + "].texture";
 		if (value != null && !(value instanceof JsonPrimitive)) return raw(path, value);
-		Component plain = Component.translatable("ucm.editor.effects.plain_color");
 		Map<String, Component> known = new LinkedHashMap<>();
 		known.put("", plain);
-		known.putAll(IdSearch.known(IdKind.PARTICLE_SPRITE));
+		known.putAll(found);
 		IdSearch search = IdSearch.of(IdKind.PARTICLE_SPRITE, known, plain);
 		// the field loses its placeholder when the theme applies, so plain is picked too
 		search.setSelected(value == null ? "" : value.getAsString(), false);
 		search.setOnValueChanged(picked -> {
 			view.flush();
 			set(i, "texture", picked.isEmpty() ? null : new JsonPrimitive(picked));
-			view.edited(false);
+			// some rows only show once there is one
+			view.edited(true);
 		});
 		search.setActive(view.editable());
 		view.fields.put(path, search);
 		return search;
 	}
 
-	private UIElement color(int i, String key, @Nullable JsonElement value, Component empty) {
+	UIElement color(int i, String key, @Nullable JsonElement value, Component empty) {
 		String path = "layers[" + i + "]." + key;
 		if (value != null && !value.isJsonPrimitive()) return raw(path, value);
 		TextField field = new TextField();
@@ -518,13 +522,13 @@ class EffectForm {
 	}
 
 	// not view.raw, deleting a picked one inside a list crashes
-	private UIElement raw(String path, JsonElement value) {
+	UIElement raw(String path, JsonElement value) {
 		Label label = BlockView.rawBox(value);
 		view.fields.put(path, label);
 		return label;
 	}
 
-	private UIElement number(int i, JsonObject layer, String key, String empty) {
+	UIElement number(int i, JsonObject layer, String key, String empty) {
 		String path = "layers[" + i + "]." + key;
 		JsonElement value = layer.get(key);
 		if (value != null && !value.isJsonPrimitive()) return raw(path, value);
@@ -665,21 +669,21 @@ class EffectForm {
 	}
 
 	private void three(UIElement column, int i, JsonObject layer, String key) {
-		three(column, "layers[" + i + "]." + key, Header.name("effects", key), layer.get(key), written -> set(i, key, written));
+		boxes(column, "layers[" + i + "]." + key, Header.name("effects", key), layer.get(key), XYZ, "0", written -> set(i, key, written));
 	}
 
-	// x, y and z share one list, it goes away once all three boxes are empty
-	private void three(UIElement column, String path, Label label, @Nullable JsonElement value, Consumer<JsonArray> write) {
-		if (value != null && !(value instanceof JsonArray list && list.size() == 3 && list.asList().stream().allMatch(JsonElement::isJsonPrimitive))) {
+	// the numbers share one list, it goes away once all boxes are empty
+	void boxes(UIElement column, String path, Label label, @Nullable JsonElement value, List<String> parts, String unset, Consumer<JsonArray> write) {
+		if (value != null && !(value instanceof JsonArray list && list.size() == parts.size() && list.asList().stream().allMatch(JsonElement::isJsonPrimitive))) {
 			column.addChild(line().addChildren(label, raw(path, value)));
 			return;
 		}
 		UIElement row = line();
 		row.addChild(label);
-		TextField[] boxes = new TextField[3];
-		UIElement[] pairs = new UIElement[3];
-		for (int j = 0; j < 3; j++) {
-			boxes[j] = box(path + "[" + j + "]", value == null ? null : value.getAsJsonArray().get(j), "0", typed -> {
+		TextField[] boxes = new TextField[parts.size()];
+		UIElement[] pairs = new UIElement[parts.size()];
+		for (int j = 0; j < parts.size(); j++) {
+			boxes[j] = box(path + "[" + j + "]", value == null ? null : value.getAsJsonArray().get(j), unset, typed -> {
 				if (Stream.of(boxes).allMatch(box -> box.getValue().isBlank())) {
 					write.accept(null);
 					return;
@@ -687,12 +691,12 @@ class EffectForm {
 				JsonArray written = new JsonArray();
 				for (TextField box : boxes) {
 					String text = box.getValue().trim();
-					written.add(BlockView.number(text.isEmpty() ? "0" : text));
+					written.add(BlockView.number(text.isEmpty() ? unset : text));
 				}
 				write.accept(written);
 			});
 			boxes[j].layout(l -> l.width(90).flexShrink(1).minWidth(24));
-			Label name = BlockView.plain(Component.translatable("ucm.editor.particles.part." + List.of("x", "y", "z").get(j)));
+			Label name = BlockView.plain(Component.translatable(parts.get(j)));
 			pairs[j] = Header.together(2, name, boxes[j]);
 		}
 		row.addChild(Header.together(4, pairs));
@@ -733,7 +737,7 @@ class EffectForm {
 	}
 
 	// header() returns the file's live json, copy it
-	private JsonArray layers() {
+	JsonArray layers() {
 		return view.file.header().get("layers") instanceof JsonArray list ? list.deepCopy() : new JsonArray();
 	}
 
@@ -755,7 +759,7 @@ class EffectForm {
 		if (picked != null) layer.addProperty(type, picked);
 		// a one shot with length 0 shows nothing
 		if (type.equals("trail")) layer.addProperty("length", 0.35);
-		if (type.equals("screen")) {
+		if (type.equals("screen") || type.equals("entity")) {
 			layer.addProperty("look", "tint");
 			layer.addProperty("length", 0.5);
 		}
@@ -778,7 +782,7 @@ class EffectForm {
 		write(layers);
 	}
 
-	private void write(JsonArray layers) {
+	void write(JsonArray layers) {
 		view.file.setHeader("layers", layers);
 		view.edited(true);
 	}

@@ -48,6 +48,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.weapon_trails")
 		.define("weapon_trails", true);
 
+	public static final ModConfigSpec.BooleanValue ENTITY_EFFECTS = BUILDER
+		.comment("Effects can tint, outline, resize and dress up mobs and players. Off hides all of it")
+		.translation("ucm.configuration.entity_effects")
+		.define("entity_effects", true);
+
 	public static final ModConfigSpec.DoubleValue SCREEN_EFFECTS = BUILDER
 		.comment("How strong tints, vignettes, black bars and other things effects draw over your view are. 0 turns them off")
 		.translation("ucm.configuration.screen_effects")

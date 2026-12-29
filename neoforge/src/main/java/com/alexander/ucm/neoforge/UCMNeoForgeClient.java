@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.ThrownWeapon;
+import com.alexander.ucm.neoforge.client.Afterimages;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.ClientParticles;
 import com.alexander.ucm.neoforge.client.HitFlash;
@@ -192,7 +193,10 @@ public class UCMNeoForgeClient {
 				SeeThrough.beginFrame();
 			}
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) SeeThrough.composite();
-			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) Trails.world(event);
+			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+				Afterimages.world(event);
+				Trails.world(event);
+			}
 			// fancy rain and clouds draw after particles, the depth from cover() keeps them off the body
 			if (event.getStage() == (Minecraft.useShaderTransparency() ? RenderLevelStageEvent.Stage.AFTER_LEVEL : RenderLevelStageEvent.Stage.AFTER_PARTICLES))
 				SeeThrough.cover();

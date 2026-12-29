@@ -1,5 +1,6 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.client.EntityGlows;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
@@ -76,6 +77,7 @@ public abstract class ItemInHandRendererMixin {
 	@Inject(method = "renderHandsWithItems", at = @At("HEAD"))
 	private void ucm$sampleHands(float partialTick, PoseStack pose, MultiBufferSource.BufferSource buffers, LocalPlayer player,
 		int light, CallbackInfo ci) {
+		EntityGlows.drawing = true;
 		FirstPerson.sample(player, partialTick, pose);
 		// the off hand can still be lowering, the attack swing would bring it back up
 		if (LocalAttacks.playing() && EmptyHands.off(player)) offHandItem = ItemStack.EMPTY;
@@ -87,6 +89,14 @@ public abstract class ItemInHandRendererMixin {
 		ucm$thrown = thrown;
 		ucm$mainWaits = main;
 		ucm$offWaits = off;
+	}
+
+	// vanilla has just drawn the hands, the glows go over them
+	@Inject(method = "renderHandsWithItems", at = @At("RETURN"))
+	private void ucm$glows(float partialTick, PoseStack pose, MultiBufferSource.BufferSource buffers, LocalPlayer player,
+		int light, CallbackInfo ci) {
+		EntityGlows.flush();
+		EntityGlows.drawing = false;
 	}
 
 	@ModifyExpressionValue(method = "renderHandsWithItems", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;mainHandItem:Lnet/minecraft/world/item/ItemStack;"))

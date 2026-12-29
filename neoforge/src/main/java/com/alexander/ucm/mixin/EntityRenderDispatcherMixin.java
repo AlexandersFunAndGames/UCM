@@ -1,5 +1,8 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.client.Afterimages;
+import com.alexander.ucm.neoforge.client.EntityGlows;
+import com.alexander.ucm.neoforge.client.EntityLooks;
 import com.alexander.ucm.neoforge.client.HitFlash;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
@@ -14,6 +17,7 @@ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -26,9 +30,25 @@ public abstract class EntityRenderDispatcherMixin {
 		PoseStack pose, MultiBufferSource buffers, int light, Operation<Void> original) {
 		AnchorPoints.origin(entity, pose);
 		ModelAnimator.Draw outer = ModelAnimator.beginDraw(entity, partialTick);
+		// your own first person body stays its size
+		float size = entity == FirstPerson.drawing ? 1 : EntityLooks.size(entity);
+		EntityLooks.Unscaled around = EntityLooks.unscaled;
+		if (size != 1) {
+			EntityLooks.unscaled = new EntityLooks.Unscaled(entity, pose.last().copy());
+			// the render offset moved the pose off the feet
+			Vec3 offset = renderer.getRenderOffset(entity, partialTick);
+			pose.pushPose();
+			pose.translate(-offset.x, -offset.y, -offset.z);
+			pose.scale(size, size, size);
+			pose.translate(offset.x, offset.y, offset.z);
+		}
 		try {
-			original.call(renderer, entity, yaw, partialTick, pose, HitFlash.tint(entity, buffers), light);
+			original.call(renderer, entity, yaw, partialTick, pose, Afterimages.capture(entity, partialTick, EntityGlows.aura(entity, HitFlash.tint(entity, buffers))), light);
 		} finally {
+			if (size != 1) {
+				pose.popPose();
+				EntityLooks.unscaled = around;
+			}
 			ModelAnimator.endDraw(outer);
 		}
 	}

@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.anim;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.alexander.ucm.neoforge.client.EntityGlows;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -107,6 +108,7 @@ public final class SeeThrough {
 		RenderTarget main = mc.getMainRenderTarget();
 		// flush what earlier entities buffered, that belongs on the screen
 		mc.renderBuffers().bufferSource().endBatch();
+		EntityGlows.flush();
 		target = sized(target, main);
 		target.clear(Minecraft.ON_OSX);
 		target.copyDepthFrom(main);
@@ -137,6 +139,8 @@ public final class SeeThrough {
 	public static void end() {
 		Minecraft mc = Minecraft.getInstance();
 		mc.renderBuffers().bufferSource().endBatch();
+		// the body depth is only in this target, its glows can't wait
+		EntityGlows.flush();
 		mc.getMainRenderTarget().bindWrite(false);
 		drawing = false;
 		drawn = true;

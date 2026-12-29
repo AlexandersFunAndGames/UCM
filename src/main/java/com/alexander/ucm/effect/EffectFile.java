@@ -9,7 +9,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -27,6 +29,30 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 		float time();
 
 		Filter filter();
+	}
+
+	// layers that fade in, stay and fade out
+	public sealed interface Fading extends Layer {
+		FormulaNumber strength();
+
+		float fadeIn();
+
+		float length();
+
+		float fadeOut();
+
+		// age and stoppedAt count from the layer's start, stoppedAt is infinity while it runs
+		default float envelope(float age, boolean held, float stoppedAt) {
+			if (age > stoppedAt) return envelope(stoppedAt, held, Float.POSITIVE_INFINITY) * left(age - stoppedAt);
+			if (age < 0) return 0;
+			float end = held && length() == 0 ? Float.POSITIVE_INFINITY : fadeIn() + length();
+			if (age >= end) return left(age - end);
+			return age < fadeIn() ? age / fadeIn() : 1;
+		}
+
+		private float left(float since) {
+			return since < fadeOut() ? 1 - since / fadeOut() : 0;
+		}
 	}
 
 	// which materials a layer is for, empty means any
@@ -108,22 +134,23 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 
 	// color is 0xRRGGBB, size is the height of one bar as a part of the view
 	public record Screen(float time, Filter filter, Look look, int color, FormulaNumber strength, float fadeIn, float length, float fadeOut,
-			Blend blend, @Nullable ResourceLocation texture, float size, Who who) implements Layer {
+			Blend blend, @Nullable ResourceLocation texture, float size, Who who) implements Fading {
 		public enum Look {
 			TINT, FLASH, VIGNETTE, TEXTURE, BARS
 		}
+	}
 
-		// age and stoppedAt count from the layer's start, stoppedAt is infinity while it runs
-		public float envelope(float age, boolean held, float stoppedAt) {
-			if (age > stoppedAt) return envelope(stoppedAt, held, Float.POSITIVE_INFINITY) * left(age - stoppedAt);
-			if (age < 0) return 0;
-			float end = held && length == 0 ? Float.POSITIVE_INFINITY : fadeIn + length;
-			if (age >= end) return left(age - end);
-			return age < fadeIn ? age / fadeIn : 1;
+	// size is how far the aura stands off the model in pixels, scroll is in texture widths per second
+	public record EntityLook(float time, Filter filter, Look look, int color, FormulaNumber strength, float fadeIn, float length, float fadeOut,
+			float pulse, float pulseDepth, Blend blend, @Nullable ResourceLocation texture, float size, Vec2 scroll, float every, float linger,
+			InteractionHand hand, Who who) implements Fading {
+		public enum Look {
+			TINT, OUTLINE, AURA, AFTERIMAGE, ITEM_GLOW, SIZE
 		}
 
-		private float left(float since) {
-			return since < fadeOut ? 1 - since / fadeOut : 0;
+		// what the strength is multiplied by, pulse is in beats per second
+		public static float pulse(float age, float pulse, float depth) {
+			return 1 - depth * (1 - Mth.cos(age * pulse * Mth.TWO_PI)) / 2;
 		}
 	}
 
