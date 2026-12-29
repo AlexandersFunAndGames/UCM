@@ -32,7 +32,7 @@ class SuggestField extends TextField {
 		this.picked = picked;
 		popup.style(s -> s.zIndex(4));
 		addEventListener(UIEvents.FOCUS, e -> {
-			if (!open()) refill();
+			if (getModularUI() != null && !open()) refill();
 		});
 		addEventListener(UIEvents.BLUR, e -> {
 			if (!popup.isSelfOrChildHover()) popup.hide();

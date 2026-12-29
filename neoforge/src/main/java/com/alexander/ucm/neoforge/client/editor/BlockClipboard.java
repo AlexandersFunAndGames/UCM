@@ -40,7 +40,7 @@ record BlockClipboard(BlockView view) {
 			// committing an emptied list item would remove the slot we paste into
 			view.pending = null;
 			focused.blur();
-			view.drops.add(path, false, block);
+			view.drops.add(path, false, view.file.freeIds(block, view.file.find(path)));
 			return true;
 		}
 		view.say(Component.translatable("ucm.editor.paste.no_fit"));

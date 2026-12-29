@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -338,7 +339,8 @@ class EditorModelTests {
 	void pasteIntoAnEmptyList() {
 		ScriptFile file = decode("events/a", EVENT);
 		assertTrue(file.paste("actions[1].then[1].then", Block.parse(file.get("actions[0]").encode().toString())));
-		assertEquals(file.get("actions[0]").encode(), file.get("actions[1].then[1].then[0]").encode());
+		String copy = file.get("actions[0]").encode().toString().replace("\"start\"", "\"start_2\"");
+		assertEquals(JsonParser.parseString(copy), file.get("actions[1].then[1].then[0]").encode());
 	}
 
 	@Test
@@ -711,5 +713,35 @@ class EditorModelTests {
 
 	private static List<String> offered(IdSource ids, String file, String text) {
 		return new Schema(id(file), ids).complete(Cursor.at(text.replace("|", ""), text.indexOf('|'))).stream().map(Completion::name).toList();
+	}
+
+	@Test
+	void copiesGetFreeIds() {
+		ScriptFile file = decode("events/a", EVENT);
+		String let = file.get("actions[0]").encode().toString();
+		assertTrue(file.paste("actions[0]", Block.parse(let)));
+		assertTrue(file.paste("actions", Block.parse(let)));
+		file.insert("actions", 0, file.freeIds(Block.parse(let), null));
+		List<String> ids = ((Slot.ListOf) file.get("actions")).items().stream().map(item -> ((Block) item).id()).filter(Objects::nonNull).toList();
+		assertEquals(Set.of("start", "start_2", "start_3", "start_4"), Set.copyOf(ids));
+		assertEquals(4, ids.size());
+		assertEquals(List.of(), new Schema(id("events/a"), IdSource.COMMON).check(file.encode()));
+	}
+
+	@Test
+	void pastingOverABlockKeepsItsId() {
+		ScriptFile file = decode("functions/f", """
+			{"params": {}, "returns": "number", "body": [], "result": {"type": "add", "id": "sum", "a": 1, "b": 2}}""");
+		assertTrue(file.paste("result", Block.parse(file.get("result").encode().toString())));
+		assertEquals("sum", ((Block) file.get("result")).id());
+	}
+
+	@Test
+	void argumentNamesNoPathCanReach() {
+		ScriptFile file = decode("functions/f", """
+			{"body": [{"type": "call", "function": "ucmtest:g", "args": {
+				"x": {"type": "add", "a": 1, "b": 2}, "my.arg": {"type": "add", "a": 1, "b": 2}, "a[0]": 1}}]}""");
+		assertInstanceOf(Block.class, file.find(ScriptFile.argPath("body[0].args", "x")));
+		for (String key : List.of("my.arg", "a[0]", "a]", "")) assertNull(ScriptFile.argPath("body[0].args", key), key);
 	}
 }

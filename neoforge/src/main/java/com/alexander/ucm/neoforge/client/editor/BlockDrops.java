@@ -1,11 +1,13 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.Slot;
 import com.alexander.ucm.editor.model.Slot.ListOf;
 import com.alexander.ucm.neoforge.client.editor.BlockView.Drag;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
 import java.util.HashSet;
@@ -82,18 +84,23 @@ class BlockDrops {
 	private void transfer(@Nullable String from, Slot slot, String to, boolean insert) {
 		Place source = from == null ? null : place(from);
 		Place dest = place(to);
+		Slot[] replaced = {null};
 		view.file.edit(() -> {
 			int index = dest.index();
 			if (source != null) {
 				source.take();
 				if (source.list() == dest.list() && source.index() < index) index--;
 			}
-			if (dest.list() == null) dest.map().put(dest.key(), slot);
+			if (dest.list() == null) replaced[0] = dest.map().put(dest.key(), slot);
 			else if (insert) dest.list().add(index, slot);
-			else dest.list().set(index, slot);
+			else replaced[0] = dest.list().set(index, slot);
 		});
 		view.selected = null;
 		view.edited(true);
+		// a wrapped block is still there
+		if (replaced[0] instanceof Block old && !(slot instanceof Block outer && outer.inputs().containsValue(old))) {
+			view.say(Component.translatable("ucm.editor.drop.replaced", BlockView.name(old.typeId())));
+		}
 	}
 
 	private record Place(@Nullable List<Slot> list, @Nullable Map<String, Slot> map, int index, String key) {

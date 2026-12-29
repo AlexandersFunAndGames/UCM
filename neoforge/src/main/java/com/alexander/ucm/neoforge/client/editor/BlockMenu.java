@@ -53,7 +53,8 @@ record BlockMenu(BlockView view) {
 		if (view.refuse(path, block)) return;
 		int open = path.lastIndexOf('[');
 		int next = Integer.parseInt(path.substring(open + 1, path.length() - 1)) + 1;
-		view.file.insert(path.substring(0, open), next, Slot.decode(block.encode().deepCopy(), InputKind.VALUE));
+		Block copy = (Block) Slot.decode(block.encode().deepCopy(), InputKind.VALUE);
+		view.file.insert(path.substring(0, open), next, view.file.freeIds(copy, null));
 		view.edited(true);
 	}
 

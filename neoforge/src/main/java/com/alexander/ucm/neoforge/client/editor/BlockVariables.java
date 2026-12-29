@@ -13,9 +13,14 @@ import com.alexander.ucm.script.NodeType.InputKind;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonPrimitive;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+
+import javax.annotation.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,14 +48,61 @@ record BlockVariables(BlockView view) {
 		return new SuggestField(offered, view::flush);
 	}
 
+	UIElement args(String path, @Nullable MapOf map) {
+		UIElement column = new UIElement().layout(l -> l.gapAll(2)).setId(path);
+		if (map != null) map.entries().forEach((key, slot) -> {
+			UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
+			TextField name = new TextField();
+			name.layout(l -> l.width(50));
+			view.commitOn(name, key, typed -> typed.isEmpty() || Parser.isName(typed), typed -> {
+				rename(path, key, typed);
+				BlockView.later(view::rebuild);
+			});
+			String at = ScriptFile.argPath(path, key);
+			// a name no path reaches is only shown, renaming it gets the value back
+			UIElement value = at == null ? BlockView.rawBox(slot.encode()) : view.value(at, slot, BlockView.input(key));
+			row.addChildren(name, value);
+			if (view.editable()) {
+				row.addChild(view.button(Themes.REMOVE, "ucm.editor.arg.remove", () -> {
+					if (map.entries().size() == 1) view.remove(path);
+					else if (at != null) view.remove(at);
+					else {
+						view.file.edit(() -> map.entries().remove(key));
+						view.edited(true);
+					}
+				}));
+			}
+			column.addChild(row);
+		});
+		if (view.editable()) column.addChild(view.button(Themes.ADD, "ucm.editor.arg.add", () -> addArg(path)));
+		return column;
+	}
+
+	private void rename(String path, String from, String to) {
+		if (to.isEmpty() || to.equals(from) || !(view.file.get(path) instanceof MapOf current)) return;
+		if (ScriptFile.argPath(path, to) == null) view.say(Component.translatable("ucm.animator.rows.name.refused", to));
+		else if (current.entries().containsKey(to)) view.say(Component.translatable("ucm.editor.header.params.taken", to));
+		else view.file.edit(() -> {
+			Map<String, Slot> copy = new LinkedHashMap<>(current.entries());
+			current.entries().clear();
+			copy.forEach((key, slot) -> current.entries().put(key.equals(from) ? to : key, slot));
+		});
+	}
+
 	void addArg(String path) {
 		List<Completion> missing = missingArgs(path);
 		SuggestField field = new SuggestField(typed -> SuggestField.matching(missing, typed));
 		view.host.ask(Asks.text(field, "ucm.editor.arg.name", "", "[a-z0-9_]*", name -> {
-			if (!Parser.isName(name)) return;
+			if (!Parser.isName(name)) {
+				view.say(Component.translatable("ucm.animator.rows.name.refused", name));
+				return;
+			}
 			Slot empty = new Literal(new JsonPrimitive(""));
 			if (view.file.find(path) instanceof MapOf current) {
-				if (current.entries().containsKey(name)) return;
+				if (current.entries().containsKey(name)) {
+					view.say(Component.translatable("ucm.editor.header.params.taken", name));
+					return;
+				}
 				view.file.set(path + "." + name, empty);
 			} else view.file.set(path, new MapOf(new LinkedHashMap<>(Map.of(name, empty))));
 			view.edited(true);

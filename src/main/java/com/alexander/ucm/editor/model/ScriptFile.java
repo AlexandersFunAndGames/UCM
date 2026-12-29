@@ -21,11 +21,14 @@ import net.minecraft.resources.ResourceLocation;
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -243,6 +246,8 @@ public final class ScriptFile {
 	public boolean paste(String picked, Block block) {
 		if (!takes(picked, block)) return false;
 		Slot at = find(picked);
+		boolean kept = at instanceof ListOf || at instanceof Block && picked.endsWith("]");
+		freeIds(block, kept ? null : at);
 		if (at == null) set(picked, new ListOf(new ArrayList<>(List.of(block))));
 		else if (at instanceof ListOf) insert(picked, 0, block);
 		else if (picked.endsWith("]") && at instanceof Block) {
@@ -250,6 +255,43 @@ public final class ScriptFile {
 			insert(picked.substring(0, open), Integer.parseInt(picked.substring(open + 1, picked.length() - 1)) + 1, block);
 		} else set(picked, block);
 		return true;
+	}
+
+	// a copy keeps its ids, the loader refuses the same one twice
+	public Block freeIds(Block copy, @Nullable Slot replaced) {
+		Set<String> used = new HashSet<>();
+		fields.values().forEach(slot -> each(slot, replaced, block -> {
+			if (block.id() != null) used.add(block.id());
+		}));
+		each(copy, null, block -> {
+			String id = block.id();
+			if (id == null) return;
+			String free = id;
+			for (int i = 2; !used.add(free); i++) free = id + "_" + i;
+			block.setId(free);
+		});
+		return copy;
+	}
+
+	private static void each(Slot slot, @Nullable Slot skip, Consumer<Block> action) {
+		if (slot == skip) return;
+		Collection<Slot> inside = switch (slot) {
+			case Block block -> {
+				action.accept(block);
+				yield block.inputs().values();
+			}
+			case ListOf list -> list.items();
+			case MapOf map -> map.entries().values();
+			default -> List.of();
+		};
+		inside.forEach(child -> each(child, skip, action));
+	}
+
+	// paths split on . and [ so some argument names can't have one
+	@Nullable
+	public static String argPath(String args, String key) {
+		boolean split = key.isEmpty() || key.contains(".") || key.contains("[") || key.contains("]");
+		return split ? null : args + "." + key;
 	}
 
 	public boolean takes(String spot, Slot slot) {

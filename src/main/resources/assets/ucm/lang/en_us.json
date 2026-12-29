@@ -3120,6 +3120,7 @@
 	"ucm.editor.block.override.field": "Override this field",
 	"ucm.editor.block.override.long": "This block is too deep in the file for an override. Copy the file to your pack instead",
 	"ucm.editor.drop.can_start": "%s only works on the server, but Starts when also runs on the player's client",
+	"ucm.editor.drop.replaced": "Replaced %s. Ctrl+Z brings it back",
 	"ucm.editor.copy_to_pack": "Copy to %s",
 	"ucm.editor.raw": "JSON that can't be shown as blocks: %s",
 	"ucm.editor.arg.add": "Add argument",

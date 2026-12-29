@@ -83,7 +83,7 @@ class BlockList extends SearchList {
 		if (view.refuse(end.to, block)) return true;
 		if (view.file.takes(end.to, block)) {
 			Popup.close();
-			view.drops.add(end.to, end.insert, end.put.apply(block));
+			view.drops.add(end.to, end.insert, end.put.apply(view.file.freeIds(block, null)));
 		} else view.say(Component.translatable("ucm.editor.paste.no_fit"));
 		return true;
 	}

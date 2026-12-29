@@ -96,6 +96,7 @@ class BlockView extends ScrollerView {
 	final BlockHost host;
 	final BlockClipboard clipboard = new BlockClipboard(this);
 	private final BlockVariables variables = new BlockVariables(this);
+	private final BlockFocus focus = new BlockFocus(this);
 	final BlockDrops drops = new BlockDrops(this);
 	final BlockList blockList = new BlockList(this);
 	final OverrideMenu overrides = new OverrideMenu(this);
@@ -652,7 +653,7 @@ class BlockView extends ScrollerView {
 		return new NodeType.Input(input.name(), input.kind(), type, input.required(), input.fallback(), input.ids());
 	}
 
-	private UIElement value(String path, @Nullable Slot slot, NodeType.Input input) {
+	UIElement value(String path, @Nullable Slot slot, NodeType.Input input) {
 		UIElement holder;
 		// a $ string in a name or id loads as Raw
 		boolean named = input.kind() == InputKind.NAME || input.kind() == InputKind.ID;
@@ -660,7 +661,7 @@ class BlockView extends ScrollerView {
 		else if (slot instanceof Raw raw) holder = named && raw.json() instanceof JsonPrimitive p && p.isString()
 			? literal(path, slot, input) : raw(path, raw.json());
 		else if (slot instanceof ListOf list) holder = list(path, list);
-		else if (slot instanceof MapOf || input.kind() == InputKind.ARGS) holder = args(path, (MapOf) slot);
+		else if (slot instanceof MapOf || input.kind() == InputKind.ARGS) holder = variables.args(path, (MapOf) slot);
 		else if (slot instanceof Literal literal && literal.value().isBoolean()) holder = toggle(path, literal.value().getAsBoolean());
 		else if (slot == null && input.type() == ValueType.BOOLEAN && input.fallback() != null) holder = toggle(path, input.fallback().getAsBoolean());
 		else if (input.ids() != null) holder = ids(path, slot, input);
@@ -801,36 +802,6 @@ class BlockView extends ScrollerView {
 		return grip;
 	}
 
-	private UIElement args(String path, @Nullable MapOf map) {
-		UIElement column = new UIElement().layout(l -> l.gapAll(2)).setId(path);
-		if (map != null) map.entries().forEach((key, slot) -> {
-			UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
-			TextField name = new TextField();
-			name.layout(l -> l.width(50));
-			commitOn(name, key, typed -> typed.isEmpty() || Parser.isName(typed), typed -> {
-				// paths can't address keys containing . or [
-				if (!typed.isEmpty() && !typed.contains(".") && !typed.contains("[")
-						&& file.get(path) instanceof MapOf current && !current.entries().containsKey(typed)) {
-					file.edit(() -> rename(current.entries(), key, typed));
-				}
-				later(this::rebuild);
-			});
-			row.addChildren(name, value(path + "." + key, slot, input(key)));
-			if (editable) {
-				row.addChild(button(Themes.REMOVE, "ucm.editor.arg.remove", () -> remove(map.entries().size() == 1 ? path : path + "." + key)));
-			}
-			column.addChild(row);
-		});
-		if (editable) column.addChild(button(Themes.ADD, "ucm.editor.arg.add", () -> variables.addArg(path)));
-		return column;
-	}
-
-	private static void rename(Map<String, Slot> entries, String from, String to) {
-		Map<String, Slot> copy = new LinkedHashMap<>(entries);
-		entries.clear();
-		copy.forEach((key, slot) -> entries.put(key.equals(from) ? to : key, slot));
-	}
-
 	Button button(IGuiTexture icon, String tooltip, Runnable click) {
 		Button button = new Button().noText().addPreIcon(icon);
 		button.layout(l -> l.width(14));
@@ -843,12 +814,7 @@ class BlockView extends ScrollerView {
 	}
 
 	UIElement raw(String path, JsonElement json) {
-		Component text = Component.translatable("ucm.editor.raw", json.toString()).withStyle(s -> s.withFont(EditorTheme.current().font));
-		Label label = white(text);
-		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveWidth(false));
-		// a wrapping label in a row shrinks to one letter without a width
-		label.layout(l -> l.paddingAll(3).width(Math.min(260, Minecraft.getInstance().font.width(text) + 8)));
-		label.style(s -> s.background(sprite(0, 2, 0x707070)));
+		Label label = rawBox(json);
 		elements.put(path, label);
 		overrides.spot(label, path, null);
 		label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -856,6 +822,16 @@ class BlockView extends ScrollerView {
 			flush();
 			pick(path);
 		});
+		return label;
+	}
+
+	static Label rawBox(JsonElement json) {
+		Component text = Component.translatable("ucm.editor.raw", json.toString()).withStyle(s -> s.withFont(EditorTheme.current().font));
+		Label label = white(text);
+		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveWidth(false));
+		// a wrapping label in a row shrinks to one letter without a width
+		label.layout(l -> l.paddingAll(3).width(Math.min(260, Minecraft.getInstance().font.width(text) + 8)));
+		label.style(s -> s.background(sprite(0, 2, 0x707070)));
 		return label;
 	}
 
@@ -873,7 +849,7 @@ class BlockView extends ScrollerView {
 		});
 		field.addEventListener(UIEvents.BLUR, e -> {
 			// clicking a suggestion blurs the field, don't commit a half typed $
-			if (!(field instanceof SuggestField s && s.onList())) flush();
+			if (!(field instanceof SuggestField s && s.onList())) focus.commit(field, e.relatedTarget);
 		});
 		field.addEventListener(UIEvents.KEY_DOWN, e -> {
 			if (e.keyCode == GLFW.GLFW_KEY_ENTER) flush();
@@ -965,7 +941,7 @@ class BlockView extends ScrollerView {
 		return label;
 	}
 
-	private static NodeType.Input input(String name) {
+	static NodeType.Input input(String name) {
 		return new NodeType.Input(name, InputKind.VALUE, ValueType.ANY, false, null, null);
 	}
 
