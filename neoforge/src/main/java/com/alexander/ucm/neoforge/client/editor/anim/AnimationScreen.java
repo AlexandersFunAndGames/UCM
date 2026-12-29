@@ -307,6 +307,7 @@ public class AnimationScreen extends FittedScreen {
 			return;
 		}
 		clip = opened;
+		playback.hush();
 		if (clip != null) clip.viewer(() -> preview().entity(), () -> drafts.values(opened.animation().id()));
 		boneKeys.clear();
 		if (!saving.busy()) message = null;
@@ -691,6 +692,7 @@ public class AnimationScreen extends FittedScreen {
 	@Override
 	protected void gone() {
 		if (EditorClient.listener == this) EditorClient.listener = null;
+		playback.hush();
 		if (!discarded) EditorClient.DRAFTS.addAll(drafts.unsaved());
 		EditorClient.HISTORY.addAll(drafts.history(discarded));
 		// clips' viewer suppliers would keep this screen alive

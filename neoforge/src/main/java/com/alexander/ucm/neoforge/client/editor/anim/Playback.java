@@ -2,6 +2,8 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -10,8 +12,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvent;
 
+import java.util.ArrayList;
 import java.util.List;
 
 final class Playback {
@@ -25,6 +33,8 @@ final class Playback {
 	private float speed = 1;
 	private boolean playing;
 	private long lastFrame;
+	private final List<SoundInstance> sounding = new ArrayList<>();
+	private float heard;
 
 	Playback(AnimationScreen screen) {
 		this.screen = screen;
@@ -37,7 +47,13 @@ final class Playback {
 		speeds.layout(l -> l.width(48));
 		UIElement repeats = new Toggle().setText("ucm.animator.repeat").setOn(repeat, false).setOnToggleChanged(on -> repeat = on).layout(l -> l.width(60))
 			.style(s -> s.tooltips(Component.translatable("ucm.animator.repeat.tooltip")));
-		row.addChildren(play, speeds, repeats);
+		UIElement sounds = new Toggle().setText("ucm.animator.sounds").setOn(UCMClientConfig.PREVIEW_SOUNDS.get(), false).setOnToggleChanged(on -> {
+			UCMClientConfig.PREVIEW_SOUNDS.set(on);
+			UCMClientConfig.PREVIEW_SOUNDS.save();
+			if (!on) hush();
+		}).layout(l -> l.width(60)).style(s -> s.tooltips(Component.translatable("ucm.animator.sounds.tooltip")));
+		sounds.setId("sounds");
+		row.addChildren(play, speeds, repeats, sounds);
 		row.layout(l -> l.flexWrap(FlexWrap.WRAP).paddingBottom(3));
 	}
 
@@ -61,6 +77,9 @@ final class Playback {
 	void play(boolean on) {
 		if (playing && !on) time = Math.min(Timeline.snap(time, 0.025F), screen.length());
 		if (on && time >= screen.length()) time = 0;
+		// just before, so a sound right at the start is heard
+		if (on && !playing) heard = time - 0.0001F;
+		if (!on) hush();
 		playing = on;
 		play.setText(on ? "ucm.animator.pause" : "ucm.animator.play");
 	}
@@ -69,16 +88,40 @@ final class Playback {
 		long now = Util.getMillis();
 		if (playing) {
 			time += (now - lastFrame) / 1000F * speed;
+			boolean loops = repeat || screen.animation().loop() == Animation.Loop.LOOP;
+			hear(loops ? Animation.Loop.LOOP : Animation.Loop.ONCE);
 			if (time >= screen.length()) {
-				if (repeat || screen.animation().loop() == Animation.Loop.LOOP) {
+				if (loops) {
 					time %= screen.length();
 				} else {
-					play(false);
+					// not play(false), the last sounds ring out
+					playing = false;
+					play.setText("ucm.animator.play");
 					time = screen.length();
 				}
 			}
+			heard = time;
 			screen.refreshNumbers();
 		}
 		lastFrame = now;
+	}
+
+	private void hear(Animation.Loop loop) {
+		Rows rows = screen.rows.get();
+		if (rows == null || !UCMClientConfig.PREVIEW_SOUNDS.get()) return;
+		SoundManager manager = Minecraft.getInstance().getSoundManager();
+		// after a lag spike a short loop would play the same sound many times at once
+		float from = Math.max(heard, time - screen.length());
+		for (Rows.Sound sound : rows.sounds(loop, from, time)) {
+			sounding.removeIf(old -> !manager.isActive(old));
+			SoundInstance next = SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(sound.sound()), sound.pitch(), sound.volume());
+			manager.play(next);
+			sounding.add(next);
+		}
+	}
+
+	void hush() {
+		sounding.forEach(Minecraft.getInstance().getSoundManager()::stop);
+		sounding.clear();
 	}
 }

@@ -1,5 +1,6 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.anim.RowKeys.Place;
 import com.alexander.ucm.editor.anim.Rows;
@@ -32,6 +33,34 @@ class RowsTests {
 
 	private static Rows open(String json) {
 		return new Rows(FILE, "animation.slam", JsonParser.parseString(json).getAsJsonObject(), 1);
+	}
+
+	private static List<String> heard(Rows rows, Animation.Loop loop, double from, double to) {
+		return rows.sounds(loop, from, to).stream().map(sound -> sound.sound().getPath() + " " + sound.volume() + " " + sound.pitch()).toList();
+	}
+
+	@Test
+	void previewSounds() {
+		Rows rows = open("""
+			{"events": {
+				"0.0": [{"type": "play_sound", "sound": "minecraft:a", "at": "$this"}],
+				"0.5": [{"type": "play_sound", "sound": "minecraft:b", "volume": 0.5, "pitch": 2, "at": "$this"},
+					{"type": "if", "condition": true, "then": [{"type": "play_sound", "sound": "minecraft:inside", "at": "$this"}]},
+					{"type": "play_sound", "at": "$this"},
+					{"type": "play_sound", "sound": "", "at": "$this"},
+					{"type": "play_sound", "sound": null, "at": "$this"},
+					{"type": "play_sound", "sound": "$sound", "at": "$this"},
+					{"type": "play_sound", "sound": "minecraft:c", "volume": null, "at": "$this"},
+					{"type": "play_sound", "sound": "minecraft:c", "volume": "", "at": "$this"},
+					{"type": "play_sound", "sound": "minecraft:c", "pitch": "$pitch", "at": "$this"},
+					{"type": "play_sound", "sound": "minecraft:c", "pitch": {"type": "random"}, "at": "$this"}],
+				"1.0": {"type": "play_sound", "sound": "minecraft:d", "at": "$this"}
+			}}""");
+		assertEquals(List.of("b 0.5 2.0"), heard(rows, Animation.Loop.ONCE, 0.4, 0.6));
+		assertEquals(List.of("b 0.5 2.0", "d 1.0 1.0"), heard(rows, Animation.Loop.ONCE, 0.4, 1.2));
+		assertEquals(List.of(), heard(rows, Animation.Loop.ONCE, 0.5, 0.5));
+		assertEquals(List.of("d 1.0 1.0", "a 1.0 1.0"), heard(rows, Animation.Loop.LOOP, 0.9, 1.1));
+		assertEquals(List.of("a 1.0 1.0"), heard(rows, Animation.Loop.ONCE, -0.001, 0.1));
 	}
 
 	private static void assertJson(String expected, Rows rows) {

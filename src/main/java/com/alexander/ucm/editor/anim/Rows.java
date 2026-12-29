@@ -7,6 +7,7 @@ import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.HitboxRow;
+import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
@@ -86,6 +87,9 @@ public final class Rows extends Draft {
 	public record At(@Nullable Spot spot, String path) {
 	}
 
+	public record Sound(ResourceLocation sound, float volume, float pitch) {
+	}
+
 	private final String name;
 	private float length;
 	// 4 digit rounding must not pass the length
@@ -156,6 +160,36 @@ public final class Rows extends Draft {
 
 	public List<Row> rows() {
 		return rows;
+	}
+
+	// what a preview hears going from one time to the next, seconds since it started playing
+	public List<Sound> sounds(Animation.Loop loop, double from, double to) {
+		List<Row> events = rows.stream().filter(row -> row.spot.kind == Kind.EVENTS && row.from <= length)
+			.sorted(Comparator.comparing(Row::from)).toList();
+		List<Sound> sounds = new ArrayList<>();
+		for (Pass pass : Pass.between(timed().with(loop), from, to)) {
+			for (Row event : events) {
+				if (event.from > pass.from() && event.from <= pass.to()) addSounds(entries(json, Kind.EVENTS).get(event.spot.at), sounds);
+			}
+		}
+		return sounds;
+	}
+
+	// only blocks that sit right in the row, the rest needs the game to work out
+	private static void addSounds(JsonElement actions, List<Sound> sounds) {
+		for (JsonElement action : actions instanceof JsonArray list ? list.asList() : List.of(actions)) {
+			if (!(action instanceof JsonObject block) || !text(block, "type").equals("play_sound")) continue;
+			ResourceLocation sound = ResourceLocation.tryParse(text(block, "sound"));
+			float volume = fixed(block, "volume"), pitch = fixed(block, "pitch");
+			if (sound != null && !sound.getPath().isEmpty() && volume > 0 && pitch > 0) sounds.add(new Sound(sound, volume, pitch));
+		}
+	}
+
+	// 1 when left out like the block, 0 when it isn't a plain number
+	private static float fixed(JsonObject block, String key) {
+		JsonElement value = block.get(key);
+		if (value == null) return 1;
+		return value instanceof JsonPrimitive p && p.isNumber() ? p.getAsFloat() : 0;
 	}
 
 	@Nullable

@@ -68,6 +68,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.editor_window")
 		.define("editor_window", false);
 
+	public static final ModConfigSpec.BooleanValue PREVIEW_SOUNDS = BUILDER
+		.comment("The preview of the animation editor plays the sounds of the event rows while it plays. The Sounds switch there changes it")
+		.translation("ucm.configuration.preview_sounds")
+		.define("preview_sounds", true);
+
 	public static final ModConfigSpec.BooleanValue EDITOR_PAUSE = BUILDER
 		.comment("The game pauses in single player while an editor is open, like it does in the menu. Not in a world open to LAN, and never for an editor in its own window")
 		.translation("ucm.configuration.editor_pause")
