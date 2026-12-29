@@ -56,7 +56,7 @@ class Header {
 				form.addChild(setting("events", "trigger", trigger(trigger)));
 				ResourceLocation triggerId = Parser.id(trigger);
 				Trigger picked = triggerId == null ? null : Triggers.REGISTRY.get(triggerId);
-				if (picked == null || picked.self() != ValueType.LEVEL || header.containsKey("entities"))
+				if (picked == null || picked.self() != ValueType.WORLD || header.containsKey("entities"))
 					form.addChild(setting("events", "entities", entities(header.get("entities"))));
 				form.addChild(setting("events", "priority", field("priority", header.get("priority")), new JsonPrimitive(0)));
 				if (picked != null && picked.key() != null || header.containsKey("key")) {

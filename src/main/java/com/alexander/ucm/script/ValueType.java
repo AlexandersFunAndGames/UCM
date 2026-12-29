@@ -23,6 +23,8 @@ public final class ValueType {
 	public static final ValueType NBT = named("nbt", "NBT", null);
 	public static final ValueType LEVEL = named("level", "a level", null);
 	public static final ValueType BLOCK_STATE = named("block_state", "a block state", null);
+	public static final ValueType CHUNK = named("chunk", "a chunk", null);
+	public static final ValueType WORLD = named("world", "the whole world", null);
 
 	private final String name;
 	private final String words;

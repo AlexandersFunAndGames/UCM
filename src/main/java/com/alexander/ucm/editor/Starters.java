@@ -69,7 +69,7 @@ public final class Starters {
 	// a command is the only action that also works for level triggers
 	public static String event(String trigger, String who, String name) {
 		Trigger on = Triggers.REGISTRY.get(Parser.id(trigger));
-		boolean world = on.self() == ValueType.LEVEL;
+		boolean world = on.self() == ValueType.WORLD;
 		String show = "{\"type\": \"command\", %s\"command\": \"title %s actionbar \\\"%s just ran\\\"\"}"
 			.formatted(world ? "" : "\"as\": \"$this\", ", world ? "@a" : "@a[distance=..16]", name);
 		if (on == Triggers.ENTITY_TICK) show = """

@@ -129,22 +129,24 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 
 	@Override
 	public DataStore dataStore(Object holder) {
+		if (holder instanceof MinecraftServer server) return server.overworld().getData(UCMAttachments.WORLD);
 		return ((IAttachmentHolder) holder).getData(UCMAttachments.DATA);
 	}
 
 	@Override
 	public DataStore existingDataStore(Object holder) {
+		if (holder instanceof MinecraftServer server) return server.overworld().getExistingDataOrNull(UCMAttachments.WORLD);
 		return ((IAttachmentHolder) holder).getExistingDataOrNull(UCMAttachments.DATA);
 	}
 
 	@Override
 	public void syncData(Object holder, DataStore store, DataKey.Sync sync) {
-		if (holder instanceof ServerLevel level) {
-			PacketDistributor.sendToAllPlayers(WorldDataPayload.of(store, level.registryAccess()));
+		if (sync == DataKey.Sync.SELF && !(holder instanceof ServerPlayer)) return;
+		if (holder instanceof MinecraftServer server) {
+			PacketDistributor.sendToAllPlayers(WorldDataPayload.of(store, server.registryAccess()));
 			return;
 		}
-		if (sync == DataKey.Sync.SELF && !(holder instanceof ServerPlayer)) return;
-		IAttachmentHolder attachments = (IAttachmentHolder) holder;
+		if (!(holder instanceof Entity attachments)) return;
 		AttachmentType<DataStore> type = sync == DataKey.Sync.ALL ? UCMAttachments.SYNCED : UCMAttachments.SELF;
 		if (attachments.getExistingDataOrNull(type) == store) {
 			attachments.syncData(type);

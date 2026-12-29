@@ -18,6 +18,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.damagesource.DamageType;
 
@@ -71,6 +72,7 @@ public final class ClientIds {
 			case ITEM -> tagged(BuiltInRegistries.ITEM);
 			case ITEM_ID -> names(BuiltInRegistries.ITEM);
 			case KEY -> PackKeys.ids();
+			case LEVEL -> sorted(Minecraft.getInstance().getConnection().levels().stream().map(ResourceKey::location));
 			case MEMORY -> names(BuiltInRegistries.MEMORY_MODULE_TYPE);
 			case PARTICLE -> names(BuiltInRegistries.PARTICLE_TYPE);
 			case PARTICLE_SPRITE -> {

@@ -18,8 +18,8 @@ public final class Triggers {
 	public static final Trigger ENTITY_SPAWN = new Trigger(ValueType.LIVING);
 	public static final Trigger DATA_SET = new Trigger(ValueType.ENTITY, "had_before");
 	public static final Trigger DATA_REMOVED = new Trigger(ValueType.ENTITY, "expired");
-	public static final Trigger WORLD_DATA_SET = new Trigger(ValueType.LEVEL, "had_before");
-	public static final Trigger WORLD_DATA_REMOVED = new Trigger(ValueType.LEVEL, "expired");
+	public static final Trigger WORLD_DATA_SET = new Trigger(ValueType.WORLD, "had_before");
+	public static final Trigger WORLD_DATA_REMOVED = new Trigger(ValueType.WORLD, "expired");
 
 	public static final Trigger ENTITY_HURT = Trigger.cancellable(ValueType.LIVING);
 	public static final Trigger.Var HURT_ATTACKER = ENTITY_HURT.input("attacker", ValueType.ENTITY);

@@ -1,0 +1,7 @@
+{
+	"trigger": "world_data_set",
+	"key": "world_total",
+	"actions": [
+		{"type": "store", "key": "world_seen", "of": "$this", "value": {"type": "data", "key": "world_total", "of": "$this"}}
+	]
+}

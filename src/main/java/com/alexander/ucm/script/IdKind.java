@@ -19,6 +19,7 @@ public enum IdKind {
 	ITEM,
 	ITEM_ID,
 	KEY,
+	LEVEL,
 	MEMORY,
 	OPERATION,
 	PARTICLE,

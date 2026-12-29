@@ -1,0 +1,7 @@
+{
+	"trigger": "world_data_removed",
+	"key": "world_total",
+	"actions": [
+		{"type": "store", "key": "world_expired", "of": "$this", "value": "$expired"}
+	]
+}

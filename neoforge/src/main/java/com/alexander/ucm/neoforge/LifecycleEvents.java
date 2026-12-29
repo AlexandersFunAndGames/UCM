@@ -21,7 +21,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.entity.EntityEvent;
@@ -29,6 +28,7 @@ import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
@@ -38,12 +38,21 @@ import net.neoforged.neoforge.network.PacketDistributor;
 final class LifecycleEvents {
 	static void register() {
 		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> {
+			DataStore.tickChunks();
 			DataStore.resyncDropped();
 			Animator.tick();
 			Cracks.tick(event.getServer());
 		});
 		NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, LifecycleEvents::stopped);
-		NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, LifecycleEvents::tickWorldData);
+		NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, LifecycleEvents::tickLevelData);
+		NeoForge.EVENT_BUS.addListener(ChunkEvent.Load.class, event -> {
+			DataStore store = event.getChunk().getExistingDataOrNull(UCMAttachments.DATA);
+			if (store != null) store.chunkLoaded();
+		});
+		NeoForge.EVENT_BUS.addListener(ChunkEvent.Unload.class, event -> {
+			DataStore store = event.getChunk().getExistingDataOrNull(UCMAttachments.DATA);
+			if (store != null) store.chunkUnloaded();
+		});
 		NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
 			// client levels unload on the render thread
 			if (event.getLevel() instanceof ServerLevel level) Cracks.forget(level);
@@ -64,17 +73,19 @@ final class LifecycleEvents {
 	}
 
 	private static void stopped(ServerStoppedEvent event) {
-		DataStore.forgetResync();
+		DataStore.forgetAll();
 		EditorFiles.reset();
 		Animator.clear();
 		NativeMoves.clear();
 		Cracks.forgetAll();
 	}
 
-	private static void tickWorldData(LevelTickEvent.Post event) {
-		if (!(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
+	private static void tickLevelData(LevelTickEvent.Post event) {
+		if (!(event.getLevel() instanceof ServerLevel level)) return;
 		DataStore store = level.getExistingDataOrNull(UCMAttachments.DATA);
 		if (store != null) store.tick();
+		DataStore world = level.getExistingDataOrNull(UCMAttachments.WORLD);
+		if (world != null) world.tick();
 	}
 
 	private static void resize(EntityEvent.Size event) {
@@ -132,7 +143,7 @@ final class LifecycleEvents {
 
 	private static void resend(ServerPlayer player) {
 		UCMAttachments.resendSelf(player);
-		DataStore world = player.server.overworld().getExistingDataOrNull(UCMAttachments.DATA);
+		DataStore world = PlatformHelper.getInstance().existingDataStore(player.server);
 		if (world != null && world.syncs(DataKey.Sync.ALL)) PacketDistributor.sendToPlayer(player, WorldDataPayload.of(world, player.registryAccess()));
 	}
 

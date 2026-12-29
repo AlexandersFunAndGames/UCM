@@ -43,7 +43,7 @@ record EventSource(Trigger trigger, int priority, @Nullable EntityFilter filter,
 		else if (object.has("priority")) parser.fail("priority", "expected a whole number");
 
 		EntityFilter filter = object.has("entities") ? filter(object.get("entities"), parser) : null;
-		if (filter != null && trigger != null && trigger.self() == ValueType.LEVEL) {
+		if (filter != null && trigger != null && trigger.self() == ValueType.WORLD) {
 			parser.fail("entities", "this trigger runs on the world, not on entities");
 		}
 

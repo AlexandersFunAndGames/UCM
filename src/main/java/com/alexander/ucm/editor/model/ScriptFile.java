@@ -214,7 +214,7 @@ public final class ScriptFile {
 			fields.put("trigger", new Raw(new JsonPrimitive(picked)));
 			if (trigger == null) return;
 			if (trigger.key() == null || before != null && before.key() != trigger.key()) fields.remove("key");
-			if (trigger.self() == ValueType.LEVEL) fields.remove("entities");
+			if (trigger.self() == ValueType.WORLD) fields.remove("entities");
 		});
 	}
 

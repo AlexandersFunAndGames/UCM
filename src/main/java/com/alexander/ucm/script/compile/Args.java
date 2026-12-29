@@ -28,7 +28,8 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public final class Args {
-	private static final Set<ValueType> NEVER_EMPTY = Set.of(ValueType.VEC3, ValueType.BLOCK_STATE, ValueType.LEVEL, ValueType.ITEM_STACK);
+	private static final Set<ValueType> NEVER_EMPTY = Set.of(ValueType.VEC3, ValueType.BLOCK_STATE, ValueType.LEVEL, ValueType.ITEM_STACK,
+		ValueType.CHUNK, ValueType.WORLD);
 
 	private final Compiler compiler;
 	private final NodeSpec spec;

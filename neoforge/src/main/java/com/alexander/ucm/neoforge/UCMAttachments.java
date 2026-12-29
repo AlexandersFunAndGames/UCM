@@ -6,6 +6,7 @@ import com.alexander.ucm.store.DataStore;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.attachment.AttachmentSyncHandler;
@@ -28,6 +29,21 @@ public final class UCMAttachments {
 		})
 		// death copies go through the Clone listener for keep_on_death
 		.copyHandler((store, holder, registries) -> store.copy(holder))
+		.build();
+
+	// the whole world's own data, sits on the overworld
+	public static final AttachmentType<DataStore> WORLD = AttachmentType.builder(level -> new DataStore(((ServerLevel) level).getServer()))
+		.serialize(new IAttachmentSerializer<CompoundTag, DataStore>() {
+			@Override
+			public DataStore read(IAttachmentHolder level, CompoundTag tag, HolderLookup.Provider registries) {
+				return DataStore.load(((ServerLevel) level).getServer(), tag);
+			}
+
+			@Override
+			public CompoundTag write(DataStore store, HolderLookup.Provider registries) {
+				return store.save(registries);
+			}
+		})
 		.build();
 
 	public static final AttachmentType<DataStore> SYNCED = AttachmentType.builder(holder -> holder.getData(DATA))

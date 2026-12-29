@@ -14,11 +14,14 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunk;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -33,6 +36,7 @@ import java.util.Set;
 
 public final class DataStore {
 	private static final Set<DataStore> RESYNC = Collections.newSetFromMap(new IdentityHashMap<>());
+	private static final Set<DataStore> TIMED_CHUNKS = Collections.newSetFromMap(new IdentityHashMap<>());
 
 	private final Object holder;
 	private final Map<ResourceLocation, Entry> entries = new HashMap<>();
@@ -78,9 +82,14 @@ public final class DataStore {
 		Entry old = get(key);
 		if (old != null && old.ticks >= 0) timed--;
 		entries.put(key.id(), new Entry(key, value, ticks));
-		if (ticks >= 0) timed++;
+		if (ticks >= 0) startTimer();
 		if (old == null || old.ticks >= 0 || ticks >= 0 || !old.value.equals(value)) changed(key);
 		fire(Triggers.DATA_SET, Triggers.WORLD_DATA_SET, key, old != null);
+	}
+
+	private void startTimer() {
+		timed++;
+		if (holder instanceof LevelChunk) TIMED_CHUNKS.add(this);
 	}
 
 	public boolean remove(DataKey key) {
@@ -119,6 +128,26 @@ public final class DataStore {
 		}
 	}
 
+	public static void tickChunks() {
+		TIMED_CHUNKS.removeIf(store -> {
+			store.tick();
+			return !store.hasTimer();
+		});
+	}
+
+	private boolean hasTimer() {
+		return timed > 0 || raw.values().stream().anyMatch(saved -> saved.getInt("ticks") >= 0);
+	}
+
+	public void chunkLoaded() {
+		if (hasTimer()) TIMED_CHUNKS.add(this);
+	}
+
+	// the time left only changed in memory until now
+	public void chunkUnloaded() {
+		if (TIMED_CHUNKS.remove(this)) ((LevelChunk) holder).setUnsaved(true);
+	}
+
 	private void tickModifiers() {
 		modifiers.removeIf(modifier -> {
 			if (--modifier.ticks > 0) return false;
@@ -137,6 +166,7 @@ public final class DataStore {
 	public DataStore copy(Object holder) {
 		DataStore copy = new DataStore(holder);
 		copy.spawned = spawned;
+		copy.generation = generation;
 		entries.values().forEach(copy::copyEntry);
 		raw.forEach((id, saved) -> copy.raw.put(id, saved.copy()));
 		return copy;
@@ -238,6 +268,9 @@ public final class DataStore {
 	public static DataStore load(Object holder, CompoundTag tag) {
 		DataStore store = new DataStore(holder);
 		store.spawned = tag.getBoolean("spawned");
+		// chunks can load off the server thread, their first read decodes
+		boolean later = holder instanceof ChunkAccess;
+		if (later) store.generation = -1;
 		CompoundTag data = tag.getCompound("data");
 		for (String name : data.getAllKeys()) {
 			ResourceLocation id = ResourceLocation.tryParse(name);
@@ -245,7 +278,7 @@ public final class DataStore {
 				Constants.LOGGER.warn("Dropped stored data '{}', it isn't a valid entry", name);
 				continue;
 			}
-			DataKey key = DataKey.active(id);
+			DataKey key = later ? null : DataKey.active(id);
 			if (key == null) store.raw.put(id, saved);
 			else store.decode(key, saved);
 		}
@@ -286,11 +319,13 @@ public final class DataStore {
 		}
 		for (ResourceLocation id : List.copyOf(raw.keySet())) {
 			DataKey key = DataKey.active(id);
-			if (key != null) decode(key, raw.remove(id));
+			if (key == null) continue;
+			if (decode(key, raw.remove(id)) == null && holder instanceof LevelChunk chunk) chunk.setUnsaved(true);
 		}
 	}
 
 	private void changed(DataKey key) {
+		if (holder instanceof LevelChunk chunk) chunk.setUnsaved(true);
 		if (key.sync() == DataKey.Sync.NONE) return;
 		pending = key;
 		PlatformHelper.getInstance().syncData(holder, this, key.sync());
@@ -300,7 +335,7 @@ public final class DataStore {
 	private void fire(Trigger onEntity, Trigger onWorld, DataKey key, boolean flag) {
 		int budget = PlatformHelper.getInstance().stepBudget();
 		if (holder instanceof Entity entity) onEntity.fire(entity, key.id(), flag, budget);
-		else onWorld.fire((Level) holder, key.id(), flag, budget);
+		else if (holder instanceof MinecraftServer server) onWorld.fire(server, key.id(), flag, budget);
 	}
 
 	@Nullable
@@ -332,16 +367,22 @@ public final class DataStore {
 		}
 		Entry entry = new Entry(key, value.get(), saved.getInt("ticks"));
 		entries.put(key.id(), entry);
-		if (entry.ticks >= 0) timed++;
+		if (entry.ticks >= 0) startTimer();
 		return entry;
 	}
 
 	private HolderLookup.Provider registries() {
-		return level().registryAccess();
+		// the server has no overworld yet while this loads
+		return holder instanceof MinecraftServer server ? server.registryAccess() : level().registryAccess();
 	}
 
 	private Level level() {
-		return holder instanceof Entity entity ? entity.level() : (Level) holder;
+		return switch (holder) {
+			case Entity entity -> entity.level();
+			case LevelChunk chunk -> chunk.getLevel();
+			case MinecraftServer server -> server.overworld();
+			default -> (Level) holder;
+		};
 	}
 
 	public static void resyncDropped() {
@@ -356,8 +397,9 @@ public final class DataStore {
 		}
 	}
 
-	public static void forgetResync() {
+	public static void forgetAll() {
 		RESYNC.clear();
+		TIMED_CHUNKS.clear();
 	}
 
 	private static final class TimedModifier {
@@ -377,7 +419,7 @@ public final class DataStore {
 		private final Object value;
 		private int ticks;
 
-		private Entry(DataKey key, Object value, int ticks) {
+		Entry(DataKey key, Object value, int ticks) {
 			this.key = key;
 			this.value = value;
 			this.ticks = ticks;

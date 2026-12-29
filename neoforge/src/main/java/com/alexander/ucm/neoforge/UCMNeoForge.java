@@ -55,6 +55,7 @@ public class UCMNeoForge {
 		event.register(Registries.ENTITY_TYPE, registry -> registry.register(Constants.id("thrown_weapon"), UCMEntities.THROWN_WEAPON));
 		event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, registry -> {
 			registry.register(Constants.id("data"), UCMAttachments.DATA);
+			registry.register(Constants.id("world_data"), UCMAttachments.WORLD);
 			registry.register(Constants.id("synced_data"), UCMAttachments.SYNCED);
 			registry.register(Constants.id("self_data"), UCMAttachments.SELF);
 			registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);

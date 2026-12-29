@@ -4,8 +4,8 @@ import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ValueType;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -102,8 +102,8 @@ public final class Trigger {
 		events.fire(entity, key, flag, budget);
 	}
 
-	public void fire(Level level, ResourceLocation key, boolean flag, int budget) {
-		events.fire(level, key, flag, budget);
+	public void fire(MinecraftServer server, ResourceLocation key, boolean flag, int budget) {
+		events.fire(server, key, flag, budget);
 	}
 
 	@Nullable

@@ -6,32 +6,45 @@ import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.input.HeldKeys;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
-import net.minecraft.world.entity.Entity;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Chicken;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.monster.ZombifiedPiglin;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.ProtoChunk;
+import net.minecraft.world.level.chunk.UpgradeData;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
@@ -40,8 +53,8 @@ public class DataTests {
 		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
 	}
 
-	private static Object value(Entity entity, String key) {
-		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(entity).get(DataKey.active(id(key)));
+	private static Object value(Object holder, String key) {
+		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(holder).get(DataKey.active(id(key)));
 		return entry == null ? null : entry.value();
 	}
 
@@ -128,7 +141,7 @@ public class DataTests {
 			id("events/count"), JsonParser.parseString("""
 				{"trigger": "entity_tick", "entities": "minecraft:pig", "priority": 10, "actions": [
 					{"type": "store", "key": "world_count", "of": {"type": "world"},
-						"value": {"type": "add", "a": {"type": "data", "key": "world_count", "of": "$level"}, "b": 3}}
+						"value": {"type": "add", "a": {"type": "data", "key": "world_count", "of": {"type": "world"}}, "b": 3}}
 				]}"""),
 			id("events/read"), JsonParser.parseString("""
 				{"trigger": "entity_tick", "entities": "minecraft:pig", "actions": [
@@ -136,7 +149,7 @@ public class DataTests {
 				]}""")
 		), Side.SERVER, helper.getLevel().registryAccess());
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
-		PlatformHelper.getInstance().dataStore(helper.getLevel().getServer().overworld()).remove(scripts.key(id("world_count")));
+		PlatformHelper.getInstance().dataStore(helper.getLevel().getServer()).remove(scripts.key(id("world_count")));
 
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
 		EventIndex index = scripts.events(Triggers.ENTITY_TICK);
@@ -144,6 +157,137 @@ public class DataTests {
 		index.fire(pig, 100_000);
 		helper.assertValueEqual(6.0f, pig.getHealth(), "pig health read from the world count");
 		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void levelsAndWholeWorld(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "data/place", "{\"type\": \"number\"}",
+			"functions/on_level", """
+				{"params": {"of": "level", "value": "number"}, "body": [{"type": "store", "key": "place", "of": "$of", "value": "$value"}]}""",
+			"functions/on_world", """
+				{"params": {"value": "number"}, "body": [{"type": "store", "key": "place", "of": {"type": "world"}, "value": "$value"}]}""",
+			"functions/of_level", """
+				{"params": {"of": "level"}, "returns": "number", "value": {"type": "data", "key": "place", "of": "$of"}}""",
+			"functions/of_world", """
+				{"params": {}, "returns": "number", "value": {"type": "data", "key": "place", "of": {"type": "world"}}}""",
+			"functions/of_id", """
+				{"params": {}, "returns": "number", "value": {"type": "data", "key": "place", "of": {"type": "level", "level": "minecraft:overworld"}}}""");
+		MinecraftServer server = helper.getLevel().getServer();
+		call(helper, scripts, "on_level", server.overworld(), 1.0);
+		call(helper, scripts, "on_world", 2.0);
+		helper.assertValueEqual(1.0, call(helper, scripts, "of_level", server.overworld()), "value on the Overworld");
+		helper.assertValueEqual(1.0, call(helper, scripts, "of_id"), "value on the Overworld by its id");
+		helper.assertValueEqual(2.0, call(helper, scripts, "of_world"), "value on the whole world");
+		helper.assertValueEqual(0.0, call(helper, scripts, "of_level", server.getLevel(Level.NETHER)), "value on the Nether");
+		helper.succeed();
+	}
+
+	private static Object call(GameTestHelper helper, Scripts scripts, String function, Object... args) {
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		return scripts.function(id(function)).invoke(new Ctx(0, 100_000), args);
+	}
+
+	private static void assertError(GameTestHelper helper, String message, Runnable run) {
+		try {
+			run.run();
+			helper.fail("no script error");
+		} catch (ScriptException e) {
+			helper.assertTrue(e.getMessage().contains(message), e.getMessage());
+		}
+	}
+
+	@GameTest(template = "empty")
+	public static void worldTriggers(GameTestHelper helper) {
+		DataStore world = PlatformHelper.getInstance().dataStore(helper.getLevel().getServer());
+		world.set(DataKey.active(id("world_total")), 4.0, 5);
+		helper.assertValueEqual(4.0, world.get(DataKey.active(id("world_seen"))).value(), "what world_data_set stored on $this");
+		helper.runAfterDelay(4, () -> helper.assertTrue(world.get(DataKey.active(id("world_expired"))) == null, "ran out too early"));
+		helper.runAfterDelay(5, () -> {
+			helper.assertValueEqual(true, world.get(DataKey.active(id("world_expired"))).value(), "what world_data_removed stored on $this");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void chunkData(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "data/mana", "{\"type\": \"number\"}", "data/timer", "{\"type\": \"number\"}",
+			"functions/put", """
+				{"params": {"level": "level", "at": "vec3"}, "body": [
+					{"type": "store", "key": "mana", "of": {"type": "chunk_at", "level": "$level", "at": "$at"}, "value": 6},
+					{"type": "store", "key": "timer", "of": {"type": "chunk_at", "level": "$level", "at": "$at"}, "value": 7, "duration": 1}]}""",
+			"functions/read", """
+				{"params": {"level": "level", "at": "vec3"}, "returns": "number",
+					"value": {"type": "data", "key": "mana", "of": {"type": "chunk_at", "level": "$level", "at": "$at"}}}""",
+			"functions/loaded", """
+				{"params": {"level": "level", "at": "vec3"}, "returns": "boolean",
+					"value": {"type": "exists", "value": {"type": "chunk_at", "level": "$level", "at": "$at"}}}""");
+		ServerLevel level = helper.getLevel();
+		Vec3 here = helper.absoluteVec(new Vec3(1, 1, 1)), far = new Vec3(5_000_000, 0, 0);
+		LevelChunk chunk = level.getChunkAt(BlockPos.containing(here));
+		chunk.setUnsaved(false);
+		call(helper, scripts, "put", level, here);
+		helper.assertTrue(chunk.isUnsaved(), "the chunk isn't marked unsaved");
+		helper.assertValueEqual(6.0, call(helper, scripts, "read", level, here), "value on the chunk");
+		helper.assertValueEqual(false, call(helper, scripts, "loaded", level, far), "chunk_at of an unloaded chunk");
+		assertError(helper, "isn't loaded", () -> call(helper, scripts, "put", level, far));
+
+		// off the server thread and without a level, then promoted like a chunk from disk
+		CompoundTag saved = chunk.writeAttachmentsToNBT(level.registryAccess());
+		ProtoChunk proto = CompletableFuture.supplyAsync(() -> {
+			ProtoChunk read = new ProtoChunk(chunk.getPos(), UpgradeData.EMPTY, level, level.registryAccess().registryOrThrow(Registries.BIOME), null);
+			read.readAttachmentsFromNBT(level.registryAccess(), saved);
+			return read;
+		}).join();
+		DataStore loaded = PlatformHelper.getInstance().existingDataStore(new LevelChunk(level, proto, null));
+		loaded.chunkLoaded();
+		helper.assertValueEqual(6.0, loaded.get(DataKey.active(id("mana"))).value(), "value after saving and loading");
+		helper.runAfterDelay(19, () -> {
+			helper.assertTrue(value(chunk, "timer") != null, "the timer ran out early");
+			helper.assertValueEqual(1, loaded.get(DataKey.active(id("timer"))).ticks(), "ticks left on the loaded chunk");
+			chunk.setUnsaved(false);
+		});
+		helper.runAfterDelay(20, () -> {
+			helper.assertTrue(value(chunk, "timer") == null, "the timer is still there");
+			helper.assertTrue(loaded.get(DataKey.active(id("timer"))) == null, "the timer of the loaded chunk is still there");
+			helper.assertTrue(chunk.isUnsaved(), "running out didn't mark the chunk unsaved");
+			PlatformHelper.getInstance().dataStore(chunk).remove(DataKey.active(id("mana")));
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void itemData(GameTestHelper helper) {
+		String key = "{\"type\": \"number\"}", held = "{\"type\": \"held_item\", \"of\": \"$of\"}";
+		Scripts scripts = MoveTests.load(helper, "data/kills", key, "data/heat", key,
+			"functions/put", """
+				{"params": {"of": "living"}, "body": [
+					{"type": "store", "key": "kills", "of": %s, "value": 3},
+					{"type": "store", "key": "heat", "of": %s, "value": 9, "duration": 1}]}""".formatted(held, held),
+			"functions/kills", "{\"params\": {\"of\": \"item_stack\"}, \"returns\": \"number\", \"value\": {\"type\": \"data\", \"key\": \"kills\", \"of\": \"$of\"}}",
+			"functions/hot", "{\"params\": {\"of\": \"item_stack\"}, \"returns\": \"boolean\", \"value\": {\"type\": \"has_data\", \"key\": \"heat\", \"of\": \"$of\"}}",
+			"functions/left", "{\"params\": {\"of\": \"item_stack\"}, \"returns\": \"number\", \"value\": {\"type\": \"data_time_left\", \"key\": \"heat\", \"of\": \"$of\"}}",
+			"functions/clear", """
+				{"params": {"of": "item_stack"}, "body": [{"type": "remove_data", "key": "kills", "of": "$of"}]}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		assertError(helper, "there's no item", () -> call(helper, scripts, "put", zombie));
+		call(helper, scripts, "clear", ItemStack.EMPTY);
+		helper.assertValueEqual(0.0, call(helper, scripts, "kills", ItemStack.EMPTY), "value on an empty hand");
+		helper.assertTrue(ItemStack.EMPTY.getComponents().isEmpty(), "the shared empty stack was written to");
+
+		zombie.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+		call(helper, scripts, "put", zombie);
+		ItemStack stick = zombie.getMainHandItem(), copy = stick.copy();
+		helper.assertValueEqual(3.0, call(helper, scripts, "kills", stick), "value on the held item");
+		helper.assertValueEqual(3.0, call(helper, scripts, "kills", copy), "value on a copy");
+		helper.assertValueEqual(1.0, call(helper, scripts, "left", stick), "seconds left at first");
+		helper.runAfterDelay(10, () -> helper.assertValueEqual(0.5, call(helper, scripts, "left", stick), "seconds left halfway"));
+		helper.runAfterDelay(20, () -> {
+			helper.assertValueEqual(false, call(helper, scripts, "hot", stick), "has_data after its time");
+			helper.assertTrue(ItemStack.matches(copy, stick), "reading changed the item");
+			call(helper, scripts, "clear", stick);
+			helper.assertTrue(ItemStack.matches(new ItemStack(Items.STICK), stick), "leftovers on the item: " + stick.getComponentsPatch());
+			helper.succeed();
+		});
 	}
 
 	@GameTest(template = "empty")

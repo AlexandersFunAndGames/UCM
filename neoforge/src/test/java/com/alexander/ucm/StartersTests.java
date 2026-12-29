@@ -36,7 +36,7 @@ class StartersTests {
 		for (Trigger trigger : Triggers.REGISTRY) {
 			String id = Triggers.REGISTRY.getKey(trigger).getPath();
 			load("events/starter", Starters.event(id, "", "starter"));
-			if (trigger.self() == ValueType.LEVEL) continue;
+			if (trigger.self() == ValueType.WORLD) continue;
 			load("events/starter", Starters.event(id, "minecraft:zombie", "starter"));
 			load("events/starter", Starters.event(id, "#minecraft:undead", "starter"));
 		}

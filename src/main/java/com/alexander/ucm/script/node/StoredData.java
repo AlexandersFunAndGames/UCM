@@ -16,8 +16,17 @@ import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.Args;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
+import com.alexander.ucm.store.ItemData;
+import net.minecraft.core.SectionPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.Collection;
@@ -27,9 +36,13 @@ import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.ANY;
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
+import static com.alexander.ucm.script.ValueType.CHUNK;
 import static com.alexander.ucm.script.ValueType.ENTITY;
+import static com.alexander.ucm.script.ValueType.ITEM_STACK;
 import static com.alexander.ucm.script.ValueType.LEVEL;
 import static com.alexander.ucm.script.ValueType.NUMBER;
+import static com.alexander.ucm.script.ValueType.VEC3;
+import static com.alexander.ucm.script.ValueType.WORLD;
 
 final class StoredData {
 	static void register(BiConsumer<String, NodeType> r) {
@@ -47,7 +60,12 @@ final class StoredData {
 			DataKey key = a.dataKey("key");
 			ValueNode<Object> holder = holder(a);
 			return (ActionNode) c -> {
-				DataStore store = PlatformHelper.getInstance().existingDataStore(holder.eval(c));
+				Object from = holder.eval(c);
+				if (from instanceof ItemStack stack) {
+					if (!stack.isEmpty()) ItemData.remove(stack, key);
+					return;
+				}
+				DataStore store = PlatformHelper.getInstance().existingDataStore(from);
 				if (store != null) store.remove(key);
 			};
 		}));
@@ -60,12 +78,29 @@ final class StoredData {
 				return entry.ticks() < 0 ? -1 : entry.ticks() / 20.0;
 			};
 		}));
-		r.accept("world", NodeType.value(LEVEL).side(Side.SERVER).build(a -> {
+		r.accept("chunk_at", NodeType.value(CHUNK).in("level", LEVEL).in("at", VEC3).side(Side.SERVER).build(a -> {
+			ValueNode<?> level = a.value("level"), at = a.value("at");
+			return (ValueNode<LevelChunk>) c -> {
+				ServerLevel l = (ServerLevel) level.eval(c);
+				Vec3 pos = (Vec3) at.eval(c);
+				return l.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.x), SectionPos.blockToSectionCoord(pos.z));
+			};
+		}));
+		r.accept("level", NodeType.value(LEVEL).id("level", IdKind.LEVEL).side(Side.SERVER).build(a -> {
+			ResourceKey<Level> id = ResourceKey.create(Registries.DIMENSION, a.vanillaId("level"));
 			Where where = a.where();
-			return (ValueNode<Level>) c -> {
+			return (ValueNode<ServerLevel>) c -> {
+				ServerLevel level = PlatformHelper.getInstance().getCurrentServer().getLevel(id);
+				if (level == null) throw new ScriptException("there's no level " + id.location() + " in this world", where);
+				return level;
+			};
+		}));
+		r.accept("world", NodeType.value(WORLD).side(Side.SERVER).build(a -> {
+			Where where = a.where();
+			return (ValueNode<MinecraftServer>) c -> {
 				MinecraftServer server = PlatformHelper.getInstance().getCurrentServer();
 				if (server == null) throw new ScriptException("there's no world loaded", where);
-				return server.overworld();
+				return server;
 			};
 		}));
 	}
@@ -82,16 +117,22 @@ final class StoredData {
 		DataKey key = a.dataKey("key");
 		ValueNode<Object> holder = holder(a);
 		ValueNode<?> value = storable(a, key);
-		if (key.sync() == DataKey.Sync.SELF && a.type("of") == LEVEL)
-			throw a.error(key.id() + " syncs to \"self\", which only works on players, not the world");
-		if (!a.has("duration")) return c -> PlatformHelper.getInstance().dataStore(holder.eval(c)).set(key, value.eval(c), -1);
-		NumberNode duration = a.number("duration");
+		if (key.sync() == DataKey.Sync.SELF && !ENTITY.accepts(a.type("of")))
+			throw a.error(key.id() + " syncs to \"self\", which only works on players, not on " + a.type("of").words());
 		Where where = a.where();
+		if (!a.has("duration")) return c -> set(holder.eval(c), key, value.eval(c), -1, where);
+		NumberNode duration = a.number("duration");
 		return c -> {
 			double seconds = duration.eval(c);
 			if (!(seconds > 0)) throw new ScriptException("duration has to be above 0, got " + seconds, where);
-			PlatformHelper.getInstance().dataStore(holder.eval(c)).set(key, value.eval(c), (int) Math.ceil(seconds * 20));
+			set(holder.eval(c), key, value.eval(c), (int) Math.ceil(seconds * 20), where);
 		};
+	}
+
+	private static void set(Object holder, DataKey key, Object value, int ticks, Where where) {
+		if (!(holder instanceof ItemStack stack)) PlatformHelper.getInstance().dataStore(holder).set(key, value, ticks);
+		else if (stack.isEmpty()) throw new ScriptException("there's no item to store this on", where);
+		else if (!ItemData.set(stack, key, value, ticks)) throw new ScriptException("this value can't be saved on an item", where);
 	}
 
 	private static ValueNode<?> storable(Args a, DataKey key) {
@@ -119,17 +160,34 @@ final class StoredData {
 			if (entity == null) throw new ScriptException("there's no entity to use the stored data of", where);
 			return entity;
 		};
-		if (type == LEVEL) return c -> {
-			Level level = (Level) of.eval(c);
-			if (level == null) throw new ScriptException("there's no world to use the stored data of", where);
-			return level.getServer().overworld();
+		if (type == ITEM_STACK) return c -> {
+			Object stack = of.eval(c);
+			if (stack == null) throw new ScriptException("there's no item to use the stored data of", where);
+			return stack;
 		};
-		throw a.error("of", "needs an entity or a world, but this is " + type.words());
+		if (type == CHUNK) return c -> {
+			// a variable can keep a chunk past its unload
+			if (of.eval(c) instanceof LevelChunk chunk && loaded(chunk)) return chunk;
+			throw new ScriptException("that chunk isn't loaded, so there's no stored data to use", where);
+		};
+		if (type == LEVEL || type == WORLD) return c -> {
+			Object world = of.eval(c);
+			if (world == null) throw new ScriptException("there's no world to use the stored data of", where);
+			return world;
+		};
+		throw a.error("of", "needs an entity, an item, a chunk, a level or the whole world, but this is " + type.words());
+	}
+
+	private static boolean loaded(LevelChunk chunk) {
+		ChunkPos pos = chunk.getPos();
+		return ((ServerLevel) chunk.getLevel()).getChunkSource().getChunkNow(pos.x, pos.z) == chunk;
 	}
 
 	@Nullable
 	private static DataStore.Entry entry(ValueNode<Object> holder, DataKey key, Ctx c) {
-		DataStore store = PlatformHelper.getInstance().existingDataStore(holder.eval(c));
+		Object from = holder.eval(c);
+		if (from instanceof ItemStack stack) return ItemData.get(stack, key);
+		DataStore store = PlatformHelper.getInstance().existingDataStore(from);
 		return store == null ? null : store.get(key);
 	}
 

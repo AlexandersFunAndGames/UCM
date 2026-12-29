@@ -368,7 +368,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		if (shape == EVENT) {
 			Trigger trigger = trigger(tree);
 			if (trigger == null) return false;
-			return key.equals("entities") && trigger.self() == ValueType.LEVEL || key.equals("key") && trigger.key() == null;
+			return key.equals("entities") && trigger.self() == ValueType.WORLD || key.equals("key") && trigger.key() == null;
 		}
 		if (shape == GOAL) {
 			boolean brain = "brain".equals(tree.string("selector"));

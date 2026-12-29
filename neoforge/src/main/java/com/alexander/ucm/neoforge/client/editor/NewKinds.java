@@ -149,7 +149,7 @@ class NewKinds extends Dialog {
 
 	private static boolean onWorld(String trigger) {
 		Trigger picked = Triggers.REGISTRY.get(Parser.id(trigger));
-		return picked.self() == ValueType.LEVEL;
+		return picked.self() == ValueType.WORLD;
 	}
 
 	private void askAnimation() {

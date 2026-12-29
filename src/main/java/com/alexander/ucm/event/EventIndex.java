@@ -2,9 +2,9 @@ package com.alexander.ucm.event;
 
 import com.alexander.ucm.script.Frame;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -70,9 +70,9 @@ public final class EventIndex {
 		return matching;
 	}
 
-	public void fire(Level level, ResourceLocation key, boolean flag, int budget) {
+	public void fire(MinecraftServer server, ResourceLocation key, boolean flag, int budget) {
 		for (ScriptEvent event : events) {
-			if (event.matches(key)) event.run(level, level, key, flag, budget);
+			if (event.matches(key)) event.run(server, server.overworld(), key, flag, budget);
 		}
 	}
 }
