@@ -558,13 +558,12 @@ public final class EditorFiles {
 
 	static void write(Path pack, ResourceLocation file, String text) throws IOException {
 		makeMeta(pack, file);
-		if (DamageFiles.isDamageType(file.getPath())) PackJson.replace(target(pack, file), text);
-		else Files.writeString(target(pack, file), text);
+		PackJson.replace(target(pack, file), text);
 	}
 
 	private static void makeMeta(Path pack, ResourceLocation file) throws IOException {
 		Path meta = pack.resolve("pack.mcmeta");
-		if (!Files.exists(meta)) Files.writeString(meta, EditorPacks.meta(pack.getFileName().toString(), "UCM scripts made in the editor"));
+		if (!Files.exists(meta)) PackJson.replace(meta, EditorPacks.meta(pack.getFileName().toString(), "UCM scripts made in the editor"));
 		else if (AssetFiles.isAsset(file.getPath())) EditorPacks.addFormats(meta);
 	}
 

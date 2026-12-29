@@ -234,7 +234,11 @@ class TableForm {
 		String from = keyAt(index);
 		if (to.equals(from)) return true;
 		JsonObject before = entries(), after = new JsonObject();
-		if (to.isEmpty() || before.has(to)) return false;
+		if (to.isEmpty()) return false;
+		if (before.has(to)) {
+			view.say(Component.translatable("ucm.editor.tables.entries.taken", to));
+			return false;
+		}
 		before.entrySet().forEach(entry -> after.add(entry.getKey().equals(from) ? to : entry.getKey(), entry.getValue()));
 		view.file.setHeader("entries", after);
 		view.renamed("entries." + from, "entries." + to);

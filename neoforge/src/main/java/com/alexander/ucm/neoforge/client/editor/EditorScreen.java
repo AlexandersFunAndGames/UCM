@@ -115,6 +115,9 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private ScriptFile undoFile;
 	boolean editable;
 	private boolean dirty;
+	@Nullable
+	private SideText side;
+	private boolean discarded;
 	// expected text on disk, "null" for a new file, empty to overwrite
 	private String base = "null";
 	@Nullable
@@ -237,14 +240,23 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	@Override
 	public void result(int batch, EditorFiles.Result result) {
 		refreshTree();
-		status.setText(message(result));
+		status.setText(FileLabels.result(result, tree, renaming));
 		boolean added = assets.added(result);
-		if (result.id().equals(loading)) loading = null;
+		if (side != null && result.ok() && result.id().equals(side.answer())) side = null;
+		if (result.id().equals(loading)) {
+			loading = null;
+			// thrown away edits can't stay up looking saved
+			if (discarded && !dirty) closeFile();
+		}
 		if (renaming != null && result.id().equals(renaming.to())) {
 			if (FileLabels.isRenamed(result.message()) && renaming.from().equals(id)) renamed(result);
 			renaming = null;
 		} else if (result.id().equals(id)) {
-			if (result.ok() && sent != null) base = sent;
+			if (result.ok() && sent != null) {
+				base = sent;
+				// only now, the server is busy while it saves the file
+				if (unsent()) side.send().run();
+			}
 			if (result.message().equals(EditorFiles.CHANGED)) base = "";
 			// the file is gone from disk, let the next save create it
 			if (result.message().equals("ucm.editor.not_found")) base = "null";
@@ -263,14 +275,6 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			blockView.rebuild();
 		}
 		assets.reloaded();
-	}
-
-	private Component message(EditorFiles.Result result) {
-		if (result.message().equals("ucm.editor.copied") && tree.has(result.id())) {
-			return Component.translatable("ucm.editor.copied.pack", PackPicker.name(tree.file(result.id()).pack(), false));
-		}
-		if (renaming == null || !FileLabels.isRenamed(result.message())) return PackPicker.message(result.message(), String.join(", ", result.used()));
-		return FileLabels.renamed(result.message(), result.used(), tree.file(renaming.from()));
 	}
 
 	private void renamed(EditorFiles.Result result) {
@@ -358,7 +362,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			return;
 		}
 		blockView.flush();
-		boolean unsaved = dirty;
+		boolean unsaved = dirty || unsent();
 		leave(() -> {
 			EditorClient.pack = pack;
 			EditorClient.packGone = false;
@@ -469,6 +473,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		undoFile = null;
 		json.schema = null;
 		json.hidePopup();
+		discarded = false;
 		editable = false;
 		errors = List.of();
 		syntaxError = null;
@@ -528,8 +533,10 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	@Override
 	protected void leave(Runnable then) {
 		blockView.flush();
-		if (dirty) confirm(Component.translatable("ucm.editor.discard", id), "ucm.editor.discard.confirm", () -> {
+		if (dirty || unsent()) confirm(Component.translatable("ucm.editor.discard", id), "ucm.editor.discard.confirm", () -> {
 			dirty = false;
+			side = null;
+			discarded = true;
 			undoFile = null;
 			then.run();
 		});
@@ -559,12 +566,14 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	void picked(String fileId) {
 		if (fileId.equals(id)) return;
 		blockView.flush();
-		if (!dirty) {
+		if (!dirty && !unsent()) {
 			load(fileId);
 			return;
 		}
 		tree.reveal(id);
 		confirm(Component.translatable("ucm.editor.discard", id), "ucm.editor.discard.confirm", () -> {
+			side = null;
+			discarded = true;
 			undoFile = null;
 			load(fileId);
 		});
@@ -585,6 +594,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		putAway();
 		id = fileId;
 		sent = null;
+		discarded = false;
 		editable = canEdit;
 		errors = fileErrors;
 		selectedPath = null;
@@ -721,7 +731,26 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		if (!tree.file(fileId).editable()) status.setText(Component.translatable("ucm.editor.new.exists", fileId));
 	}
 
+	// null once the text matches the saved one again
+	void side(@Nullable SideText typed) {
+		side = typed;
+		refreshButtons();
+	}
+
+	@Nullable
+	String typed(String fileId) {
+		return side != null && side.file().equals(fileId) ? side.text() : null;
+	}
+
+	private boolean unsent() {
+		return typed(id) != null;
+	}
+
 	private void save() {
+		if (Assets.is(id)) {
+			side.send().run();
+			return;
+		}
 		if (showingBlocks) blockView.flush();
 		if (file != null) file.endTyping();
 		savedAt = edits;
@@ -749,7 +778,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	void rename(String from) {
 		blockView.flush();
 		if (waiting() || !tree.has(from)) return;
-		if (dirty && from.equals(id)) {
+		if (from.equals(id) && (dirty || unsent())) {
 			status.setText(Component.translatable("ucm.editor.rename.save_first"));
 			return;
 		}
@@ -905,7 +934,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private void refreshButtons() {
 		boolean free = id != null && sent == null && renaming == null;
 		boolean script = free && editable && EditorFiles.isScript(ResourceLocation.parse(id));
-		save.setActive(script && !Assets.is(id));
+		save.setActive(Assets.is(id) ? free && unsent() : script);
 		rename.setActive(script && tree.has(id));
 		delete.setActive(free && tree.has(id) && tree.file(id).editable());
 	}

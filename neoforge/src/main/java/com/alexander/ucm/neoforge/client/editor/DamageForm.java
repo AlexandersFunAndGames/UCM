@@ -51,6 +51,8 @@ class DamageForm {
 	// lives in the pack's language file, so it saves apart from the damage type
 	private UIElement deathMessage() {
 		String id = view.schema.file().toString();
+		String lang = view.schema.file().withPath("lang/en_us").toString();
+		EditorScreen screen = (EditorScreen) view.host;
 		TextField field = new TextField().setTextRegexValidator(".{0," + DeathMessages.MAX_TEXT + "}");
 		Button save = new Button().setText("ucm.editor.save");
 		save.style(s -> s.tooltips(Component.translatable("ucm.editor.damage_type.death.save")));
@@ -80,9 +82,17 @@ class DamageForm {
 			problem.setDisplay(!info.message().isEmpty());
 			if (!info.message().isEmpty()) problem.setText(Component.translatable(info.message()));
 			field.setActive(info.message().isEmpty());
-			field.setTextResponder(text -> save.setActive(!text.trim().equals(info.text())));
+			field.setTextResponder(text -> {
+				boolean changed = !text.trim().equals(info.text());
+				save.setActive(changed);
+				screen.side(changed ? new SideText(id, lang, text,
+					() -> PacketDistributor.sendToServer(new EditorChangeDeathPayload(pack, id, text.trim()))) : null);
+			});
 			field.setText(info.text(), false);
 			save.setActive(false);
+			// a rebuild keeps what was typed
+			String typed = screen.typed(id);
+			if (typed != null && info.message().isEmpty()) field.setText(typed, true);
 		});
 		view.fields.put("death_message", field);
 		return column;

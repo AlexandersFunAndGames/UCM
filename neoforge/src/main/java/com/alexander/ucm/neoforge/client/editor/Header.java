@@ -401,6 +401,7 @@ class Header {
 			String next = text.trim();
 			if (next.equals(old)) return;
 			if (next.isEmpty() || types.has(next)) {
+				if (!next.isEmpty()) view.say(Component.translatable("ucm.editor.header." + key + ".taken", next));
 				field.setText(old, false);
 				return;
 			}

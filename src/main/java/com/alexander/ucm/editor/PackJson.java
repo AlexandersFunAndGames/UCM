@@ -80,7 +80,7 @@ class PackJson {
 		}
 	}
 
-	// swapped in, a cut off file would block the world
+	// swapped in, so a failed write keeps the old file
 	static void replace(Path path, String text) throws IOException {
 		try {
 			Files.writeString(temp(path), text);

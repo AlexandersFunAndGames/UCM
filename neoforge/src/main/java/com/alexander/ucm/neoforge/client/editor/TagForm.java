@@ -71,22 +71,24 @@ class TagForm {
 		JsonArray entries = entries();
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
 		List<String> ids = new ArrayList<>();
+		// copying the whole registry per row hitches on long tags
+		Map<String, Component> known = known();
 		for (int i = 0; i < entries.size(); i++) {
-			column.addChild(row(i, entries.get(i)));
+			column.addChild(row(i, entries.get(i), known));
 			ids.add(id(entries.get(i)));
 		}
 		if (!view.editable()) {
 			if (entries.isEmpty()) column.addChild(BlockView.plain(Component.translatable("ucm.editor.tags.values.none")));
 			return column;
 		}
-		Map<String, Component> known = known();
-		ids.forEach(known::remove);
+		Map<String, Component> addable = new LinkedHashMap<>(known);
+		ids.forEach(addable::remove);
 		String add = switch (kind) {
 			case ITEM -> "item";
 			case DAMAGE_TYPE -> "damage_type";
 			default -> "entity";
 		};
-		IdSearch search = new IdSearch(known, Component.translatable("ucm.editor.tags.values.add." + add));
+		IdSearch search = new IdSearch(addable, Component.translatable("ucm.editor.tags.values.add." + add));
 		search.setOnValueChanged(picked -> {
 			view.flush();
 			if (!isNew(picked)) {
@@ -129,14 +131,14 @@ class TagForm {
 		return TableForm.isId(picked) && !picked.equals(tag) && entries().asList().stream().noneMatch(entry -> picked.equals(id(entry)));
 	}
 
-	private UIElement row(int index, JsonElement entry) {
+	private UIElement row(int index, JsonElement entry, Map<String, Component> known) {
 		String path = "values[" + index + "]", id = id(entry);
 		JsonElement required = entry instanceof JsonObject object ? object.get("required") : null;
 		view.removers.put(path, () -> take(index));
 		UIElement row = BlockView.row();
 		if (id == null || required != null && !(required instanceof JsonPrimitive p && p.isBoolean())) row.addChild(view.raw(path, entry));
 		else {
-			IdSearch search = search(index, id);
+			IdSearch search = search(index, id, known);
 			view.fields.put(path, search);
 			row.addChild(search);
 			// damage type entries are always optional
@@ -161,8 +163,8 @@ class TagForm {
 		write(entries);
 	}
 
-	private IdSearch search(int index, String id) {
-		IdSearch search = new IdSearch(known(), Component.translatable("ucm.editor.id.pick"));
+	private IdSearch search(int index, String id, Map<String, Component> known) {
+		IdSearch search = new IdSearch(known, Component.translatable("ucm.editor.id.pick"));
 		search.setSelected(id, false);
 		search.setActive(view.editable());
 		search.layout(l -> l.flex(1).minWidth(100).maxWidth(200));

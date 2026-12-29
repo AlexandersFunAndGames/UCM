@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.TagFiles;
+import com.alexander.ucm.neoforge.EditorRenamePayload;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -40,6 +41,14 @@ final class FileLabels {
 		}
 		String folder = key.substring(Math.max(key.lastIndexOf('/'), key.lastIndexOf(':')) + 1);
 		return folder.equals("lang") || folder.equals("damage_type") || folder.equals("queries") || folder.equals("particles") ? Component.translatable("ucm.editor.folder." + folder) : Component.literal(folder);
+	}
+
+	static Component result(EditorFiles.Result result, FileTree tree, @Nullable EditorRenamePayload renaming) {
+		if (result.message().equals("ucm.editor.copied") && tree.has(result.id())) {
+			return Component.translatable("ucm.editor.copied.pack", PackPicker.name(tree.file(result.id()).pack(), false));
+		}
+		if (renaming == null || !isRenamed(result.message())) return PackPicker.message(result.message(), String.join(", ", result.used()));
+		return renamed(result.message(), result.used(), tree.file(renaming.from()));
 	}
 
 	static boolean isRenamed(String message) {

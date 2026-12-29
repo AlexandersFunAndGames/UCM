@@ -87,7 +87,11 @@ class LangForm {
 	private boolean rename(int index, String to) {
 		String from = keyAt(index);
 		if (to.equals(from)) return true;
-		if (to.isEmpty() || view.file.header().containsKey(to)) return false;
+		if (to.isEmpty()) return false;
+		if (view.file.header().containsKey(to)) {
+			view.say(Component.translatable("ucm.editor.lang.taken", to));
+			return false;
+		}
 		view.file.renameHeader(from, to);
 		view.renamed(from, to);
 		return true;

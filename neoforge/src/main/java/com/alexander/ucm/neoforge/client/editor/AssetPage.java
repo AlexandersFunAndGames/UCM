@@ -156,7 +156,14 @@ class AssetPage extends ScrollerView {
 		save.setOnClick(e -> change(file, info, subtitle.getValue().trim(), info.sounds()));
 		save.style(s -> s.tooltips(Component.translatable("ucm.editor.asset.subtitle.save")));
 		save.setActive(false);
-		subtitle.setTextResponder(text -> save.setActive(editable && !text.trim().equals(info.subtitle())));
+		String id = file.toString();
+		subtitle.setTextResponder(text -> {
+			boolean changed = editable && !text.trim().equals(info.subtitle());
+			save.setActive(changed);
+			screen.side(changed ? new SideText(id, id, text, () -> change(file, info, text.trim(), info.sounds())) : null);
+		});
+		String unsent = screen.typed(id);
+		if (unsent != null && editable) subtitle.setText(unsent, true);
 		page.addChild(EditorScreen.field("ucm.editor.asset.subtitle", subtitle).addChild(save).layout(l -> l.marginTop(6)));
 
 		UIElement sounds = new UIElement().layout(l -> l.widthPercent(100).marginTop(6).gapAll(2));
