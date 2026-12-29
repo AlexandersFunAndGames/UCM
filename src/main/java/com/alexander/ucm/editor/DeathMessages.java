@@ -62,7 +62,7 @@ public final class DeathMessages extends PackJson {
 		String key = key(type);
 		JsonObject texts = texts(file.getNamespace());
 		JsonElement old = texts.get(key);
-		String other = shared(type, key);
+		String other = shared(file, key);
 		if (other != null && !text.equals(old instanceof JsonPrimitive p ? p.getAsString() : "")) {
 			throw new Refused("ucm.editor.damage_type.death.shared", List.of(other));
 		}
@@ -94,12 +94,13 @@ public final class DeathMessages extends PackJson {
 
 	// the id of another damage type with the same message
 	@Nullable
-	private String shared(Path type, String key) throws IOException {
-		// the world folder has a ./ in it, type is normalized
+	private String shared(ResourceLocation file, String key) throws IOException {
+		// the world folder has a ./ in it
 		Path data = pack.resolve("data").normalize();
+		if (!Files.isDirectory(data)) return null;
 		List<Path> others;
 		try (Stream<Path> paths = Files.walk(data)) {
-			others = paths.filter(path -> !path.equals(type) && path.toString().endsWith(".json") && Files.isRegularFile(path))
+			others = paths.filter(path -> path.toString().endsWith(".json") && Files.isRegularFile(path))
 				.filter(path -> data.relativize(path).getNameCount() > 2 && data.relativize(path).getName(1).toString().equals("damage_type"))
 				.toList();
 		}
@@ -107,7 +108,9 @@ public final class DeathMessages extends PackJson {
 			if (!messageKey(other).equals(key)) continue;
 			Path inside = data.relativize(other);
 			String name = inside.subpath(2, inside.getNameCount()).toString().replace(File.separatorChar, '/');
-			return inside.getName(0) + ":" + name.substring(0, name.length() - ".json".length());
+			String id = inside.getName(0) + ":" + name.substring(0, name.length() - ".json".length());
+			// an overlay copy has the same id
+			if (!id.equals(file.getNamespace() + ":" + file.getPath().substring(DamageFiles.TYPES.length()))) return id;
 		}
 		return null;
 	}

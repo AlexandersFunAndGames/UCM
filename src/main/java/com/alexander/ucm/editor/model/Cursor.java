@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 
 // when inKey, stack has one more entry than path
 public record Cursor(List<Object> path, List<Tree> stack, boolean inKey, String prefix, String word, int start, int end, boolean colon) {
-	private static final Pattern TOKEN = Pattern.compile("\"(?:[^\"\\\\\n]|\\\\.)*\"?|[{}\\[\\]:,]|[^\\s{}\\[\\]:,\"]+");
+	private static final Pattern TOKEN = Pattern.compile("\"[^\"\\\\\n]*+(?:\\\\.[^\"\\\\\n]*+)*+\"?|[{}\\[\\]:,]|[^\\s{}\\[\\]:,\"]+");
 	private static final Pattern STEP = Pattern.compile("[^.\\[\\]]+");
 
 	public static Cursor at(String text, int caret) {

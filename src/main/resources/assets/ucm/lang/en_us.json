@@ -1906,6 +1906,7 @@
 	"ucm.editor.asset.bad_sounds": "Nothing was changed. The sounds.json next to the sounds folder is broken. Fix it and try again",
 	"ucm.editor.asset.bad_sound_texts": "Nothing was changed. The English language file (lang/en_us) next to the sounds is broken. Fix it and try again",
 	"ucm.editor.asset.no_event": "Nothing was changed. That sound event isn't in this pack anymore",
+	"ucm.editor.asset.sound_changed": "Someone else changed this sound. Check it and save again.",
 	"ucm.editor.asset.no_sound": "Nothing was changed. That sound file isn't in this pack",
 	"ucm.editor.asset.last_sound": "A sound event needs at least one sound",
 	"ucm.editor.asset.event_exists": "Nothing was renamed. There is already a sound event with that name",

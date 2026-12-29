@@ -60,6 +60,22 @@ class AssetFileTests {
 		}
 	}
 
+	@Test
+	void overlayFilesAreWritten(@TempDir Path pack) throws IOException {
+		put(pack.resolve("pack.mcmeta"), "{\"pack\": {\"pack_format\": 48, \"description\": \"\"}, \"overlays\": {\"entries\": ["
+			+ "{\"formats\": 48, \"directory\": \"new\"}, {\"formats\": 34, \"directory\": \"client\"}]}}");
+		ResourceLocation script = ResourceLocation.parse("mine:events/hit"), texture = ResourceLocation.parse("mine:textures/a.png");
+		Path base = pack.resolve("data/mine/ucm/events/hit.json");
+		put(base, "{}");
+		put(pack.resolve("client/data/mine/ucm/events/hit.json"), "{}");
+		assertEquals(base, EditorFiles.target(pack, script), "overlay for another version");
+		Path data = put(pack.resolve("new/data/mine/ucm/events/hit.json"), "{}");
+		assertEquals(data, EditorFiles.target(pack, script));
+		put(pack.resolve("new/assets/mine/textures/a.png"), "");
+		Path asset = put(pack.resolve("client/assets/mine/textures/a.png"), "");
+		assertEquals(asset, EditorFiles.target(pack, texture), "assets use the resource format");
+	}
+
 	private static JsonElement json(Path file) throws IOException {
 		return JsonParser.parseString(Files.readString(file));
 	}

@@ -201,7 +201,7 @@ class AssetPage extends ScrollerView {
 	private void change(ResourceLocation file, SoundEvents.Info info, String subtitle, List<String> sounds) {
 		// a second click would send the old list again
 		loading();
-		PacketDistributor.sendToServer(new EditorChangeSoundPayload(pack, file.toString(), info.event(), subtitle, sounds));
+		PacketDistributor.sendToServer(new EditorChangeSoundPayload(pack, file.toString(), info.event(), subtitle, info.sounds(), sounds));
 	}
 
 	private void notHere() {

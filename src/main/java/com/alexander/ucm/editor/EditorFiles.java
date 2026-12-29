@@ -19,13 +19,19 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.stream.JsonWriter;
+import net.minecraft.SharedConstants;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.PathPackResources;
+import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackRepository;
+import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.level.DataPackConfig;
@@ -50,6 +56,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -68,6 +75,10 @@ public final class EditorFiles {
 		"particles", "textures", "sounds", "lang", "damage_type");
 	static final Set<String> ANIMATIONS = Set.of("animations");
 	static boolean saving;
+	private static final Map<Map.Entry<Path, PackType>, Overlays> OVERLAYS = new ConcurrentHashMap<>();
+
+	private record Overlays(long changed, List<String> names) {
+	}
 
 	public record File(String id, String pack, boolean editable, int errors, long changed, Map<String, String> params, Map<String, Long> packs) {
 		// copies of these files add up, only the open pack's copy is editable
@@ -116,8 +127,10 @@ public final class EditorFiles {
 		}
 		for (ResourceLocation id : tags(server)) {
 			LinkedHashMap<String, Long> packs = new LinkedHashMap<>();
-			server.getResourceManager().getResourceStack(location(id))
-				.forEach(copy -> packs.put(copy.sourcePackId(), lastChanged(server, copy.sourcePackId(), id)));
+			List<Resource> copies = server.getResourceManager().getResourceStack(location(id));
+			// empty for a namespace added after the last reload
+			if (copies.isEmpty()) copies = stack(server, id);
+			copies.forEach(copy -> packs.put(copy.sourcePackId(), lastChanged(server, copy.sourcePackId(), id)));
 			String pack = packs.lastEntry().getKey();
 			files.add(new File(id.toString(), pack, editable.computeIfAbsent(pack, key -> editable(server, key)), 0, packs.get(pack), Map.of(), packs));
 		}
@@ -247,9 +260,8 @@ public final class EditorFiles {
 	static List<Resource> stack(MinecraftServer server, ResourceLocation file) {
 		if (AssetFiles.isAsset(file.getPath())) return packStack(server, PackType.CLIENT_RESOURCES, location(file));
 		// a new namespace would only show up after a full reload
-		if (DamageFiles.isDamageType(file.getPath())) return packStack(server, PackType.SERVER_DATA, location(file));
-		List<Resource> stack = server.getResourceManager().getResourceStack(location(file));
-		return TagFiles.isTag(file.getPath()) ? stack.stream().filter(resource -> resource.sourcePackId().startsWith(FOLDER_PACK)).toList() : stack;
+		if (DamageFiles.isDamageType(file.getPath()) || TagFiles.isTag(file.getPath())) return packStack(server, PackType.SERVER_DATA, location(file));
+		return server.getResourceManager().getResourceStack(location(file));
 	}
 
 	// the server's ResourceManager only reads data, not assets
@@ -257,6 +269,11 @@ public final class EditorFiles {
 		List<Resource> stack = new ArrayList<>();
 		folderPacks(server).forEach(pack -> {
 			IoSupplier<InputStream> file = pack.getResource(type, location);
+			// these packs have the data overlays, the client picks its own for assets
+			if (type == PackType.CLIENT_RESOURCES) {
+				Path live = livePath(packDir(server, pack.packId()), type, location);
+				if (Files.isRegularFile(live)) file = IoSupplier.create(live);
+			}
 			if (file != null) stack.add(new Resource(pack, file));
 		});
 		return stack;
@@ -424,16 +441,20 @@ public final class EditorFiles {
 		return written(id, open, source);
 	}
 
-	public static void changeSound(ServerPlayer player, String pack, String id, String event, String subtitle, List<String> names,
-		Consumer<Result> reply) {
-		if (allowed(player)) {
-			finish(player.server, List.of(saveSound(player.server, pack, id, event, subtitle, names)), results -> reply.accept(results.getFirst()));
-		} else {
-			reply.accept(denied(id));
-		}
+	public static void changeSound(ServerPlayer player, String pack, String id, String event, String subtitle, List<String> loaded,
+		List<String> names, Consumer<Result> reply) {
+		if (allowed(player)) changeSound(player.server, pack, id, event, subtitle, loaded, names, reply);
+		else reply.accept(denied(id));
 	}
 
-	private static Written saveSound(MinecraftServer server, String open, String id, String event, String subtitle, List<String> names) {
+	public static void changeSound(MinecraftServer server, String pack, String id, String event, String subtitle, List<String> loaded,
+		List<String> names, Consumer<Result> reply) {
+		finish(server, List.of(saveSound(server, pack, id, event, subtitle, loaded, names)), results -> reply.accept(results.getFirst()));
+	}
+
+	// loaded is the name list the page showed
+	private static Written saveSound(MinecraftServer server, String open, String id, String event, String subtitle, List<String> loaded,
+		List<String> names) {
 		if (!isSafe(id, AssetFiles.FOLDERS) || !id.contains(":sounds/")) return new Written(id, null, "ucm.editor.bad_id");
 		if (!open.equals(PACK) && !EditorPacks.exists(server, open)) return new Written(id, null, "ucm.editor.pack.gone");
 		if (saving) return new Written(id, null, "ucm.editor.busy");
@@ -443,6 +464,7 @@ public final class EditorFiles {
 		Path pack = packDir(server, open);
 		try {
 			SoundEvents sounds = new SoundEvents(pack);
+			if (!sounds.names(file.getNamespace(), event).equals(loaded)) return new Written(id, null, "ucm.editor.asset.sound_changed");
 			sounds.changed(file, event, subtitle, names);
 			makeMeta(pack, file);
 			sounds.save();
@@ -547,7 +569,31 @@ public final class EditorFiles {
 	}
 
 	static Path target(Path pack, ResourceLocation file) {
-		return pack.resolve(AssetFiles.isAsset(file.getPath()) ? "assets" : "data").resolve(file.getNamespace()).resolve(location(file).getPath()).normalize();
+		return livePath(pack, AssetFiles.isAsset(file.getPath()) ? PackType.CLIENT_RESOURCES : PackType.SERVER_DATA, location(file));
+	}
+
+	// an overlay with the file hides the base folder
+	private static Path livePath(Path pack, PackType type, ResourceLocation location) {
+		Path inside = Path.of(type.getDirectory(), location.getNamespace(), location.getPath());
+		for (String overlay : overlays(pack, type).reversed()) {
+			Path path = pack.resolve(overlay).resolve(inside);
+			if (Files.isRegularFile(path)) return path.normalize();
+		}
+		return pack.resolve(inside).normalize();
+	}
+
+	private static List<String> overlays(Path pack, PackType type) {
+		Path meta = pack.resolve("pack.mcmeta");
+		if (!Files.isRegularFile(meta)) return List.of();
+		long changed = meta.toFile().lastModified();
+		Map.Entry<Path, PackType> key = Map.entry(pack, type);
+		Overlays known = OVERLAYS.get(key);
+		if (known != null && known.changed() == changed) return known.names();
+		PackLocationInfo info = new PackLocationInfo(pack.getFileName().toString(), Component.empty(), PackSource.WORLD, Optional.empty());
+		Pack.Metadata read = Pack.readPackMetadata(info, new PathPackResources.PathResourcesSupplier(pack), SharedConstants.getCurrentVersion().getPackVersion(type));
+		List<String> names = read == null ? List.of() : read.overlays();
+		OVERLAYS.put(key, new Overlays(changed, names));
+		return names;
 	}
 
 	private static ResourceLocation location(ResourceLocation file) {

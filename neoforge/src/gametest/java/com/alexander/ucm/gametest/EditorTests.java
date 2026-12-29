@@ -719,6 +719,38 @@ public class EditorTests {
 			.thenSucceed();
 	}
 
+	@GameTest(template = "empty", batch = "ucm_editor_outside", timeoutTicks = 300)
+	public static void changesFromOutside(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		String id = "ucm_late:tags/item/late", sound = "ucm_late:sounds/a.ogg";
+		Path pack = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_outside");
+		Path sounds = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm/assets/ucm_late/sounds.json");
+		String both = "{\"a\": {\"sounds\": [\"ucm_late:a\", \"ucm_late:b\"]}}";
+		AtomicReference<Boolean> ready = addPack(server, "ucm_outside", Map.of());
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> {
+				AtomicReference<EditorFiles.Result> refused = new AtomicReference<>();
+				try {
+					Files.createDirectories(pack.resolve("data/ucm_late/tags/item"));
+					Files.writeString(pack.resolve("data/ucm_late/tags/item/late.json"), "{\"values\": []}");
+					helper.assertTrue(EditorFiles.list(server).stream().anyMatch(listed -> listed.id().equals(id)), "the new tag isn't listed");
+					helper.assertTrue(EditorFiles.load(server, "file/ucm_outside", id) != null, "the new tag doesn't open");
+					// another editor added b after this page was loaded
+					Files.createDirectories(sounds.getParent());
+					Files.writeString(sounds, both);
+					EditorFiles.changeSound(server, EditorFiles.PACK, sound, "a", "Text", List.of("ucm_late:a"), List.of("ucm_late:a"), refused::set);
+					helper.assertValueEqual("ucm.editor.asset.sound_changed", refused.get().message(), "stale sound list");
+					helper.assertValueEqual(both, read(sounds), "sounds after the stale save");
+					FileUtils.deleteDirectory(sounds.getParent().toFile());
+					FileUtils.deleteDirectory(pack.resolve("data/ucm_late").toFile());
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+			})
+			.thenSucceed();
+	}
+
 	static String read(Path file) {
 		try {
 			return Files.readString(file);

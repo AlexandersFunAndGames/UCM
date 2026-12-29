@@ -61,11 +61,17 @@ public final class SoundEvents extends PackJson {
 		String event = sounds.has(own) && plays(sounds, own, file) ? own
 			: events.keySet().stream().filter(other -> plays(sounds, other, file)).findFirst().orElse("");
 		if (event.isEmpty()) return new Info(file.toString(), "", "", "", List.of(), events);
-		List<String> names = list(sounds, event).asList().stream().filter(sound -> !isEventName(sound)).map(SoundEvents::name).toList();
+		List<String> names = names(namespace, event);
 		if (names.size() > MAX_SOUNDS || names.stream().anyMatch(name -> name.length() > EditorFiles.MAX_ID)) {
 			throw new Refused("ucm.editor.asset.sounds_too_big");
 		}
 		return new Info(file.toString(), "", event, text(namespace, sounds.getAsJsonObject(event)), names, events);
+	}
+
+	List<String> names(String namespace, String event) throws IOException, Refused {
+		JsonObject sounds = sounds(namespace);
+		if (!sounds.has(event)) return List.of();
+		return list(sounds, event).asList().stream().filter(sound -> !isEventName(sound)).map(SoundEvents::name).toList();
 	}
 
 	// an empty target gives the file its own event

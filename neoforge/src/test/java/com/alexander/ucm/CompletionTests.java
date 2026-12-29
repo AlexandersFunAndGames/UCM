@@ -295,4 +295,16 @@ class CompletionTests {
 		}
 		assertEquals(List.of(), missing);
 	}
+
+	@Test
+	void longStringsDontOverflow() {
+		String text = "a".repeat(200000), escapes = "a\\n".repeat(50000);
+		assertEquals(text, Cursor.tree("{\"a\": \"" + text + "\"}").string("a"));
+		assertEquals(escapes, Cursor.tree("{\"a\": \"" + escapes + "\"}").string("a"));
+		Cursor.Tree tree = Cursor.tree("{\"a\\\"b\": \"c\\\\\", \"d\": [\"\\n{,}\", 12], \"e\": \"open\\");
+		assertEquals("c\\\\", tree.string("a\\\"b"));
+		assertEquals("\\n{,}", ((Cursor.Tree) tree.get("d")).string(0));
+		assertEquals("12", ((Cursor.Tree) tree.get("d")).string(1));
+		assertEquals("open", tree.string("e"));
+	}
 }
