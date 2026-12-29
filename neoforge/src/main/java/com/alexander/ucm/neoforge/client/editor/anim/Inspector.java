@@ -4,12 +4,15 @@ import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.anim.molang.Molang;
+import com.alexander.ucm.anim.molang.MolangException;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
+import com.alexander.ucm.neoforge.client.editor.FormulaWindow;
 import com.alexander.ucm.neoforge.client.editor.GuideDialogs;
 import com.alexander.ucm.neoforge.client.editor.Themes;
+import com.alexander.ucm.script.Where;
 import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -103,7 +106,7 @@ final class Inspector extends UIElement {
 				if (typed) screen.clip().startDrag();
 				set(axis, value);
 				if (typed) numberStep = screen.clip().undoAt();
-			}).formulas(() -> numberStep = 0, text -> type(axis, text));
+			}).formulas(() -> numberStep = 0, text -> type(axis, text)).blocks(() -> blocks(axis));
 			addChild(axes[i]);
 		}
 		axes[0].setId("axis_x");
@@ -259,9 +262,37 @@ final class Inspector extends UIElement {
 		String why = screen.type(axis, text);
 		// endDrag closed the step of a drag started by clicking out
 		if (screen.press.isDown()) clip.startDrag();
+		refused(why);
+	}
+
+	private void refused(@Nullable String why) {
 		refusedOn = why == null ? null : playheadKey();
 		if (why != null) refused.setText(Component.translatable("ucm.animator.formula.refused", why));
 		refresh();
+	}
+
+	private void blocks(int axis) {
+		if (screen.asksForCopy()) return;
+		// a running playhead would leave the key it opened for
+		screen.play(false);
+		refresh();
+		Clip clip = screen.clip();
+		Object opened = playheadKey();
+		Molang formula;
+		// a loaded file can hold a broken one
+		try {
+			formula = Molang.compile(axes[axis].text(), new Where(clip.file(), "value"));
+		} catch (MolangException e) {
+			refused(e.reason());
+			return;
+		}
+		Component title = Component.translatable("ucm.animator.formula.blocks.title",
+			Component.translatable("ucm.animator." + screen.kind().key()), AXES[axis]);
+		screen.show(new FormulaWindow(title, clip.file(), formula, clip.animation().replaces(), readable, text -> {
+			if (screen.clip() != clip || !playheadKey().equals(opened)) return false;
+			axes[axis].enter(text);
+			return true;
+		}));
 	}
 
 	void commit() {

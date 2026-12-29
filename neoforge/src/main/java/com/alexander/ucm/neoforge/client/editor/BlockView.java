@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.anim.molang.MolangBlocks;
 import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.Schema;
 import com.alexander.ucm.editor.model.ScriptFile;
@@ -171,7 +172,7 @@ class BlockView extends ScrollerView {
 			hint.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.WRAP));
 			addScrollViewChild(hint);
 		}
-		if (file.kind() != ScriptFile.Kind.ROW) addScrollViewChild(switch (file.kind()) {
+		if (file.kind() != ScriptFile.Kind.ROW && file.kind() != ScriptFile.Kind.FORMULA) addScrollViewChild(switch (file.kind()) {
 			case DATA -> new DataForm(this).form();
 			case TABLE -> new TableForm(this).form();
 			case TYPE -> new TypeForm(this).form();
@@ -187,6 +188,7 @@ class BlockView extends ScrollerView {
 		Map<String, Slot> roots = file.roots();
 		if (file.kind() == ScriptFile.Kind.GOAL) goal(roots);
 		else if (file.kind() == ScriptFile.Kind.ATTACK) attack(roots);
+		else if (file.kind() == ScriptFile.Kind.FORMULA) formula(roots);
 		else if (host.fieldType() != null) {
 			addScrollViewChild(plain(Component.translatable("ucm.animator.rows.block.hint")));
 			addScrollViewChild(value("value", roots.get("value"), new NodeType.Input("value", InputKind.VALUE, host.fieldType(), false, null, null)));
@@ -320,6 +322,11 @@ class BlockView extends ScrollerView {
 			file.addPhase(name.trim());
 			edited(true);
 		})));
+	}
+
+	private void formula(Map<String, Slot> roots) {
+		if (roots.get("statements") instanceof ListOf list) addScrollViewChild(actions("statements", list));
+		else addScrollViewChild(value("value", roots.get("value"), new NodeType.Input("value", InputKind.VALUE, ValueType.NUMBER, false, null, null)));
 	}
 
 	private void attack(Map<String, Slot> roots) {
@@ -680,7 +687,7 @@ class BlockView extends ScrollerView {
 			return variable == null ? List.of() : List.of(variable);
 		});
 		Predicate<String> fits = switch (input.kind()) {
-			case NAME -> typed -> typed.isEmpty() || Parser.isName(typed);
+			case NAME -> typed -> typed.isEmpty() || (file.kind() == ScriptFile.Kind.FORMULA ? MolangBlocks.isName(typed) : Parser.isName(typed));
 			case ID -> typed -> !typed.startsWith("$");
 			default -> {
 				if (input.type() != ValueType.NUMBER) yield typed -> true;
@@ -733,6 +740,10 @@ class BlockView extends ScrollerView {
 		Map<String, Component> known = IdSearch.known(input.ids());
 		// copy, offer() adds variables into the map
 		if (input.kind() == InputKind.VALUE || input.ids() == IdKind.FIELD) known = new LinkedHashMap<>(known);
+		if (input.ids() == IdKind.MOLANG_QUERY) {
+			known = new LinkedHashMap<>(known);
+			known.putAll(host.queries());
+		}
 		IdSearch search = IdSearch.of(input.ids(), known, input.fallback() == null ? Component.translatable("ucm.editor.id.pick") : placeholder(input));
 		if (input.kind() == InputKind.VALUE) search.offer(() -> variables.at(path));
 		if (input.ids() == IdKind.FIELD) search.only(() -> schema.fields(file.encode().toString(), path));

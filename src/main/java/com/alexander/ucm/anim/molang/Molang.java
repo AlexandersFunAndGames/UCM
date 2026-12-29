@@ -98,15 +98,23 @@ public final class Molang {
 		return custom.stream().map(Custom::id);
 	}
 
+	public boolean returns(int statement) {
+		return returns[statement];
+	}
+
 	public String text() {
+		return text(statements(), returns);
+	}
+
+	static String text(List<MolangNode> statements, boolean[] returns) {
 		StringBuilder text = new StringBuilder();
-		for (int i = 0; i < statements.length; i++) {
+		for (int i = 0; i < returns.length; i++) {
 			if (i > 0) text.append("; ");
-			if (returns[i] && statements.length > 1) text.append("return ");
-			text.append(statements[i].text());
+			if (returns[i] && returns.length > 1) text.append("return ");
+			text.append(statements.get(i).text());
 		}
 		// a lone statement only returns 0 if it ends in ;
-		if (statements.length == 1 && !returns[0]) text.append(';');
+		if (returns.length == 1 && !returns[0]) text.append(';');
 		return text.toString();
 	}
 }

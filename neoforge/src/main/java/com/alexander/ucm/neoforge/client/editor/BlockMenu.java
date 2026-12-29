@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.model.Block;
+import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
 import com.alexander.ucm.script.NodeType.InputKind;
 import com.google.gson.JsonElement;
@@ -23,18 +24,23 @@ record BlockMenu(BlockView view) {
 			boolean collapsed = BlockView.collapsed(block);
 			menu.leaf(collapsed ? "ucm.editor.block.expand" : "ucm.editor.block.collapse",
 				() -> meta(block, "collapsed", collapsed ? null : new JsonPrimitive(true)));
-			String comment = block.meta() != null && block.meta().get("comment") instanceof JsonPrimitive p ? p.getAsString() : "";
-			menu.leaf("ucm.editor.block.comment", () -> view.host.prompt("ucm.editor.block.comment", comment, ".*",
-				text -> meta(block, "comment", text.isEmpty() ? null : new JsonPrimitive(text))));
-			menu.leaf("ucm.editor.block.set_id", () -> {
-				String current = block.id() == null ? "" : block.id();
-				view.host.prompt("ucm.editor.block.set_id", current, "[a-z0-9_.-]*", text -> {
-					view.file.edit(() -> block.setId(text.isEmpty() ? null : text));
-					view.edited(true);
-				});
-			});
+			// a formula has no place to keep them
+			if (view.file.kind() != ScriptFile.Kind.FORMULA) notes(menu, block);
 		} else view.host.readOnlyMenu(menu);
 		FileMenu.open(view.getModularUI(), e, menu);
+	}
+
+	private void notes(TreeBuilder.Menu menu, Block block) {
+		String comment = block.meta() != null && block.meta().get("comment") instanceof JsonPrimitive p ? p.getAsString() : "";
+		menu.leaf("ucm.editor.block.comment", () -> view.host.prompt("ucm.editor.block.comment", comment, ".*",
+			text -> meta(block, "comment", text.isEmpty() ? null : new JsonPrimitive(text))));
+		menu.leaf("ucm.editor.block.set_id", () -> {
+			String current = block.id() == null ? "" : block.id();
+			view.host.prompt("ucm.editor.block.set_id", current, "[a-z0-9_.-]*", text -> {
+				view.file.edit(() -> block.setId(text.isEmpty() ? null : text));
+				view.edited(true);
+			});
+		});
 	}
 
 	void openEmpty(UIEvent e, String listPath) {

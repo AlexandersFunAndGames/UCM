@@ -271,7 +271,7 @@ class EditorModelTests {
 	@Test
 	void insertPaletteBlock() {
 		ScriptFile file = decode("events/a", EVENT);
-		assertTrue(Block.palette().get("flow").contains(ResourceLocation.fromNamespaceAndPath("ucm", "repeat")));
+		assertTrue(Block.palette(ScriptFile.Kind.EVENT).get("flow").contains(ResourceLocation.fromNamespaceAndPath("ucm", "repeat")));
 		Block repeat = Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "repeat"));
 		file.insert("actions[1].then", 1, repeat);
 		assertEquals(JsonParser.parseString("{\"type\": \"repeat\", \"do\": []}"), file.get("actions[1].then[1]").encode());
@@ -375,7 +375,7 @@ class EditorModelTests {
 
 	@Test
 	void categories() {
-		var palette = Block.palette();
+		var palette = Block.palette(ScriptFile.Kind.EVENT);
 		assertTrue(palette.get("math").contains(ResourceLocation.fromNamespaceAndPath("ucm", "add")));
 		assertTrue(palette.get("logic").contains(ResourceLocation.fromNamespaceAndPath("ucm", "greater")));
 		assertTrue(palette.get("effects").contains(ResourceLocation.fromNamespaceAndPath("ucm", "particle")));

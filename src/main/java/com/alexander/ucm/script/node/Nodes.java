@@ -1,16 +1,30 @@
 package com.alexander.ucm.script.node;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.molang.MolangBlocks;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.Property;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
 public final class Nodes {
 	private static final Map<ResourceLocation, String> CATEGORIES = new HashMap<>();
+
+	// only for the formula window. not in the registry, so no script can name them
+	private static final Map<ResourceLocation, NodeType> FORMULAS = new LinkedHashMap<>();
+
+	static {
+		MolangBlocks.register(category -> in(category, FORMULAS::put));
+	}
+
+	public static Map<ResourceLocation, NodeType> formulas() {
+		return Collections.unmodifiableMap(FORMULAS);
+	}
 
 	public static void register(BiConsumer<ResourceLocation, NodeType> registry) {
 		Logic.register(in("logic", registry));

@@ -1,6 +1,7 @@
 package com.alexander.ucm.editor.model;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.molang.MolangBlocks;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.ValueType;
@@ -29,6 +30,8 @@ public interface IdSource {
 		case SOUND_SOURCE -> Behavior.SOUND_SOURCE.names();
 		case COMBINE -> Table.COMBINE;
 		case HAND -> List.of("main", "off");
+		case MOLANG_QUERY -> MolangBlocks.queries();
+		case MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_RANDOM -> MolangBlocks.functions(kind);
 		case SLOT -> Arrays.stream(EquipmentSlot.values()).map(EquipmentSlot::getName).toList();
 		case ENTITY_KINDS -> Entities.KINDS.keySet();
 		case VALUE_TYPE -> ValueType.names().stream().filter(name -> !name.equals("any") && !name.startsWith("list<") && !name.startsWith("map<")).toList();
@@ -50,6 +53,8 @@ public interface IdSource {
 		return switch (kind) {
 			case VALUE_TYPE -> id.indexOf(':') < 0 ? Component.translatable("ucm.editor.type." + id) : Component.literal(id);
 			case HAND -> Component.translatable("ucm.editor.hand." + id);
+			case MOLANG_QUERY -> Component.translatableWithFallback("ucm.editor.query." + id, id);
+			case MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_RANDOM -> Component.translatable("ucm.editor.function." + id);
 			case SLOT -> Component.translatable("ucm.editor.slot." + id);
 			case OPERATION -> Component.translatable("ucm.editor.operation." + id);
 			case COMBINE -> Component.translatable("ucm.editor.combine." + id);

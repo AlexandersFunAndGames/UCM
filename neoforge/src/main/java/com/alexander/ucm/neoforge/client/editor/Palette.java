@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.Completion;
 import com.alexander.ucm.editor.model.Schema;
+import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
 import com.alexander.ucm.script.ValueType;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -30,16 +31,18 @@ class Palette extends UIElement {
 	private static final String ALL = "all";
 	private static final String VARIABLES = "variables";
 	private final BlockView view;
-	final Map<String, List<ResourceLocation>> groups = Block.palette();
+	final Map<String, List<ResourceLocation>> groups;
 	private final ScrollerView entries = new ScrollerView();
 	List<Completion> variables = List.of();
 	private String category = ALL;
 	private String search = "";
 
-	Palette(BlockView view) {
+	Palette(BlockView view, ScriptFile.Kind kind) {
 		this.view = view;
+		groups = Block.palette(kind);
 
-		List<String> names = new ArrayList<>(List.of(ALL, VARIABLES));
+		// formulas have no $ variables
+		List<String> names = new ArrayList<>(kind == ScriptFile.Kind.FORMULA ? List.of(ALL) : List.of(ALL, VARIABLES));
 		names.addAll(groups.keySet());
 		Selector<String> categories = new Dropdown<String>().setCandidates(names).setSelected(category, false);
 		categories.setCandidateUIProvider(UIElementProvider.text(c -> Component.translatableWithFallback("ucm.editor.category." + c, c)));

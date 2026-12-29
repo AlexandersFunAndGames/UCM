@@ -36,7 +36,7 @@ public sealed interface MolangNode {
 		public String text() {
 			if (word != null) return word;
 			// too many digits for a float, so write too many again
-			if (Float.isInfinite(value)) return "1" + "0".repeat(39);
+			if (Float.isInfinite(value)) return (value < 0 ? "-1" : "1") + "0".repeat(39);
 			return new BigDecimal(Float.toString(value)).stripTrailingZeros().toPlainString();
 		}
 	}

@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.Completion;
+import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
 import com.alexander.ucm.editor.model.Slot.Literal;
 import com.alexander.ucm.editor.model.Slot.MapOf;
@@ -30,6 +31,10 @@ record BlockVariables(BlockView view) {
 	TextField field(String path, NodeType.Input input) {
 		if (input.kind() == InputKind.VALUE) return suggesting(typed -> typed.startsWith("$") ? SuggestField.matching(at(path), typed) : List.of());
 		Block block = input.kind() == InputKind.NAME && view.file.find(BlockView.parent(path)) instanceof Block b ? b : null;
+		if (block != null && view.file.kind() == ScriptFile.Kind.FORMULA) {
+			boolean temp = block.typeId().getPath().endsWith("temp");
+			return suggesting(typed -> SuggestField.matching(view.host.names(temp), typed));
+		}
 		if (block == null || block.nodeType() != ScriptRegistries.NODE_TYPES.get(Constants.id("set_var"))) return new TextField();
 		return suggesting(typed -> SuggestField.matching(view.schema.names(view.file.encode().toString(), path), typed));
 	}

@@ -14,6 +14,7 @@ import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Overrides;
 import com.alexander.ucm.script.compile.Parser;
+import com.alexander.ucm.script.node.Nodes;
 import com.alexander.ucm.store.DataKey;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -96,6 +97,9 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("cooldown", Simple.WHOLE, "0"));
 	private static final Obj ROW = object(
 		required("actions", Simple.ACTIONS));
+	private static final Obj FORMULA = object(
+		field("value", new Value(ValueType.NUMBER, null)),
+		field("statements", Simple.ACTIONS));
 	private static final Obj DATA = object(
 		required("type", STORABLE),
 		field("default", Simple.STRING),
@@ -211,7 +215,8 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		// can_start doesn't suggest some types, but one can still be there
 		if (!cursor.path().isEmpty() && cursor.path().getLast().equals("type")) {
 			NodeType type = nodeType(cursor.stack().getLast());
-			if (type != null && !allows(cursor.path().getFirst().toString(), type)) return node(type, CONDITION, false);
+			if (type != null && !allows(cursor.path().getFirst().toString(), type))
+				return node(Parser.id(cursor.stack().getLast().string("type")), type, CONDITION, false);
 		}
 		for (int i = cursor.path().size() - 1; i >= 0; i--) {
 			if (cursor.path().get(i) instanceof String key) return find(keys(cursor, shape(cursor, i), cursor.stack().get(i)), key);
@@ -253,7 +258,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	}
 
 	@Nullable
-	private static String wanted(Shape shape, JsonElement json) {
+	private String wanted(Shape shape, JsonElement json) {
 		JsonPrimitive p = json instanceof JsonPrimitive primitive ? primitive : null;
 		boolean text = p != null && p.isString();
 		return switch (shape) {
@@ -281,7 +286,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		};
 	}
 
-	private static boolean takes(Value value, JsonElement json) {
+	private boolean takes(Value value, JsonElement json) {
 		ValueType type = value.type();
 		if (json instanceof JsonArray) return type == ValueType.ANY || type.isList();
 		if (json instanceof JsonObject object) {
@@ -313,6 +318,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case "particles" -> PARTICLE;
 			case "ai" -> AI;
 			case "rows" -> ROW;
+			case "molang" -> FORMULA;
 			case "keys" -> KEY;
 			case "damage_type" -> DAMAGE_TYPE;
 			case "tags" -> file.getPath().startsWith(TagFiles.ITEMS) ? ITEM_TAG
@@ -377,7 +383,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	}
 
 	@Nullable
-	private static Shape nodeInput(Cursor.Tree tree, String key) {
+	private Shape nodeInput(Cursor.Tree tree, String key) {
 		NodeType type = nodeType(tree);
 		// the loader already reports a non-string type
 		if (type == null) return key.equals("type") ? null : ANY;
@@ -404,10 +410,11 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	}
 
 	@Nullable
-	private static NodeType nodeType(Cursor.Tree tree) {
+	private NodeType nodeType(Cursor.Tree tree) {
 		String name = tree.string("type");
 		ResourceLocation id = name == null ? null : Parser.id(name);
-		return id == null ? null : ScriptRegistries.NODE_TYPES.get(id);
+		if (id == null) return null;
+		return ScriptFile.Kind.of(file) == ScriptFile.Kind.FORMULA ? Nodes.formulas().get(id) : ScriptRegistries.NODE_TYPES.get(id);
 	}
 
 	private static boolean hidden(Shape shape, String key, Cursor.Tree tree) {
@@ -466,7 +473,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		};
 	}
 
-	private static List<Completion> nodeKeys(Cursor cursor, Cursor.Tree tree) {
+	private List<Completion> nodeKeys(Cursor cursor, Cursor.Tree tree) {
 		NodeType type = nodeType(tree);
 		List<Completion> keys = new ArrayList<>();
 		keys.add(key(cursor, "type", Component.literal("type"), "string", true, null, null));
@@ -571,15 +578,13 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 
 	private List<Completion> nodes(Cursor cursor, Shape shape, boolean wholeObject) {
 		List<Completion> nodes = new ArrayList<>();
-		for (NodeType type : ScriptRegistries.NODE_TYPES) {
-			if (!fits(shape, type) || !allows(cursor.path().getFirst().toString(), type)) continue;
-			nodes.add(node(type, shape, wholeObject));
-		}
+		Block.types(ScriptFile.Kind.of(file)).forEach((id, type) -> {
+			if (fits(shape, type) && allows(cursor.path().getFirst().toString(), type)) nodes.add(node(id, type, shape, wholeObject));
+		});
 		return nodes;
 	}
 
-	private static Completion node(NodeType type, Shape shape, boolean wholeObject) {
-		ResourceLocation id = ScriptRegistries.NODE_TYPES.getKey(type);
+	private static Completion node(ResourceLocation id, NodeType type, Shape shape, boolean wholeObject) {
 		String name = Parser.shortId(id);
 		String key = "ucm.node." + id.getNamespace() + "." + id.getPath();
 		String insert = wholeObject ? "{\"type\": " + quote(name) + "}" : quote(name);
@@ -694,7 +699,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				vars.put("level", "level");
 			}
 			case ROW -> given.forEach((name, type) -> vars.put(name, type.toString()));
-			case FUNCTION, DATA, AI, KEY, DAMAGE_TYPE, PARTICLE, OTHER -> {
+			case FUNCTION, DATA, AI, KEY, DAMAGE_TYPE, PARTICLE, FORMULA, OTHER -> {
 			}
 		}
 		return vars;

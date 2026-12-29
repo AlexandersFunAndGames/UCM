@@ -73,7 +73,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private final UIElement bar = new UIElement();
 	private final UIElement workspace = new UIElement();
 	private final BlockView blockView = new BlockView(this);
-	private final Palette palette = new Palette(blockView);
+	private final Palette palette = new Palette(blockView, ScriptFile.Kind.OTHER);
 	private final JsonArea json = new JsonArea() {
 		@Override
 		public boolean isEditable() {

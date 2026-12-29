@@ -209,7 +209,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		}
 		Popup open = Popup.open();
 		if (open != null && open.pressed(key)) return true;
-		return asking() && dialog instanceof ActionsWindow actions && actions.pressed(key, modifiers) || super.keyPressed(key, scanCode, modifiers);
+		return asking() && dialog instanceof BlockWindow window && window.pressed(key, modifiers) || super.keyPressed(key, scanCode, modifiers);
 	}
 
 	void closeWindow() {

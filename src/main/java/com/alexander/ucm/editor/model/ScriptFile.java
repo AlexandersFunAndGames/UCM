@@ -9,6 +9,7 @@ import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NodeType.InputKind;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
+import com.alexander.ucm.script.node.Nodes;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -30,7 +31,7 @@ import java.util.regex.Pattern;
 
 public final class ScriptFile {
 	private static final int HISTORY = 100, DEEPEST = 255;
-	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body", "start", "tick", "stop");
+	private static final Set<String> ACTION_ROOTS = Set.of("actions", "body", "start", "tick", "stop", "statements");
 	private static final Set<String> PHASE_ROOTS = Set.of("start", "tick", "until");
 	private static final Pattern ROOT = Pattern.compile("(phases\\[\\d+]\\.)?[^.\\[]+");
 	private static final Pattern INDEX = Pattern.compile("\\[(\\d+)]");
@@ -55,6 +56,8 @@ public final class ScriptFile {
 		LANG,
 		// rows/ isn't a real pack folder
 		ROW("actions", "value"),
+		// molang/ isn't one either
+		FORMULA("value", "statements"),
 		OTHER;
 
 		private final Set<String> roots;
@@ -83,6 +86,7 @@ public final class ScriptFile {
 				case "sounds" -> SOUND;
 				case "lang" -> LANG;
 				case "rows" -> ROW;
+				case "molang" -> FORMULA;
 				default -> OTHER;
 			};
 		}
@@ -249,6 +253,7 @@ public final class ScriptFile {
 	}
 
 	public boolean takes(String spot, Slot slot) {
+		if (slot instanceof Block block && Nodes.formulas().containsKey(block.typeId()) != (kind == Kind.FORMULA)) return false;
 		while (spot.endsWith("]")) spot = spot.substring(0, spot.lastIndexOf('['));
 		if (spot.equals("replace") && !(find(spot) instanceof ListOf list && !list.items().isEmpty())) return true;
 
@@ -274,6 +279,14 @@ public final class ScriptFile {
 		if (ACTION_ROOTS.contains(root)) return true;
 		return kind == Kind.OVERRIDE && fields.get(root) instanceof ListOf list && !list.items().isEmpty()
 			&& list.items().getFirst() instanceof Block block && block.nodeType().acts();
+	}
+
+	// one undo step
+	public void swapRoot(String from, String to, @Nullable Slot slot) {
+		edit(() -> {
+			fields.remove(from);
+			if (slot != null) fields.put(to, slot);
+		});
 	}
 
 	// to is the index after the item is taken out

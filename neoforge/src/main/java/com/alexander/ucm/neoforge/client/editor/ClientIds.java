@@ -138,7 +138,8 @@ public final class ClientIds {
 			case SOUND -> sorted(Stream.concat(BuiltInRegistries.SOUND_EVENT.keySet().stream(),
 				Minecraft.getInstance().getSoundManager().getAvailableSounds().stream()).distinct());
 			case TABLE -> files(Table.TABLES);
-			case COMBINE, ENTITY_KINDS, HAND, OPERATION, PROPERTY, SLOT, SOUND_SOURCE -> IdSource.COMMON.ids(kind);
+			case COMBINE, ENTITY_KINDS, HAND, OPERATION, PROPERTY, SLOT, SOUND_SOURCE,
+				MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_QUERY, MOLANG_RANDOM -> IdSource.COMMON.ids(kind);
 			case VALUE_TYPE -> Stream.concat(IdSource.COMMON.ids(kind).stream(), ids(IdKind.DATA_TYPE).stream()).toList();
 		};
 	}

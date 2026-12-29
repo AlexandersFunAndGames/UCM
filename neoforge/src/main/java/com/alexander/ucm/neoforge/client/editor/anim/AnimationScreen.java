@@ -9,7 +9,7 @@ import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorSectionPayload;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.Corners;
-import com.alexander.ucm.neoforge.client.editor.ActionsWindow;
+import com.alexander.ucm.neoforge.client.editor.BlockWindow;
 import com.alexander.ucm.neoforge.client.editor.Divider;
 import com.alexander.ucm.neoforge.client.editor.EditorWindow;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
@@ -447,6 +447,10 @@ public class AnimationScreen extends FittedScreen {
 		refreshNumbers();
 	}
 
+	boolean asksForCopy() {
+		return copyPanel.asksFirst();
+	}
+
 	void play(boolean on) {
 		playback.play(on);
 	}
@@ -541,7 +545,7 @@ public class AnimationScreen extends FittedScreen {
 	@Override
 	protected Showing showing() {
 		Motion motion = clip == null ? null : Motion.of(clip, rows.get(), bone, time(), isPlaying(), press.isDown());
-		Supplier<String> actions = () -> asking() && dialog instanceof ActionsWindow window ? window.text() : "";
+		Supplier<String> actions = () -> asking() && dialog instanceof BlockWindow window ? window.text() : "";
 		return new Showing(false, clip == null ? "" : clip.file().toString(), actions, !drafts.toSave(clip).isEmpty(), false,
 			mob() == null ? List.of() : List.of(EntityType.getKey(mob()).toString()), () -> null, asked(), EditorClient.packs, drafts.unsaved(), motion);
 	}

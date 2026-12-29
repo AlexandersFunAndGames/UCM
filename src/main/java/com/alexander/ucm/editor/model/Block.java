@@ -47,7 +47,7 @@ public final class Block implements Slot {
 	// variables gives the type of a name in the file the block goes into, null if it isn't there
 	public static Block create(ResourceLocation typeId, Function<String, ValueType> variables) {
 		Map<String, Slot> inputs = new LinkedHashMap<>();
-		for (NodeType.Input input : ScriptRegistries.NODE_TYPES.get(typeId).inputs()) {
+		for (NodeType.Input input : type(typeId).inputs()) {
 			// booleans show their default without writing it
 			if (input.fallback() != null && !input.fallback().isBoolean()) inputs.put(input.name(), new Literal(input.fallback()));
 			else if (input.required() && input.kind() == NodeType.InputKind.ACTIONS) inputs.put(input.name(), new ListOf(new ArrayList<>()));
@@ -109,10 +109,22 @@ public final class Block implements Slot {
 		return slots.stream().mapToInt(Block::depth).max().orElse(0);
 	}
 
-	public static Map<String, List<ResourceLocation>> palette() {
+	@Nullable
+	private static NodeType type(ResourceLocation id) {
+		NodeType formula = Nodes.formulas().get(id);
+		return formula != null ? formula : ScriptRegistries.NODE_TYPES.get(id);
+	}
+
+	static Map<ResourceLocation, NodeType> types(ScriptFile.Kind kind) {
+		if (kind == ScriptFile.Kind.FORMULA) return Nodes.formulas();
+		Map<ResourceLocation, NodeType> types = new LinkedHashMap<>();
+		for (NodeType type : ScriptRegistries.NODE_TYPES) types.put(ScriptRegistries.NODE_TYPES.getKey(type), type);
+		return types;
+	}
+
+	public static Map<String, List<ResourceLocation>> palette(ScriptFile.Kind kind) {
 		Map<String, List<ResourceLocation>> groups = new LinkedHashMap<>();
-		for (NodeType type : ScriptRegistries.NODE_TYPES) {
-			ResourceLocation id = ScriptRegistries.NODE_TYPES.getKey(type);
+		for (ResourceLocation id : types(kind).keySet()) {
 			groups.computeIfAbsent(Nodes.category(id), category -> new ArrayList<>()).add(id);
 		}
 		return groups;
@@ -132,7 +144,7 @@ public final class Block implements Slot {
 	static Block decode(JsonObject json) {
 		if (!(json.get("type") instanceof JsonPrimitive name) || !name.isString()) return null;
 		ResourceLocation typeId = Parser.id(name.getAsString());
-		NodeType nodeType = typeId == null ? null : ScriptRegistries.NODE_TYPES.get(typeId);
+		NodeType nodeType = typeId == null ? null : type(typeId);
 		if (nodeType == null) return null;
 
 		String id = null;
@@ -170,7 +182,7 @@ public final class Block implements Slot {
 	}
 
 	public NodeType nodeType() {
-		return ScriptRegistries.NODE_TYPES.get(typeId());
+		return type(typeId());
 	}
 
 	public Map<String, Slot> inputs() {

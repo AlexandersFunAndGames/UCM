@@ -7,8 +7,15 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 
 import javax.annotation.Nullable;
+import java.util.List;
 
 final class Queries {
+	// for the picker, keep in step with get
+	static final List<String> NAMES = List.of("anim_time", "life_time", "delta_time", "ground_speed", "vertical_speed",
+		"modified_distance_moved", "modified_move_speed", "is_on_ground", "is_in_water", "is_in_water_or_rain", "is_on_fire",
+		"is_sneaking", "is_sprinting", "is_moving", "is_using_item", "is_swinging", "swing_progress", "is_alive", "is_baby", "health",
+		"max_health", "head_x_rotation", "head_y_rotation", "body_y_rotation", "yaw_speed", "time_of_day", "has_target");
+
 	@Nullable
 	static Expr get(String name) {
 		return switch (name) {

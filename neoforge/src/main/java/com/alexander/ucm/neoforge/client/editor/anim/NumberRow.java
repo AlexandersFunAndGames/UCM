@@ -5,6 +5,7 @@ import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.editor.anim.Clip;
 import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Slider;
@@ -25,12 +26,16 @@ final class NumberRow extends UIElement {
 	}
 
 	private static final VanillaSpriteTexture SLIDER = VanillaSpriteTexture.of(Constants.id("editor/slider"));
-	private static final int NARROW = 20, FIELD = 44, POPUP = 90;
+	private static final VanillaSpriteTexture BLOCKS = VanillaSpriteTexture.of(Constants.id("editor/blocks"));
+	private static final int NARROW = 20, FIELD = 44, BUTTON = 14, POPUP = 90;
 
 	private final Label name = new Label();
 	private final Slider slider = new Slider.Horizontal();
 	private final TextField field = new TextField();
 	private final Popup popup = new SliderPopup();
+	private final Edit edit;
+	@Nullable
+	private Button blocks;
 	private final float nameWidth, min, max;
 	private float shown, step = 1;
 	private Runnable settled;
@@ -41,6 +46,7 @@ final class NumberRow extends UIElement {
 
 	NumberRow(Component label, float nameWidth, float min, float max, Edit edit) {
 		this.nameWidth = nameWidth;
+		this.edit = edit;
 		this.min = min;
 		this.max = max;
 		layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
@@ -71,7 +77,7 @@ final class NumberRow extends UIElement {
 	}
 
 	private void fit() {
-		boolean narrow = getSizeWidth() - nameWidth - FIELD - 6 < NARROW;
+		boolean narrow = getSizeWidth() - nameWidth - FIELD - (blocks == null ? 0 : BUTTON) - 6 < NARROW;
 		if (getSizeWidth() == 0 || narrow == (slider.getParent() != this)) return;
 		popup.hide();
 		slider.getParent().removeChild(slider);
@@ -93,6 +99,33 @@ final class NumberRow extends UIElement {
 		});
 		mode();
 		return this;
+	}
+
+	NumberRow blocks(Runnable open) {
+		blocks = new Button();
+		blocks.noText().addPreIcon(BLOCKS);
+		blocks.setOnClick(e -> {
+			commit();
+			write();
+			open.run();
+		});
+		blocks.style(s -> s.tooltips(Component.translatable("ucm.animator.formula.blocks")));
+		blocks.layout(l -> l.width(11).height(11).paddingAll(2).flexShrink(0));
+		addChild(blocks);
+		return this;
+	}
+
+	// what the row holds
+	String text() {
+		return shownText();
+	}
+
+	// as if it was typed into the field
+	void enter(String text) {
+		settled.run();
+		if (!Animations.isNumber(text)) typed.accept(text);
+		else if (formula != null) typed.accept(Clip.text(clamped(text)));
+		else edit.set(clamped(text), false);
 	}
 
 	void formula(@Nullable String text) {
@@ -158,6 +191,7 @@ final class NumberRow extends UIElement {
 		slider.setValue(to, false);
 		slider.setActive(editable);
 		popup.button.setActive(editable);
+		if (blocks != null) blocks.setActive(editable);
 		field.setActive(editable);
 		field.setWheelDur(3, by * 2);
 		if (!field.isFocused()) write();

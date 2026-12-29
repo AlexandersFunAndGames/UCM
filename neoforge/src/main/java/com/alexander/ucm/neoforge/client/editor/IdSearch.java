@@ -192,7 +192,8 @@ class IdSearch extends SearchComponent<String> {
 				case OPERATION -> Component.translatable("ucm.editor.operation." + id);
 				case COMBINE -> Component.translatable("ucm.editor.combine." + id);
 				case ENTITY_KINDS -> Component.translatable("ucm.editor.kind." + id);
-				case VALUE_TYPE, DATA_TYPE -> ClientIds.SOURCE.label(kind, id);
+				case VALUE_TYPE, DATA_TYPE, MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_QUERY,
+					MOLANG_RANDOM -> ClientIds.SOURCE.label(kind, id);
 				case KEY -> Component.literal(PackKeys.name(id));
 				case HAND -> Component.translatable("ucm.editor.hand." + id);
 				case SLOT -> Component.translatable("ucm.editor.slot." + id);

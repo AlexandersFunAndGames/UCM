@@ -35,7 +35,7 @@ class CompletionTests {
 		return ResourceLocation.fromNamespaceAndPath("ucmtest", path);
 	}
 
-	private static Cursor at(String text) {
+	static Cursor at(String text) {
 		int caret = text.indexOf('|');
 		return Cursor.at(text.substring(0, caret) + text.substring(caret + 1), caret);
 	}
