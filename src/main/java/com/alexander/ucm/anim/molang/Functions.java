@@ -18,8 +18,8 @@ final class Functions {
 		};
 	}
 
-	static Expr make(String name, Expr[] args) {
-		Expr x = args.length > 0 ? args[0] : null, y = args.length > 1 ? args[1] : null, z = args.length > 2 ? args[2] : null;
+	static Expr make(String name, MolangNode[] args) {
+		MolangNode x = args.length > 0 ? args[0] : null, y = args.length > 1 ? args[1] : null, z = args.length > 2 ? args[2] : null;
 		return switch (name) {
 			case "pi" -> c -> (float) Math.PI;
 			case "abs" -> c -> Math.abs(x.eval(c));

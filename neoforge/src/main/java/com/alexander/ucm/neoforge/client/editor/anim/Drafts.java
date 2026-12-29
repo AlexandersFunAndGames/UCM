@@ -42,6 +42,8 @@ final class Drafts {
 	private record Source(ResourceLocation file, String name, Animation animation) {
 	}
 
+	// test values of queries, by name, gone with the editor
+	final Map<String, Float> tests = new HashMap<>();
 	final Saving saving = new Saving(this);
 	private final Map<ResourceLocation, Clip> clips = new HashMap<>();
 	private final Map<ResourceLocation, Rows> rows = new HashMap<>();

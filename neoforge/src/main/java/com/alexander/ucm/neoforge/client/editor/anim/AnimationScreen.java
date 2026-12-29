@@ -308,7 +308,7 @@ public class AnimationScreen extends FittedScreen {
 		}
 		clip = opened;
 		playback.hush();
-		if (clip != null) clip.viewer(() -> preview().entity(), () -> drafts.values(opened.animation().id()));
+		if (clip != null) clip.viewer(() -> preview().entity(), () -> drafts.values(opened.animation().id()), drafts.tests);
 		boneKeys.clear();
 		if (!saving.busy()) message = null;
 		refresh();
@@ -697,7 +697,7 @@ public class AnimationScreen extends FittedScreen {
 		EditorClient.HISTORY.addAll(drafts.history(discarded));
 		// clips' viewer suppliers would keep this screen alive
 		for (Draft draft : Iterables.concat(EditorClient.DRAFTS, EditorClient.HISTORY)) {
-			if (draft instanceof Clip kept) kept.viewer(null, Map::of);
+			if (draft instanceof Clip kept) kept.viewer(null, Map::of, Map.of());
 		}
 		stage.closeWindow();
 	}
@@ -708,6 +708,7 @@ public class AnimationScreen extends FittedScreen {
 		removed();
 		AnimationScreen next = new AnimationScreen();
 		next.along.take(along);
+		next.drafts.tests.putAll(drafts.tests);
 		next.refreshValues();
 		if (preview != null) next.stage.goInto(preview);
 		return next;

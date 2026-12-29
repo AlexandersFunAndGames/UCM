@@ -7,7 +7,12 @@ import net.minecraft.util.Mth;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public record Animation(ResourceLocation id, float length, Loop loop, boolean override, Map<String, Bone> bones, @Nullable Original copyOf, boolean replaces) {
 	public record Original(ResourceLocation file, String animation) {
@@ -22,6 +27,12 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 		public static Loop of(boolean repeat) {
 			return repeat ? LOOP : ONCE;
 		}
+	}
+
+	// what the formulas read, without the q.
+	public Set<String> queries() {
+		return bones.values().stream().flatMap(bone -> Stream.of(bone.rotation, bone.position, bone.scale))
+			.filter(Objects::nonNull).flatMap(Channel::queries).collect(Collectors.toSet());
 	}
 
 	public record Bone(@Nullable Channel rotation, @Nullable Channel position, @Nullable Channel scale) {
@@ -72,6 +83,11 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 			this.easings = easings;
 			this.easingArgs = easingArgs;
 			this.split = split;
+		}
+
+		public Stream<String> queries() {
+			return Stream.of(preExpr, postExpr).filter(Objects::nonNull).flatMap(Arrays::stream).filter(Objects::nonNull)
+				.flatMap(expression -> expression.queries().stream());
 		}
 
 		public float[] times() {

@@ -53,6 +53,7 @@ public final class Clip extends Draft {
 	@Nullable
 	private Supplier<Entity> viewer;
 	private Supplier<Map<String, Float>> values = Map::of;
+	private Map<String, Float> tests = Map.of();
 
 	public Clip(ResourceLocation file, String name, JsonObject json) {
 		super(file, json);
@@ -103,9 +104,10 @@ public final class Clip extends Draft {
 		return made;
 	}
 
-	public void viewer(@Nullable Supplier<Entity> viewer, Supplier<Map<String, Float>> values) {
+	public void viewer(@Nullable Supplier<Entity> viewer, Supplier<Map<String, Float>> values, Map<String, Float> tests) {
 		this.viewer = viewer;
 		this.values = values;
+		this.tests = tests;
 	}
 
 	public Animation animation() {
@@ -143,10 +145,12 @@ public final class Clip extends Draft {
 		Animation.Channel channel = keys == null ? null : kind.of(keys);
 		float rest = kind == Kind.SCALE ? 1 : 0;
 		Entity entity = viewer == null ? null : viewer.get();
-		if (channel == null || entity == null && hasFormula(bone, kind)) return new float[] {rest, rest, rest};
+		// without an entity only tested queries can be read
+		if (channel == null || entity == null && !channel.queries().allMatch(tests::containsKey)) return new float[] {rest, rest, rest};
 		MolangContext context = new MolangContext();
 		context.entity = entity;
 		context.values = values.get();
+		context.tests = tests;
 		// match the preview clock, recorded poses use 0
 		context.partialTick = animation.copyOf() != null && animation.copyOf().recorded() ? 0 : time * 20;
 		Vector3f out = new Vector3f();

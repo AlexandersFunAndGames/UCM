@@ -7,8 +7,10 @@ import com.alexander.ucm.script.compile.CompileException;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -62,6 +64,16 @@ class MolangTests {
 		assertEquals(55, molang.eval(context));
 		context.values = Map.of("other", 1F);
 		assertEquals(33, molang.eval(context), "the entity's own");
+	}
+
+	@Test
+	void testValuesStandInForTheirQuery() {
+		MolangContext context = new MolangContext();
+		context.tests = Map.of("health", 5F);
+		context.animTime = 2;
+		assertEquals(5, Molang.compile("q.health", WHERE).eval(context));
+		assertEquals(5, Molang.compile("query.health", WHERE).eval(context));
+		assertEquals(2, Molang.compile("q.anim_time + q.max_health", WHERE).eval(context), "not tested, so read as before");
 	}
 
 	@Test
@@ -162,6 +174,35 @@ class MolangTests {
 			float roll = eval("math.random_integer(1, 6)");
 			assertTrue(roll >= 1 && roll <= 6 && roll == Math.floor(roll), "random_integer " + roll);
 		}
+	}
+
+	@Test
+	void textParsesBackToTheSameTree() {
+		for (String source : List.of("(1 + 2) * 3 - 4 / 5", "1 - (2 - 3)", "8 / (2 * 2)", "8 / 2 * 2", "(1 < 2) == (3 >= 2) && 1 != 0 || 0",
+			"1 ? 0 ? 5 : 6 : 7", "0 ? 1 : 0 ? 2 : 3", "(0 ? 1 : 2) ? 3 : 4", "1 ? (0 ? 2) : 3", "1 ? (0 ? 2 : (0 ? 4)) : 3", "1 ? 0 ? 2", "1 ? 5",
+			"t.a ?? t.b ?? 3", "(t.a ?? 2) + 1", "(1 ?? 2) ?? 3", "1 ?? q.anim_time", "-(1 + 2)", "- -2", "2 - -3", "!(1 && 0)", "!!q.anim_time",
+			"math.pi() * 2", "Math.Abs(-4)", "math.max(1, Query.Delta_Time)", "math.clamp(q.anim_time, 0, 1 ? 2 : 3)", "TRUE && !false",
+			".5 + 1.50 + 100.0 + 0.00001 + 10000000000", "1000000000000000000000000000000000000000",
+			"temp.a = 2; variable.b = t.a ?? 1; return v.b * t.a;", "return 3;", "t.a = 1; t.a + 1", "t.a + 1;", "t.a = 5")) {
+			Molang written = Molang.compile(source, WHERE);
+			Molang read = Molang.compile(written.text(), WHERE);
+			assertEquals(written.statements(), read.statements(), written.text());
+			assertEquals(written.text(), read.text(), source);
+			assertEquals(written.eval(new MolangContext()), read.eval(new MolangContext()), source);
+		}
+	}
+
+	@Test
+	void textKeepsAFormulaAsWritten() {
+		for (String source : List.of("1 + 2 * 3", "(1 + 2) * 3", "1 - 2 - 3", "1 - (2 - 3)", "1 ? (0 ? 2) : 3", "1 ? 0 ? 5 : 6 : 7", "(1 ?? 2) + 3",
+			"-(q.anim_time + 1) * -2", "true && !false", "math.lerp(0.5, 100, 0.00001) + math.pi", "v.a ?? v.b ?? 2", "t.a = 1; return t.a * 2", "t.a + 1;")) {
+			assertEquals(source, Molang.compile(source, WHERE).text());
+		}
+	}
+
+	@Test
+	void queriesAreNamed() {
+		assertEquals(Set.of("health", "is_on_ground"), Molang.compile("math.abs(q.health) + query.is_on_ground + q.health", WHERE).queries());
 	}
 
 	@Test

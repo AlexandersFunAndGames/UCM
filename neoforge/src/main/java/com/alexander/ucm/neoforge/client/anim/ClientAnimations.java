@@ -48,6 +48,7 @@ public final class ClientAnimations {
 	private static Map<ResourceLocation, Map<String, Float>> values = Map.of();
 	@Nullable
 	private static Animation edited;
+	private static Map<String, Float> tests = Map.of();
 
 	public static void load(Map<ResourceLocation, String> sent) {
 		Map<ResourceLocation, JsonElement> json = new HashMap<>();
@@ -144,16 +145,30 @@ public final class ClientAnimations {
 	}
 
 	// unsaved editor animations only exist during draw, the open one is last
-	public static void preview(int entity, List<Playing> playing, Runnable draw) {
+	public static void preview(int entity, List<Playing> playing, Map<String, Float> tests, Runnable draw) {
 		List<Playing> before = PLAYING.put(entity, new ArrayList<>(playing));
 		edited = playing.getLast().animation();
 		try {
-			draw.run();
+			testing(tests, draw);
 		} finally {
 			edited = null;
 			if (before == null) PLAYING.remove(entity);
 			else PLAYING.put(entity, before);
 		}
+	}
+
+	// only the editor sets these, the game always reads the real values
+	public static void testing(Map<String, Float> values, Runnable draw) {
+		tests = values;
+		try {
+			draw.run();
+		} finally {
+			tests = Map.of();
+		}
+	}
+
+	static Map<String, Float> tests() {
+		return tests;
 	}
 
 	public static void play(Level level, AnimationPlayPayload payload) {

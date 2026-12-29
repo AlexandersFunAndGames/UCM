@@ -43,7 +43,7 @@ final class Inspector extends UIElement {
 	private final Map<Kind, Button> kinds = new EnumMap<>(Kind.class);
 	private final NumberRow[] axes = new NumberRow[3];
 	private final EasingPicker easing = new EasingPicker();
-	private final Button key = new Button(), reset = new Button();
+	private final Button key = new Button(), reset = new Button(), testValues = new Button();
 	private final Button arc;
 	private final UIElement blade;
 	private final HingePanel hinge;
@@ -73,7 +73,7 @@ final class Inspector extends UIElement {
 		hinge = new HingePanel(screen);
 		Label animation = new Label();
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
-		addChildren(refused, formula, several, easingRow(), keyRow(),
+		addChildren(refused, formula, testValues, several, easingRow(), keyRow(),
 			poseRow(), blade, hinge,
 			animation, animationRow(), override);
 	}
@@ -108,6 +108,9 @@ final class Inspector extends UIElement {
 		formula.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		formula.setText("ucm.animator.formula").layout(l -> l.widthPercent(100));
 		formulaHelp();
+		testValues.setText("ucm.animator.test_values").setOnClick(e -> screen.show(new TestValuesDialog(screen))).setId("test_values");
+		testValues.style(s -> s.tooltips(Component.translatable("ucm.animator.test_values.tooltip")));
+		roll(testValues);
 		refused.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)
 			.textColor(0xFF000000 | EditorTheme.current().errorText()).textShadow(false));
 		refused.layout(l -> l.widthPercent(100));
@@ -272,6 +275,7 @@ final class Inspector extends UIElement {
 			axes[i].show(values[i], kind == Kind.SCALE ? 0 : -range, range, kind == Kind.ROTATION ? 0.5F : 0.05F, editable);
 		}
 		formula.setDisplay(clip != null && !screen.bone().isEmpty());
+		testValues.setDisplay(clip != null);
 		Set<String> named = screen.rows.get() == null ? Set.of() : screen.rows.get().defaults().keySet();
 		if (!named.equals(readable)) {
 			readable = named;

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
 
@@ -39,6 +40,20 @@ class ClipTests {
 			"head": {"rotation": [10, 0, 0], "scale": 1.5},
 			"body": {"rotation": {"0": ["math.sin(query.anim_time)", 0, 0], "1": [0, 0, 0]}}
 		}}""";
+
+	@Test
+	void valuesUseTheTestValues() {
+		Clip clip = new Clip(FILE, "animation.hurt", json("""
+			{"bones": {"head": {"rotation": ["q.health * 2", 0, 0]}, "body": {"rotation": ["q.health + q.life_time", 0, 0]}}}"""));
+		Map<String, Float> tests = new HashMap<>();
+		clip.viewer(null, Map::of, tests);
+		assertEquals(0, clip.value("head", Kind.ROTATION, 0)[0]);
+		tests.put("health", 5F);
+		assertEquals(10, clip.value("head", Kind.ROTATION, 0)[0]);
+		assertEquals(0, clip.value("body", Kind.ROTATION, 0)[0], "no entity to read the life time of");
+		tests.remove("health");
+		assertEquals(0, clip.value("head", Kind.ROTATION, 0)[0]);
+	}
 
 	private static JsonObject json(String text) {
 		return JsonParser.parseString(text).getAsJsonObject();

@@ -161,7 +161,7 @@ final class PreviewMob implements Preview {
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		dispatcher.setRenderShadow(false);
 		try {
-			ClientAnimations.preview(entity.getId(), playing,
+			ClientAnimations.preview(entity.getId(), playing, drafts.tests,
 				() -> measure(animation, MobPose.of(entity, () -> dispatcher.render(entity, 0, 0, 0, 0, partialTick, pose, buffers, LightTexture.FULL_BRIGHT))));
 		} catch (ReportedException e) {
 			Constants.LOGGER.warn("The animation editor can't draw a {}", EntityType.getKey(type), e);

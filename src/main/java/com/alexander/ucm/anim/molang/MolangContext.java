@@ -18,6 +18,8 @@ public final class MolangContext {
 	public float deltaTime;
 	// what the play passed, v. reads these before the entity's variables
 	public Map<String, Float> values = Map.of();
+	// what the editor tries instead of what a query would read, by name without the q.
+	public Map<String, Float> tests = Map.of();
 	private float[] variables = new float[8];
 	private float[] globals = NONE;
 

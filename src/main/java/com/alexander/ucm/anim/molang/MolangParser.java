@@ -1,44 +1,32 @@
 package com.alexander.ucm.anim.molang;
 
+import com.alexander.ucm.anim.molang.MolangNode.Assign;
+import com.alexander.ucm.anim.molang.MolangNode.Binary;
+import com.alexander.ucm.anim.molang.MolangNode.Call;
+import com.alexander.ucm.anim.molang.MolangNode.Coalesce;
+import com.alexander.ucm.anim.molang.MolangNode.Negate;
+import com.alexander.ucm.anim.molang.MolangNode.Not;
+import com.alexander.ucm.anim.molang.MolangNode.Num;
+import com.alexander.ucm.anim.molang.MolangNode.Operator;
+import com.alexander.ucm.anim.molang.MolangNode.Query;
+import com.alexander.ucm.anim.molang.MolangNode.Ternary;
+import com.alexander.ucm.anim.molang.MolangNode.Variable;
 import com.alexander.ucm.script.Where;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 final class MolangParser {
-	private record Variable(int slot, @Nullable String name) implements Expr {
-		@Override
-		public float eval(MolangContext c) {
-			float value = get(c);
-			return Float.isNaN(value) ? 0 : value;
-		}
-
-		boolean assigned(MolangContext c) {
-			return !Float.isNaN(get(c));
-		}
-
-		private float get(MolangContext c) {
-			Float given = name == null ? null : c.values.get(name);
-			return given == null ? values(c)[slot] : given;
-		}
-
-		void set(MolangContext c, float value) {
-			values(c)[slot] = value;
-		}
-
-		private float[] values(MolangContext c) {
-			return name == null ? c.variables() : c.globals();
-		}
-	}
-
 	private final String source;
 	private final String text;
 	private final Where where;
 	private final Map<String, Integer> slots = new HashMap<>();
+	private final Set<String> queries = new LinkedHashSet<>();
 	private int globals;
 	private int pos;
 
@@ -49,7 +37,7 @@ final class MolangParser {
 	}
 
 	Molang program() {
-		List<Expr> statements = new ArrayList<>();
+		List<MolangNode> statements = new ArrayList<>();
 		List<Boolean> returns = new ArrayList<>();
 		boolean complex = false;
 		skip();
@@ -67,176 +55,118 @@ final class MolangParser {
 		}
 		boolean[] flags = new boolean[statements.size()];
 		for (int i = 0; i < flags.length; i++) flags[i] = !complex || returns.get(i);
-		return new Molang(statements.toArray(new Expr[0]), flags, slots.size(), globals);
+		return new Molang(statements.toArray(new MolangNode[0]), flags, slots.size(), globals, queries);
 	}
 
-	private Expr statement() {
+	private MolangNode statement() {
 		int start = pos;
 		String name = identifier();
 		skip();
 		if (name != null && peek() == '=' && peek(1) != '=') {
 			pos++;
 			Variable variable = variable(name, start);
-			Expr value = expr();
-			return c -> {
-				float result = value.eval(c);
-				if (!Float.isFinite(result)) result = 0;
-				variable.set(c, result);
-				return result;
-			};
+			return new Assign(variable, expr());
 		}
 		pos = start;
 		return expr();
 	}
 
-	private Expr expr() {
-		Expr left = ternary();
-		if (!eat("??")) return left;
-		Expr right = expr();
-		if (!(left instanceof Variable v)) return left;
-		return c -> v.assigned(c) ? v.eval(c) : right.eval(c);
+	private MolangNode expr() {
+		MolangNode left = ternary();
+		return eat("??") ? new Coalesce(left, expr()) : left;
 	}
 
-	private Expr ternary() {
-		Expr condition = or();
+	private MolangNode ternary() {
+		MolangNode condition = or();
 		skip();
 		if (peek() != '?' || peek(1) == '?') return condition;
 		pos++;
-		Expr yes = ternary();
-		if (!eat(':')) return c -> condition.eval(c) != 0 ? yes.eval(c) : 0;
-		Expr no = ternary();
-		return c -> condition.eval(c) != 0 ? yes.eval(c) : no.eval(c);
+		MolangNode yes = ternary();
+		return new Ternary(condition, yes, eat(':') ? ternary() : null);
 	}
 
-	private Expr or() {
-		Expr left = and();
-		while (eat("||")) {
-			Expr a = left, b = and();
-			left = c -> a.eval(c) != 0 || b.eval(c) != 0 ? 1 : 0;
-		}
+	private MolangNode or() {
+		MolangNode left = and();
+		while (eat("||")) left = new Binary(Operator.OR, left, and());
 		return left;
 	}
 
-	private Expr and() {
-		Expr left = equality();
-		while (eat("&&")) {
-			Expr a = left, b = equality();
-			left = c -> a.eval(c) != 0 && b.eval(c) != 0 ? 1 : 0;
-		}
+	private MolangNode and() {
+		MolangNode left = equality();
+		while (eat("&&")) left = new Binary(Operator.AND, left, equality());
 		return left;
 	}
 
-	private Expr equality() {
-		Expr left = comparison();
+	private MolangNode equality() {
+		MolangNode left = comparison();
 		while (true) {
-			Expr a = left;
-			if (eat("==")) {
-				Expr b = comparison();
-				left = c -> a.eval(c) == b.eval(c) ? 1 : 0;
-			} else if (eat("!=")) {
-				Expr b = comparison();
-				left = c -> a.eval(c) != b.eval(c) ? 1 : 0;
-			} else {
-				return left;
-			}
+			if (eat("==")) left = new Binary(Operator.EQUAL, left, comparison());
+			else if (eat("!=")) left = new Binary(Operator.NOT_EQUAL, left, comparison());
+			else return left;
 		}
 	}
 
-	private Expr comparison() {
-		Expr left = additive();
+	private MolangNode comparison() {
+		MolangNode left = additive();
 		while (true) {
-			Expr a = left;
-			if (eat("<=")) {
-				Expr b = additive();
-				left = c -> a.eval(c) <= b.eval(c) ? 1 : 0;
-			} else if (eat(">=")) {
-				Expr b = additive();
-				left = c -> a.eval(c) >= b.eval(c) ? 1 : 0;
-			} else if (eat('<')) {
-				Expr b = additive();
-				left = c -> a.eval(c) < b.eval(c) ? 1 : 0;
-			} else if (eat('>')) {
-				Expr b = additive();
-				left = c -> a.eval(c) > b.eval(c) ? 1 : 0;
-			} else {
-				return left;
-			}
+			if (eat("<=")) left = new Binary(Operator.AT_MOST, left, additive());
+			else if (eat(">=")) left = new Binary(Operator.AT_LEAST, left, additive());
+			else if (eat('<')) left = new Binary(Operator.LESS, left, additive());
+			else if (eat('>')) left = new Binary(Operator.MORE, left, additive());
+			else return left;
 		}
 	}
 
-	private Expr additive() {
-		Expr left = multiplicative();
+	private MolangNode additive() {
+		MolangNode left = multiplicative();
 		while (true) {
-			Expr a = left;
-			if (eat('+')) {
-				Expr b = multiplicative();
-				left = c -> a.eval(c) + b.eval(c);
-			} else if (eat('-')) {
-				Expr b = multiplicative();
-				left = c -> a.eval(c) - b.eval(c);
-			} else {
-				return left;
-			}
+			if (eat('+')) left = new Binary(Operator.ADD, left, multiplicative());
+			else if (eat('-')) left = new Binary(Operator.SUBTRACT, left, multiplicative());
+			else return left;
 		}
 	}
 
-	private Expr multiplicative() {
-		Expr left = unary();
+	private MolangNode multiplicative() {
+		MolangNode left = unary();
 		while (true) {
-			Expr a = left;
-			if (eat('*')) {
-				Expr b = unary();
-				left = c -> a.eval(c) * b.eval(c);
-			} else if (eat('/')) {
-				Expr b = unary();
-				left = c -> {
-					float divisor = b.eval(c);
-					return divisor == 0 ? 0 : a.eval(c) / divisor;
-				};
-			} else {
-				return left;
-			}
+			if (eat('*')) left = new Binary(Operator.MULTIPLY, left, unary());
+			else if (eat('/')) left = new Binary(Operator.DIVIDE, left, unary());
+			else return left;
 		}
 	}
 
-	private Expr unary() {
-		if (eat('-')) {
-			Expr value = unary();
-			return c -> -value.eval(c);
-		}
+	private MolangNode unary() {
+		if (eat('-')) return new Negate(unary());
 		if (peek() == '!' && peek(1) != '=') {
 			pos++;
-			Expr value = unary();
-			return c -> value.eval(c) == 0 ? 1 : 0;
+			return new Not(unary());
 		}
 		return primary();
 	}
 
-	private Expr primary() {
+	private MolangNode primary() {
 		skip();
 		if (end()) throw error("expression ended early", pos);
 		int start = pos;
 		char ch = peek();
 		if (ch == '(') {
 			pos++;
-			Expr inner = expr();
+			MolangNode inner = expr();
 			if (!eat(')')) throw error("missing )", pos);
 			return inner;
 		}
 		if (Character.isDigit(ch) || ch == '.') {
 			while (!end() && (Character.isDigit(peek()) || peek() == '.')) pos++;
-			float value;
 			try {
-				value = Float.parseFloat(text.substring(start, pos));
+				return new Num(Float.parseFloat(text.substring(start, pos)), null);
 			} catch (NumberFormatException e) {
 				throw error("bad number '" + text.substring(start, pos) + "'", start);
 			}
-			return c -> value;
 		}
 		String name = identifier();
 		if (name == null) throw error("unexpected '" + ch + "'", pos);
-		if (name.equals("true")) return c -> 1;
-		if (name.equals("false")) return c -> 0;
+		if (name.equals("true")) return new Num(1, name);
+		if (name.equals("false")) return new Num(0, name);
 		int dot = name.indexOf('.');
 		String prefix = dot < 0 ? name : name.substring(0, dot), rest = dot < 0 ? "" : name.substring(dot + 1);
 		return switch (prefix) {
@@ -244,17 +174,18 @@ final class MolangParser {
 			case "q", "query" -> {
 				Expr query = Queries.get(rest);
 				if (query == null) throw error("unknown query '" + name + "'", start);
-				yield query;
+				queries.add(rest);
+				yield new Query(rest, query);
 			}
 			case "t", "temp", "v", "variable" -> variable(name, start);
 			default -> throw error("unknown name '" + name + "'", start);
 		};
 	}
 
-	private Expr function(String name, String function, int start) {
+	private MolangNode function(String name, String function, int start) {
 		int arity = Functions.arity(function);
 		if (arity < 0) throw error("unknown function '" + name + "'", start);
-		List<Expr> args = new ArrayList<>();
+		List<MolangNode> args = new ArrayList<>();
 		skip();
 		if (eat('(')) {
 			skip();
@@ -266,7 +197,7 @@ final class MolangParser {
 			}
 		}
 		if (args.size() != arity) throw error(name + " takes " + arity + (arity == 1 ? " argument" : " arguments") + ", got " + args.size(), start);
-		return Functions.make(function, args.toArray(new Expr[0]));
+		return new Call(function, args, Functions.make(function, args.toArray(new MolangNode[0])));
 	}
 
 	private Variable variable(String name, int start) {
@@ -276,10 +207,10 @@ final class MolangParser {
 		boolean temp = prefix.equals("t") || prefix.equals("temp");
 		if (!temp && !prefix.equals("v") && !prefix.equals("variable")) throw error("can't assign to '" + name + "', use t. or v.", start);
 		String key = name.substring(dot + 1);
-		if (temp) return new Variable(slots.computeIfAbsent(key, k -> slots.size()), null);
+		if (temp) return new Variable(true, key, slots.computeIfAbsent(key, k -> slots.size()));
 		int slot = MolangContext.globalSlot(key);
 		globals = Math.max(globals, slot + 1);
-		return new Variable(slot, key);
+		return new Variable(false, key, slot);
 	}
 
 	private String identifier() {

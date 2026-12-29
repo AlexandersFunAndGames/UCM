@@ -327,6 +327,7 @@ public final class ModelAnimator {
 		MOLANG.entity = entity;
 		MOLANG.partialTick = partialTick;
 		MOLANG.values = Map.of();
+		MOLANG.tests = ClientAnimations.tests();
 		MOLANG.deltaTime = Minecraft.getInstance().getTimer().getRealtimeDeltaTicks() / 20;
 	}
 
