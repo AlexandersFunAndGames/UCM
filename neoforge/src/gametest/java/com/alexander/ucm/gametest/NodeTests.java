@@ -28,6 +28,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -224,6 +225,62 @@ public class NodeTests {
 		assertScriptError(helper, "the value is empty", () -> call(helper, scripts, "store", helper.getLevel(), me));
 		helper.assertValueEqual(false, call(helper, scripts, "exists", helper.getLevel()), "a missing vector in a variable");
 		helper.assertValueEqual(false, call(helper, scripts, "contains", me, helper.getLevel()), "nothing in a list nobody set");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void maps(GameTestHelper helper) {
+		String change = """
+			{"params": {"m": "map<number>"}, "returns": "%s", "value": {"type": "%s", "map": "$m"%s}}""";
+		Scripts scripts = load(helper,
+			"functions/set", change.formatted("map<number>", "map_set", ", \"key\": \"a\", \"value\": 9"),
+			"functions/get", change.formatted("number", "map_get", ", \"key\": \"a\""),
+			"functions/or", change.formatted("number", "map_get", ", \"key\": \"z\", \"default\": 7"),
+			"functions/missing", change.formatted("number", "map_get", ", \"key\": \"z\""),
+			"functions/has", change.formatted("boolean", "map_has", ", \"key\": \"a\""),
+			"functions/remove", change.formatted("map<number>", "map_remove", ", \"key\": \"a\""),
+			"functions/size", change.formatted("number", "map_size", ""),
+			"functions/keys", change.formatted("list<string>", "map_keys", ""),
+			"functions/values", change.formatted("list<number>", "map_values", ""),
+			"functions/no_text", """
+				{"returns": "boolean", "value": {"type": "exists", "value": {"type": "map_get", "map": {"type": "new_map", "holds": "string"}, "key": "z"}}}""",
+			"functions/threat", """
+				{"params": {"who": "entity"}, "returns": "map<number>", "body": [{"type": "let", "name": "m", "value": {"type": "new_map", "holds": "number"}},
+					{"type": "set_var", "name": "m", "value": {"type": "map_set", "map": "$m", "key": "$who", "value": 5}}],
+					"result": "$m"}""",
+			"functions/found", """
+				{"params": {"l": "level", "u": "string"}, "returns": "entity", "value": {"type": "entity_by_uuid", "level": "$l", "uuid": "$u"}}""",
+			"functions/hold", """
+				{"params": {"e": "entity", "k": "string"}, "returns": "map<entity>", "value": {"type": "map_set", "map": {"type": "new_map", "holds": "entity"}, "key": "$k", "value": "$e"}}""",
+			"functions/by_entity", """
+				{"params": {"e": "entity"}, "returns": "map<number>", "value": {"type": "map_set", "map": {"type": "new_map", "holds": "number"}, "key": "$e", "value": 1}}""");
+		Map<String, Double> map = new LinkedHashMap<>();
+		map.put("b", 2.0);
+		map.put("a", 1.0);
+		map.put("c", 3.0);
+		Object set = call(helper, scripts, "set", map);
+		helper.assertValueEqual("{b=2.0, a=9.0, c=3.0}", set.toString(), "set");
+		helper.assertValueEqual(1.0, call(helper, scripts, "get", map), "get");
+		helper.assertValueEqual(7.0, call(helper, scripts, "or", map), "default");
+		helper.assertValueEqual(true, call(helper, scripts, "has", map), "has");
+		helper.assertValueEqual("{b=2.0, c=3.0}", call(helper, scripts, "remove", map).toString(), "removed");
+		helper.assertValueEqual(3.0, call(helper, scripts, "size", map), "size");
+		helper.assertValueEqual(List.of("b", "a", "c"), call(helper, scripts, "keys", map), "keys");
+		helper.assertValueEqual(List.of(2.0, 1.0, 3.0), call(helper, scripts, "values", map), "values");
+		helper.assertValueEqual("{b=2.0, a=1.0, c=3.0}", map.toString(), "the source map");
+		helper.assertValueEqual(false, call(helper, scripts, "no_text"), "missing text");
+		assertScriptError(helper, "\"z\"", () -> call(helper, scripts, "missing", map));
+
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		helper.assertValueEqual(Map.of(zombie.getStringUUID(), 5.0), call(helper, scripts, "threat", zombie), "entity key");
+		helper.assertTrue(call(helper, scripts, "found", helper.getLevel(), zombie.getStringUUID()) == zombie, "not found by uuid");
+		helper.assertTrue(call(helper, scripts, "found", helper.getLevel(), "nonsense") == null, "found nonsense");
+
+		assertScriptError(helper, "no value", () -> call(helper, scripts, "hold", null, "a"));
+		assertScriptError(helper, "key is empty", () -> call(helper, scripts, "hold", zombie, ""));
+		assertScriptError(helper, "key is empty", () -> call(helper, scripts, "by_entity", (Object) null));
+		String bad = load(helper, "functions/bad", change.formatted("boolean", "map_has", ", \"key\": 1")).errors().toString();
+		helper.assertTrue(bad.contains("To Text"), "a number key: " + bad);
 		helper.succeed();
 	}
 

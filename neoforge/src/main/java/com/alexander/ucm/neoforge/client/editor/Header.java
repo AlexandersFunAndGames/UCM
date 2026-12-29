@@ -452,32 +452,40 @@ class Header {
 	}
 
 	private static List<String> baseTypes() {
-		return ValueType.names().stream().filter(name -> !name.startsWith("list<")).toList();
+		return ValueType.names().stream().filter(name -> !name.startsWith("list<") && !name.startsWith("map<")).toList();
 	}
 
 	private Selector<String> typeControls(UIElement row, List<String> options, Supplier<String> type, Consumer<String> write) {
 		String current = type.get();
-		boolean list = current.startsWith("list<") && current.endsWith(">");
-		String element = list ? current.substring(5, current.length() - 1) : current;
+		String element = element(current);
 		if (!options.contains(element)) options.add(element);
-		Selector<String> selector = picker(options, element, "ucm.editor.type.", picked ->
-			write.accept(type.get().startsWith("list<") ? "list<" + picked + ">" : picked));
+		Selector<String> selector = picker(options, element, "ucm.editor.type.", picked -> {
+			String old = type.get();
+			boolean single = picked.equals("nothing") || element(old).equals(old);
+			write.accept(single ? picked : old.substring(0, old.indexOf('<') + 1) + picked + ">");
+		});
 		selector.layout(l -> l.width(96));
 		selector.selectorStyle(s -> s.maxItemCount(11));
 		row.addChild(selector);
 		if (current.equals("nothing")) return selector;
 
-		Switch toggle = new Switch().setOn(list, false);
-		toggle.setOnSwitchChanged(on -> {
-			view.flush();
-			String picked = type.get();
-			if (on) write.accept("list<" + picked + ">");
-			else write.accept(picked.substring(5, picked.length() - 1));
-			view.edited(false);
-		});
-		toggle.setActive(view.editable());
-		row.addChild(new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3))
-			.addChildren(toggle, BlockView.plain(Component.translatable("ucm.editor.header.types.list"))));
+		for (String kind : List.of("list", "map")) {
+			Switch toggle = new Switch().setOn(!element.equals(current) && current.startsWith(kind), false);
+			toggle.setOnSwitchChanged(on -> {
+				view.flush();
+				String picked = element(type.get());
+				write.accept(on ? kind + "<" + picked + ">" : picked);
+				view.edited(true);
+			});
+			toggle.setActive(view.editable());
+			row.addChild(new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3))
+				.addChildren(toggle, BlockView.plain(Component.translatable("ucm.editor.header.types." + kind))));
+		}
 		return selector;
+	}
+
+	private static String element(String type) {
+		ValueType parsed = ValueType.parse(type);
+		return parsed != null && (parsed.isList() || parsed.isMap()) ? parsed.element().toString() : type;
 	}
 }

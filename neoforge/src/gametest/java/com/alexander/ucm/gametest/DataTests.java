@@ -97,6 +97,30 @@ public class DataTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void mapData(GameTestHelper helper) {
+		Scripts scripts = Scripts.load(Map.<ResourceLocation, JsonElement>of(id("data/threat"), JsonParser.parseString("""
+			{"type": "map<number>", "default": {"zed": 1, "amy": 2, "bob": 3}}""")), Side.SERVER, helper.getLevel().registryAccess());
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		DataKey threat = scripts.key(id("threat"));
+		helper.assertValueEqual("{zed=1.0, amy=2.0, bob=3.0}", threat.fallback().toString(), "default");
+
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		PlatformHelper.getInstance().dataStore(zombie).set(threat, threat.fallback(), -1);
+		Zombie loaded = EntityType.ZOMBIE.create(helper.getLevel());
+		loaded.load(zombie.saveWithoutId(new CompoundTag()));
+		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(loaded).get(threat);
+		helper.assertTrue(entry != null, "the map was lost in the round trip");
+		helper.assertValueEqual("{zed=1.0, amy=2.0, bob=3.0}", entry.value().toString(), "loaded map");
+
+		for (String wrong : List.of("[]", "{\"zed\": \"a\"}")) {
+			Scripts bad = Scripts.load(Map.<ResourceLocation, JsonElement>of(id("data/bad"), JsonParser.parseString("""
+				{"type": "map<number>", "default": %s}""".formatted(wrong))), Side.SERVER, helper.getLevel().registryAccess());
+			helper.assertTrue(bad.errors().toString().contains("expected a map<number> value"), wrong + " loaded: " + bad.errors());
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
 	public static void worldData(GameTestHelper helper) {
 		Scripts scripts = Scripts.load(Map.<ResourceLocation, JsonElement>of(
 			id("data/world_count"), JsonParser.parseString("""

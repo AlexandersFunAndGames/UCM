@@ -6,16 +6,20 @@ import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.mojang.datafixers.util.Either;
+import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,7 +35,8 @@ import static com.alexander.ucm.script.ValueType.VEC3;
 
 public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, Object fallback, boolean save, Sync sync, boolean keepOnDeath) {
 	public static final List<String> TYPES = List.of("boolean", "number", "string", "vec3", "nbt", "text",
-		"list<boolean>", "list<number>", "list<string>", "list<vec3>", "list<nbt>", "list<text>");
+		"list<boolean>", "list<number>", "list<string>", "list<vec3>", "list<nbt>", "list<text>",
+		"map<boolean>", "map<number>", "map<string>", "map<vec3>", "map<nbt>", "map<text>");
 	private static final Set<String> KEYS = Set.of("type", "default", "save", "sync", "keep_on_death");
 	private static Map<ResourceLocation, DataKey> active = Map.of();
 	private static int generation;
@@ -85,14 +90,16 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 		if (type == null) return parser.fail("type", "unknown type " + json);
 		if (codec(type) != null) return type;
 		ValueType base = type;
-		while (base.isList()) base = base.element();
+		while (base.isList() || base.isMap()) base = base.element();
 		return parser.fail("type", ENTITY.accepts(base)
 			? "entities can't be stored, the entity could be gone by the time it's read"
-			: "can't store " + type + ", use boolean, number, string, vec3, nbt, text or a list of those");
+			: "can't store " + type + ", use boolean, number, string, vec3, nbt, text or a list or map of those");
 	}
 
 	@Nullable
 	static Object read(ValueType type, JsonElement value) {
+		// a list of pairs is only how maps are saved
+		if (type.isMap() && !value.isJsonObject()) return null;
 		return codec(type).parse(JsonOps.INSTANCE, value).result().orElse(null);
 	}
 
@@ -102,8 +109,7 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 	}
 
 	public static boolean accepts(ValueType type, JsonElement value) {
-		Codec<Object> codec = codec(type);
-		return codec != null && codec.parse(JsonOps.INSTANCE, value).isSuccess();
+		return codec(type) != null && read(type, value) != null;
 	}
 
 	@Override
@@ -119,6 +125,7 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 
 	private static Object fallback(ValueType type) {
 		if (type.isList()) return List.of();
+		if (type.isMap()) return Map.of();
 		if (type == BOOLEAN) return false;
 		if (type == NUMBER) return 0.0;
 		if (type == STRING) return "";
@@ -133,6 +140,10 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 			Codec<Object> element = codec(type.element());
 			return element == null ? null : element.listOf().xmap(list -> list, value -> new ArrayList<Object>((List<?>) value));
 		}
+		if (type.isMap()) {
+			Codec<Object> element = codec(type.element());
+			return element == null ? null : map(element);
+		}
 		if (type == BOOLEAN) return erase(Codec.BOOL, Boolean.class);
 		if (type == NUMBER) return erase(Codec.DOUBLE, Double.class);
 		if (type == STRING) return erase(Codec.STRING, String.class);
@@ -140,6 +151,18 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 		if (type == NBT) return erase(CompoundTag.CODEC, CompoundTag.class);
 		if (type == TEXT) return erase(ComponentSerialization.CODEC, Component.class);
 		return null;
+	}
+
+	// saved as pairs, nbt compounds don't keep their order
+	private static Codec<Object> map(Codec<Object> element) {
+		Codec<List<Pair<String, Object>>> pairs = Codec.mapPair(ExtraCodecs.NON_EMPTY_STRING.fieldOf("key"), element.fieldOf("value")).codec().listOf();
+		return Codec.either(pairs, Codec.unboundedMap(ExtraCodecs.NON_EMPTY_STRING, element)).xmap(either -> {
+			Map<String, Object> map = new LinkedHashMap<>();
+			either.ifLeft(list -> list.forEach(pair -> map.put(pair.getFirst(), pair.getSecond()))).ifRight(map::putAll);
+			return map;
+		}, value -> Either.left(((Map<?, ?>) value).entrySet().stream()
+			.map(entry -> Pair.of((String) entry.getKey(), (Object) entry.getValue()))
+			.toList()));
 	}
 
 	private static <T> Codec<Object> erase(Codec<T> codec, Class<T> type) {

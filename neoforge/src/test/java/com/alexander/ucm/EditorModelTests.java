@@ -662,4 +662,13 @@ class EditorModelTests {
 			{"target": "x:events/a", "path": "actions", "replace": [{"type": "if", "condition": true, "then": ["$original"]}]}""";
 		assertEquals(List.of(), new Schema(id("overrides/a"), IdSource.COMMON).check(JsonParser.parseString(override)));
 	}
+
+	@Test
+	void mapsInTheEditor() {
+		assertEquals(List.of(), new Schema(id("data/threat"), IdSource.COMMON).check(JsonParser.parseString("""
+			{"type": "map<number>", "default": {"a": 1}}""")));
+		List<Completion> vars = new Schema(id("functions/f"), IdSource.COMMON).variables("""
+			{"params": {"m": "map<number>"}, "body": [{"type": "let", "name": "v", "value": {"type": "map_get", "map": "$m", "key": "a"}}, {"type": "set_var", "name": "v", "value": 1}]}""", "body[1].value");
+		assertEquals("number", vars.stream().filter(v -> v.name().equals("$v")).findFirst().orElseThrow().type());
+	}
 }

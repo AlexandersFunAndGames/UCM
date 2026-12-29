@@ -102,7 +102,7 @@ final class Lists {
 				return (ValueNode<List<?>>) c -> {
 					List<Object> items = new ArrayList<>((List<?>) first.eval(c));
 					items.addAll((List<?>) second.eval(c));
-					checkSize(items.size(), where);
+					checkSize("list", items.size(), where);
 					return items;
 				};
 			}));
@@ -116,9 +116,9 @@ final class Lists {
 			.build(Lists::sort));
 	}
 
-	private static ValueType held(Args a) {
+	static ValueType held(Args a) {
 		ValueType type = ValueType.parse(a.name("holds"));
-		if (type == null || type == ANY || type.isList()) throw a.error("holds", "unknown type '" + a.name("holds") + "'");
+		if (type == null || type == ANY || type.isList() || type.isMap()) throw a.error("holds", "unknown type '" + a.name("holds") + "'");
 		return type;
 	}
 
@@ -140,8 +140,8 @@ final class Lists {
 		return Objects.equals(a, b);
 	}
 
-	private static void checkSize(int size, Where where) {
-		if (size > MAX_SIZE) throw new ScriptException("the list would have " + size + " entries, the limit is " + MAX_SIZE, where);
+	static void checkSize(String what, int size, Where where) {
+		if (size > MAX_SIZE) throw new ScriptException("the " + what + " would have " + size + " entries, the limit is " + MAX_SIZE, where);
 	}
 
 	private static int index(double value, int size, Where where) {
@@ -160,7 +160,7 @@ final class Lists {
 			double at = index == null ? items.size() : index.eval(c);
 			int i = (int) at == items.size() ? items.size() : index(at, items.size(), where);
 			items.add(i, value.eval(c));
-			checkSize(items.size(), where);
+			checkSize("list", items.size(), where);
 			return items;
 		};
 	}

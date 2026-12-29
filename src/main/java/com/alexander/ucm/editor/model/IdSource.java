@@ -28,7 +28,7 @@ public interface IdSource {
 		case HAND -> List.of("main", "off");
 		case SLOT -> Arrays.stream(EquipmentSlot.values()).map(EquipmentSlot::getName).toList();
 		case ENTITY_KINDS -> Entities.KINDS.keySet();
-		case VALUE_TYPE -> ValueType.names().stream().filter(name -> !name.equals("any") && !name.startsWith("list<")).toList();
+		case VALUE_TYPE -> ValueType.names().stream().filter(name -> !name.equals("any") && !name.startsWith("list<") && !name.startsWith("map<")).toList();
 		default -> List.of();
 	};
 

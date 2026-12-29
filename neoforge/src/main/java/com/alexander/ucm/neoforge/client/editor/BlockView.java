@@ -702,7 +702,7 @@ class BlockView extends ScrollerView {
 	}
 
 	static Component typeName(ValueType type) {
-		return Component.translatable("ucm.editor.type." + (type.isList() ? "list" : type));
+		return Component.translatable("ucm.editor.type." + (type.isList() ? "list" : type.isMap() ? "map" : type));
 	}
 
 	static JsonPrimitive number(String text) {

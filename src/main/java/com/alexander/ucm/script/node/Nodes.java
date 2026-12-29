@@ -18,6 +18,7 @@ public final class Nodes {
 		Flow.register(in("flow", registry));
 		Text.register(in("text", registry));
 		Lists.register(in("lists", registry));
+		Maps.register(in("maps", registry));
 		Properties.register(in("properties", registry));
 		Vectors.register(in("vectors", registry));
 		Entities.register(in("entities", registry));

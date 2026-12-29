@@ -48,11 +48,19 @@ public final class ValueType {
 		return new ValueType("list<" + element.name + ">", "a list<" + element.name + ">", null, element);
 	}
 
+	public static ValueType map(ValueType element) {
+		return new ValueType("map<" + element.name + ">", "a map<" + element.name + ">", null, element);
+	}
+
 	@Nullable
 	public static ValueType parse(String name) {
 		if (name.startsWith("list<") && name.endsWith(">")) {
 			ValueType element = parse(name.substring(5, name.length() - 1));
 			return element == null ? null : list(element);
+		}
+		if (name.startsWith("map<") && name.endsWith(">")) {
+			ValueType element = parse(name.substring(4, name.length() - 1));
+			return element == null ? null : map(element);
 		}
 		return BY_NAME.get(name);
 	}
@@ -60,6 +68,7 @@ public final class ValueType {
 	public static List<String> names() {
 		List<String> names = new ArrayList<>(BY_NAME.keySet());
 		BY_NAME.keySet().forEach(name -> names.add("list<" + name + ">"));
+		BY_NAME.keySet().forEach(name -> names.add("map<" + name + ">"));
 		return names;
 	}
 
@@ -68,7 +77,11 @@ public final class ValueType {
 	}
 
 	public boolean isList() {
-		return element != null;
+		return name.startsWith("list<");
+	}
+
+	public boolean isMap() {
+		return name.startsWith("map<");
 	}
 
 	public ValueType element() {
@@ -77,7 +90,7 @@ public final class ValueType {
 
 	public boolean accepts(ValueType other) {
 		if (this == ANY || equals(other)) return true;
-		if (element != null) return other.element != null && element.accepts(other.element);
+		if (element != null) return isList() == other.isList() && other.element != null && element.accepts(other.element);
 		for (ValueType t = other.parent; t != null; t = t.parent) {
 			if (t == this) return true;
 		}
@@ -87,7 +100,8 @@ public final class ValueType {
 	public static ValueType common(ValueType a, ValueType b) {
 		if (a.accepts(b)) return a;
 		if (b.accepts(a)) return b;
-		if (a.element != null && b.element != null) return list(common(a.element, b.element));
+		if (a.isList() && b.isList()) return list(common(a.element, b.element));
+		if (a.isMap() && b.isMap()) return map(common(a.element, b.element));
 		for (ValueType t = a.parent; t != null; t = t.parent) {
 			if (t.accepts(b)) return t;
 		}

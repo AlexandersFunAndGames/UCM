@@ -541,11 +541,13 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		if (shape == Simple.EXPR) return true;
 		if (shape == Simple.ACTIONS) return type.acts();
 		if (type.isAction()) return false;
-		ValueType expected = ((Value) shape).type();
-		ValueType output = type.declaredOutput();
-		// "any" outputs depend on their inputs, so they might fit
+		return mightFit(((Value) shape).type(), type.declaredOutput());
+	}
+
+	// "any" outputs depend on their inputs, so they might fit
+	private static boolean mightFit(ValueType expected, ValueType output) {
 		if (output == ValueType.ANY || expected.accepts(output)) return true;
-		return expected.isList() && output.isList() && output.element() == ValueType.ANY;
+		return (expected.isList() && output.isList() || expected.isMap() && output.isMap()) && output.element() == ValueType.ANY;
 	}
 
 	private List<Completion> variables(Cursor cursor, ValueType expected) {
@@ -557,7 +559,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		return vars.entrySet().stream()
 			.filter(e -> {
 				ValueType type = ValueType.parse(e.getValue());
-				return type == null || expected.accepts(type) || type == ValueType.ANY;
+				return type == null || mightFit(expected, type);
 			})
 			.map(e -> variable(e.getKey(), e.getValue(), !own.containsKey(e.getKey())))
 			.toList();
@@ -674,7 +676,12 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	}
 
 	private static ValueType output(@Nullable Object value, Map<String, String> vars) {
-		if (value instanceof Cursor.Tree node && nodeType(node) != null && !nodeType(node).isAction()) return nodeType(node).declaredOutput();
+		if (value instanceof Cursor.Tree node && nodeType(node) != null && !nodeType(node).isAction()) {
+			NodeType type = nodeType(node);
+			if (type == ScriptRegistries.NODE_TYPES.get(Constants.id("map_get"))) return output(node.get("map"), vars).element();
+			if (type == ScriptRegistries.NODE_TYPES.get(Constants.id("list_get"))) return output(node.get("list"), vars).element();
+			return type.declaredOutput();
+		}
 		if (value instanceof String var && var.startsWith("$") && vars.containsKey(var.substring(1))) {
 			ValueType type = ValueType.parse(vars.get(var.substring(1)));
 			if (type != null) return type;

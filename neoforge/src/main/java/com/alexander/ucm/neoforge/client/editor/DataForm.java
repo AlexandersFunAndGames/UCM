@@ -97,6 +97,7 @@ class DataForm {
 	static String empty(@Nullable ValueType type) {
 		if (type == null) return "";
 		if (type.isList()) return "[]";
+		if (type.isMap()) return "{}";
 		if (type == ValueType.NUMBER) return "0";
 		if (type == ValueType.BOOLEAN) return "false";
 		if (type == ValueType.VEC3) return "[0, 0, 0]";

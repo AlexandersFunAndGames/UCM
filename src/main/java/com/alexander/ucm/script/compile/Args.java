@@ -87,7 +87,7 @@ public final class Args {
 
 	public ValueNode<?> value(String input, ValueType want) {
 		ValueNode<?> value = nullable(input, want);
-		if (!want.isList() && !NEVER_EMPTY.contains(want)) return value;
+		if (!want.isList() && !want.isMap() && !NEVER_EMPTY.contains(want)) return value;
 		Where where = where(input);
 		return (ValueNode<Object>) c -> {
 			Object v = value.eval(c);

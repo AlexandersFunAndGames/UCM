@@ -60,6 +60,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -109,6 +110,7 @@ public final class Entities {
 		r.accept("nearest_player", NodeType.value(PLAYER).in("at", ANY).in("radius", NUMBER, 64).optional("level", LEVEL)
 			.optional("exclude", ENTITY).build(Entities::nearestPlayer));
 		r.accept("spawn", NodeType.value(ENTITY).id("entity", IdKind.ENTITY).in("level", LEVEL).in("at", VEC3).side(Side.SERVER).acts().build(Entities::spawn));
+		r.accept("entity_by_uuid", NodeType.value(ENTITY).in("level", LEVEL).in("uuid", STRING).side(Side.SERVER).build(Entities::byUuid));
 		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", IdKind.ITEM).optional("hand", STRING).build(Entities::holding));
 		r.accept("is_a", NodeType.value(BOOLEAN).in("of", ANY).in("kind", IdKind.ENTITY_KINDS).build(Entities::isA));
 		// the input can't be called type, that key names the node
@@ -260,6 +262,18 @@ public final class Entities {
 			Level l = origin instanceof Entity e ? e.level() : (Level) level.eval(c);
 			Vec3 pos = origin instanceof Entity e ? e.position() : (Vec3) origin;
 			return new Search(l, pos, Math.min(r, MAX_RADIUS));
+		};
+	}
+
+	private static ValueNode<Entity> byUuid(Args a) {
+		ValueNode<?> level = a.value("level"), uuid = a.value("uuid");
+		return c -> {
+			ServerLevel l = (ServerLevel) level.eval(c);
+			try {
+				return uuid.eval(c) instanceof String text ? l.getEntity(UUID.fromString(text)) : null;
+			} catch (IllegalArgumentException e) {
+				return null;
+			}
 		};
 	}
 

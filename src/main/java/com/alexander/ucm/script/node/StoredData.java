@@ -20,8 +20,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
+import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.ANY;
@@ -99,10 +100,14 @@ final class StoredData {
 		return c -> {
 			Object v = value.eval(c);
 			if (v == null) throw new ScriptException("there's no value to store", where);
-			if (v instanceof List<?> list && list.stream().anyMatch(Objects::isNull))
-				throw new ScriptException("the list has an empty entry, so it can't be stored", where);
+			if (hasEmpty(v)) throw new ScriptException("the " + (v instanceof Map ? "map" : "list") + " has an empty entry, so it can't be stored", where);
 			return v;
 		};
+	}
+
+	private static boolean hasEmpty(@Nullable Object value) {
+		Collection<?> inside = value instanceof Map<?, ?> map ? map.values() : value instanceof List<?> list ? list : List.of();
+		return value == null || inside.stream().anyMatch(StoredData::hasEmpty);
 	}
 
 	private static ValueNode<Object> holder(Args a) {
