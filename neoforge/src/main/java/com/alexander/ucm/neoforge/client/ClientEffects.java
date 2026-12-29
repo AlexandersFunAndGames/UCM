@@ -184,7 +184,7 @@ public final class ClientEffects {
 		}
 
 		private static int fadeTicks(EffectFile.Trail trail) {
-			return Mth.ceil(trail.linger() * 20) + 1;
+			return Mth.ceil(trail.out() * 20) + 1;
 		}
 
 		private boolean holds(Entity entity) {

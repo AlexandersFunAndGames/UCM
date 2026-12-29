@@ -26,16 +26,23 @@ public final class Ribbon {
 	private final List<Sample> samples = new ArrayList<>();
 	private final float linger, width, taper;
 	private final int color, endColor;
+	private final float solid, ragged, out;
+	private final float seed = (float) Math.random() * 64;
+	private double born, stopped = Double.POSITIVE_INFINITY;
 
-	public Ribbon(float linger, float width, float taper, int color, int endColor) {
+	public Ribbon(float linger, float width, float taper, int color, int endColor, float solid, float ragged, float out) {
 		this.linger = linger;
 		this.width = width;
 		this.taper = taper;
 		this.color = color;
 		this.endColor = endColor;
+		this.solid = solid;
+		this.ragged = ragged;
+		this.out = out;
 	}
 
 	public void add(Vec3 from, Vec3 to, double time, int light) {
+		if (samples.isEmpty()) born = time;
 		int size = samples.size();
 		// samples two apart stay this far apart, so MOST covers the whole linger at any frame rate
 		if (size > 1 && time - samples.get(size - 2).time < 2 * linger / (MOST - 2)) samples.removeLast();
@@ -43,8 +50,29 @@ public final class Ribbon {
 		if (samples.size() > MOST) samples.removeFirst();
 	}
 
+	// nothing more gets laid, what is there goes over out
+	public void stop(double now) {
+		stopped = Math.min(stopped, now);
+	}
+
 	public void drop(double now) {
-		samples.removeIf(sample -> now - sample.time > linger);
+		if (stopped == Double.POSITIVE_INFINITY) samples.removeIf(sample -> now - sample.time > linger);
+		else if (now - stopped > out) samples.clear();
+	}
+
+	// 0 while laying, 1 once it is all gone
+	public float gone(double now) {
+		return (float) Math.clamp((now - stopped) / out, 0, 1);
+	}
+
+	// seconds from the start of the noise to the newest end, different for every ribbon
+	public float laid() {
+		return (float) (samples.getLast().time - born) + seed;
+	}
+
+	// seconds from the old end to the newest
+	public float length() {
+		return (float) (samples.getLast().time - samples.getFirst().time);
 	}
 
 	public int size() {
@@ -55,8 +83,9 @@ public final class Ribbon {
 	public List<Vertex> quads(double now, float alpha) {
 		if (samples.size() < 2) return List.of();
 		double newest = samples.getLast().time, length = newest - samples.getFirst().time;
-		// the whole ribbon goes once nothing new is laid
-		double fade = alpha * Math.max(0, 1 - (now - newest) / linger);
+		// ragged ones are eaten by the shader instead of fading
+		float gone = gone(now);
+		double fade = alpha * (ragged > 0 && gone < 1 ? 1 : 1 - gone);
 		List<Vertex> quads = new ArrayList<>();
 		for (int i = 0; i < samples.size() - 1; i++) {
 			Sample before = samples.get(Math.max(i - 1, 0)), old = samples.get(i), young = samples.get(i + 1);
@@ -73,7 +102,8 @@ public final class Ribbon {
 					.mul(Mth.lerp(t, span.length(), next.length()) / span.length());
 				Vec3 whole = new Vec3(reach.x, reach.y, reach.z);
 				float along = length > 0 ? (float) ((newest - Mth.lerp(t, old.time, young.time)) / length) : 0;
-				int argb = (int) Math.round(fade * (1 - along) * 255) << 24 | FastColor.ARGB32.lerp(along, color, endColor) & 0xFFFFFF;
+				float left = along <= solid ? 1 : (1 - along) / (1 - solid);
+				int argb = (int) Math.round(fade * left * 255) << 24 | FastColor.ARGB32.lerp(along, color, endColor) & 0xFFFFFF;
 				int light = t < 0.5F ? old.light : young.light;
 				Vec3 from = base.add(whole.scale((1 - width) / 2)), to = base.add(whole.scale((1 + width) / 2));
 				Vertex[] edge = {

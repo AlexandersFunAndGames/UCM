@@ -174,8 +174,89 @@ class EffectForm {
 		row(column, "width", number(i, layer, "width", "1"));
 		row(column, "taper", number(i, layer, "taper", "0"));
 		row(column, "texture", texture(i, layer.get("texture")));
-		row(column, "blend", option(i, "blend", layer.get("blend"), BLENDS, "ucm.editor.effects.blend."));
+		row(column, "blend", option(i, "blend", layer.get("blend"), BLENDS.reversed(), "ucm.editor.effects.blend."));
 		row(column, "glow", flag(i, layer, "glow", true));
+		row(column, "ramp", ramp(i, layer.get("ramp")));
+		gated(column, i, layer, "rim", "rim_color", color(i, "rim_color", layer.get("rim_color"), Component.literal("#ffffff")));
+		row(column, "solid", number(i, layer, "solid", "0"));
+		gated(column, i, layer, "ragged", "grain", number(i, layer, "grain", "1"));
+		row(column, "out", number(i, layer, "out", Component.translatable("ucm.editor.particles.same").getString()));
+	}
+
+	private UIElement ramp(int i, @Nullable JsonElement value) {
+		String path = "layers[" + i + "].ramp";
+		if (value != null && !(value instanceof JsonArray list && list.asList().stream().allMatch(JsonElement::isJsonPrimitive))) return raw(path, value);
+		JsonArray colors = value == null ? new JsonArray() : value.getAsJsonArray();
+		// not line(), its full width would push it under the label
+		UIElement column = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(4));
+		for (int j = 0; j < colors.size(); j++) {
+			int at = j;
+			TextField field = new TextField();
+			field.layout(l -> l.width(52));
+			view.commitOn(field, colors.get(j).getAsString(), EffectForm::hex, typed -> {
+				JsonArray written = layer(i).getAsJsonArray("ramp");
+				written.set(at, new JsonPrimitive(typed.trim()));
+				set(i, "ramp", written);
+			});
+			view.fields.put(path + "[" + j + "]", field);
+			UIElement entry = Header.together(2, field);
+			if (view.editable()) entry.addChild(view.button(Themes.REMOVE, "ucm.editor.effects.remove_color", () -> removeColor(i, at)).setId(path + "[" + j + "].remove"));
+			column.addChild(entry);
+		}
+		if (view.editable() && colors.size() < 8) {
+			column.addChild(view.button(Themes.ADD, "ucm.editor.effects.add_color", () -> addColor(i)).setId(path + ".add"));
+		}
+		view.fields.put(path, column);
+		return column;
+	}
+
+	// a ramp needs two colors, so the first add makes both
+	private void addColor(int i) {
+		JsonArray colors = layer(i).get("ramp") instanceof JsonArray list ? list : new JsonArray();
+		if (colors.isEmpty()) {
+			colors.add("#ffffff");
+			colors.add("#ffffff");
+		} else colors.add(colors.get(colors.size() - 1));
+		set(i, "ramp", colors);
+		view.edited(true);
+	}
+
+	private void removeColor(int i, int j) {
+		JsonArray colors = layer(i).getAsJsonArray("ramp");
+		colors.remove(j);
+		set(i, "ramp", colors.size() < 2 ? null : colors);
+		view.edited(true);
+	}
+
+	// extra is a load error without key, so it only shows with it and goes with it
+	private void gated(UIElement column, int i, JsonObject layer, String key, String extra, UIElement input) {
+		String path = "layers[" + i + "]." + key;
+		JsonElement value = layer.get(key);
+		UIElement hidden = Header.row("effects", extra, input);
+		hidden.setDisplay(layer.has(extra) || value != null && !zero(value));
+		if (value != null && !value.isJsonPrimitive()) row(column, key, raw(path, value));
+		else row(column, key, box(path, value, "0", typed -> {
+			JsonElement written = typed.isEmpty() ? null : BlockView.number(typed);
+			boolean off = written == null || zero(written);
+			JsonArray layers = layers();
+			JsonObject changed = layers.get(i).getAsJsonObject();
+			if (off) {
+				changed.remove(key);
+				changed.remove(extra);
+				if (input instanceof TextField field) field.setText("", false);
+			} else changed.add(key, written);
+			view.file.setHeader("layers", layers);
+			hidden.setDisplay(!off);
+		}));
+		column.addChild(hidden);
+	}
+
+	private static boolean zero(JsonElement value) {
+		return value instanceof JsonPrimitive p && p.isNumber() && p.getAsDouble() == 0;
+	}
+
+	private static boolean hex(String typed) {
+		return typed.trim().matches("#[0-9a-fA-F]{6}");
 	}
 
 	private void hitstop(UIElement column, int i, JsonObject layer) {
@@ -308,8 +389,7 @@ class EffectForm {
 		Label name = Header.name("effects", lang);
 		name.style(s -> s.tooltips(Component.translatable("ucm.editor.field.effects." + lang)));
 		three(column, path + ".offset", name, value, written -> {
-			boolean zero = written == null || written.asList().stream()
-				.allMatch(n -> n.getAsJsonPrimitive().isNumber() && n.getAsDouble() == 0);
+			boolean zero = written == null || written.asList().stream().allMatch(EffectForm::zero);
 			write.accept(zero ? null : written);
 		});
 	}
@@ -347,7 +427,7 @@ class EffectForm {
 		if (value != null && !value.isJsonPrimitive()) return raw(path, value);
 		TextField field = new TextField();
 		field.textFieldStyle(s -> s.placeholder(empty));
-		view.commitOn(field, value == null ? "" : value.getAsString(), typed -> typed.isBlank() || typed.trim().matches("#[0-9a-fA-F]{6}"),
+		view.commitOn(field, value == null ? "" : value.getAsString(), typed -> typed.isBlank() || hex(typed),
 			typed -> set(i, key, typed.isBlank() ? null : new JsonPrimitive(typed.trim())));
 		view.fields.put(path, field);
 		return field;

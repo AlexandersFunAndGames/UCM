@@ -8,6 +8,17 @@
   "uniforms": [
     { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
     { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
-    { "name": "ColorModulator", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 1.0 ] }
+    { "name": "ColorModulator", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 1.0 ] },
+    { "name": "Sprite", "type": "float", "count": 4, "values": [ 0.0, 0.0, 1.0, 1.0 ] },
+    { "name": "RampLow", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+    { "name": "RampHigh", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+    { "name": "RampSize", "type": "float", "count": 1, "values": [ 0.0 ] },
+    { "name": "RimColor", "type": "float", "count": 3, "values": [ 1.0, 1.0, 1.0 ] },
+    { "name": "Rim", "type": "float", "count": 1, "values": [ 0.0 ] },
+    { "name": "Ragged", "type": "float", "count": 1, "values": [ 0.0 ] },
+    { "name": "Grain", "type": "float", "count": 1, "values": [ 1.0 ] },
+    { "name": "Laid", "type": "float", "count": 1, "values": [ 0.0 ] },
+    { "name": "Span", "type": "float", "count": 1, "values": [ 0.0 ] },
+    { "name": "Gone", "type": "float", "count": 1, "values": [ 0.0 ] }
   ]
 }

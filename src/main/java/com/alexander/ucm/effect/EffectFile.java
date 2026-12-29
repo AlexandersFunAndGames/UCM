@@ -89,9 +89,10 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 			Three offset, Three spread, Three motion, boolean follow, float every, float until, Map<String, FormulaNumber> values) implements Layer {
 	}
 
-	// colors are 0xRRGGBB, color at the new end. texture is a sprite like a particle file's
+	// colors are 0xRRGGBB, color at the new end, ramp goes from the from side to the to side. texture is a sprite like a particle file's
 	public record Trail(float time, Filter filter, float length, Anchor from, Anchor to, InteractionHand hand, int color, int endColor,
-			FormulaNumber alpha, float linger, float width, float taper, @Nullable ResourceLocation texture, Blend blend, boolean glow, Edge edge) implements Layer {
+			FormulaNumber alpha, float linger, float width, float taper, @Nullable ResourceLocation texture, Blend blend, boolean glow, Edge edge,
+			List<Integer> ramp, float rim, int rimColor, float solid, float ragged, float grain, float out) implements Layer {
 	}
 
 	public record Hitstop(float time, Filter filter, FormulaNumber length, float jitter, Who who) implements Layer {

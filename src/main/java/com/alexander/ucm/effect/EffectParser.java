@@ -38,7 +38,7 @@ final class EffectParser {
 	private static final Set<String> PARTICLE_KEYS = keys("particle", "count", "offset", "spread", "motion", "follow", "every", "until", "values", "anchor",
 		"hand");
 	private static final Set<String> TRAIL_KEYS = keys("length", "from", "to", "hand", "color", "end_color", "alpha", "linger", "width", "taper",
-		"texture", "blend", "glow", "edge");
+		"texture", "blend", "glow", "edge", "ramp", "rim", "rim_color", "solid", "ragged", "grain", "out");
 	private static final Set<String> HITSTOP_KEYS = keys("length", "jitter", "who");
 	private static final Set<String> FLASH_KEYS = keys("color", "strength", "length", "who");
 	private static final Set<String> CAMERA_KEYS = keys("shake", "punch", "fov", "length", "who");
@@ -181,13 +181,29 @@ final class EffectParser {
 
 	private EffectFile.Trail trail(JsonObject json, String at) {
 		checkKeys(json, at, TRAIL_KEYS);
+		if (json.has("rim_color") && !json.has("rim")) parser.fail(at + "rim_color", "give the trail a rim to color");
+		if (json.has("grain") && !json.has("ragged")) parser.fail(at + "grain", "only a ragged trail has grain");
 		int color = color(json, at, "color", 0xFFFFFF);
+		float linger = ranged(json, at, "linger", 0.2F, 0.05F, 2);
 		return new EffectFile.Trail(seconds(json, at, "time", LONGEST), filter(json, at), seconds(json, at, "length", LONGEST),
 			anchor(json, at, "from", EffectFile.Anchor.Point.BLADE_BASE), anchor(json, at, "to", EffectFile.Anchor.Point.BLADE_TIP), hand(json, at),
-			color, color(json, at, "end_color", color), number(json, at, "alpha", 0.8F, 0, 1), ranged(json, at, "linger", 0.2F, 0.05F, 2),
+			color, color(json, at, "end_color", color), number(json, at, "alpha", 0.8F, 0, 1), linger,
 			ranged(json, at, "width", 1, 0.1F, 4), ranged(json, at, "taper", 0, 0, 1),
 			json.has("texture") ? parser.id(json.get("texture"), at + "texture", ResourceLocation.DEFAULT_NAMESPACE) : null,
-			blend(json, at, EffectFile.Blend.ADD), !json.has("glow") || flag(json, at, "glow"), edge(json, at));
+			blend(json, at, EffectFile.Blend.NORMAL), !json.has("glow") || flag(json, at, "glow"), edge(json, at), ramp(json, at),
+			ranged(json, at, "rim", 0, 0, 0.5F), color(json, at, "rim_color", 0xFFFFFF), ranged(json, at, "solid", 0, 0, 1),
+			ranged(json, at, "ragged", 0, 0, 1), ranged(json, at, "grain", 1, 0.25F, 8), ranged(json, at, "out", linger, 0.05F, 2));
+	}
+
+	private List<Integer> ramp(JsonObject json, String at) {
+		List<Integer> ramp = new ArrayList<>();
+		if (!json.has("ramp")) return ramp;
+		if (!(json.get("ramp") instanceof JsonArray list) || list.size() < 2 || list.size() > 8) {
+			parser.fail(at + "ramp", "expected a list of 2 to 8 colors");
+			return ramp;
+		}
+		for (int i = 0; i < list.size(); i++) ramp.add(color(list.get(i), at + "ramp[" + i + "]", 0xFFFFFF));
+		return ramp;
 	}
 
 	@Nullable
@@ -320,10 +336,12 @@ final class EffectParser {
 	}
 
 	private int color(JsonObject json, String at, String key, int fallback) {
-		if (!json.has(key)) return fallback;
-		if (json.get(key) instanceof JsonPrimitive p && p.getAsString().matches("#[0-9a-fA-F]{6}"))
-			return Integer.parseInt(p.getAsString().substring(1), 16);
-		parser.fail(at + key, "expected a color like \"#ff8000\"");
+		return json.has(key) ? color(json.get(key), at + key, fallback) : fallback;
+	}
+
+	private int color(JsonElement json, String at, int fallback) {
+		if (json instanceof JsonPrimitive p && p.getAsString().matches("#[0-9a-fA-F]{6}")) return Integer.parseInt(p.getAsString().substring(1), 16);
+		parser.fail(at, "expected a color like \"#ff8000\"");
 		return fallback;
 	}
 

@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RibbonTests {
 	@Test
 	void oldSamplesDrop() {
-		Ribbon ribbon = new Ribbon(0.2F, 1, 0, 0xFFFFFF, 0xFFFFFF);
+		Ribbon ribbon = new Ribbon(0.2F, 1, 0, 0xFFFFFF, 0xFFFFFF, 0, 0, 0.2F);
 		for (int i = 0; i < 4; i++) ribbon.add(new Vec3(i, 0, 0), new Vec3(i, 1, 0), i / 10.0, 0);
 		ribbon.drop(0.35);
 		assertEquals(2, ribbon.size());
@@ -21,7 +21,7 @@ class RibbonTests {
 
 	@Test
 	void curvesBetweenSamples() {
-		Ribbon ribbon = new Ribbon(1, 1, 0, 0xFFFFFF, 0xFFFFFF);
+		Ribbon ribbon = new Ribbon(1, 1, 0, 0xFFFFFF, 0xFFFFFF, 0, 0, 1);
 		for (int i = 0; i < 4; i++) ribbon.add(Vec3.ZERO, around(i * 90 - 90), i / 10.0, 0);
 		List<Ribbon.Vertex> quads = ribbon.quads(0.3, 1);
 		int checked = 0;
@@ -42,7 +42,7 @@ class RibbonTests {
 
 	@Test
 	void fadesTowardTheOldEnd() {
-		Ribbon ribbon = new Ribbon(0.2F, 1, 0, 0xFF8000, 0x0040FF);
+		Ribbon ribbon = new Ribbon(0.2F, 1, 0, 0xFF8000, 0x0040FF, 0, 0, 0.2F);
 		for (int i = 0; i < 3; i++) ribbon.add(new Vec3(i, 0, 0), new Vec3(i, 1, 0), i / 20.0, 0);
 		List<Ribbon.Vertex> quads = ribbon.quads(0.1, 0.8F);
 		Ribbon.Vertex old = quads.getFirst(), fresh = quads.getLast();
@@ -54,7 +54,7 @@ class RibbonTests {
 
 	@Test
 	void longLingerCoversHighFrameRates() {
-		Ribbon ribbon = new Ribbon(2, 1, 0, 0xFFFFFF, 0xFFFFFF);
+		Ribbon ribbon = new Ribbon(2, 1, 0, 0xFFFFFF, 0xFFFFFF, 0, 0, 2);
 		for (int i = 0; i <= 360; i++) {
 			double time = i / 120.0;
 			ribbon.drop(time);
@@ -69,7 +69,7 @@ class RibbonTests {
 	@Test
 	void taperClosesTheOldEnd() {
 		for (float taper : new float[]{0, 1}) {
-			Ribbon ribbon = new Ribbon(1, 0.5F, taper, 0xFFFFFF, 0xFFFFFF);
+			Ribbon ribbon = new Ribbon(1, 0.5F, taper, 0xFFFFFF, 0xFFFFFF, 0, 0, 1);
 			for (int i = 0; i < 3; i++) ribbon.add(new Vec3(i, 0, 0), new Vec3(i, 1, 0), i / 2.0, 0);
 			List<Ribbon.Vertex> quads = ribbon.quads(1, 1);
 			assertEquals(1, quads.getFirst().u());
@@ -81,6 +81,42 @@ class RibbonTests {
 				assertEquals(0.75, to.pos().y, 1e-6);
 				assertEquals(0.5 * (1 - taper * from.u()), to.pos().y - from.pos().y, 1e-6);
 			}
+		}
+	}
+
+	@Test
+	void stoppedRibbonGoesOverOut() {
+		for (float ragged : new float[]{0, 0.5F}) {
+			Ribbon ribbon = new Ribbon(0.2F, 1, 0, 0xFFFFFF, 0xFFFFFF, 0, ragged, 0.1F);
+			for (int i = 0; i < 4; i++) ribbon.add(new Vec3(i, 0, 0), new Vec3(i, 1, 0), i / 10.0, 0);
+			ribbon.drop(0.3);
+			int size = ribbon.size();
+			ribbon.stop(0.3);
+			ribbon.drop(0.38);
+			assertEquals(size, ribbon.size());
+			// ragged is eaten away by the shader and keeps its alpha
+			assertEquals(ragged > 0 ? 255 : 51, ribbon.quads(0.38, 1).getLast().color() >>> 24, 1);
+			assertEquals(0.8F, ribbon.gone(0.38), 1e-4F);
+			ribbon.drop(0.41);
+			assertEquals(0, ribbon.size());
+		}
+	}
+
+	@Test
+	void solidKeepsTheNewShare() {
+		assertAlpha(0, new float[]{0.5F, 102}, new float[]{1, 0});
+		assertAlpha(0.5F, new float[]{0.5F, 204}, new float[]{0.75F, 102});
+		assertAlpha(1, new float[]{0.5F, 204}, new float[]{1, 204});
+	}
+
+	// pairs of how far toward the old end and the alpha there, for a layer alpha of 0.8
+	private static void assertAlpha(float solid, float[]... expected) {
+		Ribbon ribbon = new Ribbon(1, 1, 0, 0xFFFFFF, 0xFFFFFF, solid, 0, 1);
+		for (int i = 0; i < 5; i++) ribbon.add(new Vec3(i, 0, 0), new Vec3(i, 1, 0), i / 10.0, 0);
+		List<Ribbon.Vertex> quads = ribbon.quads(0.4, 0.8F);
+		for (float[] at : expected) {
+			Ribbon.Vertex vertex = quads.stream().filter(v -> Math.abs(v.u() - at[0]) < 1e-4F).findFirst().orElseThrow();
+			assertEquals(at[1], vertex.color() >>> 24, 1, "solid " + solid + " at " + at[0]);
 		}
 	}
 

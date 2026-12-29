@@ -21,6 +21,7 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FastColor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
@@ -92,6 +93,8 @@ public final class Trails {
 			if (PoseHold.held(trail.entity)) trail.waited += now - last;
 			trail.strips.forEach(strip -> strip.ribbon.drop(trail.time()));
 			trail.strips.removeIf(strip -> strip.ribbon.size() == 0);
+			// an anchor out of view for a while ends its strip, or it would come back at full alpha
+			if (!trail.stopped && trail.sampled < frame - 1 && !trail.strips.isEmpty()) trail.strips.getLast().ribbon.stop(trail.time());
 			trail.sample(false);
 			trail.draw(false, camera);
 		}
@@ -162,6 +165,7 @@ public final class Trails {
 			stopped = true;
 			from.stop();
 			to.stop();
+			strips.forEach(strip -> strip.ribbon.stop(time()));
 		}
 
 		private double time() {
@@ -173,8 +177,12 @@ public final class Trails {
 			if (!UCMClientConfig.WEAPON_TRAILS.get() || !from.sided() || !to.sided()) return;
 			Vec3 start = hand ? inHand(from) : from.world(), end = hand ? inHand(to) : to.world();
 			// no flat sheet across a teleport or frames out of view
-			if (strips.isEmpty() || strips.getLast().hand != hand || sampled != frame - 1 || start.distanceToSqr(base) > 16)
-				strips.add(new Strip(new Ribbon(layer.linger(), layer.width(), layer.taper(), layer.color(), layer.endColor()), hand));
+			if (strips.isEmpty() || strips.getLast().hand != hand || sampled != frame - 1 || start.distanceToSqr(base) > 16) {
+				if (!strips.isEmpty()) strips.getLast().ribbon.stop(time());
+				Ribbon ribbon = new Ribbon(layer.linger(), layer.width(), layer.taper(), layer.color(), layer.endColor(),
+					layer.solid(), layer.ragged(), layer.out());
+				strips.add(new Strip(ribbon, hand));
+			}
 			sampled = frame;
 			base = start;
 			int light = LightTexture.FULL_BRIGHT;
@@ -191,6 +199,7 @@ public final class Trails {
 		}
 
 		private void draw(boolean hand, Vec3 camera) {
+			if (strips.stream().noneMatch(strip -> strip.hand == hand)) return;
 			Minecraft minecraft = Minecraft.getInstance();
 			TextureAtlasSprite sprite = null;
 			if (layer.texture() != null) {
@@ -199,21 +208,40 @@ public final class Trails {
 			}
 			RenderType type = TYPES.apply(new Look(sprite != null, layer.blend(), hand));
 			MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
+			surface(sprite);
 			for (Strip strip : strips) {
 				if (strip.hand != hand) continue;
 				List<Ribbon.Vertex> quads = strip.ribbon.quads(time(), alpha);
 				if (quads.isEmpty()) continue;
+				shader.safeGetUniform("Laid").set(strip.ribbon.laid());
+				shader.safeGetUniform("Span").set(strip.ribbon.length());
+				shader.safeGetUniform("Gone").set(strip.ribbon.gone(time()));
 				VertexConsumer buffer = buffers.getBuffer(type);
 				for (Ribbon.Vertex vertex : quads) {
 					Vec3 pos = vertex.pos().subtract(camera);
-					buffer.addVertex((float) pos.x, (float) pos.y, (float) pos.z).setColor(vertex.color());
-					// white.png is white everywhere
-					if (sprite == null) buffer.setUv(vertex.u(), vertex.v());
-					else buffer.setUv(sprite.getU(vertex.u()), sprite.getV(vertex.v()));
-					buffer.setLight(vertex.light());
+					buffer.addVertex((float) pos.x, (float) pos.y, (float) pos.z).setColor(vertex.color())
+						.setUv(vertex.u(), vertex.v()).setLight(vertex.light());
 				}
 				buffers.endBatch(type);
 			}
+		}
+
+		// the parts of the look that are the same for every strip
+		private void surface(TextureAtlasSprite sprite) {
+			// the shader gets 0 to 1 along and across, white.png is white everywhere
+			if (sprite == null) shader.safeGetUniform("Sprite").set(0F, 0F, 1F, 1F);
+			else shader.safeGetUniform("Sprite").set(sprite.getU0(), sprite.getV0(), sprite.getU1(), sprite.getV1());
+			// a float holds a whole 0xRRGGBB
+			float[] stops = new float[8];
+			for (int i = 0; i < layer.ramp().size(); i++) stops[i] = layer.ramp().get(i);
+			shader.safeGetUniform("RampLow").set(stops[0], stops[1], stops[2], stops[3]);
+			shader.safeGetUniform("RampHigh").set(stops[4], stops[5], stops[6], stops[7]);
+			shader.safeGetUniform("RampSize").set((float) layer.ramp().size());
+			int rim = layer.rimColor();
+			shader.safeGetUniform("RimColor").set(FastColor.ARGB32.red(rim) / 255F, FastColor.ARGB32.green(rim) / 255F, FastColor.ARGB32.blue(rim) / 255F);
+			shader.safeGetUniform("Rim").set(layer.rim());
+			shader.safeGetUniform("Ragged").set(layer.ragged());
+			shader.safeGetUniform("Grain").set(layer.grain());
 		}
 	}
 

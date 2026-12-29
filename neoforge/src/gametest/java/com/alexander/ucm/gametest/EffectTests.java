@@ -240,10 +240,12 @@ public class EffectTests {
 		Scripts scripts = MoveTests.load(helper, "effects/slash", """
 				{"layers": [
 					{"type": "trail", "length": 0.35, "from": {"bone": "right_arm", "offset": [0, -10, 0]}, "hand": "off",
-						"color": "#66ccff", "blend": "normal", "texture": "mypack:slash", "edge": "middle", "taper": 0.5},
+						"color": "#66ccff", "blend": "normal", "texture": "mypack:slash", "edge": "middle", "taper": 0.5, "linger": 0.6},
 					{"type": "particle", "particle": "minecraft:flame", "anchor": "blade_tip"},
 					{"type": "particle", "particle": "minecraft:flame", "anchor": {"point": "blade_tip", "offset": [0, 2, 0]}},
-					{"type": "trail"}]}""",
+					{"type": "trail"},
+					{"type": "trail", "ramp": ["#5a0a00", "#ff5a00", "#ffd040"], "rim": 0.12, "rim_color": "#66ccff", "solid": 0.9, "ragged": 0.6,
+						"grain": 2, "out": 0.15}]}""",
 			"effects/grounded", "{\"layers\": [{\"type\": \"trail\", \"from\": {\"point\": \"entity\"}}]}",
 			"effects/joint", "{\"layers\": [{\"type\": \"trail\", \"to\": {\"point\": \"elbow\"}}]}",
 			"effects/anchor", "{\"layers\": [{\"type\": \"particle\", \"particle\": \"minecraft:flame\", \"anchor\": \"elbow\"}]}",
@@ -251,12 +253,26 @@ public class EffectTests {
 			"effects/hand", "{\"layers\": [{\"type\": \"trail\", \"hand\": \"left\"}]}",
 			"effects/edge", "{\"layers\": [{\"type\": \"trail\", \"edge\": \"back\"}]}",
 			"effects/end", "{\"layers\": [{\"type\": \"trail\", \"end_color\": \"blue\"}]}",
-			"effects/taper", "{\"layers\": [{\"type\": \"trail\", \"taper\": 1.5}]}");
+			"effects/taper", "{\"layers\": [{\"type\": \"trail\", \"taper\": 1.5}]}",
+			"effects/short", "{\"layers\": [{\"type\": \"trail\", \"ramp\": [\"#ff0000\"]}]}",
+			"effects/long", "{\"layers\": [{\"type\": \"trail\", \"ramp\": [" + "\"#ff0000\", ".repeat(8) + "\"#ff0000\"]}]}",
+			"effects/stop", "{\"layers\": [{\"type\": \"trail\", \"ramp\": [\"#ff0000\", \"blue\"]}]}",
+			"effects/rim", "{\"layers\": [{\"type\": \"trail\", \"rim\": 0.6}]}",
+			"effects/solid", "{\"layers\": [{\"type\": \"trail\", \"solid\": 1.5}]}",
+			"effects/ragged", "{\"layers\": [{\"type\": \"trail\", \"ragged\": -1}]}",
+			"effects/grain", "{\"layers\": [{\"type\": \"trail\", \"ragged\": 1, \"grain\": 0.1}]}",
+			"effects/out", "{\"layers\": [{\"type\": \"trail\", \"out\": 0}]}",
+			"effects/bare_rim", "{\"layers\": [{\"type\": \"trail\", \"rim_color\": \"#ff0000\"}]}",
+			"effects/bare_grain", "{\"layers\": [{\"type\": \"trail\", \"grain\": 2}]}");
 		Map<String, String> errors = new HashMap<>();
 		scripts.errors().forEach(error -> errors.put(error.file().getPath(), error.path()));
-		helper.assertValueEqual(Map.of("effects/anchor", "layers[0].anchor", "effects/blend", "layers[0].blend", "effects/hand", "layers[0].hand",
-			"effects/end", "layers[0].end_color", "effects/edge", "layers[0].edge", "effects/grounded", "layers[0].from.point", "effects/joint", "layers[0].to.point",
-			"effects/taper", "layers[0].taper"), errors, "files with errors");
+		Map<String, String> expected = new HashMap<>(Map.of("effects/anchor", "layers[0].anchor", "effects/blend", "layers[0].blend",
+			"effects/hand", "layers[0].hand", "effects/end", "layers[0].end_color", "effects/edge", "layers[0].edge",
+			"effects/grounded", "layers[0].from.point", "effects/joint", "layers[0].to.point", "effects/taper", "layers[0].taper"));
+		expected.putAll(Map.of("effects/short", "layers[0].ramp", "effects/long", "layers[0].ramp", "effects/stop", "layers[0].ramp[1]",
+			"effects/rim", "layers[0].rim", "effects/solid", "layers[0].solid", "effects/ragged", "layers[0].ragged", "effects/grain", "layers[0].grain",
+			"effects/out", "layers[0].out", "effects/bare_rim", "layers[0].rim_color", "effects/bare_grain", "layers[0].grain"));
+		helper.assertValueEqual(expected, errors, "files with errors");
 		List<EffectFile.Layer> layers = scripts.effects().get(ResourceLocation.parse("ucmgametest:slash")).layers();
 		EffectFile.Trail trail = (EffectFile.Trail) layers.get(0);
 		helper.assertValueEqual(new EffectFile.Anchor.Bone("right_arm", new Vec3(0, -10, 0)), trail.from(), "from");
@@ -269,6 +285,22 @@ public class EffectTests {
 		helper.assertValueEqual(EffectFile.Edge.TRAILING, ((EffectFile.Trail) layers.get(3)).edge(), "default edge");
 		helper.assertValueEqual(0.5F, trail.taper(), "taper");
 		helper.assertValueEqual(0F, ((EffectFile.Trail) layers.get(3)).taper(), "default taper");
+		EffectFile.Trail surface = (EffectFile.Trail) layers.get(4);
+		helper.assertValueEqual(List.of(0x5A0A00, 0xFF5A00, 0xFFD040), surface.ramp(), "ramp");
+		helper.assertValueEqual(0.12F, surface.rim(), "rim");
+		helper.assertValueEqual(0x66CCFF, surface.rimColor(), "rim_color");
+		helper.assertValueEqual(0.9F, surface.solid(), "solid");
+		helper.assertValueEqual(0.6F, surface.ragged(), "ragged");
+		helper.assertValueEqual(2F, surface.grain(), "grain");
+		helper.assertValueEqual(0.15F, surface.out(), "out");
+		EffectFile.Trail plain = (EffectFile.Trail) layers.get(3);
+		helper.assertValueEqual(EffectFile.Blend.NORMAL, plain.blend(), "default blend");
+		helper.assertValueEqual(List.of(), plain.ramp(), "default ramp");
+		helper.assertValueEqual(0F, plain.rim(), "default rim");
+		helper.assertValueEqual(0F, plain.solid(), "default solid");
+		helper.assertValueEqual(0F, plain.ragged(), "default ragged");
+		helper.assertValueEqual(1F, plain.grain(), "default grain");
+		helper.assertValueEqual(0.6F, trail.out(), "default out is linger");
 		helper.succeed();
 	}
 
