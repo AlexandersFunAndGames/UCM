@@ -24,12 +24,13 @@ public final class Ribbon {
 	}
 
 	private final List<Sample> samples = new ArrayList<>();
-	private final float linger, width;
+	private final float linger, width, taper;
 	private final int color, endColor;
 
-	public Ribbon(float linger, float width, int color, int endColor) {
+	public Ribbon(float linger, float width, float taper, int color, int endColor) {
 		this.linger = linger;
 		this.width = width;
+		this.taper = taper;
 		this.color = color;
 		this.endColor = endColor;
 	}
@@ -74,9 +75,10 @@ public final class Ribbon {
 				float along = length > 0 ? (float) ((newest - Mth.lerp(t, old.time, young.time)) / length) : 0;
 				int argb = (int) Math.round(fade * (1 - along) * 255) << 24 | FastColor.ARGB32.lerp(along, color, endColor) & 0xFFFFFF;
 				int light = t < 0.5F ? old.light : young.light;
+				Vec3 from = base.add(whole.scale((1 - width) / 2)), to = base.add(whole.scale((1 + width) / 2));
 				Vertex[] edge = {
-					new Vertex(base.add(whole.scale((1 - width) / 2)), along, 0, argb, light),
-					new Vertex(base.add(whole.scale((1 + width) / 2)), along, 1, argb, light)
+					new Vertex(from.lerp(to, taper * along), along, 0, argb, light),
+					new Vertex(to, along, 1, argb, light)
 				};
 				if (side != null) {
 					quads.add(side[0]);

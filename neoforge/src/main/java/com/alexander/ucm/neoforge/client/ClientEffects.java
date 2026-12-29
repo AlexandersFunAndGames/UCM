@@ -242,7 +242,7 @@ public final class ClientEffects {
 					case EffectFile.Sound sound -> play(sound);
 					case EffectFile.Particles particles -> {
 						if (anchor == null || particles.anchor() == EffectFile.Anchor.Point.ENTITY) spawn(particles, position());
-						else waiting.add(new Waiting(this, particles, AnchorPoints.follow(anchor, particles.hand(), particles.anchor())));
+						else waiting.add(new Waiting(this, particles, AnchorPoints.follow(anchor, particles.hand(), particles.anchor(), EffectFile.Edge.MIDDLE)));
 					}
 					case EffectFile.Trail trail -> lay(trail);
 					case EffectFile.Hitstop hitstop -> HitFeel.hitstop(hitstop, anchor, source, life.get(hitstop.length()));

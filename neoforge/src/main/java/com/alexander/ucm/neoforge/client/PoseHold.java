@@ -46,7 +46,7 @@ public final class PoseHold {
 		return hold != null && hold.running(now) ? playing.freeze(now, hold.end - now) : playing;
 	}
 
-	static boolean held(Entity entity) {
+	public static boolean held(Entity entity) {
 		PoseHold hold = HOLDS.get(entity);
 		return hold != null && hold.running(HitFeel.now());
 	}

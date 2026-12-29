@@ -43,6 +43,7 @@ class EffectForm {
 	private static final List<String> HELD = List.of("hand", "blade_base", "blade_tip");
 	private static final List<String> HANDS = List.of("main", "off");
 	private static final List<String> BLENDS = List.of("add", "normal");
+	private static final List<String> EDGES = List.of("trailing", "middle");
 	private static final List<String> LOOKS = List.of("tint", "flash", "vignette", "texture", "bars");
 
 	private final BlockView view;
@@ -165,11 +166,13 @@ class EffectForm {
 		anchor(column, i, layer, "from", "blade_base");
 		anchor(column, i, layer, "to", "blade_tip");
 		row(column, "hand", option(i, "hand", layer.get("hand"), HANDS, "ucm.editor.hand."));
+		row(column, "edge", option(i, "edge", layer.get("edge"), EDGES, "ucm.editor.effects.edge."));
 		row(column, "color", color(i, "color", layer.get("color"), Component.literal("#ffffff")));
 		row(column, "end_color", color(i, "end_color", layer.get("end_color"), Component.translatable("ucm.editor.particles.same")));
 		row(column, "alpha", number(i, layer, "alpha", "0.8"));
 		row(column, "linger", number(i, layer, "linger", "0.2"));
 		row(column, "width", number(i, layer, "width", "1"));
+		row(column, "taper", number(i, layer, "taper", "0"));
 		row(column, "texture", texture(i, layer.get("texture")));
 		row(column, "blend", option(i, "blend", layer.get("blend"), BLENDS, "ucm.editor.effects.blend."));
 		row(column, "glow", flag(i, layer, "glow", true));

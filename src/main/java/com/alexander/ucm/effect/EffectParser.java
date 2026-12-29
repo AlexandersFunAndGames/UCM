@@ -37,8 +37,8 @@ final class EffectParser {
 	private static final Set<String> SOUND_KEYS = keys("sound", "volume", "pitch", "pitch_spread", "source", "follow", "loop", "fade_in", "fade_out");
 	private static final Set<String> PARTICLE_KEYS = keys("particle", "count", "offset", "spread", "motion", "follow", "every", "until", "values", "anchor",
 		"hand");
-	private static final Set<String> TRAIL_KEYS = keys("length", "from", "to", "hand", "color", "end_color", "alpha", "linger", "width", "texture",
-		"blend", "glow");
+	private static final Set<String> TRAIL_KEYS = keys("length", "from", "to", "hand", "color", "end_color", "alpha", "linger", "width", "taper",
+		"texture", "blend", "glow", "edge");
 	private static final Set<String> HITSTOP_KEYS = keys("length", "jitter", "who");
 	private static final Set<String> FLASH_KEYS = keys("color", "strength", "length", "who");
 	private static final Set<String> CAMERA_KEYS = keys("shake", "punch", "fov", "length", "who");
@@ -185,8 +185,9 @@ final class EffectParser {
 		return new EffectFile.Trail(seconds(json, at, "time", LONGEST), filter(json, at), seconds(json, at, "length", LONGEST),
 			anchor(json, at, "from", EffectFile.Anchor.Point.BLADE_BASE), anchor(json, at, "to", EffectFile.Anchor.Point.BLADE_TIP), hand(json, at),
 			color, color(json, at, "end_color", color), number(json, at, "alpha", 0.8F, 0, 1), ranged(json, at, "linger", 0.2F, 0.05F, 2),
-			ranged(json, at, "width", 1, 0.1F, 4), json.has("texture") ? parser.id(json.get("texture"), at + "texture", ResourceLocation.DEFAULT_NAMESPACE) : null,
-			blend(json, at, EffectFile.Blend.ADD), !json.has("glow") || flag(json, at, "glow"));
+			ranged(json, at, "width", 1, 0.1F, 4), ranged(json, at, "taper", 0, 0, 1),
+			json.has("texture") ? parser.id(json.get("texture"), at + "texture", ResourceLocation.DEFAULT_NAMESPACE) : null,
+			blend(json, at, EffectFile.Blend.ADD), !json.has("glow") || flag(json, at, "glow"), edge(json, at));
 	}
 
 	@Nullable
@@ -252,6 +253,14 @@ final class EffectParser {
 		if (blend.equals("normal")) return EffectFile.Blend.NORMAL;
 		if (!blend.equals("add")) parser.fail(at + "blend", "use \"add\" or \"normal\"");
 		return EffectFile.Blend.ADD;
+	}
+
+	private EffectFile.Edge edge(JsonObject json, String at) {
+		if (!json.has("edge")) return EffectFile.Edge.TRAILING;
+		String edge = json.get("edge") instanceof JsonPrimitive p ? p.getAsString() : "";
+		if (edge.equals("middle")) return EffectFile.Edge.MIDDLE;
+		if (!edge.equals("trailing")) parser.fail(at + "edge", "use \"trailing\" or \"middle\"");
+		return EffectFile.Edge.TRAILING;
 	}
 
 	private EffectFile.Hitstop hitstop(JsonObject json, String at) {

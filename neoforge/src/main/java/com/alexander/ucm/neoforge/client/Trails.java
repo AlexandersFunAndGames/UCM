@@ -132,8 +132,8 @@ public final class Trails {
 		private Laying(Entity entity, EffectFile.Trail layer) {
 			this.entity = entity;
 			this.layer = layer;
-			from = AnchorPoints.follow(entity, layer.hand(), layer.from());
-			to = AnchorPoints.follow(entity, layer.hand(), layer.to());
+			from = AnchorPoints.follow(entity, layer.hand(), layer.from(), layer.edge());
+			to = AnchorPoints.follow(entity, layer.hand(), layer.to(), layer.edge());
 		}
 
 		void alpha(float alpha) {
@@ -154,11 +154,11 @@ public final class Trails {
 
 		private void sample(boolean hand) {
 			if (stopped || !from.drawn() || !to.drawn() || from.firstPerson() != hand || to.firstPerson() != hand) return;
-			if (!UCMClientConfig.WEAPON_TRAILS.get()) return;
+			if (!UCMClientConfig.WEAPON_TRAILS.get() || !from.sided() || !to.sided()) return;
 			Vec3 start = hand ? inHand(from) : from.world(), end = hand ? inHand(to) : to.world();
 			// no flat sheet across a teleport or frames out of view
 			if (strips.isEmpty() || strips.getLast().hand != hand || sampled != frame - 1 || start.distanceToSqr(base) > 16)
-				strips.add(new Strip(new Ribbon(layer.linger(), layer.width(), layer.color(), layer.endColor()), hand));
+				strips.add(new Strip(new Ribbon(layer.linger(), layer.width(), layer.taper(), layer.color(), layer.endColor()), hand));
 			sampled = frame;
 			base = start;
 			int light = LightTexture.FULL_BRIGHT;

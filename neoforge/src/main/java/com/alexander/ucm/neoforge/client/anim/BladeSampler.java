@@ -33,8 +33,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 public final class BladeSampler {
@@ -46,12 +48,20 @@ public final class BladeSampler {
 	private static final FirstPerson.Hand RIGHT = new FirstPerson.Hand(), LEFT = new FirstPerson.Hand();
 	private static final Shape[] SHAPES = new Shape[2];
 	// right then left, weak so reloaded models drop out
-	private static final List<Map<BakedModel, Map<Item, Line>>> LINES = List.of(new WeakHashMap<>(), new WeakHashMap<>());
+	private static final List<Map<BakedModel, Map<Item, Drawn>>> LINES = List.of(new WeakHashMap<>(), new WeakHashMap<>());
+	// how much of a motion is sideways, below the first it's a thrust, past the second the edge is all the way out
+	private static final float THRUST = 0.3F, SIDEWAYS = 0.6F;
+	// a pointed tip has its shoulder a few pixels down, and a diagonal sprite's steps are up to 1.5 long
+	private static final float POINT = 3 / 16F, STEP = 1.5F / 16;
 
 	private record Shape(BakedModel model, List<Vector3f> corners) {
 	}
 
 	public record Line(Vector3f base, Vector3f tip) {
+	}
+
+	// corners are only the ones ends() kept, in item model space like the line
+	public record Drawn(Line line, List<Vector3f> corners) {
 	}
 
 	public static List<Blade> sample(AbstractClientPlayer player, InteractionHand hand, Animation animation, Map<String, Float> values,
@@ -145,7 +155,7 @@ public final class BladeSampler {
 	}
 
 	// the line along a held item, from how its model is drawn
-	public static Line line(LivingEntity holder, ItemStack held, boolean right) {
+	public static Drawn drawnLine(LivingEntity holder, ItemStack held, boolean right) {
 		BakedModel model = Minecraft.getInstance().getItemRenderer().getModel(held, holder.level(), holder, holder.getId());
 		return LINES.get(right ? 0 : 1).computeIfAbsent(model, m -> new HashMap<>()).computeIfAbsent(held.getItem(), item -> {
 			PoseStack display = new PoseStack();
@@ -153,10 +163,11 @@ public final class BladeSampler {
 			Matrix4f shown = display.last().pose();
 			List<Vector3f> drawn = shown.determinant() == 0 ? List.of() : drawn(model, held, right);
 			// a display scaled to nothing has no inverse, and some item renderers skip our buffer
-			if (drawn.isEmpty()) return line(List.of(TIP), HILT, new Vector3f(0, 1, 0));
+			if (drawn.isEmpty()) return new Drawn(line(List.of(TIP), HILT, new Vector3f(0, 1, 0)), drawn);
 			Matrix4f back = shown.invert(new Matrix4f());
 			// +y after the display transform points forward out of the fist
-			return line(drawn, back.transformPosition(new Vector3f()), back.transformDirection(new Vector3f(0, 1, 0)));
+			Line line = line(drawn, back.transformPosition(new Vector3f()), back.transformDirection(new Vector3f(0, 1, 0)));
+			return new Drawn(line, ends(drawn, line));
 		});
 	}
 
@@ -177,6 +188,73 @@ public final class BladeSampler {
 		}
 		tip.div(count);
 		return new Line(grip.lerp(tip, 0.3F, new Vector3f()), tip);
+	}
+
+	// the few points the edge can pick from, four corners a quad in order
+	public static List<Vector3f> ends(List<Vector3f> corners, Line line) {
+		Vector3f axis = line.tip().sub(line.base(), new Vector3f()).normalize();
+		float base = line.base().dot(axis), end = base;
+		for (Vector3f corner : corners) end = Math.max(end, corner.dot(axis));
+		Set<Vector3f> ends = new LinkedHashSet<>();
+		// whole quads only, a custom renderer can leave loose vertices
+		for (int i = 0; i < corners.size() / 4 * 4; i++) {
+			Vector3f corner = corners.get(i), next = corners.get(i - i % 4 + (i + 1) % 4);
+			// where this side of the quad crosses the base
+			float below = corner.dot(axis) - base, above = next.dot(axis) - base;
+			if (corner.dot(axis) >= end - POINT || below >= 0 && below <= STEP) ends.add(snapped(new Vector3f(corner)));
+			if (below * above <= 0 && below != above) ends.add(snapped(corner.lerp(next, below / (below - above), new Vector3f())));
+		}
+		return List.copyOf(ends);
+	}
+
+	// so a shared side only counts once
+	private static Vector3f snapped(Vector3f point) {
+		return point.mul(4096).round().div(4096);
+	}
+
+	// a swing flat on to the blade still slides it across your screen, this is that part of it. eye is in item model space
+	public static Vector3f seen(Vector3f motion, Line line, Vector3f eye) {
+		Vector3f axis = line.tip().sub(line.base(), new Vector3f());
+		Vector3f side = line.tip().sub(eye, new Vector3f()).cross(axis).normalize();
+		return side.mul(motion.dot(side));
+	}
+
+	// the line moved out to the side of the item it moves away from, motion is in item model space and at most 1 long
+	public static Line edge(List<Vector3f> ends, Line line, Vector3f motion) {
+		Vector3f axis = line.tip().sub(line.base(), new Vector3f()).normalize();
+		Vector3f side = axis.mul(-motion.dot(axis), new Vector3f()).add(motion);
+		float share = side.length();
+		// also catches no motion at all
+		if (!(share > THRUST)) return line;
+		side.normalize();
+		float blend = (float) Mth.smoothstep(Math.min((share - THRUST) / (SIDEWAYS - THRUST), 1));
+
+		float base = line.base().dot(axis), end = base;
+		for (Vector3f point : ends) end = Math.max(end, point.dot(axis));
+		Vector3f low = trailing(ends, axis, side, base - 0.001F, base + STEP, line.base());
+		low.add(axis.mul(base - low.dot(axis), new Vector3f()));
+		// leaning forward, so a straight edge still ends at the tip
+		Vector3f tip = trailing(ends, axis, axis.mul(-0.5F, new Vector3f()).add(side), end - POINT, end, line.tip());
+		return new Line(line.base().lerp(low, blend, new Vector3f()), line.tip().lerp(tip, blend, new Vector3f()));
+	}
+
+	// the middle of the points furthest against side, fading out over half a pixel, so it glides from corner to corner
+	private static Vector3f trailing(List<Vector3f> points, Vector3f axis, Vector3f side, float from, float to, Vector3f none) {
+		float least = Float.MAX_VALUE;
+		for (Vector3f point : points) {
+			float along = point.dot(axis);
+			if (along >= from && along <= to) least = Math.min(least, point.dot(side));
+		}
+		Vector3f middle = new Vector3f();
+		float total = 0;
+		for (Vector3f point : points) {
+			float along = point.dot(axis), off = (point.dot(side) - least) * 32;
+			if (along < from || along > to || off >= 1) continue;
+			float weight = 1 - (float) Mth.smoothstep(off);
+			middle.fma(weight, point);
+			total += weight;
+		}
+		return total == 0 ? new Vector3f(none) : middle.div(total);
 	}
 
 	public static Matrix4f gripped(LivingEntity holder, ItemStack held, boolean right) {

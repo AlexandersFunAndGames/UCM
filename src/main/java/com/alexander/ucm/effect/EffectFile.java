@@ -71,6 +71,11 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 		ADD, NORMAL
 	}
 
+	// where a trail leaves the held item, its outline or its middle line
+	public enum Edge {
+		TRAILING, MIDDLE
+	}
+
 	// source is null for the entity's own
 	public record Sound(float time, Filter filter, List<Choice> sounds, FormulaNumber volume, FormulaNumber pitch, float pitchSpread, @Nullable SoundSource source,
 			boolean follow, boolean loop, float fadeIn, float fadeOut) implements Layer {
@@ -86,7 +91,7 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 
 	// colors are 0xRRGGBB, color at the new end. texture is a sprite like a particle file's
 	public record Trail(float time, Filter filter, float length, Anchor from, Anchor to, InteractionHand hand, int color, int endColor,
-			FormulaNumber alpha, float linger, float width, @Nullable ResourceLocation texture, Blend blend, boolean glow) implements Layer {
+			FormulaNumber alpha, float linger, float width, float taper, @Nullable ResourceLocation texture, Blend blend, boolean glow, Edge edge) implements Layer {
 	}
 
 	public record Hitstop(float time, Filter filter, FormulaNumber length, float jitter, Who who) implements Layer {

@@ -240,19 +240,23 @@ public class EffectTests {
 		Scripts scripts = MoveTests.load(helper, "effects/slash", """
 				{"layers": [
 					{"type": "trail", "length": 0.35, "from": {"bone": "right_arm", "offset": [0, -10, 0]}, "hand": "off",
-						"color": "#66ccff", "blend": "normal", "texture": "mypack:slash"},
+						"color": "#66ccff", "blend": "normal", "texture": "mypack:slash", "edge": "middle", "taper": 0.5},
 					{"type": "particle", "particle": "minecraft:flame", "anchor": "blade_tip"},
-					{"type": "particle", "particle": "minecraft:flame", "anchor": {"point": "blade_tip", "offset": [0, 2, 0]}}]}""",
+					{"type": "particle", "particle": "minecraft:flame", "anchor": {"point": "blade_tip", "offset": [0, 2, 0]}},
+					{"type": "trail"}]}""",
 			"effects/grounded", "{\"layers\": [{\"type\": \"trail\", \"from\": {\"point\": \"entity\"}}]}",
 			"effects/joint", "{\"layers\": [{\"type\": \"trail\", \"to\": {\"point\": \"elbow\"}}]}",
 			"effects/anchor", "{\"layers\": [{\"type\": \"particle\", \"particle\": \"minecraft:flame\", \"anchor\": \"elbow\"}]}",
 			"effects/blend", "{\"layers\": [{\"type\": \"trail\", \"blend\": \"glow\"}]}",
 			"effects/hand", "{\"layers\": [{\"type\": \"trail\", \"hand\": \"left\"}]}",
-			"effects/end", "{\"layers\": [{\"type\": \"trail\", \"end_color\": \"blue\"}]}");
+			"effects/edge", "{\"layers\": [{\"type\": \"trail\", \"edge\": \"back\"}]}",
+			"effects/end", "{\"layers\": [{\"type\": \"trail\", \"end_color\": \"blue\"}]}",
+			"effects/taper", "{\"layers\": [{\"type\": \"trail\", \"taper\": 1.5}]}");
 		Map<String, String> errors = new HashMap<>();
 		scripts.errors().forEach(error -> errors.put(error.file().getPath(), error.path()));
 		helper.assertValueEqual(Map.of("effects/anchor", "layers[0].anchor", "effects/blend", "layers[0].blend", "effects/hand", "layers[0].hand",
-			"effects/end", "layers[0].end_color", "effects/grounded", "layers[0].from.point", "effects/joint", "layers[0].to.point"), errors, "files with errors");
+			"effects/end", "layers[0].end_color", "effects/edge", "layers[0].edge", "effects/grounded", "layers[0].from.point", "effects/joint", "layers[0].to.point",
+			"effects/taper", "layers[0].taper"), errors, "files with errors");
 		List<EffectFile.Layer> layers = scripts.effects().get(ResourceLocation.parse("ucmgametest:slash")).layers();
 		EffectFile.Trail trail = (EffectFile.Trail) layers.get(0);
 		helper.assertValueEqual(new EffectFile.Anchor.Bone("right_arm", new Vec3(0, -10, 0)), trail.from(), "from");
@@ -261,6 +265,10 @@ public class EffectTests {
 		helper.assertValueEqual(EffectFile.Anchor.Point.BLADE_TIP, ((EffectFile.Particles) layers.get(1)).anchor(), "particle anchor");
 		helper.assertValueEqual(new EffectFile.Anchor.Moved(EffectFile.Anchor.Point.BLADE_TIP, new Vec3(0, 2, 0)),
 			((EffectFile.Particles) layers.get(2)).anchor(), "moved anchor");
+		helper.assertValueEqual(EffectFile.Edge.MIDDLE, trail.edge(), "edge");
+		helper.assertValueEqual(EffectFile.Edge.TRAILING, ((EffectFile.Trail) layers.get(3)).edge(), "default edge");
+		helper.assertValueEqual(0.5F, trail.taper(), "taper");
+		helper.assertValueEqual(0F, ((EffectFile.Trail) layers.get(3)).taper(), "default taper");
 		helper.succeed();
 	}
 
