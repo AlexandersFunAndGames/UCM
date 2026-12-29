@@ -115,7 +115,7 @@ public class BlockTests {
 		helper.assertValueEqual(1, helper.getEntities(EntityType.ITEM, AT, 1.5).size(), "dropped items");
 
 		helper.setBlock(AT, Blocks.STONE);
-		assertError(helper, "expected a world, but the value is empty", () -> call(helper, scripts, "smash", null, at, true));
+		assertError(helper, "expected a level, but the value is empty", () -> call(helper, scripts, "smash", null, at, true));
 		assertError(helper, "there's no breaker", () -> call(helper, scripts, "mine", helper.getLevel(), at, null));
 		helper.assertBlockPresent(Blocks.STONE, AT);
 		ItemStack pickaxe = new ItemStack(Items.DIAMOND_PICKAXE);

@@ -110,9 +110,9 @@ public class CustomParticleTests {
 		try {
 			elsewhere.function(ResourceLocation.fromNamespaceAndPath("ucmgametest", "elsewhere")).invoke(new Ctx(0, 100_000),
 				helper.getLevel().getServer().getLevel(Level.NETHER), at, pig);
-			helper.fail("no error for following into another world");
+			helper.fail("no error for following into another level");
 		} catch (ScriptException e) {
-			helper.assertTrue(e.getMessage().contains(": follow "), "following into another world gave: " + e.getMessage());
+			helper.assertTrue(e.getMessage().contains(": follow "), "following into another level gave: " + e.getMessage());
 		}
 		helper.succeed();
 	}

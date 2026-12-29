@@ -159,7 +159,7 @@ public final class Effects {
 		ValueNode<?> texture = a.value("texture"), at = a.value("at");
 		boolean atEntity = ENTITY.accepts(a.type("at"));
 		if (!atEntity && a.type("at") != VEC3) throw a.error("at", "needs an entity or a position, but this is " + a.type("at").words());
-		if (!atEntity && !a.has("level")) throw a.error("level", "missing, spawning at a position needs a world, like $level");
+		if (!atEntity && !a.has("level")) throw a.error("level", "missing, spawning at a position needs a level, like $level");
 		ValueNode<?> level = atEntity ? null : a.value("level");
 		ValueNode<?> position = atEntity ? null : a.value("at", VEC3);
 		NumberNode count = a.number("count"), speedSpread = a.number("speed_spread"), gravity = a.number("gravity"), drag = a.number("drag");
@@ -194,7 +194,7 @@ public final class Effects {
 			if (follow != null) {
 				followed = (Entity) follow.eval(c);
 				if (followed == null) throw new ScriptException("\"follow\" is empty", where.get("follow"));
-				if (followed.level() != l) throw new ScriptException("follow is in another world", where.get("follow"));
+				if (followed.level() != l) throw new ScriptException("follow is in another level", where.get("follow"));
 			}
 			int n = (int) within("count", count, 1, CustomParticle.MAX_COUNT, c, where);
 			float begin = within("size", size, 0, CustomParticle.MAX_SIZE, c, where);
@@ -268,7 +268,7 @@ public final class Effects {
 			};
 		}
 		if (atType != VEC3) throw a.error("at", "needs an entity or a position, but this is " + atType.words());
-		if (!a.has("level")) throw a.error("level", "missing, playing at a position needs a world, like $level");
+		if (!a.has("level")) throw a.error("level", "missing, playing at a position needs a level, like $level");
 		ValueNode<?> level = a.value("level");
 		SoundSource category = source == null ? SoundSource.NEUTRAL : source;
 		ValueNode<?> position = a.value("at", VEC3);

@@ -39,6 +39,8 @@ public interface IdSource {
 			case VALUE_TYPE -> Component.translatable("ucm.editor.type." + id);
 			case HAND -> Component.translatable("ucm.editor.hand." + id);
 			case SLOT -> Component.translatable("ucm.editor.slot." + id);
+			case OPERATION -> Component.translatable("ucm.editor.operation." + id);
+			case COMBINE -> Component.translatable("ucm.editor.combine." + id);
 			default -> Component.literal(id);
 		};
 	}

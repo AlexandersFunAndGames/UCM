@@ -248,7 +248,7 @@ public final class Entities {
 		ValueType atType = a.type("at");
 		boolean around = ENTITY.accepts(atType);
 		if (!around && atType != VEC3) throw a.error("at", "needs an entity or a position, but this is " + atType.words());
-		if (!around && !a.has("level")) throw a.error("level", "missing, searching around a position needs a world, like $level");
+		if (!around && !a.has("level")) throw a.error("level", "missing, searching around a position needs a level, like $level");
 		ValueNode<?> level = around ? null : a.value("level");
 		NumberNode radius = a.number("radius");
 		Where where = a.where();
