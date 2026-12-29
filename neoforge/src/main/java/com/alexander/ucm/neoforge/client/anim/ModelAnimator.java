@@ -79,6 +79,7 @@ public final class ModelAnimator {
 		posed = model;
 		List<Bone> copied = RecordedCopies.takeTouched();
 		MobPose.start(model, entity);
+		AnchorPoints.posed(model, entity);
 		double now = entity.level().getGameTime() + (double) partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), now);
 		return playing == null ? copied : pose(model, entity, playing, now, partialTick, copied == null ? new ArrayList<>() : copied);

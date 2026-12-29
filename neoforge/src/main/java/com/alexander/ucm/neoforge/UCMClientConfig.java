@@ -43,6 +43,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.hit_flash")
 		.define("hit_flash", true);
 
+	public static final ModConfigSpec.BooleanValue WEAPON_TRAILS = BUILDER
+		.comment("Effects can draw a trail behind a swinging weapon or limb. Off hides them")
+		.translation("ucm.configuration.weapon_trails")
+		.define("weapon_trails", true);
+
 	public static final ModConfigSpec.DoubleValue FOV_KICK = BUILDER
 		.comment("How much effects can change your field of view for a moment. 0 turns it off")
 		.translation("ucm.configuration.fov_kick")

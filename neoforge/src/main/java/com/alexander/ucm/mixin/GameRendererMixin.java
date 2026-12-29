@@ -1,16 +1,22 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.client.Trails;
+import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.PunchyCompat;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Camera;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
@@ -20,5 +26,12 @@ public abstract class GameRendererMixin {
 		MultiBufferSource.BufferSource buffers, LocalPlayer player, int light, Operation<Void> original) {
 		if (FirstPerson.punchy()) PunchyCompat.seeThrough(() -> original.call(renderer, partialTick, pose, buffers, player, light), buffers);
 		else original.call(renderer, partialTick, pose, buffers, player, light);
+	}
+
+	// also runs with the gui hidden, the first person body still draws then
+	@Inject(method = "renderItemInHand", at = @At(value = "INVOKE", target = "Lorg/joml/Matrix4fStack;popMatrix()Lorg/joml/Matrix4fStack;"))
+	private void ucm$handsDrawn(Camera camera, float partialTick, Matrix4f view, CallbackInfo ci) {
+		AnchorPoints.handsDrawn();
+		Trails.hands();
 	}
 }

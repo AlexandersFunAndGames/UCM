@@ -1,5 +1,6 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.alexander.ucm.neoforge.client.move.LocalAttacks;
@@ -12,6 +13,7 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
@@ -135,6 +137,18 @@ public abstract class ItemInHandRendererMixin {
 		// the item's grip is at 0 0 0 here, vanilla pops this pose right after
 		if (item != null) item.transform(pose, 0, 0, 0);
 		FirstPerson.blend(entity, stack, context, left, pose);
+		AnchorPoints.item(entity, stack, context, left, pose);
 		original.call(renderer, entity, stack, context, left, pose, buffers, light);
+	}
+
+	// the arm still has the angles it was drawn with
+	@Inject(method = "renderPlayerArm", at = @At("RETURN"))
+	private void ucm$fist(PoseStack pose, MultiBufferSource buffers, int light, float equip, float swing, HumanoidArm side, CallbackInfo ci) {
+		if (!AnchorPoints.wanted(minecraft.player)) return;
+		var renderer = (PlayerRenderer) minecraft.getEntityRenderDispatcher().<AbstractClientPlayer>getRenderer(minecraft.player);
+		pose.pushPose();
+		renderer.getModel().translateToHand(side, pose);
+		AnchorPoints.fist(minecraft.player, side, pose);
+		pose.popPose();
 	}
 }

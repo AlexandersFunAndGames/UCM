@@ -6,8 +6,10 @@ import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.ClientParticles;
 import com.alexander.ucm.neoforge.client.HitFlash;
+import com.alexander.ucm.neoforge.client.Trails;
 import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.WorldAssets;
+import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
@@ -78,6 +80,7 @@ public class UCMNeoForgeClient {
 		});
 		modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerEntityRenderer(UCMEntities.THROWN_WEAPON, ThrownWeaponRenderer::new));
 		modEventBus.addListener(SeeThrough::register);
+		modEventBus.addListener(Trails::register);
 		modEventBus.addListener(WorldAssets::register);
 		if (ModList.get().isLoaded("punchy")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(PunchyCompat::register));
 		sessionListeners();
@@ -177,9 +180,12 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, HitFeedback::camera);
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFov.class, HitFeedback::fov);
 		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, HitFlash::frame);
+		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, event -> ClientEffects.frameDrawn());
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, CameraRows::camera);
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, event -> {
+			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) AnchorPoints.beginFrame(event);
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) SeeThrough.composite();
+			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) Trails.world(event);
 			// fancy rain and clouds draw after particles, the depth from cover() keeps them off the body
 			if (event.getStage() == (Minecraft.useShaderTransparency() ? RenderLevelStageEvent.Stage.AFTER_LEVEL : RenderLevelStageEvent.Stage.AFTER_PARTICLES))
 				SeeThrough.cover();

@@ -6,6 +6,7 @@ import com.alexander.ucm.effect.HeldEffects;
 import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.neoforge.UCMAttachments;
+import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.script.CustomParticle;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonElement;
@@ -37,6 +38,7 @@ import java.util.Set;
 
 public final class ClientEffects {
 	private static final List<Running> running = new ArrayList<>();
+	private static final List<Waiting> waiting = new ArrayList<>();
 	private static Map<ResourceLocation, EffectFile> effects = Map.of();
 
 	public static void load(Map<ResourceLocation, String> sent) {
@@ -85,7 +87,7 @@ public final class ClientEffects {
 			if (file == null || kept.contains(id)) return;
 			int age = (int) Math.max(0, entity.level().getGameTime() - held.start());
 			Running effect = new Running(file, entity, Vec3.ZERO, held.values(), null, null, true, age);
-			effect.joinLoops();
+			effect.joinLate();
 			effect.tick();
 			running.add(effect);
 		});
@@ -103,11 +105,24 @@ public final class ClientEffects {
 		Minecraft minecraft = Minecraft.getInstance();
 		// the particle engine stops in a tick freeze, its queue would only grow
 		if (minecraft.isPaused() || minecraft.level == null || !minecraft.level.tickRateManager().runsNormally()) return;
+		Trails.tick();
 		running.removeIf(effect -> !effect.tick());
+	}
+
+	// ticks come before the frame that knows where the anchors are
+	public static void frameDrawn() {
+		for (Waiting next : waiting) {
+			if (next.spot.drawn()) next.effect.spawn(next.layer, next.spot.world());
+			next.spot.stop();
+		}
+		waiting.clear();
 	}
 
 	public static void clear() {
 		running.clear();
+		waiting.clear();
+		Trails.clear();
+		AnchorPoints.clear();
 		PoseHold.clear();
 		HitFlash.clear();
 	}
@@ -115,6 +130,13 @@ public final class ClientEffects {
 	public static void reset() {
 		clear();
 		effects = Map.of();
+	}
+
+	private record Waiting(Running effect, EffectFile.Particles layer, AnchorPoints.Spot spot) {
+	}
+
+	// end is the age it stops laying at
+	private record Ribboned(EffectFile.Trail layer, Trails.Laying laying, int end) {
 	}
 
 	private static final class Running {
@@ -130,6 +152,7 @@ public final class ClientEffects {
 		private final boolean held;
 		private final int fadeOut;
 		private final List<LayerSound> loops = new ArrayList<>();
+		private final List<Ribboned> trails = new ArrayList<>();
 		private int age;
 		private int stoppedAt = -1;
 
@@ -146,6 +169,7 @@ public final class ClientEffects {
 			int longest = 0;
 			for (EffectFile.Layer layer : file.layers()) {
 				if (layer instanceof EffectFile.Sound sound) longest = Math.max(longest, ticks(sound.fadeOut()));
+				if (layer instanceof EffectFile.Trail trail) longest = Math.max(longest, fadeTicks(trail));
 			}
 			fadeOut = longest;
 		}
@@ -154,36 +178,43 @@ public final class ClientEffects {
 			return Math.round(seconds * 20);
 		}
 
+		private static int fadeTicks(EffectFile.Trail trail) {
+			return Mth.ceil(trail.linger() * 20) + 1;
+		}
+
 		private boolean holds(Entity entity) {
 			return held && stoppedAt < 0 && anchor == entity;
 		}
 
-		// it stays around until its sounds have faded
+		// it stays around until its sounds and trails have faded
 		private void stop() {
 			if (stoppedAt < 0) stoppedAt = age;
+			trails.forEach(trail -> trail.laying.stop());
 		}
 
-		// loops that began before this player saw the entity
-		private void joinLoops() {
+		// loops and trails that began before this player saw the entity
+		private void joinLate() {
 			life.age(age);
 			for (EffectFile.Layer layer : file.layers()) {
 				if (layer instanceof EffectFile.Sound sound && sound.loop() && ticks(sound.time()) < age && wanted(sound)) play(sound);
+				if (layer instanceof EffectFile.Trail trail && ticks(trail.time()) < age && wanted(trail)) lay(trail);
 			}
 		}
 
 		// false once there is nothing left to do
 		private boolean tick() {
 			if (anchor != null && anchor.isRemoved()) {
-				if (!held) return false;
 				stop();
+				if (!held) return false;
 			}
 			life.age(age);
+			trails.forEach(trail -> trail.laying.alpha(life.get(trail.layer.alpha())));
 			if (stoppedAt >= 0) {
 				age++;
 				return age - stoppedAt < fadeOut;
 			}
 			if (age % 20 == 0) restartLoops();
-			boolean waiting = held;
+			boolean more = held;
 			for (EffectFile.Layer layer : file.layers()) {
 				int start = ticks(layer.time()), last = start, every = 0;
 				if (layer instanceof EffectFile.Particles particles && particles.every() > 0) {
@@ -191,20 +222,38 @@ public final class ClientEffects {
 					if (particles.until() > 0) last = Math.max(start, ticks(particles.until()));
 					else if (held) last = Integer.MAX_VALUE;
 				}
-				waiting |= last > age;
+				more |= last > age;
 				boolean again = every > 0 && age > start && age <= last && (age - start) % every == 0;
 				if (age != start && !again || !wanted(layer)) continue;
 				switch (layer) {
 					case EffectFile.Sound sound -> play(sound);
-					case EffectFile.Particles particles -> spawn(particles);
+					case EffectFile.Particles particles -> {
+						if (anchor == null || particles.anchor() == EffectFile.Anchor.Point.ENTITY) spawn(particles, position());
+						else waiting.add(new Waiting(this, particles, AnchorPoints.follow(anchor, particles.hand(), particles.anchor())));
+					}
+					case EffectFile.Trail trail -> lay(trail);
 					case EffectFile.Hitstop hitstop -> HitFeel.hitstop(hitstop, anchor, source, life.get(hitstop.length()));
 					case EffectFile.Flash flash -> HitFeel.flash(flash, anchor, source, life.get(flash.strength()));
 					case EffectFile.Camera camera -> HitFeel.camera(camera, anchor, position(), source, life.get(camera.shake()),
 						life.get(camera.punch()), life.get(camera.fov()));
 				}
 			}
+			for (Ribboned trail : trails) {
+				if (age >= trail.end) trail.laying.stop();
+				more |= age - fadeTicks(trail.layer) < trail.end;
+			}
 			age++;
-			return waiting;
+			return more;
+		}
+
+		private void lay(EffectFile.Trail layer) {
+			// length 0 lasts as long as a held effect, a one shot lays nothing then
+			if (anchor == null || layer.length() == 0 && !held) return;
+			int end = layer.length() == 0 ? Integer.MAX_VALUE : ticks(layer.time()) + ticks(layer.length());
+			if (age >= end) return;
+			Trails.Laying laying = Trails.lay(anchor, layer);
+			laying.alpha(life.get(layer.alpha()));
+			trails.add(new Ribboned(layer, laying, end));
 		}
 
 		private boolean wanted(EffectFile.Layer layer) {
@@ -272,21 +321,21 @@ public final class ClientEffects {
 			throw new IllegalStateException("no sound to pick");
 		}
 
-		private void spawn(EffectFile.Particles layer) {
+		private void spawn(EffectFile.Particles layer, Vec3 from) {
 			int count = (int) life.get(layer.count());
 			Vec3 offset = life.get(layer.offset()), spread = life.get(layer.spread()), motion = life.get(layer.motion());
 			if (layer.custom()) {
 				Map<String, Float> values = new LinkedHashMap<>();
 				layer.values().forEach((name, value) -> values.put(name, life.get(value)));
-				boolean follow = layer.follow() && anchor != null;
-				ClientParticles.spawn(new CustomParticle(layer.particle(), follow ? offset : position().add(offset), count, spread, motion,
+				boolean follow = layer.follow() && anchor != null && layer.anchor() == EffectFile.Anchor.Point.ENTITY;
+				ClientParticles.spawn(new CustomParticle(layer.particle(), follow ? offset : from.add(offset), count, spread, motion,
 					follow ? anchor.getId() : CustomParticle.NO_FOLLOW, false, values));
 				return;
 			}
 			ClientLevel level = Minecraft.getInstance().level;
 			RandomSource random = level.random;
 			SimpleParticleType type = (SimpleParticleType) BuiltInRegistries.PARTICLE_TYPE.get(layer.particle());
-			Vec3 pos = position().add(offset), speed = motion.scale(1.0 / 20);
+			Vec3 pos = from.add(offset), speed = motion.scale(1.0 / 20);
 			for (int i = 0; i < count; i++) {
 				level.addParticle(type, pos.x + random.nextGaussian() * spread.x, pos.y + random.nextGaussian() * spread.y,
 					pos.z + random.nextGaussian() * spread.z, speed.x, speed.y, speed.z);

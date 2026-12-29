@@ -1,5 +1,6 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
@@ -13,6 +14,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ArmedModel;
+import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
@@ -39,10 +41,32 @@ public abstract class ItemInHandLayerMixin {
 	private void ucm$sampleItems(PoseStack pose, MultiBufferSource buffers, int light, LivingEntity entity, float limbSwing, float limbSwingAmount, float partialTick, float age,
 		float headYaw, float headPitch, CallbackInfo ci) {
 		ModelAnimator.hands(entity, partialTick, ucm$items, p -> FirstPerson.body(p, entity));
+		if (AnchorPoints.drawing(entity)) ucm$fists(pose, entity);
 		if (entity != FirstPerson.drawing) return;
 		ArmedModel model = (ArmedModel) ((ItemInHandLayer<?, ?>) (Object) this).getParentModel();
 		SeeThrough.arms(pose, model);
 		FirstPerson.posed(model, pose, ucm$right, ucm$left);
+	}
+
+	// vanilla skips empty hands, so they never get to renderArmWithItem
+	@Unique
+	private void ucm$fists(PoseStack pose, LivingEntity entity) {
+		EntityModel<?> model = ((ItemInHandLayer<?, ?>) (Object) this).getParentModel();
+		for (HumanoidArm side : HumanoidArm.values()) {
+			boolean main = side == entity.getMainArm();
+			boolean empty = main ? entity.getMainHandItem().isEmpty() || EmptyHands.has(entity) : entity.getOffhandItem().isEmpty() || EmptyHands.off(entity);
+			if (!empty || entity == FirstPerson.drawing && !FirstPerson.showsArm(side)) continue;
+			pose.pushPose();
+			if (model.young) {
+				pose.translate(0, 0.75F, 0);
+				pose.scale(0.5F, 0.5F, 0.5F);
+			}
+			((ArmedModel) model).translateToHand(side, pose);
+			FirstPerson.Hand item = side == HumanoidArm.RIGHT ? ucm$right : ucm$left;
+			if (item.posed()) item.grip(pose, side);
+			AnchorPoints.fist(entity, side, pose);
+			pose.popPose();
+		}
 	}
 
 	@ModifyExpressionValue(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V", at = @At(value = "INVOKE",
@@ -71,8 +95,10 @@ public abstract class ItemInHandLayerMixin {
 		target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
 	private boolean ucm$bodyHolds(ItemInHandRenderer renderer, LivingEntity entity, ItemStack stack, ItemDisplayContext context, boolean left,
 		PoseStack pose, MultiBufferSource buffers, int light) {
-		if (entity != FirstPerson.drawing || entity != Minecraft.getInstance().player) return true;
-		if (!FirstPerson.holds(stack, left, pose)) return false;
+		boolean yours = entity == FirstPerson.drawing && entity == Minecraft.getInstance().player;
+		if (yours && !FirstPerson.holds(stack, left, pose)) return false;
+		if (AnchorPoints.drawing(entity)) AnchorPoints.item(entity, stack, context, left, pose);
+		if (!yours) return true;
 		SeeThrough.item(entity, stack, context, left, pose);
 		return true;
 	}

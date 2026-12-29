@@ -51,7 +51,7 @@ final class ParticleParser {
 		checkKeys(json, "", KEYS);
 		// formulas are checked against these
 		if (json.has("values")) values = values(json.get("values"));
-		ResourceLocation texture = json.has("texture") ? id(json.get("texture"), "texture", ResourceLocation.DEFAULT_NAMESPACE)
+		ResourceLocation texture = json.has("texture") ? parser.id(json.get("texture"), "texture", ResourceLocation.DEFAULT_NAMESPACE)
 			: parser.fail("texture", "missing \"texture\"");
 		Three motion = three(json, "motion", 0F, -MAX_SPEED, MAX_SPEED);
 		FormulaNumber speedSpread = number(json, "speed_spread", 0F, 0, MAX_SPEED);
@@ -75,12 +75,6 @@ final class ParticleParser {
 		for (String key : json.keySet()) {
 			if (!known.contains(key)) parser.fail(at + key, "unknown key '" + key + "'");
 		}
-	}
-
-	@Nullable
-	private ResourceLocation id(@Nullable JsonElement json, String at, String namespace) {
-		ResourceLocation id = json instanceof JsonPrimitive p && p.isString() ? Parser.id(p.getAsString(), namespace) : null;
-		return id == null || id.getPath().isEmpty() ? parser.fail(at, "expected a name like \"" + namespace + ":flame\"") : id;
 	}
 
 	private boolean flag(JsonElement json, String at) {
@@ -130,7 +124,7 @@ final class ParticleParser {
 		if (!(json instanceof JsonObject trail)) return parser.fail("trail", "expected an object like {\"particle\": \"smoke\", \"every\": 0.1}");
 		checkKeys(trail, "trail.", Set.of("particle", "every"));
 		FormulaNumber every = trail.has("every") ? number(trail.get("every"), "trail.every", TICK, MAX_LIFETIME) : new FormulaNumber(0.1F, null, TICK, MAX_LIFETIME);
-		return new ParticleFile.Trail(id(trail.get("particle"), "trail.particle", file.getNamespace()), every);
+		return new ParticleFile.Trail(parser.id(trail.get("particle"), "trail.particle", file.getNamespace()), every);
 	}
 
 	@Nullable
@@ -139,7 +133,7 @@ final class ParticleParser {
 		if (!(json instanceof JsonObject end)) return parser.fail("on_end", "expected an object like {\"particle\": \"smoke\", \"count\": 5}");
 		checkKeys(end, "on_end.", Set.of("particle", "count"));
 		FormulaNumber count = end.has("count") ? number(end.get("count"), "on_end.count", 0, MAX_COUNT) : new FormulaNumber(1, null, 0, MAX_COUNT);
-		return new ParticleFile.End(id(end.get("particle"), "on_end.particle", file.getNamespace()), count);
+		return new ParticleFile.End(parser.id(end.get("particle"), "on_end.particle", file.getNamespace()), count);
 	}
 
 	private AnimationValues values(JsonElement json) {

@@ -46,6 +46,11 @@ public final class PoseHold {
 		return hold != null && hold.running(now) ? playing.freeze(now, hold.end - now) : playing;
 	}
 
+	static boolean held(Entity entity) {
+		PoseHold hold = HOLDS.get(entity);
+		return hold != null && hold.running(HitFeel.now());
+	}
+
 	private boolean running(double now) {
 		return now < end && end - now <= LONGEST;
 	}

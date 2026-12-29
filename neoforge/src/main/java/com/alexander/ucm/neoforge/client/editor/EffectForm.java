@@ -35,9 +35,13 @@ import java.util.stream.Stream;
 class EffectForm {
 	private static final int MOST_LAYERS = 16;
 	private static final String SOUND = "minecraft:ui.button.click", PARTICLE = "minecraft:flame";
-	private static final List<String> TYPES = List.of("sound", "particle", "hitstop", "flash", "camera");
+	private static final List<String> TYPES = List.of("sound", "particle", "trail", "hitstop", "flash", "camera");
 	private static final List<String> FILTERS = List.of("material", "except_material", "weapon", "except_weapon");
 	private static final List<String> WHO = List.of("self", "source", "both");
+	private static final List<String> ANCHORS = List.of("entity", "hand", "blade_base", "blade_tip", "bone");
+	private static final List<String> HELD = List.of("hand", "blade_base", "blade_tip");
+	private static final List<String> HANDS = List.of("main", "off");
+	private static final List<String> BLENDS = List.of("add", "normal");
 
 	private final BlockView view;
 	private final UIElement form = new UIElement().layout(l -> l.gapAll(3).paddingVertical(2));
@@ -65,8 +69,8 @@ class EffectForm {
 
 		if (view.editable() && layers.size() < MOST_LAYERS) {
 			UIElement add = line();
-			add.addChildren(adder("sound", SOUND), adder("particle", PARTICLE), adder("hitstop", null), adder("flash", null),
-				adder("camera", null));
+			add.addChildren(adder("sound", SOUND), adder("particle", PARTICLE), adder("trail", null), adder("hitstop", null),
+				adder("flash", null), adder("camera", null));
 			form.addChild(add);
 		}
 		return form;
@@ -111,6 +115,7 @@ class EffectForm {
 		switch (type) {
 			case "sound" -> sound(column, i, layer);
 			case "particle" -> particle(column, i, layer);
+			case "trail" -> trail(column, i, layer);
 			case "hitstop" -> hitstop(column, i, layer);
 			case "flash" -> flash(column, i, layer);
 			case "camera" -> camera(column, i, layer);
@@ -127,8 +132,8 @@ class EffectForm {
 		row(column, "pitch", number(i, layer, "pitch", "1"));
 		row(column, "pitch_spread", number(i, layer, "pitch_spread", "0"));
 		row(column, "source", source(i, layer.get("source")));
-		row(column, "follow", flag(i, layer, "follow"));
-		row(column, "loop", flag(i, layer, "loop"));
+		row(column, "follow", flag(i, layer, "follow", false));
+		row(column, "loop", flag(i, layer, "loop", false));
 		row(column, "fade_in", number(i, layer, "fade_in", "0"));
 		row(column, "fade_out", number(i, layer, "fade_out", "0"));
 	}
@@ -139,29 +144,47 @@ class EffectForm {
 		row(column, "time", number(i, layer, "time", "0"));
 		row(column, "particle", particles(i, layer.get("particle")));
 		row(column, "count", number(i, layer, "count", "1"));
+		anchor(column, i, layer, "anchor", "entity");
+		row(column, "hand", option(i, "hand", layer.get("hand"), HANDS, "ucm.editor.hand."));
 		three(column, i, layer, "offset");
 		three(column, i, layer, "spread");
 		three(column, i, layer, "motion");
 		// vanilla particles can't follow
-		if (file != null || layer.has("follow")) row(column, "follow", flag(i, layer, "follow"));
+		if (file != null || layer.has("follow")) row(column, "follow", flag(i, layer, "follow", false));
 		row(column, "every", number(i, layer, "every", "0"));
 		row(column, "until", number(i, layer, "until", "0"));
 		passed(column, i, layer.get("values"), file);
+	}
+
+	private void trail(UIElement column, int i, JsonObject layer) {
+		row(column, "time", number(i, layer, "time", "0"));
+		row(column, "length", number(i, layer, "length", "0"));
+		anchor(column, i, layer, "from", "blade_base");
+		anchor(column, i, layer, "to", "blade_tip");
+		row(column, "hand", option(i, "hand", layer.get("hand"), HANDS, "ucm.editor.hand."));
+		row(column, "color", color(i, "color", layer.get("color"), Component.literal("#ffffff")));
+		row(column, "end_color", color(i, "end_color", layer.get("end_color"), Component.translatable("ucm.editor.particles.same")));
+		row(column, "alpha", number(i, layer, "alpha", "0.8"));
+		row(column, "linger", number(i, layer, "linger", "0.2"));
+		row(column, "width", number(i, layer, "width", "1"));
+		row(column, "texture", texture(i, layer.get("texture")));
+		row(column, "blend", option(i, "blend", layer.get("blend"), BLENDS, "ucm.editor.effects.blend."));
+		row(column, "glow", flag(i, layer, "glow", true));
 	}
 
 	private void hitstop(UIElement column, int i, JsonObject layer) {
 		row(column, "time", number(i, layer, "time", "0"));
 		row(column, "length", number(i, layer, "length", "0.06"));
 		row(column, "jitter", number(i, layer, "jitter", "0"));
-		row(column, "who", who(i, layer.get("who")));
+		row(column, "who", option(i, "who", layer.get("who"), WHO, "ucm.editor.effects.who."));
 	}
 
 	private void flash(UIElement column, int i, JsonObject layer) {
 		row(column, "time", number(i, layer, "time", "0"));
-		row(column, "color", color(i, layer.get("color")));
+		row(column, "color", color(i, "color", layer.get("color"), Component.literal("#ffffff")));
 		row(column, "strength", number(i, layer, "strength", "1"));
 		row(column, "length", number(i, layer, "length", "0.15"));
-		row(column, "who", who(i, layer.get("who")));
+		row(column, "who", option(i, "who", layer.get("who"), WHO, "ucm.editor.effects.who."));
 	}
 
 	private void camera(UIElement column, int i, JsonObject layer) {
@@ -170,26 +193,108 @@ class EffectForm {
 		row(column, "punch", number(i, layer, "punch", "0"));
 		row(column, "fov", number(i, layer, "fov", "0"));
 		row(column, "length", number(i, layer, "length", "0.25"));
-		row(column, "who", who(i, layer.get("who")));
+		row(column, "who", option(i, "who", layer.get("who"), WHO, "ucm.editor.effects.who."));
 	}
 
-	private UIElement who(int i, @Nullable JsonElement value) {
-		String path = "layers[" + i + "].who";
-		String current = value instanceof JsonPrimitive p ? p.getAsString() : "self";
-		if (value != null && !WHO.contains(current)) return raw(path, value);
-		Selector<String> selector = new Header(view).picker(WHO, current, "ucm.editor.effects.who.",
-			picked -> set(i, "who", picked.equals("self") ? null : new JsonPrimitive(picked)));
+	// the first option is the default and isn't written
+	private UIElement option(int i, String key, @Nullable JsonElement value, List<String> options, String lang) {
+		String path = "layers[" + i + "]." + key;
+		String current = value == null ? options.getFirst() : value instanceof JsonPrimitive p ? p.getAsString() : "";
+		if (!options.contains(current)) return raw(path, value);
+		Selector<String> selector = new Header(view).picker(options, current, lang,
+			picked -> set(i, key, picked.equals(options.getFirst()) ? null : new JsonPrimitive(picked)));
 		view.fields.put(path, selector);
 		return selector;
 	}
 
-	private UIElement color(int i, @Nullable JsonElement value) {
-		String path = "layers[" + i + "].color";
+	// a point is its name, or an object once it has an offset. a bone is always an object
+	private void anchor(UIElement column, int i, JsonObject layer, String key, String unset) {
+		String path = "layers[" + i + "]." + key;
+		JsonElement value = layer.get(key);
+		JsonObject object = value instanceof JsonObject o ? o : null;
+		JsonObject bone = object != null && object.get("bone") instanceof JsonPrimitive ? object : null;
+		boolean moved = object != null && object.get("point") instanceof JsonPrimitive p && HELD.contains(p.getAsString());
+		String current = bone != null ? "bone" : moved ? object.get("point").getAsString()
+			: value == null ? unset : value instanceof JsonPrimitive p ? p.getAsString() : "";
+		if (bone == null && !moved && (current.equals("bone") || !ANCHORS.contains(current))) {
+			row(column, key, raw(path, value));
+			return;
+		}
+		Selector<String> selector = new Header(view).picker(ANCHORS, current, "ucm.editor.effects.anchor.", picked -> {
+			JsonElement written = picked.equals(unset) ? null : new JsonPrimitive(picked);
+			if (picked.equals("bone")) {
+				JsonObject fresh = new JsonObject();
+				fresh.addProperty("bone", "right_arm");
+				written = fresh;
+			}
+			set(i, key, written);
+			view.edited(true);
+		});
+		view.fields.put(path, selector);
+		row(column, key, selector);
+		if (HELD.contains(current)) offset(column, path, "item_offset", object == null ? null : object.get("offset"), written -> {
+			if (written == null) {
+				set(i, key, current.equals(unset) ? null : new JsonPrimitive(current));
+				return;
+			}
+			JsonObject fresh = new JsonObject();
+			fresh.addProperty("point", current);
+			fresh.add("offset", written);
+			set(i, key, fresh);
+		});
+		if (bone == null) return;
+
+		row(column, "bone", box(path + ".bone", bone.get("bone"), "right_arm",
+			typed -> setBone(i, key, "bone", new JsonPrimitive(typed))));
+		offset(column, path, "bone_offset", bone.get("offset"), written -> setBone(i, key, "offset", written));
+	}
+
+	// all zero writes nothing
+	private void offset(UIElement column, String path, String lang, @Nullable JsonElement value, Consumer<JsonArray> write) {
+		Label name = Header.name("effects", lang);
+		name.style(s -> s.tooltips(Component.translatable("ucm.editor.field.effects." + lang)));
+		three(column, path + ".offset", name, value, written -> {
+			boolean zero = written == null || written.asList().stream()
+				.allMatch(n -> n.getAsJsonPrimitive().isNumber() && n.getAsDouble() == 0);
+			write.accept(zero ? null : written);
+		});
+	}
+
+	private void setBone(int i, String key, String part, @Nullable JsonElement value) {
+		JsonObject bone = layer(i).getAsJsonObject(key);
+		if (value == null) bone.remove(part);
+		else bone.add(part, value);
+		set(i, key, bone);
+	}
+
+	// the same sprites a particle file picks from, empty is a plain color
+	private UIElement texture(int i, @Nullable JsonElement value) {
+		String path = "layers[" + i + "].texture";
+		if (value != null && !(value instanceof JsonPrimitive)) return raw(path, value);
+		Component plain = Component.translatable("ucm.editor.effects.plain_color");
+		Map<String, Component> known = new LinkedHashMap<>();
+		known.put("", plain);
+		known.putAll(IdSearch.known(IdKind.PARTICLE_SPRITE));
+		IdSearch search = IdSearch.of(IdKind.PARTICLE_SPRITE, known, plain);
+		// the field loses its placeholder when the theme applies, so plain is picked too
+		search.setSelected(value == null ? "" : value.getAsString(), false);
+		search.setOnValueChanged(picked -> {
+			view.flush();
+			set(i, "texture", picked.isEmpty() ? null : new JsonPrimitive(picked));
+			view.edited(false);
+		});
+		search.setActive(view.editable());
+		view.fields.put(path, search);
+		return search;
+	}
+
+	private UIElement color(int i, String key, @Nullable JsonElement value, Component empty) {
+		String path = "layers[" + i + "]." + key;
 		if (value != null && !value.isJsonPrimitive()) return raw(path, value);
 		TextField field = new TextField();
-		field.textFieldStyle(s -> s.placeholder(Component.literal("#ffffff")));
+		field.textFieldStyle(s -> s.placeholder(empty));
 		view.commitOn(field, value == null ? "" : value.getAsString(), typed -> typed.isBlank() || typed.trim().matches("#[0-9a-fA-F]{6}"),
-			typed -> set(i, "color", typed.isBlank() ? null : new JsonPrimitive(typed.trim())));
+			typed -> set(i, key, typed.isBlank() ? null : new JsonPrimitive(typed.trim())));
 		view.fields.put(path, field);
 		return field;
 	}
@@ -295,14 +400,14 @@ class EffectForm {
 		return field;
 	}
 
-	private UIElement flag(int i, JsonObject layer, String key) {
+	private UIElement flag(int i, JsonObject layer, String key, boolean unset) {
 		String path = "layers[" + i + "]." + key;
 		JsonElement value = layer.get(key);
 		if (value != null && !(value instanceof JsonPrimitive p && p.isBoolean())) return raw(path, value);
-		Switch toggle = new Switch().setOn(value != null && value.getAsBoolean(), false);
+		Switch toggle = new Switch().setOn(value == null ? unset : value.getAsBoolean(), false);
 		toggle.setOnSwitchChanged(on -> {
 			view.flush();
-			set(i, key, on ? new JsonPrimitive(true) : null);
+			set(i, key, on == unset ? null : new JsonPrimitive(on));
 			view.edited(false);
 		});
 		toggle.setActive(view.editable());
@@ -420,22 +525,24 @@ class EffectForm {
 		view.file.setHeader("layers", layers);
 	}
 
-	// x, y and z share one list, it goes away once all three boxes are empty
 	private void three(UIElement column, int i, JsonObject layer, String key) {
-		String path = "layers[" + i + "]." + key;
-		JsonElement value = layer.get(key);
+		three(column, "layers[" + i + "]." + key, Header.name("effects", key), layer.get(key), written -> set(i, key, written));
+	}
+
+	// x, y and z share one list, it goes away once all three boxes are empty
+	private void three(UIElement column, String path, Label label, @Nullable JsonElement value, Consumer<JsonArray> write) {
 		if (value != null && !(value instanceof JsonArray list && list.size() == 3 && list.asList().stream().allMatch(JsonElement::isJsonPrimitive))) {
-			row(column, key, raw(path, value));
+			column.addChild(line().addChildren(label, raw(path, value)));
 			return;
 		}
 		UIElement row = line();
-		row.addChild(Header.name("effects", key));
+		row.addChild(label);
 		TextField[] boxes = new TextField[3];
 		UIElement[] pairs = new UIElement[3];
 		for (int j = 0; j < 3; j++) {
 			boxes[j] = box(path + "[" + j + "]", value == null ? null : value.getAsJsonArray().get(j), "0", typed -> {
 				if (Stream.of(boxes).allMatch(box -> box.getValue().isBlank())) {
-					set(i, key, null);
+					write.accept(null);
 					return;
 				}
 				JsonArray written = new JsonArray();
@@ -443,7 +550,7 @@ class EffectForm {
 					String text = box.getValue().trim();
 					written.add(BlockView.number(text.isEmpty() ? "0" : text));
 				}
-				set(i, key, written);
+				write.accept(written);
 			});
 			boxes[j].layout(l -> l.width(90).flexShrink(1).minWidth(24));
 			Label name = BlockView.plain(Component.translatable("ucm.editor.particles.part." + List.of("x", "y", "z").get(j)));
@@ -507,6 +614,8 @@ class EffectForm {
 		JsonObject layer = new JsonObject();
 		layer.addProperty("type", type);
 		if (picked != null) layer.addProperty(type, picked);
+		// a one shot with length 0 shows nothing
+		if (type.equals("trail")) layer.addProperty("length", 0.35);
 		JsonArray layers = layers();
 		layers.add(layer);
 		write(layers);

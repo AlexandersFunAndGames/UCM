@@ -1,6 +1,7 @@
 package com.alexander.ucm.mixin;
 
 import com.alexander.ucm.neoforge.client.HitFlash;
+import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
@@ -23,6 +24,7 @@ public abstract class EntityRenderDispatcherMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;render(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
 	private <E extends Entity> void ucm$animate(EntityRenderer<? super E> renderer, E entity, float yaw, float partialTick,
 		PoseStack pose, MultiBufferSource buffers, int light, Operation<Void> original) {
+		AnchorPoints.origin(entity, pose);
 		ModelAnimator.Draw outer = ModelAnimator.beginDraw(entity, partialTick);
 		try {
 			original.call(renderer, entity, yaw, partialTick, pose, HitFlash.tint(entity, buffers), light);

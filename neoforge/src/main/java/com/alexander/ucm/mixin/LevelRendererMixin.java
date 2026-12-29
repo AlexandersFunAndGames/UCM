@@ -1,6 +1,7 @@
 package com.alexander.ucm.mixin;
 
 import com.alexander.ucm.neoforge.client.PoseHold;
+import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -28,17 +29,16 @@ public abstract class LevelRendererMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;renderEntity(Lnet/minecraft/world/entity/Entity;DDDFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V"))
 	private void ucm$firstPerson(LevelRenderer renderer, Entity entity, double x, double y, double z, float partialTick, PoseStack pose,
 		MultiBufferSource buffers, Operation<Void> original) {
-		if (entity != Minecraft.getInstance().player || !FirstPerson.on()) {
-			original.call(renderer, entity, x, y, z, partialTick, pose, buffers);
-			return;
-		}
-		FirstPerson.drawing = entity;
-		boolean layer = SeeThrough.on() && !FirstPerson.punchy();
+		AnchorPoints.begin(entity);
+		boolean own = entity == Minecraft.getInstance().player && FirstPerson.on();
+		if (own) FirstPerson.drawing = entity;
+		boolean layer = own && SeeThrough.on() && !FirstPerson.punchy();
 		try {
 			original.call(renderer, entity, x, y, z, partialTick, pose, layer ? SeeThrough.begin(buffers) : buffers);
 			if (layer) SeeThrough.end();
 		} finally {
-			FirstPerson.drawing = null;
+			if (own) FirstPerson.drawing = null;
+			AnchorPoints.end();
 		}
 	}
 

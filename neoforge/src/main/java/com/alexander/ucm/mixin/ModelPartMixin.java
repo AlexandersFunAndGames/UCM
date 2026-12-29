@@ -1,5 +1,6 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.BakedPart;
 import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
@@ -74,6 +75,7 @@ public abstract class ModelPartMixin implements BakedPart {
 	private void ucm$pose(PoseStack pose, VertexConsumer buffer, int light, int overlay, int color, CallbackInfo ci) {
 		Bone posed = ModelAnimator.pose((ModelPart) (Object) this);
 		MobPose.drawn((ModelPart) (Object) this, pose);
+		AnchorPoints.part((ModelPart) (Object) this, pose);
 		if (posed != null) ucm$posed = posed;
 	}
 

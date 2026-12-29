@@ -1,5 +1,6 @@
 package com.alexander.ucm.mixin.box;
 
+import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.mojang.blaze3d.vertex.PoseStack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,5 +19,6 @@ public abstract class ModelBoxMixin {
 	@Inject(method = {"translateAndRotate(Lcom/mojang/blaze3d/vertex/PoseStack;)V", "translateRotate(Lcom/mojang/blaze3d/vertex/PoseStack;)V"}, at = @At("HEAD"), require = 0)
 	private void ucm$drawn(PoseStack pose, CallbackInfo ci) {
 		MobPose.drawn(this, pose);
+		AnchorPoints.box(this, pose);
 	}
 }

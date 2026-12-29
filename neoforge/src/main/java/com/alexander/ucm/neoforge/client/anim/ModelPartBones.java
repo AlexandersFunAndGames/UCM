@@ -100,6 +100,17 @@ public final class ModelPartBones implements BoneAdapter {
 		return null;
 	}
 
+	// the parts from root down to wanted
+	static boolean path(ModelPart root, ModelPart wanted, List<ModelPart> path) {
+		path.add(root);
+		if (root == wanted) return true;
+		for (ModelPart child : ((ModelPartAccessor) (Object) root).ucm$getChildren().values()) {
+			if (path(child, wanted, path)) return true;
+		}
+		path.removeLast();
+		return false;
+	}
+
 	private static void children(ModelPart part, Map<String, Bone> bones) {
 		part.getAllParts().forEach(parent -> ((ModelPartAccessor) (Object) parent).ucm$getChildren()
 			.forEach((name, child) -> bones.computeIfAbsent(name, n -> new PartBone(child))));

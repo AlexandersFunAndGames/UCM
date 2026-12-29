@@ -56,6 +56,12 @@ public final class Parser {
 		return id.indexOf(':') < 0 ? ResourceLocation.tryBuild(namespace, id) : ResourceLocation.tryParse(id);
 	}
 
+	@Nullable
+	public ResourceLocation id(@Nullable JsonElement json, String at, String namespace) {
+		ResourceLocation id = json instanceof JsonPrimitive p && p.isString() ? id(p.getAsString(), namespace) : null;
+		return id == null || id.getPath().isEmpty() ? fail(at, "expected a name like \"" + namespace + ":flame\"") : id;
+	}
+
 	public static String shortId(ResourceLocation id) {
 		return id.getNamespace().equals(Constants.MOD_ID) ? id.getPath() : id.toString();
 	}

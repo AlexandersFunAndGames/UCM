@@ -9,6 +9,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -50,6 +52,25 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 		SELF, SOURCE, BOTH
 	}
 
+	// where on the entity, hand and blade are about the item in the layer's hand
+	public sealed interface Anchor {
+		enum Point implements Anchor {
+			ENTITY, HAND, BLADE_BASE, BLADE_TIP
+		}
+
+		// offset is in pixels, in the bone's own space
+		record Bone(String name, Vec3 offset) implements Anchor {
+		}
+
+		// pixels in the held item's model space, the arm's with an empty hand. never for the entity
+		record Moved(Point point, Vec3 offset) implements Anchor {
+		}
+	}
+
+	public enum Blend {
+		ADD, NORMAL
+	}
+
 	// source is null for the entity's own
 	public record Sound(float time, Filter filter, List<Choice> sounds, FormulaNumber volume, FormulaNumber pitch, float pitchSpread, @Nullable SoundSource source,
 			boolean follow, boolean loop, float fadeIn, float fadeOut) implements Layer {
@@ -59,8 +80,13 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 	}
 
 	// custom is a particle file, otherwise a simple particle type
-	public record Particles(float time, Filter filter, ResourceLocation particle, boolean custom, FormulaNumber count, Three offset, Three spread, Three motion,
-			boolean follow, float every, float until, Map<String, FormulaNumber> values) implements Layer {
+	public record Particles(float time, Filter filter, ResourceLocation particle, boolean custom, FormulaNumber count, Anchor anchor, InteractionHand hand,
+			Three offset, Three spread, Three motion, boolean follow, float every, float until, Map<String, FormulaNumber> values) implements Layer {
+	}
+
+	// colors are 0xRRGGBB, color at the new end. texture is a sprite like a particle file's
+	public record Trail(float time, Filter filter, float length, Anchor from, Anchor to, InteractionHand hand, int color, int endColor,
+			FormulaNumber alpha, float linger, float width, @Nullable ResourceLocation texture, Blend blend, boolean glow) implements Layer {
 	}
 
 	public record Hitstop(float time, Filter filter, FormulaNumber length, float jitter, Who who) implements Layer {

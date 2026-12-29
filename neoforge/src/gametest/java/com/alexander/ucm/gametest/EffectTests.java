@@ -2,6 +2,7 @@ package com.alexander.ucm.gametest;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.effect.HeldEffects;
 import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.effect.PlayedEffect;
@@ -71,7 +72,7 @@ public class EffectTests {
 		Map<String, String> errors = new HashMap<>();
 		scripts.errors().forEach(error -> errors.merge(error.file().getPath(), error.path() + ": " + error.message(), (a, b) -> a + " and " + b));
 		Map.of(
-			"effects/type", "layers[0].type: use one of sound, particle, hitstop, flash, camera",
+			"effects/type", "layers[0].type: use one of sound, particle, trail, hitstop, flash, camera",
 			"effects/key", "layers[0].volum: unknown key 'volum'",
 			"effects/value", "layers[0].volume: there is no v.damage",
 			"effects/particle", "layers[0].particle: unknown custom particle 'one:nope'",
@@ -231,6 +232,35 @@ public class EffectTests {
 		helper.assertValueEqual(Set.of(ResourceLocation.parse("ucmgametest:feel")), scripts.effects().keySet(), "loaded effects");
 		// the data pack one, checked while the tags were still loading
 		helper.assertTrue(Scripts.current().effects().containsKey(ResourceLocation.parse("ucmgametest:metal_only")), "the pack effect didn't load");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void anchorsAndTrailsLoadOrSayWhy(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "effects/slash", """
+				{"layers": [
+					{"type": "trail", "length": 0.35, "from": {"bone": "right_arm", "offset": [0, -10, 0]}, "hand": "off",
+						"color": "#66ccff", "blend": "normal", "texture": "mypack:slash"},
+					{"type": "particle", "particle": "minecraft:flame", "anchor": "blade_tip"},
+					{"type": "particle", "particle": "minecraft:flame", "anchor": {"point": "blade_tip", "offset": [0, 2, 0]}}]}""",
+			"effects/grounded", "{\"layers\": [{\"type\": \"trail\", \"from\": {\"point\": \"entity\"}}]}",
+			"effects/joint", "{\"layers\": [{\"type\": \"trail\", \"to\": {\"point\": \"elbow\"}}]}",
+			"effects/anchor", "{\"layers\": [{\"type\": \"particle\", \"particle\": \"minecraft:flame\", \"anchor\": \"elbow\"}]}",
+			"effects/blend", "{\"layers\": [{\"type\": \"trail\", \"blend\": \"glow\"}]}",
+			"effects/hand", "{\"layers\": [{\"type\": \"trail\", \"hand\": \"left\"}]}",
+			"effects/end", "{\"layers\": [{\"type\": \"trail\", \"end_color\": \"blue\"}]}");
+		Map<String, String> errors = new HashMap<>();
+		scripts.errors().forEach(error -> errors.put(error.file().getPath(), error.path()));
+		helper.assertValueEqual(Map.of("effects/anchor", "layers[0].anchor", "effects/blend", "layers[0].blend", "effects/hand", "layers[0].hand",
+			"effects/end", "layers[0].end_color", "effects/grounded", "layers[0].from.point", "effects/joint", "layers[0].to.point"), errors, "files with errors");
+		List<EffectFile.Layer> layers = scripts.effects().get(ResourceLocation.parse("ucmgametest:slash")).layers();
+		EffectFile.Trail trail = (EffectFile.Trail) layers.get(0);
+		helper.assertValueEqual(new EffectFile.Anchor.Bone("right_arm", new Vec3(0, -10, 0)), trail.from(), "from");
+		helper.assertValueEqual(EffectFile.Anchor.Point.BLADE_TIP, trail.to(), "default to");
+		helper.assertValueEqual(0x66CCFF, trail.endColor(), "default end_color");
+		helper.assertValueEqual(EffectFile.Anchor.Point.BLADE_TIP, ((EffectFile.Particles) layers.get(1)).anchor(), "particle anchor");
+		helper.assertValueEqual(new EffectFile.Anchor.Moved(EffectFile.Anchor.Point.BLADE_TIP, new Vec3(0, 2, 0)),
+			((EffectFile.Particles) layers.get(2)).anchor(), "moved anchor");
 		helper.succeed();
 	}
 
