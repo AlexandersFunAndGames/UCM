@@ -49,7 +49,7 @@ import java.util.function.Consumer;
 
 class NewKinds extends Dialog {
 	static final List<String> FOLDERS = List.of("events", "functions", "queries", "data", "tables", "types", "goals", "ai", "attacks", "animations",
-		"keys", "tags", "damage_type", "textures", "sounds", "lang");
+		"particles", "keys", "tags", "damage_type", "textures", "sounds", "lang");
 
 	private final EditorScreen screen;
 	private final Consumer<String> plain;

@@ -46,6 +46,7 @@ public final class ScriptFile {
 		TYPE,
 		QUERY("value"),
 		AI,
+		PARTICLE,
 		KEY,
 		TAG,
 		DAMAGE_TYPE,
@@ -74,6 +75,7 @@ public final class ScriptFile {
 				case "types" -> TYPE;
 				case "queries" -> QUERY;
 				case "ai" -> AI;
+				case "particles" -> PARTICLE;
 				case "keys" -> KEY;
 				case "tags" -> TAG;
 				case "damage_type" -> DAMAGE_TYPE;

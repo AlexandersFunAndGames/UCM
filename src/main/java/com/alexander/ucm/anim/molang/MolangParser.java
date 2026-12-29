@@ -16,6 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +30,7 @@ final class MolangParser {
 	private final Map<String, Integer> slots = new HashMap<>();
 	private final Set<String> queries = new LinkedHashSet<>();
 	private final List<Molang.Custom> custom = new ArrayList<>();
+	private final Set<String> reads = new LinkedHashSet<>(), assigned = new HashSet<>();
 	private int globals;
 	private int pos;
 
@@ -57,7 +59,8 @@ final class MolangParser {
 		}
 		boolean[] flags = new boolean[statements.size()];
 		for (int i = 0; i < flags.length; i++) flags[i] = !complex || returns.get(i);
-		return new Molang(statements.toArray(new MolangNode[0]), flags, slots.size(), globals, queries, custom, source, where);
+		reads.removeAll(assigned);
+		return new Molang(statements.toArray(new MolangNode[0]), flags, slots.size(), globals, queries, reads, custom, source, where);
 	}
 
 	private MolangNode statement() {
@@ -67,6 +70,7 @@ final class MolangParser {
 		if (name != null && peek() == '=' && peek(1) != '=') {
 			pos++;
 			Variable variable = variable(name, start);
+			assigned.add(variable.name());
 			return new Assign(variable, expr());
 		}
 		pos = start;
@@ -174,7 +178,11 @@ final class MolangParser {
 		return switch (prefix) {
 			case "math" -> function(name, rest, start);
 			case "q", "query" -> query(name, rest, start);
-			case "t", "temp", "v", "variable" -> variable(name, start);
+			case "t", "temp", "v", "variable" -> {
+				Variable variable = variable(name, start);
+				if (!variable.temp()) reads.add(variable.name());
+				yield variable;
+			}
 			default -> throw error("unknown name '" + name + "'", start);
 		};
 	}

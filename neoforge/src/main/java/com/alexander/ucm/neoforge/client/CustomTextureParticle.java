@@ -1,35 +1,55 @@
 package com.alexander.ucm.neoforge.client;
 
+import com.alexander.ucm.particle.ParticleFile;
+import com.alexander.ucm.particle.ParticleFile.Collide;
+import com.alexander.ucm.particle.ParticleFile.Face;
+import com.alexander.ucm.particle.ParticleLife;
 import com.alexander.ucm.script.CustomParticle;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.ParticleStatus;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
+import java.util.List;
 
 public class CustomTextureParticle extends TextureSheetParticle {
 	private static final double FASTEST = CustomParticle.MAX_SPEED / 10;
-	private final CustomParticle look;
+	// where vanilla stops checking blocks too
+	private static final double TOO_FAR = 100;
+	private static final float ROUNDING = 1.0E-4F, ABOVE_GROUND = 0.01F;
+
+	private final ParticleFile file;
+	private final CustomParticle sent;
+	private final ParticleLife life;
 	@Nullable
 	private final Entity followed;
 	private Vec3 followedAt = Vec3.ZERO;
 	private final int frames;
-	private final boolean tall;
-	private final double keep;
+	private final boolean tall, fades;
+	private final float frameTime;
+	private double keep;
+	private Vec3 path = Vec3.ZERO, oldPath = Vec3.ZERO, way, oldWay;
+	private float size, oldSize, nextTrail;
 	private int frame;
 
-	private CustomTextureParticle(ClientLevel level, Vec3 pos, CustomParticle look, TextureAtlasSprite sprite, @Nullable Entity followed) {
+	CustomTextureParticle(ClientLevel level, Vec3 pos, ParticleFile file, CustomParticle sent, TextureAtlasSprite sprite, @Nullable Entity followed) {
 		super(level, pos.x, pos.y, pos.z);
-		this.look = look;
+		this.file = file;
+		this.sent = sent;
 		this.followed = followed;
 		if (followed != null) followedAt = followed.position();
 		setSprite(sprite);
@@ -38,36 +58,27 @@ public class CustomTextureParticle extends TextureSheetParticle {
 		int longer = Math.max(width, height), shorter = Math.min(width, height);
 		frames = longer % shorter == 0 ? longer / shorter : 1;
 
-		Vec3 extra = new Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).normalize().scale(random.nextDouble() * look.speedSpread());
-		Vec3 motion = look.motion().add(extra).scale(1.0 / 20);
-		xd = motion.x;
-		yd = motion.y;
-		zd = motion.z;
-		keep = Math.pow(1 - look.drag(), 1.0 / 20);
-		hasPhysics = look.collide();
-		float seconds = look.lifetime() + (random.nextFloat() * 2 - 1) * look.lifetimeSpread();
-		lifetime = Math.round(Mth.clamp(seconds, 0, CustomParticle.MAX_LIFETIME) * 20);
-		fade();
+		life = new ParticleLife(file, sent.values(), random);
+		lifetime = life.ticks();
+		fades = file.fades();
+		frameTime = life.get(file.frameTime());
+		Vec3 extra = new Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).normalize()
+			.scale(random.nextDouble() * life.get(file.speedSpread()));
+		way = life.get(file.motion()).add(sent.motion()).add(extra).scale(1.0 / 20);
+		xd = Mth.clamp(way.x, -FASTEST, FASTEST);
+		yd = Mth.clamp(way.y, -FASTEST, FASTEST);
+		zd = Mth.clamp(way.z, -FASTEST, FASTEST);
+		oldWay = way;
+		keep = keep();
+		hasPhysics = file.collide() != Collide.NONE;
+		if (file.trail() != null) nextTrail = life.get(file.trail().every());
+		if (file.path() != null) oldPath = path = life.get(file.path());
+		look();
+		oldSize = size;
 	}
 
-	public static void spawn(CustomParticle look) {
-		Minecraft minecraft = Minecraft.getInstance();
-		ClientLevel level = minecraft.level;
-		Entity followed = null;
-		if (look.follow() != CustomParticle.NO_FOLLOW) {
-			followed = level.getEntity(look.follow());
-			if (followed == null) return;
-		}
-		TextureAtlas atlas = (TextureAtlas) minecraft.getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES);
-		TextureAtlasSprite sprite = atlas.getSprite(look.texture());
-		Vec3 at = followed == null ? look.at() : followed.position().add(look.at());
-		RandomSource random = level.random;
-		ParticleStatus status = minecraft.options.particles().get();
-		for (int i = 0; i < look.count(); i++) {
-			if (!look.force() && (status == ParticleStatus.MINIMAL || status == ParticleStatus.DECREASED && random.nextInt(3) == 0)) continue;
-			Vec3 pos = at.add(random.nextGaussian() * look.spread().x, random.nextGaussian() * look.spread().y, random.nextGaussian() * look.spread().z);
-			minecraft.particleEngine.add(new CustomTextureParticle(level, pos, look, sprite, followed));
-		}
+	private double keep() {
+		return Math.pow(1 - life.get(file.drag()), 1.0 / 20);
 	}
 
 	@Override
@@ -76,39 +87,135 @@ public class CustomTextureParticle extends TextureSheetParticle {
 		yo = y;
 		zo = z;
 		oRoll = roll;
-		if (age++ >= lifetime || followed != null && followed.isRemoved()) {
+		oldPath = path;
+		oldWay = way;
+		oldSize = size;
+		if (age++ >= lifetime) {
+			end();
+			return;
+		}
+		if (followed != null && followed.isRemoved()) {
 			remove();
 			return;
 		}
-		double oldX = xd, oldY = yd, oldZ = zd;
-		xd *= keep;
-		// gravity is capped at the max start speed, long falls with collide get expensive
-		yd = Mth.clamp(yd * keep - look.gravity() / 400, -FASTEST, FASTEST);
-		zd *= keep;
-		// average of old and new speed, so gravity lands where the formula says
-		Vec3 step = new Vec3((oldX + xd) / 2, (oldY + yd) / 2, (oldZ + zd) / 2);
-		if (followed != null) {
-			step = step.add(followed.position().subtract(followedAt));
-			followedAt = followed.position();
+		life.age(age);
+		if (travel()) {
+			end();
+			return;
 		}
-		move(step.x, step.y, step.z);
-		roll += look.spin() * Mth.DEG_TO_RAD / 20;
-		fade();
+		if (file.path() != null) path = life.get(file.path());
+		if (file.face() == Face.MOTION) {
+			Vec3 moved = new Vec3(x - xo, y - yo, z - zo).add(path).subtract(oldPath);
+			if (moved.lengthSqr() > ParticleLife.HIT * ParticleLife.HIT) way = moved;
+		}
+		roll += life.get(file.spin()) * Mth.DEG_TO_RAD / 20;
+		if (fades) look();
+		frame = Math.min(frames - 1, (int) (age / (frameTime * 20) + ROUNDING));
+		if (file.trail() != null && age / 20F + ROUNDING >= nextTrail) {
+			nextTrail += life.get(file.trail().every());
+			spawn(file.trail().particle(), 1);
+		}
 	}
 
-	private void fade() {
-		float t = lifetime == 0 ? 0 : (float) age / lifetime;
-		Vec3 color = look.color().lerp(look.colorEnd(), t);
+	// true when it hit something that ends it
+	private boolean travel() {
+		Vec3 old = new Vec3(xd, yd, zd), push = file.acceleration() == null ? Vec3.ZERO : life.get(file.acceleration());
+		if (file.drag().formula() != null) keep = keep();
+		// speed is capped at the max start speed, long falls with collide get expensive
+		xd = Mth.clamp(xd * keep + push.x / 400, -FASTEST, FASTEST);
+		yd = Mth.clamp(yd * keep + (push.y - life.get(file.gravity())) / 400, -FASTEST, FASTEST);
+		zd = Mth.clamp(zd * keep + push.z / 400, -FASTEST, FASTEST);
+		// average of old and new speed, so gravity lands where the formula says
+		Vec3 step = old.add(xd, yd, zd).scale(0.5);
+		if (followed != null) {
+			Vec3 carried = followed.position().subtract(followedAt);
+			followedAt = followed.position();
+			// a teleport would check every block on the way
+			if (carried.lengthSqr() < TOO_FAR * TOO_FAR) {
+				step = step.add(carried);
+			} else {
+				setBoundingBox(getBoundingBox().move(carried));
+				setLocationFromBoundingbox();
+			}
+		}
+		if (file.collide() == Collide.NONE || file.collide() == Collide.STOP) {
+			move(step.x, step.y, step.z);
+			return false;
+		}
+		Vec3 moved = Entity.collideBoundingBox(null, step, getBoundingBox(), level, List.of());
+		setBoundingBox(getBoundingBox().move(moved));
+		setLocationFromBoundingbox();
+		if (moved.distanceToSqr(step) <= ParticleLife.HIT * ParticleLife.HIT) return false;
+		if (file.collide() == Collide.VANISH) return true;
+		float bounciness = life.get(file.bounciness());
+		xd = ParticleLife.bounce(old.x, xd, step.x, moved.x, bounciness);
+		yd = ParticleLife.bounce(old.y, yd, step.y, moved.y, bounciness);
+		zd = ParticleLife.bounce(old.z, zd, step.z, moved.z, bounciness);
+		return false;
+	}
+
+	private void look() {
+		Vec3 color = life.get(file.color(), file.colorEnd());
 		setColor((float) color.x, (float) color.y, (float) color.z);
-		alpha = Mth.lerp(t, look.opacity(), look.opacityEnd());
-		frame = Math.min(frames - 1, (int) (age / (look.frameTime() * 20) + 1.0E-4F));
+		alpha = life.get(file.opacity(), file.opacityEnd());
+		size = life.get(file.size(), file.sizeEnd());
+	}
+
+	private void end() {
+		remove();
+		if (file.onEnd() != null) spawn(file.onEnd().particle(), Math.round(life.get(file.onEnd().count())));
+	}
+
+	private void spawn(ResourceLocation particle, int count) {
+		ClientParticles.spawnChild(level, particle, new Vec3(x, y, z).add(path), count, sent.force(), sent.values());
 	}
 
 	@Override
 	public float getQuadSize(float partialTick) {
-		float t = lifetime == 0 ? 0 : Math.min(1, (age + partialTick) / lifetime);
 		// the quad size is half the width
-		return Mth.lerp(t, look.size(), look.sizeEnd()) / 2;
+		return Mth.lerp(partialTick, oldSize, size) / 2;
+	}
+
+	@Override
+	public FacingCameraMode getFacingCameraMode() {
+		return switch (file.face()) {
+			case CAMERA -> FacingCameraMode.LOOKAT_XYZ;
+			case MOTION -> this::alongWay;
+			case GROUND -> (rotation, camera, partialTick) -> rotation.rotationX(-Mth.HALF_PI);
+		};
+	}
+
+	// the top of the picture points ahead, the rest turns to the camera
+	private void alongWay(Quaternionf rotation, Camera camera, float partialTick) {
+		Vec3 pos = new Vec3(Mth.lerp(partialTick, xo, x), Mth.lerp(partialTick, yo, y), Mth.lerp(partialTick, zo, z)).add(oldPath.lerp(path, partialTick));
+		Vector3f up = oldWay.lerp(way, partialTick).normalize().toVector3f();
+		Vector3f right = up.cross(camera.getPosition().subtract(pos).toVector3f(), new Vector3f());
+		if (right.lengthSquared() < ROUNDING) {
+			rotation.set(camera.rotation());
+			return;
+		}
+		right.normalize();
+		rotation.setFromNormalized(new Matrix3f(right, up, right.cross(up, new Vector3f())));
+	}
+
+	@Override
+	protected void renderRotatedQuad(VertexConsumer buffer, Quaternionf rotation, float x, float y, float z, float partialTick) {
+		Vec3 offset = oldPath.lerp(path, partialTick);
+		x += (float) offset.x;
+		y += (float) offset.y;
+		z += (float) offset.z;
+		if (file.face() != Face.GROUND) {
+			super.renderRotatedQuad(buffer, rotation, x, y, z, partialTick);
+			return;
+		}
+		super.renderRotatedQuad(buffer, rotation, x, y + ABOVE_GROUND, z, partialTick);
+		// back sides are culled
+		super.renderRotatedQuad(buffer, rotation.rotateY(Mth.PI), x, y + ABOVE_GROUND, z, partialTick);
+	}
+
+	@Override
+	public AABB getRenderBoundingBox(float partialTick) {
+		return super.getRenderBoundingBox(partialTick).move(path);
 	}
 
 	@Override
@@ -133,7 +240,9 @@ public class CustomTextureParticle extends TextureSheetParticle {
 
 	@Override
 	protected int getLightColor(float partialTick) {
-		return look.glow() ? LightTexture.FULL_BRIGHT : super.getLightColor(partialTick);
+		if (file.glow()) return LightTexture.FULL_BRIGHT;
+		BlockPos shown = BlockPos.containing(x + path.x, y + path.y, z + path.z);
+		return level.hasChunkAt(shown) ? LevelRenderer.getLightColor(level, shown) : 0;
 	}
 
 	@Override

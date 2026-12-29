@@ -115,6 +115,32 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		required("fields", new Dict(null, TYPE_FIELD)));
 	private static final Obj QUERY = object(
 		required("value", ANY));
+	private static final Shape FORMULAS = new ListOf(Simple.FORMULA);
+	private static final Obj PARTICLE = object(
+		required("texture", new Ids(IdKind.PARTICLE_SPRITE)),
+		field("size", Simple.FORMULA, "0.2"),
+		field("size_end", Simple.FORMULA),
+		field("color", FORMULAS),
+		field("color_end", FORMULAS),
+		field("opacity", Simple.FORMULA, "1"),
+		field("opacity_end", Simple.FORMULA),
+		field("glow", Simple.BOOLEAN, "false"),
+		field("spin", Simple.FORMULA, "0"),
+		field("face", words("camera", "motion", "ground"), "camera"),
+		field("frame_time", Simple.FORMULA, "0.1"),
+		field("lifetime", Simple.FORMULA, "1"),
+		field("lifetime_spread", Simple.FORMULA, "0"),
+		field("motion", FORMULAS),
+		field("speed_spread", Simple.FORMULA, "0"),
+		field("gravity", Simple.FORMULA, "0"),
+		field("drag", Simple.FORMULA, "0"),
+		field("acceleration", FORMULAS),
+		field("path", FORMULAS),
+		field("collide", words("none", "stop", "bounce", "vanish"), "none"),
+		field("bounciness", Simple.FORMULA, "0.5"),
+		field("trail", object(required("particle", new Ids(IdKind.CUSTOM_PARTICLE)), field("every", Simple.FORMULA, "0.1"))),
+		field("on_end", object(required("particle", new Ids(IdKind.CUSTOM_PARTICLE)), field("count", Simple.FORMULA, "1"))),
+		field("values", new Dict(null, new Stored(ValueType.ANY))));
 	private static final Obj ACTIVITY = object(
 		field("remove", Simple.BOOLEAN),
 		field("before", new Ids(IdKind.ACTIVITY)),
@@ -245,6 +271,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				case BOOLEAN -> p != null && p.isBoolean() ? null : "true or false";
 				case NUMBER -> p != null && p.isNumber() ? null : "a number";
 				case WHOLE -> p != null && Parser.whole(p) ? null : "a whole number";
+				case FORMULA -> text || p != null && p.isNumber() ? null : "a number or a formula";
 				case STRING -> text ? null : "text";
 				case TEXT -> p == null || text ? null : "text";
 				case TRIGGER -> text ? null : "a trigger";
@@ -283,6 +310,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case "tables" -> TABLE;
 			case "types" -> TYPE;
 			case "queries" -> QUERY;
+			case "particles" -> PARTICLE;
 			case "ai" -> AI;
 			case "rows" -> ROW;
 			case "keys" -> KEY;
@@ -492,7 +520,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				case TRIGGER -> Triggers.REGISTRY.keySet().stream().map(Schema::triggerValue).sorted(Comparator.comparing(Completion::name)).toList();
 				case ACTIONS -> nodes(cursor, simple, true);
 				case EXPR -> Stream.concat(variables(cursor, ValueType.ANY).stream(), nodes(cursor, simple, true).stream()).toList();
-				case NUMBER, WHOLE, STRING, TEXT -> List.of();
+				case NUMBER, WHOLE, FORMULA, STRING, TEXT -> List.of();
 			};
 			default -> List.of();
 		};
@@ -666,7 +694,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				vars.put("level", "level");
 			}
 			case ROW -> given.forEach((name, type) -> vars.put(name, type.toString()));
-			case FUNCTION, DATA, AI, KEY, DAMAGE_TYPE, OTHER -> {
+			case FUNCTION, DATA, AI, KEY, DAMAGE_TYPE, PARTICLE, OTHER -> {
 			}
 		}
 		return vars;
@@ -799,6 +827,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		BOOLEAN,
 		NUMBER,
 		WHOLE,
+		FORMULA,
 		STRING,
 		TEXT,
 		TRIGGER,

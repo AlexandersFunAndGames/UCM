@@ -1,5 +1,6 @@
 package com.alexander.ucm.script.compile;
 
+import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Expr;
@@ -202,6 +203,14 @@ public final class Args {
 
 	public boolean savedDamageType(ResourceLocation id) {
 		return compiler.savedDamageType(id);
+	}
+
+	public Map<ResourceLocation, ParticleFile> particles() {
+		return compiler.particles();
+	}
+
+	public Set<ResourceLocation> particleFiles() {
+		return compiler.particleFiles();
 	}
 
 	@Nullable

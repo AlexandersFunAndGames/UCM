@@ -16,6 +16,7 @@ public final class Molang {
 	private final int variables;
 	private final int globals;
 	private final Set<String> queries;
+	private final Set<String> reads;
 	private final List<Custom> custom;
 	private final String source;
 	private final Where where;
@@ -23,12 +24,13 @@ public final class Molang {
 	record Custom(ResourceLocation id, String name, int at) {
 	}
 
-	Molang(MolangNode[] statements, boolean[] returns, int variables, int globals, Set<String> queries, List<Custom> custom, String source, Where where) {
+	Molang(MolangNode[] statements, boolean[] returns, int variables, int globals, Set<String> queries, Set<String> reads, List<Custom> custom, String source, Where where) {
 		this.statements = statements;
 		this.returns = returns;
 		this.variables = variables;
 		this.globals = globals;
 		this.queries = Collections.unmodifiableSet(queries);
+		this.reads = reads;
 		this.custom = custom;
 		this.source = source;
 		this.where = where;
@@ -85,6 +87,11 @@ public final class Molang {
 	// without the q.
 	public Set<String> queries() {
 		return queries;
+	}
+
+	// v. names it takes from outside
+	public Set<String> reads() {
+		return reads;
 	}
 
 	public Stream<ResourceLocation> customQueries() {

@@ -1,6 +1,7 @@
 package com.alexander.ucm.script.compile;
 
 import com.alexander.ucm.input.PackKey;
+import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Expr;
@@ -45,6 +46,8 @@ public final class Compiler {
 	private final Map<ResourceLocation, DataKey> keys;
 	private final Map<ResourceLocation, Table> tables;
 	private final Set<ResourceLocation> packKeys;
+	private final Map<ResourceLocation, ParticleFile> particles;
+	private final Set<ResourceLocation> particleFiles;
 	private final Set<ResourceLocation> savedDamageTypes;
 	private final List<LoadError> errors;
 	private final Set<ScriptFunction> calls = new HashSet<>();
@@ -58,7 +61,8 @@ public final class Compiler {
 
 	public Compiler(ResourceLocation file, Side side, @Nullable HolderLookup.Provider registries,
 		Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ValueType> types, Map<ResourceLocation, DataKey> keys,
-		Map<ResourceLocation, Table> tables, Set<ResourceLocation> packKeys, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors) {
+		Map<ResourceLocation, Table> tables, Set<ResourceLocation> packKeys, Map<ResourceLocation, ParticleFile> particles,
+		Set<ResourceLocation> particleFiles, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors) {
 		this.file = file;
 		this.side = side;
 		this.registries = registries;
@@ -67,6 +71,8 @@ public final class Compiler {
 		this.keys = keys;
 		this.tables = tables;
 		this.packKeys = packKeys;
+		this.particles = particles;
+		this.particleFiles = particleFiles;
 		this.savedDamageTypes = savedDamageTypes;
 		this.errors = errors;
 		push();
@@ -74,6 +80,14 @@ public final class Compiler {
 
 	boolean savedDamageType(ResourceLocation id) {
 		return savedDamageTypes.contains(id);
+	}
+
+	Map<ResourceLocation, ParticleFile> particles() {
+		return particles;
+	}
+
+	Set<ResourceLocation> particleFiles() {
+		return particleFiles;
 	}
 
 	public boolean failed() {

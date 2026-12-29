@@ -1,7 +1,7 @@
 package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
-import com.alexander.ucm.neoforge.client.CustomTextureParticle;
+import com.alexander.ucm.neoforge.client.ClientParticles;
 import com.alexander.ucm.script.CustomParticle;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -14,7 +14,7 @@ public record CustomParticlePayload(CustomParticle particle) implements CustomPa
 		CustomParticle.STREAM_CODEC.map(CustomParticlePayload::new, CustomParticlePayload::particle);
 
 	public void handle(IPayloadContext context) {
-		CustomTextureParticle.spawn(particle);
+		ClientParticles.spawn(particle);
 	}
 
 	@Override

@@ -23,6 +23,7 @@ import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.input.PackKey;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Expr;
@@ -86,6 +87,8 @@ final class ScriptLoader {
 	private final Map<ResourceLocation, PackKey> packKeys;
 	private final Map<ResourceLocation, Table> tables;
 	private final Map<ResourceLocation, ScriptFunction> functions = new HashMap<>();
+	private final Map<ResourceLocation, JsonElement> particleFiles = new HashMap<>();
+	private Map<ResourceLocation, ParticleFile> particles;
 	private final Map<ResourceLocation, JsonElement> queryFiles = new HashMap<>();
 	private final Map<ResourceLocation, CustomQuery> queries = new HashMap<>();
 	private final Set<ScriptFunction> failed = new HashSet<>();
@@ -114,6 +117,7 @@ final class ScriptLoader {
 	Scripts load() {
 		sortFiles();
 		mergeTables();
+		particles = ParticleFile.load(particleFiles, file -> overrides.parser(file, errors));
 		compileFunctions();
 		Map<Trigger, EventIndex> events = compileEvents();
 		List<GoalScript> goals = compileGoals();
@@ -132,7 +136,7 @@ final class ScriptLoader {
 			Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(playRows),
 			Map.copyOf(queries), Map.copyOf(animationQueries));
 		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(types), Map.copyOf(keys), Map.copyOf(tables), Map.copyOf(packKeys),
-			List.copyOf(goals), List.copyOf(ai.values()), animated, moves, attacks, savedDamageTypes, List.copyOf(errors), warnings);
+			Map.copyOf(particles), List.copyOf(goals), List.copyOf(ai.values()), animated, moves, attacks, savedDamageTypes, List.copyOf(errors), warnings);
 	}
 
 	private void sortFiles() {
@@ -157,6 +161,8 @@ final class ScriptLoader {
 				animationFiles.put(file, json);
 			} else if (file.getPath().startsWith(CustomQuery.QUERIES)) {
 				queryFiles.put(file, json);
+			} else if (file.getPath().startsWith(ParticleFile.PARTICLES)) {
+				particleFiles.put(file, json);
 			} else if (file.getPath().startsWith(Moves.WEAPONS)) {
 				weaponFiles.put(file, json);
 			} else if (file.getPath().startsWith(Attacks.ATTACKS)) {
@@ -173,7 +179,7 @@ final class ScriptLoader {
 			} else if (!file.getPath().startsWith(Scripts.OVERRIDES) && !file.getPath().startsWith(DataTypes.TYPES) && !file.getPath().startsWith("moves/")) {
 				// old move files are ignored on purpose
 				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, "
-					+ "ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/, ucm/types/, ucm/queries/ or ucm/keys/"));
+					+ "ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/, ucm/types/, ucm/queries/, ucm/particles/ or ucm/keys/"));
 			}
 		});
 	}
@@ -416,7 +422,7 @@ final class ScriptLoader {
 	}
 
 	private Compiler compiler(ResourceLocation file) {
-		return new Compiler(file, side, registries, functions, types, keys, tables, packKeys.keySet(), savedDamageTypes, errors);
+		return new Compiler(file, side, registries, functions, types, keys, tables, packKeys.keySet(), particles, particleFiles.keySet(), savedDamageTypes, errors);
 	}
 
 	@Nullable

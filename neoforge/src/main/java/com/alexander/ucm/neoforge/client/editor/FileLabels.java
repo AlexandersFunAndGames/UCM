@@ -39,7 +39,7 @@ final class FileLabels {
 			return PackPicker.isListed(key) ? name : Component.translatable("ucm.editor.file.read_only", name);
 		}
 		String folder = key.substring(Math.max(key.lastIndexOf('/'), key.lastIndexOf(':')) + 1);
-		return folder.equals("lang") || folder.equals("damage_type") || folder.equals("queries") ? Component.translatable("ucm.editor.folder." + folder) : Component.literal(folder);
+		return folder.equals("lang") || folder.equals("damage_type") || folder.equals("queries") || folder.equals("particles") ? Component.translatable("ucm.editor.folder." + folder) : Component.literal(folder);
 	}
 
 	static boolean isRenamed(String message) {

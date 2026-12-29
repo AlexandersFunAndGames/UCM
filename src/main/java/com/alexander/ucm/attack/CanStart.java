@@ -42,7 +42,7 @@ public final class CanStart {
 	// compiled for both sides, so no functions or stored data, those only exist on the server
 	@Nullable
 	static CanStart compile(Expr expr, @Nullable HolderLookup.Provider registries, List<LoadError> errors) {
-		Compiler compiler = new Compiler(expr.where().file(), Side.COMMON, registries, Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), Set.of(), errors);
+		Compiler compiler = new Compiler(expr.where().file(), Side.COMMON, registries, Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), Map.of(), Set.of(), Set.of(), errors);
 		int self = compiler.declareContext("this", ValueType.PLAYER);
 		int level = compiler.declareContext("level", ValueType.LEVEL);
 		int held = compiler.declareContext("held", ValueType.NUMBER);

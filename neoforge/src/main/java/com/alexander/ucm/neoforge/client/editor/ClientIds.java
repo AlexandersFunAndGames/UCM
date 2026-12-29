@@ -9,6 +9,7 @@ import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.move.ClientAttacks;
+import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.store.DataTypes;
@@ -114,6 +115,7 @@ public final class ClientIds {
 			case ATTRIBUTE -> names(BuiltInRegistries.ATTRIBUTE);
 			case BLOCK -> names(BuiltInRegistries.BLOCK);
 			case BLOCKS -> tagged(BuiltInRegistries.BLOCK);
+			case CUSTOM_PARTICLE -> files(ParticleFile.PARTICLES);
 			// saved ones load the next time the world opens
 			case DAMAGE_TYPE -> Stream.concat(names(damageTypes()).stream(), files(DamageFiles.TYPES).stream()).distinct().sorted().toList();
 			case DATA_KEY -> files("data/");

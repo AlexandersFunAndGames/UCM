@@ -12,6 +12,7 @@ import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
@@ -57,9 +58,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.ANY;
@@ -79,11 +82,8 @@ public final class Effects {
 		r.accept("particle", NodeType.action().in("particle", IdKind.PARTICLE).in("level", LEVEL).in("at", VEC3).optional("spread", VEC3)
 			.in("count", NUMBER, 1).in("speed", NUMBER, 0).optional("force", BOOLEAN).side(Side.SERVER)
 			.build(Effects::particle));
-		r.accept("custom_particle", NodeType.action().in("texture", IdKind.PARTICLE_SPRITE).in("at", ANY).optional("level", LEVEL).in("count", NUMBER, 1)
-			.optional("spread", VEC3).optional("motion", VEC3).in("speed_spread", NUMBER, 0).in("gravity", NUMBER, 0).in("drag", NUMBER, 0)
-			.optional("collide", BOOLEAN).in("lifetime", NUMBER, 1).in("lifetime_spread", NUMBER, 0).in("size", NUMBER, 0.2).optional("size_end", NUMBER)
-			.optional("color", VEC3).optional("color_end", VEC3).in("opacity", NUMBER, 1).optional("opacity_end", NUMBER).in("spin", NUMBER, 0)
-			.in("frame_time", NUMBER, 0.1).optional("glow", BOOLEAN).optional("follow", ENTITY).optional("force", BOOLEAN).side(Side.SERVER)
+		r.accept("custom_particle", NodeType.action().in("particle", IdKind.CUSTOM_PARTICLE).in("at", ANY).optional("level", LEVEL).in("count", NUMBER, 1)
+			.optional("spread", VEC3).optional("motion", VEC3).optional("follow", ENTITY).optional("force", BOOLEAN).args("values").side(Side.SERVER)
 			.build(Effects::customParticle));
 		r.accept("play_sound", NodeType.action().id("sound", IdKind.SOUND).in("at", ANY).optional("level", LEVEL).optional("source", IdKind.SOUND_SOURCE)
 			.in("volume", NUMBER, 1).in("pitch", NUMBER, 1).side(Side.SERVER)
@@ -156,29 +156,27 @@ public final class Effects {
 	}
 
 	private static ActionNode customParticle(Args a) {
-		ValueNode<?> texture = a.value("texture"), at = a.value("at");
+		ValueNode<?> name = a.value("particle"), at = a.value("at");
+		Map<String, Where> where = a.wheres(), valueWhere = new HashMap<>();
+		Map<ResourceLocation, ParticleFile> particles = a.particles();
+		Set<ResourceLocation> files = a.particleFiles();
+		String fixed = a.literal("particle"), namespace = where.get("particle").file().getNamespace();
+		if (fixed != null && particle(particles, fixed, namespace) == null) throw a.error("particle", unknownParticle(fixed, namespace, files));
 		boolean atEntity = ENTITY.accepts(a.type("at"));
 		if (!atEntity && a.type("at") != VEC3) throw a.error("at", "needs an entity or a position, but this is " + a.type("at").words());
 		if (!atEntity && !a.has("level")) throw a.error("level", "missing, spawning at a position needs a level, like $level");
 		ValueNode<?> level = atEntity ? null : a.value("level");
 		ValueNode<?> position = atEntity ? null : a.value("at", VEC3);
-		NumberNode count = a.number("count"), speedSpread = a.number("speed_spread"), gravity = a.number("gravity"), drag = a.number("drag");
-		NumberNode lifetime = a.number("lifetime"), lifetimeSpread = a.number("lifetime_spread"), size = a.number("size"), opacity = a.number("opacity");
-		NumberNode spin = a.number("spin"), frameTime = a.number("frame_time");
-		NumberNode sizeEnd = a.has("size_end") ? a.number("size_end") : null, opacityEnd = a.has("opacity_end") ? a.number("opacity_end") : null;
+		NumberNode count = a.number("count");
 		ValueNode<?> spread = a.has("spread") ? a.value("spread") : null, motion = a.has("motion") ? a.value("motion") : null;
-		ValueNode<?> color = a.has("color") ? a.value("color") : null, colorEnd = a.has("color_end") ? a.value("color_end") : null;
 		ValueNode<?> follow = a.has("follow") ? a.value("follow") : null;
-		BoolNode collide = a.has("collide") ? a.bool("collide") : c -> false;
-		BoolNode glow = a.has("glow") ? a.bool("glow") : c -> false;
 		BoolNode force = a.has("force") ? a.bool("force") : c -> false;
-		Map<String, Where> where = a.wheres();
+		Map<String, ValueNode<?>> values = values(a, valueWhere);
 		return c -> {
-			String name = (String) texture.eval(c);
-			ResourceLocation sprite = ResourceLocation.tryParse(name);
-			if (sprite == null || sprite.getPath().isEmpty()) {
-				throw new ScriptException("texture '" + name + "' isn't a name like minecraft:flame", where.get("texture"));
-			}
+			String wanted = (String) name.eval(c);
+			ParticleFile file = particle(particles, wanted, namespace);
+			if (file == null) throw new ScriptException(unknownParticle(wanted, namespace, files), where.get("particle"));
+			ResourceLocation id = file.id();
 			Vec3 pos;
 			ServerLevel l;
 			if (atEntity) {
@@ -196,26 +194,19 @@ public final class Effects {
 				if (followed == null) throw new ScriptException("\"follow\" is empty", where.get("follow"));
 				if (followed.level() != l) throw new ScriptException("follow is in another level", where.get("follow"));
 			}
-			int n = (int) within("count", count, 1, CustomParticle.MAX_COUNT, c, where);
-			float begin = within("size", size, 0, CustomParticle.MAX_SIZE, c, where);
-			float alpha = within("opacity", opacity, 0, 1, c, where);
-			Vec3 tint = color == null ? new Vec3(1, 1, 1) : color((Vec3) color.eval(c), "color", where);
-			float frame = within("frame_time", frameTime, 0, Float.MAX_VALUE, c, where);
-			if (frame == 0) throw new ScriptException("frame_time has to be above 0", where.get("frame_time"));
+			double amount = count.eval(c);
+			if (Double.isNaN(amount)) throw new ScriptException("count can't be NaN", where.get("count"));
+			Vec3 delta = spread == null ? Vec3.ZERO : finite("spread", (Vec3) spread.eval(c), where);
+			Vec3 push = motion == null ? Vec3.ZERO : speed("motion", (Vec3) motion.eval(c), where);
+			Map<String, Float> passed = AnimationValues.numbers(given(id, file.values().defaults(), values, c, valueWhere));
+			passed.forEach((key, value) -> {
+				if (!Float.isFinite(value)) throw new ScriptException("'" + key + "' of " + id + " can't be " + value, valueWhere.get(key));
+			});
 			boolean forced = force.eval(c);
-			CustomParticle particle = new CustomParticle(sprite, followed == null ? pos : pos.subtract(followed.position()), n,
-				spread == null ? Vec3.ZERO : finite("spread", (Vec3) spread.eval(c), where),
-				motion == null ? Vec3.ZERO : speed("motion", (Vec3) motion.eval(c), where),
-				within("speed_spread", speedSpread, 0, CustomParticle.MAX_SPEED, c, where),
-				within("gravity", gravity, -CustomParticle.MAX_GRAVITY, CustomParticle.MAX_GRAVITY, c, where),
-				within("drag", drag, 0, 1, c, where), collide.eval(c),
-				within("lifetime", lifetime, 0, CustomParticle.MAX_LIFETIME, c, where),
-				within("lifetime_spread", lifetimeSpread, 0, CustomParticle.MAX_LIFETIME, c, where),
-				begin, sizeEnd == null ? begin : within("size_end", sizeEnd, 0, CustomParticle.MAX_SIZE, c, where),
-				tint, colorEnd == null ? tint : color((Vec3) colorEnd.eval(c), "color_end", where),
-				alpha, opacityEnd == null ? alpha : within("opacity_end", opacityEnd, 0, 1, c, where),
-				within("spin", spin, -Float.MAX_VALUE, Float.MAX_VALUE, c, where), frame, glow.eval(c),
-				followed == null ? CustomParticle.NO_FOLLOW : followed.getId(), forced);
+			int n = (int) Mth.clamp(amount, 0, CustomParticle.MAX_COUNT);
+			if (n == 0) return;
+			CustomParticle particle = new CustomParticle(id, followed == null ? pos : pos.subtract(followed.position()), n, delta, push,
+				followed == null ? CustomParticle.NO_FOLLOW : followed.getId(), forced, passed);
 			// same ranges as /particle
 			double range = forced ? 512 : 32;
 			for (ServerPlayer player : l.players()) {
@@ -224,13 +215,15 @@ public final class Effects {
 		};
 	}
 
-	private static float within(String name, NumberNode value, float min, float max, Ctx c, Map<String, Where> where) {
-		double v = value.eval(c);
-		if (!(v >= min && v <= max)) {
-			String range = max == Float.MAX_VALUE ? (min == 0 ? "0 or more" : "a number") : "from " + (int) min + " to " + (int) max;
-			throw new ScriptException(name + " has to be " + range + ", not " + v, where.get(name));
-		}
-		return (float) v;
+	@Nullable
+	private static ParticleFile particle(Map<ResourceLocation, ParticleFile> particles, String name, String namespace) {
+		ResourceLocation id = Parser.id(name, namespace);
+		return id == null ? null : particles.get(id);
+	}
+
+	private static String unknownParticle(String name, String namespace, Set<ResourceLocation> files) {
+		ResourceLocation id = Parser.id(name, namespace);
+		return id == null ? "'" + name + "' isn't a name like " + namespace + ":spark" : ParticleFile.unknown(id, files);
 	}
 
 	static Vec3 finite(String name, Vec3 v, Map<String, Where> where) {
@@ -239,16 +232,9 @@ public final class Effects {
 	}
 
 	private static Vec3 speed(String name, Vec3 v, Map<String, Where> where) {
-		double max = CustomParticle.MAX_SPEED;
-		if (!(Math.abs(v.x) <= max && Math.abs(v.y) <= max && Math.abs(v.z) <= max)) {
-			throw new ScriptException(name + " has to be from " + (int) -max + " to " + (int) max + " on each axis, not " + v, where.get(name));
-		}
+		int max = (int) CustomParticle.MAX_SPEED;
+		if (!CustomParticle.isSpeed(v)) throw new ScriptException(name + " has to be from -" + max + " to " + max + " on each axis, not " + v, where.get(name));
 		return v;
-	}
-
-	private static Vec3 color(Vec3 v, String name, Map<String, Where> where) {
-		finite(name, v, where);
-		return new Vec3(Mth.clamp(v.x, 0, 1), Mth.clamp(v.y, 0, 1), Mth.clamp(v.z, 0, 1));
 	}
 
 	// by location like /playsound, so resource pack only sounds work
@@ -303,12 +289,8 @@ public final class Effects {
 		NumberNode duration = a.has("duration") ? a.number("duration") : null;
 		InteractionHand hand = Combat.hand(a);
 		if (a.has("hand") && !a.has("swing_time")) throw a.error("hand", "only works together with \"swing_time\"");
-		Map<String, ValueNode<?>> values = new LinkedHashMap<>();
 		Map<String, Where> where = a.wheres(), valueWhere = new HashMap<>();
-		a.map("values").forEach((key, expr) -> {
-			values.put(key, a.value(expr));
-			valueWhere.put(key, expr.where());
-		});
+		Map<String, ValueNode<?>> values = values(a, valueWhere);
 		Map<String, Expr> body = a.map("first_person");
 		String word = a.literal("first_person");
 		JsonElement written = !body.isEmpty() ? new Expr.MapOf(body, where.get("first_person")).encode() : word != null ? new JsonPrimitive(word) : null;
@@ -348,7 +330,7 @@ public final class Effects {
 					throw new ScriptException("first_person is the same as animation, first person needs its own file", where.get("first_person"));
 			}
 			int in = ticks("fade_in", fadeIn, c, where.get("fade_in")), out = ticks("fade_out", fadeOut, c, where.get("fade_out"));
-			Map<String, Object> passed = given(id, values, c, valueWhere);
+			Map<String, Object> passed = given(id, Scripts.current().animationValues().getOrDefault(id, AnimationValues.NONE).defaults(), values, c, valueWhere);
 			if (attack == null) Animator.play(e, animation, (float) s, in, out, Playing.ticks(seconds), firstPerson, model, passed);
 			else PlayerAttacks.playOwn((Player) e, attack,
 				new Playing(animation, e.level().getGameTime(), (float) s, in, out, firstPerson, model, true, lean.eval(c), attack.sequence())
@@ -363,8 +345,18 @@ public final class Effects {
 		return animation.length() * 20 / Move.swingTicks(speed);
 	}
 
-	private static Map<String, Object> given(ResourceLocation id, Map<String, ValueNode<?>> values, Ctx c, Map<String, Where> where) {
-		Map<String, Object> defaults = Scripts.current().animationValues().getOrDefault(id, AnimationValues.NONE).defaults(), given = new HashMap<>();
+	private static Map<String, ValueNode<?>> values(Args a, Map<String, Where> where) {
+		Map<String, ValueNode<?>> values = new LinkedHashMap<>();
+		a.map("values").forEach((key, expr) -> {
+			values.put(key, a.value(expr));
+			where.put(key, expr.where());
+		});
+		return values;
+	}
+
+	private static Map<String, Object> given(ResourceLocation id, Map<String, Object> defaults, Map<String, ValueNode<?>> values, Ctx c,
+		Map<String, Where> where) {
+		Map<String, Object> given = new HashMap<>();
 		values.forEach((name, node) -> {
 			Where at = where.get(name);
 			if (!defaults.containsKey(name)) throw new ScriptException(id + " has no value '" + name + "'", at);

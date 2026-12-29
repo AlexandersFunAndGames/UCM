@@ -8,6 +8,7 @@ public enum IdKind {
 	BLOCK,
 	BLOCKS,
 	COMBINE,
+	CUSTOM_PARTICLE,
 	DAMAGE_TYPE,
 	DATA_KEY,
 	DATA_TYPE,

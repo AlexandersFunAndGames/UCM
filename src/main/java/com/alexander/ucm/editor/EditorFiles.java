@@ -65,7 +65,7 @@ public final class EditorFiles {
 	private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]+");
 	private static final Pattern PATH = Pattern.compile("[a-z0-9_./-]+");
 	static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "tables", "goals", "ai", "attacks", "keys", "tags", "types", "queries",
-		"textures", "sounds", "lang", "damage_type");
+		"particles", "textures", "sounds", "lang", "damage_type");
 	static final Set<String> ANIMATIONS = Set.of("animations");
 	static boolean saving;
 

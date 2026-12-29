@@ -180,6 +180,7 @@ class BlockView extends ScrollerView {
 			case KEY -> new KeyForm(this).form();
 			case TAG -> new TagForm(this).form();
 			case DAMAGE_TYPE -> new DamageForm(this).form();
+			case PARTICLE -> new ParticleForm(this).form();
 			case LANG -> new LangForm(this).form();
 			default -> new Header(this).form();
 		});

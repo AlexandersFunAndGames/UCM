@@ -20,6 +20,7 @@ import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.input.HeldKeys;
 import com.alexander.ucm.input.PackKey;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
@@ -44,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public final class Scripts {
@@ -61,6 +63,7 @@ public final class Scripts {
 	private final Map<ResourceLocation, DataKey> keys;
 	private final Map<ResourceLocation, Table> tables;
 	private final Map<ResourceLocation, PackKey> packKeys;
+	private final Map<ResourceLocation, ParticleFile> particles;
 	private final List<GoalScript> goals;
 	private final Map<EntityType<?>, List<GoalScript>> goalsByType = new IdentityHashMap<>();
 	private final List<AiEdit> ai;
@@ -74,8 +77,8 @@ public final class Scripts {
 
 	Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ScriptFunction> declared, Map<Trigger, EventIndex> events,
 		Map<ResourceLocation, ValueType> types, Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables,
-		Map<ResourceLocation, PackKey> packKeys, List<GoalScript> goals, List<AiEdit> ai, Animated animations, Moves moves,
-		Attacks attacks, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors, List<LoadError> warnings) {
+		Map<ResourceLocation, PackKey> packKeys, Map<ResourceLocation, ParticleFile> particles, List<GoalScript> goals, List<AiEdit> ai, Animated animations,
+		Moves moves, Attacks attacks, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
 		this.declared = declared;
 		this.events = events;
@@ -83,6 +86,7 @@ public final class Scripts {
 		this.keys = keys;
 		this.tables = tables;
 		this.packKeys = packKeys;
+		this.particles = particles;
 		this.goals = goals;
 		this.ai = ai;
 		this.animations = animations;
@@ -130,6 +134,10 @@ public final class Scripts {
 
 	public Map<ResourceLocation, PackKey> packKeys() {
 		return packKeys;
+	}
+
+	public Map<ResourceLocation, ParticleFile> particles() {
+		return particles;
 	}
 
 	public List<GoalScript> goals() {
@@ -251,7 +259,9 @@ public final class Scripts {
 		Where where = new Where(file, at);
 		Expr parsed = new Parser(file, errors).expr(json, where);
 		if (!errors.isEmpty()) return errors;
-		Compiler compiler = new Compiler(file, Side.SERVER, registries, declared, types, keys, tables, packKeys.keySet(), savedDamageTypes, errors);
+		Set<ResourceLocation> broken = this.errors.stream().map(LoadError::file).collect(Collectors.toSet());
+		Compiler compiler = new Compiler(file, Side.SERVER, registries, declared, types, keys, tables, packKeys.keySet(), particles, broken,
+			savedDamageTypes, errors);
 		variables.forEach((name, type) -> {
 			// ANY was already reported by the load
 			if (type == ValueType.ANY) compiler.broken(name);

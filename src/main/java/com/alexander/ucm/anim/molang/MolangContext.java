@@ -22,6 +22,7 @@ public final class MolangContext {
 	public Map<String, Float> tests = Map.of();
 	private float[] variables = new float[8];
 	private float[] globals = NONE;
+	private float[] loose = NONE;
 
 	static int globalSlot(String name) {
 		synchronized (GLOBAL_SLOTS) {
@@ -36,12 +37,19 @@ public final class MolangContext {
 	}
 
 	void bindGlobals(int count) {
-		globals = entity == null ? NONE : GLOBALS.getOrDefault(entity, NONE);
+		if (entity == null) {
+			// nobody to keep them for, but particles come through here a lot
+			if (count > loose.length) loose = new float[count];
+			Arrays.fill(loose, 0, count, Float.NaN);
+			globals = loose;
+			return;
+		}
+		globals = GLOBALS.getOrDefault(entity, NONE);
 		if (count <= globals.length) return;
 		float[] grown = Arrays.copyOf(globals, count);
 		Arrays.fill(grown, globals.length, count, Float.NaN);
 		globals = grown;
-		if (entity != null) GLOBALS.put(entity, grown);
+		GLOBALS.put(entity, grown);
 	}
 
 	float[] variables() {

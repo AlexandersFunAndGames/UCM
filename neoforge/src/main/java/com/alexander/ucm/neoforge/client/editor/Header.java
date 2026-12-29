@@ -318,13 +318,17 @@ class Header {
 	static UIElement row(String folder, String key, UIElement input) {
 		// taffy gets the height wrong with flex(1) once the input has to wrap
 		input.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(100));
+		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.FLEX_START).gapAll(4))
+			.addChildren(name(folder, key), input);
+	}
+
+	static Label name(String folder, String key) {
 		Label label = new Label();
 		label.setText(Component.translatable("ucm.editor." + folder + "." + key));
 		label.textStyle(s -> s.textAlignVertical(Vertical.CENTER));
 		label.layout(l -> l.width(84).height(14));
 		label.style(s -> s.tooltips(help(folder, key)));
-		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.FLEX_START).gapAll(4))
-			.addChildren(label, input);
+		return label;
 	}
 
 	static Component[] help(String folder, String key) {

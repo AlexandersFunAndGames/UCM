@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.ThrownWeapon;
+import com.alexander.ucm.neoforge.client.ClientParticles;
 import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.WorldAssets;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
@@ -88,6 +89,7 @@ public class UCMNeoForgeClient {
 			EditorClient.clear();
 			ClientAnimations.reset();
 			ClientMoves.reset();
+			ClientParticles.reset();
 			ClientAttacks.reset();
 			LocalAttacks.reset();
 			LocalMoves.reset();

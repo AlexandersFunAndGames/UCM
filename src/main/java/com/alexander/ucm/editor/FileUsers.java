@@ -5,6 +5,7 @@ import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.CustomQuery;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.ScriptRegistries;
@@ -29,12 +30,15 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 final class FileUsers {
+	private static final ResourceLocation CUSTOM_PARTICLE = Constants.id("custom_particle");
+
 	static List<String> of(MinecraftServer server, String from, String to) {
 		ResourceLocation old = ResourceLocation.parse(from);
 		if (TagFiles.isTag(old.getPath())) return tagUsers(server, old);
 		if (DamageFiles.isDamageType(old.getPath())) return damageUsers(server, old, to);
 		if (old.getPath().startsWith(DataTypes.TYPES)) return typeUsers(server, old, to);
 		if (old.getPath().startsWith(CustomQuery.QUERIES)) return queryUsers(server, old);
+		if (old.getPath().startsWith(ParticleFile.PARTICLES)) return particleUsers(server, old, to);
 		if (AssetFiles.isAsset(old.getPath())) return assetUsers(server, old);
 		String[] path = old.getPath().split("/", 2);
 		Set<String> ids = Set.of(from, old.getNamespace() + ":" + path[1]);
@@ -151,6 +155,22 @@ final class FileUsers {
 			.filter(entry -> Animations.load(Map.of(entry.getKey(), entry.getValue()), new ArrayList<>()).values().stream()
 				.anyMatch(animation -> animation.customQueries().contains(query)))
 			.map(entry -> entry.getKey().toString()).filter(id -> id.length() <= EditorFiles.MAX_ID).sorted().toList();
+	}
+
+	private static List<String> particleUsers(MinecraftServer server, ResourceLocation old, String to) {
+		ResourceLocation particle = old.withPath(old.getPath().substring(ParticleFile.PARTICLES.length()));
+		return EditorFiles.parsed(server, Sets.union(EditorFiles.FOLDERS, EditorFiles.ANIMATIONS)).entrySet().stream()
+			.filter(entry -> spawns(entry.getKey(), entry.getValue(), particle))
+			.map(entry -> entry.getKey().toString()).filter(id -> !id.equals(to) && id.length() <= EditorFiles.MAX_ID).sorted().toList();
+	}
+
+	private static boolean spawns(ResourceLocation file, @Nullable JsonElement json, ResourceLocation particle) {
+		if (json instanceof JsonArray array) return array.asList().stream().anyMatch(value -> spawns(file, value, particle));
+		if (!(json instanceof JsonObject object)) return false;
+		// trail and on_end have no type, the vanilla particle block has another one
+		boolean custom = !object.has("type") || object.get("type") instanceof JsonPrimitive type && CUSTOM_PARTICLE.equals(Parser.id(type.getAsString()));
+		if (custom && object.get("particle") instanceof JsonPrimitive p && particle.equals(Parser.id(p.getAsString(), file.getNamespace()))) return true;
+		return object.asMap().values().stream().anyMatch(value -> spawns(file, value, particle));
 	}
 
 	private static List<String> assetUsers(MinecraftServer server, ResourceLocation old) {

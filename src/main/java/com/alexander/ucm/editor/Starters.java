@@ -22,6 +22,7 @@ public final class Starters {
 			case "tables" -> "{\n\t\"keys\": \"entity\",\n\t\"type\": \"number\",\n\t\"entries\": {}\n}";
 			case "types" -> "{\n\t\"fields\": {\n\t\t\"value\": {\"type\": \"number\", \"default\": 0}\n\t}\n}";
 			case "queries" -> "{\n\t\"value\": 0\n}";
+			case "particles" -> "{\n\t\"texture\": \"minecraft:flame\",\n\t\"size\": 0.3,\n\t\"opacity_end\": 0,\n\t\"glow\": true,\n\t\"motion\": [0, 0.5, 0],\n\t\"lifetime\": 1.5\n}";
 			case "keys" -> "{\n\t\"name\": \"New key\"\n}";
 			case "tags" -> "{\n\t\"values\": []\n}";
 			default -> "{\n}";
