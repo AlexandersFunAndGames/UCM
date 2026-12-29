@@ -3,6 +3,7 @@ package com.alexander.ucm.gametest;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.neoforge.EffectPayload;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -18,11 +19,14 @@ import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
@@ -67,7 +71,7 @@ public class EffectTests {
 		Map<String, String> errors = new HashMap<>();
 		scripts.errors().forEach(error -> errors.merge(error.file().getPath(), error.path() + ": " + error.message(), (a, b) -> a + " and " + b));
 		Map.of(
-			"effects/type", "layers[0].type: use \"sound\" or \"particle\"",
+			"effects/type", "layers[0].type: use one of sound, particle, hitstop, flash, camera",
 			"effects/key", "layers[0].volum: unknown key 'volum'",
 			"effects/value", "layers[0].volume: there is no v.damage",
 			"effects/particle", "layers[0].particle: unknown custom particle 'one:nope'",
@@ -112,10 +116,10 @@ public class EffectTests {
 		ServerPlayer near = player(helper, pig.position().add(5, 0, 0)), far = player(helper, pig.position().add(100, 0, 0));
 		Scripts scripts = MoveTests.load(helper, "particles/spark", "{\"texture\": \"flame\", \"values\": {\"heat\": 1}}", "effects/hit", HIT,
 			"functions/play", """
-				{"params": {"e": "entity"}, "body": [{"type": "play_effect", "effect": "hit", "at": "$e", "values": {"damage": 8}}]}""");
+				{"params": {"e": "entity"}, "body": [{"type": "play_effect", "effect": "hit", "at": "$e", "from": "$e", "values": {"damage": 8}}]}""");
 		helper.assertTrue(scripts.errors().isEmpty(), "play_effect didn't compile: " + scripts.errors());
 		scripts.function(ResourceLocation.parse("ucmgametest:play")).invoke(new Ctx(0, 100_000), pig);
-		PlayedEffect wanted = new PlayedEffect(ResourceLocation.parse("ucmgametest:hit"), pig.getId(), pig.position(), Map.of("damage", 8F));
+		PlayedEffect wanted = new PlayedEffect(ResourceLocation.parse("ucmgametest:hit"), pig.getId(), pig.position(), Map.of("damage", 8F), pig.getId(), null);
 		helper.assertValueEqual(List.of(wanted), sent(near), "what the near player got");
 		helper.assertValueEqual(List.of(), sent(far), "what the far player got");
 		for (ServerPlayer player : List.of(near, far)) helper.getLevel().getServer().getPlayerList().remove(player);
@@ -175,6 +179,7 @@ public class EffectTests {
 	public static void attackBlockPlaysItsEffect(GameTestHelper helper) {
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
 		zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
+		zombie.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
 		Player attacker = helper.makeMockPlayer(GameType.SURVIVAL);
 		attacker.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1), punched = helper.spawnWithNoFreeWill(EntityType.PIG, 4, 1, 1);
@@ -195,13 +200,53 @@ public class EffectTests {
 		Vec3 third = punched.position();
 		run(scripts, "hit", attacker, punched, "bare", 10.0);
 		ResourceLocation blood = ResourceLocation.parse("ucmgametest:blood");
+		ResourceLocation metal = ResourceLocation.parse("ucm:metal");
 		helper.assertValueEqual(List.of(
-			new PlayedEffect(blood, pig.getId(), first, Map.of("damage", 8F, "health_share", 0.8F, "killed", 0F)),
-			new PlayedEffect(blood, pig.getId(), second, Map.of("damage", 2F, "health_share", 0.2F, "killed", 1F)),
-			new PlayedEffect(ResourceLocation.parse("ucmgametest:bare"), punched.getId(), third, Map.of("damage", 8F))
+			new PlayedEffect(blood, pig.getId(), first, Map.of("damage", 8F, "health_share", 0.8F, "killed", 0F), zombie.getId(), metal),
+			new PlayedEffect(blood, pig.getId(), second, Map.of("damage", 2F, "health_share", 0.2F, "killed", 1F), zombie.getId(), metal),
+			new PlayedEffect(ResourceLocation.parse("ucmgametest:bare"), punched.getId(), third, Map.of("damage", 8F), attacker.getId(), Materials.NONE)
 		), sent(near), "effects of the hits");
 		helper.assertValueEqual(List.of("0.8 1.5", "2.0 1.5", "1.0 1.5"), HITS, "hit sounds");
 		helper.getLevel().getServer().getPlayerList().remove(near);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void hitFeelLayersLoadOrSayWhy(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "effects/feel", """
+				{"values": {"damage": 0}, "layers": [
+					{"type": "hitstop", "length": "0.06 + v.damage / 100", "jitter": 0.04, "who": "both", "material": "ucm:flesh"},
+					{"type": "flash", "color": "#ff8000", "strength": 0.8, "length": 0.15, "except_material": ["ucm:metal", "ucm:stone"]},
+					{"type": "camera", "shake": "v.damage / 10", "punch": 2, "fov": -0.05, "length": 0.25, "who": "source", "weapon": "ucm:wood"}]}""",
+			"effects/who", "{\"layers\": [{\"type\": \"hitstop\", \"who\": \"target\"}]}",
+			"effects/color", "{\"layers\": [{\"type\": \"flash\", \"color\": \"red\"}]}",
+			"effects/material", "{\"layers\": [{\"type\": \"sound\", \"sound\": \"a\", \"material\": \"ucm:cheese\"}]}",
+			// wood is only an item material
+			"effects/kind", "{\"layers\": [{\"type\": \"sound\", \"sound\": \"a\", \"material\": \"ucm:wood\"}]}");
+		Map<String, String> errors = new HashMap<>();
+		scripts.errors().forEach(error -> errors.put(error.file().getPath(), error.path()));
+		helper.assertValueEqual(Map.of("effects/who", "layers[0].who", "effects/color", "layers[0].color", "effects/material", "layers[0].material",
+			"effects/kind", "layers[0].material"),
+			errors, "files with errors");
+		helper.assertValueEqual(Set.of(ResourceLocation.parse("ucmgametest:feel")), scripts.effects().keySet(), "loaded effects");
+		// the data pack one, checked while the tags were still loading
+		helper.assertTrue(Scripts.current().effects().containsKey(ResourceLocation.parse("ucmgametest:metal_only")), "the pack effect didn't load");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void materialsComeFromTags(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "functions/material",
+			"{\"params\": {\"e\": \"entity\"}, \"returns\": \"string\", \"result\": {\"type\": \"material_of\", \"of\": \"$e\"}}",
+			"functions/item_material",
+			"{\"params\": {\"i\": \"item_stack\"}, \"returns\": \"string\", \"result\": {\"type\": \"item_material\", \"stack\": \"$i\"}}");
+		helper.assertTrue(scripts.errors().isEmpty(), "the material blocks didn't compile: " + scripts.errors());
+		Map.of(EntityType.ZOMBIE, "ucm:flesh", EntityType.SKELETON, "ucm:bone", EntityType.IRON_GOLEM, "ucm:metal",
+			// pig is flesh and glass, armor stands are only glass
+			EntityType.PIG, "ucm:flesh", EntityType.ARMOR_STAND, "ucmgametest:glass", EntityType.BLAZE, "")
+			.forEach((type, wanted) -> helper.assertValueEqual(wanted, run(scripts, "material", helper.spawn(type, 1, 1, 1)), "material of " + type));
+		helper.assertValueEqual("ucm:metal", run(scripts, "item_material", new ItemStack(Items.IRON_SWORD)), "material of an iron sword");
+		helper.assertValueEqual("", run(scripts, "item_material", ItemStack.EMPTY), "material of nothing");
 		helper.succeed();
 	}
 

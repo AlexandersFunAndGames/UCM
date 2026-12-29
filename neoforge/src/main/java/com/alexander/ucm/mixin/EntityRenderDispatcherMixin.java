@@ -1,5 +1,6 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.client.HitFlash;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
@@ -24,7 +25,7 @@ public abstract class EntityRenderDispatcherMixin {
 		PoseStack pose, MultiBufferSource buffers, int light, Operation<Void> original) {
 		ModelAnimator.Draw outer = ModelAnimator.beginDraw(entity, partialTick);
 		try {
-			original.call(renderer, entity, yaw, partialTick, pose, buffers, light);
+			original.call(renderer, entity, yaw, partialTick, pose, HitFlash.tint(entity, buffers), light);
 		} finally {
 			ModelAnimator.endDraw(outer);
 		}

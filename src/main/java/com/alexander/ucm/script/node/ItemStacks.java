@@ -1,6 +1,7 @@
 package com.alexander.ucm.script.node;
 
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
@@ -70,6 +71,13 @@ final class ItemStacks {
 			.build(a -> equipped(a, "slot", SLOTS)));
 		r.accept("inventory", NodeType.value(ValueType.list(ITEM_STACK)).in("of", PLAYER).build(ItemStacks::inventory));
 		r.accept("item_is", NodeType.value(BOOLEAN).in("stack", ITEM_STACK).in("item", IdKind.ITEM).build(ItemStacks::itemIs));
+		r.accept("item_material", NodeType.value(STRING).in("stack", ITEM_STACK).build(a -> {
+			ValueNode<?> stack = a.value("stack");
+			return (ValueNode<String>) c -> {
+				ResourceLocation material = Materials.of((ItemStack) stack.eval(c));
+				return material == null ? "" : material.toString();
+			};
+		}));
 		r.accept("copy_item", NodeType.value(ITEM_STACK).in("stack", ITEM_STACK).build(a -> {
 			ValueNode<?> stack = a.value("stack");
 			return (ValueNode<ItemStack>) c -> ((ItemStack) stack.eval(c)).copy();

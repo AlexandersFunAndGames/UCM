@@ -10,6 +10,7 @@ import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.move.ClientAttacks;
 import com.alexander.ucm.effect.EffectFile;
+import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ValueType;
@@ -131,6 +132,8 @@ public final class ClientIds {
 			case ITEM_ID -> names(BuiltInRegistries.ITEM);
 			case KEY -> PackKeys.ids();
 			case LEVEL -> sorted(Minecraft.getInstance().getConnection().levels().stream().map(ResourceKey::location));
+			case ENTITY_MATERIAL -> sorted(Materials.known(Minecraft.getInstance().getConnection().registryAccess()).entities().stream());
+			case ITEM_MATERIAL -> sorted(Materials.known(Minecraft.getInstance().getConnection().registryAccess()).items().stream());
 			case MEMORY -> names(BuiltInRegistries.MEMORY_MODULE_TYPE);
 			case PARTICLE -> names(BuiltInRegistries.PARTICLE_TYPE);
 			case PARTICLE_SPRITE -> {

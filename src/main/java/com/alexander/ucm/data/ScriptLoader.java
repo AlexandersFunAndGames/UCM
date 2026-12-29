@@ -24,6 +24,7 @@ import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.input.PackKey;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.effect.EffectFile;
+import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
@@ -72,6 +73,8 @@ final class ScriptLoader {
 	private final Side side;
 	@Nullable
 	private final HolderLookup.Provider registries;
+	@Nullable
+	private final Materials.Known materials;
 	private final List<LoadError> errors = new ArrayList<>();
 	private final List<LoadError> warnings = new ArrayList<>();
 	private final Overrides overrides;
@@ -104,12 +107,14 @@ final class ScriptLoader {
 	private final Map<ResourceLocation, List<CustomQuery>> animationQueries = new HashMap<>();
 
 	ScriptLoader(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, List<Table.Copy>> copies,
-		@Nullable Scripts loaded, Set<ResourceLocation> savedDamageTypes, Side side, @Nullable HolderLookup.Provider registries) {
+		@Nullable Scripts loaded, Set<ResourceLocation> savedDamageTypes, Side side, @Nullable HolderLookup.Provider registries,
+		@Nullable Materials.Known materials) {
 		this.files = files;
 		this.savedDamageTypes = savedDamageTypes;
 		this.loaded = loaded;
 		this.side = side;
 		this.registries = registries;
+		this.materials = materials;
 		tableFiles = new TreeMap<>(copies);
 		packKeys = loaded == null ? new HashMap<>() : new HashMap<>(loaded.packKeys());
 		tables = loaded == null ? new HashMap<>() : new HashMap<>(loaded.tables());
@@ -121,7 +126,7 @@ final class ScriptLoader {
 		sortFiles();
 		mergeTables();
 		particles = ParticleFile.load(particleFiles, file -> overrides.parser(file, errors));
-		effects = EffectFile.load(effectFiles, particles, particleFiles.keySet(), file -> overrides.parser(file, errors));
+		effects = EffectFile.load(effectFiles, particles, particleFiles.keySet(), materials, file -> overrides.parser(file, errors));
 		compileFunctions();
 		Map<Trigger, EventIndex> events = compileEvents();
 		List<GoalScript> goals = compileGoals();

@@ -1,8 +1,10 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.client.PoseHold;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -10,6 +12,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -36,6 +39,23 @@ public abstract class LevelRendererMixin {
 			if (layer) SeeThrough.end();
 		} finally {
 			FirstPerson.drawing = null;
+		}
+	}
+
+	// shader packs draw their shadows through this method too
+	@WrapMethod(method = "renderEntity")
+	private void ucm$hold(Entity entity, double x, double y, double z, float partialTick, PoseStack pose, MultiBufferSource buffers, Operation<Void> original) {
+		PoseHold hold = PoseHold.of(entity, partialTick);
+		if (hold == null) {
+			original.call(entity, x, y, z, partialTick, pose, buffers);
+			return;
+		}
+		Vec3 offset = hold.offset(entity.level().getGameTime() + (double) partialTick);
+		PoseHold.Pose real = hold.swapIn(entity);
+		try {
+			original.call(entity, x + offset.x, y + offset.y, z + offset.z, hold.partialTick(), pose, buffers);
+		} finally {
+			real.put(entity);
 		}
 	}
 }

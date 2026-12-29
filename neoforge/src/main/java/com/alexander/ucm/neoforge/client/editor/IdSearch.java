@@ -34,7 +34,8 @@ import java.util.function.Supplier;
 
 class IdSearch extends SearchComponent<String> {
 	private static final Set<IdKind> NAMED = EnumSet.of(IdKind.HAND, IdKind.SLOT, IdKind.OPERATION, IdKind.COMBINE, IdKind.VALUE_TYPE,
-		IdKind.SOUND_SOURCE, IdKind.ENTITY_KINDS, IdKind.DATA_TYPE);
+		IdKind.SOUND_SOURCE, IdKind.ENTITY_KINDS, IdKind.DATA_TYPE,
+		IdKind.ENTITY_MATERIAL, IdKind.ITEM_MATERIAL);
 	private static final Map<IdKind, Map<String, Component>> KNOWN = new EnumMap<>(IdKind.class);
 
 	private final Map<String, Component> known;
@@ -195,6 +196,8 @@ class IdSearch extends SearchComponent<String> {
 				case VALUE_TYPE, DATA_TYPE, MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_QUERY,
 					MOLANG_RANDOM -> ClientIds.SOURCE.label(kind, id);
 				case KEY -> Component.literal(PackKeys.name(id));
+				// packs add their own, those show the id
+				case ENTITY_MATERIAL, ITEM_MATERIAL -> Component.translatableWithFallback("ucm.material." + id.replace(':', '.'), id);
 				case HAND -> Component.translatable("ucm.editor.hand." + id);
 				case SLOT -> Component.translatable("ucm.editor.slot." + id);
 				case SOUND_SOURCE -> Component.translatable("soundCategory." + id);

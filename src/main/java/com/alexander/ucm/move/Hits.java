@@ -6,6 +6,7 @@ import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.effect.EffectFile;
+import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.mixin.AttributeInstanceAccessor;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
@@ -389,6 +390,8 @@ public final class Hits {
 		target = entity;
 		flight = along;
 		landed = false;
+		// before the hit, it can break the weapon
+		ResourceLocation weapon = material(player, hand(player, with.hand()));
 		// a nested hit may have swapped the hands already
 		boolean swap = slot(player, hand(player, with.hand())) == InteractionHand.OFF_HAND;
 		int slot = player.getInventory().selected;
@@ -428,7 +431,7 @@ public final class Hits {
 			waiting.clear();
 			queued.forEach(Runnable::run);
 		}
-		if (hurt) land(player, entity, with, open, dealt);
+		if (hurt) land(player, entity, with, weapon, open, dealt);
 		return hurt;
 	}
 
@@ -443,6 +446,7 @@ public final class Hits {
 		hit = with;
 		target = entity;
 		flight = null;
+		ResourceLocation weapon = material(mob, with.hand());
 		float health = entity.getHealth() + entity.getAbsorptionAmount();
 		float dealt;
 		boolean hurt;
@@ -459,15 +463,21 @@ public final class Hits {
 			damage.removeModifier(DAMAGE);
 			if (outerDamage != null) damage.addTransientModifier(outerDamage);
 		}
-		if (hurt) land(mob, entity, with, open, dealt);
+		if (hurt) land(mob, entity, with, weapon, open, dealt);
 		return hurt;
+	}
+
+	private static ResourceLocation material(LivingEntity attacker, InteractionHand hand) {
+		ResourceLocation material = Materials.of(held(attacker, hand));
+		return material != null ? material : Materials.NONE;
 	}
 
 	private static float scale(Move.Hit hit, boolean open, boolean first) {
 		return hit.damage() * (open ? hit.interrupt().damage() : 1) * (first ? 1 : hit.cleave());
 	}
 
-	private static void land(LivingEntity attacker, LivingEntity entity, Move.Hit hit, boolean open, float dealt) {
+	private static void land(LivingEntity attacker, LivingEntity entity, Move.Hit hit, ResourceLocation weapon, boolean open,
+		float dealt) {
 		int hitstun = hit.hitstun();
 		if (open) {
 			Move.Interrupt interrupt = hit.interrupt();
@@ -478,7 +488,7 @@ public final class Hits {
 			feedback(attacker, entity, interrupt.sound(), interrupt.particle());
 		}
 		feedback(attacker, entity, hit.sound(), hit.particle());
-		if (hit.effect() != null) play(hit.effect(), entity, Math.max(0, dealt));
+		if (hit.effect() != null) play(hit.effect(), attacker, entity, weapon, Math.max(0, dealt));
 		if (hitstun > 0) stun(entity, hitstun);
 	}
 
@@ -492,11 +502,11 @@ public final class Hits {
 		}
 	}
 
-	private static void play(EffectFile effect, LivingEntity entity, float dealt) {
+	private static void play(EffectFile effect, LivingEntity attacker, LivingEntity entity, ResourceLocation weapon, float dealt) {
 		Map<String, Float> values = new HashMap<>(Map.of("damage", dealt, "health_share", Mth.clamp(dealt / entity.getMaxHealth(), 0, 1),
 			"killed", entity.isDeadOrDying() ? 1F : 0F));
 		values.keySet().retainAll(effect.values().defaults().keySet());
-		new PlayedEffect(effect.id(), entity.getId(), entity.position(), values).send((ServerLevel) entity.level());
+		new PlayedEffect(effect.id(), entity.getId(), entity.position(), values, attacker.getId(), weapon).send((ServerLevel) entity.level());
 	}
 
 	// interrupts don't cancel native attacks, the stun just freezes them

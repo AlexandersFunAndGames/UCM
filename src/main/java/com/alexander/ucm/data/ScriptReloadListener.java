@@ -8,6 +8,7 @@ import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.QuerySync;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.editor.DamageFiles;
+import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
@@ -33,6 +34,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -44,25 +46,30 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 
 	private final HolderLookup.Provider registries;
 
-	public ScriptReloadListener(HolderLookup.Provider registries) {
+	// the registry tags aren't bound yet during a reload
+	private final Supplier<Materials.Known> materials;
+
+	public ScriptReloadListener(HolderLookup.Provider registries, Supplier<Materials.Known> materials) {
 		super(GSON, Constants.MOD_ID);
 		this.registries = registries;
+		this.materials = materials;
 	}
 
 	@Override
 	protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
-		pending = load(files, manager, registries);
+		pending = load(files, manager, registries, materials.get());
 	}
 
 	public static void reload(MinecraftServer server) {
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
 		scanDirectory(server.getResourceManager(), Constants.MOD_ID, GSON, files);
-		install(load(files, server.getResourceManager(), server.registryAccess()));
+		install(load(files, server.getResourceManager(), server.registryAccess(), Materials.known(server.registryAccess())));
 		PlatformHelper.getInstance().sendFiles(server.getPlayerList().getPlayers());
 	}
 
-	private static Scripts load(Map<ResourceLocation, JsonElement> files, ResourceManager manager, HolderLookup.Provider registries) {
-		Scripts scripts = Scripts.load(files, tables(manager), null, DamageFiles.saved(manager), Side.SERVER, registries);
+	private static Scripts load(Map<ResourceLocation, JsonElement> files, ResourceManager manager, HolderLookup.Provider registries,
+		Materials.Known materials) {
+		Scripts scripts = Scripts.load(files, tables(manager), null, DamageFiles.saved(manager), Side.SERVER, registries, materials);
 		if (scripts.errors().isEmpty()) return scripts;
 		String list = scripts.errors().stream().map(LoadError::toString).collect(Collectors.joining("\n  ", "\n  ", ""));
 		Constants.LOGGER.warn("{} UCM script errors, a file that fails to load is skipped:{}", scripts.errors().size(), list);

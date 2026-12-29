@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.effect.EffectLife;
 import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.neoforge.UCMAttachments;
 import com.alexander.ucm.script.CustomParticle;
@@ -22,6 +23,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -40,7 +42,8 @@ public final class ClientEffects {
 	public static void load(Map<ResourceLocation, String> sent) {
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
 		sent.forEach((file, text) -> files.put(file, JsonParser.parseString(text)));
-		effects = EffectFile.load(files, ClientParticles.loaded(), ClientParticles.loaded().keySet(), file -> new Parser(file, new ArrayList<>()));
+		effects = EffectFile.load(files, ClientParticles.loaded(), ClientParticles.loaded().keySet(), null,
+			file -> new Parser(file, new ArrayList<>()));
 		for (Entity entity : Minecraft.getInstance().level.entitiesForRendering()) {
 			HeldEffects held = entity.getExistingDataOrNull(UCMAttachments.EFFECTS);
 			if (held != null) hold(entity, held);
@@ -55,12 +58,14 @@ public final class ClientEffects {
 			anchor = Minecraft.getInstance().level.getEntity(played.entity());
 			if (anchor == null) return;
 		}
-		start(file, anchor, played.at(), played.values());
+		Entity source = played.source() == PlayedEffect.NO_ENTITY ? null : Minecraft.getInstance().level.getEntity(played.source());
+		start(file, anchor, played.at(), played.values(), source, played.weapon());
 	}
 
 	// at is only used without an anchor
-	static void start(EffectFile file, @Nullable Entity anchor, Vec3 at, Map<String, Float> values) {
-		Running effect = new Running(file, anchor, at, values, false, 0);
+	static void start(EffectFile file, @Nullable Entity anchor, Vec3 at, Map<String, Float> values, @Nullable Entity source,
+			@Nullable ResourceLocation weapon) {
+		Running effect = new Running(file, anchor, at, values, source, weapon, false, 0);
 		if (effect.tick()) running.add(effect);
 	}
 
@@ -79,7 +84,7 @@ public final class ClientEffects {
 			EffectFile file = effects.get(id);
 			if (file == null || kept.contains(id)) return;
 			int age = (int) Math.max(0, entity.level().getGameTime() - held.start());
-			Running effect = new Running(file, entity, Vec3.ZERO, held.values(), true, age);
+			Running effect = new Running(file, entity, Vec3.ZERO, held.values(), null, null, true, age);
 			effect.joinLoops();
 			effect.tick();
 			running.add(effect);
@@ -103,6 +108,8 @@ public final class ClientEffects {
 
 	public static void clear() {
 		running.clear();
+		PoseHold.clear();
+		HitFlash.clear();
 	}
 
 	public static void reset() {
@@ -115,6 +122,10 @@ public final class ClientEffects {
 		@Nullable
 		private final Entity anchor;
 		private final Vec3 at;
+		@Nullable
+		private final Entity source;
+		@Nullable
+		private final ResourceLocation weapon;
 		private final EffectLife life;
 		private final boolean held;
 		private final int fadeOut;
@@ -122,10 +133,13 @@ public final class ClientEffects {
 		private int age;
 		private int stoppedAt = -1;
 
-		private Running(EffectFile file, @Nullable Entity anchor, Vec3 at, Map<String, Float> values, boolean held, int age) {
+		private Running(EffectFile file, @Nullable Entity anchor, Vec3 at, Map<String, Float> values, @Nullable Entity source,
+				@Nullable ResourceLocation weapon, boolean held, int age) {
 			this.file = file;
 			this.anchor = anchor;
 			this.at = at;
+			this.source = source;
+			this.weapon = weapon;
 			this.held = held;
 			this.age = age;
 			life = new EffectLife(file, values, Minecraft.getInstance().level.random);
@@ -153,7 +167,7 @@ public final class ClientEffects {
 		private void joinLoops() {
 			life.age(age);
 			for (EffectFile.Layer layer : file.layers()) {
-				if (layer instanceof EffectFile.Sound sound && sound.loop() && ticks(sound.time()) < age) play(sound);
+				if (layer instanceof EffectFile.Sound sound && sound.loop() && ticks(sound.time()) < age && wanted(sound)) play(sound);
 			}
 		}
 
@@ -179,14 +193,27 @@ public final class ClientEffects {
 				}
 				waiting |= last > age;
 				boolean again = every > 0 && age > start && age <= last && (age - start) % every == 0;
-				if (age != start && !again) continue;
+				if (age != start && !again || !wanted(layer)) continue;
 				switch (layer) {
 					case EffectFile.Sound sound -> play(sound);
 					case EffectFile.Particles particles -> spawn(particles);
+					case EffectFile.Hitstop hitstop -> HitFeel.hitstop(hitstop, anchor, source, life.get(hitstop.length()));
+					case EffectFile.Flash flash -> HitFeel.flash(flash, anchor, source, life.get(flash.strength()));
+					case EffectFile.Camera camera -> HitFeel.camera(camera, anchor, position(), source, life.get(camera.shake()),
+						life.get(camera.punch()), life.get(camera.fov()));
 				}
 			}
 			age++;
 			return waiting;
+		}
+
+		private boolean wanted(EffectFile.Layer layer) {
+			EffectFile.Filter filter = layer.filter();
+			if (filter.empty()) return true;
+			ResourceLocation material = anchor == null ? null : Materials.of(anchor.getType());
+			ResourceLocation used = weapon;
+			if (used == null && anchor instanceof LivingEntity living) used = Materials.of(living.getMainHandItem());
+			return filter.plays(material, used);
 		}
 
 		// a sound reload or a muted slider drops them, and isActive stays true for a muted one

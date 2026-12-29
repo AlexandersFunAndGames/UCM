@@ -44,7 +44,7 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 	}
 
 	// never more than one freeze behind, however often it hits
-	public Playing freeze(double at, int ticks) {
+	public Playing freeze(double at, double ticks) {
 		double shown = shown(at);
 		return hold(shown, Math.max(Math.max(until, at), shown + ticks));
 	}

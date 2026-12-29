@@ -15,6 +15,7 @@ import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.CustomQuery;
 import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.attack.Attacks;
+import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.event.EventIndex;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.input.HeldKeys;
@@ -251,12 +252,14 @@ public final class Scripts {
 
 	public static Scripts load(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, List<Table.Copy>> copies,
 		@Nullable Scripts loaded, Side side, @Nullable HolderLookup.Provider registries) {
-		return load(files, copies, loaded, loaded == null ? Set.of() : loaded.savedDamageTypes, side, registries);
+		return load(files, copies, loaded, loaded == null ? Set.of() : loaded.savedDamageTypes, side, registries,
+			registries == null ? null : Materials.known(registries));
 	}
 
 	static Scripts load(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, List<Table.Copy>> copies,
-		@Nullable Scripts loaded, Set<ResourceLocation> savedDamageTypes, Side side, @Nullable HolderLookup.Provider registries) {
-		return new ScriptLoader(files, copies, loaded, savedDamageTypes, side, registries).load();
+		@Nullable Scripts loaded, Set<ResourceLocation> savedDamageTypes, Side side, @Nullable HolderLookup.Provider registries,
+		@Nullable Materials.Known materials) {
+		return new ScriptLoader(files, copies, loaded, savedDamageTypes, side, registries, materials).load();
 	}
 
 	public List<LoadError> checkRow(ResourceLocation file, JsonElement actions, Map<String, ValueType> variables, HolderLookup.Provider registries) {

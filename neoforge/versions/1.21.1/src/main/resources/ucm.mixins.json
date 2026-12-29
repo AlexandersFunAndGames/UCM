@@ -51,6 +51,7 @@
     "CubeDeformationAccessor",
     "EntityModelSetAccessor",
     "EntityModelSetMixin",
+    "EntityPositionAccessor",
     "EntityRenderDispatcherMixin",
     "GameRendererMixin",
     "HeldItemPoseMixin",
@@ -72,12 +73,15 @@
     "MouseHandlerMixin",
     "MultiPlayerGameModeAccessor",
     "OptionsMixin",
+    "OverlayTextureAccessor",
     "PartDefinitionAccessor",
     "PlayerRendererMixin",
     "RenderLayerMixin",
+    "RenderTypeMixin",
     "SlimeOuterLayerMixin",
     "TimerMixin",
-    "TintedModelMixin"
+    "TintedModelMixin",
+    "WalkAnimationStateAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

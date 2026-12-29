@@ -5,6 +5,7 @@ import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.ClientParticles;
+import com.alexander.ucm.neoforge.client.HitFlash;
 import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.WorldAssets;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
@@ -174,6 +175,8 @@ public class UCMNeoForgeClient {
 
 	private static void renderListeners() {
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, HitFeedback::camera);
+		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFov.class, HitFeedback::fov);
+		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, HitFlash::frame);
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, CameraRows::camera);
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, event -> {
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) SeeThrough.composite();

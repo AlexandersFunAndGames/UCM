@@ -21,6 +21,7 @@ import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.AttackValuesPayload;
 import com.alexander.ucm.neoforge.client.ClientEffects;
+import com.alexander.ucm.neoforge.client.PoseHold;
 import com.alexander.ucm.script.Where;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -205,7 +206,8 @@ public final class ClientAnimations {
 
 	public static void play(Level level, AnimationPlayPayload payload) {
 		Animation animation = animations.get(payload.animation());
-		if (animation == null || level.getEntity(payload.entity()) == null) return;
+		Entity entity = level.getEntity(payload.entity());
+		if (animation == null || entity == null) return;
 		List<Playing> list = PLAYING.computeIfAbsent(payload.entity(), id -> new ArrayList<>());
 		long now = level.getGameTime(), start = now - payload.elapsed();
 		// playing() only prunes rendered entities, so prune here too
@@ -215,7 +217,7 @@ public final class ClientAnimations {
 		Playing played = new Playing(animation.with(payload.loop()), start, payload.speed(), payload.fadeIn(), payload.fadeOut(), payload.firstPerson().orElse(null),
 			payload.model(), payload.move(), payload.lean(), payload.number())
 			.lasting(payload.lasts()).stop(start + payload.stopped(), payload.stopFade());
-		list.add(played.with(rows(animation.id(), payload.results()), payload.values()));
+		list.add(PoseHold.freeze(entity, played.with(rows(animation.id(), payload.results()), payload.values())));
 		// a late viewer skips the rows that are already over
 		REACHED.put(new Played(payload.entity(), animation.id(), played.number()), payload.elapsed() > 0 ? Animator.seconds(played, now) : -1);
 	}
@@ -242,11 +244,14 @@ public final class ClientAnimations {
 	public static void jump(long now, int entity, ResourceLocation id, int number, double seconds) {
 		List<Playing> list = PLAYING.get(entity);
 		if (list == null) return;
-		list.replaceAll(playing -> {
-			if (playing.number() != number || !playing.animation().id().equals(id) || playing.stoppedAt() != Double.POSITIVE_INFINITY) return playing;
+		// a hitstop row swaps the entries while this runs
+		for (int i = 0; i < list.size(); i++) {
+			Playing playing = list.get(i);
+			if (playing.number() != number || !playing.animation().id().equals(id) || playing.stoppedAt() != Double.POSITIVE_INFINITY) continue;
 			runUntilSkip(entity, playing, seconds);
-			return playing.jump(now, seconds);
-		});
+			// jumping thaws it
+			list.set(i, PoseHold.freeze(Minecraft.getInstance().level.getEntity(entity), list.get(i).jump(now, seconds)));
+		}
 		REACHED.replace(new Played(entity, id, number), seconds - Animator.JUST_BEFORE);
 	}
 
@@ -269,7 +274,9 @@ public final class ClientAnimations {
 		for (int entity : PLAYING.keySet().toIntArray()) {
 			List<Playing> list = playing(entity, now);
 			if (list == null) continue;
-			for (Playing playing : list) {
+			// a hitstop row swaps the entries while this runs
+			for (int i = 0; i < list.size(); i++) {
+				Playing playing = list.get(i);
 				// its rows may still be on the way
 				if (!waits(playing)) runEffects(entity, playing, seconds(playing, now));
 				running.add(new Played(entity, playing.animation().id(), playing.number()));
@@ -292,7 +299,7 @@ public final class ClientAnimations {
 		for (Pass pass : playing.passes(from, to)) {
 			for (AnimationEffect row : rows) {
 				if (row.time() > pass.from() && row.time() <= pass.to())
-					ClientEffects.play(new PlayedEffect(row.effect(), entity, Vec3.ZERO, row.values()));
+					ClientEffects.play(new PlayedEffect(row.effect(), entity, Vec3.ZERO, row.values(), PlayedEffect.NO_ENTITY, null));
 			}
 		}
 	}

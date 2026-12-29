@@ -4,17 +4,22 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.UCM;
 import com.alexander.ucm.command.UCMCommand;
 import com.alexander.ucm.data.ScriptReloadListener;
+import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.node.Nodes;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
@@ -24,6 +29,9 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
+import java.util.Map;
+import java.util.stream.Stream;
+
 @Mod(Constants.MOD_ID)
 public class UCMNeoForge {
 	public UCMNeoForge(IEventBus modEventBus, ModContainer container) {
@@ -32,7 +40,11 @@ public class UCMNeoForge {
 		modEventBus.addListener(NewRegistryEvent.class, UCMNeoForge::newRegistries);
 		modEventBus.addListener(RegisterEvent.class, UCMNeoForge::registerAll);
 		modEventBus.addListener(RegisterPayloadHandlersEvent.class, UCMPayloads::register);
-		NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> event.addListener(new ScriptReloadListener(event.getRegistryAccess())));
+		NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> {
+			var context = event.getConditionContext();
+			event.addListener(new ScriptReloadListener(event.getRegistryAccess(),
+				() -> Materials.known(filled(context, Registries.ENTITY_TYPE), filled(context, Registries.ITEM))));
+		});
 		NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> UCMCommand.register(event.getDispatcher(), event.getBuildContext()));
 		NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.class, event -> {
 			if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) ScriptReloadListener.installPending();
@@ -40,6 +52,10 @@ public class UCMNeoForge {
 		ScriptEvents.register();
 		CombatEvents.register();
 		LifecycleEvents.register();
+	}
+
+	private static <T> Stream<ResourceLocation> filled(ICondition.IContext context, ResourceKey<Registry<T>> registry) {
+		return context.getAllTags(registry).entrySet().stream().filter(tag -> !tag.getValue().isEmpty()).map(Map.Entry::getKey);
 	}
 
 	private static void newRegistries(NewRegistryEvent event) {

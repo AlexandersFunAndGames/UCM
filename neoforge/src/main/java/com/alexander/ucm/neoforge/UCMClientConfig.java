@@ -29,14 +29,24 @@ public final class UCMClientConfig {
 		.defineInRange("see_through_opacity", 0.4, 0, 1);
 
 	public static final ModConfigSpec.BooleanValue HIT_FREEZE = BUILDER
-		.comment("Your swing holds for a moment when it hits something. Only you see it and the attack isn't any slower")
+		.comment("Your swing holds for a moment when it hits something, and effects can hold anyone's pose. Only the picture stops, nothing gets slower")
 		.translation("ucm.configuration.hit_freeze")
 		.define("hit_freeze", true);
 
 	public static final ModConfigSpec.DoubleValue HIT_SHAKE = BUILDER
-		.comment("How hard the camera shakes from hits and scripts. 0 turns it off")
+		.comment("How hard hits, effects and scripts shake and knock the camera. 0 turns it off")
 		.translation("ucm.configuration.hit_shake")
 		.defineInRange("hit_shake", 1.0, 0, 1);
+
+	public static final ModConfigSpec.BooleanValue HIT_FLASH = BUILDER
+		.comment("Effects can flash a mob or player in a color. Turn it off if flashing bothers you")
+		.translation("ucm.configuration.hit_flash")
+		.define("hit_flash", true);
+
+	public static final ModConfigSpec.DoubleValue FOV_KICK = BUILDER
+		.comment("How much effects can change your field of view for a moment. 0 turns it off")
+		.translation("ucm.configuration.fov_kick")
+		.defineInRange("fov_kick", 1.0, 0, 1);
 
 	public static final ModConfigSpec.BooleanValue CAMERA_ANIMATIONS = BUILDER
 		.comment("Some attacks tilt and turn your camera in first person. Only the view moves, not where you aim")

@@ -56,6 +56,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -114,6 +115,7 @@ class BlockView extends ScrollerView {
 	Schema schema;
 	private boolean editable;
 	boolean advanced;
+	final Set<String> openMaterials = new HashSet<>();
 	@Nullable
 	String selected;
 	@Nullable
@@ -130,6 +132,7 @@ class BlockView extends ScrollerView {
 	}
 
 	void show(ScriptFile file, Schema schema, boolean editable, @Nullable String select) {
+		if (this.schema != null && !this.schema.file().equals(schema.file())) openMaterials.clear();
 		this.file = file;
 		this.schema = schema;
 		this.editable = editable;

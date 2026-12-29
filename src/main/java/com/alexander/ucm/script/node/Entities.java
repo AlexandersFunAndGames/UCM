@@ -1,6 +1,7 @@
 package com.alexander.ucm.script.node;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.input.HeldKeys;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.IdKind;
@@ -116,6 +117,16 @@ public final class Entities {
 		r.accept("is_a", NodeType.value(BOOLEAN).in("of", ANY).in("kind", IdKind.ENTITY_KINDS).build(Entities::isA));
 		// the input can't be called type, that key names the node
 		r.accept("is_type", NodeType.value(BOOLEAN).in("of", ENTITY).in("entity_type", IdKind.ENTITIES).build(Entities::isType));
+		r.accept("material_of", NodeType.value(STRING).in("of", ENTITY).build(a -> {
+			ValueNode<?> of = a.value("of");
+			Where where = a.where("of");
+			return (ValueNode<String>) c -> {
+				Entity e = (Entity) of.eval(c);
+				if (e == null) throw new ScriptException("\"of\" is empty", where);
+				ResourceLocation material = Materials.of(e.getType());
+				return material == null ? "" : material.toString();
+			};
+		}));
 		r.accept("key_down", NodeType.value(BOOLEAN).id("key", IdKind.KEY).in("of", PLAYER).side(Side.SERVER).build(a -> {
 			ResourceLocation key = a.packKey("key");
 			ValueNode<?> of = a.value("of");

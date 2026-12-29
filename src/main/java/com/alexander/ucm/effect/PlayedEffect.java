@@ -9,10 +9,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
 import java.util.Map;
 
-// at is only used without an entity
-public record PlayedEffect(ResourceLocation effect, int entity, Vec3 at, Map<String, Float> values) {
+// at is only used without an entity, source is who caused it and weapon the material it was done with
+public record PlayedEffect(ResourceLocation effect, int entity, Vec3 at, Map<String, Float> values, int source,
+		@Nullable ResourceLocation weapon) {
 	public static final int NO_ENTITY = -1;
 	public static final StreamCodec<FriendlyByteBuf, PlayedEffect> STREAM_CODEC = StreamCodec.of(PlayedEffect::write, PlayedEffect::read);
 
@@ -27,6 +29,8 @@ public record PlayedEffect(ResourceLocation effect, int entity, Vec3 at, Map<Str
 		buf.writeInt(p.entity);
 		buf.writeVec3(p.at);
 		writeValues(buf, p.values);
+		buf.writeInt(p.source);
+		buf.writeNullable(p.weapon, FriendlyByteBuf::writeResourceLocation);
 	}
 
 	static void writeValues(FriendlyByteBuf buf, Map<String, Float> values) {
@@ -38,7 +42,7 @@ public record PlayedEffect(ResourceLocation effect, int entity, Vec3 at, Map<Str
 		int entity = buf.readInt();
 		Vec3 at = buf.readVec3();
 		if (!Double.isFinite(at.x) || !Double.isFinite(at.y) || !Double.isFinite(at.z)) throw new DecoderException("effect position " + at);
-		return new PlayedEffect(effect, entity, at, readValues(buf));
+		return new PlayedEffect(effect, entity, at, readValues(buf), buf.readInt(), buf.readNullable(FriendlyByteBuf::readResourceLocation));
 	}
 
 	static Map<String, Float> readValues(FriendlyByteBuf buf) {

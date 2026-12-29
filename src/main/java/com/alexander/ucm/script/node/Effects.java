@@ -89,8 +89,8 @@ public final class Effects {
 		r.accept("custom_particle", NodeType.action().in("particle", IdKind.CUSTOM_PARTICLE).in("at", ANY).optional("level", LEVEL).in("count", NUMBER, 1)
 			.optional("spread", VEC3).optional("motion", VEC3).optional("follow", ENTITY).optional("force", BOOLEAN).args("values").side(Side.SERVER)
 			.build(Effects::customParticle));
-		r.accept("play_effect", NodeType.action().in("effect", IdKind.CUSTOM_EFFECT).in("at", ANY).optional("level", LEVEL).args("values").side(Side.SERVER)
-			.build(Effects::playEffect));
+		r.accept("play_effect", NodeType.action().in("effect", IdKind.CUSTOM_EFFECT).in("at", ANY).optional("level", LEVEL)
+			.optional("from", ENTITY).args("values").side(Side.SERVER).build(Effects::playEffect));
 		r.accept("start_effect", NodeType.action().in("effect", IdKind.CUSTOM_EFFECT).in("on", ENTITY).args("values").side(Side.SERVER)
 			.build(Effects::startEffect));
 		r.accept("stop_effect", NodeType.action().in("on", ENTITY).optional("effect", IdKind.CUSTOM_EFFECT).side(Side.SERVER).build(Effects::stopEffect));
@@ -243,6 +243,7 @@ public final class Effects {
 		if (!atEntity && !a.has("level")) throw a.error("level", "missing, playing at a position needs a level, like $level");
 		ValueNode<?> level = atEntity ? null : a.value("level");
 		ValueNode<?> position = atEntity ? null : a.value("at", VEC3);
+		ValueNode<?> from = a.has("from") ? a.value("from") : null;
 		Map<String, ValueNode<?>> values = values(a, valueWhere);
 		return c -> {
 			EffectFile file = effect.apply(c);
@@ -259,8 +260,15 @@ public final class Effects {
 				pos = finite("at", (Vec3) position.eval(c), where);
 				l = (ServerLevel) level.eval(c);
 			}
+			int source = PlayedEffect.NO_ENTITY;
+			if (from != null) {
+				Entity by = (Entity) from.eval(c);
+				if (by == null) throw new ScriptException("\"from\" is empty", where.get("from"));
+				if (by.level() != l) throw new ScriptException("from is in another level", where.get("from"));
+				source = by.getId();
+			}
 			Map<String, Float> passed = passed(id, file.values(), values, c, valueWhere);
-			new PlayedEffect(id, e == null ? PlayedEffect.NO_ENTITY : e.getId(), pos, passed).send(l);
+			new PlayedEffect(id, e == null ? PlayedEffect.NO_ENTITY : e.getId(), pos, passed, source, null).send(l);
 		};
 	}
 

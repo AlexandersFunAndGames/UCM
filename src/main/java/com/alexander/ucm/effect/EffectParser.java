@@ -3,10 +3,12 @@ package com.alexander.ucm.effect;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.molang.FormulaNumber;
 import com.alexander.ucm.anim.molang.FormulaNumber.Three;
+import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.CustomParticle;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.Parser;
+import com.alexander.ucm.script.node.Text;
 import com.alexander.ucm.store.Behavior;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -19,37 +21,52 @@ import net.minecraft.sounds.SoundSource;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 final class EffectParser {
 	private static final int MAX_LAYERS = 16, MAX_WEIGHT = 1000;
-	private static final float LONGEST = 600, LONGEST_FADE = 60, SHORTEST_EVERY = 0.05F;
-	private static final Set<String> SOUND_KEYS = Set.of("type", "time", "sound", "volume", "pitch", "pitch_spread", "source", "follow", "loop",
-		"fade_in", "fade_out");
-	private static final Set<String> PARTICLE_KEYS = Set.of("type", "time", "particle", "count", "offset", "spread", "motion", "follow", "every",
-		"until", "values");
+	private static final float LONGEST = 600, LONGEST_FADE = 60, LONGEST_KICK = 5, SHORTEST_EVERY = 0.05F;
+	private static final Set<String> SOUND_KEYS = keys("sound", "volume", "pitch", "pitch_spread", "source", "follow", "loop", "fade_in", "fade_out");
+	private static final Set<String> PARTICLE_KEYS = keys("particle", "count", "offset", "spread", "motion", "follow", "every", "until", "values");
+	private static final Set<String> HITSTOP_KEYS = keys("length", "jitter", "who");
+	private static final Set<String> FLASH_KEYS = keys("color", "strength", "length", "who");
+	private static final Set<String> CAMERA_KEYS = keys("shake", "punch", "fov", "length", "who");
+
+	private static Set<String> keys(String... own) {
+		Set<String> keys = new HashSet<>(List.of(own));
+		keys.addAll(List.of("type", "time", "material", "except_material", "weapon", "except_weapon"));
+		return keys;
+	}
 
 	private final ResourceLocation file;
 	private final Map<ResourceLocation, ParticleFile> particles;
 	private final Set<ResourceLocation> particleFiles;
+	// null on clients, their tags can come after the files
+	@Nullable
+	private final Materials.Known materials;
 	private final Parser parser;
 	private AnimationValues values = AnimationValues.NONE;
 
-	private EffectParser(ResourceLocation file, Map<ResourceLocation, ParticleFile> particles, Set<ResourceLocation> particleFiles, Parser parser) {
+	private EffectParser(ResourceLocation file, Map<ResourceLocation, ParticleFile> particles, Set<ResourceLocation> particleFiles,
+		@Nullable Materials.Known materials, Parser parser) {
 		this.file = file;
 		this.particles = particles;
 		this.particleFiles = particleFiles;
+		this.materials = materials;
 		this.parser = parser;
 	}
 
 	@Nullable
 	static EffectFile parse(ResourceLocation file, JsonElement json, Map<ResourceLocation, ParticleFile> particles, Set<ResourceLocation> particleFiles,
-		Parser parser) {
+		@Nullable Materials.Known materials, Parser parser) {
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
-		EffectFile effect = new EffectParser(file, particles, particleFiles, parser).read(object);
+		EffectFile effect = new EffectParser(file, particles, particleFiles, materials, parser).read(object);
 		return parser.failed() ? null : effect;
 	}
 
@@ -80,12 +97,15 @@ final class EffectParser {
 		String type = layer.get("type") instanceof JsonPrimitive p ? p.getAsString() : "";
 		if (type.equals("sound")) return sound(layer, at + ".");
 		if (type.equals("particle")) return particles(layer, at + ".");
-		return parser.fail(at + ".type", "use \"sound\" or \"particle\"");
+		if (type.equals("hitstop")) return hitstop(layer, at + ".");
+		if (type.equals("flash")) return flash(layer, at + ".");
+		if (type.equals("camera")) return camera(layer, at + ".");
+		return parser.fail(at + ".type", "use one of sound, particle, hitstop, flash, camera");
 	}
 
 	private EffectFile.Sound sound(JsonObject json, String at) {
 		checkKeys(json, at, SOUND_KEYS);
-		return new EffectFile.Sound(seconds(json, at, "time", LONGEST), choices(json.get("sound"), at + "sound"),
+		return new EffectFile.Sound(seconds(json, at, "time", LONGEST), filter(json, at), choices(json.get("sound"), at + "sound"),
 			number(json, at, "volume", 1, 0, 10), number(json, at, "pitch", 1, 0.5F, 2), seconds(json, at, "pitch_spread", 1), source(json, at),
 			flag(json, at, "follow"), flag(json, at, "loop"), seconds(json, at, "fade_in", LONGEST_FADE), seconds(json, at, "fade_out", LONGEST_FADE));
 	}
@@ -144,10 +164,72 @@ final class EffectParser {
 		}
 		float every = seconds(json, at, "every", LONGEST);
 		if (every > 0 && every < SHORTEST_EVERY) parser.fail(at + "every", "has to be 0 or at least " + SHORTEST_EVERY);
-		return new EffectFile.Particles(seconds(json, at, "time", LONGEST), id, custom, number(json, at, "count", 1, 0, CustomParticle.MAX_COUNT),
+		return new EffectFile.Particles(seconds(json, at, "time", LONGEST), filter(json, at), id, custom, number(json, at, "count", 1, 0, CustomParticle.MAX_COUNT),
 			three(json, at, "offset", CustomParticle.MAX_PATH), three(json, at, "spread", CustomParticle.MAX_PATH),
 			three(json, at, "motion", CustomParticle.MAX_SPEED), flag(json, at, "follow"), every, seconds(json, at, "until", LONGEST),
 			passed(json.get("values"), at + "values", custom ? particles.get(id) : null));
+	}
+
+	private EffectFile.Hitstop hitstop(JsonObject json, String at) {
+		checkKeys(json, at, HITSTOP_KEYS);
+		return new EffectFile.Hitstop(seconds(json, at, "time", LONGEST), filter(json, at), number(json, at, "length", 0.06F, 0, 1),
+			seconds(json, at, "jitter", 0.5F), who(json, at));
+	}
+
+	private EffectFile.Flash flash(JsonObject json, String at) {
+		checkKeys(json, at, FLASH_KEYS);
+		return new EffectFile.Flash(seconds(json, at, "time", LONGEST), filter(json, at), color(json, at), number(json, at, "strength", 1, 0, 1),
+			json.has("length") ? seconds(json, at, "length", LONGEST_KICK) : 0.15F, who(json, at));
+	}
+
+	private EffectFile.Camera camera(JsonObject json, String at) {
+		checkKeys(json, at, CAMERA_KEYS);
+		return new EffectFile.Camera(seconds(json, at, "time", LONGEST), filter(json, at),
+			number(json, at, "shake", 0, 0, MoveParser.MAX_SHAKE), number(json, at, "punch", 0, -30, 30), number(json, at, "fov", 0, -0.5F, 0.5F),
+			json.has("length") ? seconds(json, at, "length", LONGEST_KICK) : 0.25F, who(json, at));
+	}
+
+	private EffectFile.Who who(JsonObject json, String at) {
+		if (!json.has("who")) return EffectFile.Who.SELF;
+		for (EffectFile.Who who : EffectFile.Who.values()) {
+			if (json.get("who") instanceof JsonPrimitive p && p.getAsString().equals(who.name().toLowerCase(Locale.ROOT))) return who;
+		}
+		parser.fail(at + "who", "use \"self\", \"source\" or \"both\"");
+		return EffectFile.Who.SELF;
+	}
+
+	private int color(JsonObject json, String at) {
+		if (!json.has("color")) return 0xFFFFFF;
+		if (json.get("color") instanceof JsonPrimitive p && p.getAsString().matches("#[0-9a-fA-F]{6}"))
+			return Integer.parseInt(p.getAsString().substring(1), 16);
+		parser.fail(at + "color", "expected a color like \"#ff8000\"");
+		return 0xFFFFFF;
+	}
+
+	private EffectFile.Filter filter(JsonObject json, String at) {
+		return new EffectFile.Filter(materials(json, at, "material", false), materials(json, at, "except_material", false),
+			materials(json, at, "weapon", true), materials(json, at, "except_weapon", true));
+	}
+
+	private Set<ResourceLocation> materials(JsonObject json, String at, String key, boolean weapon) {
+		if (!json.has(key)) return Set.of();
+		JsonElement value = json.get(key);
+		Iterable<JsonElement> list = value instanceof JsonArray array ? array : List.of(value);
+		Set<ResourceLocation> ids = new LinkedHashSet<>();
+		for (JsonElement entry : list) {
+			ResourceLocation id = entry instanceof JsonPrimitive p && p.isString() ? Parser.id(p.getAsString(), file.getNamespace()) : null;
+			if (id == null || id.getPath().isEmpty()) parser.fail(at + key, "expected a material like \"ucm:metal\" or a list of them");
+			else if (materials != null && !(weapon ? materials.items() : materials.entities()).contains(id)) parser.fail(at + key, missing(id, weapon));
+			else ids.add(id);
+		}
+		if (value instanceof JsonArray array && array.isEmpty()) parser.fail(at + key, "expected at least one material");
+		return ids;
+	}
+
+	private String missing(ResourceLocation id, boolean weapon) {
+		if (weapon && materials.entities().contains(id)) return "'" + id + "' is an entity material, it can't be a weapon";
+		if (!weapon && materials.items().contains(id)) return "'" + id + "' is an item material, it can't be what was hit";
+		return "no " + (weapon ? "item" : "entity type") + " tag backs the material '" + id + "'";
 	}
 
 	// the values a custom particle gets, it has to declare them
@@ -185,7 +267,7 @@ final class EffectParser {
 	private float seconds(JsonObject json, String at, String key, float max) {
 		if (!json.has(key)) return 0;
 		if (json.get(key) instanceof JsonPrimitive p && p.isNumber() && p.getAsFloat() >= 0 && p.getAsFloat() <= max) return p.getAsFloat();
-		parser.fail(at + key, "expected a number from 0 to " + (int) max);
+		parser.fail(at + key, "expected a number from 0 to " + Text.format((double) max));
 		return 0;
 	}
 
