@@ -25,6 +25,7 @@ public final class Nodes {
 		Combat.register(in("combat", registry));
 		Navigation.register(in("ai", registry));
 		Memories.register(in("ai", registry));
+		DataObjects.register(in("data", registry));
 		StoredData.register(in("data", registry));
 		Tables.register(in("data", registry));
 		BlockStates.register(in("data", registry));

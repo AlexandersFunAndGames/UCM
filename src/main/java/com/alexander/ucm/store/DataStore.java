@@ -68,6 +68,13 @@ public final class DataStore {
 		}
 		entries.remove(key.id());
 		if (entry.ticks >= 0) timed--;
+		// still the same type, only its file changed
+		if (entry.key.type().toString().equals(key.type().toString())) {
+			if (holder instanceof LevelChunk chunk) chunk.setUnsaved(true);
+			resyncLater(key);
+			CompoundTag saved = encode(entry, registries().createSerializationContext(NbtOps.INSTANCE));
+			return saved == null ? null : decode(key, saved);
+		}
 		changed(entry.key);
 		Constants.LOGGER.warn("Dropped stored data {}, it holds a {} but the key is a {} now", key.id(), entry.key.type(), key.type());
 		return null;
@@ -311,17 +318,20 @@ public final class DataStore {
 			if (entry.ticks >= 0) timed--;
 			CompoundTag saved = encode(entry, registries().createSerializationContext(NbtOps.INSTANCE));
 			if (saved != null) raw.put(entry.key.id(), saved);
-			// can run mid attachment write, resync after the tick
-			if (entry.key.sync() != DataKey.Sync.NONE && !level().isClientSide) {
-				dropped.add(entry.key.sync());
-				RESYNC.add(this);
-			}
+			resyncLater(entry.key);
 		}
 		for (ResourceLocation id : List.copyOf(raw.keySet())) {
 			DataKey key = DataKey.active(id);
 			if (key == null) continue;
 			if (decode(key, raw.remove(id)) == null && holder instanceof LevelChunk chunk) chunk.setUnsaved(true);
 		}
+	}
+
+	// can run mid attachment write
+	private void resyncLater(DataKey key) {
+		if (key.sync() == DataKey.Sync.NONE || level().isClientSide) return;
+		dropped.add(key.sync());
+		RESYNC.add(this);
 	}
 
 	private void changed(DataKey key) {

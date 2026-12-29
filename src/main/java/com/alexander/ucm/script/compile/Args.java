@@ -88,7 +88,7 @@ public final class Args {
 
 	public ValueNode<?> value(String input, ValueType want) {
 		ValueNode<?> value = nullable(input, want);
-		if (!want.isList() && !want.isMap() && !NEVER_EMPTY.contains(want)) return value;
+		if (!want.isList() && !want.isMap() && !ValueType.OBJECT.accepts(want) && !NEVER_EMPTY.contains(want)) return value;
 		Where where = where(input);
 		return (ValueNode<Object>) c -> {
 			Object v = value.eval(c);
@@ -202,6 +202,15 @@ public final class Args {
 
 	public boolean savedDamageType(ResourceLocation id) {
 		return compiler.savedDamageType(id);
+	}
+
+	@Nullable
+	public ValueType valueType(String input) {
+		return compiler.valueType(name(input), spec.args().get(input).where());
+	}
+
+	public ValueType objectType(String input) {
+		return compiler.objectType(name(input), spec.args().get(input).where());
 	}
 
 	public DataKey dataKey(String input) {

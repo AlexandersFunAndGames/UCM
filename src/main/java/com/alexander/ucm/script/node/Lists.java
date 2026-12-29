@@ -117,7 +117,7 @@ final class Lists {
 	}
 
 	static ValueType held(Args a) {
-		ValueType type = ValueType.parse(a.name("holds"));
+		ValueType type = a.valueType("holds");
 		if (type == null || type == ANY || type.isList() || type.isMap()) throw a.error("holds", "unknown type '" + a.name("holds") + "'");
 		return type;
 	}

@@ -41,6 +41,7 @@ public final class Compiler {
 	@Nullable
 	private final HolderLookup.Provider registries;
 	private final Map<ResourceLocation, ScriptFunction> functions;
+	private final Map<ResourceLocation, ValueType> types;
 	private final Map<ResourceLocation, DataKey> keys;
 	private final Map<ResourceLocation, Table> tables;
 	private final Set<ResourceLocation> packKeys;
@@ -56,12 +57,13 @@ public final class Compiler {
 	private boolean cancellable;
 
 	public Compiler(ResourceLocation file, Side side, @Nullable HolderLookup.Provider registries,
-		Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables,
-		Set<ResourceLocation> packKeys, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors) {
+		Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ValueType> types, Map<ResourceLocation, DataKey> keys,
+		Map<ResourceLocation, Table> tables, Set<ResourceLocation> packKeys, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors) {
 		this.file = file;
 		this.side = side;
 		this.registries = registries;
 		this.functions = functions;
+		this.types = types;
 		this.keys = keys;
 		this.tables = tables;
 		this.packKeys = packKeys;
@@ -282,6 +284,21 @@ public final class Compiler {
 	HolderLookup.Provider registries(Where where) {
 		if (registries == null) throw new CompileException(where, "needs the world's registries, which these scripts were loaded without");
 		return registries;
+	}
+
+	@Nullable
+	ValueType valueType(String name, Where where) {
+		if (side == Side.COMMON && ValueType.id(ValueType.base(name), where.file().getNamespace()) != null)
+			throw new CompileException(where, "can_start also runs on the player's client and can't use data types");
+		return ValueType.parse(name, where.file().getNamespace(), types);
+	}
+
+	ValueType objectType(String name, Where where) {
+		ResourceLocation id = resolve(name, where);
+		ValueType type = types.get(id);
+		if (type == null) throw new CompileException(where,
+			"unknown data type '" + id + "', declare it in data/" + id.getNamespace() + "/ucm/types/" + id.getPath() + ".json");
+		return type;
 	}
 
 	DataKey dataKey(String name, Where where) {

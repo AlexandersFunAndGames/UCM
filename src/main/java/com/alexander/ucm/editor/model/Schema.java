@@ -41,7 +41,8 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	private static final Shape CONDITION = new Value(ValueType.BOOLEAN, null);
 	private static final Shape ANY = new Value(ValueType.ANY, null);
 	private static final Shape ENTITIES = new Ids(IdKind.ENTITIES);
-	private static final Shape TYPES = new Words(ValueType.names());
+	private static final Shape TYPES = new Types(ValueType.names());
+	private static final Shape STORABLE = new Types(DataKey.TYPES);
 
 	private static final Obj EVENT = object(
 		required("trigger", Simple.TRIGGER),
@@ -96,17 +97,22 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	private static final Obj ROW = object(
 		required("actions", Simple.ACTIONS));
 	private static final Obj DATA = object(
-		required("type", new Words(DataKey.TYPES)),
+		required("type", STORABLE),
 		field("default", Simple.STRING),
 		field("save", Simple.BOOLEAN, "true"),
 		field("sync", words("none", "self", "all"), "none"),
 		field("keep_on_death", Simple.BOOLEAN, "false"));
 	private static final Obj TABLE = object(
 		field("keys", words("entity", "item", "text")),
-		field("type", new Words(DataKey.TYPES)),
+		field("type", STORABLE),
 		field("default", Simple.STRING),
 		field("replace", Simple.BOOLEAN, "false"),
 		field("entries", new Dict(null, Simple.STRING)));
+	private static final Obj TYPE_FIELD = object(
+		required("type", STORABLE),
+		field("default", Simple.STRING));
+	private static final Obj TYPE = object(
+		required("fields", new Dict(null, TYPE_FIELD)));
 	private static final Obj ACTIVITY = object(
 		field("remove", Simple.BOOLEAN),
 		field("before", new Ids(IdKind.ACTIVITY)),
@@ -227,6 +233,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case Dict dict -> json.isJsonObject() ? null : "an object";
 			case ListOf list -> p == null ? null : wanted(list.item(), json);
 			case Words words -> text ? null : "text";
+			case Types types -> text ? null : "text";
 			case WordsOr or -> text ? null : "text";
 			// tag entries can be objects
 			case Ids ids -> p == null || text ? null : "an id";
@@ -272,6 +279,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case "attacks" -> ATTACK;
 			case "data" -> DATA;
 			case "tables" -> TABLE;
+			case "types" -> TYPE;
 			case "ai" -> AI;
 			case "rows" -> ROW;
 			case "keys" -> KEY;
@@ -293,24 +301,25 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	}
 
 	@Nullable
-	private static Shape child(Shape shape, @Nullable Cursor.Tree tree, Object step) {
+	private Shape child(Shape shape, @Nullable Cursor.Tree tree, Object step) {
 		if (!(step instanceof String key)) {
 			return switch (shape) {
 				case ListOf list -> list.item();
 				case Value value -> new Value(value.type().element(), value.hints());
+				case Stored stored -> new Stored(stored.type().element());
 				default -> shape;
 			};
 		}
 		if (shape == FUNCTION && (key.equals("result") || key.equals("value"))) {
 			String returns = tree.string("returns");
-			ValueType type = returns == null ? null : ValueType.parse(returns);
+			ValueType type = type(returns);
 			return type == null ? ANY : new Value(type, null);
 		}
 		if (shape == EVENT && key.equals("key")) {
 			Trigger trigger = trigger(tree);
 			if (trigger != null && trigger.key() != null) return new Ids(trigger.key());
 		}
-		if ((shape == DATA || shape == TABLE) && key.equals("default")) return stored(tree);
+		if ((shape == DATA || shape == TABLE || shape == TYPE_FIELD) && key.equals("default")) return stored(tree);
 		if (shape == TABLE && key.equals("entries")) {
 			String keys = tree.string("keys");
 			return new Dict("entity".equals(keys) ? ENTITIES : "item".equals(keys) ? new Ids(IdKind.ITEM) : null, stored(tree));
@@ -318,6 +327,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		return switch (shape) {
 			case Obj object -> object.fields().containsKey(key) ? object.fields().get(key).shape() : null;
 			case Dict dict -> dict.value();
+			case Stored stored -> stored.type().inside(key) == null ? null : new Stored(stored.type().inside(key));
 			case Value value -> nodeInput(tree, key);
 			case Simple simple when simple == Simple.ACTIONS || simple == Simple.EXPR -> nodeInput(tree, key);
 			default -> null;
@@ -325,9 +335,14 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	}
 
 	// a table file can leave its type to another pack
-	private static Shape stored(Cursor.Tree tree) {
-		String name = tree.string("type");
-		return new Stored(name != null && DataKey.TYPES.contains(name) ? ValueType.parse(name) : ValueType.ANY);
+	private Shape stored(Cursor.Tree tree) {
+		ValueType type = type(tree.string("type"));
+		return new Stored(type != null && DataKey.stores(type) ? type : ValueType.ANY);
+	}
+
+	@Nullable
+	public ValueType type(@Nullable String name) {
+		return name == null ? null : ValueType.parse(name, file.getNamespace(), ids.types());
 	}
 
 	@Nullable
@@ -404,7 +419,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		return switch (shape) {
 			case Obj object -> object.fields().values().stream().map(f -> {
 				Component desc = object == top() ? Component.translatable("ucm.editor.field." + folder() + "." + f.name()) : null;
-				boolean typed = (object == DATA || object == TABLE) && f.name().equals("default") && tree.string("type") != null;
+				boolean typed = (object == DATA || object == TABLE || object == TYPE_FIELD) && f.name().equals("default") && tree.string("type") != null;
 				String type = typed ? tree.string("type") : f.shape().label();
 				return key(cursor, f.name(), Component.literal(f.name()), type, f.required() || needed(object, f.name(), tree), f.fallback(), desc);
 			}).toList();
@@ -412,6 +427,9 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				.map(word -> key(cursor, word, Component.literal(word), dict.value().label(), false, null, null))
 				.toList();
 			case Value value -> nodeKeys(cursor, tree);
+			case Stored stored -> stored.type().fields().entrySet().stream()
+				.map(field -> key(cursor, field.getKey(), Component.literal(field.getKey()), field.getValue().type().toString(), false, null, null))
+				.toList();
 			case Simple simple when simple == Simple.ACTIONS || simple == Simple.EXPR -> nodeKeys(cursor, tree);
 			case null, default -> List.of();
 		};
@@ -454,6 +472,9 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		return switch (shape) {
 			case Words words -> words.words().stream().map(word -> word(quote(word), word, "string")).toList();
 			case WordsOr or -> Stream.concat(values(cursor, new Words(or.words())).stream(), ids(or.kind()).stream()).toList();
+			case Types types -> Stream.concat(types.words().stream(), ids.types().keySet().stream().map(ResourceLocation::toString).sorted()
+				.flatMap(id -> Stream.of(id, "list<" + id + ">", "map<" + id + ">"))).map(word -> word(quote(word), word, "string")).toList();
+			case Ids idShape when idShape.kind() == IdKind.FIELD -> fields(cursor);
 			case Ids idShape -> ids(idShape.kind());
 			case Stored stored -> stored.type() == ValueType.BOOLEAN ? booleans() : List.of();
 			case Value value -> {
@@ -472,6 +493,25 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			};
 			default -> List.of();
 		};
+	}
+
+	public List<String> fields(String text, String path) {
+		return fields(Cursor.of(text, path)).stream().map(Completion::name).toList();
+	}
+
+	private List<Completion> fields(Cursor cursor) {
+		Cursor.Tree block = cursor.stack().getLast();
+		Map<String, String> vars = scope(cursor.stack().getFirst());
+		vars.putAll(own(cursor));
+		ValueType of = block.string("key") == null ? output(block.get("of"), vars) : keyType(block.string("key"));
+		if (of == null || !of.isObject()) return ids(IdKind.FIELD);
+		return of.fields().entrySet().stream().map(field -> word(quote(field.getKey()), field.getKey(), field.getValue().type().toString())).toList();
+	}
+
+	@Nullable
+	private ValueType keyType(String name) {
+		ResourceLocation key = Parser.id(name, file.getNamespace());
+		return key == null ? null : ids.keyType(key);
 	}
 
 	private static List<Completion> booleans() {
@@ -546,7 +586,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 
 	// "any" outputs depend on their inputs, so they might fit
 	private static boolean mightFit(ValueType expected, ValueType output) {
-		if (output == ValueType.ANY || expected.accepts(output)) return true;
+		if (output == ValueType.ANY || expected.accepts(output) || expected.isObject() && output == ValueType.OBJECT) return true;
 		return (expected.isList() && output.isList() || expected.isMap() && output.isMap()) && output.element() == ValueType.ANY;
 	}
 
@@ -558,10 +598,10 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		vars.putAll(own);
 		return vars.entrySet().stream()
 			.filter(e -> {
-				ValueType type = ValueType.parse(e.getValue());
+				ValueType type = type(e.getValue());
 				return type == null || mightFit(expected, type);
 			})
-			.map(e -> variable(e.getKey(), e.getValue(), !own.containsKey(e.getKey())))
+			.map(e -> variable(e.getKey(), Objects.toString(type(e.getValue()), e.getValue()), !own.containsKey(e.getKey())))
 			.toList();
 	}
 
@@ -585,7 +625,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		Map<String, String> own = declared(root);
 		Map<String, String> vars = scope(root);
 		vars.putAll(own);
-		return vars.entrySet().stream().map(e -> variable(e.getKey(), e.getValue(), !own.containsKey(e.getKey()))).toList();
+		return vars.entrySet().stream().map(e -> variable(e.getKey(), Objects.toString(type(e.getValue()), e.getValue()), !own.containsKey(e.getKey()))).toList();
 	}
 
 	private Map<String, String> scope(Cursor.Tree root) {
@@ -645,7 +685,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		return vars;
 	}
 
-	private static void locals(Cursor cursor, Map<String, String> vars) {
+	private void locals(Cursor cursor, Map<String, String> vars) {
 		for (int i = 0; i < cursor.path().size(); i++) {
 			Cursor.Tree tree = cursor.stack().get(i);
 			if (cursor.path().get(i) instanceof Integer index) {
@@ -675,15 +715,22 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		}
 	}
 
-	private static ValueType output(@Nullable Object value, Map<String, String> vars) {
+	private ValueType output(@Nullable Object value, Map<String, String> vars) {
 		if (value instanceof Cursor.Tree node && nodeType(node) != null && !nodeType(node).isAction()) {
 			NodeType type = nodeType(node);
-			if (type == ScriptRegistries.NODE_TYPES.get(Constants.id("map_get"))) return output(node.get("map"), vars).element();
-			if (type == ScriptRegistries.NODE_TYPES.get(Constants.id("list_get"))) return output(node.get("list"), vars).element();
-			return type.declaredOutput();
+			ValueType known = switch (Parser.shortId(Parser.id(node.string("type")))) {
+				case "map_get" -> output(node.get("map"), vars).element();
+				case "list_get" -> output(node.get("list"), vars).element();
+				case "new_object" -> type(node.string("data_type"));
+				case "with_field" -> output(node.get("of"), vars);
+				case "get_field" -> node.string("field") == null ? null : output(node.get("of"), vars).inside(node.string("field"));
+				case "data" -> node.string("key") == null ? null : keyType(node.string("key"));
+				default -> null;
+			};
+			return known == null ? type.declaredOutput() : known;
 		}
 		if (value instanceof String var && var.startsWith("$") && vars.containsKey(var.substring(1))) {
-			ValueType type = ValueType.parse(vars.get(var.substring(1)));
+			ValueType type = type(vars.get(var.substring(1)));
 			if (type != null) return type;
 		}
 		return ValueType.ANY;
@@ -731,6 +778,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				case Dict d -> "object";
 				case ListOf list -> "list";
 				case Words w -> "string";
+				case Types t -> "string";
 				case WordsOr or -> "string";
 				case Ids i -> "id";
 				case Value value -> value.type().toString();
@@ -761,6 +809,10 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	}
 
 	private record Words(List<String> words) implements Shape {
+	}
+
+	// data types are offered next to these
+	private record Types(List<String> words) implements Shape {
 	}
 
 	private record Ids(IdKind kind) implements Shape {

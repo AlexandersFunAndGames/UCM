@@ -78,11 +78,11 @@ class Palette extends UIElement {
 	}
 
 	Block create(ResourceLocation id) {
-		return Block.create(id, name -> variable("$" + name).map(variable -> ValueType.parse(variable.type())).orElse(null));
+		return Block.create(id, name -> variable("$" + name).map(variable -> ValueType.parse(variable.type(), "", ClientIds.types())).orElse(null));
 	}
 
 	ValueType type(String name) {
-		return variable("$" + name).map(variable -> ValueType.parse(variable.type())).orElse(ValueType.ANY);
+		return variable("$" + name).map(variable -> ValueType.parse(variable.type(), "", ClientIds.types())).orElse(ValueType.ANY);
 	}
 
 	private Optional<Completion> variable(String name) {

@@ -10,7 +10,11 @@ import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.move.ClientAttacks;
 import com.alexander.ucm.script.IdKind;
+import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.store.DataTypes;
 import com.alexander.ucm.store.Table;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -22,8 +26,11 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.damagesource.DamageType;
 
+import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +39,8 @@ import java.util.stream.Stream;
 
 public final class ClientIds {
 	private static final Map<IdKind, Collection<String>> CACHE = new EnumMap<>(IdKind.class);
+	@Nullable
+	private static Map<ResourceLocation, ValueType> types;
 
 	static final IdSource SOURCE = new IdSource() {
 		@Override
@@ -40,7 +49,19 @@ public final class ClientIds {
 		}
 
 		@Override
+		public Map<ResourceLocation, ValueType> types() {
+			return ClientIds.types();
+		}
+
+		@Override
+		public ValueType keyType(ResourceLocation key) {
+			return params("data/").filter(file -> file.id().equals(key.withPrefix("data/").toString())).findFirst()
+				.map(file -> ValueType.parse(file.params().get("type"), key.getNamespace(), types())).orElse(null);
+		}
+
+		@Override
 		public Component label(IdKind kind, String id) {
+			if ((kind == IdKind.VALUE_TYPE || kind == IdKind.DATA_TYPE) && id.indexOf(':') >= 0) return typeName(id);
 			return kind == IdKind.KEY ? Component.literal(PackKeys.name(id)) : IdSource.super.label(kind, id);
 		}
 	};
@@ -52,6 +73,37 @@ public final class ClientIds {
 
 	static void clear() {
 		CACHE.clear();
+		types = null;
+	}
+
+	// without the namespace when no other type shares the name
+	static Component typeName(String id) {
+		ResourceLocation type = ResourceLocation.parse(id);
+		boolean shared = types().keySet().stream().filter(other -> other.getPath().equals(type.getPath())).count() > 1;
+		return Component.literal(shared ? id : type.getPath());
+	}
+
+	static Map<ResourceLocation, ValueType> types() {
+		if (types != null) return types;
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		// a type without fields has no params either, errors tell a broken one apart
+		EditorClient.files.stream().filter(file -> file.errors() == 0 && ResourceLocation.parse(file.id()).getPath().startsWith(DataTypes.TYPES)).forEach(file -> {
+			JsonObject fields = new JsonObject(), json = new JsonObject();
+			file.params().forEach((name, type) -> {
+				JsonObject field = new JsonObject();
+				field.addProperty("type", type);
+				fields.add(name, field);
+			});
+			json.add("fields", fields);
+			files.put(ResourceLocation.parse(file.id()), json);
+		});
+		types = DataTypes.load(files, new ArrayList<>());
+		return types;
+	}
+
+	// files that didn't load have none
+	private static Stream<EditorFiles.File> params(String folder) {
+		return EditorClient.files.stream().filter(file -> !file.params().isEmpty() && ResourceLocation.parse(file.id()).getPath().startsWith(folder));
 	}
 
 	private static Collection<String> load(IdKind kind) {
@@ -65,9 +117,11 @@ public final class ClientIds {
 			// saved ones load the next time the world opens
 			case DAMAGE_TYPE -> Stream.concat(names(damageTypes()).stream(), files(DamageFiles.TYPES).stream()).distinct().sorted().toList();
 			case DATA_KEY -> files("data/");
+			case DATA_TYPE -> sorted(types().keySet().stream());
 			case EFFECT -> names(BuiltInRegistries.MOB_EFFECT);
 			case ENTITY -> names(BuiltInRegistries.ENTITY_TYPE);
 			case ENTITIES -> tagged(BuiltInRegistries.ENTITY_TYPE);
+			case FIELD -> types().values().stream().flatMap(type -> type.fields().keySet().stream()).distinct().sorted().toList();
 			case FUNCTION -> files("functions/");
 			case ITEM -> tagged(BuiltInRegistries.ITEM);
 			case ITEM_ID -> names(BuiltInRegistries.ITEM);
@@ -82,7 +136,8 @@ public final class ClientIds {
 			case SOUND -> sorted(Stream.concat(BuiltInRegistries.SOUND_EVENT.keySet().stream(),
 				Minecraft.getInstance().getSoundManager().getAvailableSounds().stream()).distinct());
 			case TABLE -> files(Table.TABLES);
-			case COMBINE, ENTITY_KINDS, HAND, OPERATION, PROPERTY, SLOT, SOUND_SOURCE, VALUE_TYPE -> IdSource.COMMON.ids(kind);
+			case COMBINE, ENTITY_KINDS, HAND, OPERATION, PROPERTY, SLOT, SOUND_SOURCE -> IdSource.COMMON.ids(kind);
+			case VALUE_TYPE -> Stream.concat(IdSource.COMMON.ids(kind).stream(), ids(IdKind.DATA_TYPE).stream()).toList();
 		};
 	}
 

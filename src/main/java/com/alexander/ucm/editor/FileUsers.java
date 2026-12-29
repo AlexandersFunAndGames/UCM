@@ -6,7 +6,10 @@ import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.ScriptRegistries;
+import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
+import com.alexander.ucm.store.DataTypes;
+import com.alexander.ucm.store.Table;
 import com.google.common.collect.Sets;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -20,12 +23,14 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 final class FileUsers {
 	static List<String> of(MinecraftServer server, String from, String to) {
 		ResourceLocation old = ResourceLocation.parse(from);
 		if (TagFiles.isTag(old.getPath())) return tagUsers(server, old);
 		if (DamageFiles.isDamageType(old.getPath())) return damageUsers(server, old, to);
+		if (old.getPath().startsWith(DataTypes.TYPES)) return typeUsers(server, old, to);
 		if (AssetFiles.isAsset(old.getPath())) return assetUsers(server, old);
 		String[] path = old.getPath().split("/", 2);
 		Set<String> ids = Set.of(from, old.getNamespace() + ":" + path[1]);
@@ -110,6 +115,30 @@ final class FileUsers {
 		});
 		users.sort(null);
 		return users;
+	}
+
+	private static List<String> typeUsers(MinecraftServer server, ResourceLocation old, String to) {
+		ResourceLocation type = old.withPath(old.getPath().substring(DataTypes.TYPES.length()));
+		return EditorFiles.parsed(server, Sets.union(EditorFiles.FOLDERS, EditorFiles.ANIMATIONS)).entrySet().stream()
+			.filter(entry -> namesType(entry.getKey(), entry.getValue(), type))
+			.map(entry -> entry.getKey().toString()).filter(id -> !id.equals(to) && id.length() <= EditorFiles.MAX_ID).sorted().toList();
+	}
+
+	private static boolean namesType(ResourceLocation file, @Nullable JsonElement json, ResourceLocation type) {
+		if (json instanceof JsonArray array) return array.asList().stream().anyMatch(value -> namesType(file, value, type));
+		if (!(json instanceof JsonObject object)) return false;
+		return object.entrySet().stream().anyMatch(entry -> switch (entry.getKey()) {
+			case "params", "state" -> entry.getValue() instanceof JsonObject declared
+				&& declared.asMap().values().stream().anyMatch(name -> isType(file, name, type));
+			case "returns", "holds", "data_type" -> isType(file, entry.getValue(), type);
+			// everywhere else it's a block's own type
+			case "type" -> Stream.of("data/", Table.TABLES, DataTypes.TYPES).anyMatch(file.getPath()::startsWith) && isType(file, entry.getValue(), type);
+			default -> false;
+		} || namesType(file, entry.getValue(), type));
+	}
+
+	private static boolean isType(ResourceLocation file, JsonElement name, ResourceLocation type) {
+		return name instanceof JsonPrimitive p && type.equals(ValueType.id(ValueType.base(p.getAsString()), file.getNamespace()));
 	}
 
 	private static List<String> assetUsers(MinecraftServer server, ResourceLocation old) {

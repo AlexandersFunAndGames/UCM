@@ -34,7 +34,7 @@ import java.util.function.Supplier;
 
 class IdSearch extends SearchComponent<String> {
 	private static final Set<IdKind> NAMED = EnumSet.of(IdKind.HAND, IdKind.SLOT, IdKind.OPERATION, IdKind.COMBINE, IdKind.VALUE_TYPE,
-		IdKind.SOUND_SOURCE, IdKind.ENTITY_KINDS);
+		IdKind.SOUND_SOURCE, IdKind.ENTITY_KINDS, IdKind.DATA_TYPE);
 	private static final Map<IdKind, Map<String, Component>> KNOWN = new EnumMap<>(IdKind.class);
 
 	private final Map<String, Component> known;
@@ -106,6 +106,14 @@ class IdSearch extends SearchComponent<String> {
 		textField.addEventListener(UIEvents.FOCUS, e -> {
 			known.keySet().removeIf(id -> id.startsWith("$"));
 			variables.get().forEach(variable -> known.put(variable.name(), Component.literal(variable.name())));
+		}, true);
+	}
+
+	// asked when opened, what it lists depends on other inputs
+	void only(Supplier<List<String>> offered) {
+		textField.addEventListener(UIEvents.FOCUS, e -> {
+			known.clear();
+			offered.get().forEach(id -> known.put(id, Component.literal(id)));
 		}, true);
 	}
 
@@ -184,7 +192,7 @@ class IdSearch extends SearchComponent<String> {
 				case OPERATION -> Component.translatable("ucm.editor.operation." + id);
 				case COMBINE -> Component.translatable("ucm.editor.combine." + id);
 				case ENTITY_KINDS -> Component.translatable("ucm.editor.kind." + id);
-				case VALUE_TYPE -> Component.translatable("ucm.editor.type." + id);
+				case VALUE_TYPE, DATA_TYPE -> ClientIds.SOURCE.label(kind, id);
 				case KEY -> Component.literal(PackKeys.name(id));
 				case HAND -> Component.translatable("ucm.editor.hand." + id);
 				case SLOT -> Component.translatable("ucm.editor.slot." + id);

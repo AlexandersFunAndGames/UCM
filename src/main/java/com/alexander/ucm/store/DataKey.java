@@ -3,13 +3,16 @@ package com.alexander.ucm.store;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import com.mojang.datafixers.util.Either;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.RecordBuilder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
@@ -56,14 +59,15 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 	}
 
 	@Nullable
-	public static DataKey parse(ResourceLocation file, ResourceLocation id, JsonElement json, List<LoadError> errors) {
+	public static DataKey parse(ResourceLocation file, ResourceLocation id, JsonElement json, Map<ResourceLocation, ValueType> types,
+		List<LoadError> errors) {
 		Parser parser = new Parser(file, errors);
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 		for (String key : object.keySet()) {
 			if (!KEYS.contains(key)) parser.fail(key, "unknown key '" + key + "'");
 		}
 
-		ValueType type = object.has("type") ? type(object.get("type"), parser) : parser.fail("type", "missing \"type\"");
+		ValueType type = object.has("type") ? type(object.get("type"), "type", types, parser) : parser.fail("type", "missing \"type\"");
 		if (type == null) return null;
 
 		Object fallback = fallback(type);
@@ -85,31 +89,49 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 	}
 
 	@Nullable
-	static ValueType type(JsonElement json, Parser parser) {
-		ValueType type = json instanceof JsonPrimitive p && p.isString() ? ValueType.parse(p.getAsString()) : null;
-		if (type == null) return parser.fail("type", "unknown type " + json);
-		if (codec(type) != null) return type;
+	static ValueType type(JsonElement json, String at, Map<ResourceLocation, ValueType> types, Parser parser) {
+		ValueType type = json instanceof JsonPrimitive p && p.isString() ? ValueType.parse(p.getAsString(), parser.namespace(), types) : null;
+		if (type == null) return parser.fail(at, "unknown type " + json);
+		if (stores(type)) return type;
 		ValueType base = type;
 		while (base.isList() || base.isMap()) base = base.element();
-		return parser.fail("type", ENTITY.accepts(base)
+		return parser.fail(at, ENTITY.accepts(base)
 			? "entities can't be stored, the entity could be gone by the time it's read"
-			: "can't store " + type + ", use boolean, number, string, vec3, nbt, text or a list or map of those");
+			: "can't store " + type + ", use boolean, number, string, vec3, nbt, text, a data type or a list or map of those");
 	}
 
 	@Nullable
-	static Object read(ValueType type, JsonElement value) {
-		// a list of pairs is only how maps are saved
-		if (type.isMap() && !value.isJsonObject()) return null;
-		return codec(type).parse(JsonOps.INSTANCE, value).result().orElse(null);
+	static Object read(ValueType type, JsonElement json) {
+		if (type.isList()) {
+			if (!(json instanceof JsonArray array)) return null;
+			List<Object> list = new ArrayList<>(array.size());
+			for (JsonElement item : array) {
+				Object value = read(type.element(), item);
+				if (value == null) return null;
+				list.add(value);
+			}
+			return list;
+		}
+		if (type.isMap() || type.isObject()) {
+			if (!(json instanceof JsonObject object)) return null;
+			Map<String, Object> entries = defaults(type);
+			for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+				ValueType inside = type.inside(entry.getKey());
+				Object value = inside == null || entry.getKey().isEmpty() ? null : read(inside, entry.getValue());
+				if (value == null) return null;
+				entries.put(entry.getKey(), value);
+			}
+			return entries;
+		}
+		return codec(type).parse(JsonOps.INSTANCE, json).result().orElse(null);
 	}
 
-	static boolean stores(String name) {
-		ValueType type = ValueType.parse(name);
-		return type != null && codec(type) != null;
+	public static boolean stores(ValueType type) {
+		return codec(type) != null;
 	}
 
 	public static boolean accepts(ValueType type, JsonElement value) {
-		return codec(type) != null && read(type, value) != null;
+		return stores(type) && read(type, value) != null;
 	}
 
 	@Override
@@ -123,8 +145,16 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 		return fallback;
 	}
 
-	private static Object fallback(ValueType type) {
+	// empty for a map
+	public static Map<String, Object> defaults(ValueType type) {
+		Map<String, Object> values = new LinkedHashMap<>();
+		type.fields().forEach((name, field) -> values.put(name, field.fallback()));
+		return values;
+	}
+
+	static Object fallback(ValueType type) {
 		if (type.isList()) return List.of();
+		if (type.isObject()) return defaults(type);
 		if (type.isMap()) return Map.of();
 		if (type == BOOLEAN) return false;
 		if (type == NUMBER) return 0.0;
@@ -144,6 +174,7 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 			Codec<Object> element = codec(type.element());
 			return element == null ? null : map(element);
 		}
+		if (type.isObject()) return new ObjectCodec(type);
 		if (type == BOOLEAN) return erase(Codec.BOOL, Boolean.class);
 		if (type == NUMBER) return erase(Codec.DOUBLE, Double.class);
 		if (type == STRING) return erase(Codec.STRING, String.class);
@@ -155,18 +186,47 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 
 	// saved as pairs, nbt compounds don't keep their order
 	private static Codec<Object> map(Codec<Object> element) {
-		Codec<List<Pair<String, Object>>> pairs = Codec.mapPair(ExtraCodecs.NON_EMPTY_STRING.fieldOf("key"), element.fieldOf("value")).codec().listOf();
-		return Codec.either(pairs, Codec.unboundedMap(ExtraCodecs.NON_EMPTY_STRING, element)).xmap(either -> {
+		return Codec.mapPair(ExtraCodecs.NON_EMPTY_STRING.fieldOf("key"), element.fieldOf("value")).codec().listOf().xmap(pairs -> {
 			Map<String, Object> map = new LinkedHashMap<>();
-			either.ifLeft(list -> list.forEach(pair -> map.put(pair.getFirst(), pair.getSecond()))).ifRight(map::putAll);
+			pairs.forEach(pair -> map.put(pair.getFirst(), pair.getSecond()));
 			return map;
-		}, value -> Either.left(((Map<?, ?>) value).entrySet().stream()
+		}, value -> ((Map<?, ?>) value).entrySet().stream()
 			.map(entry -> Pair.of((String) entry.getKey(), (Object) entry.getValue()))
-			.toList()));
+			.toList());
 	}
 
 	private static <T> Codec<Object> erase(Codec<T> codec, Class<T> type) {
 		return codec.xmap(value -> value, type::cast);
+	}
+
+	// fields are saved with their type, the file can change before they're read again
+	private record ObjectCodec(ValueType type, Map<String, Codec<Object>> fields) implements Codec<Object> {
+		ObjectCodec(ValueType type) {
+			this(type, new LinkedHashMap<>());
+			type.fields().forEach((name, field) -> fields.put(name, codec(field.type())));
+		}
+
+		@Override
+		public <T> DataResult<T> encode(Object value, DynamicOps<T> ops, T prefix) {
+			RecordBuilder<T> saved = ops.mapBuilder();
+			fields.forEach((name, codec) -> saved.add(name, ops.mapBuilder()
+				.add("type", ops.createString(type.inside(name).toString()))
+				.add("value", codec.encodeStart(ops, ((Map<?, ?>) value).get(name)))
+				.build(ops.empty())));
+			return saved.build(prefix);
+		}
+
+		@Override
+		public <T> DataResult<Pair<Object, T>> decode(DynamicOps<T> ops, T input) {
+			return ops.getMap(input).map(saved -> {
+				Map<String, Object> values = defaults(type);
+				fields.forEach((name, codec) -> ops.getMap(saved.get(name)).result()
+					.filter(field -> ops.getStringValue(field.get("type")).result().filter(type.inside(name).toString()::equals).isPresent())
+					.flatMap(field -> codec.parse(ops, field.get("value")).result())
+					.ifPresent(field -> values.put(name, field)));
+				return Pair.of(values, ops.empty());
+			});
+		}
 	}
 
 	public enum Sync {

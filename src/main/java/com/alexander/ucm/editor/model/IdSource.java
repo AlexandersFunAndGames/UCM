@@ -8,12 +8,15 @@ import com.alexander.ucm.script.node.Entities;
 import com.alexander.ucm.store.Behavior;
 import com.alexander.ucm.store.Table;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 
+import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 @FunctionalInterface
 public interface IdSource {
@@ -34,9 +37,18 @@ public interface IdSource {
 
 	Collection<String> ids(IdKind kind);
 
+	default Map<ResourceLocation, ValueType> types() {
+		return Map.of();
+	}
+
+	@Nullable
+	default ValueType keyType(ResourceLocation key) {
+		return null;
+	}
+
 	default Component label(IdKind kind, String id) {
 		return switch (kind) {
-			case VALUE_TYPE -> Component.translatable("ucm.editor.type." + id);
+			case VALUE_TYPE -> id.indexOf(':') < 0 ? Component.translatable("ucm.editor.type." + id) : Component.literal(id);
 			case HAND -> Component.translatable("ucm.editor.hand." + id);
 			case SLOT -> Component.translatable("ucm.editor.slot." + id);
 			case OPERATION -> Component.translatable("ucm.editor.operation." + id);

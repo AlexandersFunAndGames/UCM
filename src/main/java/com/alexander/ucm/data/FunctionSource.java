@@ -15,13 +15,13 @@ import java.util.Map;
 
 record FunctionSource(ResourceLocation file, Map<String, ValueType> params, @Nullable ValueType returns, Map<String, Expr> roots) {
 	@Nullable
-	static FunctionSource parse(ResourceLocation file, JsonElement json, Parser parser) {
+	static FunctionSource parse(ResourceLocation file, JsonElement json, Map<ResourceLocation, ValueType> types, Parser parser) {
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 
 		Map<String, ValueType> params = new LinkedHashMap<>();
 		if (object.get("params") instanceof JsonObject declared) {
 			declared.entrySet().forEach(entry -> {
-				ValueType type = type(entry.getValue());
+				ValueType type = type(entry.getValue(), types, parser);
 				if (!Parser.isName(entry.getKey())) parser.fail("params." + entry.getKey(), "expected a name like \"my_var\"");
 				else if (type == null) parser.fail("params." + entry.getKey(), "unknown type " + entry.getValue());
 				else params.put(entry.getKey(), type);
@@ -32,7 +32,7 @@ record FunctionSource(ResourceLocation file, Map<String, ValueType> params, @Nul
 
 		ValueType returns = null;
 		if (object.has("returns")) {
-			returns = type(object.get("returns"));
+			returns = type(object.get("returns"), types, parser);
 			if (returns == null) parser.fail("returns", "unknown type " + object.get("returns"));
 		}
 
@@ -48,7 +48,7 @@ record FunctionSource(ResourceLocation file, Map<String, ValueType> params, @Nul
 	}
 
 	@Nullable
-	static ValueType type(JsonElement json) {
-		return json instanceof JsonPrimitive p && p.isString() ? ValueType.parse(p.getAsString()) : null;
+	static ValueType type(JsonElement json, Map<ResourceLocation, ValueType> types, Parser parser) {
+		return json instanceof JsonPrimitive p && p.isString() ? ValueType.parse(p.getAsString(), parser.namespace(), types) : null;
 	}
 }

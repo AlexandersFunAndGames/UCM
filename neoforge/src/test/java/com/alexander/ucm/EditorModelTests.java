@@ -10,11 +10,13 @@ import com.alexander.ucm.editor.model.IdSource;
 import com.alexander.ucm.editor.model.Schema;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
+import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.store.DataTypes;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
@@ -24,6 +26,8 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -670,5 +674,42 @@ class EditorModelTests {
 		List<Completion> vars = new Schema(id("functions/f"), IdSource.COMMON).variables("""
 			{"params": {"m": "map<number>"}, "body": [{"type": "let", "name": "v", "value": {"type": "map_get", "map": "$m", "key": "a"}}, {"type": "set_var", "name": "v", "value": 1}]}""", "body[1].value");
 		assertEquals("number", vars.stream().filter(v -> v.name().equals("$v")).findFirst().orElseThrow().type());
+	}
+
+	@Test
+	void customTypesInTheEditor() {
+		Map<ResourceLocation, ValueType> types = DataTypes.load(Map.of(id("types/manager"), JsonParser.parseString("""
+			{"fields": {"combo": {"type": "number"}, "ready": {"type": "boolean"}}}""")), new ArrayList<>());
+		IdSource ids = new IdSource() {
+			@Override
+			public Collection<String> ids(IdKind kind) {
+				return List.of();
+			}
+
+			@Override
+			public Map<ResourceLocation, ValueType> types() {
+				return types;
+			}
+
+			@Override
+			public ValueType keyType(ResourceLocation key) {
+				return key.equals(id("fight")) ? types.get(id("manager")) : null;
+			}
+		};
+		assertEquals(List.of("fields"), offered(ids, "types/new", "{\"|\"}"));
+		assertEquals(List.of("type", "default"), offered(ids, "types/new", "{\"fields\": {\"x\": {\"|\"}}}"));
+		assertTrue(offered(ids, "types/new", "{\"fields\": {\"x\": {\"type\": \"|\"}}}").containsAll(List.of("number", "ucmtest:manager", "list<ucmtest:manager>")));
+		assertTrue(offered(ids, "data/fight", "{\"type\": \"|\"}").contains("ucmtest:manager"));
+		assertEquals(List.of("combo", "ready"), offered(ids, "data/fight", "{\"type\": \"manager\", \"default\": {\"|\"}}"));
+		for (String of : List.of("\"$o\"", "{\"type\": \"data\", \"key\": \"fight\", \"of\": \"$o\"}")) {
+			assertEquals(List.of("combo", "ready"), offered(ids, "functions/f",
+				"{\"params\": {\"o\": \"manager\"}, \"body\": [{\"type\": \"get_field\", \"of\": %s, \"field\": \"|\"}]}".formatted(of)));
+		}
+		assertEquals(List.of("fields.x.default"), new Schema(id("types/new"), ids).check(JsonParser.parseString("""
+			{"fields": {"x": {"type": "manager", "default": {"combo": "a"}}}}""")).stream().map(LoadError::path).toList());
+	}
+
+	private static List<String> offered(IdSource ids, String file, String text) {
+		return new Schema(id(file), ids).complete(Cursor.at(text.replace("|", ""), text.indexOf('|'))).stream().map(Completion::name).toList();
 	}
 }

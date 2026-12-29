@@ -38,6 +38,7 @@ import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Overrides;
 import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.store.DataKey;
+import com.alexander.ucm.store.DataTypes;
 import com.alexander.ucm.store.Table;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
@@ -78,6 +79,7 @@ final class ScriptLoader {
 	private final Map<ResourceLocation, JsonElement> animationFiles = new HashMap<>();
 	private final Map<ResourceLocation, JsonElement> weaponFiles = new HashMap<>();
 	private final Map<ResourceLocation, JsonElement> attackFiles = new HashMap<>();
+	private final Map<ResourceLocation, ValueType> types;
 	private final Map<ResourceLocation, DataKey> keys = new HashMap<>();
 	private final Map<ResourceLocation, List<Table.Copy>> tableFiles;
 	private final Map<ResourceLocation, PackKey> packKeys;
@@ -102,6 +104,7 @@ final class ScriptLoader {
 		packKeys = loaded == null ? new HashMap<>() : new HashMap<>(loaded.packKeys());
 		tables = loaded == null ? new HashMap<>() : new HashMap<>(loaded.tables());
 		overrides = new Overrides(files, errors);
+		types = DataTypes.load(overrides.files(), errors);
 	}
 
 	Scripts load() {
@@ -122,7 +125,7 @@ final class ScriptLoader {
 		var animated = new Scripts.Animated(Map.copyOf(animationFiles), Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationTicks),
 			Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()), Map.copyOf(rows.stops()),
 			Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(playRows));
-		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(keys), Map.copyOf(tables), Map.copyOf(packKeys),
+		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(types), Map.copyOf(keys), Map.copyOf(tables), Map.copyOf(packKeys),
 			List.copyOf(goals), List.copyOf(ai.values()), animated, moves, attacks, savedDamageTypes, List.copyOf(errors), warnings);
 	}
 
@@ -130,7 +133,7 @@ final class ScriptLoader {
 		overrides.files().forEach((file, json) -> {
 			int firstError = errors.size();
 			if (file.getPath().startsWith(Scripts.FUNCTIONS)) {
-				FunctionSource source = FunctionSource.parse(file, json, overrides.parser(file, errors));
+				FunctionSource source = FunctionSource.parse(file, json, types, overrides.parser(file, errors));
 				if (source == null) overrides.blame(file, errors, firstError);
 				else sources.put(file, source);
 			} else if (file.getPath().startsWith(Scripts.EVENTS)) {
@@ -138,7 +141,7 @@ final class ScriptLoader {
 				if (source == null) overrides.blame(file, errors, firstError);
 				else eventSources.put(file, source);
 			} else if (file.getPath().startsWith(Scripts.GOALS)) {
-				GoalSource source = GoalSource.parse(file, json, overrides.parser(file, errors));
+				GoalSource source = GoalSource.parse(file, json, types, overrides.parser(file, errors));
 				if (source == null) overrides.blame(file, errors, firstError);
 				else goalSources.put(file, source);
 			} else if (file.getPath().startsWith(AI)) {
@@ -152,24 +155,24 @@ final class ScriptLoader {
 				attackFiles.put(file, json);
 			} else if (file.getPath().startsWith(DATA)) {
 				ResourceLocation id = file.withPath(file.getPath().substring(DATA.length()));
-				DataKey key = DataKey.parse(file, id, json, errors);
+				DataKey key = DataKey.parse(file, id, json, types, errors);
 				if (key != null) keys.put(id, key);
 			} else if (file.getPath().startsWith(Table.TABLES)) {
 				tableFiles.putIfAbsent(file, List.of(new Table.Copy("", json)));
 			} else if (file.getPath().startsWith(PackKey.KEYS)) {
 				PackKey key = PackKey.parse(file, json, errors);
 				if (key != null) packKeys.put(key.id(), key);
-			} else if (!file.getPath().startsWith(Scripts.OVERRIDES) && !file.getPath().startsWith("moves/")) {
+			} else if (!file.getPath().startsWith(Scripts.OVERRIDES) && !file.getPath().startsWith(DataTypes.TYPES) && !file.getPath().startsWith("moves/")) {
 				// old move files are ignored on purpose
 				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, "
-					+ "ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/ or ucm/keys/"));
+					+ "ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/, ucm/types/ or ucm/keys/"));
 			}
 		});
 	}
 
 	private void mergeTables() {
 		tableFiles.forEach((file, packs) -> {
-			Table table = Table.merge(file, packs, errors);
+			Table table = Table.merge(file, packs, types, errors);
 			if (table != null) tables.put(table.id(), table);
 		});
 	}
@@ -384,7 +387,7 @@ final class ScriptLoader {
 	}
 
 	private Compiler compiler(ResourceLocation file) {
-		return new Compiler(file, side, registries, functions, keys, tables, packKeys.keySet(), savedDamageTypes, errors);
+		return new Compiler(file, side, registries, functions, types, keys, tables, packKeys.keySet(), savedDamageTypes, errors);
 	}
 
 	@Nullable

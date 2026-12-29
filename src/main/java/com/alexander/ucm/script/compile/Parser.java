@@ -48,7 +48,12 @@ public final class Parser {
 
 	@Nullable
 	public static ResourceLocation id(String id) {
-		return id.indexOf(':') < 0 ? ResourceLocation.tryBuild(Constants.MOD_ID, id) : ResourceLocation.tryParse(id);
+		return id(id, Constants.MOD_ID);
+	}
+
+	@Nullable
+	public static ResourceLocation id(String id, String namespace) {
+		return id.indexOf(':') < 0 ? ResourceLocation.tryBuild(namespace, id) : ResourceLocation.tryParse(id);
 	}
 
 	public static String shortId(ResourceLocation id) {
@@ -63,6 +68,10 @@ public final class Parser {
 
 	public static boolean isName(String name) {
 		return NAME.matcher(name).matches();
+	}
+
+	public String namespace() {
+		return file.getNamespace();
 	}
 
 	public boolean failed() {

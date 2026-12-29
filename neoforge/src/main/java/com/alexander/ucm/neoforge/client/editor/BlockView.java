@@ -174,6 +174,7 @@ class BlockView extends ScrollerView {
 		if (file.kind() != ScriptFile.Kind.ROW) addScrollViewChild(switch (file.kind()) {
 			case DATA -> new DataForm(this).form();
 			case TABLE -> new TableForm(this).form();
+			case TYPE -> new TypeForm(this).form();
 			case AI -> new AiForm(this).form();
 			case ATTACK -> new AttackForm(this).form();
 			case KEY -> new KeyForm(this).form();
@@ -702,6 +703,7 @@ class BlockView extends ScrollerView {
 	}
 
 	static Component typeName(ValueType type) {
+		if (type.isObject()) return ClientIds.typeName(type.toString());
 		return Component.translatable("ucm.editor.type." + (type.isList() ? "list" : type.isMap() ? "map" : type));
 	}
 
@@ -729,9 +731,10 @@ class BlockView extends ScrollerView {
 	private UIElement ids(String path, @Nullable Slot slot, NodeType.Input input) {
 		Map<String, Component> known = IdSearch.known(input.ids());
 		// copy, offer() adds variables into the map
-		if (input.kind() == InputKind.VALUE) known = new LinkedHashMap<>(known);
+		if (input.kind() == InputKind.VALUE || input.ids() == IdKind.FIELD) known = new LinkedHashMap<>(known);
 		IdSearch search = IdSearch.of(input.ids(), known, input.fallback() == null ? Component.translatable("ucm.editor.id.pick") : placeholder(input));
 		if (input.kind() == InputKind.VALUE) search.offer(() -> variables.at(path));
+		if (input.ids() == IdKind.FIELD) search.only(() -> schema.fields(file.encode().toString(), path));
 		infos.put(path, () -> input.ids() == IdKind.PROPERTY && search.getValue() != null ? IdSearch.property(search.getValue()) : List.of());
 		if (input.kind() != InputKind.VALUE) search.textField.setTextRegexValidator("(?!\\$).*");
 		String current = TypedSlot.text(slot);

@@ -30,7 +30,7 @@ record GoalSource(EntityFilter filter, boolean target, @Nullable Activity activi
 	private static final Set<String> GOAL_CONTEXT = Set.of("this", "level", "target", "time", "phase", "interrupted");
 
 	@Nullable
-	static GoalSource parse(ResourceLocation file, JsonElement json, Parser parser) {
+	static GoalSource parse(ResourceLocation file, JsonElement json, Map<ResourceLocation, ValueType> types, Parser parser) {
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 		for (String key : object.keySet()) {
 			if (!GOAL_KEYS.contains(key)) parser.fail(key, "unknown key '" + key + "'" + Parser.renamed(key, GOAL_KEYS));
@@ -97,7 +97,7 @@ record GoalSource(EntityFilter filter, boolean target, @Nullable Activity activi
 		Map<String, ValueType> state = new LinkedHashMap<>();
 		if (object.get("state") instanceof JsonObject declared) {
 			declared.entrySet().forEach(entry -> {
-				ValueType type = FunctionSource.type(entry.getValue());
+				ValueType type = FunctionSource.type(entry.getValue(), types, parser);
 				if (!Parser.isName(entry.getKey())) parser.fail("state." + entry.getKey(), "expected a name like \"my_var\"");
 				else if (GOAL_CONTEXT.contains(entry.getKey())) {
 					parser.fail("state." + entry.getKey(), "$" + entry.getKey() + " is a variable every goal already has");

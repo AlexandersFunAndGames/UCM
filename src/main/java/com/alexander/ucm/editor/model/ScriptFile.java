@@ -43,6 +43,7 @@ public final class ScriptFile {
 		ATTACK("can_start", "start"),
 		DATA,
 		TABLE,
+		TYPE,
 		AI,
 		KEY,
 		TAG,
@@ -69,6 +70,7 @@ public final class ScriptFile {
 				case "attacks" -> ATTACK;
 				case "data" -> DATA;
 				case "tables" -> TABLE;
+				case "types" -> TYPE;
 				case "ai" -> AI;
 				case "keys" -> KEY;
 				case "tags" -> TAG;

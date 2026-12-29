@@ -287,6 +287,20 @@ public class GoalTests {
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 60)
+	public static void canStartReadsState(GameTestHelper helper) {
+		Scripts scripts = load(helper, "types/manager", "{\"fields\": {\"ready\": {\"type\": \"boolean\", \"default\": true}}}",
+			"goals/state", """
+				{"entities": "minecraft:pig", "priority": 0, "state": {"m": "manager", "seen": "list<entity>"},
+					"can_start": {"type": "and", "a": {"type": "get_field", "of": "$m", "field": "ready"},
+						"b": {"type": "equals", "a": {"type": "list_size", "list": "$seen"}, "b": 0}},
+					"start": [%s]}""".formatted(counter("goal_starts")));
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
+		replace(pig, scripts);
+		helper.succeedWhen(() -> helper.assertTrue(count(pig, "goal_starts") > 0, "never started"));
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 60)
 	public static void reapplyKeepsGoalRunning(GameTestHelper helper) {
 		String priority = "{\"entities\": \"minecraft:pig\", \"set_priority\": {\"ucmgametest:goals/hold\": %d}}";
 		Scripts scripts = load(helper, "goals/hold", """

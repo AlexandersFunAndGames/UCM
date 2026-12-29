@@ -51,7 +51,7 @@ class TableForm {
 			? JsonParser.parseString(EditorClient.source.others()).getAsJsonObject()
 			: new JsonObject();
 		keys = used("keys");
-		type = ValueType.parse(used("type"));
+		type = view.schema.type(used("type"));
 	}
 
 	@Nullable

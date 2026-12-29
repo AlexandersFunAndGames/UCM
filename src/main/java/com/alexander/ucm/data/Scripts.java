@@ -56,6 +56,7 @@ public final class Scripts {
 	private final Map<ResourceLocation, ScriptFunction> functions;
 	private final Map<ResourceLocation, ScriptFunction> declared;
 	private final Map<Trigger, EventIndex> events;
+	private final Map<ResourceLocation, ValueType> types;
 	private final Map<ResourceLocation, DataKey> keys;
 	private final Map<ResourceLocation, Table> tables;
 	private final Map<ResourceLocation, PackKey> packKeys;
@@ -71,12 +72,13 @@ public final class Scripts {
 	private final List<LoadError> warnings;
 
 	Scripts(Map<ResourceLocation, ScriptFunction> functions, Map<ResourceLocation, ScriptFunction> declared, Map<Trigger, EventIndex> events,
-		Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables, Map<ResourceLocation, PackKey> packKeys, List<GoalScript> goals,
-		List<AiEdit> ai, Animated animations, Moves moves, Attacks attacks, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors,
-		List<LoadError> warnings) {
+		Map<ResourceLocation, ValueType> types, Map<ResourceLocation, DataKey> keys, Map<ResourceLocation, Table> tables,
+		Map<ResourceLocation, PackKey> packKeys, List<GoalScript> goals, List<AiEdit> ai, Animated animations, Moves moves,
+		Attacks attacks, Set<ResourceLocation> savedDamageTypes, List<LoadError> errors, List<LoadError> warnings) {
 		this.functions = functions;
 		this.declared = declared;
 		this.events = events;
+		this.types = types;
 		this.keys = keys;
 		this.tables = tables;
 		this.packKeys = packKeys;
@@ -110,6 +112,10 @@ public final class Scripts {
 
 	public EventIndex events(Trigger trigger) {
 		return events.get(trigger);
+	}
+
+	public Map<ResourceLocation, ValueType> types() {
+		return types;
 	}
 
 	@Nullable
@@ -235,7 +241,7 @@ public final class Scripts {
 		Where where = new Where(file, at);
 		Expr parsed = new Parser(file, errors).expr(json, where);
 		if (!errors.isEmpty()) return errors;
-		Compiler compiler = new Compiler(file, Side.SERVER, registries, declared, keys, tables, packKeys.keySet(), savedDamageTypes, errors);
+		Compiler compiler = new Compiler(file, Side.SERVER, registries, declared, types, keys, tables, packKeys.keySet(), savedDamageTypes, errors);
 		variables.forEach((name, type) -> {
 			// ANY was already reported by the load
 			if (type == ValueType.ANY) compiler.broken(name);

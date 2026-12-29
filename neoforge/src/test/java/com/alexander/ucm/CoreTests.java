@@ -400,10 +400,38 @@ class CoreTests {
 		assertNotNull(scripts.function(id("good")), "good function still loads");
 	}
 
+	@Test
+	void customTypeErrors() {
+		String field = "{\"fields\": {\"x\": %s}}";
+		String get = "{\"params\": {\"o\": \"good\"}, \"returns\": \"number\", \"value\": {\"type\": \"get_field\", \"of\": \"$o\", \"field\": \"y\"}}";
+		Scripts scripts = load(
+			"types/good", field.formatted("{\"type\": \"number\"}"),
+			"types/entity", field.formatted("{\"type\": \"list<mob>\"}"),
+			"types/wrong", field.formatted("{\"type\": \"number\", \"default\": \"a\"}"),
+			"types/unknown", field.formatted("{\"type\": \"nothing\"}"),
+			"types/a", field.formatted("{\"type\": \"list<b>\"}"),
+			"types/b", field.formatted("{\"type\": \"map<ucmtest:a>\"}"),
+			"data/unknown", "{\"type\": \"nope\"}",
+			"data/extra", "{\"type\": \"good\", \"default\": {\"z\": 1}}",
+			"functions/get", get,
+			"functions/make", "{\"body\": [{\"type\": \"new_object\", \"data_type\": \"nope\"}]}");
+		Map<String, String> errors = scripts.errors().stream().collect(Collectors.toMap(e -> e.file().getPath() + " " + e.path(), LoadError::message));
+		assertEquals(Map.of(
+			"types/entity fields.x.type", "entities can't be stored, the entity could be gone by the time it's read",
+			"types/wrong fields.x.default", "expected a number value",
+			"types/unknown fields.x.type", "unknown type \"nothing\"",
+			"types/a fields.x.type", "ucmtest:b failed to load",
+			"types/b fields.x.type", "a type can't contain itself: ucmtest:a > ucmtest:b > ucmtest:a",
+			"data/unknown type", "unknown type \"nope\"",
+			"data/extra default", "expected a ucmtest:good value",
+			"functions/get value.field", "ucmtest:good has no field 'y', only x",
+			"functions/make body[0].data_type", "unknown data type 'ucmtest:nope', declare it in data/ucmtest/ucm/types/nope.json"), errors);
+	}
+
 	private static Table table(List<LoadError> errors, String... copies) {
 		List<Table.Copy> packs = new ArrayList<>();
 		for (String json : copies) packs.add(new Table.Copy("pack" + packs.size(), JsonParser.parseString(json)));
-		return Table.merge(id("tables/stun"), packs, errors);
+		return Table.merge(id("tables/stun"), packs, Map.of(), errors);
 	}
 
 	@Test
@@ -452,7 +480,7 @@ class CoreTests {
 
 		errors.clear();
 		Table readable = Table.merge(id("tables/stun"), List.of(new Table.Copy("pack0", JsonParser.parseString(base)),
-			new Table.Copy("pack1", null)), errors);
+			new Table.Copy("pack1", null)), Map.of(), errors);
 		assertEquals(List.of(1.0), readable.matches("slash"), "next to a file that isn't json");
 		assertEquals(List.of("ucmtest:tables/stun: isn't valid JSON, the log says where (in pack1)"), errors.stream().map(LoadError::toString).toList());
 	}

@@ -229,6 +229,42 @@ public class NodeTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void objects(GameTestHelper helper) {
+		String made = "{\"type\": \"new_object\", \"data_type\": \"manager\"}";
+		String get = """
+			{"params": {"o": "manager"}, "returns": "%s", "value": {"type": "get_field", "of": "$o", "field": "%s"}}""";
+		String with = """
+			{"params": {"o": "manager"}, "returns": "manager", "value": {"type": "with_field", "of": "$o", "field": "%s", "value": %s}}""";
+		Scripts scripts = load(helper,
+			"types/hit", "{\"fields\": {\"damage\": {\"type\": \"number\", \"default\": 4}}}",
+			"types/manager", """
+				{"fields": {
+					"combo": {"type": "number", "default": 2}, "ready": {"type": "boolean", "default": true}, "name": {"type": "string"},
+					"moves": {"type": "list<string>", "default": ["slash"]}, "last": {"type": "hit", "default": {}}, "hits": {"type": "map<ucmgametest:hit>"}}}""",
+			"functions/made", "{\"returns\": \"manager\", \"value\": %s}".formatted(made),
+			"functions/combo", get.formatted("number", "combo"),
+			"functions/ready", get.formatted("boolean", "ready"),
+			"functions/moves", get.formatted("list<string>", "moves"),
+			"functions/last", get.formatted("hit", "last"),
+			"functions/set_combo", with.formatted("combo", "{\"type\": \"add\", \"a\": {\"type\": \"get_field\", \"of\": \"$o\", \"field\": \"combo\"}, \"b\": 1}"),
+			"functions/set_name", with.formatted("name", "\"boss\""),
+			"functions/set_empty", with.formatted("name", "{\"type\": \"map_get\", \"map\": {\"type\": \"new_map\", \"holds\": \"string\"}, \"key\": \"a\"}"));
+		Object fresh = call(helper, scripts, "made");
+		String defaults = "{combo=2.0, ready=true, name=, moves=[slash], last={damage=4.0}, hits={}}";
+		helper.assertValueEqual(defaults, fresh.toString(), "defaults");
+		helper.assertValueEqual(2.0, call(helper, scripts, "combo", fresh), "number field");
+		helper.assertValueEqual(true, call(helper, scripts, "ready", fresh), "boolean field");
+		helper.assertValueEqual(List.of("slash"), call(helper, scripts, "moves", fresh), "list field");
+		helper.assertValueEqual(Map.of("damage", 4.0), call(helper, scripts, "last", fresh), "object field");
+		helper.assertValueEqual(3.0, call(helper, scripts, "combo", call(helper, scripts, "set_combo", fresh)), "changed copy");
+		helper.assertValueEqual(defaults.replace("name=", "name=boss"), call(helper, scripts, "set_name", fresh).toString(), "copy with a name");
+		helper.assertValueEqual(defaults, fresh.toString(), "the source object");
+		for (String function : List.of("combo", "set_combo")) assertScriptError(helper, "is empty", () -> call(helper, scripts, function, (Object) null));
+		assertScriptError(helper, "no value", () -> call(helper, scripts, "set_empty", fresh));
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
 	public static void maps(GameTestHelper helper) {
 		String change = """
 			{"params": {"m": "map<number>"}, "returns": "%s", "value": {"type": "%s", "map": "$m"%s}}""";

@@ -9,6 +9,7 @@ import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.store.DataKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -29,6 +30,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class ScriptGoal extends Goal {
@@ -46,6 +48,8 @@ public class ScriptGoal extends Goal {
 		this.mob = mob;
 		this.script = script;
 		frame = new Frame(script.frameSize);
+		// can_start reads them before the first start
+		resetState();
 		setFlags(script.flags);
 		AiMob.Cooldown saved = ((AiMob) mob).ucm$cooldowns().get(script.file);
 		if (saved != null && saved.file().equals(script.json)) cooldownEnd = saved.end();
@@ -175,15 +179,27 @@ public class ScriptGoal extends Goal {
 		return true;
 	}
 
+	private void resetState() {
+		Ctx ctx = ctx();
+		for (int i = 0; i < script.state.length; i++) {
+			ctx.num(script.state[i], 0);
+			ctx.obj(script.state[i], first(script.stateTypes[i]));
+		}
+	}
+
+	@Nullable
+	private static Object first(ValueType type) {
+		if (type.isObject()) return DataKey.defaults(type);
+		if (type.isList()) return List.of();
+		if (type.isMap()) return Map.of();
+		return type == ValueType.STRING ? "" : null;
+	}
+
 	@Override
 	@SuppressWarnings("unchecked")
 	public void start() {
 		done = false;
-		Ctx ctx = ctx();
-		for (int i = 0; i < script.state.length; i++) {
-			ctx.num(script.state[i], 0);
-			ctx.obj(script.state[i], script.stateTypes[i] == ValueType.STRING ? "" : null);
-		}
+		resetState();
 		if (script.pauseBrain) {
 			((AiMob) mob).ucm$changeBrainPauses(1);
 			((Brain<Mob>) mob.getBrain()).stopAll((ServerLevel) mob.level(), mob);

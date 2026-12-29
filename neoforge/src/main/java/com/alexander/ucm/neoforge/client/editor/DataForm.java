@@ -38,7 +38,7 @@ class DataForm {
 	UIElement form() {
 		UIElement form = new UIElement().layout(l -> l.gapAll(2).paddingVertical(2));
 		String type = values.get("type") instanceof JsonPrimitive p ? p.getAsString() : "";
-		ValueType parsed = ValueType.parse(type);
+		ValueType parsed = view.schema.type(type);
 		form.addChild(Header.row("data", "type", type(type)));
 		Component none = parsed == ValueType.BOOLEAN ? Component.translatable("ucm.editor.choice.default.unset") : Component.literal(empty(parsed));
 		form.addChild(Header.row("data", "default", fallback(parsed, values.get("default"), none)));
@@ -50,12 +50,14 @@ class DataForm {
 
 	UIElement type(String type) {
 		List<String> types = new ArrayList<>(DataKey.TYPES);
-		if (!types.contains(type)) types.add(type);
-		Selector<String> selector = new Dropdown<String>().setCandidates(types).setSelected(type, false);
-		selector.setCandidateUIProvider(id -> new Label().setText(id.isEmpty() ? Component.translatable("ucm.editor.not_set")
-			: Component.translatableWithFallback("ucm.editor.data.type." + id, id)));
+		for (String custom : header.customTypes()) types.addAll(List.of(custom, "list<" + custom + ">", "map<" + custom + ">"));
+		ValueType known = view.schema.type(type);
+		String current = known == null ? type : known.toString();
+		if (!types.contains(current)) types.add(current);
+		Selector<String> selector = new Dropdown<String>().setCandidates(types).setSelected(current, false);
+		selector.setCandidateUIProvider(id -> new Label().setText(typeLabel(id)));
 		selector.setOnValueChanged(picked -> {
-			if (picked.equals(type)) return;
+			if (picked.equals(current)) return;
 			view.flush();
 			view.file.setType(picked);
 			view.edited(true);
@@ -63,6 +65,16 @@ class DataForm {
 		selector.setActive(view.editable());
 		view.fields.put("type", selector);
 		return selector;
+	}
+
+	private Component typeLabel(String id) {
+		if (id.isEmpty()) return Component.translatable("ucm.editor.not_set");
+		ValueType type = view.schema.type(id);
+		if (type != null && type.isObject()) return BlockView.typeName(type);
+		if (type != null && (type.isList() || type.isMap()) && type.element().isObject()) {
+			return Component.translatable("ucm.editor.data.type." + (type.isList() ? "list" : "map"), BlockView.typeName(type.element()));
+		}
+		return Component.translatableWithFallback("ucm.editor.data.type." + id, id);
 	}
 
 	UIElement fallback(@Nullable ValueType type, @Nullable JsonElement value, Component placeholder) {
@@ -97,7 +109,7 @@ class DataForm {
 	static String empty(@Nullable ValueType type) {
 		if (type == null) return "";
 		if (type.isList()) return "[]";
-		if (type.isMap()) return "{}";
+		if (type.isMap() || type.isObject()) return "{}";
 		if (type == ValueType.NUMBER) return "0";
 		if (type == ValueType.BOOLEAN) return "false";
 		if (type == ValueType.VEC3) return "[0, 0, 0]";

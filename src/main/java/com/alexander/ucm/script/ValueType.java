@@ -1,10 +1,15 @@
 package com.alexander.ucm.script;
 
+import com.alexander.ucm.script.compile.Parser;
+import net.minecraft.resources.ResourceLocation;
+
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 public final class ValueType {
 	private static final Map<String, ValueType> BY_NAME = new LinkedHashMap<>();
@@ -25,6 +30,8 @@ public final class ValueType {
 	public static final ValueType BLOCK_STATE = named("block_state", "a block state", null);
 	public static final ValueType CHUNK = named("chunk", "a chunk", null);
 	public static final ValueType WORLD = named("world", "the whole world", null);
+	// every data type fits it, files can't name it
+	public static final ValueType OBJECT = new ValueType("object", "a value of some data type", null, null, Map.of());
 
 	private final String name;
 	private final String words;
@@ -32,39 +39,64 @@ public final class ValueType {
 	private final ValueType parent;
 	@Nullable
 	private final ValueType element;
+	private final Map<String, Field> fields;
 
-	private ValueType(String name, String words, @Nullable ValueType parent, @Nullable ValueType element) {
+	private ValueType(String name, String words, @Nullable ValueType parent, @Nullable ValueType element, Map<String, Field> fields) {
 		this.name = name;
 		this.words = words;
 		this.parent = parent;
 		this.element = element;
+		this.fields = fields;
 	}
 
 	private static ValueType named(String name, String words, @Nullable ValueType parent) {
-		ValueType type = new ValueType(name, words, parent, null);
+		ValueType type = new ValueType(name, words, parent, null, Map.of());
 		BY_NAME.put(name, type);
 		return type;
 	}
 
 	public static ValueType list(ValueType element) {
-		return new ValueType("list<" + element.name + ">", "a list<" + element.name + ">", null, element);
+		return new ValueType("list<" + element.name + ">", "a list<" + element.name + ">", null, element, Map.of());
 	}
 
 	public static ValueType map(ValueType element) {
-		return new ValueType("map<" + element.name + ">", "a map<" + element.name + ">", null, element);
+		return new ValueType("map<" + element.name + ">", "a map<" + element.name + ">", null, element, Map.of());
+	}
+
+	public static ValueType object(ResourceLocation id, Map<String, Field> fields) {
+		return new ValueType(id.toString(), "a " + id, OBJECT, null, Collections.unmodifiableMap(fields));
 	}
 
 	@Nullable
 	public static ValueType parse(String name) {
+		return parse(name, "", Map.of());
+	}
+
+	@Nullable
+	public static ValueType parse(String name, String namespace, Map<ResourceLocation, ValueType> types) {
 		if (name.startsWith("list<") && name.endsWith(">")) {
-			ValueType element = parse(name.substring(5, name.length() - 1));
+			ValueType element = parse(name.substring(5, name.length() - 1), namespace, types);
 			return element == null ? null : list(element);
 		}
 		if (name.startsWith("map<") && name.endsWith(">")) {
-			ValueType element = parse(name.substring(4, name.length() - 1));
+			ValueType element = parse(name.substring(4, name.length() - 1), namespace, types);
 			return element == null ? null : map(element);
 		}
-		return BY_NAME.get(name);
+		ResourceLocation id = id(name, namespace);
+		return id == null ? BY_NAME.get(name) : types.get(id);
+	}
+
+	// null for the built in ones
+	@Nullable
+	public static ResourceLocation id(String name, String namespace) {
+		if (BY_NAME.containsKey(name)) return null;
+		return Parser.id(name, namespace);
+	}
+
+	// what a list or map holds, however deep
+	public static String base(String name) {
+		while (name.endsWith(">") && (name.startsWith("list<") || name.startsWith("map<"))) name = name.substring(name.indexOf('<') + 1, name.length() - 1);
+		return name;
 	}
 
 	public static List<String> names() {
@@ -86,8 +118,23 @@ public final class ValueType {
 		return name.startsWith("map<");
 	}
 
+	public boolean isObject() {
+		return parent == OBJECT;
+	}
+
 	public ValueType element() {
 		return element == null ? ANY : element;
+	}
+
+	public Map<String, Field> fields() {
+		return fields;
+	}
+
+	@Nullable
+	public ValueType inside(String key) {
+		if (!isObject()) return element();
+		Field field = fields.get(key);
+		return field == null ? null : field.type;
 	}
 
 	public boolean accepts(ValueType other) {
@@ -112,7 +159,7 @@ public final class ValueType {
 
 	@Override
 	public boolean equals(Object o) {
-		return o instanceof ValueType other && name.equals(other.name);
+		return o instanceof ValueType other && name.equals(other.name) && Objects.equals(element, other.element) && fields.equals(other.fields);
 	}
 
 	@Override
@@ -123,5 +170,8 @@ public final class ValueType {
 	@Override
 	public String toString() {
 		return name;
+	}
+
+	public record Field(ValueType type, Object fallback) {
 	}
 }

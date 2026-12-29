@@ -33,14 +33,15 @@ public record Table(ResourceLocation id, Keys keys, ValueType type, @Nullable Ob
 
 	// copies are ordered lowest pack first
 	@Nullable
-	public static Table merge(ResourceLocation file, List<Copy> copies, List<LoadError> errors) {
+	public static Table merge(ResourceLocation file, List<Copy> copies, Map<ResourceLocation, ValueType> types, List<LoadError> errors) {
 		Keys keys = null;
 		ValueType type = null;
 		for (Copy copy : copies) {
 			if (!(copy.json() instanceof JsonObject object)) continue;
 			if (keys == null) keys = Keys.parse(object.get("keys"));
-			if (type == null && object.get("type") instanceof JsonPrimitive p && p.isString() && DataKey.stores(p.getAsString())) {
-				type = ValueType.parse(p.getAsString());
+			if (type == null && object.get("type") instanceof JsonPrimitive p && p.isString()) {
+				ValueType declared = ValueType.parse(p.getAsString(), file.getNamespace(), types);
+				if (declared != null && DataKey.stores(declared)) type = declared;
 			}
 		}
 
@@ -50,7 +51,7 @@ public record Table(ResourceLocation id, Keys keys, ValueType type, @Nullable Ob
 		for (Copy copy : copies) {
 			List<LoadError> found = new ArrayList<>();
 			Parser parser = new Parser(file, found);
-			Map<Object, Object> added = entries(copy.json(), keys, type, parser);
+			Map<Object, Object> added = entries(copy.json(), keys, type, types, parser);
 			for (LoadError error : found) {
 				errors.add(copies.size() == 1 ? error : new LoadError(file, error.path(), error.message() + " (in " + copy.pack() + ")"));
 			}
@@ -72,7 +73,8 @@ public record Table(ResourceLocation id, Keys keys, ValueType type, @Nullable Ob
 		return new Table(file.withPath(file.getPath().substring(TABLES.length())), keys, type, fallback, ids, tags, loaded);
 	}
 
-	private static Map<Object, Object> entries(@Nullable JsonElement json, @Nullable Keys keys, @Nullable ValueType type, Parser parser) {
+	private static Map<Object, Object> entries(@Nullable JsonElement json, @Nullable Keys keys, @Nullable ValueType type,
+		Map<ResourceLocation, ValueType> types, Parser parser) {
 		Map<Object, Object> entries = new LinkedHashMap<>();
 		if (!(json instanceof JsonObject object)) {
 			parser.fail("", json == null ? "isn't valid JSON, the log says where" : "expected an object");
@@ -89,7 +91,7 @@ public record Table(ResourceLocation id, Keys keys, ValueType type, @Nullable Ob
 			parser.fail("keys", "missing \"keys\"");
 		}
 		if (object.has("type")) {
-			ValueType declared = DataKey.type(object.get("type"), parser);
+			ValueType declared = DataKey.type(object.get("type"), "type", types, parser);
 			if (declared != null && !declared.equals(type)) parser.fail("type", "is " + declared + " here, but " + type + " in another pack");
 		} else if (type == null) {
 			parser.fail("type", "missing \"type\"");

@@ -52,10 +52,12 @@ final class StoredData {
 		r.accept("has_data", NodeType.value(BOOLEAN).id("key", IdKind.DATA_KEY).in("of", ANY).side(Side.SERVER).build(a -> {
 			DataKey key = a.dataKey("key");
 			ValueNode<Object> holder = holder(a);
-			return (BoolNode) c -> entry(holder, key, c) != null;
+			return (BoolNode) c -> entry(holder.eval(c), key) != null;
 		}));
 		r.accept("store", NodeType.action().id("key", IdKind.DATA_KEY).in("of", ANY).in("value", ANY).optional("duration", NUMBER).side(Side.SERVER)
 			.build(StoredData::store));
+		r.accept("store_field", NodeType.action().id("key", IdKind.DATA_KEY).in("of", ANY).id("field", IdKind.FIELD).in("value", ANY).side(Side.SERVER)
+			.build(StoredData::storeField));
 		r.accept("remove_data", NodeType.action().id("key", IdKind.DATA_KEY).in("of", ANY).side(Side.SERVER).build(a -> {
 			DataKey key = a.dataKey("key");
 			ValueNode<Object> holder = holder(a);
@@ -73,7 +75,7 @@ final class StoredData {
 			DataKey key = a.dataKey("key");
 			ValueNode<Object> holder = holder(a);
 			return (NumberNode) c -> {
-				DataStore.Entry entry = entry(holder, key, c);
+				DataStore.Entry entry = entry(holder.eval(c), key);
 				if (entry == null) return 0;
 				return entry.ticks() < 0 ? -1 : entry.ticks() / 20.0;
 			};
@@ -116,9 +118,8 @@ final class StoredData {
 	private static ActionNode store(Args a) {
 		DataKey key = a.dataKey("key");
 		ValueNode<Object> holder = holder(a);
-		ValueNode<?> value = storable(a, key);
-		if (key.sync() == DataKey.Sync.SELF && !ENTITY.accepts(a.type("of")))
-			throw a.error(key.id() + " syncs to \"self\", which only works on players, not on " + a.type("of").words());
+		ValueNode<?> value = storable(a, key.type());
+		checkSync(a, key);
 		Where where = a.where();
 		if (!a.has("duration")) return c -> set(holder.eval(c), key, value.eval(c), -1, where);
 		NumberNode duration = a.number("duration");
@@ -129,14 +130,33 @@ final class StoredData {
 		};
 	}
 
+	private static ActionNode storeField(Args a) {
+		DataKey key = a.dataKey("key");
+		ValueNode<Object> holder = holder(a);
+		ValueNode<?> value = storable(a, DataObjects.field(a, "key", key.type()));
+		checkSync(a, key);
+		String field = a.name("field");
+		Where where = a.where();
+		return c -> {
+			Object on = holder.eval(c), v = value.eval(c);
+			DataStore.Entry old = entry(on, key);
+			set(on, key, DataObjects.with(old == null ? key.fallback() : old.value(), field, v), old == null ? -1 : old.ticks(), where);
+		};
+	}
+
+	private static void checkSync(Args a, DataKey key) {
+		if (key.sync() == DataKey.Sync.SELF && !ENTITY.accepts(a.type("of")))
+			throw a.error(key.id() + " syncs to \"self\", which only works on players, not on " + a.type("of").words());
+	}
+
 	private static void set(Object holder, DataKey key, Object value, int ticks, Where where) {
 		if (!(holder instanceof ItemStack stack)) PlatformHelper.getInstance().dataStore(holder).set(key, value, ticks);
 		else if (stack.isEmpty()) throw new ScriptException("there's no item to store this on", where);
 		else if (!ItemData.set(stack, key, value, ticks)) throw new ScriptException("this value can't be saved on an item", where);
 	}
 
-	private static ValueNode<?> storable(Args a, DataKey key) {
-		ValueNode<?> value = a.value("value", key.type());
+	static ValueNode<?> storable(Args a, ValueType type) {
+		ValueNode<?> value = a.value("value", type);
 		Where where = a.where("value");
 		return c -> {
 			Object v = value.eval(c);
@@ -184,15 +204,14 @@ final class StoredData {
 	}
 
 	@Nullable
-	private static DataStore.Entry entry(ValueNode<Object> holder, DataKey key, Ctx c) {
-		Object from = holder.eval(c);
+	private static DataStore.Entry entry(Object from, DataKey key) {
 		if (from instanceof ItemStack stack) return ItemData.get(stack, key);
 		DataStore store = PlatformHelper.getInstance().existingDataStore(from);
 		return store == null ? null : store.get(key);
 	}
 
 	private static Object value(ValueNode<Object> holder, DataKey key, Ctx c) {
-		DataStore.Entry entry = entry(holder, key, c);
+		DataStore.Entry entry = entry(holder.eval(c), key);
 		return entry == null ? key.fallback() : entry.value();
 	}
 }

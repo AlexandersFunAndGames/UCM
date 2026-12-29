@@ -20,6 +20,7 @@ public final class Starters {
 			case "attacks" -> "{\n\t\"input\": \"click\",\n\t\"start\": [\n\t\t{\"type\": \"play_animation\", \"of\": \"$this\"}\n\t]\n}";
 			case "data" -> "{\n\t\"type\": \"number\"\n}";
 			case "tables" -> "{\n\t\"keys\": \"entity\",\n\t\"type\": \"number\",\n\t\"entries\": {}\n}";
+			case "types" -> "{\n\t\"fields\": {\n\t\t\"value\": {\"type\": \"number\", \"default\": 0}\n\t}\n}";
 			case "keys" -> "{\n\t\"name\": \"New key\"\n}";
 			case "tags" -> "{\n\t\"values\": []\n}";
 			default -> "{\n}";

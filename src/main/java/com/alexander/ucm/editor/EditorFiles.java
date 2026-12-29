@@ -7,6 +7,8 @@ import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
+import com.alexander.ucm.store.DataKey;
+import com.alexander.ucm.store.DataTypes;
 import com.alexander.ucm.store.Table;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -62,7 +64,7 @@ public final class EditorFiles {
 	static final FileToIdConverter FILES = FileToIdConverter.json(Constants.MOD_ID);
 	private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]+");
 	private static final Pattern PATH = Pattern.compile("[a-z0-9_./-]+");
-	static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "tables", "goals", "ai", "attacks", "keys", "tags",
+	static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "tables", "goals", "ai", "attacks", "keys", "tags", "types",
 		"textures", "sounds", "lang", "damage_type");
 	static final Set<String> ANIMATIONS = Set.of("animations");
 	static boolean saving;
@@ -184,10 +186,17 @@ public final class EditorFiles {
 			Table table = Scripts.current().tables().get(file.withPath(file.getPath().substring(Table.TABLES.length())));
 			return table == null ? Map.of() : Map.of("keys", table.keys().toString(), "type", table.type().toString());
 		}
-		if (!file.getPath().startsWith("functions/")) return Map.of();
-		ScriptFunction function = Scripts.current().function(file.withPath(file.getPath().substring("functions/".length())));
-		if (function == null) return Map.of();
 		Map<String, String> params = new LinkedHashMap<>();
+		if (file.getPath().startsWith("data/")) {
+			DataKey key = Scripts.current().key(file.withPath(file.getPath().substring("data/".length())));
+			if (key != null) params.put("type", key.type().toString());
+		} else if (file.getPath().startsWith(DataTypes.TYPES)) {
+			ValueType object = Scripts.current().types().get(file.withPath(file.getPath().substring(DataTypes.TYPES.length())));
+			if (object != null) object.fields().forEach((name, field) -> params.put(name, field.type().toString()));
+		}
+		if (!file.getPath().startsWith("functions/")) return params;
+		ScriptFunction function = Scripts.current().function(file.withPath(file.getPath().substring("functions/".length())));
+		if (function == null) return params;
 		function.params().forEach((name, type) -> params.put(name, type.toString()));
 		return params;
 	}

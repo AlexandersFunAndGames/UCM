@@ -10,6 +10,7 @@ import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataStore;
+import com.alexander.ucm.store.ItemData;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
@@ -130,6 +131,67 @@ public class DataTests {
 				{"type": "map<number>", "default": %s}""".formatted(wrong))), Side.SERVER, helper.getLevel().registryAccess());
 			helper.assertTrue(bad.errors().toString().contains("expected a map<number> value"), wrong + " loaded: " + bad.errors());
 		}
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void objectData(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper,
+			"types/manager", "{\"fields\": {\"combo\": {\"type\": \"number\"}, \"names\": {\"type\": \"list<string>\"}}}",
+			"data/fight", "{\"type\": \"manager\", \"default\": {\"combo\": 5}}",
+			"functions/combo", """
+				{"params": {"of": "entity"}, "returns": "number",
+					"value": {"type": "get_field", "of": {"type": "data", "key": "fight", "of": "$of"}, "field": "combo"}}""",
+			"functions/start", """
+				{"params": {"of": "entity"}, "body": [
+					{"type": "store", "key": "fight", "of": "$of", "value": {"type": "new_object", "data_type": "manager"}, "duration": 5}]}""",
+			"functions/name", """
+				{"params": {"of": "entity", "names": "list<string>"}, "body": [
+					{"type": "store_field", "key": "fight", "of": "$of", "field": "names", "value": "$names"}]}""");
+		DataKey fight = scripts.key(id("fight"));
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		DataStore store = PlatformHelper.getInstance().dataStore(zombie);
+		helper.assertValueEqual(5.0, call(helper, scripts, "combo", zombie), "default");
+		call(helper, scripts, "name", zombie, List.of("a"));
+		helper.assertValueEqual("{combo=5.0, names=[a]}", store.get(fight).value().toString(), "a field stored from nothing");
+		helper.assertValueEqual(-1, store.get(fight).ticks(), "ticks left on a new entry");
+
+		call(helper, scripts, "start", zombie);
+		call(helper, scripts, "name", zombie, List.of("b", "c"));
+		assertError(helper, "is empty", () -> call(helper, scripts, "name", zombie, null));
+		Zombie loaded = EntityType.ZOMBIE.create(helper.getLevel());
+		loaded.load(zombie.saveWithoutId(new CompoundTag()));
+		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(loaded).get(fight);
+		helper.assertTrue(entry != null, "the object was lost in the round trip");
+		helper.assertValueEqual("{combo=0.0, names=[b, c]}", entry.value().toString(), "loaded object");
+		helper.assertValueEqual(100, entry.ticks(), "ticks left");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void changedType(GameTestHelper helper) {
+		String key = "{\"type\": \"list<manager>\"}", inner = "{\"fields\": {\"%s\": {\"type\": \"number\", \"default\": %s}}}";
+		DataKey before = MoveTests.load(helper, "data/fight", key, "types/hit", inner.formatted("damage", 1), "types/manager", """
+			{"fields": {"kept": {"type": "string", "default": "old"}, "gone": {"type": "number"}, "retyped": {"type": "boolean", "default": true},
+				"hit": {"type": "hit"}}}""").key(id("fight"));
+		DataKey after = MoveTests.load(helper, "data/fight", key, "types/hit", inner.formatted("reach", 3), "types/manager", """
+			{"fields": {"kept": {"type": "string", "default": "new"}, "retyped": {"type": "number", "default": 7},
+				"added": {"type": "string", "default": "x"}, "hit": {"type": "hit"}}}""").key(id("fight"));
+		Object old = List.of(DataKey.defaults(before.type().element()));
+		String expected = "[{kept=old, retyped=7.0, added=x, hit={reach=3.0}}]";
+
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		DataStore store = PlatformHelper.getInstance().dataStore(zombie);
+		store.set(before, old, 100);
+		Zombie loaded = EntityType.ZOMBIE.create(helper.getLevel());
+		loaded.load(zombie.saveWithoutId(new CompoundTag()));
+		helper.assertValueEqual(expected, store.get(after).value().toString(), "value already in memory");
+		helper.assertValueEqual(100, store.get(after).ticks(), "ticks left");
+		helper.assertValueEqual(expected, PlatformHelper.getInstance().dataStore(loaded).get(after).value().toString(), "value not decoded yet");
+
+		ItemStack stick = new ItemStack(Items.STICK);
+		ItemData.set(stick, before, old, -1);
+		helper.assertValueEqual(expected, ItemData.get(stick, after).value().toString(), "value on an item");
 		helper.succeed();
 	}
 

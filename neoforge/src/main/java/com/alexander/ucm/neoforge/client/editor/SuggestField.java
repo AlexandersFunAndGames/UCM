@@ -55,7 +55,7 @@ class SuggestField extends TextField {
 	}
 
 	private static Component type(Completion completion) {
-		ValueType type = ValueType.parse(completion.type());
+		ValueType type = ValueType.parse(completion.type(), "", ClientIds.types());
 		return type == null || type == ValueType.ANY ? Component.empty() : BlockView.typeName(type);
 	}
 
