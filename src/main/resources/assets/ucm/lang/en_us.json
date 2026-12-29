@@ -1,32 +1,4 @@
 {
-	"subtitles.ucm.item.sword.critical_hit": "Sword critical hits",
-	"subtitles.ucm.item.sword.upward_slash": "Sword upward slashes",
-	"subtitles.ucm.item.sword.forward_dash": "Sword forward dashes",
-	"subtitles.ucm.item.sword.sweep": "Sword sweeps",
-	"subtitles.ucm.item.sword.cut": "Sword cuts",
-	
-	"subtitles.ucm.item.axe.critical_hit": "Axe critical hits",
-	"subtitles.ucm.item.axe.hilt_bash": "Axe hilt bashes",
-	"subtitles.ucm.item.axe.charge": "Axe charges",
-	"subtitles.ucm.item.axe.chop": "Axe chops",
-	"subtitles.ucm.item.axe.cleave": "Axe cleaves",
-	
-	"subtitles.ucm.item.shovel.critical_hit": "Shovel critical hits",
-	"subtitles.ucm.item.shovel.scoop": "Shovel scoops",
-	"subtitles.ucm.item.shovel.charge": "Shovel charges",
-	"subtitles.ucm.item.shovel.bash": "Shovel bashes",
-	"subtitles.ucm.item.shovel.whack": "Shovel whacks",
-	
-	"subtitles.ucm.item.pickaxe.pick": "Pickaxe picks",
-	"subtitles.ucm.item.pickaxe.charge": "Pickaxe charges",
-	"subtitles.ucm.item.pickaxe.critical_hit": "Pickaxe critical hits",
-				
-		
-	"subtitles.ucm.entity.weak_to": "Attack is effective",
-	"subtitles.ucm.entity.resistant_to": "Attack is ineffective",
-	"subtitles.ucm.entity.immune_to": "Attack is negated",
-	"subtitles.ucm.entity.healed_by": "Attack heals",
-	
 	"untitledcombatmod.mod_credit": "Mod created by Alexander's Fun and Games",
 
 	"ucm.node.ucm.and": "And",
