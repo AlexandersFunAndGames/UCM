@@ -3,10 +3,12 @@ package com.alexander.ucm.neoforge.client.anim;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ArmedModel;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.util.Mth;
@@ -37,8 +39,9 @@ public final class FirstPerson {
 	private static final Quaternionf SCRATCH = new Quaternionf();
 	private static final HeldItem RIGHT_HELD = new HeldItem(), LEFT_HELD = new HeldItem();
 	private static final Matrix4f LEVEL_PROJECTION = new Matrix4f(), HAND_START = new Matrix4f();
-	private static float weight;
+	private static float weight, offArmWeight;
 	private static float bodyShare;
+	private static boolean rightShown, leftShown;
 	@Nullable
 	public static Entity drawing;
 
@@ -58,8 +61,29 @@ public final class FirstPerson {
 		return PUNCHY && PunchyCompat.draws();
 	}
 
-	public static boolean showsArms() {
-		return UCMClientConfig.FIRST_PERSON_ARMS.get() && !punchy();
+	// the armor and see through passes of the same model ask again
+	public static void pickArms(AbstractClientPlayer player, float partialTick) {
+		rightShown = picks(player, HumanoidArm.RIGHT, partialTick);
+		leftShown = picks(player, HumanoidArm.LEFT, partialTick);
+	}
+
+	public static boolean showsArm(HumanoidArm side) {
+		return side == HumanoidArm.RIGHT ? rightShown : leftShown;
+	}
+
+	private static boolean picks(AbstractClientPlayer player, HumanoidArm side, float partialTick) {
+		if (punchy()) return false;
+		if (UCMClientConfig.FIRST_PERSON_ARMS.get()) return true;
+		// a lone left arm next to a weapon without a hand on it looks broken, so only fists get arms
+		if (!player.getMainHandItem().isEmpty() && !EmptyHands.has(player)) return false;
+		if (player.getMainArm() != side && !player.getOffhandItem().isEmpty() && !EmptyHands.off(player)) return false;
+		List<Playing> playing = ClientAnimations.playing(player.getId(), player.level().getGameTime() + (double) partialTick);
+		if (playing == null) return false;
+		for (Playing p : playing) {
+			Animation animation = body(p, player);
+			if (animation != null && animation.bones().containsKey(bone(side))) return true;
+		}
+		return false;
 	}
 
 	public static void posed(ArmedModel model, PoseStack pose, Hand rightItem, Hand leftItem) {
@@ -114,25 +138,38 @@ public final class FirstPerson {
 			LEFT_HELD.lastTurn.identity();
 		}
 		ModelAnimator.hands(player, partialTick, HANDS, p -> p.firstPerson() == null || p.model() ? null : ClientAnimations.animation(p.firstPerson()));
-		weight = 0;
+		weight = offArmWeight = 0;
 		double now = player.level().getGameTime() + (double) partialTick;
 		List<Playing> playing = ClientAnimations.playing(player.getId(), now);
 		if (playing == null) return;
 		for (Playing p : playing) {
-			if (p.firstPerson() != null && !p.model()) weight = Math.max(weight, p.weight(now));
+			if (p.firstPerson() == null || p.model()) continue;
+			weight = Math.max(weight, p.weight(now));
+			Animation hands = ClientAnimations.animation(p.firstPerson());
+			if (hands != null && hands.bones().containsKey(bone(player.getMainArm().getOpposite()))) offArmWeight += p.weight(now);
 		}
+		offArmWeight = Math.min(offArmWeight, 1);
 	}
 
 	public static float weight() {
 		return weight;
 	}
 
+	// only of the animations that move that arm
+	public static float offArmWeight() {
+		return offArmWeight;
+	}
+
+	private static String bone(HumanoidArm side) {
+		return side == HumanoidArm.RIGHT ? "right_arm" : "left_arm";
+	}
+
 	public static float bodyShare() {
 		return bodyShare;
 	}
 
-	public static boolean waits(ItemStack stack) {
-		return bodyShare > 0 && (stack.getItem() instanceof MapItem || stack.isEmpty() && UCMClientConfig.FIRST_PERSON_ARMS.get());
+	public static boolean waits(ItemStack stack, HumanoidArm side) {
+		return bodyShare > 0 && (stack.getItem() instanceof MapItem || stack.isEmpty() && (UCMClientConfig.FIRST_PERSON_ARMS.get() || showsArm(side) && arm(side) == null));
 	}
 
 	public static void handEvent(LocalPlayer player, InteractionHand hand, boolean canceled) {

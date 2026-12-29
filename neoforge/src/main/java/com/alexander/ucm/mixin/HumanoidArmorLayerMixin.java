@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,10 +23,8 @@ public abstract class HumanoidArmorLayerMixin {
 			humanoid.body.visible = false;
 			humanoid.rightLeg.visible = false;
 			humanoid.leftLeg.visible = false;
-			if (!FirstPerson.showsArms()) {
-				humanoid.rightArm.visible = false;
-				humanoid.leftArm.visible = false;
-			}
+			if (!FirstPerson.showsArm(HumanoidArm.RIGHT)) humanoid.rightArm.visible = false;
+			if (!FirstPerson.showsArm(HumanoidArm.LEFT)) humanoid.leftArm.visible = false;
 		}
 		return model;
 	}

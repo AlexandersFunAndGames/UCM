@@ -12,6 +12,7 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.IEventBus;
@@ -40,11 +41,15 @@ public abstract class PlayerRendererMixin {
 		model.leftLeg.visible = false;
 		model.rightPants.visible = false;
 		model.leftPants.visible = false;
-		if (FirstPerson.showsArms()) return;
-		model.rightArm.visible = false;
-		model.leftArm.visible = false;
-		model.rightSleeve.visible = false;
-		model.leftSleeve.visible = false;
+		FirstPerson.pickArms(player, partialTick);
+		if (!FirstPerson.showsArm(HumanoidArm.RIGHT)) {
+			model.rightArm.visible = false;
+			model.rightSleeve.visible = false;
+		}
+		if (!FirstPerson.showsArm(HumanoidArm.LEFT)) {
+			model.leftArm.visible = false;
+			model.leftSleeve.visible = false;
+		}
 	}
 
 	@ModifyExpressionValue(method = "getArmPose", at = @At(value = "INVOKE",

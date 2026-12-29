@@ -14,7 +14,7 @@ public final class UCMClientConfig {
 		.define("first_person_model", true);
 
 	public static final ModConfigSpec.BooleanValue FIRST_PERSON_ARMS = BUILDER
-		.comment("Show your arms and armor sleeves with the first person model, not just the held items. With Punchy its arms always show")
+		.comment("Show your arms and armor sleeves with the first person model, not just the held items. When off, an attack still shows the arms it moves while your main hand is empty. With Punchy its arms always show")
 		.translation("ucm.configuration.first_person_arms")
 		.define("first_person_arms", false);
 

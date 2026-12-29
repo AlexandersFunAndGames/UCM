@@ -17,6 +17,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.MapItem;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -42,6 +43,9 @@ public abstract class ItemInHandRendererMixin {
 	private float offHandHeight;
 	@Shadow
 	private float oOffHandHeight;
+	@Shadow
+	protected abstract void renderPlayerArm(PoseStack pose, MultiBufferSource buffers, int light, float equip, float swing, HumanoidArm side);
+
 	@Unique
 	private boolean ucm$mainWaits;
 	@Unique
@@ -74,7 +78,8 @@ public abstract class ItemInHandRendererMixin {
 		// the off hand can still be lowering, the attack swing would bring it back up
 		if (LocalAttacks.playing() && EmptyHands.off(player)) offHandItem = ItemStack.EMPTY;
 		boolean thrown = EmptyHands.has(player);
-		boolean main = FirstPerson.waits(thrown ? ItemStack.EMPTY : mainHandItem), off = FirstPerson.waits(offHandItem);
+		boolean main = FirstPerson.waits(thrown ? ItemStack.EMPTY : mainHandItem, player.getMainArm());
+		boolean off = FirstPerson.waits(offHandItem, player.getMainArm().getOpposite());
 		if (ucm$mainWaits && !main || ucm$thrown && !thrown) mainHandHeight = oMainHandHeight = 0;
 		if (ucm$offWaits && !off) offHandHeight = oOffHandHeight = 0;
 		ucm$thrown = thrown;
@@ -100,11 +105,11 @@ public abstract class ItemInHandRendererMixin {
 		target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;renderArmWithItem(Lnet/minecraft/client/player/AbstractClientPlayer;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
 	private void ucm$animateHand(ItemInHandRenderer renderer, AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand, float swing, ItemStack stack, float equip,
 		PoseStack pose, MultiBufferSource buffers, int light, Operation<Void> original) {
-		if (FirstPerson.waits(stack)) return;
+		HumanoidArm side = hand == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
+		if (FirstPerson.waits(stack, side)) return;
 		float body = FirstPerson.bodyShare();
 		swing *= 1 - body;
 		equip = stack.isEmpty() ? Math.max(equip, body) : equip * (1 - body);
-		HumanoidArm side = hand == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
 		FirstPerson.Hand arm = FirstPerson.arm(side);
 		if (arm == null && FirstPerson.item(side) == null) {
 			original.call(renderer, player, partialTick, pitch, hand, swing, stack, equip, pose, buffers, light);
@@ -112,7 +117,13 @@ public abstract class ItemInHandRendererMixin {
 		}
 		pose.pushPose();
 		if (arm != null) arm.shoulder(pose, side);
-		original.call(renderer, player, partialTick, pitch, hand, swing * (1 - FirstPerson.weight()), stack, equip * (1 - FirstPerson.weight()), pose, buffers, light);
+		float weight = FirstPerson.weight();
+		swing *= 1 - weight;
+		equip *= 1 - weight;
+		// vanilla never draws an empty off hand, it comes up and goes down with the fade
+		if (arm != null && hand == InteractionHand.OFF_HAND && stack.isEmpty() && !(mainHandItem.getItem() instanceof MapItem) && !player.isInvisible() && !player.isScoping() && !FirstPerson.punchy())
+			renderPlayerArm(pose, buffers, light, Math.max(equip, 1 - FirstPerson.offArmWeight()), swing, side);
+		else original.call(renderer, player, partialTick, pitch, hand, swing, stack, equip, pose, buffers, light);
 		pose.popPose();
 	}
 

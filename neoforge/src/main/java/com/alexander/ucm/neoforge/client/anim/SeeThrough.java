@@ -203,8 +203,9 @@ public final class SeeThrough {
 	}
 
 	public static void arms(PoseStack pose, ArmedModel model) {
-		if (!drawing || !UCMClientConfig.FIRST_PERSON_ARMS.get() && !FirstPerson.punchy()) return;
+		if (!drawing) return;
 		for (HumanoidArm side : HumanoidArm.values()) {
+			if (!FirstPerson.punchy() && !FirstPerson.showsArm(side)) continue;
 			pose.pushPose();
 			model.translateToHand(side, pose);
 			closest = Math.min(closest, nearest(pose.last().pose(), side == HumanoidArm.RIGHT ? RIGHT_ARM : LEFT_ARM));
