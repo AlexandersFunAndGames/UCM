@@ -5,6 +5,7 @@
   "plugin": "com.alexander.ucm.neoforge.CompatMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "AzArmorRendererPipelineMixin",
     "AzEntityModelRendererMixin",
     "RenderUtilsMixin"
   ],

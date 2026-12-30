@@ -7,6 +7,7 @@
   "client": [
     "AnimationControllerAccessor",
     "EntityRenderDispatcherAccessor",
+    "GeoArmorRendererMixin",
     "GeoEntityRendererMixin",
     "GeoModelMixin",
     "GeoReplacedEntityRendererMixin",
