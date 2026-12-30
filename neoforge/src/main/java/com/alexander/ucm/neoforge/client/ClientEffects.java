@@ -9,7 +9,6 @@ import com.alexander.ucm.move.Touch;
 import com.alexander.ucm.neoforge.UCMAttachments;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
-import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.script.CustomParticle;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.compile.Parser;
@@ -240,8 +239,7 @@ public final class ClientEffects {
 	private record Waiting(AnchorPoints.Spot spot, Consumer<Vec3> then, BooleanSupplier stays) {
 	}
 
-	// end is the age it stops laying at
-	private record Ribboned(EffectFile.Trail layer, Trails.Laying laying, int end) {
+	private record Ribboned(EffectFile.Trail layer, Trails.Laying laying) {
 	}
 
 	private static final class Running {
@@ -373,12 +371,7 @@ public final class ClientEffects {
 					case EffectFile.Custom custom -> playCustom(custom);
 				}
 			}
-			for (Ribboned trail : trails) {
-				// a frozen swing still has the rest of its arc to go
-				double laid = age - ClientAnimations.lag(trail.laying.entity.getId(), HitFeel.now());
-				if (laid >= trail.end) trail.laying.stop();
-				more |= laid - fadeTicks(trail.layer) < trail.end;
-			}
+			for (Ribboned trail : trails) more |= !trail.laying.gone();
 			age++;
 			return more;
 		}
@@ -431,11 +424,11 @@ public final class ClientEffects {
 			// a touch has no anchor, its trail goes on the holder
 			Entity on = touched != null ? source : anchor;
 			if (on == null || layer.length() == 0 && !held) return;
-			int end = layer.length() == 0 ? Integer.MAX_VALUE : ticks(layer.time()) + ticks(layer.length());
-			if (age >= end) return;
-			Trails.Laying laying = Trails.lay(on, layer, at);
+			double left = layer.length() == 0 ? Double.POSITIVE_INFINITY : (layer.time() + layer.length()) * 20 - age;
+			if (left <= 0) return;
+			Trails.Laying laying = Trails.lay(on, layer, at, left);
 			laying.alpha(life.get(layer.alpha()));
-			trails.add(new Ribboned(layer, laying, end));
+			trails.add(new Ribboned(layer, laying));
 		}
 
 		private void playFx(EffectFile.PhotonFx layer) {

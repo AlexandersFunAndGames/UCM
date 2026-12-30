@@ -142,8 +142,9 @@ public class UCMNeoForgeClient {
 		// after everyone moved, the server's positions lag a few ticks
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LocalRows.carryAlong());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> GuideToast.tick());
-		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientAnimations.tick());
+		// effects first, a row's effect would age twice in the tick it starts in
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientEffects.tick());
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientAnimations.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> EditorClient.keys());
 	}
 

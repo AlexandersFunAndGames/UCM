@@ -61,14 +61,17 @@ public final class Trails {
 		}
 	}
 
-	static Laying lay(Entity entity, EffectFile.Trail layer, @Nullable Vec3 contact) {
-		Laying trail = new Laying(entity, layer, contact);
+	static Laying lay(Entity entity, EffectFile.Trail layer, @Nullable Vec3 contact, double length) {
+		Laying trail = new Laying(entity, layer, contact, length);
 		trails.add(trail);
 		return trail;
 	}
 
 	static void tick() {
 		ticks++;
+		for (Laying trail : trails) {
+			if (Double.isNaN(trail.begun)) trail.begun = ticks;
+		}
 	}
 
 	// this frame's time, world() only gets to it after the entities drew
@@ -96,6 +99,10 @@ public final class Trails {
 		frame++;
 		Vec3 camera = event.getCamera().getPosition();
 		for (Laying trail : trails) {
+			if (Double.isNaN(trail.begun)) trail.begun = now * 20;
+			// a frozen swing still has the rest of its arc to go
+			double laid = now * 20 - trail.begun - ClientAnimations.lag(trail.entity.getId(), HitFeel.now());
+			if (laid >= trail.length) trail.stop();
 			// the ribbon waits with a frozen blade, your own hits freeze it without a PoseHold
 			if (PoseHold.held(trail.entity) || ClientAnimations.frozen(trail.entity.getId(), HitFeel.now())) trail.waited += now - last;
 			trail.strips.forEach(strip -> strip.ribbon.drop(trail.time()));
@@ -105,7 +112,7 @@ public final class Trails {
 			trail.sample(false);
 			trail.draw(false, camera);
 		}
-		trails.removeIf(trail -> trail.stopped && trail.strips.isEmpty());
+		trails.removeIf(Laying::gone);
 	}
 
 	// first person ribbons live in the camera space of the hand pass
@@ -179,19 +186,24 @@ public final class Trails {
 	}
 
 	static final class Laying {
-		final Entity entity;
+		private final Entity entity;
 		private final EffectFile.Trail layer;
+		// in ticks
+		private final double length;
 		private final AnchorPoints.Spot from, to;
 		private final List<Strip> strips = new ArrayList<>();
+		// first tick or frame after it was laid
+		private double begun = Double.NaN;
 		private boolean stopped;
 		private float alpha;
 		private double waited;
 		private int sampled;
 		private Vec3 base = Vec3.ZERO;
 
-		private Laying(Entity entity, EffectFile.Trail layer, @Nullable Vec3 contact) {
+		private Laying(Entity entity, EffectFile.Trail layer, @Nullable Vec3 contact, double length) {
 			this.entity = entity;
 			this.layer = layer;
+			this.length = length;
 			from = spot(layer.from(), contact);
 			to = spot(layer.to(), contact);
 		}
@@ -213,6 +225,10 @@ public final class Trails {
 			from.stop();
 			to.stop();
 			strips.forEach(strip -> strip.ribbon.stop(time()));
+		}
+
+		boolean gone() {
+			return stopped && strips.isEmpty();
 		}
 
 		private double time() {
