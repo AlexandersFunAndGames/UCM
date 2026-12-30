@@ -1,5 +1,6 @@
 package com.alexander.ucm.script.node;
 
+import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.NumberNode;
@@ -12,6 +13,7 @@ import java.util.function.BiConsumer;
 import static com.alexander.ucm.script.ValueType.ANY;
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
 import static com.alexander.ucm.script.ValueType.NUMBER;
+import static com.alexander.ucm.script.ValueType.STRING;
 
 final class Logic {
 	static void register(BiConsumer<String, NodeType> r) {
@@ -30,6 +32,10 @@ final class Logic {
 		r.accept("exists", NodeType.value(BOOLEAN).in("value", ANY).build(a -> {
 			ValueNode<?> x = a.value("value");
 			return (BoolNode) c -> x.eval(c) != null;
+		}));
+		r.accept("mod_loaded", NodeType.value(BOOLEAN).in("mod", STRING).build(a -> {
+			ValueNode<?> mod = a.value("mod");
+			return (BoolNode) c -> PlatformHelper.getInstance().isModLoaded((String) mod.eval(c));
 		}));
 		r.accept("equals", NodeType.value(BOOLEAN).in("a", ANY).in("b", ANY).build(a -> {
 			ValueType left = a.type("a"), right = a.type("b");

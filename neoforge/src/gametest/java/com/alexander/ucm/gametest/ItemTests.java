@@ -64,7 +64,9 @@ public class ItemTests {
 			"functions/label", """
 			{"params": {"stack": "item_stack"}, "returns": "string", "value": {"type": "nbt_text", "nbt": {"type": "item_nbt", "stack": "$stack"}, "path": "Owner.name"}}""",
 			"functions/contains", """
-			{"params": {"text": "string", "part": "string"}, "returns": "boolean", "value": {"type": "text_contains", "text": "$text", "part": "$part"}}""");
+			{"params": {"text": "string", "part": "string"}, "returns": "boolean", "value": {"type": "text_contains", "text": "$text", "part": "$part"}}""",
+			"functions/modded", """
+			{"params": {"mod": "string"}, "returns": "boolean", "value": {"type": "mod_loaded", "mod": "$mod"}}""");
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, AT);
 		CompoundTag custom = (CompoundTag) call(helper, scripts, "with", new CompoundTag(), "NeoForgeData.level", 3.0);
 		call(helper, scripts, "tag", zombie, custom);
@@ -108,6 +110,8 @@ public class ItemTests {
 
 		helper.assertValueEqual(true, call(helper, scripts, "contains", "Diamond Sword", "sword"), "has sword");
 		helper.assertValueEqual(false, call(helper, scripts, "contains", "Diamond Sword", "axe"), "no axe");
+		helper.assertValueEqual(true, call(helper, scripts, "modded", "ucm"), "ucm is loaded");
+		helper.assertValueEqual(false, call(helper, scripts, "modded", "not_a_mod"), "unknown mod");
 		helper.succeed();
 	}
 
