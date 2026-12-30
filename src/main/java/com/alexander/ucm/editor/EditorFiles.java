@@ -745,7 +745,8 @@ public final class EditorFiles {
 			}
 			SoundEvents sounds = new SoundEvents(pack);
 			sounds.removed(file);
-			sounds.save(() -> Files.delete(path), () -> {});
+			Path spot = EditorPacks.deletedSpot(pack, path);
+			sounds.save(() -> Files.move(path, spot), () -> Files.move(spot, path));
 		} catch (SoundEvents.Refused e) {
 			reply.accept(fail(server, id, e.getMessage()));
 			return;

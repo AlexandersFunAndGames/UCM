@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.neoforge.client.editor.Asks;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -8,9 +9,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 import java.util.function.Function;
@@ -45,16 +44,15 @@ final class Dialogs {
 			if (why == null) dialog.close();
 			else refused.setText(why);
 		};
-		name.addEventListener(UIEvents.KEY_DOWN, e -> {
-			if (e.keyCode == GLFW.GLFW_KEY_ENTER) done.run();
-		});
+		Button create = new Button();
+		create.setText("ucm.animator.new.create").setOnClick(e -> done.run());
+		Asks.enter(name, create, done);
 		dialog.addContent(text(title)).addContent(name);
 		for (UIElement element : more) dialog.addContent(element);
 		dialog.addContent(refused);
-		dialog.addButton(new Button().setText("ucm.animator.new.create").setOnClick(e -> done.run()));
+		dialog.addButton(create);
 		dialog.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> dialog.close()));
 		screen.show(dialog);
-		name.focus();
 		return dialog;
 	}
 

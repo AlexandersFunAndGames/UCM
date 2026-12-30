@@ -342,6 +342,17 @@ public final class EditorPacks {
 		});
 	}
 
+	// same place in ucm_deleted as in its pack, numbered when the name is taken
+	static Path deletedSpot(Path pack, Path file) throws IOException {
+		Path spot = pack.getParent().resolveSibling("ucm_deleted").resolve(pack.getFileName()).resolve(pack.relativize(file));
+		Files.createDirectories(spot.getParent());
+		String name = spot.getFileName().toString();
+		int dot = name.lastIndexOf('.');
+		for (int i = 2; Files.exists(spot, LinkOption.NOFOLLOW_LINKS); i++)
+			spot = spot.resolveSibling(name.substring(0, dot) + "_" + i + name.substring(dot));
+		return spot;
+	}
+
 	private static Deleted kept(MinecraftServer server, String id, String message) {
 		return new Deleted(id, "", false, message, EditorFiles.list(server));
 	}

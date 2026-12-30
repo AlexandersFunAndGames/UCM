@@ -53,13 +53,15 @@ class PackSettings extends Dialog {
 		description.setTextResponder(text -> edited());
 		refused.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.widthPercent(100));
 		refused.setDisplay(false);
-		save.setText("ucm.editor.save").setOnClick(e -> {
+		Runnable done = () -> {
 			save.setActive(false);
 			choose.setActive(false);
 			EditorChangePackPayload change = new EditorChangePackPayload(pack.id(), name.getValue(), description.getValue(), icon != null);
 			if (icon == null) PacketDistributor.sendToServer(change);
 			else if (!PackTransfer.send(icon, change)) refuse(Component.translatable("ucm.editor.zip.busy"));
-		});
+		};
+		save.setText("ucm.editor.save").setOnClick(e -> done.run());
+		Asks.enter(name, save, done);
 		picture.layout(l -> l.width(32).height(32).flexShrink(0))
 			.style(s -> s.backgroundTexture(DynamicTexture.of(() -> icon == null ? icons.of(pack) : icons.picked())));
 		choose.setText("ucm.editor.pack.icon.choose").setOnClick(e -> choose());

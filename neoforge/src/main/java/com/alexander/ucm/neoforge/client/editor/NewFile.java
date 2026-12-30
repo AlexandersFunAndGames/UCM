@@ -33,6 +33,9 @@ class NewFile extends Dialog {
 		Runnable check = () -> {
 			String fileName = EditorFiles.name(name.getValue());
 			Component refused = folder.equals("queries") && !fileName.isEmpty() ? queryProblem(fileName) : null;
+			String id = namespace.getValue() + ":" + folder + "/" + fileName;
+			if (refused == null && EditorClient.files.stream().anyMatch(each -> each.id().equals(id)))
+				refused = Component.translatable("ucm.animator.new.taken", fileName);
 			if (refused != null) file.setText(refused);
 			else if (!fileName.isEmpty()) file.setText(Component.translatable("ucm.editor.new.saved_as", fileName));
 			else file.setText(name.getValue().isBlank() ? Component.empty() : Component.translatable("ucm.editor.pack.bad_name"));
@@ -55,10 +58,12 @@ class NewFile extends Dialog {
 			fold.addPreIcon(advanced ? Themes.UP : Themes.DOWN);
 		});
 
-		create.setText("ucm.editor.new.create").setOnClick(e -> {
+		Runnable done = () -> {
 			close();
 			onCreate.accept(namespace.getValue() + ":" + folder + "/" + EditorFiles.name(name.getValue()));
-		});
+		};
+		create.setText("ucm.editor.new.create").setOnClick(e -> done.run());
+		Asks.enter(name, create, done);
 		addContent(pack);
 		addContent(EditorScreen.field("ucm.editor.new.name", name));
 		addContent(file);

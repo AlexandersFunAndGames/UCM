@@ -97,7 +97,7 @@ class Suggestions extends ScrollerView {
 
 	boolean takes(int key) {
 		if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) return true;
-		return picked >= 0 && (key == GLFW.GLFW_KEY_TAB || key == GLFW.GLFW_KEY_ENTER);
+		return picked >= 0 && (key == GLFW.GLFW_KEY_TAB || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER);
 	}
 
 	boolean key(int key) {

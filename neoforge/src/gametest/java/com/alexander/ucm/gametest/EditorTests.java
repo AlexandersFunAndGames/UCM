@@ -165,6 +165,40 @@ public class EditorTests {
 			.thenSucceed();
 	}
 
+	@GameTest(template = "empty", batch = "ucm_editor", timeoutTicks = 200)
+	public static void deletedFilesAreKept(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		String id = "ucmgametest:events/editor_binned";
+		Path bin = server.getWorldPath(LevelResource.DATAPACK_DIR).resolveSibling("ucm_deleted/ucm/data/ucmgametest/ucm/events");
+		Path first = bin.resolve("editor_binned.json"), second = bin.resolve("editor_binned_2.json");
+		String again = FLOAT_JSON + "\n";
+		try {
+			Files.deleteIfExists(first);
+			Files.deleteIfExists(second);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		AtomicReference<EditorFiles.Result> deleted = new AtomicReference<>();
+		EditorFiles.save(server, EditorFiles.PACK, id, FLOAT_JSON, "null", a -> EditorFiles.delete(server, EditorFiles.PACK, id,
+			b -> EditorFiles.save(server, EditorFiles.PACK, id, again, "null",
+				c -> EditorFiles.delete(server, EditorFiles.PACK, id, deleted::set))));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(deleted.get() != null, "waiting for the delete reload"))
+			.thenExecute(() -> {
+				helper.assertTrue(deleted.get().ok(), "delete failed: " + deleted.get().message());
+				helper.assertFalse(Files.exists(path(server, id)), "file still in the pack");
+				try {
+					helper.assertValueEqual(FLOAT_JSON, Files.readString(first), "first deleted file");
+					helper.assertValueEqual(again, Files.readString(second), "second deleted file");
+					Files.delete(first);
+					Files.delete(second);
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+			})
+			.thenSucceed();
+	}
+
 	@GameTest(template = "empty", batch = "ucm_editor_assets", timeoutTicks = 400)
 	public static void assets(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();

@@ -28,10 +28,12 @@ class NewPack extends Dialog {
 		folder.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.widthPercent(100));
 		refused.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.widthPercent(100));
 		refused.setDisplay(false);
-		create.setText("ucm.editor.pack.create").setOnClick(e -> {
+		Runnable done = () -> {
 			create.setActive(false);
 			PacketDistributor.sendToServer(new EditorMakePackPayload(name.getValue()));
-		});
+		};
+		create.setText("ucm.editor.pack.create").setOnClick(e -> done.run());
+		Asks.enter(name, create, done);
 		create.setActive(false);
 		setId("new_pack");
 		name.setId("pack_name");

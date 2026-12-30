@@ -3445,7 +3445,7 @@
 	"ucm.editor.delete": "Delete",
 	"ucm.editor.file.rename": "Rename (F2)",
 	"ucm.editor.file.delete": "Delete (Del)",
-	"ucm.editor.delete.confirm": "Delete %s from the pack %s?",
+	"ucm.editor.delete.confirm": "Delete %s from the pack %s? It will move to ucm_deleted in the world folder",
 	"ucm.editor.blocks": "Blocks",
 	"ucm.editor.animations": "Animations",
 	"ucm.editor.theme.minecraft": "Minecraft",

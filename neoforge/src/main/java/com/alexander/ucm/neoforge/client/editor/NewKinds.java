@@ -207,12 +207,12 @@ class NewKinds extends Dialog {
 			? SuggestField.matching(damageTags, word) : List.of());
 		// new names have to stay as typed
 		typed.preselects = (first, word) -> false;
-		NewThing ask = new NewThing(typed, "ucm.editor.start.tag", "ucm.editor.start.tag.hint", name -> {
+		NewThing ask = new NewThing(typed, "ucm.editor.new.folder.tags", "ucm.editor.start.tag.hint", name -> {
 			boolean taken = EditorClient.files.stream()
 				.anyMatch(file -> file.id().equals(tag(tagType.getValue(), name)) && file.packs().containsKey(EditorClient.pack));
 			return taken ? Component.translatable("ucm.animator.new.taken", name) : null;
 		}, name -> screen.leave(() -> screen.open(tag(tagType.getValue(), name), Starters.of("tags"))),
-			EditorScreen.field("ucm.editor.start.tag.of", tagType)) {
+			Assets.wrapped(Component.translatable("ucm.editor.start.tag")), EditorScreen.field("ucm.editor.start.tag.of", tagType)) {
 			@Override
 			String name(String typed) {
 				int colon = typed.indexOf(':');
