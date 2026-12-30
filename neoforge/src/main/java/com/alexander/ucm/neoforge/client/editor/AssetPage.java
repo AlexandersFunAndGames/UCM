@@ -62,7 +62,7 @@ class AssetPage extends ScrollerView {
 		} else {
 			picture(file);
 			String use = id == null ? "other" : file.getPath().startsWith("textures/screen/") ? "screen" : file.getPath().startsWith("textures/auras/") ? "aura"
-				: file.getPath().startsWith("textures/decals/") ? "decal" : "particle";
+				: file.getPath().startsWith("textures/overlays/") ? "overlay" : file.getPath().startsWith("textures/decals/") ? "decal" : "particle";
 			id(id == null ? file.toString() : id, "ucm.editor.asset.use_in." + use);
 		}
 	}

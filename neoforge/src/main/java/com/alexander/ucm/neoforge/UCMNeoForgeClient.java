@@ -6,6 +6,7 @@ import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.neoforge.client.Afterimages;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.ClientParticles;
+import com.alexander.ucm.neoforge.client.EntityOverlays;
 import com.alexander.ucm.neoforge.client.HitFlash;
 import com.alexander.ucm.neoforge.client.PostEffects;
 import com.alexander.ucm.neoforge.client.ScreenEffects;
@@ -94,6 +95,7 @@ public class UCMNeoForgeClient {
 		modEventBus.addListener(Trails::register);
 		modEventBus.addListener(WorldAssets::register);
 		modEventBus.addListener(PostEffects::reload);
+		modEventBus.addListener(EntityOverlays::reload);
 		modEventBus.addListener(WorldEffects::reload);
 		modEventBus.addListener(RegisterGuiLayersEvent.class, event -> event.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, ScreenEffects.ID, ScreenEffects::draw));
 		if (ModList.get().isLoaded("combat_roll")) CombatRollCompat.register();

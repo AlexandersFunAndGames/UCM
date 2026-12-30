@@ -9,6 +9,7 @@ import net.minecraft.world.entity.Entity;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -77,9 +78,17 @@ public final class EntityLooks {
 	public static final class Shown extends FadedLayer<EffectFile.EntityLook> {
 		// when the last afterimage was left
 		double copied = Double.NEGATIVE_INFINITY;
+		// what an overlay shader's formulas say this tick
+		final Map<String, Float> inputs = new HashMap<>();
 
 		private Shown(EffectFile.EntityLook layer, boolean held, int age) {
 			super(layer, held, age);
+		}
+
+		@Override
+		void read(EffectLife life) {
+			super.read(life);
+			layer.inputs().forEach((name, formula) -> inputs.put(name, life.get(formula)));
 		}
 
 		@Override

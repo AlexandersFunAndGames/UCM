@@ -208,11 +208,12 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 	}
 
 	// size is how far the aura stands off the model in pixels, scroll is in texture widths per second
+	// glow, shader and inputs are for overlay
 	public record EntityLook(float time, Filter filter, Look look, int color, FormulaNumber strength, float fadeIn, float length, float fadeOut,
 			float pulse, float pulseDepth, Blend blend, @Nullable ResourceLocation texture, float size, Vec2 scroll, float every, float linger,
-			InteractionHand hand, Who who) implements Fading {
+			InteractionHand hand, boolean glow, @Nullable ResourceLocation shader, Map<String, FormulaNumber> inputs, Who who) implements Fading {
 		public enum Look {
-			TINT, OUTLINE, AURA, AFTERIMAGE, ITEM_GLOW, SIZE
+			TINT, OUTLINE, AURA, AFTERIMAGE, ITEM_GLOW, SIZE, OVERLAY
 		}
 
 		// what the strength is multiplied by, pulse is in beats per second

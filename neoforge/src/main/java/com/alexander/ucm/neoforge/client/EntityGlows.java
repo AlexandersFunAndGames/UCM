@@ -119,9 +119,10 @@ public final class EntityGlows {
 
 	public static void flush() {
 		SOURCE.endBatch();
+		EntityOverlays.flush();
 	}
 
-	private static VertexConsumer buffer(RenderType type) {
+	static VertexConsumer buffer(RenderType type) {
 		BUFFERS.computeIfAbsent(type, key -> new ByteBufferBuilder(1536));
 		return SOURCE.getBuffer(type);
 	}
@@ -130,7 +131,7 @@ public final class EntityGlows {
 		return texture.withPath(path -> FOLDER + path + ".png");
 	}
 
-	private static boolean missing(ResourceLocation texture) {
+	static boolean missing(ResourceLocation texture) {
 		return Minecraft.getInstance().getTextureManager().getTexture(texture) == MissingTextureAtlasSprite.getTexture();
 	}
 
@@ -142,7 +143,7 @@ public final class EntityGlows {
 			Math.round(FastColor.ARGB32.blue(color) * amount));
 	}
 
-	private static float scroll(float speed) {
+	static float scroll(float speed) {
 		return (float) (Trails.clock() * speed % 1);
 	}
 

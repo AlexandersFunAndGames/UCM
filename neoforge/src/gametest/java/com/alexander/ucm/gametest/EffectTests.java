@@ -42,6 +42,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.PlayLevelSoundEvent;
@@ -526,7 +527,26 @@ public class EffectTests {
 					{"type": "entity", "look": "aura"},
 					{"type": "entity", "look": "afterimage"},
 					{"type": "entity", "look": "item_glow"},
-					{"type": "entity", "look": "size", "strength": 1.3}]}""",
+					{"type": "entity", "look": "size", "strength": 1.3},
+					{"type": "entity", "look": "overlay", "texture": "mypack:eyes"}]}""",
+			"effects/eyes", """
+				{"layers": [{"type": "entity", "look": "overlay", "texture": "mypack:eyes", "color": "#ff0000", "strength": 0.5, "fade_in": 0.1,
+					"length": 2, "fade_out": 0.4, "pulse": 2, "pulse_depth": 0.25, "who": "both", "blend": "normal", "glow": false, "scroll": [0.5, -1],
+					"shader": "ucm:shimmer", "inputs": {"Speed": 3, "Age": "v.age"}}]}""",
+			"effects/bare", "{\"layers\": [{\"type\": \"entity\", \"look\": \"overlay\"}]}",
+			"effects/wide", "{\"layers\": [{\"type\": \"entity\", \"look\": \"overlay\", \"texture\": \"a\", \"size\": 2}]}",
+			"effects/copies", "{\"layers\": [{\"type\": \"entity\", \"look\": \"overlay\", \"texture\": \"a\", \"every\": 0.1}]}",
+			"effects/lingers", "{\"layers\": [{\"type\": \"entity\", \"look\": \"overlay\", \"texture\": \"a\", \"linger\": 1}]}",
+			"effects/held", "{\"layers\": [{\"type\": \"entity\", \"look\": \"overlay\", \"texture\": \"a\", \"hand\": \"off\"}]}",
+			"effects/lit", "{\"layers\": [{\"type\": \"entity\", \"look\": \"tint\", \"glow\": true}]}",
+			"effects/shaded", "{\"layers\": [{\"type\": \"entity\", \"look\": \"tint\", \"shader\": \"ucm:shimmer\"}]}",
+			"effects/fed", "{\"layers\": [{\"type\": \"entity\", \"look\": \"tint\", \"inputs\": {\"Speed\": 1}}]}",
+			"effects/unshaded", "{\"layers\": [{\"type\": \"entity\", \"look\": \"overlay\", \"texture\": \"a\", \"inputs\": {\"Speed\": 1}}]}",
+			"effects/crowded", """
+				{"layers": [{"type": "entity", "look": "overlay", "texture": "a", "shader": "ucm:shimmer",
+					"inputs": {"a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1, "h": 1, "i": 1}}]}""",
+			"effects/worded", """
+				{"layers": [{"type": "entity", "look": "overlay", "texture": "a", "shader": "ucm:shimmer", "inputs": {"Speed": [1]}}]}""",
 			"effects/look", "{\"layers\": [{\"type\": \"entity\", \"look\": \"blur\"}]}",
 			"effects/grow", "{\"layers\": [{\"type\": \"entity\", \"look\": \"size\"}]}",
 			"effects/colored", "{\"layers\": [{\"type\": \"entity\", \"look\": \"size\", \"strength\": 2, \"color\": \"#ff0000\"}]}",
@@ -546,6 +566,9 @@ public class EffectTests {
 			"picture", "texture", "depth", "pulse_depth", "pulse", "pulse").forEach((file, key) -> wanted.put("effects/" + file, "layers[0]." + key));
 		wanted.put("effects/often", "layers[0].every");
 		wanted.put("effects/never", "layers[0].length");
+		Map.of("bare", "texture", "wide", "size", "copies", "every", "lingers", "linger", "held", "hand", "lit", "glow", "shaded", "shader",
+			"fed", "inputs", "unshaded", "inputs", "crowded", "inputs").forEach((file, key) -> wanted.put("effects/" + file, "layers[0]." + key));
+		wanted.put("effects/worded", "layers[0].inputs.Speed");
 		helper.assertValueEqual(wanted, errors, "files with errors");
 		List<EffectFile.EntityLook> layers = scripts.effects().get(ResourceLocation.parse("ucmgametest:looks")).layers().stream()
 			.map(EffectFile.EntityLook.class::cast).toList();
@@ -564,6 +587,25 @@ public class EffectTests {
 		helper.assertValueEqual(0.3F, afterimage.linger(), "default linger");
 		helper.assertValueEqual(EffectFile.Blend.NORMAL, afterimage.blend(), "default afterimage blend");
 		helper.assertValueEqual(InteractionHand.MAIN_HAND, layers.get(4).hand(), "default hand");
+		EffectFile.EntityLook overlay = layers.get(6);
+		helper.assertValueEqual(EffectFile.Blend.ADD, overlay.blend(), "default overlay blend");
+		helper.assertValueEqual(true, overlay.glow(), "default overlay glow");
+		helper.assertValueEqual(Vec2.ZERO.x, overlay.scroll().x, "default overlay scroll u");
+		helper.assertValueEqual(Vec2.ZERO.y, overlay.scroll().y, "default overlay scroll v");
+		helper.assertValueEqual(1F, overlay.strength().number(), "default overlay strength");
+		helper.assertTrue(overlay.shader() == null && overlay.inputs().isEmpty(), "an overlay has a shader by default");
+		EffectFile.EntityLook eyes = (EffectFile.EntityLook) scripts.effects().get(ResourceLocation.parse("ucmgametest:eyes")).layers().getFirst();
+		helper.assertValueEqual(ResourceLocation.parse("mypack:eyes"), eyes.texture(), "texture");
+		helper.assertValueEqual(0xff0000, eyes.color(), "color");
+		helper.assertValueEqual(List.of(0.5F, 0.1F, 2F, 0.4F, 2F, 0.25F),
+			List.of(eyes.strength().number(), eyes.fadeIn(), eyes.length(), eyes.fadeOut(), eyes.pulse(), eyes.pulseDepth()), "timing");
+		helper.assertValueEqual(EffectFile.Who.BOTH, eyes.who(), "who");
+		helper.assertValueEqual(EffectFile.Blend.NORMAL, eyes.blend(), "blend");
+		helper.assertValueEqual(false, eyes.glow(), "glow");
+		helper.assertValueEqual(List.of(0.5F, -1F), List.of(eyes.scroll().x, eyes.scroll().y), "scroll");
+		helper.assertValueEqual(ResourceLocation.parse("ucm:shimmer"), eyes.shader(), "shader");
+		helper.assertValueEqual(List.of("Speed", "Age"), List.copyOf(eyes.inputs().keySet()), "inputs");
+		helper.assertValueEqual(3F, eyes.inputs().get("Speed").number(), "input");
 		helper.succeed();
 	}
 

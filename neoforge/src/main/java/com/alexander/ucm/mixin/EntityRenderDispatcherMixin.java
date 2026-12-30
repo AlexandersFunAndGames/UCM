@@ -3,6 +3,7 @@ package com.alexander.ucm.mixin;
 import com.alexander.ucm.neoforge.client.Afterimages;
 import com.alexander.ucm.neoforge.client.EntityGlows;
 import com.alexander.ucm.neoforge.client.EntityLooks;
+import com.alexander.ucm.neoforge.client.EntityOverlays;
 import com.alexander.ucm.neoforge.client.HitFlash;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
@@ -43,7 +44,7 @@ public abstract class EntityRenderDispatcherMixin {
 			pose.translate(offset.x, offset.y, offset.z);
 		}
 		try {
-			original.call(renderer, entity, yaw, partialTick, pose, Afterimages.capture(entity, partialTick, EntityGlows.aura(entity, HitFlash.tint(entity, buffers))), light);
+			original.call(renderer, entity, yaw, partialTick, pose, Afterimages.capture(entity, partialTick, EntityGlows.aura(entity, HitFlash.tint(entity, EntityOverlays.wrap(entity, buffers)))), light);
 		} finally {
 			if (size != 1) {
 				pose.popPose();

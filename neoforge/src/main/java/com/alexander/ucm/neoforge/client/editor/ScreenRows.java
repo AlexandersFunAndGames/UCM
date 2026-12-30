@@ -118,7 +118,7 @@ class ScreenRows {
 			.addChildren(search, TagForm.note(Component.translatable("ucm.editor.effects.screen.no_shaders")));
 	}
 
-	private static UIElement inputs(EffectForm form, int i, @Nullable JsonElement value) {
+	static UIElement inputs(EffectForm form, int i, @Nullable JsonElement value) {
 		String path = "layers[" + i + "].inputs";
 		if (value != null && !(value instanceof JsonObject object && object.asMap().values().stream().allMatch(JsonElement::isJsonPrimitive))) {
 			return form.raw(path, value);

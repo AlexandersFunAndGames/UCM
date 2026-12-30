@@ -52,7 +52,7 @@ final class EffectParser {
 	private static final Set<String> SCREEN_KEYS = keys("look", "color", "strength", "fade_in", "length", "fade_out", "blend", "texture", "size", "center",
 		"speed", "shader", "inputs", "who");
 	private static final Set<String> ENTITY_KEYS = keys("look", "color", "strength", "fade_in", "length", "fade_out", "pulse", "pulse_depth", "blend",
-		"texture", "size", "scroll", "every", "linger", "hand", "who");
+		"texture", "size", "scroll", "every", "linger", "hand", "glow", "shader", "inputs", "who");
 
 	private static final Set<String> WORLD_KEYS = keys("look", "anchor", "hand", "offset", "strength", "length", "fade_out");
 	static {
@@ -409,30 +409,41 @@ final class EffectParser {
 	private EffectFile.EntityLook entity(JsonObject json, String at) {
 		checkKeys(json, at, ENTITY_KEYS);
 		EffectFile.EntityLook.Look look = named(EffectFile.EntityLook.Look.values(), json.get("look"));
-		if (look == null) return parser.fail(at + "look", "use \"tint\", \"outline\", \"aura\", \"afterimage\", \"item_glow\" or \"size\"");
+		if (look == null) return parser.fail(at + "look", "use \"tint\", \"outline\", \"aura\", \"afterimage\", "
+			+ "\"item_glow\", \"size\" or \"overlay\"");
 		boolean aura = look == EffectFile.EntityLook.Look.AURA, afterimage = look == EffectFile.EntityLook.Look.AFTERIMAGE,
-			glow = look == EffectFile.EntityLook.Look.ITEM_GLOW, grows = look == EffectFile.EntityLook.Look.SIZE;
+			itemGlow = look == EffectFile.EntityLook.Look.ITEM_GLOW, grows = look == EffectFile.EntityLook.Look.SIZE,
+			overlay = look == EffectFile.EntityLook.Look.OVERLAY;
 		if (grows && json.has("color")) parser.fail(at + "color", "the size look has no color");
 		if (grows && !json.has("strength")) parser.fail(at + "strength", "the size look needs a strength, like 1.3");
-		if (!aura && !afterimage && json.has("blend")) parser.fail(at + "blend", "only the aura and afterimage looks blend");
-		if (!aura && !glow && json.has("texture")) parser.fail(at + "texture", "only the aura and item_glow looks use a texture");
-		if (!aura && !glow && json.has("scroll")) parser.fail(at + "scroll", "only the aura and item_glow looks scroll");
+		if (!aura && !afterimage && !overlay && json.has("blend")) parser.fail(at + "blend", "only the aura, afterimage and overlay looks blend");
+		if (!aura && !itemGlow && !overlay && json.has("texture"))
+			parser.fail(at + "texture", "only the aura, item_glow and overlay looks use a texture");
+		if (!aura && !itemGlow && !overlay && json.has("scroll")) parser.fail(at + "scroll", "only the aura, item_glow and overlay looks scroll");
+		if (overlay && !json.has("texture")) parser.fail(at + "texture", "the overlay look needs a texture from textures/overlays");
+		if (!overlay && json.has("glow")) parser.fail(at + "glow", "only the overlay look uses glow");
+		if (!overlay && json.has("shader")) parser.fail(at + "shader", "only the overlay look uses a shader");
+		if (!overlay && json.has("inputs")) parser.fail(at + "inputs", "only the overlay look uses inputs");
+		else if (json.has("inputs") && !json.has("shader")) parser.fail(at + "inputs", "give the layer a shader to use inputs");
 		if (!aura && json.has("size")) parser.fail(at + "size", "only the aura look uses a size");
 		if (!afterimage && json.has("every")) parser.fail(at + "every", "only the afterimage look uses every");
 		if (!afterimage && json.has("linger")) parser.fail(at + "linger", "only the afterimage look uses linger");
-		if (!glow && json.has("hand")) parser.fail(at + "hand", "only the item_glow look uses a hand");
+		if (!itemGlow && json.has("hand")) parser.fail(at + "hand", "only the item_glow look uses a hand");
 		if (json.has("pulse_depth") && !json.has("pulse")) parser.fail(at + "pulse_depth", "give the layer a pulse to use it");
 		float fadeIn = seconds(json, at, "fade_in", LONGEST_SCREEN_FADE), length = seconds(json, at, "length", LONGEST),
 			fadeOut = ranged(json, at, "fade_out", 0.3F, 0, LONGEST_SCREEN_FADE);
 		checkLasts(fadeIn + length + fadeOut, at);
 		return new EffectFile.EntityLook(seconds(json, at, "time", LONGEST), filter(json, at), look, color(json, at, "color", 0xFFFFFF),
 			number(json, at, "strength", 1, grows ? 0.1F : 0, grows ? 4 : 1), fadeIn, length, fadeOut, ranged(json, at, "pulse", 0, 0, 10),
-			ranged(json, at, "pulse_depth", 0.5F, 0, 1), blend(json, at, aura ? EffectFile.Blend.ADD : EffectFile.Blend.NORMAL),
+			ranged(json, at, "pulse_depth", 0.5F, 0, 1), blend(json, at, aura || overlay ? EffectFile.Blend.ADD : EffectFile.Blend.NORMAL),
 			json.has("texture") ? parser.id(json.get("texture"), at + "texture", ResourceLocation.DEFAULT_NAMESPACE) : null,
 			ranged(json, at, "size", 1, 0, 8),
-			pair(json, at, "scroll", new Vec2(0.2F, 0.2F), -FASTEST_SCROLL, FASTEST_SCROLL, "expected two numbers from -10 to 10 like [0.2, 0.4]"),
+			pair(json, at, "scroll", overlay ? Vec2.ZERO : new Vec2(0.2F, 0.2F), -FASTEST_SCROLL, FASTEST_SCROLL,
+				"expected two numbers from -10 to 10 like [0.2, 0.4]"),
 			ranged(json, at, "every", 0.08F, 0.02F, 1), ranged(json, at, "linger", 0.3F, 0.05F, 3),
-			hand(json, at), who(json, at));
+			hand(json, at), overlay && !json.has("glow") || flag(json, at, "glow"),
+			json.has("shader") ? parser.id(json.get("shader"), at + "shader", ResourceLocation.DEFAULT_NAMESPACE) : null,
+			inputs(json, at), who(json, at));
 	}
 
 	@Nullable
