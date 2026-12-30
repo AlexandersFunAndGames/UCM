@@ -5,6 +5,7 @@ import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Expr;
+import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.Where;
@@ -83,14 +84,19 @@ public final class AnimationHitbox {
 		try {
 			body.run(c);
 		} catch (ScriptException e) {
-			fail(e.getMessage());
+			fail(e.getMessage(), e.where(), e.detail());
 		}
 	}
 
 	void fail(String message) {
+		fail(message, where(), message);
+	}
+
+	private void fail(String message, Where where, String detail) {
 		if (failures++ > 0) return;
 		firstFailure = message;
 		Constants.LOGGER.error("UCM animation hitbox {} failed, further failures are only counted until the next reload: {}", where(), message);
+		Failures.report(where, detail);
 	}
 
 	HitboxRow row() {

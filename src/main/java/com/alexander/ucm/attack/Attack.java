@@ -9,6 +9,7 @@ import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.Where;
 import net.minecraft.network.chat.Component;
@@ -66,14 +67,15 @@ public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Mo
 			try {
 				body.run(c);
 			} catch (ScriptException e) {
-				fail(e.getMessage());
+				fail(e);
 			}
 		}
 
-		void fail(String message) {
+		void fail(ScriptException e) {
 			if (failures++ > 0) return;
-			firstFailure = message;
-			Constants.LOGGER.error("UCM attack {} failed, further failures are only counted until the next reload: {}", where, message);
+			firstFailure = e.getMessage();
+			Constants.LOGGER.error("UCM attack {} failed, further failures are only counted until the next reload: {}", where, firstFailure);
+			Failures.report(e.where(), e.detail());
 		}
 
 		public int failures() {

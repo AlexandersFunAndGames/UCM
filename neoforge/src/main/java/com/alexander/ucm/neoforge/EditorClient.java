@@ -72,6 +72,9 @@ public final class EditorClient {
 		default void checked(int edit, String id, List<LoadError> errors) {
 		}
 
+		default void failed(LoadError failure) {
+		}
+
 		default void made(EditorPacks.Made made) {
 		}
 

@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Expr;
+import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.Where;
@@ -84,14 +85,15 @@ public final class AnimationEvent {
 		try {
 			body.run(c);
 		} catch (ScriptException e) {
-			fail(e.getMessage());
+			fail(e);
 		}
 	}
 
-	private void fail(String message) {
+	private void fail(ScriptException e) {
 		if (failures++ > 0) return;
-		firstFailure = message;
-		Constants.LOGGER.error("UCM animation event {} failed, further failures are only counted until the next reload: {}", source.where, message);
+		firstFailure = e.getMessage();
+		Constants.LOGGER.error("UCM animation event {} failed, further failures are only counted until the next reload: {}", source.where, firstFailure);
+		Failures.report(e.where(), e.detail());
 	}
 
 	public int failures() {

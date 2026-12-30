@@ -4,7 +4,9 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.event.EntityFilter;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.NumberNode;
+import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
@@ -122,9 +124,10 @@ public final class GoalScript {
 		warnings.add(new LoadError(file, "", text));
 	}
 
-	void fail(String message) {
+	void fail(ScriptException e) {
 		if (failures++ > 0) return;
-		firstFailure = message;
-		Constants.LOGGER.error("UCM goal {} failed, further failures are only counted until the next reload: {}", file, message);
+		firstFailure = e.getMessage();
+		Constants.LOGGER.error("UCM goal {} failed, further failures are only counted until the next reload: {}", file, firstFailure);
+		Failures.report(e.where(), e.detail());
 	}
 }

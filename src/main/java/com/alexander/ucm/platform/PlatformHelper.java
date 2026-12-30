@@ -8,6 +8,7 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.script.CustomParticle;
+import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.state.States;
 import com.alexander.ucm.store.Behaviors;
 import com.alexander.ucm.store.DataKey;
@@ -142,6 +143,8 @@ public interface PlatformHelper {
 	void playAttack(ServerPlayer player, ResourceLocation attack, int sequence);
 
 	void stun(ServerPlayer player, int ticks);
+
+	void scriptFailed(ServerPlayer player, LoadError failure);
 
 	void playNativeState(Entity entity, String name);
 

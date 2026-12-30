@@ -44,19 +44,23 @@ class ErrorSection extends UIElement {
 		addChildren(header, list);
 	}
 
-	void show(List<LoadError> errors) {
-		any = !errors.isEmpty();
+	void show(List<LoadError> errors, List<LoadError> failures) {
+		int total = errors.size() + failures.size();
+		any = total > 0;
 		arrow.setVisible(any);
-		count.setText(any ? Component.translatable("ucm.editor.errors.count", errors.size()).withColor(EditorTheme.current().errorText())
+		count.setText(any ? Component.translatable("ucm.editor.errors.count", total).withColor(EditorTheme.current().errorText())
 			: Component.translatable("ucm.editor.errors.none"));
 		list.setDisplay(open && any);
 		list.clearAllScrollViewChildren();
-		for (LoadError error : errors) {
-			Label row = new Label();
-			row.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.widthPercent(100));
-			row.setText(screen.describe(error));
-			row.addEventListener(UIEvents.CLICK, e -> screen.goTo(error));
-			list.addScrollViewChild(row);
-		}
+		for (LoadError error : errors) addRow(error, screen.describe(error));
+		for (LoadError failure : failures) addRow(failure, Component.translatable("ucm.editor.errors.running", screen.describe(failure)));
+	}
+
+	private void addRow(LoadError error, Component text) {
+		Label row = new Label();
+		row.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.widthPercent(100));
+		row.setText(text);
+		row.addEventListener(UIEvents.CLICK, e -> screen.goTo(error));
+		list.addScrollViewChild(row);
 	}
 }

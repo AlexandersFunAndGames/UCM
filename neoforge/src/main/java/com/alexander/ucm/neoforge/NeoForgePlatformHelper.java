@@ -14,6 +14,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.registries.RegistryBuilder;
 import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.state.States;
 import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.Constants;
@@ -367,6 +368,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void stun(ServerPlayer player, int ticks) {
 		UCMNeoForge.sendIfListening(player, new StunPayload(ticks));
+	}
+
+	@Override
+	public void scriptFailed(ServerPlayer player, LoadError failure) {
+		UCMNeoForge.sendIfListening(player, new EditorFailurePayload(failure));
 	}
 
 	@Override

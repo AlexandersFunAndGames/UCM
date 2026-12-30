@@ -5,6 +5,7 @@ import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Expr;
+import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
@@ -13,6 +14,7 @@ import com.alexander.ucm.script.compile.Compiler;
 import com.alexander.ucm.script.compile.LoadError;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 
 import javax.annotation.Nullable;
@@ -60,15 +62,18 @@ public final class CanStart {
 		try {
 			return check.eval(c);
 		} catch (ScriptException e) {
-			fail(e.getMessage());
+			fail(player, e);
 			return false;
 		}
 	}
 
-	private void fail(String message) {
+	private void fail(Player player, ScriptException e) {
 		if (failures++ > 0) return;
-		firstFailure = message;
-		Constants.LOGGER.error("UCM attack check {} failed, further failures are only counted until the next reload: {}", where, message);
+		firstFailure = e.getMessage();
+		Constants.LOGGER.error("UCM attack check {} failed, further failures are only counted until the next reload: {}", where, firstFailure);
+		// clients check this too, only the server keeps track
+		if (player instanceof ServerPlayer) Failures.report(e.where(), e.detail());
+		else player.displayClientMessage(Failures.line(new LoadError(e.where(), e.detail())), false);
 	}
 
 	public int failures() {

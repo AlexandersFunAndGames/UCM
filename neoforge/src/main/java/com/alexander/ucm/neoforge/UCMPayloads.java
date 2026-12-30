@@ -5,7 +5,7 @@ import net.neoforged.neoforge.network.registration.HandlerThread;
 
 final class UCMPayloads {
 	static void register(RegisterPayloadHandlersEvent event) {
-		event.registrar("42")
+		event.registrar("43")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)
@@ -20,6 +20,7 @@ final class UCMPayloads {
 			.playToClient(EditorSectionPayload.TYPE, EditorSectionPayload.CODEC, EditorSectionPayload::handle)
 			.playToClient(EditorAiNamesPayload.TYPE, EditorAiNamesPayload.CODEC, EditorAiNamesPayload::handle)
 			.playToClient(EditorErrorsPayload.TYPE, EditorErrorsPayload.CODEC, EditorErrorsPayload::handle)
+			.playToClient(EditorFailurePayload.TYPE, EditorFailurePayload.CODEC, EditorFailurePayload::handle)
 			.playToClient(EditorSoundPayload.TYPE, EditorSoundPayload.CODEC, EditorSoundPayload::handle)
 			.playToClient(EditorDeathPayload.TYPE, EditorDeathPayload.CODEC, EditorDeathPayload::handle)
 			.playToClient(EditorResultPayload.TYPE, EditorResultPayload.CODEC, EditorResultPayload::handle)

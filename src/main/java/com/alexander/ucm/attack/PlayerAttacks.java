@@ -276,7 +276,7 @@ public final class PlayerAttacks {
 			// the player's own client plays it itself but can't work out rows
 			if (playing.rows() != null) tellValues(player, playing);
 		} catch (ScriptException e) {
-			attack.start().fail(e.getMessage());
+			attack.start().fail(e);
 		}
 	}
 

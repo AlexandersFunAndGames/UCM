@@ -235,7 +235,7 @@ public class ScriptGoal extends Goal {
 		try {
 			return (int) Math.round(Mth.clamp(script.cooldownBlock.eval(ctx()), 0, Scripts.MAX_SECONDS) * 20);
 		} catch (ScriptException e) {
-			script.fail(e.getMessage());
+			script.fail(e);
 			// without a delay a goal that keeps failing here restarts every other tick
 			return 20;
 		}
@@ -270,7 +270,7 @@ public class ScriptGoal extends Goal {
 			actions.run(ctx());
 			return true;
 		} catch (ScriptException e) {
-			script.fail(e.getMessage());
+			script.fail(e);
 			done = true;
 			return false;
 		}
@@ -280,7 +280,7 @@ public class ScriptGoal extends Goal {
 		try {
 			return condition.eval(ctx());
 		} catch (ScriptException e) {
-			script.fail(e.getMessage());
+			script.fail(e);
 			done = true;
 			return false;
 		}

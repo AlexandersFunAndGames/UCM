@@ -6,9 +6,11 @@ import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.BoolNode;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Expr;
+import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.Node;
 import com.alexander.ucm.script.NumberNode;
 import com.alexander.ucm.script.ScriptException;
+import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -56,7 +58,10 @@ public final class CustomQuery {
 
 	float work(LivingEntity entity) {
 		// a function in here can play the animation that reads this
-		if (working) return fail("it needs its own value to work itself out");
+		if (working) {
+			String message = "it needs its own value to work itself out";
+			return fail(message, new Where(id.withPrefix(QUERIES), ""), message);
+		}
 		Ctx c = new Ctx(frameSize, PlatformHelper.getInstance().stepBudget());
 		c.obj(self, entity);
 		c.obj(level, entity.level());
@@ -65,14 +70,17 @@ public final class CustomQuery {
 			float worked = value instanceof BoolNode flag ? flag.eval(c) ? 1 : 0 : (float) ((NumberNode) value).eval(c);
 			return Float.isFinite(worked) ? worked : 0;
 		} catch (ScriptException e) {
-			return fail(e.getMessage());
+			return fail(e.getMessage(), e.where(), e.detail());
 		} finally {
 			working = false;
 		}
 	}
 
-	private float fail(String message) {
-		if (!failed) Constants.LOGGER.error("UCM query {} failed and counts as 0, this is only logged once until the next reload: {}", id, message);
+	private float fail(String message, Where where, String detail) {
+		if (!failed) {
+			Constants.LOGGER.error("UCM query {} failed and counts as 0, this is only logged once until the next reload: {}", id, message);
+			Failures.report(where, detail);
+		}
 		failed = true;
 		return 0;
 	}

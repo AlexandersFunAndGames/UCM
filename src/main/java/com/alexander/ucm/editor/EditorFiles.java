@@ -3,6 +3,7 @@ package com.alexander.ucm.editor;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
@@ -89,7 +90,7 @@ public final class EditorFiles {
 		}
 	}
 
-	public record Source(String id, String json, boolean editable, List<LoadError> errors, String others) {
+	public record Source(String id, String json, boolean editable, List<LoadError> errors, String others, List<LoadError> failures) {
 	}
 
 	public record Result(String id, boolean ok, String message, List<LoadError> errors, List<File> files, List<String> used) {
@@ -246,7 +247,7 @@ public final class EditorFiles {
 		boolean ours = !addsUp(file) || pack.equals(open);
 		boolean checked = TagFiles.isTag(file.getPath()) || AssetFiles.isLang(file.getPath()) || DamageFiles.isDamageType(file.getPath());
 		List<LoadError> errors = checked ? check(server, open, id, json) : errors(file);
-		return new Source(id, json, ours && editable(server, pack), errors, others(server, file, pack));
+		return new Source(id, json, ours && editable(server, pack), errors, others(server, file, pack), Failures.of(file));
 	}
 
 	@Nullable

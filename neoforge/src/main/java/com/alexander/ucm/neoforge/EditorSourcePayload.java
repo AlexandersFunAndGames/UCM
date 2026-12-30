@@ -23,6 +23,7 @@ public record EditorSourcePayload(EditorFiles.Source source) implements CustomPa
 		ByteBufCodecs.BOOL, EditorFiles.Source::editable,
 		ERROR.apply(ByteBufCodecs.list()), EditorFiles.Source::errors,
 		ByteBufCodecs.stringUtf8(EditorFiles.MAX_JSON), EditorFiles.Source::others,
+		ERROR.apply(ByteBufCodecs.list()), EditorFiles.Source::failures,
 		EditorFiles.Source::new).map(EditorSourcePayload::new, EditorSourcePayload::source);
 
 	public void handle(IPayloadContext context) {

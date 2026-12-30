@@ -3,9 +3,11 @@ package com.alexander.ucm.event;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.Ctx;
+import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.script.Where;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -118,7 +120,7 @@ public final class ScriptEvent {
 		try {
 			body.run(ctx);
 		} catch (ScriptException e) {
-			fail(e.getMessage());
+			fail(e.getMessage(), e.where(), e.detail());
 		} finally {
 			nesting--;
 		}
@@ -126,8 +128,13 @@ public final class ScriptEvent {
 	}
 
 	private void fail(String message) {
+		fail(message, new Where(file, ""), message);
+	}
+
+	private void fail(String message, Where where, String detail) {
 		if (failures++ > 0) return;
 		firstFailure = message;
 		Constants.LOGGER.error("UCM event {} failed, further failures are only counted until the next reload: {}", file, message);
+		Failures.report(where, detail);
 	}
 }

@@ -45,6 +45,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -135,6 +136,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	// the server hasn't answered for the last edit
 	private boolean unchecked;
 	private List<LoadError> errors = List.of();
+	// from running the saved file, the live check doesn't know these
+	private final List<LoadError> failures = new ArrayList<>();
 	@Nullable
 	private String selectedPath;
 	@Nullable
@@ -229,6 +232,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		if (!source.id().equals(loading)) return;
 		loading = null;
 		show(source.id(), source.json(), source.editable(), source.errors());
+		failures.addAll(source.failures());
 		base = source.json();
 		dirty = false;
 		refresh();
@@ -270,6 +274,15 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		assets.reloading(result);
 	}
 
+	@Override
+	public void failed(LoadError failure) {
+		if (!failure.file().toString().equals(id)) return;
+		// the server reports it again after a reload, and a moved block has lost its path here
+		if (failures.stream().anyMatch(old -> old.message().equals(failure.message()) && (old.path().isEmpty() || old.path().equals(failure.path())))) return;
+		failures.add(failure);
+		showErrors();
+	}
+
 	void reloaded() {
 		if (Assets.is(id)) showWorkspace();
 		else if (showingBlocks) {
@@ -289,6 +302,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		id = result.id();
 		json.schema = new Schema(ResourceLocation.parse(id), ClientIds.SOURCE);
 		errors = result.errors();
+		failures.clear();
 		undoFile = null;
 		decode(String.join("\n", json.getValue()));
 		showWorkspace();
@@ -450,6 +464,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		else checkIn = 1;
 		unchecked = !current;
 		if (result.ok()) {
+			failures.clear();
 			boolean couldEdit = editable;
 			EditorFiles.File saved = tree.file(id);
 			if (saved == null) closeFile();
@@ -493,6 +508,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		discarded = false;
 		editable = false;
 		errors = List.of();
+		failures.clear();
 		syntaxError = null;
 		syntaxLine = -1;
 		json.setValue(new String[0], false);
@@ -614,6 +630,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		discarded = false;
 		editable = canEdit;
 		errors = fileErrors;
+		failures.clear();
 		selectedPath = null;
 		checkIn = 0;
 		unchecked = false;
@@ -667,7 +684,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	private void markErrors() {
-		List<String> paths = errors.stream().map(LoadError::path).filter(path -> !path.isEmpty()).toList();
+		List<String> paths = marked().stream().map(LoadError::path).filter(path -> !path.isEmpty()).toList();
 		List<Integer> lines = Cursor.lines(String.join("\n", json.getValue()), paths);
 		json.mark(lines.stream().map(line -> line - 1).collect(Collectors.toSet()), syntaxLine);
 	}
@@ -692,7 +709,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			return;
 		}
 		blockView.show(file, json.schema, editable, selectedPath);
-		blockView.mark(errors);
+		blockView.mark(marked());
 		palette.update(json.schema, String.join("\n", json.getValue()));
 		workspace.addChild(blockView);
 		var noBlocks = Set.of(ScriptFile.Kind.DATA, ScriptFile.Kind.TABLE, ScriptFile.Kind.TYPE, ScriptFile.Kind.AI, ScriptFile.Kind.KEY, ScriptFile.Kind.TAG,
@@ -702,8 +719,10 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	private void dropErrors() {
 		errors = List.of();
+		// a moved block would leave the failure pointing at its neighbor
+		failures.replaceAll(failure -> new LoadError(failure.file(), "", failure.message()));
 		markErrors();
-		if (showingBlocks) blockView.mark(errors);
+		if (showingBlocks) blockView.mark(marked());
 	}
 
 	@Override
@@ -962,8 +981,12 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	private void showErrors() {
 		markErrors();
-		if (showingBlocks) blockView.mark(errors);
-		errorSection.show(syntaxError == null ? errors : List.of(new LoadError(ResourceLocation.parse(id), "", syntaxError.getString())));
+		if (showingBlocks) blockView.mark(marked());
+		errorSection.show(syntaxError == null ? errors : List.of(new LoadError(ResourceLocation.parse(id), "", syntaxError.getString())), failures);
+	}
+
+	private List<LoadError> marked() {
+		return Stream.concat(errors.stream(), failures.stream()).toList();
 	}
 
 	Component describe(LoadError error) {

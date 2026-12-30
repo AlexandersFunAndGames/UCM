@@ -24,6 +24,7 @@ import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.Expr;
+import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
@@ -116,6 +117,7 @@ public final class Scripts {
 
 	public void install() {
 		current = this;
+		Failures.clear();
 		DataKey.use(keys);
 		HeldKeys.keep(packKeys.keySet());
 		events.forEach(Trigger::use);

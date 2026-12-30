@@ -1,0 +1,9 @@
+{
+	"trigger": "entity_join",
+	"entities": "minecraft:interaction",
+	"actions": [
+		{"type": "if", "condition": {"type": "is_type", "of": {"type": "get", "property": "target", "of": {"type": "as_mob", "entity": "$this"}}, "entity_type": "minecraft:pig"}, "then": [
+			{"type": "set", "property": "no_gravity", "of": "$this", "value": true}
+		]}
+	]
+}
