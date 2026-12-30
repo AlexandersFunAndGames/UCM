@@ -4,6 +4,8 @@ import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.HitboxRow;
+import com.alexander.ucm.attack.Attack;
+import com.alexander.ucm.attack.Attacks;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
@@ -181,6 +183,20 @@ public class AttackFileTests {
 		Move.Hit hit = HitboxRow.load(Scripts.current().animationFiles(), spots).get(id("hits.cut")).getFirst().hit();
 		helper.assertValueEqual(5F, Hits.reach(player, weapon, hit), "blade reach");
 		steps(helper, player, Map.of(1, () -> helper.assertValueEqual(List.of(), refused(player), "refused")));
+	}
+
+	@GameTest(template = "empty")
+	public static void namedAttacksAreListedForTheirItem(GameTestHelper helper) {
+		Attacks attacks = Attacks.load(Map.of(
+			id("attacks/named"), JsonParser.parseString("""
+				{"name": "Lunge", "holding": ["minecraft:bamboo"]}"""),
+			id("attacks/unnamed"), JsonParser.parseString("""
+				{"holding": ["minecraft:bamboo"]}"""),
+			id("attacks/any_item"), JsonParser.parseString("""
+				{"name": "Kick"}""")), helper.getLevel().registryAccess());
+		helper.assertValueEqual(List.of(id("named")), attacks.listed(new ItemStack(Items.BAMBOO)).stream().map(Attack::id).toList(), "listed for bamboo");
+		helper.assertValueEqual(List.of(), attacks.listed(new ItemStack(Items.BONE)), "listed for a bone");
+		helper.succeed();
 	}
 
 	@GameTest(template = "empty")

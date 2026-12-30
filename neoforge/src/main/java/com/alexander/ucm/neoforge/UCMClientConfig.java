@@ -98,6 +98,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.attack_near_enemies")
 		.define("attack_near_enemies", true);
 
+	public static final ModConfigSpec.BooleanValue ATTACK_TOOLTIPS = BUILDER
+		.comment("Item tooltips list the named attacks that item can do")
+		.translation("ucm.configuration.attack_tooltips")
+		.define("attack_tooltips", true);
+
 	public static final ModConfigSpec.EnumValue<EditorTheme> EDITOR_THEME = BUILDER
 		.comment("Look of the script and animation editors. Deepslate is a darker Minecraft. It shows the next time the editor opens")
 		.translation("ucm.configuration.editor_theme")

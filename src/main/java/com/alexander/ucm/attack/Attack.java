@@ -84,6 +84,10 @@ public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Mo
 			&& (offhand == null || offhand.matches(Hits.held(player, InteractionHand.OFF_HAND)));
 	}
 
+	boolean asksFor(ItemStack stack) {
+		return holding != null && holding.matches(stack) || offhand != null && offhand.matches(stack);
+	}
+
 	public boolean ready(Chain chain) {
 		Chain.Current current = chain.current();
 		boolean running = current != null && current.running();

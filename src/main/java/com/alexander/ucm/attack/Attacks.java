@@ -108,6 +108,13 @@ public final class Attacks {
 		return fitting;
 	}
 
+	public List<Attack> listed(ItemStack stack) {
+		return attacks.values().stream()
+			.filter(attack -> attack.name() != null && attack.asksFor(stack))
+			.sorted(Comparator.comparingInt(Attack::priority).thenComparing(attack -> attack.name().getString()))
+			.toList();
+	}
+
 	public boolean fits(Player player, Move.Trigger input) {
 		for (Attack attack : byInput.getOrDefault(input, List.of())) {
 			if (attack.fits(player)) return true;
