@@ -1,0 +1,88 @@
+name: Bug report
+description: Something in Untitled Combat Mod does not work the way it should, or the game crashes
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Explain the problem and the steps to reproduce it clearly. Reports with vague or missing details can't be worked on until the details are added.
+
+        If this happens in a modpack, try to narrow it down to as few mods as possible first. That gets it fixed much faster.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you post
+      options:
+        - label: I searched the support forum, including closed posts, and this is not a duplicate
+          required: true
+        - label: I am on the latest Untitled Combat Mod version for my Minecraft version, or I listed why not below
+          required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Minecraft and loader
+      options:
+        - Forge 1.20.1
+        - NeoForge 1.21.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: side
+    attributes:
+      label: Where does it happen?
+      options:
+        - Singleplayer
+        - Multiplayer, dedicated server
+        - Multiplayer, LAN or hosted world
+        - The game crashes on startup
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead. Screenshots or a short video help a lot.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Number each step, from launching the game to seeing the problem.
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: latest.log
+      description: "Your full `logs/latest.log`. Upload it to [mclo.gs](https://mclo.gs/) and paste the link, or drag the file into this box. Pasted log text is not accepted."
+      placeholder: https://mclo.gs/
+    validations:
+      required: true
+
+  - type: textarea
+    id: datapacks
+    attributes:
+      label: Datapacks and config
+      description: The datapack files or config values that show the problem, if you changed any.
+    validations:
+      required: false
+
+  - type: textarea
+    id: mods
+    attributes:
+      label: Mod list
+      description: "Paste a mod list with a link to each mod, not only jar names. For a public modpack, give its name and version too."
+    validations:
+      required: false

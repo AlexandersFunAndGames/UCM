@@ -1,0 +1,32 @@
+name: Suggestion
+description: Suggest a new feature or a change to an existing one
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Explain your idea in enough detail that someone who has never seen your pack or server understands it: what it should do, how it would be used and an example.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you post
+      options:
+        - label: I searched the support forum, including closed posts, and nobody has suggested this yet
+          required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What should the mod do, and how would it work in practice? A mockup, a sketch or an example datapack file helps.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why do you want it?
+      description: What are you trying to build or fix that the mod can't do today?
+    validations:
+      required: true

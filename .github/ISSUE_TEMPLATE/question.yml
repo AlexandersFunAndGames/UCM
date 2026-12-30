@@ -1,0 +1,37 @@
+name: Question
+description: Ask how to do something with Untitled Combat Mod
+labels: ["question"]
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you post
+      options:
+        - label: I searched the support forum, including closed posts, and my question was not answered there
+          required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Minecraft and loader
+      options:
+        - Forge 1.20.1
+        - NeoForge 1.21.1
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What are you trying to do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried?
+      description: The datapack files, commands or config you wrote and what happened. If something errors, upload your `logs/latest.log` to [mclo.gs](https://mclo.gs/) and paste the link.
+    validations:
+      required: true
