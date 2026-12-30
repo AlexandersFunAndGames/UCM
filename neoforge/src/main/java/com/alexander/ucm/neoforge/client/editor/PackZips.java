@@ -1,7 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.Constants;
-import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.PackZip;
 import com.alexander.ucm.neoforge.EditorClient;

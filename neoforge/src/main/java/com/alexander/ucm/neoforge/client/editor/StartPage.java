@@ -39,11 +39,11 @@ class StartPage extends ScrollerView {
 		count.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.widthPercent(100));
 		UIElement name = new UIElement().layout(l -> l.flex(1).minWidth(100).gapAll(2)).addChildren(pack, count);
 		export.setText("ucm.editor.start.export").setOnClick(e -> screen.zips.export(EditorClient.pack));
-		settings.setText("ucm.editor.pack.settings").setOnClick(e -> screen.packSettings(EditorClient.pack)).layout(l -> l.marginRight(8));
+		settings.setText("ucm.editor.pack.settings").setOnClick(e -> screen.packing.packSettings(EditorClient.pack)).layout(l -> l.marginRight(8));
 		delete.setText("ucm.editor.start.delete").setOnClick(e -> deletePack(screen, EditorClient.pack));
 		UIElement buttons = new UIElement().layout(l -> l.maxWidthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(4));
 		buttons.addChildren(
-			new Button().setText("ucm.editor.pack.new").setOnClick(e -> screen.newPack(() -> {})),
+			new Button().setText("ucm.editor.pack.new").setOnClick(e -> screen.packing.newPack(() -> {})),
 			new Button().setText("ucm.editor.zip.confirm").setOnClick(e -> BlockView.later(screen.zips::choose)),
 			export,
 			settings,

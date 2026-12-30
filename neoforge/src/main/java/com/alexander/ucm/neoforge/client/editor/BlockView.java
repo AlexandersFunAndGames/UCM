@@ -202,10 +202,10 @@ class BlockView extends ScrollerView {
 			default -> new Header(this).form();
 		});
 		Map<String, Slot> roots = file.roots();
-		if (file.kind() == ScriptFile.Kind.GOAL) goal(roots);
-		else if (file.kind() == ScriptFile.Kind.ATTACK) attack(roots);
-		else if (file.kind() == ScriptFile.Kind.FORMULA) formula(roots);
-		else if (file.kind() == ScriptFile.Kind.STATE) state(roots);
+		if (file.kind() == ScriptFile.Kind.GOAL) RootRows.goal(this, roots);
+		else if (file.kind() == ScriptFile.Kind.ATTACK) RootRows.attack(this, roots);
+		else if (file.kind() == ScriptFile.Kind.FORMULA) RootRows.formula(this, roots);
+		else if (file.kind() == ScriptFile.Kind.STATE) RootRows.state(this, roots);
 		else if (host.fieldType() != null) {
 			addScrollViewChild(plain(Component.translatable("ucm.animator.rows.block.hint")));
 			addScrollViewChild(value("value", roots.get("value"), new NodeType.Input("value", InputKind.VALUE, host.fieldType(), false, null, null)));
@@ -292,14 +292,14 @@ class BlockView extends ScrollerView {
 		};
 	}
 
-	private Label section(String key) {
+	Label section(String key) {
 		Label label = named(plain(Component.empty()), folder(), key);
 		label.layout(l -> l.marginTop(3));
 		overrides.spot(label, key, null);
 		return label;
 	}
 
-	private static Label named(Label label, String folder, String key) {
+	static Label named(Label label, String folder, String key) {
 		label.setText(Component.translatable("ucm.editor." + folder + "." + key));
 		label.style(s -> s.tooltips(Header.help(folder, key)));
 		return label;
@@ -308,117 +308,6 @@ class BlockView extends ScrollerView {
 	private String folder() {
 		String path = schema.file().getPath();
 		return path.substring(0, path.indexOf('/'));
-	}
-
-	private void goal(Map<String, Slot> roots) {
-		for (String name : List.of("can_start", "can_continue")) {
-			addScrollViewChild(section(name));
-			addScrollViewChild(value(name, roots.get(name), condition(name)));
-		}
-		Label cooldown = section("cooldown");
-		overrides.spot(cooldown, "cooldown", new JsonPrimitive(0));
-		addScrollViewChild(cooldown);
-		var number = new NodeType.Input("cooldown", InputKind.VALUE, ValueType.NUMBER, false, new JsonPrimitive(0), null);
-		addScrollViewChild(value("cooldown", roots.get("cooldown"), number));
-		Slot phases = roots.get("phases");
-		for (String name : List.of("start", "tick", "stop")) {
-			if (phases != null && !name.equals("stop") && !roots.containsKey(name)) continue;
-			addScrollViewChild(section(name));
-			addScrollViewChild(actions(name, roots.get(name) instanceof ListOf list ? list : null));
-		}
-
-		addScrollViewChild(section("phases"));
-		if (phases instanceof ListOf list) {
-			for (int i = 0; i < list.items().size(); i++) addScrollViewChild(phase(i, list.items().size(), list.items().get(i)));
-		} else if (phases != null) {
-			addScrollViewChild(raw("phases", phases.encode()));
-			return;
-		}
-		if (editable) addScrollViewChild(button(Themes.ADD, "ucm.editor.phase.add", () -> host.prompt("ucm.editor.phase.name", "", ".*", name -> {
-			if (name.isBlank()) return;
-			file.addPhase(name.trim());
-			edited(true);
-		})));
-	}
-
-	private void state(Map<String, Slot> roots) {
-		for (String name : List.of("on_start", "on_tick", "on_end")) {
-			addScrollViewChild(section(name));
-			addScrollViewChild(actions(name, roots.get(name) instanceof ListOf list ? list : null));
-		}
-	}
-
-	private void formula(Map<String, Slot> roots) {
-		if (roots.get("statements") instanceof ListOf list) addScrollViewChild(actions("statements", list));
-		else addScrollViewChild(value("value", roots.get("value"), new NodeType.Input("value", InputKind.VALUE, ValueType.NUMBER, false, null, null)));
-	}
-
-	private void attack(Map<String, Slot> roots) {
-		addScrollViewChild(section("can_start"));
-		addScrollViewChild(value("can_start", roots.get("can_start"), condition("can_start")));
-		addScrollViewChild(section("start"));
-		UIElement start = actions("start", roots.get("start") instanceof ListOf list ? list : null);
-		fields.put("start", start);
-		addScrollViewChild(start);
-	}
-
-	private UIElement phase(int index, int count, Slot slot) {
-		String path = "phases[" + index + "]";
-		if (!(slot instanceof MapOf phase)) return raw(path, slot.encode());
-		UIElement frame = new UIElement().layout(l -> l.gapAll(2).paddingAll(3).marginBottom(3));
-		frame.style(s -> s.background(sprite(0, 2, 0x5A5A5A)));
-		elements.put(path, frame);
-
-		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
-		row.addChildren(stepName(path, "name"), phaseField(path, "name", phase.entries().get("name")));
-		row.addChildren(stepName(path, "duration"), phaseField(path, "duration", phase.entries().get("duration")));
-		Switch windup = new Switch().setOn(phase.entries().get("windup") instanceof Raw raw && raw.encode().equals(new JsonPrimitive(true)), false);
-		windup.setOnSwitchChanged(on -> {
-			flush();
-			file.set(path + ".windup", on ? new Raw(new JsonPrimitive(true)) : null);
-			edited(false);
-		});
-		windup.setActive(editable);
-		overrides.spot(windup, path + ".windup", new JsonPrimitive(false));
-		row.addChildren(stepName(path, "windup"), windup);
-		if (editable) {
-			if (index > 0) row.addChild(button(Themes.UP, "ucm.editor.phase.up", () -> movePhase(index, index - 1)));
-			if (index < count - 1) row.addChild(button(Themes.DOWN, "ucm.editor.phase.down", () -> movePhase(index, index + 1)));
-			row.addChild(button(Themes.REMOVE, "ucm.editor.phase.remove", () -> remove(path)));
-		}
-		frame.addChild(row);
-
-		frame.addChildren(stepName(path, "until"), value(path + ".until", phase.entries().get("until"), condition("until")));
-		for (String name : List.of("start", "tick")) {
-			frame.addChildren(stepName(path, name), actions(path + "." + name, phase.entries().get(name) instanceof ListOf list ? list : null));
-		}
-		return frame;
-	}
-
-	private Label stepName(String phasePath, String key) {
-		Label label = named(inputName(Component.empty()), "phases", key);
-		overrides.spot(label, phasePath + "." + key, key.equals("windup") ? new JsonPrimitive(false) : null);
-		return label;
-	}
-
-	private UIElement phaseField(String phasePath, String key, @Nullable Slot slot) {
-		String path = phasePath + "." + key;
-		JsonElement value = slot == null ? null : slot.encode();
-		if (value != null && !(value instanceof JsonPrimitive)) return raw(path, value);
-		boolean numeric = key.equals("duration");
-		TextField field = new TextField();
-		field.layout(l -> l.width(56));
-		Predicate<String> fits = text -> !numeric || text.isEmpty() || number(text).isNumber();
-		commitOn(field, value == null ? "" : value.getAsString(), fits,
-			text -> file.set(path, text.isEmpty() ? null : new Raw(numeric ? number(text) : new JsonPrimitive(text))));
-		overrides.spot(field, path, null);
-		return field;
-	}
-
-	private void movePhase(int from, int to) {
-		file.move("phases", from, to);
-		selected = null;
-		edited(true);
 	}
 
 	void flush() {
@@ -548,7 +437,7 @@ class BlockView extends ScrollerView {
 		selected = path;
 	}
 
-	private UIElement actions(String path, @Nullable ListOf list) {
+	UIElement actions(String path, @Nullable ListOf list) {
 		UIElement column = new UIElement().layout(l -> l.paddingLeft(8));
 		overrides.spot(column, path, null);
 		int size = list == null ? 0 : list.items().size();
@@ -963,7 +852,7 @@ class BlockView extends ScrollerView {
 		return Component.translatableWithFallback("ucm.node." + type.getNamespace() + "." + type.getPath() + "." + input.name(), input.name());
 	}
 
-	private static Label inputName(Component name) {
+	static Label inputName(Component name) {
 		Label label = white(name);
 		label.textStyle(s -> s.textColor(0xD0D0D0));
 		return label;
@@ -973,7 +862,7 @@ class BlockView extends ScrollerView {
 		return new NodeType.Input(name, InputKind.VALUE, ValueType.ANY, false, null, null);
 	}
 
-	private static NodeType.Input condition(String name) {
+	static NodeType.Input condition(String name) {
 		return new NodeType.Input(name, InputKind.VALUE, ValueType.BOOLEAN, false, null, null);
 	}
 

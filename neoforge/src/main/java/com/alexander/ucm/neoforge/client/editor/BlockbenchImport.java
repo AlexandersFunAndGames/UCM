@@ -55,7 +55,7 @@ final class BlockbenchImport {
 		String stem = EditorFiles.name(file.getName().replaceFirst("(?i)(\\.animation)?\\.json$|\\.bbmodel$", ""));
 		String name = stem.isEmpty() ? "animation" : stem;
 		Runnable then = () -> StartAnimator.imported(name, result.file(), result.leftOut());
-		if (screen instanceof EditorScreen editor) editor.inPack(() -> editor.leave(then));
+		if (screen instanceof EditorScreen editor) editor.packing.inPack(() -> editor.leave(then));
 		else then.run();
 	}
 

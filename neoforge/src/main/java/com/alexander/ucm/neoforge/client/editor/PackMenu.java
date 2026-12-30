@@ -25,10 +25,10 @@ final class PackMenu {
 		if (!listed) settings.withStyle(off);
 		Component delete = Component.translatable("ucm.editor.pack.delete", name).withStyle(listed ? red : off);
 		TreeBuilder.Menu items = TreeBuilder.Menu.start()
-			.leaf("ucm.editor.pack.new", () -> screen.newPack(() -> {}))
+			.leaf("ucm.editor.pack.new", () -> screen.packing.newPack(() -> {}))
 			.leaf("ucm.editor.zip.import", screen.zips::choose)
 			.leaf(export, listed ? () -> screen.zips.export(pack) : null)
-			.leaf(settings, listed ? () -> screen.packSettings(pack) : null)
+			.leaf(settings, listed ? () -> screen.packing.packSettings(pack) : null)
 			.crossLine()
 			.leaf(delete, listed ? () -> StartPage.deletePack(screen, pack) : null);
 		UIElement root = button.getModularUI().ui.rootElement;

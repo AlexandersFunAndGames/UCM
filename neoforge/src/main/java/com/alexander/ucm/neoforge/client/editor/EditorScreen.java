@@ -60,9 +60,10 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private final UIElement root;
 	private final Label title = new Label();
 	final Label status = new Label();
-	private final PackIcons icons = new PackIcons();
+	final PackIcons icons = new PackIcons();
 	final Assets assets = new Assets(this);
-	private final PackPicker packs = new PackPicker(icons, pack -> switchPack(pack, Component.empty()));
+	final ScreenPacks packing = new ScreenPacks(this);
+	final PackPicker packs = new PackPicker(icons, pack -> packing.switchPack(pack, Component.empty()));
 	private final UIElement head = new UIElement();
 	private final Button save = new Button();
 	private final Button rename = new Button();
@@ -70,10 +71,10 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private final Button blocks = new Button();
 	private final Button window = Themes.windowButton(
 		DynamicTexture.of(() -> EditorWindow.hosts(this) ? Themes.PUT_BACK : Themes.POP_OUT), this::flipWindow);
-	private final FileTree tree = new FileTree(this);
+	final FileTree tree = new FileTree(this);
 	private final UIElement bar = new UIElement();
 	private final UIElement workspace = new UIElement();
-	private final BlockView blockView = new BlockView(this);
+	final BlockView blockView = new BlockView(this);
 	private final Palette palette = new Palette(blockView, ScriptFile.Kind.OTHER);
 	private final JsonArea json = new JsonArea() {
 		@Override
@@ -94,7 +95,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			} else super.onExecuteCommand(event);
 		}
 	};
-	private StartPage startPage = new StartPage(this);
+	StartPage startPage = new StartPage(this);
 	private final Label info = new Label();
 	private final UIElement jsonPane = new UIElement();
 	private final ErrorSection errorSection = new ErrorSection(this);
@@ -102,21 +103,15 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private static float treeShare = 0.3F;
 
 	@Nullable
-	private NewPack newPack;
+	String id;
 	@Nullable
-	private PackSettings packSettings;
-	private Runnable afterPack;
-	private boolean firstPack;
-	@Nullable
-	private String id;
-	@Nullable
-	private String loading;
+	String loading;
 	@Nullable
 	private ScriptFile file;
 	@Nullable
 	private ScriptFile undoFile;
 	boolean editable;
-	private boolean dirty;
+	boolean dirty;
 	@Nullable
 	private SideText side;
 	private boolean discarded;
@@ -304,7 +299,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		errors = result.errors();
 		failures.clear();
 		undoFile = null;
-		decode(String.join("\n", json.getValue()));
+		decode(json.text());
 		showWorkspace();
 	}
 
@@ -330,40 +325,12 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	@Override
 	public void made(EditorPacks.Made made) {
-		packs.refresh();
-		if (newPack == null || newPack.getParent() == null) return;
-		if (!made.ok()) {
-			newPack.refuse(made.message());
-			return;
-		}
-		newPack.close();
-		if (firstPack && dirty) {
-			EditorClient.pack = made.id();
-			EditorClient.packGone = false;
-			refreshTree();
-			status.setText(Component.translatable(made.message()));
-		} else switchPack(made.id(), Component.translatable(made.message()));
-		if (EditorClient.pack.equals(made.id())) afterPack.run();
-	}
-
-	void packSettings(String pack) {
-		EditorClient.packs.stream().filter(each -> each.id().equals(pack)).findFirst().ifPresentOrElse(listed -> {
-			packSettings = new PackSettings(this, icons, listed);
-			show(packSettings);
-		}, () -> status.setText(Component.translatable("ucm.editor.zip.pack_gone")));
+		packing.made(made);
 	}
 
 	@Override
 	public void changed(EditorPacks.Made changed) {
-		packs.refresh();
-		startPage.refresh();
-		boolean asking = packSettings != null && packSettings.getParent() != null;
-		if (asking && !changed.ok()) {
-			packSettings.refuse(Component.translatable(changed.message()));
-			return;
-		}
-		if (asking) packSettings.close();
-		status.setText(Component.translatable(changed.message()));
+		packing.changed(changed);
 	}
 
 	@Override
@@ -385,29 +352,9 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		super.deleted(deleted);
 	}
 
-	private void switchPack(String pack, Component message) {
-		if (!EditorClient.DRAFTS.isEmpty()) {
-			status.setText(Component.translatable("ucm.editor.pack.drafts"));
-			return;
-		}
-		blockView.flush();
-		boolean unsaved = dirty || unsent();
-		leave(() -> {
-			EditorClient.pack = pack;
-			EditorClient.packGone = false;
-			tree.unfold();
-			if (id != null && !tree.has(id)) {
-				loading = null;
-				closeFile();
-			} else if (unsaved || id != null && EditorFiles.addsUp(ResourceLocation.parse(id))) load(id);
-			refreshTree();
-			status.setText(message);
-		});
-	}
-
 	@Override
 	protected void opened(String pack, Component message) {
-		if (EditorClient.DRAFTS.isEmpty()) switchPack(pack, message);
+		if (EditorClient.DRAFTS.isEmpty()) packing.switchPack(pack, message);
 		if (!dirty && id != null) load(id);
 		status.setText(message);
 	}
@@ -423,25 +370,9 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		return Stream.concat(dirty ? Stream.of(ResourceLocation.parse(id)) : Stream.empty(), EditorClient.DRAFTS.stream().map(Draft::file));
 	}
 
-	void newPack(Runnable then) {
-		if (!EditorClient.DRAFTS.isEmpty()) {
-			status.setText(Component.translatable("ucm.editor.pack.drafts"));
-			return;
-		}
-		afterPack = then;
-		firstPack = !EditorClient.isListed(EditorClient.packs);
-		newPack = new NewPack();
-		show(newPack);
-	}
-
-	void inPack(Runnable then) {
-		if (!EditorClient.isListed(EditorClient.packs)) newPack(then);
-		else then.run();
-	}
-
 	@Override
 	protected Showing showing() {
-		return new Showing(true, id == null ? "" : id, () -> String.join("\n", json.getValue()), dirty || loading != null, showingBlocks,
+		return new Showing(true, id == null ? "" : id, json::text, dirty || loading != null, showingBlocks,
 			Showing.entities(file), () -> Showing.copy(id, file), asked(), EditorClient.packs, EditorClient.DRAFTS, null);
 	}
 
@@ -449,7 +380,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	public void tick() {
 		super.tick();
 		if (checkIn == 0 || --checkIn > 0 || file == null) return;
-		String text = String.join("\n", json.getValue());
+		String text = json.text();
 		if (text.length() <= EditorFiles.MAX_JSON) PacketDistributor.sendToServer(new EditorCheckPayload(edits, EditorClient.pack, id, text));
 	}
 
@@ -497,7 +428,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		refresh();
 	}
 
-	private void closeFile() {
+	void closeFile() {
 		putAway();
 		id = null;
 		sent = null;
@@ -583,7 +514,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		Popup.close();
 		blockView.flush();
 		putAway();
-		if (dirty) EditorClient.script = new EditorClient.Script(id, String.join("\n", json.getValue()), base);
+		if (dirty) EditorClient.script = new EditorClient.Script(id, json.text(), base);
 	}
 
 	@Override
@@ -685,7 +616,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	private void markErrors() {
 		List<String> paths = marked().stream().map(LoadError::path).filter(path -> !path.isEmpty()).toList();
-		List<Integer> lines = Cursor.lines(String.join("\n", json.getValue()), paths);
+		List<Integer> lines = Cursor.lines(json.text(), paths);
 		json.mark(lines.stream().map(line -> line - 1).collect(Collectors.toSet()), syntaxLine);
 	}
 
@@ -710,7 +641,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		}
 		blockView.show(file, json.schema, editable, selectedPath);
 		blockView.mark(marked());
-		palette.update(json.schema, String.join("\n", json.getValue()));
+		palette.update(json.schema, json.text());
 		workspace.addChild(blockView);
 		var noBlocks = Set.of(ScriptFile.Kind.DATA, ScriptFile.Kind.TABLE, ScriptFile.Kind.TYPE, ScriptFile.Kind.AI, ScriptFile.Kind.KEY, ScriptFile.Kind.TAG,
 			ScriptFile.Kind.DAMAGE_TYPE, ScriptFile.Kind.LANG, ScriptFile.Kind.PARTICLE, ScriptFile.Kind.EFFECT);
@@ -757,7 +688,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	@Override
 	public void addEntries() {
-		if (!waiting()) inPack(() -> PacketDistributor.sendToServer(new EditorAddPayload(EditorClient.pack, id)));
+		if (!waiting()) packing.inPack(() -> PacketDistributor.sendToServer(new EditorAddPayload(EditorClient.pack, id)));
 	}
 
 	@Override
@@ -781,7 +712,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		return side != null && side.file().equals(fileId) ? side.text() : null;
 	}
 
-	private boolean unsent() {
+	boolean unsent() {
 		return typed(id) != null;
 	}
 
@@ -793,14 +724,14 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		if (showingBlocks) blockView.flush();
 		if (file != null) file.endTyping();
 		savedAt = edits;
-		String text = String.join("\n", json.getValue());
+		String text = json.text();
 		if (text.length() > EditorFiles.MAX_JSON) {
 			status.setText(Component.translatable("ucm.editor.too_large"));
 			return;
 		}
 		boolean inPlace = tree.has(id) && tree.file(id).editable();
 		if (!inPlace && !EditorClient.isListed(EditorClient.packs)) {
-			newPack(this::save);
+			packing.newPack(this::save);
 			return;
 		}
 		sent = text;
@@ -837,12 +768,12 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	private void newFile() {
 		blockView.flush();
-		inPack(() -> show(newKinds()));
+		packing.inPack(() -> show(newKinds()));
 	}
 
 	void newFile(String folder) {
 		blockView.flush();
-		inPack(() -> newKinds().pick(folder));
+		packing.inPack(() -> newKinds().pick(folder));
 	}
 
 	private NewKinds newKinds() {
@@ -882,7 +813,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		}
 		withOpen(fileId, () -> {
 			blockView.flush();
-			String typed = String.join("\n", json.getValue());
+			String typed = json.text();
 			String text = file != null && file.kind() == ScriptFile.Kind.TABLE ? TableForm.whole(fileId, typed) : typed;
 			String copied = DamageFiles.isDamageType(free.substring(free.indexOf(':') + 1))
 				? Starters.copiedDamageType(text, ResourceLocation.parse(free)) : text;
@@ -899,7 +830,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	private void copyToPack() {
-		open(id, String.join("\n", json.getValue()), base);
+		open(id, json.text(), base);
 	}
 
 	private void create(String fileId) {
@@ -954,7 +885,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		shown.style(s -> s.background(Themes.DIM));
 	}
 
-	private void refreshTree() {
+	void refreshTree() {
 		ClientIds.clear();
 		IdSearch.clear();
 		tree.refresh();
@@ -999,7 +930,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		selectedPath = error.path();
 		if (showingBlocks) blockView.reveal(error.path());
 		else if (syntaxError != null) json.reveal(Math.max(syntaxLine, 0));
-		else json.reveal(Cursor.line(String.join("\n", json.getValue()), error.path()) - 1);
+		else json.reveal(Cursor.line(json.text(), error.path()) - 1);
 	}
 
 	private void refreshTitle() {

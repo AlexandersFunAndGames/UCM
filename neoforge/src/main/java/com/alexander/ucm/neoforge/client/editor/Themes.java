@@ -1,7 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.Constants;
-import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;

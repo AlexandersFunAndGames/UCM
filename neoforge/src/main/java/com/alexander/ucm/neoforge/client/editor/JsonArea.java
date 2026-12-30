@@ -3,14 +3,12 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.editor.model.Completion;
 import com.alexander.ucm.editor.model.Cursor;
 import com.alexander.ucm.editor.model.Schema;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.codeeditor.CodeEditor;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.codeeditor.language.LanguageDefinition;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.codeeditor.language.StyleManager;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.codeeditor.language.TokenType;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.codeeditor.language.TokenTypes;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import net.minecraft.network.chat.Component;
@@ -285,7 +283,7 @@ public class JsonArea extends CodeEditor {
 		return scanned;
 	}
 
-	private String text() {
+	String text() {
 		return String.join("\n", lines);
 	}
 

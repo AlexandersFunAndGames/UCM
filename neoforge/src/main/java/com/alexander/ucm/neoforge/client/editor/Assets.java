@@ -58,7 +58,7 @@ class Assets {
 	}
 
 	void copy(String from, String to) {
-		if (!screen.waiting()) screen.inPack(() -> PacketDistributor.sendToServer(new EditorCopyPayload(EditorClient.pack, from, to)));
+		if (!screen.waiting()) screen.packing.inPack(() -> PacketDistributor.sendToServer(new EditorCopyPayload(EditorClient.pack, from, to)));
 	}
 
 	private record Into(String namespace, String event, String subtitle) {}
