@@ -145,6 +145,7 @@ public enum Behavior {
 
 	public void set(Entity entity, Object value) {
 		if (nonNegative()) value = Math.max(0, (Double) value);
+		if (value.equals(value(entity))) return;
 		Behaviors behaviors = PlatformHelper.getInstance().behaviors(entity);
 		PlatformHelper.getInstance().setBehaviors(entity, (behaviors == null ? Behaviors.NONE : behaviors).with(this, value));
 		if (resizes()) entity.refreshDimensions();

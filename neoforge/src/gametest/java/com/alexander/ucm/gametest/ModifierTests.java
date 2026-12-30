@@ -8,6 +8,7 @@ import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Property;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.store.Behavior;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
@@ -17,6 +18,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -63,6 +66,35 @@ public class ModifierTests {
 			helper.assertFalse(loaded.getAttribute(Attributes.ARMOR).hasModifier(id("boost")), "modifier is still there");
 			helper.succeed();
 		});
+	}
+
+	@GameTest(template = "empty")
+	public static void nothingNewSendsNothing(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "functions/boost", """
+			{"params": {"of": "living", "amount": "number"}, "body": [{"type": "add_modifier", "of": "$of", "attribute": "generic.armor",
+				"modifier": "ucmgametest:boost", "amount": "$amount", "operation": "add_value"}]}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		AttributeInstance armor = zombie.getAttribute(Attributes.ARMOR);
+		scripts.function(id("boost")).invoke(new Ctx(0, 100_000), zombie, 5.0);
+		zombie.getAttributes().getAttributesToSync().clear();
+		scripts.function(id("boost")).invoke(new Ctx(0, 100_000), zombie, 5.0);
+		helper.assertFalse(zombie.getAttributes().getAttributesToSync().contains(armor), "the same modifier was sent again");
+		scripts.function(id("boost")).invoke(new Ctx(0, 100_000), zombie, 6.0);
+		helper.assertTrue(zombie.getAttributes().getAttributesToSync().contains(armor), "a changed modifier wasn't sent");
+
+		// a state's modifier isn't saved, the block has to make it one that is
+		armor.addOrUpdateTransientModifier(new AttributeModifier(id("boost"), 5, AttributeModifier.Operation.ADD_VALUE));
+		scripts.function(id("boost")).invoke(new Ctx(0, 100_000), zombie, 5.0);
+		helper.assertTrue(zombie.saveWithoutId(new CompoundTag()).getList("attributes", Tag.TAG_COMPOUND).toString().contains("amount:5.0d"), "the modifier isn't saved");
+
+		Behavior.HEIGHT.set(zombie, 3.0);
+		var behaviors = PlatformHelper.getInstance().behaviors(zombie);
+		Behavior.HEIGHT.set(zombie, 3.0);
+		helper.assertTrue(behaviors == PlatformHelper.getInstance().behaviors(zombie), "the same height was set again");
+		Behavior.HEIGHT.set(zombie, 4.0);
+		helper.assertValueEqual(4F, zombie.getBbHeight(), "changed height");
+		helper.succeed();
 	}
 
 	@GameTest(template = "empty")

@@ -1,5 +1,6 @@
 package com.alexander.ucm.script.node;
 
+import com.alexander.ucm.mixin.AttributeInstanceAccessor;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
@@ -103,7 +104,11 @@ public final class Modifiers {
 				if (!(seconds > 0)) throw new ScriptException("duration has to be above 0, got " + seconds, where);
 				ticks = (int) Math.ceil(seconds * 20);
 			}
-			instance(entity, attribute, where).addOrReplacePermanentModifier(new AttributeModifier(id, value, operation));
+			AttributeInstance instance = instance(entity, attribute, where);
+			AttributeModifier modifier = new AttributeModifier(id, value, operation);
+			// replacing it with the same one still sends the attribute again
+			AttributeModifier saved = ((AttributeInstanceAccessor) instance).ucm$permanentModifiers().get(id);
+			if (!modifier.equals(saved) || !modifier.equals(instance.getModifier(id))) instance.addOrReplacePermanentModifier(modifier);
 			DataStore store = ticks >= 0 ? PlatformHelper.getInstance().dataStore(entity) : PlatformHelper.getInstance().existingDataStore(entity);
 			if (store != null) store.timeModifier(attribute, id, ticks);
 		};

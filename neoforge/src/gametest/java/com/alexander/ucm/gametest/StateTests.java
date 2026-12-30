@@ -123,6 +123,21 @@ public class StateTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void endlessStateIsSentOnce(GameTestHelper helper) {
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		StateFile rage = Scripts.current().states().get(RAGE);
+		States.start(zombie, rage, -1);
+		States sent = PlatformHelper.getInstance().states(zombie);
+		States.start(zombie, rage, -1);
+		helper.assertTrue(sent == PlatformHelper.getInstance().states(zombie), "an endless state was sent again");
+		States.start(zombie, rage, 10);
+		helper.assertValueEqual(10, PlatformHelper.getInstance().states(zombie).on().get(RAGE).ticks(), "ticks after a timed start");
+		States.start(zombie, rage, -1);
+		helper.assertValueEqual(-1, PlatformHelper.getInstance().states(zombie).on().get(RAGE).ticks(), "ticks after an endless start");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
 	public static void stateSurvivesSaveAndPrunes(GameTestHelper helper) {
 		Scripts scripts = blocks(helper);
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);

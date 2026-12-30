@@ -58,7 +58,10 @@ public record States(Map<ResourceLocation, On> on) {
 		if (!of(entity).on.containsKey(file.id()) && !PlatformHelper.getInstance().canStartState(entity, file.id(), ticks)) return;
 		// a listener can kill it
 		if (entity.isDeadOrDying()) return;
-		On old = of(entity).on.get(file.id()), now = new On(ticks, old == null ? entity.level().getGameTime() : old.start);
+		On old = of(entity).on.get(file.id());
+		// an endless one has nothing to refresh, setting it again would only send it again
+		if (old != null && old.ticks < 0 && ticks < 0) return;
+		On now = new On(ticks, old == null ? entity.level().getGameTime() : old.start);
 		// on_start can start it again, that's still the first start
 		now.starting = old == null || old.starting;
 		Map<ResourceLocation, On> on = new HashMap<>(of(entity).on);

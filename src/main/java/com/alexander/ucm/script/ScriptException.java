@@ -5,7 +5,8 @@ public class ScriptException extends RuntimeException {
 	private final String detail;
 
 	public ScriptException(String message, Where where) {
-		super(where + ": " + message);
+		// no stack trace, a broken script can throw every tick for every mob
+		super(where + ": " + message, null, false, false);
 		this.where = where;
 		this.detail = message;
 	}
