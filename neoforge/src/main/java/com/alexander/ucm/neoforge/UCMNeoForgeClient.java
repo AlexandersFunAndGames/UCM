@@ -7,6 +7,7 @@ import com.alexander.ucm.neoforge.client.Afterimages;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.ClientParticles;
 import com.alexander.ucm.neoforge.client.HitFlash;
+import com.alexander.ucm.neoforge.client.PostEffects;
 import com.alexander.ucm.neoforge.client.ScreenEffects;
 import com.alexander.ucm.neoforge.client.Trails;
 import com.alexander.ucm.neoforge.client.PackKeys;
@@ -87,6 +88,7 @@ public class UCMNeoForgeClient {
 		modEventBus.addListener(SeeThrough::register);
 		modEventBus.addListener(Trails::register);
 		modEventBus.addListener(WorldAssets::register);
+		modEventBus.addListener(PostEffects::reload);
 		modEventBus.addListener(RegisterGuiLayersEvent.class, event -> event.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, ScreenEffects.ID, ScreenEffects::draw));
 		if (ModList.get().isLoaded("punchy")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(PunchyCompat::register));
 		if (ModList.get().isLoaded("entity_model_features")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(EmfCompat::register));

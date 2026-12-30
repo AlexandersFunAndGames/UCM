@@ -164,11 +164,40 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 			implements Layer {
 	}
 
-	// color is 0xRRGGBB, size is the height of one bar as a part of the view
+	// color is 0xRRGGBB, size is a part of the view, center counts from the top left
 	public record Screen(float time, Filter filter, Look look, int color, FormulaNumber strength, float fadeIn, float length, float fadeOut,
-			Blend blend, @Nullable ResourceLocation texture, float size, Who who) implements Fading {
+			Blend blend, @Nullable ResourceLocation texture, float size, Vec2 center, float speed, @Nullable ResourceLocation shader,
+			Map<String, FormulaNumber> inputs, Who who) implements Fading {
+		public static final int MAX_INPUTS = 8;
+
 		public enum Look {
-			TINT, FLASH, VIGNETTE, TEXTURE, BARS
+			TINT, FLASH, VIGNETTE, TEXTURE, BARS(0.12F, 0.5F), DESATURATE, BLUR(0.01F, 0.05F), RADIAL_BLUR(0.08F, 0.5F), COLOR_SPLIT(0.004F, 0.05F),
+			DISTORT(0.02F, 0.1F), SHADER;
+
+			private final float defaultSize, maxSize;
+
+			Look() {
+				this(0, 0);
+			}
+
+			Look(float defaultSize, float maxSize) {
+				this.defaultSize = defaultSize;
+				this.maxSize = maxSize;
+			}
+
+			public float defaultSize() {
+				return defaultSize;
+			}
+
+			// 0 when the look has no size
+			public float maxSize() {
+				return maxSize;
+			}
+
+			// changes the picture of the world instead of drawing over it
+			public boolean post() {
+				return compareTo(DESATURATE) >= 0;
+			}
 		}
 	}
 

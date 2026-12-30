@@ -82,6 +82,7 @@
     "OverlayTextureAccessor",
     "PartDefinitionAccessor",
     "PlayerRendererMixin",
+    "PostChainAccessor",
     "RenderLayerMixin",
     "RenderTypeMixin",
     "SlimeOuterLayerMixin",

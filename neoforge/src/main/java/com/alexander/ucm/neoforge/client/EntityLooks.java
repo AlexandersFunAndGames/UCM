@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client;
 
 import com.alexander.ucm.effect.EffectFile;
+import com.alexander.ucm.effect.EffectLife;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.util.Mth;
@@ -20,9 +21,9 @@ public final class EntityLooks {
 	// in the order they started
 	private static final Map<Entity, List<Shown>> shown = new IdentityHashMap<>();
 
-	static Shown show(Entity entity, EffectFile.EntityLook layer, boolean held, int age, float strength) {
+	static Shown show(Entity entity, EffectFile.EntityLook layer, boolean held, int age, EffectLife life) {
 		Shown next = new Shown(layer, held, age);
-		next.start(strength);
+		next.start(life);
 		shown.computeIfAbsent(entity, key -> new ArrayList<>()).add(next);
 		return next;
 	}

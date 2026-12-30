@@ -406,7 +406,7 @@ public class EffectTests {
 					{"type": "screen", "look": "vignette"},
 					{"type": "screen", "look": "texture", "texture": "mypack:frost", "color": "#66ccff", "blend": "add", "who": "both"},
 					{"type": "screen", "look": "bars"}]}""",
-			"effects/look", "{\"layers\": [{\"type\": \"screen\", \"look\": \"blur\"}]}",
+			"effects/look", "{\"layers\": [{\"type\": \"screen\", \"look\": \"sepia\"}]}",
 			"effects/missing", "{\"layers\": [{\"type\": \"screen\", \"look\": \"texture\"}]}",
 			"effects/picture", "{\"layers\": [{\"type\": \"screen\", \"look\": \"tint\", \"texture\": \"mypack:frost\"}]}",
 			"effects/size", "{\"layers\": [{\"type\": \"screen\", \"look\": \"tint\", \"size\": 0.2}]}",
@@ -425,6 +425,46 @@ public class EffectTests {
 		helper.assertValueEqual(0.12F, layers.get(4).size(), "default size");
 		helper.assertValueEqual(EffectFile.Who.SELF, layers.get(0).who(), "default who");
 		helper.assertValueEqual(ResourceLocation.parse("mypack:frost"), layers.get(3).texture(), "texture");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void postLooksLoadOrSayWhy(GameTestHelper helper) {
+		String one = "{\"layers\": [{\"type\": \"screen\", \"length\": 1, \"look\": %s}]}";
+		Scripts scripts = MoveTests.load(helper, "effects/looks", """
+				{"layers": [
+					{"type": "screen", "look": "desaturate", "length": 1},
+					{"type": "screen", "look": "blur", "length": 1},
+					{"type": "screen", "look": "radial_blur", "length": 1},
+					{"type": "screen", "look": "color_split", "length": 1},
+					{"type": "screen", "look": "distort", "length": 1},
+					{"type": "screen", "look": "shader", "length": 1, "shader": "mypack:drunk", "inputs": {"Wobble": 0.5, "Haze": "v.random_1"}}]}""",
+			"effects/color", one.formatted("\"blur\", \"color\": \"#ff0000\""),
+			"effects/size", one.formatted("\"desaturate\", \"size\": 0.01"),
+			"effects/center", one.formatted("\"blur\", \"center\": [0.5, 0.5]"),
+			"effects/speed", one.formatted("\"blur\", \"speed\": 2"),
+			"effects/shader", one.formatted("\"blur\", \"shader\": \"mypack:drunk\""),
+			"effects/missing", one.formatted("\"shader\""),
+			"effects/word", one.formatted("\"shader\", \"shader\": \"mypack:drunk\", \"inputs\": {\"a b\": 1}"),
+			"effects/own", one.formatted("\"shader\", \"shader\": \"mypack:drunk\", \"inputs\": {\"Strength\": 1}"),
+			"effects/ninth", one.formatted("\"shader\", \"shader\": \"mypack:drunk\", \"inputs\": "
+				+ "{\"a\": 1, \"b\": 1, \"c\": 1, \"d\": 1, \"e\": 1, \"f\": 1, \"g\": 1, \"h\": 1, \"i\": 1}"),
+			"effects/wide", one.formatted("\"blur\", \"size\": 0.2"));
+		Map<String, String> errors = new HashMap<>();
+		scripts.errors().forEach(error -> errors.put(error.file().getPath(), error.path()));
+		Map<String, String> wanted = new HashMap<>();
+		Map.of("color", "color", "size", "size", "center", "center", "speed", "speed", "shader", "shader", "missing", "shader", "word", "inputs.a b",
+			"own", "inputs.Strength", "ninth", "inputs", "wide", "size").forEach((file, key) -> wanted.put("effects/" + file, "layers[0]." + key));
+		helper.assertValueEqual(wanted, errors, "files with errors");
+		List<EffectFile.Screen> layers = scripts.effects().get(ResourceLocation.parse("ucmgametest:looks")).layers().stream()
+			.map(EffectFile.Screen.class::cast).toList();
+		helper.assertValueEqual(List.of(0F, 0.01F, 0.08F, 0.004F, 0.02F, 0F), layers.stream().map(EffectFile.Screen::size).toList(), "default sizes");
+		helper.assertValueEqual(0.5F, layers.get(2).center().x, "default center x");
+		helper.assertValueEqual(0.5F, layers.get(2).center().y, "default center y");
+		helper.assertValueEqual(1F, layers.get(4).speed(), "default speed");
+		helper.assertValueEqual(1F, layers.get(0).strength().number(), "default strength");
+		helper.assertValueEqual(ResourceLocation.parse("mypack:drunk"), layers.get(5).shader(), "shader");
+		helper.assertValueEqual(List.of("Wobble", "Haze"), List.copyOf(layers.get(5).inputs().keySet()), "inputs");
 		helper.succeed();
 	}
 

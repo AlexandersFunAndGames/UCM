@@ -36,7 +36,7 @@ import java.util.Set;
 final class EffectParser {
 	private static final int MAX_LAYERS = 16, MAX_WEIGHT = 1000;
 	private static final float LONGEST = 600, LONGEST_FADE = 60, LONGEST_KICK = 5, LONGEST_SCREEN_FADE = 5, SHORTEST_EVERY = 0.05F, FARTHEST_PIXELS = 1024,
-		FASTEST_SCROLL = 10;
+		FASTEST_SCROLL = 10, FASTEST_WAVE = 10;
 	private static final Set<String> SOUND_KEYS = keys("sound", "volume", "pitch", "pitch_spread", "source", "follow", "loop", "fade_in", "fade_out");
 	private static final Set<String> PARTICLE_KEYS = keys("particle", "count", "offset", "spread", "motion", "follow", "every", "until", "values", "anchor",
 		"hand");
@@ -46,7 +46,8 @@ final class EffectParser {
 	private static final Set<String> HITSTOP_KEYS = keys("length", "jitter", "who");
 	private static final Set<String> FLASH_KEYS = keys("color", "strength", "length", "who");
 	private static final Set<String> CAMERA_KEYS = keys("shake", "punch", "fov", "length", "who");
-	private static final Set<String> SCREEN_KEYS = keys("look", "color", "strength", "fade_in", "length", "fade_out", "blend", "texture", "size", "who");
+	private static final Set<String> SCREEN_KEYS = keys("look", "color", "strength", "fade_in", "length", "fade_out", "blend", "texture", "size", "center",
+		"speed", "shader", "inputs", "who");
 	private static final Set<String> ENTITY_KEYS = keys("look", "color", "strength", "fade_in", "length", "fade_out", "pulse", "pulse_depth", "blend",
 		"texture", "size", "scroll", "every", "linger", "hand", "who");
 
@@ -329,11 +330,19 @@ final class EffectParser {
 	private EffectFile.Screen screen(JsonObject json, String at) {
 		checkKeys(json, at, SCREEN_KEYS);
 		EffectFile.Screen.Look look = named(EffectFile.Screen.Look.values(), json.get("look"));
-		if (look == null) return parser.fail(at + "look", "use \"tint\", \"flash\", \"vignette\", \"texture\" or \"bars\"");
-		boolean bars = look == EffectFile.Screen.Look.BARS, textured = look == EffectFile.Screen.Look.TEXTURE;
+		if (look == null) return parser.fail(at + "look", "use \"tint\", \"flash\", \"vignette\", \"texture\", \"bars\", \"desaturate\", \"blur\", "
+			+ "\"radial_blur\", \"color_split\", \"distort\" or \"shader\"");
+		boolean bars = look == EffectFile.Screen.Look.BARS, textured = look == EffectFile.Screen.Look.TEXTURE,
+			shader = look == EffectFile.Screen.Look.SHADER, sized = look.maxSize() > 0;
 		if (!textured && json.has("texture")) parser.fail(at + "texture", "only the texture look uses a texture");
-		if (!bars && json.has("size")) parser.fail(at + "size", "only the bars look uses a size");
+		if (!sized && json.has("size")) parser.fail(at + "size", "only the bars, blur, radial_blur, color_split and distort looks use a size");
 		if (bars && json.has("blend")) parser.fail(at + "blend", "bars don't blend");
+		if (look.post() && json.has("color")) parser.fail(at + "color", "the " + look.name().toLowerCase(Locale.ROOT) + " look has no color");
+		if (look.post() && json.has("blend")) parser.fail(at + "blend", "the " + look.name().toLowerCase(Locale.ROOT) + " look doesn't blend");
+		if (look != EffectFile.Screen.Look.RADIAL_BLUR && json.has("center")) parser.fail(at + "center", "only the radial_blur look uses a center");
+		if (look != EffectFile.Screen.Look.DISTORT && json.has("speed")) parser.fail(at + "speed", "only the distort look uses a speed");
+		if (!shader && json.has("shader")) parser.fail(at + "shader", "only the shader look uses a shader");
+		if (!shader && json.has("inputs")) parser.fail(at + "inputs", "only the shader look uses inputs");
 		float fadeIn = seconds(json, at, "fade_in", LONGEST_SCREEN_FADE), length = seconds(json, at, "length", LONGEST),
 			fadeOut = ranged(json, at, "fade_out", 0.3F, 0, LONGEST_SCREEN_FADE);
 		checkLasts(fadeIn + length + fadeOut, at);
@@ -341,7 +350,26 @@ final class EffectParser {
 			color(json, at, "color", bars || look == EffectFile.Screen.Look.VIGNETTE ? 0 : 0xFFFFFF), number(json, at, "strength", 1, 0, 1),
 			fadeIn, length, fadeOut, blend(json, at, look == EffectFile.Screen.Look.FLASH ? EffectFile.Blend.ADD : EffectFile.Blend.NORMAL),
 			textured ? parser.id(json.get("texture"), at + "texture", ResourceLocation.DEFAULT_NAMESPACE) : null,
-			ranged(json, at, "size", 0.12F, 0, 0.5F), who(json, at));
+			sized ? ranged(json, at, "size", look.defaultSize(), 0, look.maxSize()) : 0,
+			pair(json, at, "center", new Vec2(0.5F, 0.5F), 0, 1, "expected two numbers from 0 to 1 like [0.5, 0.5]"),
+			ranged(json, at, "speed", 1, 0, FASTEST_WAVE),
+			shader ? parser.id(json.get("shader"), at + "shader", ResourceLocation.DEFAULT_NAMESPACE) : null, inputs(json, at), who(json, at));
+	}
+
+	private Map<String, FormulaNumber> inputs(JsonObject json, String at) {
+		Map<String, FormulaNumber> inputs = new LinkedHashMap<>();
+		if (!json.has("inputs")) return inputs;
+		if (!(json.get("inputs") instanceof JsonObject object) || object.size() > EffectFile.Screen.MAX_INPUTS) {
+			parser.fail(at + "inputs", "expected up to " + EffectFile.Screen.MAX_INPUTS + " inputs like {\"Wobble\": 0.5}");
+			return inputs;
+		}
+		object.entrySet().forEach(entry -> {
+			String spot = at + "inputs." + entry.getKey();
+			if (!entry.getKey().matches("\\w+")) parser.fail(spot, "name the input with letters, numbers and _ only");
+			else if (entry.getKey().equals("Strength") || entry.getKey().equals("UcmTime")) parser.fail(spot, "UCM sets this one itself");
+			else inputs.put(entry.getKey(), number(entry.getValue(), spot, -Float.MAX_VALUE, Float.MAX_VALUE));
+		});
+		return inputs;
 	}
 
 	@Nullable
@@ -368,19 +396,20 @@ final class EffectParser {
 			number(json, at, "strength", 1, grows ? 0.1F : 0, grows ? 4 : 1), fadeIn, length, fadeOut, ranged(json, at, "pulse", 0, 0, 10),
 			ranged(json, at, "pulse_depth", 0.5F, 0, 1), blend(json, at, aura ? EffectFile.Blend.ADD : EffectFile.Blend.NORMAL),
 			json.has("texture") ? parser.id(json.get("texture"), at + "texture", ResourceLocation.DEFAULT_NAMESPACE) : null,
-			ranged(json, at, "size", 1, 0, 8), scroll(json, at), ranged(json, at, "every", 0.08F, 0.02F, 1), ranged(json, at, "linger", 0.3F, 0.05F, 3),
+			ranged(json, at, "size", 1, 0, 8),
+			pair(json, at, "scroll", new Vec2(0.2F, 0.2F), -FASTEST_SCROLL, FASTEST_SCROLL, "expected two numbers from -10 to 10 like [0.2, 0.4]"),
+			ranged(json, at, "every", 0.08F, 0.02F, 1), ranged(json, at, "linger", 0.3F, 0.05F, 3),
 			hand(json, at), who(json, at));
 	}
 
-	private Vec2 scroll(JsonObject json, String at) {
-		Vec2 fallback = new Vec2(0.2F, 0.2F);
-		if (!json.has("scroll")) return fallback;
-		if (json.get("scroll") instanceof JsonArray list && list.size() == 2
-				&& list.get(0) instanceof JsonPrimitive u && u.isNumber() && Math.abs(u.getAsFloat()) <= FASTEST_SCROLL
-				&& list.get(1) instanceof JsonPrimitive v && v.isNumber() && Math.abs(v.getAsFloat()) <= FASTEST_SCROLL) {
-			return new Vec2(u.getAsFloat(), v.getAsFloat());
+	private Vec2 pair(JsonObject json, String at, String key, Vec2 fallback, float min, float max, String expected) {
+		if (!json.has(key)) return fallback;
+		if (json.get(key) instanceof JsonArray list && list.size() == 2
+				&& list.get(0) instanceof JsonPrimitive x && x.isNumber() && x.getAsFloat() >= min && x.getAsFloat() <= max
+				&& list.get(1) instanceof JsonPrimitive y && y.isNumber() && y.getAsFloat() >= min && y.getAsFloat() <= max) {
+			return new Vec2(x.getAsFloat(), y.getAsFloat());
 		}
-		parser.fail(at + "scroll", "expected two numbers from -10 to 10 like [0.2, 0.4]");
+		parser.fail(at + key, expected);
 		return fallback;
 	}
 

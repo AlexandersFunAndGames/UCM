@@ -1,7 +1,10 @@
 package com.alexander.ucm;
 
 import com.alexander.ucm.effect.EffectFile;
+import net.minecraft.world.phys.Vec2;
 import org.junit.jupiter.api.Test;
+
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -9,7 +12,7 @@ class ScreenEnvelopeTests {
 	private static final float NEVER = Float.POSITIVE_INFINITY;
 
 	private static EffectFile.Screen screen(float fadeIn, float length, float fadeOut) {
-		return new EffectFile.Screen(0, null, EffectFile.Screen.Look.TINT, 0, null, fadeIn, length, fadeOut, EffectFile.Blend.NORMAL, null, 0,
+		return new EffectFile.Screen(0, null, EffectFile.Screen.Look.TINT, 0, null, fadeIn, length, fadeOut, EffectFile.Blend.NORMAL, null, 0, Vec2.ZERO, 0, null, Map.of(),
 			EffectFile.Who.SELF);
 	}
 

@@ -68,6 +68,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.screen_effects")
 		.defineInRange("screen_effects", 1.0, 0, 1);
 
+	public static final ModConfigSpec.BooleanValue POST_EFFECTS = BUILDER
+		.comment("Effects can blur, bend and recolor your view of the world. Off hides all of it")
+		.translation("ucm.configuration.post_effects")
+		.define("post_effects", true);
+
 	public static final ModConfigSpec.DoubleValue FOV_KICK = BUILDER
 		.comment("How much effects can change your field of view for a moment. 0 turns it off")
 		.translation("ucm.configuration.fov_kick")

@@ -1,7 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.neoforge.client.ClientParticles;
-import com.alexander.ucm.neoforge.client.ScreenEffects;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.IdKind;
@@ -47,7 +46,6 @@ class EffectForm {
 	static final List<String> BLENDS = List.of("add", "normal");
 	private static final List<String> EDGES = List.of("trailing", "middle");
 	static final List<String> XYZ = List.of("ucm.editor.particles.part.x", "ucm.editor.particles.part.y", "ucm.editor.particles.part.z");
-	private static final List<String> LOOKS = List.of("tint", "flash", "vignette", "texture", "bars");
 
 	final BlockView view;
 	private final UIElement form = new UIElement().layout(l -> l.gapAll(3).paddingVertical(2));
@@ -126,7 +124,7 @@ class EffectForm {
 			case "hitstop" -> hitstop(column, i, layer);
 			case "flash" -> flash(column, i, layer);
 			case "camera" -> camera(column, i, layer);
-			case "screen" -> screen(column, i, layer);
+			case "screen" -> ScreenRows.add(this, column, i, layer);
 			case "entity" -> EntityRows.add(this, column, i, layer);
 			case "photon" -> PhotonRows.add(this, column, i, layer);
 			default -> column.addChild(BlockView.rawBox(layer));
@@ -288,54 +286,6 @@ class EffectForm {
 		row(column, "fov", number(i, layer, "fov", "0"));
 		row(column, "length", number(i, layer, "length", "0.25"));
 		row(column, "who", option(i, "who", layer.get("who"), WHO, "ucm.editor.effects.who."));
-	}
-
-	private void screen(UIElement column, int i, JsonObject layer) {
-		String look = layer.get("look") instanceof JsonPrimitive p ? p.getAsString() : "";
-		boolean bars = look.equals("bars");
-		String color = bars || look.equals("vignette") ? "#000000" : "#ffffff";
-		row(column, "time", number(i, layer, "time", "0"));
-		screenRow(column, "look", look(i, layer.get("look")));
-		screenRow(column, "color", color(i, "color", layer.get("color"), Component.literal(color)));
-		screenRow(column, "strength", number(i, layer, "strength", "1"));
-		screenRow(column, "fade_in", number(i, layer, "fade_in", "0"));
-		screenRow(column, "length", number(i, layer, "length", "0"));
-		screenRow(column, "fade_out", number(i, layer, "fade_out", "0.3"));
-		// a hand written one the look can't take stays visible so it can be cleared
-		if (!bars || layer.has("blend")) screenRow(column, "blend", option(i, "blend", layer.get("blend"),
-			look.equals("flash") ? BLENDS : BLENDS.reversed(), "ucm.editor.effects.blend."));
-		if (look.equals("texture") || layer.has("texture")) screenRow(column, "texture", screenTexture(i, layer.get("texture")));
-		if (bars || layer.has("size")) screenRow(column, "size", number(i, layer, "size", "0.12"));
-		row(column, "who", option(i, "who", layer.get("who"), WHO, "ucm.editor.effects.who."));
-	}
-
-	private UIElement look(int i, @Nullable JsonElement value) {
-		String path = "layers[" + i + "].look";
-		String current = value instanceof JsonPrimitive p ? p.getAsString() : "";
-		if (value != null && !LOOKS.contains(current)) return raw(path, value);
-		Selector<String> selector = new Header(view).picker(LOOKS, current, "ucm.editor.effects.look.", picked -> pickLook(i, picked));
-		view.fields.put(path, selector);
-		return selector;
-	}
-
-	// keys the new look doesn't take are load errors
-	private void pickLook(int i, String look) {
-		JsonArray layers = layers();
-		JsonObject layer = layers.get(i).getAsJsonObject();
-		layer.addProperty("look", look);
-		if (!look.equals("texture")) layer.remove("texture");
-		if (!look.equals("bars")) layer.remove("size");
-		String blend = look.equals("flash") ? "add" : "normal";
-		if (look.equals("bars") || layer.get("blend") instanceof JsonPrimitive p && p.getAsString().equals(blend)) layer.remove("blend");
-		write(layers);
-	}
-
-	private UIElement screenTexture(int i, @Nullable JsonElement value) {
-		String path = "layers[" + i + "].texture";
-		if (value != null && !(value instanceof JsonPrimitive)) return raw(path, value);
-		Map<String, Component> known = new LinkedHashMap<>();
-		ScreenEffects.textures().forEach(id -> known.put(id.toString(), Component.literal(id.toString())));
-		return picker(path, IdKind.PARTICLE_SPRITE, known, value, picked -> set(i, "texture", picked));
 	}
 
 	// the first option is the default and isn't written
@@ -517,11 +467,6 @@ class EffectForm {
 
 	private static void row(UIElement column, String key, UIElement input) {
 		column.addChild(Header.row("effects", key, input));
-	}
-
-	// same keys as other layers but they mean something else here
-	private static void screenRow(UIElement column, String key, UIElement input) {
-		column.addChild(Header.row("effects.screen", key, input));
 	}
 
 	// not view.raw, deleting a picked one inside a list crashes

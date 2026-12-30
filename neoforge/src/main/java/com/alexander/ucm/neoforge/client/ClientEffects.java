@@ -288,7 +288,7 @@ public final class ClientEffects {
 			}
 			life.age(age);
 			trails.forEach(trail -> trail.laying.alpha(life.get(trail.layer.alpha())));
-			faded.forEach(next -> next.strength(life.get(next.layer.strength())));
+			faded.forEach(next -> next.read(life));
 			if (stoppedAt >= 0) {
 				age++;
 				return age - stoppedAt < fadeOut;
@@ -332,15 +332,14 @@ public final class ClientEffects {
 
 		// screen layers only go on your own view, entity looks on whoever everyone looks at
 		private void show(EffectFile.Fading layer, int since) {
-			float strength = life.get(layer.strength());
 			switch (layer) {
 				case EffectFile.Screen screen -> {
 					if (HitFeel.who(screen.who(), anchor, source).contains(Minecraft.getInstance().player)) {
-						faded.add(ScreenEffects.show(screen, held, since, strength));
+						faded.add(ScreenEffects.show(file.id(), screen, held, since, life));
 					}
 				}
 				case EffectFile.EntityLook look -> {
-					for (Entity entity : HitFeel.who(look.who(), anchor, source)) faded.add(EntityLooks.show(entity, look, held, since, strength));
+					for (Entity entity : HitFeel.who(look.who(), anchor, source)) faded.add(EntityLooks.show(entity, look, held, since, life));
 				}
 			}
 		}

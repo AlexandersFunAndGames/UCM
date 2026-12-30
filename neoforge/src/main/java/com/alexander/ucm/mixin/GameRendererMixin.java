@@ -1,5 +1,6 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.client.PostEffects;
 import com.alexander.ucm.neoforge.client.Trails;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
@@ -8,6 +9,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
@@ -33,5 +35,11 @@ public abstract class GameRendererMixin {
 	private void ucm$handsDrawn(Camera camera, float partialTick, Matrix4f view, CallbackInfo ci) {
 		AnchorPoints.handsDrawn();
 		Trails.hands();
+	}
+
+	// world, hand and outlines are drawn, the hud is not. vanilla binds the main target again right after
+	@Inject(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/pipeline/RenderTarget;bindWrite(Z)V"))
+	private void ucm$postLooks(DeltaTracker delta, boolean renderLevel, CallbackInfo ci) {
+		PostEffects.draw(delta);
 	}
 }

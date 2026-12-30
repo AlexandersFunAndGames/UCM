@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client;
 
 import com.alexander.ucm.effect.EffectFile;
+import com.alexander.ucm.effect.EffectLife;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 
@@ -22,15 +23,15 @@ public abstract class FadedLayer<T extends EffectFile.Fading> {
 		return layer;
 	}
 
-	void start(float value) {
-		strength(value);
+	void start(EffectLife life) {
+		read(life);
 		lastFade = fade;
 		lastStrength = strength;
 	}
 
-	// what the formula says this tick
-	void strength(float value) {
-		set = value;
+	// what the formulas say this tick
+	void read(EffectLife life) {
+		set = life.get(layer.strength());
 		update();
 	}
 
@@ -58,6 +59,10 @@ public abstract class FadedLayer<T extends EffectFile.Fading> {
 	// fade times strength, smooth between ticks
 	public float amount() {
 		return Mth.lerp(partial(), lastFade * lastStrength, fade * strength);
+	}
+
+	float seconds() {
+		return (age + partial()) / 20;
 	}
 
 	public float fade() {
