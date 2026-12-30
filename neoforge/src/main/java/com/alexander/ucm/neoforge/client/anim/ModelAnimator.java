@@ -98,6 +98,7 @@ public final class ModelAnimator {
 	// now is game time plus partial tick
 	public static List<Bone> pose(Object model, Entity entity, List<Playing> playing, double now, float partialTick, List<Bone> touched) {
 		molang(entity, partialTick);
+		List<EmfCompat.StandIn> standIns = EMF ? EmfCompat.standIns(model, playing) : List.of();
 		float lean = 0;
 		if (ClientAnimations.previewsCopy(playing)) {
 			bones(model).values().forEach(bone -> rest(bone, touched));
@@ -124,6 +125,7 @@ public final class ModelAnimator {
 			if (leaning != null) lean(player, entity.getViewXRot(partialTick) * Mth.DEG_TO_RAD * lean, touched);
 			outerLayers(player, touched);
 		}
+		if (!standIns.isEmpty()) EmfCompat.follow(standIns, touched);
 		molangDone();
 		return touched;
 	}
@@ -223,7 +225,7 @@ public final class ModelAnimator {
 		pose.translate(0, -hipY / 16, -hipZ / 16);
 	}
 
-	private static void touch(ModelPart part, List<Bone> touched) {
+	static void touch(ModelPart part, List<Bone> touched) {
 		if (!touches(touched, part)) touch(ModelPartBones.bone(part), touched);
 	}
 
