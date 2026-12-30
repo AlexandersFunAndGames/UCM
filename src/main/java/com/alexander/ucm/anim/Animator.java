@@ -1,6 +1,7 @@
 package com.alexander.ucm.anim;
 
 import com.alexander.ucm.attack.Attack;
+import com.alexander.ucm.attack.AttackBlockers;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Carry;
@@ -402,7 +403,7 @@ public final class Animator {
 	}
 
 	public static void hit(Player player, ResourceLocation id, int number, int index, List<Integer> targets, Strike strike) {
-		if (!player.isAlive() || player.isSpectator()) return;
+		if (!player.isAlive() || player.isSpectator() || !AttackBlockers.allows(player)) return;
 		if (ENDED.containsKey(player)) dropOld(player, ENDED.get(player));
 		List<Track> ended = ENDED.getOrDefault(player, List.of());
 		Track track = Stream.concat(tracks(player).stream(), ended.stream())

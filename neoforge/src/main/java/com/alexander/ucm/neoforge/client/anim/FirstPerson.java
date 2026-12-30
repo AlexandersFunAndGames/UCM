@@ -4,6 +4,7 @@ import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
+import com.alexander.ucm.neoforge.compat.firstperson.FirstPersonModCompat;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
@@ -32,6 +33,7 @@ import java.util.Map;
 
 public final class FirstPerson {
 	private static final boolean FIRST_PERSON_MOD = ModList.get().isLoaded("firstperson");
+	private static final boolean REAL_CAMERA = ModList.get().isLoaded("realcamera");
 	private static final boolean PUNCHY = ModList.get().isLoaded("punchy");
 	private static final Hand RIGHT_ARM = new Hand(), LEFT_ARM = new Hand(), RIGHT_ITEM = new Hand(), LEFT_ITEM = new Hand();
 	private static final Map<String, Hand> HANDS = Map.of("right_arm", RIGHT_ARM, "left_arm", LEFT_ARM,
@@ -130,7 +132,8 @@ public final class FirstPerson {
 
 	public static boolean allowed(LocalPlayer player) {
 		Minecraft mc = Minecraft.getInstance();
-		return !FIRST_PERSON_MOD && mc.getCameraEntity() == player && !mc.gameRenderer.getMainCamera().isDetached()
+		// Real Camera draws your body itself and never detaches the camera
+		return !REAL_CAMERA && !(FIRST_PERSON_MOD && FirstPersonModCompat.on()) && mc.getCameraEntity() == player && !mc.gameRenderer.getMainCamera().isDetached()
 			&& !player.isSpectator() && !player.isPassenger() && !player.isScoping()
 			&& (player.getPose() == Pose.STANDING || player.getPose() == Pose.CROUCHING);
 	}

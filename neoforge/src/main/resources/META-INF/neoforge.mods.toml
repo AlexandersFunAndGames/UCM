@@ -47,6 +47,12 @@ config = "${mod_id}.dummmmmmy.mixins.json"
 [[mixins]]
 config = "${mod_id}.emf.mixins.json"
 
+[[mixins]]
+config = "${mod_id}.playeranimator.mixins.json"
+
+[[mixins]]
+config = "${mod_id}.player_animation_library.mixins.json"
+
 # only the block editor screen uses it
 [[dependencies.${mod_id}]]
 modId = "ldlib2"
@@ -111,9 +117,87 @@ versionRange = "[2.2.12,)"
 ordering = "NONE"
 side = "CLIENT"
 
+# no attacks mid roll
+[[dependencies.${mod_id}]]
+modId = "combat_roll"
+type = "optional"
+versionRange = "[2.0.6,)"
+ordering = "NONE"
+side = "CLIENT"
+
+# no attacks while hanging, sliding and such
+[[dependencies.${mod_id}]]
+modId = "parcool"
+type = "optional"
+versionRange = "[4.0.2.0,)"
+ordering = "NONE"
+side = "CLIENT"
+
+# no attacks with something in your arms
+[[dependencies.${mod_id}]]
+modId = "carryon"
+type = "optional"
+versionRange = "[2.2.8,)"
+ordering = "NONE"
+side = "BOTH"
+
+# keeps you turned to the crosshair while attacking
+[[dependencies.${mod_id}]]
+modId = "shouldersurfing"
+type = "optional"
+versionRange = "[1.21.1-5.4.0,)"
+ordering = "NONE"
+side = "CLIENT"
+
+# our first person view steps aside while its own is on
+[[dependencies.${mod_id}]]
+modId = "firstperson"
+type = "optional"
+versionRange = "[2.4.5,)"
+ordering = "NONE"
+side = "CLIENT"
+
+# its animations wait while ours pose the player
+[[dependencies.${mod_id}]]
+modId = "playeranimator"
+type = "optional"
+versionRange = "[2.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+# same for this one
+[[dependencies.${mod_id}]]
+modId = "player_animation_library"
+type = "optional"
+versionRange = "[1.1.7,)"
+ordering = "NONE"
+side = "CLIENT"
+
+# attacking stops your emote
+[[dependencies.${mod_id}]]
+modId = "emotecraft"
+type = "optional"
+versionRange = "[2.4.12,)"
+ordering = "NONE"
+side = "CLIENT"
+
 [[dependencies.${mod_id}]]
 modId = "bettercombat"
 type = "incompatible"
 reason = "Both replace the attack button, use one of them"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "epicfight"
+type = "incompatible"
+reason = "Both take over the attack button and the player model, use one of them"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "yes_steve_model"
+type = "incompatible"
+reason = "It replaces the player model and our attack animations cannot show"
 ordering = "NONE"
 side = "BOTH"

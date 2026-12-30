@@ -34,6 +34,9 @@ import com.alexander.ucm.neoforge.client.move.LocalMoves;
 import com.alexander.ucm.neoforge.client.move.LocalRows;
 import com.alexander.ucm.neoforge.client.move.MoveTooltip;
 import com.alexander.ucm.neoforge.client.move.ThrownWeaponRenderer;
+import com.alexander.ucm.neoforge.compat.combat_roll.CombatRollCompat;
+import com.alexander.ucm.neoforge.compat.parcool.ParCoolCompat;
+import com.alexander.ucm.neoforge.compat.playeranimator.PlayerAnimatorCompat;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionHand;
@@ -93,6 +96,9 @@ public class UCMNeoForgeClient {
 		modEventBus.addListener(PostEffects::reload);
 		modEventBus.addListener(WorldEffects::reload);
 		modEventBus.addListener(RegisterGuiLayersEvent.class, event -> event.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, ScreenEffects.ID, ScreenEffects::draw));
+		if (ModList.get().isLoaded("combat_roll")) CombatRollCompat.register();
+		if (ModList.get().isLoaded("parcool")) ParCoolCompat.register();
+		if (ModList.get().isLoaded("playeranimator")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(PlayerAnimatorCompat::register));
 		if (ModList.get().isLoaded("punchy")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(PunchyCompat::register));
 		if (ModList.get().isLoaded("entity_model_features")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(EmfCompat::register));
 		sessionListeners();
@@ -166,9 +172,12 @@ public class UCMNeoForgeClient {
 				event.setSwingHand(false);
 				return;
 			}
-			if (!event.isAttack() || !LocalAttacks.handles(mc) && !LocalMoves.handles(mc) && !Hits.stunned(mc.player)) return;
+			if (!event.isAttack()) return;
+			boolean attacks = LocalAttacks.handles(mc);
+			if (!attacks && !LocalMoves.handles(mc) && !Hits.stunned(mc.player)) return;
 			event.setCanceled(true);
 			event.setSwingHand(false);
+			if (attacks) LocalAttacks.attackTriggered();
 		});
 	}
 

@@ -6,6 +6,7 @@ import com.alexander.ucm.command.UCMCommand;
 import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.neoforge.compat.carryon.CarryOnCompat;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.node.Nodes;
 import net.minecraft.core.Registry;
@@ -16,6 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
@@ -36,6 +38,7 @@ import java.util.stream.Stream;
 public class UCMNeoForge {
 	public UCMNeoForge(IEventBus modEventBus, ModContainer container) {
 		UCM.init();
+		if (ModList.get().isLoaded("carryon")) CarryOnCompat.register();
 		container.registerConfig(ModConfig.Type.SERVER, UCMConfig.SPEC);
 		modEventBus.addListener(NewRegistryEvent.class, UCMNeoForge::newRegistries);
 		modEventBus.addListener(RegisterEvent.class, UCMNeoForge::registerAll);

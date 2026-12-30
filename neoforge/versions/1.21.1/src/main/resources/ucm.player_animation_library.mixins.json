@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.alexander.ucm.mixin.player_animation_library",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "com.alexander.ucm.neoforge.CompatMixinPlugin",
+  "client": [
+    "AnimationStackMixin",
+    "PlayerAnimManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

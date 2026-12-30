@@ -9,6 +9,7 @@ import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.attack.Attack;
+import com.alexander.ucm.attack.AttackBlockers;
 import com.alexander.ucm.attack.Chain;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.mixin.KeyMappingAccessor;
@@ -24,12 +25,14 @@ import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
+import com.alexander.ucm.neoforge.compat.emotecraft.EmotecraftCompat;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.node.Effects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
@@ -40,6 +43,7 @@ import java.util.Map;
 public final class LocalAttacks {
 	private static final Map<ResourceLocation, Long> READY = new HashMap<>();
 	private static final Chain CHAIN = new Since(Double.POSITIVE_INFINITY);
+	private static final boolean EMOTECRAFT = ModList.get().isLoaded("emotecraft");
 	@Nullable
 	private static Run last;
 	private static boolean running;
@@ -59,6 +63,9 @@ public final class LocalAttacks {
 	private static Item item;
 	private static boolean using;
 	private static boolean useTaken;
+	// continueAttack fires the attack event too, only startAttack counts
+	private static boolean starting;
+	private static boolean clicked;
 
 	private static final class Run {
 		private final Attack attack;
@@ -100,6 +107,7 @@ public final class LocalAttacks {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
 		if (player == null) return;
+		clicked = false;
 		// screens let go of every key, that's not a release
 		boolean covered = mc.screen != null || mc.getOverlay() != null;
 		if (covered) held = 0;
@@ -156,9 +164,12 @@ public final class LocalAttacks {
 		// handles() searches for enemies, only call it with a click waiting
 		if (!player.isUsingItem() && ((KeyMappingAccessor) mc.options.keyAttack).ucm$getClickCount() > 0) {
 			if (handles(mc)) {
-				while (mc.options.keyAttack.consumeClick()) pressed(player, Move.Trigger.CLICK);
-			} else {
-				stopped(player, Move.Trigger.CLICK);
+				while (mc.options.keyAttack.consumeClick()) {
+					clicked = true;
+					pressed(player, Move.Trigger.CLICK);
+				}
+			} else if (stopped(player, Move.Trigger.CLICK)) {
+				clicked = true;
 			}
 		}
 		if (held > 0 && !holdUsed && !spent && swings(mc, Move.Trigger.HOLD, held)) holdUsed = press(player, Move.Trigger.HOLD, held);
@@ -168,11 +179,23 @@ public final class LocalAttacks {
 	}
 
 	private static boolean free(LocalPlayer player) {
-		return !player.isSpectator() && !EmptyHands.has(player);
+		return !player.isSpectator() && !EmptyHands.has(player) && AttackBlockers.allows(player);
 	}
 
 	public static boolean handles(Minecraft mc) {
 		return free(mc.player) && swings(mc, Move.Trigger.CLICK, 0);
+	}
+
+	public static void starting(boolean value) {
+		starting = value;
+	}
+
+	// some mods call startAttack without a click, controller mods do
+	public static void attackTriggered() {
+		Minecraft mc = Minecraft.getInstance();
+		if (!starting || clicked || mc.player.isUsingItem() || Hits.stunned(mc.player)) return;
+		((MultiPlayerGameModeAccessor) mc.gameMode).ucm$ensureHasSentCarriedItem();
+		pressed(mc.player, Move.Trigger.CLICK);
 	}
 
 	public static boolean blocksUse() {
@@ -295,6 +318,7 @@ public final class LocalAttacks {
 
 	private static void run(LocalPlayer player, Attack attack, int number) {
 		last = new Run(attack, number);
+		if (EMOTECRAFT) EmotecraftCompat.stop();
 		player.resetAttackStrengthTicker();
 		Attack.Play play = attack.animation();
 		Animation animation = play == null ? null : ClientAnimations.animation(play.animation());

@@ -12,7 +12,8 @@ import java.util.Set;
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
 	private static final Map<String, String> MODS = Map.of("com.alexander.ucm.mixin.ldlib", "ldlib2", "com.alexander.ucm.mixin.geckolib", "geckolib",
 		"com.alexander.ucm.mixin.azurelib", "azurelib", "com.alexander.ucm.mixin.dummmmmmy", "dummmmmmy",
-		"com.alexander.ucm.mixin.emf", "entity_model_features");
+		"com.alexander.ucm.mixin.emf", "entity_model_features", "com.alexander.ucm.mixin.playeranimator", "playeranimator",
+		"com.alexander.ucm.mixin.player_animation_library", "player_animation_library");
 	private static final Map<String, String> BOXES = Map.of("com.github.alexthe666.citadel", "citadel", "com.github.L_Ender.lionfishapi", "lionfishapi",
 		"com.ilexiconn.llibrary", "mowziesmobs");
 	private String mod;

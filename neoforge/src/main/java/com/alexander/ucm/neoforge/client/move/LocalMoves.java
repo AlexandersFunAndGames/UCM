@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.move;
 
+import com.alexander.ucm.attack.AttackBlockers;
 import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
@@ -54,7 +55,7 @@ public final class LocalMoves {
 	}
 
 	public static boolean handles(Minecraft mc) {
-		return !mc.player.isSpectator() && EmptyHands.has(mc.player);
+		return !mc.player.isSpectator() && EmptyHands.has(mc.player) && AttackBlockers.allows(mc.player);
 	}
 
 	static boolean swings(Minecraft mc, BooleanSupplier enemyNear) {

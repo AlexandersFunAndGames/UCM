@@ -356,6 +356,28 @@ public final class ClientAnimations {
 		if (list != null) list.replaceAll(Playing::thaw);
 	}
 
+	// unlike playing() this never prunes, other mods ask in the middle of a frame
+	public static boolean overrides(Entity entity) {
+		List<Playing> list = PLAYING.get(entity.getId());
+		if (list == null) return false;
+		double now = entity.level().getGameTime();
+		for (Playing playing : list) {
+			if (playing.animation().override() && !playing.done(now)) return true;
+		}
+		return false;
+	}
+
+	// a first person only one leaves the body alone
+	public static boolean overridesBody(Entity entity) {
+		List<Playing> list = PLAYING.get(entity.getId());
+		if (list == null) return false;
+		double now = entity.level().getGameTime();
+		for (Playing playing : list) {
+			if (playing.animation().override() && !playing.firstPersonOnly() && !playing.done(now)) return true;
+		}
+		return false;
+	}
+
 	@Nullable
 	public static List<Playing> playing(int entity, double now) {
 		List<Playing> list = PLAYING.get(entity);
