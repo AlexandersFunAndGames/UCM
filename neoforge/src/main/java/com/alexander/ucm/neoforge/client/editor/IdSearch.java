@@ -33,7 +33,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 public class IdSearch extends SearchComponent<String> {
-	private static final Set<IdKind> NAMED = EnumSet.of(IdKind.HAND, IdKind.SLOT, IdKind.OPERATION, IdKind.COMBINE, IdKind.VALUE_TYPE,
+	private static final Set<IdKind> NAMED = EnumSet.of(IdKind.HAND, IdKind.SLOT, IdKind.SLOT_GROUP, IdKind.OPERATION, IdKind.COMBINE, IdKind.VALUE_TYPE,
 		IdKind.SOUND_SOURCE, IdKind.ENTITY_KINDS, IdKind.DATA_TYPE,
 		IdKind.ENTITY_MATERIAL, IdKind.ITEM_MATERIAL);
 	private static final Map<IdKind, Map<String, Component>> KNOWN = new EnumMap<>(IdKind.class);
@@ -200,6 +200,7 @@ public class IdSearch extends SearchComponent<String> {
 				case ENTITY_MATERIAL, ITEM_MATERIAL -> Component.translatableWithFallback("ucm.material." + id.replace(':', '.'), id);
 				case HAND -> Component.translatable("ucm.editor.hand." + id);
 				case SLOT -> Component.translatable("ucm.editor.slot." + id);
+				case SLOT_GROUP -> Component.translatable("ucm.editor.slot_group." + id);
 				case SOUND_SOURCE -> Component.translatable("soundCategory." + id);
 				case DAMAGE_TYPE -> ClientIds.loadedDamageType(id) ? Component.literal(shortName(id))
 					: Component.translatable("ucm.editor.damage_type.unloaded", shortName(id));

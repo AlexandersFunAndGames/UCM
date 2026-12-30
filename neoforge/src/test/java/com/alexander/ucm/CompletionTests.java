@@ -115,7 +115,8 @@ class CompletionTests {
 
 	@Test
 	void idInputsHaveKinds() {
-		Set<String> free = Set.of("ucm:add_modifier.modifier", "ucm:remove_modifier.modifier", "ucm:has_modifier.modifier");
+		Set<String> free = Set.of("ucm:add_modifier.modifier", "ucm:remove_modifier.modifier", "ucm:has_modifier.modifier",
+			"ucm:add_item_modifier.modifier", "ucm:remove_item_modifier.modifier", "ucm:item_modifier.modifier");
 		List<String> missing = new ArrayList<>();
 		for (NodeType type : ScriptRegistries.NODE_TYPES) {
 			for (NodeType.Input input : type.inputs()) {

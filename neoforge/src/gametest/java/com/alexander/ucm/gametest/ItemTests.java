@@ -19,6 +19,7 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Tiers;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
@@ -107,6 +108,43 @@ public class ItemTests {
 
 		helper.assertValueEqual(true, call(helper, scripts, "contains", "Diamond Sword", "sword"), "has sword");
 		helper.assertValueEqual(false, call(helper, scripts, "contains", "Diamond Sword", "axe"), "no axe");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void itemModifiers(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "functions/add", """
+			{"params": {"item": "item_stack", "amount": "number"}, "body": [{"type": "add_item_modifier", "item": "$item",
+				"attribute": "generic.attack_damage", "modifier": "ucmgametest:sharp", "amount": "$amount", "operation": "add_value"}]}""",
+			"functions/amount", """
+			{"params": {"item": "item_stack"}, "returns": "list<number>", "value": [
+				{"type": "item_modifier", "item": "$item", "attribute": "generic.attack_damage", "modifier": "ucmgametest:sharp"},
+				{"type": "item_modifier", "item": "$item", "attribute": "generic.attack_damage", "modifier": "minecraft:base_attack_damage"}]}""",
+			"functions/damage", """
+			{"params": {"item": "item_stack"}, "body": [{"type": "remove_item_modifier", "item": "$item", "attribute": "generic.attack_damage"}]}""",
+			"functions/armor", """
+			{"params": {"item": "item_stack"}, "body": [
+				{"type": "remove_item_modifier", "item": "$item", "attribute": "generic.armor", "modifier": "minecraft:armor.helmet"},
+				{"type": "remove_item_modifier", "item": "$item", "attribute": "generic.armor_toughness"}]}""");
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+		ItemStack sword = player.getMainHandItem();
+		call(helper, scripts, "add", sword, 4.0);
+		helper.assertValueEqual(List.of(4.0, 3.0 + Tiers.IRON.getAttackDamageBonus()), call(helper, scripts, "amount", sword), "added");
+		call(helper, scripts, "add", sword, 6.0);
+		helper.assertValueEqual(List.of(6.0, 3.0 + Tiers.IRON.getAttackDamageBonus()), call(helper, scripts, "amount", sword), "replaced");
+		helper.assertValueEqual(3, sword.get(DataComponents.ATTRIBUTE_MODIFIERS).modifiers().size(), "entries");
+
+		call(helper, scripts, "damage", sword);
+		helper.assertValueEqual(List.of(0.0, 0.0), call(helper, scripts, "amount", sword), "removed");
+		helper.assertValueEqual(1, player.getMainHandItem().get(DataComponents.ATTRIBUTE_MODIFIERS).modifiers().size(), "attack speed stays");
+
+		// armor reads its defaults again from an empty component
+		ItemStack helmet = new ItemStack(Items.IRON_HELMET);
+		call(helper, scripts, "armor", helmet);
+		double[] left = {0};
+		helmet.forEachModifier(EquipmentSlot.HEAD, (attribute, modifier) -> left[0] += Math.abs(modifier.amount()));
+		helper.assertValueEqual(0.0, left[0], "helmet armor stays gone");
 		helper.succeed();
 	}
 

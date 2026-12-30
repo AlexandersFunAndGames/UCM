@@ -15,8 +15,15 @@ import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -46,6 +53,23 @@ public class PropertyTests {
 		helper.assertFalse(zombie.isNoAi(), "zombie starts without AI");
 		call(helper, scripts, "freeze", zombie);
 		helper.assertTrue(zombie.isNoAi(), "no_ai didn't stick");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void reachOfTheMainHand(GameTestHelper helper) {
+		Scripts scripts = Scripts.load(Map.<ResourceLocation, JsonElement>of(id("functions/reach"), JsonParser.parseString("""
+			{"params": {"e": "living"}, "returns": "number", "value": {"type": "get", "property": "reach", "of": "$e"}}""")),
+			Side.SERVER, helper.getLevel().registryAccess());
+		Player player = helper.makeMockPlayer(GameType.CREATIVE);
+		player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE).addTransientModifier(
+			new AttributeModifier(ResourceLocation.withDefaultNamespace("creative_mode_entity_range"),
+				2, AttributeModifier.Operation.ADD_VALUE));
+		player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TRIDENT));
+		helper.assertValueEqual(4.5, call(helper, scripts, "reach", player), "weapon file reach");
+		player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
+		helper.assertValueEqual(3.0, call(helper, scripts, "reach", player), "interaction range");
+		helper.assertValueEqual(3.0, call(helper, scripts, "reach", helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 2, 1)), "a mob");
 		helper.succeed();
 	}
 

@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Property;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.Side;
@@ -62,6 +63,22 @@ public class ModifierTests {
 			helper.assertFalse(loaded.getAttribute(Attributes.ARMOR).hasModifier(id("boost")), "modifier is still there");
 			helper.succeed();
 		});
+	}
+
+	@GameTest(template = "empty")
+	public static void attributeValue(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "functions/max", """
+			{"params": {"of": "living"}, "returns": "number", "value": {"type": "attribute", "of": "$of", "attribute": "generic.max_health"}}""",
+			"functions/boost", """
+			{"params": {"of": "living"}, "body": [{"type": "add_modifier", "of": "$of", "attribute": "generic.max_health",
+				"modifier": "ucmgametest:boost", "amount": 5, "operation": "add_value"}]}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		double base = zombie.getAttributeValue(Attributes.MAX_HEALTH);
+		helper.assertValueEqual(base, scripts.function(id("max")).invoke(new Ctx(0, 100_000), zombie), "max health");
+		scripts.function(id("boost")).invoke(new Ctx(0, 100_000), zombie);
+		helper.assertValueEqual(base + 5, scripts.function(id("max")).invoke(new Ctx(0, 100_000), zombie), "boosted");
+		helper.succeed();
 	}
 
 	@GameTest(template = "empty")

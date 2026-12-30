@@ -171,6 +171,8 @@ public final class Entities {
 		p.accept("is_baby", Property.bool(LIVING, LivingEntity::isBaby, null));
 		p.accept("health", Property.number(LIVING, LivingEntity::getHealth, Entities::setHealth));
 		p.accept("max_health", Property.number(LIVING, LivingEntity::getMaxHealth, null));
+		p.accept("reach", Property.number(LIVING, (LivingEntity e) ->
+			Hits.reach(e, PlatformHelper.getInstance().moves(e).weapon(e), InteractionHand.MAIN_HAND), null));
 		p.accept("no_ai", Property.bool(MOB, Mob::isNoAi, Mob::setNoAi));
 		p.accept("absorption", Property.number(LIVING, LivingEntity::getAbsorptionAmount, (LivingEntity e, double amount) -> e.setAbsorptionAmount((float) amount)));
 		p.accept("armor", Property.number(LIVING, LivingEntity::getArmorValue, null));

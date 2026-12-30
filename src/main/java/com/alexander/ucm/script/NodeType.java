@@ -180,6 +180,10 @@ public final class NodeType {
 			return add(name, InputKind.ID, ValueType.STRING, true, null, null);
 		}
 
+		public Builder optionalId(String name) {
+			return add(name, InputKind.ID, ValueType.STRING, false, null, null);
+		}
+
 		public Builder args(String name) {
 			return add(name, InputKind.ARGS, ValueType.ANY, false, null, null);
 		}

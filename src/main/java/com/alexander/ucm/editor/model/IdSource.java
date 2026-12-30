@@ -11,6 +11,7 @@ import com.alexander.ucm.store.Table;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 
 import javax.annotation.Nullable;
@@ -33,6 +34,7 @@ public interface IdSource {
 		case MOLANG_QUERY -> MolangBlocks.queries();
 		case MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_RANDOM -> MolangBlocks.functions(kind);
 		case SLOT -> Arrays.stream(EquipmentSlot.values()).map(EquipmentSlot::getName).toList();
+		case SLOT_GROUP -> Arrays.stream(EquipmentSlotGroup.values()).map(EquipmentSlotGroup::getSerializedName).toList();
 		case ENTITY_KINDS -> Entities.KINDS.keySet();
 		case VALUE_TYPE -> ValueType.names().stream().filter(name -> !name.equals("any") && !name.startsWith("list<") && !name.startsWith("map<")).toList();
 		default -> List.of();
@@ -56,6 +58,7 @@ public interface IdSource {
 			case MOLANG_QUERY -> Component.translatableWithFallback("ucm.editor.query." + id, id);
 			case MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_RANDOM -> Component.translatable("ucm.editor.function." + id);
 			case SLOT -> Component.translatable("ucm.editor.slot." + id);
+			case SLOT_GROUP -> Component.translatable("ucm.editor.slot_group." + id);
 			case OPERATION -> Component.translatable("ucm.editor.operation." + id);
 			case COMBINE -> Component.translatable("ucm.editor.combine." + id);
 			default -> Component.literal(id);

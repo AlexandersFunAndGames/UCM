@@ -117,9 +117,14 @@ public final class Hits {
 	}
 
 	public static float reach(Player player, @Nullable Weapon weapon, Move.Hit hit) {
-		if (hit.area().range() > 0) return hit.area().range();
+		return hit.area().range() > 0 ? hit.area().range() : reach(player, weapon, hit.hand());
+	}
+
+	public static float reach(LivingEntity holder, @Nullable Weapon weapon, InteractionHand hand) {
 		if (weapon != null && weapon.reach() > 0) return weapon.reach();
-		AttributeInstance range = handAttribute(player, Attributes.ENTITY_INTERACTION_RANGE, hit.hand());
+		AttributeInstance range = holder instanceof Player player ? handAttribute(player, Attributes.ENTITY_INTERACTION_RANGE, hand)
+			: holder.getAttribute(Attributes.ENTITY_INTERACTION_RANGE);
+		if (range == null) return (float) Attributes.ENTITY_INTERACTION_RANGE.value().getDefaultValue();
 		AttributeModifier creative = range.getModifier(CREATIVE_REACH);
 		return (float) (creative == null ? range.getValue() : range.getValue() - creative.amount());
 	}

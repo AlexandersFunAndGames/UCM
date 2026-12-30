@@ -54,6 +54,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.event.EventHooks;
@@ -172,8 +173,13 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
-	public Moves moves(Player player) {
-		return player.level().isClientSide ? ClientMoves.moves(player) : Scripts.current().moves();
+	public Moves moves(LivingEntity holder) {
+		return holder.level().isClientSide ? ClientMoves.moves(holder) : Scripts.current().moves();
+	}
+
+	@Override
+	public ItemAttributeModifiers defaultModifiers(ItemStack stack) {
+		return stack.getItem().getDefaultAttributeModifiers(stack);
 	}
 
 	@Override
