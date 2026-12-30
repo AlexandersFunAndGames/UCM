@@ -38,7 +38,18 @@ public final class EffectLife {
 	// null when the effect has no dir values
 	@Nullable
 	public Vec3 direction() {
-		Float x = context.values.get("dir_x"), y = context.values.get("dir_y"), z = context.values.get("dir_z");
+		return vector("dir");
+	}
+
+	// same for the normal values
+	@Nullable
+	public Vec3 normal() {
+		return vector("normal");
+	}
+
+	@Nullable
+	private Vec3 vector(String name) {
+		Float x = context.values.get(name + "_x"), y = context.values.get(name + "_y"), z = context.values.get(name + "_z");
 		return x == null || y == null || z == null ? null : new Vec3(x, y, z);
 	}
 

@@ -51,6 +51,11 @@ final class EffectParser {
 	private static final Set<String> ENTITY_KEYS = keys("look", "color", "strength", "fade_in", "length", "fade_out", "pulse", "pulse_depth", "blend",
 		"texture", "size", "scroll", "every", "linger", "hand", "who");
 
+	private static final Set<String> WORLD_KEYS = keys("look", "anchor", "hand", "offset", "strength", "length", "fade_out");
+	static {
+		WORLD_KEYS.addAll(EffectFile.World.Look.ALL_KEYS);
+	}
+
 	private static Set<String> keys(String... own) {
 		Set<String> keys = new HashSet<>(List.of(own));
 		keys.addAll(List.of("type", "time", "material", "except_material", "weapon", "except_weapon"));
@@ -117,7 +122,8 @@ final class EffectParser {
 		if (type.equals("screen")) return screen(layer, at + ".");
 		if (type.equals("entity")) return entity(layer, at + ".");
 		if (type.equals("photon")) return photon(layer, at + ".");
-		return parser.fail(at + ".type", "use one of sound, particle, trail, hitstop, flash, camera, screen, entity, photon");
+		if (type.equals("world")) return world(layer, at + ".");
+		return parser.fail(at + ".type", "use one of sound, particle, trail, hitstop, flash, camera, screen, entity, photon, world");
 	}
 
 	private EffectFile.Sound sound(JsonObject json, String at) {
@@ -400,6 +406,56 @@ final class EffectParser {
 			pair(json, at, "scroll", new Vec2(0.2F, 0.2F), -FASTEST_SCROLL, FASTEST_SCROLL, "expected two numbers from -10 to 10 like [0.2, 0.4]"),
 			ranged(json, at, "every", 0.08F, 0.02F, 1), ranged(json, at, "linger", 0.3F, 0.05F, 3),
 			hand(json, at), who(json, at));
+	}
+
+	@Nullable
+	private EffectFile.World world(JsonObject json, String at) {
+		checkKeys(json, at, WORLD_KEYS);
+		EffectFile.World.Look look = named(EffectFile.World.Look.values(), json.get("look"));
+		if (look == null) return parser.fail(at + "look", "use \"ring\", \"cracks\", \"decal\", \"debris\" or \"beam\"");
+		for (String key : json.keySet()) {
+			if (EffectFile.World.Look.ALL_KEYS.contains(key) && !look.takes(key))
+				parser.fail(at + key, "the " + look.name().toLowerCase(Locale.ROOT) + " look doesn't use " + key);
+		}
+		boolean ring = look == EffectFile.World.Look.RING, decal = look == EffectFile.World.Look.DECAL, beam = look == EffectFile.World.Look.BEAM;
+		if (beam && !json.has("to")) parser.fail(at + "to", "a beam needs its other end, like \"contact\"");
+		String facing = json.get("facing") instanceof JsonPrimitive p ? p.getAsString() : "";
+		if (json.has("facing") && !facing.equals("surface") && !facing.equals("camera")) parser.fail(at + "facing", "use \"surface\" or \"camera\"");
+		EffectFile.Who endOn = named(new EffectFile.Who[]{EffectFile.Who.SELF, EffectFile.Who.SOURCE}, json.get("to_on"));
+		if (json.has("to_on") && endOn == null) parser.fail(at + "to_on", "use \"self\" or \"source\"");
+		EffectFile.World.Spin spin = EffectFile.World.Spin.RANDOM;
+		float degrees = 0;
+		if (json.has("turn")) {
+			String turn = json.get("turn") instanceof JsonPrimitive p ? p.getAsString() : "";
+			if (turn.equals("swing")) {
+				spin = EffectFile.World.Spin.SWING;
+				if (!values.defaults().keySet().containsAll(List.of("dir_x", "dir_y", "dir_z")))
+					parser.fail(at + "turn", "declare dir_x, dir_y and dir_z under values to turn with the swing");
+			} else if (!turn.equals("random")) {
+				if (json.get("turn") instanceof JsonPrimitive p && p.isNumber() && Math.abs(p.getAsFloat()) <= 360) {
+					spin = EffectFile.World.Spin.FIXED;
+					degrees = p.getAsFloat();
+				} else parser.fail(at + "turn", "use degrees from -360 to 360, \"random\" or \"swing\"");
+			}
+		}
+		// a ring and a beam can do without one
+		ResourceLocation texture = decal || json.has("texture")
+			? parser.id(json.get("texture"), at + "texture", ResourceLocation.DEFAULT_NAMESPACE) : null;
+		float fadeIn = seconds(json, at, "fade_in", LONGEST_SCREEN_FADE), length = seconds(json, at, "length", LONGEST),
+			fadeOut = ranged(json, at, "fade_out", 0.3F, 0, LONGEST_FADE);
+		checkLasts(fadeIn + length + fadeOut, at);
+		return new EffectFile.World(seconds(json, at, "time", LONGEST), filter(json, at), look,
+			anchor(json, at, "anchor", EffectFile.Anchor.Point.ENTITY), hand(json, at), three(json, at, "offset", CustomParticle.MAX_PATH),
+			number(json, at, "strength", 1, 0, 1), fadeIn, length, fadeOut, color(json, at, "color", 0xFFFFFF),
+			blend(json, at, EffectFile.Blend.NORMAL), flag(json, at, "glow"), texture,
+			// to is a radius on a ring and an anchor on a beam
+			ranged(json, at, "from", 0, 0, 64), ring ? ranged(json, at, "to", 4, 0, 64) : 4,
+			ranged(json, at, "width", beam ? 0.1F : 0.5F, 0.01F, beam ? 4 : 16), facing.equals("camera"),
+			ranged(json, at, "radius", look == EffectFile.World.Look.DEBRIS ? 3 : 2, 0.5F, 8), ranged(json, at, "size", 1, 0.1F, 16), spin, degrees,
+			ranged(json, at, "height", 0.5F, 0.05F, 3), beam ? anchor(json, at, "to", null) : null,
+			endOn == null ? EffectFile.Who.SELF : endOn,
+			ranged(json, at, "scroll", 0, -FASTEST_SCROLL, FASTEST_SCROLL), ranged(json, at, "jagged", 0, 0, 2),
+			ranged(json, at, "every", 0.05F, 0.02F, 5));
 	}
 
 	private Vec2 pair(JsonObject json, String at, String key, Vec2 fallback, float min, float max, String expected) {

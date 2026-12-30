@@ -469,6 +469,55 @@ public class EffectTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void worldLayersLoadOrSayWhy(GameTestHelper helper) {
+		String one = "{\"layers\": [{\"type\": \"world\", %s}]}";
+		Scripts scripts = MoveTests.load(helper, "effects/looks", """
+				{"layers": [
+					{"type": "world", "look": "ring"},
+					{"type": "world", "look": "cracks"},
+					{"type": "world", "look": "decal", "texture": "mypack:scorch"},
+					{"type": "world", "look": "debris"},
+					{"type": "world", "look": "beam", "to": "contact"}]}""",
+			"effects/bare", one.formatted("\"length\": 1"),
+			"effects/look", one.formatted("\"look\": \"wave\""),
+			"effects/colored", one.formatted("\"look\": \"cracks\", \"color\": \"#ff0000\""),
+			"effects/picture", one.formatted("\"look\": \"debris\", \"texture\": \"mypack:scorch\""),
+			"effects/missing", one.formatted("\"look\": \"decal\""),
+			"effects/end", one.formatted("\"look\": \"beam\""),
+			"effects/wide", one.formatted("\"look\": \"cracks\", \"radius\": 9"),
+			"effects/swing", one.formatted("\"look\": \"decal\", \"texture\": \"mypack:scorch\", \"turn\": \"swing\""),
+			"effects/jagged", one.formatted("\"look\": \"ring\", \"jagged\": 1"),
+			"effects/never", one.formatted("\"look\": \"ring\", \"fade_out\": 0"));
+		Map<String, String> errors = new HashMap<>();
+		scripts.errors().forEach(error -> errors.put(error.file().getPath(), error.path()));
+		Map<String, String> wanted = new HashMap<>();
+		Map.of("bare", "look", "look", "look", "colored", "color", "picture", "texture", "missing", "texture", "end", "to", "wide", "radius",
+			"swing", "turn", "jagged", "jagged", "never", "length").forEach((file, key) -> wanted.put("effects/" + file, "layers[0]." + key));
+		helper.assertValueEqual(wanted, errors, "files with errors");
+		EffectFile looks = scripts.effects().get(ResourceLocation.parse("ucmgametest:looks"));
+		List<EffectFile.World> layers = looks.layers().stream().map(EffectFile.World.class::cast).toList();
+		helper.assertValueEqual(List.of(EffectFile.World.Look.values()), layers.stream().map(EffectFile.World::look).toList(), "looks");
+		EffectFile.World ring = layers.get(0), cracks = layers.get(1), decal = layers.get(2), debris = layers.get(3), beam = layers.get(4);
+		helper.assertValueEqual(EffectFile.Anchor.Point.ENTITY, ring.anchor(), "default anchor");
+		helper.assertValueEqual(1F, ring.strength().number(), "default strength");
+		helper.assertValueEqual(List.of(0F, 0F, 0.3F), List.of(ring.fadeIn(), ring.length(), ring.fadeOut()), "default times");
+		helper.assertValueEqual(0xFFFFFF, ring.color(), "default color");
+		helper.assertValueEqual(EffectFile.Blend.NORMAL, ring.blend(), "default blend");
+		helper.assertValueEqual(false, ring.glow(), "default glow");
+		helper.assertValueEqual(List.of(0F, 4F, 0.5F), List.of(ring.from(), ring.to(), ring.width()), "default ring");
+		helper.assertValueEqual(false, ring.facesCamera(), "default facing");
+		helper.assertValueEqual(2F, cracks.radius(), "default cracks radius");
+		helper.assertValueEqual(1F, decal.size(), "default size");
+		helper.assertValueEqual(EffectFile.World.Spin.RANDOM, decal.spin(), "default turn");
+		helper.assertValueEqual(List.of(3F, 0.5F), List.of(debris.radius(), debris.height()), "default debris");
+		helper.assertValueEqual(EffectFile.Anchor.Point.CONTACT, beam.end(), "to");
+		helper.assertValueEqual(EffectFile.Who.SELF, beam.endOn(), "default to_on");
+		helper.assertValueEqual(List.of(0.1F, 0F, 0F, 0.05F), List.of(beam.width(), beam.scroll(), beam.jagged(), beam.every()), "default beam");
+		helper.assertTrue(looks.json().toString().contains("\"world\""), "clients aren't sent the world layer");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
 	public static void entityLayersLoadOrSayWhy(GameTestHelper helper) {
 		Scripts scripts = MoveTests.load(helper, "effects/looks", """
 				{"layers": [

@@ -58,6 +58,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.entity_effects")
 		.define("entity_effects", true);
 
+	public static final ModConfigSpec.BooleanValue WORLD_EFFECTS = BUILDER
+		.comment("Effects can crack blocks, make them jump and draw things in the world. No block really changes. Off hides all of it")
+		.translation("ucm.configuration.world_effects")
+		.define("world_effects", true);
+
 	public static final ModConfigSpec.BooleanValue PHOTON_EFFECTS = BUILDER
 		.comment("Effects can play Photon particle effects when Photon is installed. Off hides them")
 		.translation("ucm.configuration.photon_effects")

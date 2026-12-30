@@ -5,10 +5,10 @@ import com.alexander.ucm.effect.EffectLife;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 
-// a running screen or entity layer
+// a running screen, entity or world layer
 public abstract class FadedLayer<T extends EffectFile.Fading> {
 	final T layer;
-	private final boolean held;
+	final boolean held;
 	private int age;
 	private int stoppedAt = -1;
 	private float set, fade, strength, lastFade, lastStrength;
@@ -40,6 +40,11 @@ public abstract class FadedLayer<T extends EffectFile.Fading> {
 		if (stoppedAt < 0) stoppedAt = age;
 	}
 
+	// infinity until stopped
+	float stoppedSeconds() {
+		return stoppedAt < 0 ? Float.POSITIVE_INFINITY : stoppedAt / 20F;
+	}
+
 	void tick() {
 		age++;
 		lastFade = fade;
@@ -48,7 +53,7 @@ public abstract class FadedLayer<T extends EffectFile.Fading> {
 	}
 
 	private void update() {
-		fade = layer.envelope(age / 20F, held, stoppedAt < 0 ? Float.POSITIVE_INFINITY : stoppedAt / 20F);
+		fade = layer.envelope(age / 20F, held, stoppedSeconds());
 		strength = shape(set, age / 20F);
 	}
 
@@ -59,6 +64,15 @@ public abstract class FadedLayer<T extends EffectFile.Fading> {
 	// fade times strength, smooth between ticks
 	public float amount() {
 		return Mth.lerp(partial(), lastFade * lastStrength, fade * strength);
+	}
+
+	// fade times strength as of the last tick
+	float current() {
+		return fade * strength;
+	}
+
+	float strength() {
+		return Mth.lerp(partial(), lastStrength, strength);
 	}
 
 	float seconds() {

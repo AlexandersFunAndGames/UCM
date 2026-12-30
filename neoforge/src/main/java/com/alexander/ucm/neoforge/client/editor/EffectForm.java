@@ -37,7 +37,7 @@ import java.util.stream.Stream;
 class EffectForm {
 	private static final int MOST_LAYERS = 16;
 	private static final String SOUND = "minecraft:ui.button.click", PARTICLE = "minecraft:flame";
-	private static final List<String> TYPES = List.of("sound", "particle", "trail", "hitstop", "flash", "camera", "screen", "entity", "photon");
+	private static final List<String> TYPES = List.of("sound", "particle", "trail", "hitstop", "flash", "camera", "screen", "entity", "photon", "world");
 	private static final List<String> FILTERS = List.of("material", "except_material", "weapon", "except_weapon");
 	static final List<String> WHO = List.of("self", "source", "both");
 	private static final List<String> ANCHORS = List.of("entity", "hand", "blade_base", "blade_tip", "contact", "bone");
@@ -75,7 +75,7 @@ class EffectForm {
 			UIElement add = line();
 			add.addChildren(adder("sound", SOUND), adder("particle", PARTICLE), adder("trail", null), adder("hitstop", null),
 				adder("flash", null), adder("camera", null), adder("screen", null),
-				adder("entity", null), adder("photon", null));
+				adder("entity", null), adder("photon", null), adder("world", null));
 			form.addChild(add);
 		}
 		return form;
@@ -127,6 +127,7 @@ class EffectForm {
 			case "screen" -> ScreenRows.add(this, column, i, layer);
 			case "entity" -> EntityRows.add(this, column, i, layer);
 			case "photon" -> PhotonRows.add(this, column, i, layer);
+			case "world" -> WorldRows.add(this, column, i, layer);
 			default -> column.addChild(BlockView.rawBox(layer));
 		}
 		if (known) filters(column, i, layer);
@@ -152,7 +153,7 @@ class EffectForm {
 		row(column, "time", number(i, layer, "time", "0"));
 		row(column, "particle", particles(i, layer.get("particle")));
 		row(column, "count", number(i, layer, "count", "1"));
-		anchor(column, i, layer, "anchor", "entity");
+		anchor(column, i, layer, "effects", "anchor", "entity");
 		row(column, "hand", option(i, "hand", layer.get("hand"), HANDS, "ucm.editor.hand."));
 		three(column, i, layer, "offset");
 		three(column, i, layer, "spread");
@@ -167,8 +168,8 @@ class EffectForm {
 	private void trail(UIElement column, int i, JsonObject layer) {
 		row(column, "time", number(i, layer, "time", "0"));
 		row(column, "length", number(i, layer, "length", "0"));
-		anchor(column, i, layer, "from", "blade_base");
-		anchor(column, i, layer, "to", "blade_tip");
+		anchor(column, i, layer, "effects", "from", "blade_base");
+		anchor(column, i, layer, "effects", "to", "blade_tip");
 		row(column, "hand", option(i, "hand", layer.get("hand"), HANDS, "ucm.editor.hand."));
 		row(column, "edge", option(i, "edge", layer.get("edge"), EDGES, "ucm.editor.effects.edge."));
 		row(column, "color", color(i, "color", layer.get("color"), Component.literal("#ffffff")));
@@ -300,7 +301,7 @@ class EffectForm {
 	}
 
 	// a point is its name, or an object once it has an offset. a bone is always an object
-	void anchor(UIElement column, int i, JsonObject layer, String key, String unset) {
+	void anchor(UIElement column, int i, JsonObject layer, String folder, String key, String unset) {
 		String path = "layers[" + i + "]." + key;
 		JsonElement value = layer.get(key);
 		JsonObject object = value instanceof JsonObject o ? o : null;
@@ -308,8 +309,9 @@ class EffectForm {
 		boolean moved = object != null && object.get("point") instanceof JsonPrimitive p && HELD.contains(p.getAsString());
 		String current = bone != null ? "bone" : moved ? object.get("point").getAsString()
 			: value == null ? unset : value instanceof JsonPrimitive p ? p.getAsString() : "";
-		if (bone == null && !moved && (current.equals("bone") || !ANCHORS.contains(current))) {
-			row(column, key, raw(path, value));
+		// an empty unset has no default, a missing one starts blank
+		if (bone == null && !moved && (value != null || !unset.isEmpty()) && (current.equals("bone") || !ANCHORS.contains(current))) {
+			column.addChild(Header.row(folder, key, raw(path, value)));
 			return;
 		}
 		Selector<String> selector = new Header(view).picker(ANCHORS, current, "ucm.editor.effects.anchor.", picked -> {
@@ -323,7 +325,7 @@ class EffectForm {
 			view.edited(true);
 		});
 		view.fields.put(path, selector);
-		row(column, key, selector);
+		column.addChild(Header.row(folder, key, selector));
 		if (HELD.contains(current)) offset(column, path, "item_offset", object == null ? null : object.get("offset"), written -> {
 			if (written == null) {
 				set(i, key, current.equals(unset) ? null : new JsonPrimitive(current));
@@ -708,6 +710,10 @@ class EffectForm {
 		if (picked != null) layer.addProperty(type, picked);
 		// a one shot with length 0 shows nothing
 		if (type.equals("trail")) layer.addProperty("length", 0.35);
+		if (type.equals("world")) {
+			layer.addProperty("look", "ring");
+			layer.addProperty("length", 0.5);
+		}
 		if (type.equals("screen") || type.equals("entity")) {
 			layer.addProperty("look", "tint");
 			layer.addProperty("length", 0.5);

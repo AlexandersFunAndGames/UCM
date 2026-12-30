@@ -47,6 +47,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 public final class ClientEffects {
 	private static final List<Running> running = new ArrayList<>();
@@ -154,17 +156,21 @@ public final class ClientEffects {
 		Trails.tick();
 		ScreenEffects.tick();
 		EntityLooks.tick();
+		WorldEffects.tick();
 		if (photon()) PhotonCompat.tick();
 		running.removeIf(effect -> !effect.tick());
 	}
 
 	// ticks come before the frame that knows where the anchors are
 	public static void frameDrawn() {
-		for (Waiting next : waiting) {
-			if (next.spot.drawn()) next.effect.spawn(next.layer, next.spot.world());
+		waiting.removeIf(next -> {
+			boolean drawn = next.spot.drawn();
+			if (drawn) next.then.accept(next.spot.world());
+			else if (next.stays.getAsBoolean()) return false;
 			next.spot.stop();
-		}
-		waiting.clear();
+			return true;
+		});
+		WorldEffects.frameDrawn();
 		if (photon()) PhotonCompat.frame();
 		// last, effects it queues wait for the next frame
 		BladeContacts.frame();
@@ -177,6 +183,7 @@ public final class ClientEffects {
 		Trails.clear();
 		ScreenEffects.clear();
 		EntityLooks.clear();
+		WorldEffects.clear();
 		AnchorPoints.clear();
 		PoseHold.clear();
 		HitFlash.clear();
@@ -193,7 +200,7 @@ public final class ClientEffects {
 		return ModList.get().isLoaded("photon");
 	}
 
-	private record Waiting(Running effect, EffectFile.Particles layer, AnchorPoints.Spot spot) {
+	private record Waiting(AnchorPoints.Spot spot, Consumer<Vec3> then, BooleanSupplier stays) {
 	}
 
 	// end is the age it stops laying at
@@ -308,11 +315,7 @@ public final class ClientEffects {
 				if (age != start && !again || !wanted(layer)) continue;
 				switch (layer) {
 					case EffectFile.Sound sound -> play(sound);
-					case EffectFile.Particles particles -> {
-						if (particles.anchor() == EffectFile.Anchor.Point.CONTACT) spawn(particles, at == null ? position() : at);
-						else if (anchor == null || particles.anchor() == EffectFile.Anchor.Point.ENTITY) spawn(particles, position());
-						else waiting.add(new Waiting(this, particles, AnchorPoints.follow(anchor, particles.hand(), particles.anchor(), EffectFile.Edge.MIDDLE)));
-					}
+					case EffectFile.Particles particles -> startPoint(particles.anchor(), particles.hand(), from -> spawn(particles, from), () -> false);
 					case EffectFile.Trail trail -> lay(trail);
 					case EffectFile.Hitstop hitstop -> HitFeel.hitstop(hitstop, anchor, source, life.get(hitstop.length()));
 					case EffectFile.Flash flash -> HitFeel.flash(flash, anchor, source, life.get(flash.strength()));
@@ -341,7 +344,36 @@ public final class ClientEffects {
 				case EffectFile.EntityLook look -> {
 					for (Entity entity : HitFeel.who(look.who(), anchor, source)) faded.add(EntityLooks.show(entity, look, held, since, life));
 				}
+				case EffectFile.World world -> showWorld(world, since);
 			}
+		}
+
+		private void showWorld(EffectFile.World layer, int since) {
+			// a beam follows its ends and waits for them itself
+			if (layer.look() == EffectFile.World.Look.BEAM) {
+				place(layer, since, layer.anchor() == EffectFile.Anchor.Point.CONTACT && at != null ? at : position());
+				return;
+			}
+			int began = age;
+			// held rings, cracks and decals wait until their spot is drawn
+			boolean waits = held && layer.look() != EffectFile.World.Look.DEBRIS;
+			startPoint(layer.anchor(), layer.hand(), from -> place(layer, since + Math.max(0, age - began - 1), from),
+				() -> waits && stoppedAt < 0);
+		}
+
+		// a bone or blade is only known once the frame drew it
+		private void startPoint(EffectFile.Anchor point, InteractionHand hand, Consumer<Vec3> then, BooleanSupplier stays) {
+			if (point == EffectFile.Anchor.Point.CONTACT) then.accept(at == null ? position() : at);
+			else if (anchor == null || point == EffectFile.Anchor.Point.ENTITY) then.accept(position());
+			else waiting.add(new Waiting(AnchorPoints.follow(anchor, hand, point, EffectFile.Edge.MIDDLE), then, stays));
+		}
+
+		private void place(EffectFile.World layer, int since, Vec3 from) {
+			// stopped before its spot was drawn, nothing would stop this one anymore
+			if (held && stoppedAt >= 0) return;
+			Vec3 contact = at == null ? position() : at;
+			WorldEffects.Shown next = WorldEffects.show(layer, from, contact, held, since, life, anchor, source);
+			if (next != null) faded.add(next);
 		}
 
 		private void lay(EffectFile.Trail layer) {

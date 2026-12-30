@@ -10,6 +10,7 @@ import com.alexander.ucm.neoforge.client.HitFlash;
 import com.alexander.ucm.neoforge.client.PostEffects;
 import com.alexander.ucm.neoforge.client.ScreenEffects;
 import com.alexander.ucm.neoforge.client.Trails;
+import com.alexander.ucm.neoforge.client.WorldEffects;
 import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.WorldAssets;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
@@ -89,6 +90,7 @@ public class UCMNeoForgeClient {
 		modEventBus.addListener(Trails::register);
 		modEventBus.addListener(WorldAssets::register);
 		modEventBus.addListener(PostEffects::reload);
+		modEventBus.addListener(WorldEffects::reload);
 		modEventBus.addListener(RegisterGuiLayersEvent.class, event -> event.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, ScreenEffects.ID, ScreenEffects::draw));
 		if (ModList.get().isLoaded("punchy")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(PunchyCompat::register));
 		if (ModList.get().isLoaded("entity_model_features")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(EmfCompat::register));
@@ -200,6 +202,7 @@ public class UCMNeoForgeClient {
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
 				Afterimages.world(event);
 				Trails.world(event);
+				WorldEffects.draw(event);
 			}
 			// fancy rain and clouds draw after particles, the depth from cover() keeps them off the body
 			if (event.getStage() == (Minecraft.useShaderTransparency() ? RenderLevelStageEvent.Stage.AFTER_LEVEL : RenderLevelStageEvent.Stage.AFTER_PARTICLES))

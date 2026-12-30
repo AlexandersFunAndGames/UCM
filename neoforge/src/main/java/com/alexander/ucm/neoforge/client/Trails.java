@@ -126,7 +126,7 @@ public final class Trails {
 	private static RenderType type(Look look) {
 		var state = RenderType.CompositeState.builder()
 			.setShaderState(SHADER)
-			.setTextureState(new RenderStateShard.TextureStateShard(look.textured ? TextureAtlas.LOCATION_PARTICLES : PLAIN, false, false))
+			.setTextureState(new RenderStateShard.TextureStateShard(look.texture, false, false))
 			.setTransparencyState(look.blend == EffectFile.Blend.ADD ? RenderStateShard.LIGHTNING_TRANSPARENCY : RenderStateShard.TRANSLUCENT_TRANSPARENCY)
 			.setLightmapState(RenderStateShard.LIGHTMAP)
 			.setCullState(RenderStateShard.NO_CULL)
@@ -137,7 +137,41 @@ public final class Trails {
 		return RenderType.create("ucm_trail", DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 1536, state.createCompositeState(false));
 	}
 
-	private record Look(boolean textured, EffectFile.Blend blend, boolean hand) {
+	// the trail shader without ramp, rim or ragged edge for flat world looks, plain color without a particle sprite
+	// end the batch before asking again, the uniforms are shared
+	static RenderType flat(@Nullable ResourceLocation particle, EffectFile.Blend blend) {
+		TextureAtlasSprite sprite = particleSprite(particle);
+		sprite(sprite);
+		return flatType(sprite == null ? PLAIN : TextureAtlas.LOCATION_PARTICLES, blend);
+	}
+
+	// a whole image, like a decal's
+	static RenderType image(ResourceLocation texture, EffectFile.Blend blend) {
+		sprite(null);
+		return flatType(texture, blend);
+	}
+
+	private static RenderType flatType(ResourceLocation texture, EffectFile.Blend blend) {
+		shader.safeGetUniform("RampSize").set(0F);
+		shader.safeGetUniform("Rim").set(0F);
+		shader.safeGetUniform("Ragged").set(0F);
+		return TYPES.apply(new Look(texture, blend, false));
+	}
+
+	@Nullable
+	private static TextureAtlasSprite particleSprite(@Nullable ResourceLocation id) {
+		if (id == null) return null;
+		TextureAtlas atlas = (TextureAtlas) Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES);
+		return atlas.getSprite(id);
+	}
+
+	// the shader gets 0 to 1 along and across, a whole image needs no sprite
+	private static void sprite(@Nullable TextureAtlasSprite sprite) {
+		if (sprite == null) shader.safeGetUniform("Sprite").set(0F, 0F, 1F, 1F);
+		else shader.safeGetUniform("Sprite").set(sprite.getU0(), sprite.getV0(), sprite.getU1(), sprite.getV1());
+	}
+
+	private record Look(ResourceLocation texture, EffectFile.Blend blend, boolean hand) {
 	}
 
 	private record Strip(Ribbon ribbon, boolean hand) {
@@ -216,12 +250,8 @@ public final class Trails {
 		private void draw(boolean hand, Vec3 camera) {
 			if (strips.stream().noneMatch(strip -> strip.hand == hand)) return;
 			Minecraft minecraft = Minecraft.getInstance();
-			TextureAtlasSprite sprite = null;
-			if (layer.texture() != null) {
-				TextureAtlas atlas = (TextureAtlas) minecraft.getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES);
-				sprite = atlas.getSprite(layer.texture());
-			}
-			RenderType type = TYPES.apply(new Look(sprite != null, layer.blend(), hand));
+			TextureAtlasSprite sprite = particleSprite(layer.texture());
+			RenderType type = TYPES.apply(new Look(sprite != null ? TextureAtlas.LOCATION_PARTICLES : PLAIN, layer.blend(), hand));
 			MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
 			surface(sprite);
 			for (Strip strip : strips) {
@@ -243,9 +273,7 @@ public final class Trails {
 
 		// the parts of the look that are the same for every strip
 		private void surface(TextureAtlasSprite sprite) {
-			// the shader gets 0 to 1 along and across, white.png is white everywhere
-			if (sprite == null) shader.safeGetUniform("Sprite").set(0F, 0F, 1F, 1F);
-			else shader.safeGetUniform("Sprite").set(sprite.getU0(), sprite.getV0(), sprite.getU1(), sprite.getV1());
+			sprite(sprite);
 			// a float holds a whole 0xRRGGBB
 			float[] stops = new float[8];
 			for (int i = 0; i < layer.ramp().size(); i++) stops[i] = layer.ramp().get(i);

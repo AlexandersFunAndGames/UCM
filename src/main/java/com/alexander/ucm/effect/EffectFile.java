@@ -24,6 +24,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 // times are in seconds
 public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> layers, AnimationValues values) {
@@ -212,6 +214,39 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 		// what the strength is multiplied by, pulse is in beats per second
 		public static float pulse(float age, float pulse, float depth) {
 			return 1 - depth * (1 - Mth.cos(age * pulse * Mth.TWO_PI)) / 2;
+		}
+	}
+
+	// a mark or shape drawn in the level where the effect plays. colors are 0xRRGGBB, widths, sizes, radii and height are in blocks
+	// each look only reads its own fields, the rest hold their defaults. from and to are the ring's radius, end is the beam's far end
+	public record World(float time, Filter filter, Look look, Anchor anchor, InteractionHand hand, Three offset, FormulaNumber strength, float fadeIn,
+			float length, float fadeOut, int color, Blend blend, boolean glow, @Nullable ResourceLocation texture, float from, float to, float width,
+			boolean facesCamera, float radius, float size, Spin spin, float degrees, float height, @Nullable Anchor end, Who endOn, float scroll,
+			float jagged, float every) implements Fading {
+		public enum Look {
+			RING("fade_in", "color", "blend", "glow", "texture", "from", "to", "width", "facing"),
+			CRACKS("fade_in", "radius"),
+			DECAL("fade_in", "color", "blend", "glow", "texture", "size", "turn"),
+			DEBRIS("glow", "radius", "height"),
+			BEAM("fade_in", "color", "blend", "glow", "texture", "to", "width", "to_on", "scroll", "jagged", "every");
+
+			public static final Set<String> ALL_KEYS = Stream.of(values()).flatMap(look -> look.keys.stream()).collect(Collectors.toUnmodifiableSet());
+
+			// the keys only some looks have
+			private final Set<String> keys;
+
+			Look(String... keys) {
+				this.keys = Set.of(keys);
+			}
+
+			public boolean takes(String key) {
+				return keys.contains(key);
+			}
+		}
+
+		// how a decal is turned, degrees only counts for fixed
+		public enum Spin {
+			FIXED, RANDOM, SWING
 		}
 	}
 
