@@ -73,6 +73,8 @@ public abstract class ModelPartMixin implements BakedPart {
 
 	@Override
 	public void ucm$pose(PoseStack pose) {
+		// still posed if a cancel skipped our TAIL
+		ucm$unpose();
 		Bone posed = ModelAnimator.pose((ModelPart) (Object) this);
 		MobPose.drawn((ModelPart) (Object) this, pose);
 		AnchorPoints.part((ModelPart) (Object) this, pose);

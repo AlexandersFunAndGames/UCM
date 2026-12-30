@@ -35,6 +35,7 @@ public final class ModelAnimator {
 	private static final Map<Object, Map<String, Bone>> BONES = new MapMaker().weakKeys().makeMap();
 	private static final Map<EntityType<?>, Set<ResourceLocation>> WARNED = new HashMap<>();
 	private static final Vector3f VALUE = new Vector3f();
+	private static final List<BakedPart> POSED_PARTS = new ArrayList<>();
 	public static final Set<String> ITEMS = Set.of("right_item", "left_item");
 	static final Map<String, String> OUTER = Map.of("right_sleeve", "right_arm", "left_sleeve", "left_arm",
 		"right_pants", "right_leg", "left_pants", "left_leg", "jacket", "body", "hat", "head");
@@ -269,6 +270,9 @@ public final class ModelAnimator {
 
 	public static void endDraw(@Nullable Draw previous) {
 		drawing = previous;
+		// a mod that cancels ModelPart.render skips the put back
+		POSED_PARTS.forEach(BakedPart::ucm$unpose);
+		POSED_PARTS.clear();
 	}
 
 	public static void skipParts() {
@@ -292,6 +296,7 @@ public final class ModelAnimator {
 			if (bone == null) {
 				bone = baked.ucm$bone();
 				bone.save();
+				POSED_PARTS.add(baked);
 				molang(drawing.entity(), drawing.partialTick());
 			}
 			MOLANG.values = p.values();

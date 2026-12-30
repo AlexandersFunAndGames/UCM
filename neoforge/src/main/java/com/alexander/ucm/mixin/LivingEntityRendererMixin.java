@@ -53,9 +53,15 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
 	private void ucm$follow(T entity, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, Operation<Void> original) {
 		Object outer = ModelAnimator.follow(null);
 		boolean armsOut = ModelAnimator.armsOut(false);
+		boolean nested = ucm$posed != null;
 		try {
 			original.call(entity, yaw, partialTick, pose, buffers, light);
 		} finally {
+			// here and not at TAIL, other mods cancel render halfway
+			if (!nested) {
+				ModelAnimator.restore(ucm$posed);
+				ucm$posed = null;
+			}
 			ModelAnimator.follow(outer);
 			ModelAnimator.armsOut(armsOut);
 		}
@@ -97,12 +103,6 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
 		ucm$posed = ModelAnimator.apply(model, entity, partialTick);
 		if (ucm$posed != null) ModelAnimator.follow(model);
 		MobPose.posed(model, entity, pose, layers);
-	}
-
-	@Inject(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At("TAIL"))
-	private void ucm$restore(T entity, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, CallbackInfo ci) {
-		ModelAnimator.restore(ucm$posed);
-		ucm$posed = null;
 	}
 
 	@WrapWithCondition(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
