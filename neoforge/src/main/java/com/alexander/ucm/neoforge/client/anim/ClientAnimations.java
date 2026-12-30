@@ -330,6 +330,27 @@ public final class ClientAnimations {
 		if (list != null) list.replaceAll(playing -> playing.freeze(at, ticks));
 	}
 
+	public static boolean frozen(int entity, double now) {
+		List<Playing> list = PLAYING.get(entity);
+		if (list == null) return false;
+		for (Playing playing : list) {
+			// the last swing can still fade out under a new one
+			if (!playing.over(now) && now > playing.held() && now < playing.until()) return true;
+		}
+		return false;
+	}
+
+	// ticks a freeze has put it behind, it catches up after
+	public static double lag(int entity, double now) {
+		List<Playing> list = PLAYING.get(entity);
+		if (list == null) return 0;
+		double lag = 0;
+		for (Playing playing : list) {
+			if (!playing.over(now)) lag = Math.max(lag, now - playing.shown(now));
+		}
+		return lag;
+	}
+
 	public static void thaw(int entity) {
 		List<Playing> list = PLAYING.get(entity);
 		if (list != null) list.replaceAll(Playing::thaw);

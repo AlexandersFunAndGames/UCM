@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
+import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -95,8 +96,8 @@ public final class Trails {
 		frame++;
 		Vec3 camera = event.getCamera().getPosition();
 		for (Laying trail : trails) {
-			// the ribbon waits with a blade frozen in a hitstop
-			if (PoseHold.held(trail.entity)) trail.waited += now - last;
+			// the ribbon waits with a frozen blade, your own hits freeze it without a PoseHold
+			if (PoseHold.held(trail.entity) || ClientAnimations.frozen(trail.entity.getId(), HitFeel.now())) trail.waited += now - last;
 			trail.strips.forEach(strip -> strip.ribbon.drop(trail.time()));
 			trail.strips.removeIf(strip -> strip.ribbon.size() == 0);
 			// an anchor out of view for a while ends its strip, or it would come back at full alpha
@@ -178,7 +179,7 @@ public final class Trails {
 	}
 
 	static final class Laying {
-		private final Entity entity;
+		final Entity entity;
 		private final EffectFile.Trail layer;
 		private final AnchorPoints.Spot from, to;
 		private final List<Strip> strips = new ArrayList<>();

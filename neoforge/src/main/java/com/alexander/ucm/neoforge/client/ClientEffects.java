@@ -9,6 +9,7 @@ import com.alexander.ucm.move.Touch;
 import com.alexander.ucm.neoforge.UCMAttachments;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
+import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.script.CustomParticle;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.compile.Parser;
@@ -373,8 +374,10 @@ public final class ClientEffects {
 				}
 			}
 			for (Ribboned trail : trails) {
-				if (age >= trail.end) trail.laying.stop();
-				more |= age - fadeTicks(trail.layer) < trail.end;
+				// a frozen swing still has the rest of its arc to go
+				double laid = age - ClientAnimations.lag(trail.laying.entity.getId(), HitFeel.now());
+				if (laid >= trail.end) trail.laying.stop();
+				more |= laid - fadeTicks(trail.layer) < trail.end;
 			}
 			age++;
 			return more;
