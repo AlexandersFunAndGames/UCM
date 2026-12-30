@@ -106,6 +106,19 @@ public final class FirstPerson {
 		return sum > 0.9999F ? 1 : sum;
 	}
 
+	// attacks with their own first person animation, vanilla or Punchy draws those hands
+	public static float handsWeight() {
+		LocalPlayer player = Minecraft.getInstance().player;
+		double now = now(player);
+		List<Playing> playing = ClientAnimations.playing(player.getId(), now);
+		if (playing == null) return 0;
+		float sum = 0;
+		for (Playing p : playing) {
+			if (p.firstPerson() != null && !p.model()) sum += p.weight(now);
+		}
+		return sum > 0.9999F ? 1 : sum;
+	}
+
 	public static float idleBob(Entity entity) {
 		if (entity != drawing) return 1;
 		return entity instanceof LocalPlayer player ? 1 - moveWeight(player) : 0;

@@ -3,6 +3,7 @@ package com.alexander.ucm.mixin;
 import com.alexander.ucm.neoforge.client.EntityGlows;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
+import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.alexander.ucm.neoforge.client.move.LocalAttacks;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -148,17 +149,18 @@ public abstract class ItemInHandRendererMixin {
 		if (item != null) item.transform(pose, 0, 0, 0);
 		FirstPerson.blend(entity, stack, context, left, pose);
 		AnchorPoints.item(entity, stack, context, left, pose);
+		SeeThrough.item(entity, stack, context, left, pose);
 		original.call(renderer, entity, stack, context, left, pose, buffers, light);
 	}
 
 	// the arm still has the angles it was drawn with
 	@Inject(method = "renderPlayerArm", at = @At("RETURN"))
 	private void ucm$fist(PoseStack pose, MultiBufferSource buffers, int light, float equip, float swing, HumanoidArm side, CallbackInfo ci) {
-		if (!AnchorPoints.wanted(minecraft.player)) return;
 		var renderer = (PlayerRenderer) minecraft.getEntityRenderDispatcher().<AbstractClientPlayer>getRenderer(minecraft.player);
 		pose.pushPose();
 		renderer.getModel().translateToHand(side, pose);
-		AnchorPoints.fist(minecraft.player, side, pose);
+		SeeThrough.arm(side, pose);
+		if (AnchorPoints.wanted(minecraft.player)) AnchorPoints.fist(minecraft.player, side, pose);
 		pose.popPose();
 	}
 }

@@ -5,6 +5,7 @@ import com.alexander.ucm.neoforge.client.Trails;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.PunchyCompat;
+import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -27,7 +28,12 @@ public abstract class GameRendererMixin {
 	private void ucm$seeThroughHands(ItemInHandRenderer renderer, float partialTick, PoseStack pose,
 		MultiBufferSource.BufferSource buffers, LocalPlayer player, int light, Operation<Void> original) {
 		if (FirstPerson.punchy()) PunchyCompat.seeThrough(() -> original.call(renderer, partialTick, pose, buffers, player, light), buffers);
-		else original.call(renderer, partialTick, pose, buffers, player, light);
+		else if (SeeThrough.on() && FirstPerson.handsWeight() > 0) {
+			// no first person item uses the sheets begin() would swap on fabulous
+			SeeThrough.begin(buffers);
+			original.call(renderer, partialTick, pose, buffers, player, light);
+			SeeThrough.endHands();
+		} else original.call(renderer, partialTick, pose, buffers, player, light);
 	}
 
 	// also runs with the gui hidden, the first person body still draws then

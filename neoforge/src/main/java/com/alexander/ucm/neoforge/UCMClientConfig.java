@@ -19,7 +19,7 @@ public final class UCMClientConfig {
 		.define("first_person_arms", false);
 
 	public static final ModConfigSpec.BooleanValue SEE_THROUGH = BUILDER
-		.comment("Your arms and weapon turn see-through while a first person model attack swings them across the middle of the screen")
+		.comment("Your arms and weapon turn see-through while a first person attack swings them across the middle of the screen")
 		.translation("ucm.configuration.see_through")
 		.define("see_through", true);
 

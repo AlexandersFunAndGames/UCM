@@ -146,7 +146,7 @@ public final class SeeThrough {
 		drawn = true;
 	}
 
-	static void endHands() {
+	public static void endHands() {
 		end();
 		composite();
 	}
@@ -206,8 +206,8 @@ public final class SeeThrough {
 
 	private static void draw(ShaderInstance program) {
 		float near = 1 - Mth.clamp((closest - NEAR) / (FAR - NEAR), 0, 1);
-		float body = FirstPerson.punchy() ? FirstPerson.moveWeight(Minecraft.getInstance().player) : FirstPerson.bodyWeight();
-		float strength = near * near * (3 - 2 * near) * body;
+		float body = FirstPerson.punchy() && FirstPerson.on() ? FirstPerson.moveWeight(Minecraft.getInstance().player) : FirstPerson.bodyWeight();
+		float strength = near * near * (3 - 2 * near) * Math.min(1, body + FirstPerson.handsWeight());
 		program.setSampler("Color", target.getColorTextureId());
 		program.setSampler("Depth", target.getDepthTextureId());
 		float opacity = UCMClientConfig.SEE_THROUGH.get() ? UCMClientConfig.SEE_THROUGH_OPACITY.get().floatValue() : 1;
@@ -232,9 +232,14 @@ public final class SeeThrough {
 			if (!FirstPerson.punchy() && !FirstPerson.showsArm(side)) continue;
 			pose.pushPose();
 			model.translateToHand(side, pose);
-			closest = Math.min(closest, nearest(pose.last().pose(), side == HumanoidArm.RIGHT ? RIGHT_ARM : LEFT_ARM));
+			arm(side, pose);
 			pose.popPose();
 		}
+	}
+
+	// the pose is already at the hand
+	public static void arm(HumanoidArm side, PoseStack pose) {
+		if (drawing) closest = Math.min(closest, nearest(pose.last().pose(), side == HumanoidArm.RIGHT ? RIGHT_ARM : LEFT_ARM));
 	}
 
 	public static void item(LivingEntity holder, ItemStack stack, ItemDisplayContext context, boolean left, PoseStack pose) {

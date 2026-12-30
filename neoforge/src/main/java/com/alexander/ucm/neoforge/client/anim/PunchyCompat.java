@@ -104,7 +104,7 @@ public final class PunchyCompat {
 	}
 
 	public static void seeThrough(Runnable hands, MultiBufferSource buffers) {
-		if (!SeeThrough.on() || !FirstPerson.on()) {
+		if (!SeeThrough.on() || !FirstPerson.on() && FirstPerson.handsWeight() == 0) {
 			hands.run();
 			return;
 		}
