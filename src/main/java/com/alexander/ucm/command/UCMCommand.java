@@ -6,20 +6,17 @@ import com.alexander.ucm.ai.AiEdit;
 import com.alexander.ucm.ai.GoalScript;
 import com.alexander.ucm.ai.ScriptBehavior;
 import com.alexander.ucm.ai.ScriptGoal;
-import com.alexander.ucm.anim.AnimationEvent;
-import com.alexander.ucm.anim.AnimationHitbox;
-import com.alexander.ucm.anim.AnimationTicks;
 import com.alexander.ucm.anim.NativeMoves;
 import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.attack.CanStart;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
-import com.alexander.ucm.event.ScriptEvent;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.CountedScript;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.node.Text;
@@ -85,38 +82,26 @@ public final class UCMCommand {
 
 	private static int errors(CommandSourceStack source) {
 		Scripts scripts = Scripts.current();
-		List<ScriptEvent> failing = new ArrayList<>();
+		List<CountedScript> failing = new ArrayList<>();
 		for (Trigger trigger : Triggers.REGISTRY) {
-			for (ScriptEvent event : scripts.events(trigger).all()) {
-				if (event.failures() > 0) failing.add(event);
-			}
+			failing.addAll(scripts.events(trigger).all());
 		}
-		scripts.states().values().stream().flatMap(StateFile::actions).filter(event -> event.failures() > 0).forEach(failing::add);
-		List<AnimationEvent> failingKeyframes = scripts.animationEvents().values().stream().flatMap(List::stream)
-			.filter(event -> event.failures() > 0).toList();
-		List<AnimationTicks> failingTicks = scripts.animationTicks().values().stream().flatMap(List::stream).filter(row -> row.failures() > 0).toList();
-		List<AnimationHitbox> failingHitboxes = scripts.animationHitboxes().values().stream().flatMap(List::stream)
-			.filter(hitbox -> hitbox.failures() > 0).toList();
+		scripts.states().values().stream().flatMap(StateFile::actions).forEach(failing::add);
+		scripts.animationEvents().values().forEach(failing::addAll);
+		scripts.animationTicks().values().forEach(failing::addAll);
+		scripts.animationHitboxes().values().forEach(failing::addAll);
+		failing.addAll(scripts.queries().values());
+		failing.removeIf(script -> script.failures() == 0);
 		List<GoalScript> failingGoals = scripts.goals().stream().filter(goal -> goal.failures() > 0).toList();
 		List<Attack> failingAttacks = scripts.attacks().attacks().values().stream()
 			.filter(attack -> attack.start().failures() > 0 || attack.canStart() != null && attack.canStart().failures() > 0).toList();
 		List<LoadError> errors = scripts.errorsWithoutTies(), warnings = scripts.warnings();
-		int rows = failing.size() + failingKeyframes.size() + failingTicks.size() + failingHitboxes.size();
 		List<Component> lines = new ArrayList<>();
 		for (LoadError error : errors) {
 			lines.add(copyable(Component.literal(error.toString()), error.toString()));
 		}
-		for (ScriptEvent event : failing) {
-			lines.add(eventFailure(event.failures(), event.firstFailure()));
-		}
-		for (AnimationEvent event : failingKeyframes) {
-			lines.add(eventFailure(event.failures(), event.firstFailure()));
-		}
-		for (AnimationTicks row : failingTicks) {
-			lines.add(eventFailure(row.failures(), row.firstFailure()));
-		}
-		for (AnimationHitbox hitbox : failingHitboxes) {
-			lines.add(eventFailure(hitbox.failures(), hitbox.firstFailure()));
+		for (CountedScript script : failing) {
+			lines.add(copyable(Component.translatable("commands.ucm.errors.event", script.failures(), script.firstFailure()), script.firstFailure()));
 		}
 		for (GoalScript goal : failingGoals) {
 			lines.add(copyable(Component.translatable("commands.ucm.errors.goal", goal.failures(), goal.firstFailure()), goal.firstFailure()));
@@ -135,7 +120,7 @@ public final class UCMCommand {
 			return 0;
 		}
 		source.sendSuccess(() -> Component.translatable("commands.ucm.errors",
-			counted("commands.ucm.errors.load_count", errors.size()), counted("commands.ucm.errors.event_count", rows),
+			counted("commands.ucm.errors.load_count", errors.size()), counted("commands.ucm.errors.event_count", failing.size()),
 			counted("commands.ucm.errors.goal_count", failingGoals.size()), counted("commands.ucm.errors.attack_count", failingAttacks.size()),
 			counted("commands.ucm.errors.warning_count", warnings.size())), false);
 		for (int i = 0; i < Math.min(lines.size(), MAX_LINES); i++) {
@@ -144,10 +129,6 @@ public final class UCMCommand {
 		}
 		if (lines.size() > MAX_LINES) source.sendSuccess(() -> Component.translatable("commands.ucm.errors.more", lines.size() - MAX_LINES), false);
 		return lines.size();
-	}
-
-	private static Component eventFailure(int failures, String first) {
-		return copyable(Component.translatable("commands.ucm.errors.event", failures, first), first);
 	}
 
 	private static Component attackFailure(Attack attack, int failures, String first) {

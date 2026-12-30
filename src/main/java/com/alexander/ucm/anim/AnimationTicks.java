@@ -1,8 +1,8 @@
 package com.alexander.ucm.anim;
 
-import com.alexander.ucm.Constants;
 import com.alexander.ucm.move.Fields;
 import com.alexander.ucm.script.ActionNode;
+import com.alexander.ucm.script.CountedScript;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.Failures;
@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public final class AnimationTicks {
+public final class AnimationTicks extends CountedScript {
 	private static final Set<String> KEYS = Set.of("from", "to", "actions");
 
 	private final Source source;
@@ -31,9 +31,6 @@ public final class AnimationTicks {
 	private final int self;
 	private final int level;
 	private final Map<String, Integer> values;
-	private int failures;
-	@Nullable
-	private String firstFailure;
 
 	public record Source(ResourceLocation animation, float from, float to, Where where, Expr actions) {
 	}
@@ -88,18 +85,6 @@ public final class AnimationTicks {
 	}
 
 	private void fail(ScriptException e) {
-		if (failures++ > 0) return;
-		firstFailure = e.getMessage();
-		Constants.LOGGER.error("UCM animation ticks {} failed, further failures are only counted until the next reload: {}", source.where, firstFailure);
-		Failures.report(e.where(), e.detail());
-	}
-
-	public int failures() {
-		return failures;
-	}
-
-	@Nullable
-	public String firstFailure() {
-		return firstFailure;
+		if (countFailure("animation ticks", source.where, e.getMessage())) Failures.report(e.where(), e.detail());
 	}
 }

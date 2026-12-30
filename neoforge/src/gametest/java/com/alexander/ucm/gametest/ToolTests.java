@@ -1,5 +1,6 @@
 package com.alexander.ucm.gametest;
 
+import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.event.ScriptEvent;
 import com.alexander.ucm.event.Triggers;
@@ -129,7 +130,11 @@ public class ToolTests {
 				{"trigger": "entity_tick", "actions": [{"type": "set", "property": "helth", "of": "$this", "value": 1}]}"""),
 			id("events/throws"), JsonParser.parseString("""
 				{"trigger": "entity_tick", "entities": "minecraft:pig",
-					"actions": [{"type": "play_sound", "sound": "minecraft:entity.pig.ambient", "at": "$this", "pitch": -1}]}""")
+					"actions": [{"type": "play_sound", "sound": "minecraft:entity.pig.ambient", "at": "$this", "pitch": -1}]}"""),
+			id("queries/strength"), JsonParser.parseString("""
+				{"value": {"type": "attribute", "of": "$this", "attribute": "generic.attack_damage"}}"""),
+			id("animations/reads_strength"), JsonParser.parseString("""
+				{"animations": {"nod": {"bones": {"head": {"rotation": ["q.strength", 0, 0]}}}}}""")
 		), Side.SERVER, helper.getLevel().registryAccess());
 		helper.assertValueEqual(1, scripts.errors().size(), "error count " + scripts.errors());
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
@@ -137,14 +142,17 @@ public class ToolTests {
 		List<String> output;
 		try {
 			Triggers.ENTITY_TICK.fire(pig, 100_000);
+			// a pig has no attack damage
+			Animator.play(pig, scripts.animation(id("nod")), 1, 0, 0, Double.POSITIVE_INFINITY, null, false, Map.of());
 			output = run(helper, "ucm errors");
 		} finally {
 			before.install();
 		}
 		String all = String.join("\n", output);
-		helper.assertTrue(output.get(0).contains("1 load error, 1 failing event"), "header: " + all);
+		helper.assertTrue(output.get(0).contains("1 load error, 2 failing events"), "header: " + all);
 		helper.assertTrue(all.contains(scripts.errors().get(0).toString()), "load error missing: " + all);
 		helper.assertTrue(all.contains("[failed 1x] ucmgametest:events/throws"), "failing event missing: " + all);
+		helper.assertTrue(all.contains("[failed 1x] ucmgametest:queries/strength"), "failing query missing: " + all);
 		helper.succeed();
 	}
 

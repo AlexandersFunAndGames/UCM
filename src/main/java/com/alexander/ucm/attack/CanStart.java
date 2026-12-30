@@ -1,8 +1,8 @@
 package com.alexander.ucm.attack;
 
-import com.alexander.ucm.Constants;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.CountedScript;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.Failures;
@@ -22,16 +22,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public final class CanStart {
+public final class CanStart extends CountedScript {
 	private final Where where;
 	private final BoolNode check;
 	private final int frameSize;
 	private final int self;
 	private final int level;
 	private final int held;
-	private int failures;
-	@Nullable
-	private String firstFailure;
 
 	private CanStart(Where where, BoolNode check, int frameSize, int self, int level, int held) {
 		this.where = where;
@@ -68,20 +65,9 @@ public final class CanStart {
 	}
 
 	private void fail(Player player, ScriptException e) {
-		if (failures++ > 0) return;
-		firstFailure = e.getMessage();
-		Constants.LOGGER.error("UCM attack check {} failed, further failures are only counted until the next reload: {}", where, firstFailure);
+		if (!countFailure("attack check", where, e.getMessage())) return;
 		// clients check this too, only the server keeps track
 		if (player instanceof ServerPlayer) Failures.report(e.where(), e.detail());
 		else player.displayClientMessage(Failures.line(new LoadError(e.where(), e.detail())), false);
-	}
-
-	public int failures() {
-		return failures;
-	}
-
-	@Nullable
-	public String firstFailure() {
-		return firstFailure;
 	}
 }

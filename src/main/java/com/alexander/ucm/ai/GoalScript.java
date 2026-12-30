@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.event.EntityFilter;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.CountedScript;
 import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.NumberNode;
 import com.alexander.ucm.script.ScriptException;
@@ -25,7 +26,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
-public final class GoalScript {
+public final class GoalScript extends CountedScript {
 	final ResourceLocation file;
 	final JsonElement json;
 	final EntityFilter filter;
@@ -54,9 +55,6 @@ public final class GoalScript {
 	final BoolNode canContinue;
 	final Phase[] phases;
 	final ActionNode stop;
-	private int failures;
-	@Nullable
-	private String firstFailure;
 	private final Set<EntityType<?>> warned = Collections.newSetFromMap(new IdentityHashMap<>());
 	private final List<LoadError> warnings;
 
@@ -107,15 +105,6 @@ public final class GoalScript {
 		return filter.test(type);
 	}
 
-	public int failures() {
-		return failures;
-	}
-
-	@Nullable
-	public String firstFailure() {
-		return firstFailure;
-	}
-
 	void warn(Mob mob, String message) {
 		if (!warned.add(mob.getType())) return;
 		ResourceLocation type = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
@@ -125,9 +114,6 @@ public final class GoalScript {
 	}
 
 	void fail(ScriptException e) {
-		if (failures++ > 0) return;
-		firstFailure = e.getMessage();
-		Constants.LOGGER.error("UCM goal {} failed, further failures are only counted until the next reload: {}", file, firstFailure);
-		Failures.report(e.where(), e.detail());
+		if (countFailure("goal", file, e.getMessage())) Failures.report(e.where(), e.detail());
 	}
 }

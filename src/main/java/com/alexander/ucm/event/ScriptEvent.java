@@ -1,7 +1,7 @@
 package com.alexander.ucm.event;
 
-import com.alexander.ucm.Constants;
 import com.alexander.ucm.script.ActionNode;
+import com.alexander.ucm.script.CountedScript;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.Frame;
@@ -14,7 +14,7 @@ import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
 
-public final class ScriptEvent {
+public final class ScriptEvent extends CountedScript {
 	private static final int MAX_NESTING = 16;
 	private static int nesting;
 
@@ -31,9 +31,6 @@ public final class ScriptEvent {
 	private final int keySlot;
 	private final int flagSlot;
 	private final Trigger.Var[] numbers;
-	private int failures;
-	@Nullable
-	private String firstFailure;
 
 	public ScriptEvent(ResourceLocation file, Trigger trigger, int priority, @Nullable EntityFilter filter, @Nullable ResourceLocation key,
 		ActionNode body, int frameSize, int self, int level, int keySlot, int flagSlot) {
@@ -60,15 +57,6 @@ public final class ScriptEvent {
 
 	public int priority() {
 		return priority;
-	}
-
-	public int failures() {
-		return failures;
-	}
-
-	@Nullable
-	public String firstFailure() {
-		return firstFailure;
 	}
 
 	boolean matches(Entity entity) {
@@ -132,9 +120,6 @@ public final class ScriptEvent {
 	}
 
 	private void fail(String message, Where where, String detail) {
-		if (failures++ > 0) return;
-		firstFailure = message;
-		Constants.LOGGER.error("UCM event {} failed, further failures are only counted until the next reload: {}", file, message);
-		Failures.report(where, detail);
+		if (countFailure("event", file, message)) Failures.report(where, detail);
 	}
 }

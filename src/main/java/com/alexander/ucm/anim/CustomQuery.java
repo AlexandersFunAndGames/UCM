@@ -1,9 +1,9 @@
 package com.alexander.ucm.anim;
 
-import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.BoolNode;
+import com.alexander.ucm.script.CountedScript;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.Failures;
@@ -19,13 +19,13 @@ import net.minecraft.world.entity.LivingEntity;
 
 import javax.annotation.Nullable;
 
-public final class CustomQuery {
+public final class CustomQuery extends CountedScript {
 	public static final String QUERIES = "queries/";
 
 	private final ResourceLocation id;
 	private final Node value;
 	private final int frameSize, self, level;
-	private boolean working, failed;
+	private boolean working;
 
 	public CustomQuery(ResourceLocation id, Node value, int frameSize, int self, int level) {
 		this.id = id;
@@ -77,11 +77,7 @@ public final class CustomQuery {
 	}
 
 	private float fail(String message, Where where, String detail) {
-		if (!failed) {
-			Constants.LOGGER.error("UCM query {} failed and counts as 0, this is only logged once until the next reload: {}", id, message);
-			Failures.report(where, detail);
-		}
-		failed = true;
+		if (countFailure("query", id, message)) Failures.report(where, detail);
 		return 0;
 	}
 }

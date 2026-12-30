@@ -48,7 +48,6 @@ import static com.alexander.ucm.script.ValueType.ENTITY;
 import static com.alexander.ucm.script.ValueType.LIVING;
 import static com.alexander.ucm.script.ValueType.MOB;
 import static com.alexander.ucm.script.ValueType.NUMBER;
-import static com.alexander.ucm.script.ValueType.STRING;
 import static com.alexander.ucm.script.ValueType.VEC3;
 
 final class Combat {

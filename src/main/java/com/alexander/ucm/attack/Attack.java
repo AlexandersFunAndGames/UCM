@@ -1,6 +1,5 @@
 package com.alexander.ucm.attack;
 
-import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
@@ -8,6 +7,7 @@ import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ActionNode;
+import com.alexander.ucm.script.CountedScript;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.ScriptException;
@@ -38,16 +38,13 @@ public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Mo
 		InteractionHand hand, Moves.View firstPerson, boolean lean, int fadeIn, int fadeOut, @Nullable Animation.Loop loop, double duration) {
 	}
 
-	public static final class Start {
+	public static final class Start extends CountedScript {
 		private final Where where;
 		private final ActionNode body;
 		private final int frameSize;
 		private final int self;
 		private final int level;
 		private final int held;
-		private int failures;
-		@Nullable
-		private String firstFailure;
 
 		public Start(Where where, ActionNode body, int frameSize, int self, int level, int held) {
 			this.where = where;
@@ -72,19 +69,7 @@ public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Mo
 		}
 
 		void fail(ScriptException e) {
-			if (failures++ > 0) return;
-			firstFailure = e.getMessage();
-			Constants.LOGGER.error("UCM attack {} failed, further failures are only counted until the next reload: {}", where, firstFailure);
-			Failures.report(e.where(), e.detail());
-		}
-
-		public int failures() {
-			return failures;
-		}
-
-		@Nullable
-		public String firstFailure() {
-			return firstFailure;
+			if (countFailure("attack", where, e.getMessage())) Failures.report(e.where(), e.detail());
 		}
 	}
 

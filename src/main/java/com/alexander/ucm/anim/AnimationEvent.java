@@ -1,7 +1,7 @@
 package com.alexander.ucm.anim;
 
-import com.alexander.ucm.Constants;
 import com.alexander.ucm.script.ActionNode;
+import com.alexander.ucm.script.CountedScript;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.Failures;
@@ -20,16 +20,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-public final class AnimationEvent {
+public final class AnimationEvent extends CountedScript {
 	private final Source source;
 	private final ActionNode body;
 	private final int frameSize;
 	private final int self;
 	private final int level;
 	private final Map<String, Integer> values;
-	private int failures;
-	@Nullable
-	private String firstFailure;
 
 	public record Source(ResourceLocation animation, float time, Where where, Expr actions) {
 	}
@@ -90,18 +87,6 @@ public final class AnimationEvent {
 	}
 
 	private void fail(ScriptException e) {
-		if (failures++ > 0) return;
-		firstFailure = e.getMessage();
-		Constants.LOGGER.error("UCM animation event {} failed, further failures are only counted until the next reload: {}", source.where, firstFailure);
-		Failures.report(e.where(), e.detail());
-	}
-
-	public int failures() {
-		return failures;
-	}
-
-	@Nullable
-	public String firstFailure() {
-		return firstFailure;
+		if (countFailure("animation event", source.where, e.getMessage())) Failures.report(e.where(), e.detail());
 	}
 }

@@ -279,16 +279,7 @@ final class ScriptLoader {
 			}
 			if (source.trigger().canCancel()) compiler.allowCancel();
 			ActionNode body = compiler.actions(source.roots().get("actions"));
-			if (compiler.failed()) {
-				overrides.blame(file, errors, firstError);
-				return;
-			}
-			ScriptFunction callee = brokenCallee(compiler.calls(), failed);
-			if (callee != null) {
-				errors.add(new LoadError(file, "", "calls " + callee.id() + ", which failed to load"));
-				overrides.blame(file, errors, firstError);
-				return;
-			}
+			if (!compiled(compiler, file, firstError)) return;
 			byTrigger.computeIfAbsent(source.trigger(), t -> new ArrayList<>())
 				.add(new ScriptEvent(file, source.trigger(), source.priority(), source.filter(), source.key(), body, compiler.frameSize(),
 					self, level, keySlot, flagSlot));
@@ -298,6 +289,16 @@ final class ScriptLoader {
 			events.put(trigger, new EventIndex(byTrigger.getOrDefault(trigger, List.of())));
 		}
 		return events;
+	}
+
+	private boolean compiled(Compiler compiler, ResourceLocation file, int firstError) {
+		if (!compiler.failed()) {
+			ScriptFunction callee = brokenCallee(compiler.calls(), failed);
+			if (callee == null) return true;
+			errors.add(new LoadError(file, "", "calls " + callee.id() + ", which failed to load"));
+		}
+		overrides.blame(file, errors, firstError);
+		return false;
 	}
 
 	// null when it's there
@@ -347,16 +348,7 @@ final class ScriptLoader {
 					actions(compiler, parts.get(at + "tick")), played(start, node -> true), playedOnSelf(start)));
 			}
 			ActionNode stop = actions(compiler, parts.get("stop"));
-			if (compiler.failed()) {
-				overrides.blame(file, errors, firstError);
-				return;
-			}
-			ScriptFunction callee = brokenCallee(compiler.calls(), failed);
-			if (callee != null) {
-				errors.add(new LoadError(file, "", "calls " + callee.id() + ", which failed to load"));
-				overrides.blame(file, errors, firstError);
-				return;
-			}
+			if (!compiled(compiler, file, firstError)) return;
 			goals.add(new GoalScript(file, overrides.files().get(file), source.filter(), source.target(), source.activity(), source.priority(),
 				source.flags(), source.replaceable(), source.pauseBrain(), source.cooldown(), cooldownBlock, compiler.frameSize(), self, level,
 				target, time, phaseName, interrupted, state, stateTypes, canStart, canContinue, phases.toArray(GoalScript.Phase[]::new), stop, warnings));

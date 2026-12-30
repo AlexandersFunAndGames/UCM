@@ -25,7 +25,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -812,11 +811,6 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	private void create(String fileId) {
-		if (tree.has(fileId)) {
-			load(fileId);
-			status.setText(Component.translatable("ucm.editor.new.exists", fileId));
-			return;
-		}
 		String folder = fileId.substring(fileId.indexOf(':') + 1, fileId.indexOf('/'));
 		open(fileId, folder.equals("damage_type") ? Starters.damageType(ResourceLocation.parse(fileId)) : Starters.of(folder));
 	}

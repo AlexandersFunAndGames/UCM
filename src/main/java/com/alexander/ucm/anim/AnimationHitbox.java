@@ -1,8 +1,8 @@
 package com.alexander.ucm.anim;
 
-import com.alexander.ucm.Constants;
 import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.script.ActionNode;
+import com.alexander.ucm.script.CountedScript;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.Failures;
@@ -23,7 +23,7 @@ import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
 
-public final class AnimationHitbox {
+public final class AnimationHitbox extends CountedScript {
 	private final Source source;
 	private final ActionNode body;
 	private final int frameSize;
@@ -31,9 +31,6 @@ public final class AnimationHitbox {
 	private final int level;
 	private final int target;
 	private final Map<String, Integer> values;
-	private int failures;
-	@Nullable
-	private String firstFailure;
 
 	public record Source(ResourceLocation animation, HitboxRow row, String target, Expr actions) {
 		public Where where() {
@@ -93,10 +90,7 @@ public final class AnimationHitbox {
 	}
 
 	private void fail(String message, Where where, String detail) {
-		if (failures++ > 0) return;
-		firstFailure = message;
-		Constants.LOGGER.error("UCM animation hitbox {} failed, further failures are only counted until the next reload: {}", where(), message);
-		Failures.report(where, detail);
+		if (countFailure("animation hitbox", where(), message)) Failures.report(where, detail);
 	}
 
 	HitboxRow row() {
@@ -105,14 +99,5 @@ public final class AnimationHitbox {
 
 	public Where where() {
 		return source.where();
-	}
-
-	public int failures() {
-		return failures;
-	}
-
-	@Nullable
-	public String firstFailure() {
-		return firstFailure;
 	}
 }
