@@ -94,7 +94,7 @@ class GuideBox extends UIElement {
 	}
 
 	void tick() {
-		boolean offer = UCMClientConfig.TUTORIAL_BUTTON.get() && !UCMClientConfig.TUTORIAL_OFFERED.get();
+		boolean offer = UCMClientConfig.TUTORIAL_BUTTON.get() && !Guide.SAVED.offered;
 		if (offer && !screen.asking() && screen.showing().script()) GuideDialogs.offer(screen);
 		Showing now = Guide.isRunning() ? screen.showing() : null;
 		GuideStep step = now == null ? null : Guide.tick(now);

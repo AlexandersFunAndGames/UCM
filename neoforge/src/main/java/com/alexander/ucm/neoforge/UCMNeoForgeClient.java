@@ -80,8 +80,7 @@ import java.util.Set;
 @Mod(value = Constants.MOD_ID, dist = Dist.CLIENT)
 public class UCMNeoForgeClient {
 	// the mod writes these itself, so the config screen leaves them out
-	private static final Set<String> REMEMBERED = Set.of("tutorial_offered", "tutorial_opened", "tutorial_step",
-		"editor_window_bounds", "preview_window_bounds");
+	private static final Set<String> REMEMBERED = Set.of("editor_window_bounds", "preview_window_bounds");
 
 	public UCMNeoForgeClient(IEventBus modEventBus, ModContainer container) {
 		container.registerConfig(ModConfig.Type.CLIENT, UCMClientConfig.SPEC);

@@ -1,15 +1,27 @@
 package com.alexander.ucm.neoforge.client.editor;
 
-import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.alexander.ucm.Constants;
+import com.alexander.ucm.platform.PlatformHelper;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 
 import javax.annotation.Nullable;
+import java.io.IOException;
+import java.io.Reader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 // runs without LDLib2, keep ui classes out
 public final class Guide {
+	// not in the config, the config screen's Reset would clear it
+	private static final Path FILE = PlatformHelper.getInstance().getConfigDir().resolve("ucm-tutorial.json");
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+	public static final Saved SAVED = read();
 	private static boolean running;
 	// a step reached with Back waits for Next
 	private static boolean held;
@@ -17,20 +29,26 @@ public final class Guide {
 	private static Showing start;
 	private static List<String> mobs = List.of();
 
+	public static final class Saved {
+		public boolean offered;
+		public boolean opened;
+		public String step = "";
+	}
+
 	static boolean isRunning() {
 		return running;
 	}
 
 	@Nullable
 	private static GuideStep savedStep() {
-		String id = UCMClientConfig.TUTORIAL_STEP.get();
+		String id = SAVED.step;
 		return GuideStep.ALL.stream().filter(step -> step.id().equals(id)).findFirst().orElse(null);
 	}
 
 	static void seen() {
-		if (UCMClientConfig.TUTORIAL_OPENED.get()) return;
-		UCMClientConfig.TUTORIAL_OPENED.set(true);
-		UCMClientConfig.TUTORIAL_OPENED.save();
+		if (SAVED.opened) return;
+		SAVED.opened = true;
+		save();
 	}
 
 	static void go(String chapter) {
@@ -87,12 +105,31 @@ public final class Guide {
 	}
 
 	static void exported() {
-		if (running && !held && UCMClientConfig.TUTORIAL_STEP.get().equals("share/export")) skip();
+		if (running && !held && SAVED.step.equals("share/export")) skip();
 	}
 
 	private static void saveStep(String id) {
-		UCMClientConfig.TUTORIAL_STEP.set(id);
-		UCMClientConfig.TUTORIAL_STEP.save();
+		SAVED.step = id;
+		save();
+	}
+
+	public static void save() {
+		try {
+			Files.writeString(FILE, GSON.toJson(SAVED));
+		} catch (IOException e) {
+			Constants.LOGGER.warn("Couldn't save {}", FILE, e);
+		}
+	}
+
+	private static Saved read() {
+		if (!Files.exists(FILE)) return new Saved();
+		try (Reader reader = Files.newBufferedReader(FILE)) {
+			Saved saved = GSON.fromJson(reader, Saved.class);
+			return saved == null ? new Saved() : saved;
+		} catch (IOException | JsonParseException e) {
+			Constants.LOGGER.warn("Couldn't read {}, the tutorial starts over", FILE, e);
+			return new Saved();
+		}
 	}
 
 	@Nullable

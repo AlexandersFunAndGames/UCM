@@ -1467,10 +1467,7 @@
 	"ucm.configuration.preview_sounds": "Preview Sounds",
 	"ucm.configuration.preview_window_bounds": "Preview Window Position",
 	"ucm.configuration.auto_scale_warning": "Warn About Auto GUI Scale",
-	"ucm.configuration.tutorial_offered": "Tutorial Offered",
 	"ucm.configuration.tutorial_button": "Tutorial Button",
-	"ucm.configuration.tutorial_opened": "Tutorial Opened",
-	"ucm.configuration.tutorial_step": "Tutorial Step",
 	"ucm.tooltip.two_handed": "Two-handed",
 	"ucm.tooltip.attacks": "Attacks",
 

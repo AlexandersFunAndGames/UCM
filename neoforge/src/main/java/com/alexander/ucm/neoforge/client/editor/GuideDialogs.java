@@ -22,9 +22,9 @@ public final class GuideDialogs {
 		Dialog ask = dialog("ucm.tutorial.offer", 240);
 		ask.addContent(wrapped(Component.translatable("ucm.tutorial.offer.text")));
 		ask.setAutoClose(false).setOnClose(() -> {
-			UCMClientConfig.TUTORIAL_OFFERED.set(true);
+			Guide.SAVED.offered = true;
 			if (!Guide.isRunning()) screen.say(Component.translatable("ucm.tutorial.offer.later"));
-			UCMClientConfig.TUTORIAL_OFFERED.save();
+			Guide.save();
 		});
 		ask.addButton(new Button().setText("ucm.tutorial.offer.start").setOnClick(e -> {
 			Guide.go(GuideStep.CHAPTERS.getFirst());
@@ -64,7 +64,7 @@ public final class GuideDialogs {
 			}));
 			rows.addScrollViewChild(row);
 		}
-		if (UCMClientConfig.TUTORIAL_OFFERED.get() && !Guide.isRunning()) {
+		if (Guide.SAVED.offered && !Guide.isRunning()) {
 			list.addContent(wrapped(Component.translatable("ucm.tutorial.hide.back")));
 			list.addButton(new Button().setText("ucm.tutorial.hide").setOnClick(e -> {
 				UCMClientConfig.TUTORIAL_BUTTON.set(false);

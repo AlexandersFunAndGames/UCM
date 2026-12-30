@@ -107,7 +107,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	public void tick() {
 		super.tick();
 		tutorial.setDisplay(UCMClientConfig.TUTORIAL_BUTTON.get());
-		Themes.mark(tutorial, !UCMClientConfig.TUTORIAL_OPENED.get());
+		Themes.mark(tutorial, !Guide.SAVED.opened);
 		guide.tick();
 	}
 
