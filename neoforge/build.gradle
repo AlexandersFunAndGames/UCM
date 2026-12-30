@@ -68,6 +68,7 @@ dependencies {
 	compileOnly("maven.modrinth:punchy-fpa:${punchy_version}") { transitive = false }
 	compileOnly("maven.modrinth:entity-model-features:${emf_version}") { transitive = false }
 	compileOnly("maven.modrinth:entitytexturefeatures:${etf_version}") { transitive = false }
+	compileOnly("com.lowdragmc.photon:photon-neoforge-1.21.1:${photon_version}") { transitive = false }
 	punchy("maven.modrinth:punchy-fpa:${punchy_version}") { transitive = false }
 	ldlib("com.lowdragmc.ldlib2:ldlib2-neoforge-1.21.1:${ldlib2_version}:all") { transitive = false }
 

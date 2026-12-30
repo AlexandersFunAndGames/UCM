@@ -50,7 +50,7 @@ config = "${mod_id}.emf.mixins.json"
 [[dependencies.${mod_id}]]
 modId = "ldlib2"
 type = "optional"
-versionRange = "[2.2.40,)"
+versionRange = "[2.2.49,)"
 ordering = "NONE"
 side = "CLIENT"
 
@@ -91,6 +91,14 @@ side = "CLIENT"
 modId = "entity_texture_features"
 type = "optional"
 versionRange = "[7.2.11,)"
+ordering = "NONE"
+side = "CLIENT"
+
+# photon layers in effects
+[[dependencies.${mod_id}]]
+modId = "photon"
+type = "optional"
+versionRange = "[2.2.12,)"
 ordering = "NONE"
 side = "CLIENT"
 

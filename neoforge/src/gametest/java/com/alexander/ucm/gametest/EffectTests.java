@@ -6,6 +6,7 @@ import com.alexander.ucm.anim.AnimationContact;
 import com.alexander.ucm.anim.AnimationRows;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.anim.molang.FormulaNumber;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.effect.HeldEffects;
@@ -94,6 +95,47 @@ public class EffectTests {
 		).forEach((file, wanted) -> helper.assertTrue(errors.getOrDefault(file, "no error").contains(wanted), file + " gave: " + errors.get(file)));
 		helper.assertValueEqual(7, errors.size(), "files with errors, they are " + errors);
 		helper.assertValueEqual(Set.of(ResourceLocation.parse("one:hit"), ResourceLocation.parse("one:vanilla")), scripts.effects().keySet(), "loaded effects");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void photonLayersLoadWithoutPhoton(GameTestHelper helper) {
+		Map<ResourceLocation, JsonElement> files = new HashMap<>();
+		Stream.of(
+			Map.entry("one:effects/bare", "{\"layers\": [{\"type\": \"photon\", \"fx\": \"mypack:fire_burst\"}]}"),
+			Map.entry("one:effects/anchors", """
+				{"layers": [{"type": "photon", "fx": "mypack:a", "anchor": {"bone": "right_arm", "offset": [0, 2, 0]}},
+					{"type": "photon", "fx": "mypack:a", "anchor": {"point": "blade_tip", "offset": [0, 2, 0]}, "turn": "blade"}]}"""),
+			Map.entry("one:effects/no_fx", "{\"layers\": [{\"type\": \"photon\"}]}"),
+			Map.entry("one:effects/bad_fx", "{\"layers\": [{\"type\": \"photon\", \"fx\": \"Bad Name\"}]}"),
+			Map.entry("one:effects/key", "{\"layers\": [{\"type\": \"photon\", \"fx\": \"a:b\", \"sise\": 1}]}"),
+			Map.entry("one:effects/turn", "{\"layers\": [{\"type\": \"photon\", \"fx\": \"a:b\", \"turn\": \"up\"}]}"),
+			Map.entry("one:effects/rotation", "{\"layers\": [{\"type\": \"photon\", \"fx\": \"a:b\", \"rotation\": [0, 90]}]}"),
+			Map.entry("one:effects/length", "{\"layers\": [{\"type\": \"photon\", \"fx\": \"a:b\", \"length\": 601}]}"),
+			Map.entry("one:effects/swing", "{\"values\": {\"dir_x\": 0, \"dir_y\": 0}, \"layers\": [{\"type\": \"photon\", \"fx\": \"a:b\", \"turn\": \"swing\"}]}")
+		).forEach(entry -> files.put(ResourceLocation.parse(entry.getKey()), JsonParser.parseString(entry.getValue())));
+		Scripts scripts = Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
+		Map<String, String> errors = new HashMap<>();
+		scripts.errors().forEach(error -> errors.merge(error.file().getPath(), error.path() + ": " + error.message(), (a, b) -> a + " and " + b));
+		Map.of(
+			"effects/no_fx", "layers[0].fx: expected the id of a Photon fx",
+			"effects/bad_fx", "layers[0].fx: expected the id of a Photon fx",
+			"effects/key", "layers[0].sise: unknown key 'sise'",
+			"effects/turn", "layers[0].turn: use \"none\"",
+			"effects/rotation", "layers[0].rotation: expected a list of three numbers",
+			"effects/length", "layers[0].length: expected a number from 0 to 600",
+			"effects/swing", "layers[0].turn: declare dir_x, dir_y and dir_z under values"
+		).forEach((file, wanted) -> helper.assertTrue(errors.getOrDefault(file, "no error").contains(wanted), file + " gave: " + errors.get(file)));
+		helper.assertValueEqual(7, errors.size(), "files with errors, they are " + errors);
+		EffectFile.PhotonFx bare = (EffectFile.PhotonFx) scripts.effects().get(ResourceLocation.parse("one:bare")).layers().getFirst();
+		helper.assertValueEqual(ResourceLocation.parse("mypack:fire_burst"), bare.fx(), "fx");
+		helper.assertValueEqual(EffectFile.Anchor.Point.ENTITY, bare.anchor(), "default anchor");
+		helper.assertValueEqual(new FormulaNumber(1, null, 0.01F, 100), bare.scale(), "default scale");
+		helper.assertValueEqual(new FormulaNumber(1, null, 0, 10), bare.speed(), "default speed");
+		helper.assertValueEqual("true 0.0 null", bare.follow() + " " + bare.length() + " " + bare.turn(), "default follow, length and turn");
+		helper.assertValueEqual(2, scripts.effects().get(ResourceLocation.parse("one:anchors")).layers().size(), "anchored layers");
+		// clients get the json of every loaded effect
+		helper.assertTrue(scripts.effects().get(ResourceLocation.parse("one:bare")).json().toString().contains("\"photon\""), "clients aren't sent the photon layer");
 		helper.succeed();
 	}
 

@@ -58,6 +58,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.entity_effects")
 		.define("entity_effects", true);
 
+	public static final ModConfigSpec.BooleanValue PHOTON_EFFECTS = BUILDER
+		.comment("Effects can play Photon particle effects when Photon is installed. Off hides them")
+		.translation("ucm.configuration.photon_effects")
+		.define("photon_effects", true);
+
 	public static final ModConfigSpec.DoubleValue SCREEN_EFFECTS = BUILDER
 		.comment("How strong tints, vignettes, black bars and other things effects draw over your view are. 0 turns them off")
 		.translation("ucm.configuration.screen_effects")

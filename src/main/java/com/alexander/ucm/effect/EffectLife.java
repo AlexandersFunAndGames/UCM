@@ -7,6 +7,7 @@ import com.alexander.ucm.anim.molang.MolangContext;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +33,13 @@ public final class EffectLife {
 
 	public void age(int ticks) {
 		context.values.put("age", ticks / 20F);
+	}
+
+	// null when the effect has no dir values
+	@Nullable
+	public Vec3 direction() {
+		Float x = context.values.get("dir_x"), y = context.values.get("dir_y"), z = context.values.get("dir_z");
+		return x == null || y == null || z == null ? null : new Vec3(x, y, z);
 	}
 
 	public float get(FormulaNumber number) {

@@ -38,7 +38,7 @@ import java.util.stream.Stream;
 class EffectForm {
 	private static final int MOST_LAYERS = 16;
 	private static final String SOUND = "minecraft:ui.button.click", PARTICLE = "minecraft:flame";
-	private static final List<String> TYPES = List.of("sound", "particle", "trail", "hitstop", "flash", "camera", "screen", "entity");
+	private static final List<String> TYPES = List.of("sound", "particle", "trail", "hitstop", "flash", "camera", "screen", "entity", "photon");
 	private static final List<String> FILTERS = List.of("material", "except_material", "weapon", "except_weapon");
 	static final List<String> WHO = List.of("self", "source", "both");
 	private static final List<String> ANCHORS = List.of("entity", "hand", "blade_base", "blade_tip", "contact", "bone");
@@ -46,7 +46,7 @@ class EffectForm {
 	static final List<String> HANDS = List.of("main", "off");
 	static final List<String> BLENDS = List.of("add", "normal");
 	private static final List<String> EDGES = List.of("trailing", "middle");
-	private static final List<String> XYZ = List.of("ucm.editor.particles.part.x", "ucm.editor.particles.part.y", "ucm.editor.particles.part.z");
+	static final List<String> XYZ = List.of("ucm.editor.particles.part.x", "ucm.editor.particles.part.y", "ucm.editor.particles.part.z");
 	private static final List<String> LOOKS = List.of("tint", "flash", "vignette", "texture", "bars");
 
 	final BlockView view;
@@ -77,7 +77,7 @@ class EffectForm {
 			UIElement add = line();
 			add.addChildren(adder("sound", SOUND), adder("particle", PARTICLE), adder("trail", null), adder("hitstop", null),
 				adder("flash", null), adder("camera", null), adder("screen", null),
-				adder("entity", null));
+				adder("entity", null), adder("photon", null));
 			form.addChild(add);
 		}
 		return form;
@@ -128,6 +128,7 @@ class EffectForm {
 			case "camera" -> camera(column, i, layer);
 			case "screen" -> screen(column, i, layer);
 			case "entity" -> EntityRows.add(this, column, i, layer);
+			case "photon" -> PhotonRows.add(this, column, i, layer);
 			default -> column.addChild(BlockView.rawBox(layer));
 		}
 		if (known) filters(column, i, layer);
@@ -257,7 +258,7 @@ class EffectForm {
 		column.addChild(hidden);
 	}
 
-	private static boolean zero(JsonElement value) {
+	static boolean zero(JsonElement value) {
 		return value instanceof JsonPrimitive p && p.isNumber() && p.getAsDouble() == 0;
 	}
 
@@ -349,7 +350,7 @@ class EffectForm {
 	}
 
 	// a point is its name, or an object once it has an offset. a bone is always an object
-	private void anchor(UIElement column, int i, JsonObject layer, String key, String unset) {
+	void anchor(UIElement column, int i, JsonObject layer, String key, String unset) {
 		String path = "layers[" + i + "]." + key;
 		JsonElement value = layer.get(key);
 		JsonObject object = value instanceof JsonObject o ? o : null;
@@ -537,7 +538,7 @@ class EffectForm {
 		return box(path, value, empty, typed -> set(i, key, typed.isEmpty() ? null : BlockView.number(typed)));
 	}
 
-	private TextField box(String path, @Nullable JsonElement value, String empty, Consumer<String> write) {
+	TextField box(String path, @Nullable JsonElement value, String empty, Consumer<String> write) {
 		TextField field = new TextField();
 		field.textFieldStyle(s -> s.placeholder(Component.literal(empty)));
 		view.commitOn(field, value == null ? "" : value.getAsString(), typed -> write.accept(typed.trim()));
@@ -545,7 +546,7 @@ class EffectForm {
 		return field;
 	}
 
-	private UIElement flag(int i, JsonObject layer, String key, boolean unset) {
+	UIElement flag(int i, JsonObject layer, String key, boolean unset) {
 		String path = "layers[" + i + "]." + key;
 		JsonElement value = layer.get(key);
 		if (value != null && !(value instanceof JsonPrimitive p && p.isBoolean())) return raw(path, value);
@@ -630,7 +631,7 @@ class EffectForm {
 		});
 	}
 
-	private IdSearch picker(String path, IdKind kind, Map<String, Component> known, @Nullable JsonElement value,
+	IdSearch picker(String path, IdKind kind, Map<String, Component> known, @Nullable JsonElement value,
 		Consumer<JsonPrimitive> write) {
 		IdSearch search = IdSearch.of(kind, known, Component.translatable("ucm.editor.id.pick"));
 		if (value != null) search.setSelected(value.getAsString(), false);
@@ -748,7 +749,7 @@ class EffectForm {
 		return layers().get(i).getAsJsonObject();
 	}
 
-	private void set(int i, String key, @Nullable JsonElement value) {
+	void set(int i, String key, @Nullable JsonElement value) {
 		JsonArray layers = layers();
 		JsonObject layer = layers.get(i).getAsJsonObject();
 		if (value == null) layer.remove(key);

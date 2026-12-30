@@ -7,6 +7,7 @@ import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.move.Touch;
 import com.alexander.ucm.neoforge.UCMAttachments;
+import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.script.CustomParticle;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -36,6 +37,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -58,6 +60,7 @@ public final class ClientEffects {
 		effects = EffectFile.load(files, ClientParticles.loaded(), ClientParticles.loaded().keySet(), null,
 			file -> new Parser(file, new ArrayList<>()));
 		states = sentStates;
+		if (photon()) PhotonCompat.preload(effects.values());
 		for (Entity entity : Minecraft.getInstance().level.entitiesForRendering()) {
 			if (!entity.hasData(UCMAttachments.EFFECTS) && !entity.hasData(UCMAttachments.STATES)) continue;
 			hold(entity, PlatformHelper.getInstance().heldEffects(entity), PlatformHelper.getInstance().states(entity));
@@ -151,6 +154,7 @@ public final class ClientEffects {
 		Trails.tick();
 		ScreenEffects.tick();
 		EntityLooks.tick();
+		if (photon()) PhotonCompat.tick();
 		running.removeIf(effect -> !effect.tick());
 	}
 
@@ -161,6 +165,7 @@ public final class ClientEffects {
 			next.spot.stop();
 		}
 		waiting.clear();
+		if (photon()) PhotonCompat.frame();
 		// last, effects it queues wait for the next frame
 		BladeContacts.frame();
 	}
@@ -175,12 +180,17 @@ public final class ClientEffects {
 		AnchorPoints.clear();
 		PoseHold.clear();
 		HitFlash.clear();
+		if (photon()) PhotonCompat.clear();
 	}
 
 	public static void reset() {
 		clear();
 		effects = Map.of();
 		states = Map.of();
+	}
+
+	private static boolean photon() {
+		return ModList.get().isLoaded("photon");
 	}
 
 	private record Waiting(Running effect, EffectFile.Particles layer, AnchorPoints.Spot spot) {
@@ -206,6 +216,8 @@ public final class ClientEffects {
 		private final List<LayerSound> loops = new ArrayList<>();
 		private final List<Ribboned> trails = new ArrayList<>();
 		private final List<FadedLayer<?>> faded = new ArrayList<>();
+		// releases the photon fx of a held effect
+		private final List<Runnable> releases = new ArrayList<>();
 		private int age;
 		private int stoppedAt = -1;
 		// only for a blade touch
@@ -251,14 +263,16 @@ public final class ClientEffects {
 			trails.forEach(trail -> trail.laying.stop());
 			// one shot layers end on their own, just not after a respawn
 			if (held || anchor instanceof LocalPlayer) faded.forEach(FadedLayer::stop);
+			releases.forEach(Runnable::run);
 		}
 
-		// loops, trails and fading layers that began before this player saw the entity
+		// loops, trails, fading and photon layers that began before this player saw the entity
 		private void joinLate() {
 			life.age(age);
 			for (EffectFile.Layer layer : file.layers()) {
 				if (layer instanceof EffectFile.Sound sound && sound.loop() && ticks(sound.time()) < age && wanted(sound)) play(sound);
 				if (layer instanceof EffectFile.Trail trail && ticks(trail.time()) < age && wanted(trail)) lay(trail);
+				if (layer instanceof EffectFile.PhotonFx photon && ticks(photon.time()) < age && wanted(photon)) playFx(photon);
 				if (layer instanceof EffectFile.Fading fading && ticks(fading.time()) < age && wanted(fading)
 						&& (fading.length() == 0 || age < ticks(fading.time() + fading.fadeIn() + fading.length() + fading.fadeOut()))) {
 					show(fading, age - ticks(fading.time()));
@@ -305,6 +319,7 @@ public final class ClientEffects {
 					case EffectFile.Camera camera -> HitFeel.camera(camera, anchor, position(), source, life.get(camera.shake()),
 						life.get(camera.punch()), life.get(camera.fov()));
 					case EffectFile.Fading fading -> show(fading, 0);
+					case EffectFile.PhotonFx photon -> playFx(photon);
 				}
 			}
 			for (Ribboned trail : trails) {
@@ -340,6 +355,19 @@ public final class ClientEffects {
 			Trails.Laying laying = Trails.lay(on, layer, at);
 			laying.alpha(life.get(layer.alpha()));
 			trails.add(new Ribboned(layer, laying, end));
+		}
+
+		private void playFx(EffectFile.PhotonFx layer) {
+			if (!photon() || !UCMClientConfig.PHOTON_EFFECTS.get()) return;
+			int left = layer.length() == 0 ? 0 : ticks(layer.time()) + ticks(layer.length()) - age;
+			if (layer.length() > 0 && left <= 0) return;
+			Vec3 fixed = anchor == null ? at : null;
+			if (layer.anchor() == EffectFile.Anchor.Point.CONTACT) fixed = at == null ? position() : at;
+			// like trails, a touch has its blade on the holder
+			Runnable release = PhotonCompat.start(layer, anchor, touched != null ? source : anchor, fixed, life.get(layer.offset()),
+				life.get(layer.scale()), life.get(layer.speed()), life.direction(), left, held);
+			// a one shot lets its fx play on
+			if (held) releases.add(release);
 		}
 
 		private boolean wanted(EffectFile.Layer layer) {

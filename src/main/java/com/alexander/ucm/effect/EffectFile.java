@@ -15,6 +15,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -115,6 +117,34 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 	// custom is a particle file, otherwise a vanilla type, block ones need the touched block
 	public record Particles(float time, Filter filter, ResourceLocation particle, boolean custom, boolean block, FormulaNumber count, Anchor anchor, InteractionHand hand,
 			Three offset, Three spread, Three motion, boolean follow, float every, float until, Map<String, FormulaNumber> values) implements Layer {
+	}
+
+	// a Photon fx. offset is in blocks in the turned frame, rotation in degrees. turn is null when the file doesn't give one
+	public record PhotonFx(float time, Filter filter, ResourceLocation fx, Anchor anchor, InteractionHand hand, Three offset, Vec3 rotation,
+			FormulaNumber scale, FormulaNumber speed, boolean follow, @Nullable Turn turn, float length) implements Layer {
+	}
+
+	// what a Photon fx is lined up with
+	public enum Turn {
+		NONE, ENTITY, LOOK, SWING, BLADE;
+
+		// swing and blade are null when there is none, then it faces the body
+		public Quaternionf rotation(float yaw, Vec3 look, @Nullable Vec3 swing, @Nullable Vec3 blade, Vec3 degrees) {
+			// +X is forward for Photon
+			Quaternionf turned = new Quaternionf().rotationY((-90 - yaw) * Mth.DEG_TO_RAD);
+			Vec3 along = this == LOOK ? look : this == SWING ? swing : null;
+			if (this == NONE) turned.identity();
+			else if (along != null) turned = along(along, turned);
+			else if (this == BLADE && blade != null) turned.premul(new Quaternionf().rotationTo(new Vector3f(0, 1, 0), blade.toVector3f()));
+			return turned.rotateXYZ((float) degrees.x * Mth.DEG_TO_RAD, (float) degrees.y * Mth.DEG_TO_RAD, (float) degrees.z * Mth.DEG_TO_RAD);
+		}
+
+		// straight up or down has no heading of its own, so it keeps the body's
+		private static Quaternionf along(Vec3 way, Quaternionf body) {
+			double flat = way.horizontalDistance();
+			if (flat > 0) body.rotationY((float) Mth.atan2(-way.z, way.x));
+			return body.rotateZ((float) Mth.atan2(way.y, flat));
+		}
 	}
 
 	// colors are 0xRRGGBB, color at the new end, ramp goes from the from side to the to side. texture is a sprite like a particle file's
