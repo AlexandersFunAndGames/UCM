@@ -19,7 +19,9 @@ public final class HeldItem {
 		if (delta.dot(lastTurn) < 0) delta.mul(-1);
 		lastTurn.set(delta);
 		AxisAngle4f around = new AxisAngle4f(delta);
-		return new Matrix4f().translation(position).rotate(from.rotateAxis(around.angle * weight, around.x, around.y, around.z)).mul(scale);
+		// equal turns have no axis, joml makes that NaN
+		if (Float.isFinite(around.x)) from.rotateAxis(around.angle * weight, around.x, around.y, around.z);
+		return new Matrix4f().translation(position).rotate(from).mul(scale);
 	}
 
 	private static Quaternionf rotation(Matrix4f matrix) {

@@ -21,6 +21,8 @@ import org.joml.Vector3f;
 import punchy.api.PunchyApi;
 
 import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class PunchyCompat {
 	private static final Side RIGHT = new Side(HumanoidArm.RIGHT), LEFT = new Side(HumanoidArm.LEFT);
@@ -28,15 +30,23 @@ public final class PunchyCompat {
 	@Nullable
 	private static MultiBufferSource layer;
 
+	private record Rest(Matrix4f arm, Matrix4f grip) {
+	}
+
 	private static final class Side {
 		private final HumanoidArm arm;
 		private final Matrix4f bodyArm = new Matrix4f(), bodyItem = new Matrix4f();
 		private final Matrix4f grip = new Matrix4f();
+		private final Map<Item, Rest> rests = new HashMap<>();
 		private final HeldItem armBlend = new HeldItem(), itemBlend = new HeldItem();
+		private final HeldItem armRest = new HeldItem(), itemRest = new HeldItem();
 		private final Matrix4f held = new Matrix4f();
 		@Nullable
 		private Item gripped;
-		private boolean moves, posed;
+		@Nullable
+		private Item lastItem;
+		private long swapTick;
+		private boolean moves, posed, resting;
 
 		private Side(HumanoidArm arm) {
 			this.arm = arm;
@@ -87,12 +97,18 @@ public final class PunchyCompat {
 	private static void start(float partialTick) {
 		LocalPlayer player = Minecraft.getInstance().player;
 		vanilla = PunchyApi.handOwner(true).equals("minecraft");
+		PunchyApi.State state = PunchyApi.state();
 		boolean active = draws();
 		FirstPerson.sample(player, partialTick, new PoseStack());
 		for (HumanoidArm arm : HumanoidArm.values()) {
 			Side side = side(arm == HumanoidArm.LEFT);
 			side.posed = false;
-			side.moves = active && !(side.stack(player).getItem() instanceof MapItem)
+			Item item = side.stack(player).getItem();
+			if (item != side.lastItem) side.swapTick = state.tick();
+			side.lastItem = item;
+			// clips turn the item in the hand too, and a swap takes a tick to start its clip
+			side.resting = state.clipOn(side.left()) == null && state.tick() > side.swapTick + 1;
+			side.moves = active && !(item instanceof MapItem)
 				&& (FirstPerson.on() || FirstPerson.arm(arm) != null || FirstPerson.item(arm) != null);
 		}
 	}
@@ -141,10 +157,24 @@ public final class PunchyCompat {
 	}
 
 	private static float pose(LocalPlayer player, Side side, Matrix4f arm) {
+		Rest rest = side.rests.get(side.stack(player).getItem());
+		if (rest != null && side.resting) rest.arm.set(arm);
 		if (!side.moves) return 0;
+		float body = FirstPerson.on() ? FirstPerson.moveWeight(player) : 0;
 		FirstPerson.Hand armKeys = FirstPerson.arm(side.arm), itemKeys = FirstPerson.item(side.arm);
 		PoseStack moved = new PoseStack();
 		Matrix4f item = arm.mul(side.grip, new Matrix4f());
+		if (rest != null) {
+			float weight = Math.min(FirstPerson.handsWeight() + body, 1);
+			if (weight == 0 || weight == 1) {
+				side.armRest.lastTurn.identity();
+				side.itemRest.lastTurn.identity();
+			}
+			item = side.itemRest.between(item, rest.arm.mul(rest.grip, new Matrix4f()), weight);
+			arm.set(side.armRest.between(arm, rest.arm, weight));
+			// or the fade out goes back to the old clip
+			if (weight == 1) side.grip.set(rest.grip);
+		}
 		if (armKeys != null) armKeys.shoulder(moved, side.arm);
 		moved.last().pose().mul(arm, arm);
 		// before Punchy's arm matrix is applied, the keys are camera relative
@@ -153,7 +183,6 @@ public final class PunchyCompat {
 			itemKeys.transform(moved, pivot.x, pivot.y, pivot.z);
 		}
 		moved.last().pose().mul(item, side.held);
-		float body = FirstPerson.on() ? FirstPerson.moveWeight(player) : 0;
 		// reset so every fade takes the short way, a spin before it does not count
 		if (body == 0 || body == 1) {
 			side.armBlend.lastTurn.identity();
@@ -196,7 +225,9 @@ public final class PunchyCompat {
 	private static void readGrip(LocalPlayer player, Side side) {
 		Matrix4f arm = new Matrix4f(), item = new Matrix4f();
 		side.gripped = PunchyApi.armMatrix(side.left(), arm) && PunchyApi.itemMatrix(side.left(), item) ? side.stack(player).getItem() : null;
-		if (side.gripped != null) side.grip.set(arm.invert()).mul(item);
+		if (side.gripped == null) return;
+		side.grip.set(arm.invert(new Matrix4f())).mul(item);
+		if (side.resting) side.rests.computeIfAbsent(side.gripped, i -> new Rest(arm, new Matrix4f())).grip.set(side.grip);
 	}
 
 	private PunchyCompat() {
