@@ -43,7 +43,12 @@ public record HeldEffects(Map<ResourceLocation, Held> running) {
 		return new HeldEffects(running);
 	}
 
+	public static boolean playing(Entity entity, ResourceLocation id) {
+		return PlatformHelper.getInstance().heldEffects(entity).running.containsKey(id);
+	}
+
 	public static void start(Entity entity, ResourceLocation id, Map<String, Float> values) {
+		if (!playing(entity, id) && !PlatformHelper.getInstance().canStartEffect(entity, id, values)) return;
 		HeldEffects held = PlatformHelper.getInstance().heldEffects(entity);
 		Held old = held.running.get(id), now = new Held(values, old == null ? entity.level().getGameTime() : old.start);
 		if (now.equals(old)) return;
@@ -54,11 +59,16 @@ public record HeldEffects(Map<ResourceLocation, Held> running) {
 
 	public static void stop(Entity entity, ResourceLocation id) {
 		Map<ResourceLocation, Held> running = new HashMap<>(PlatformHelper.getInstance().heldEffects(entity).running);
-		if (running.remove(id) != null) PlatformHelper.getInstance().setHeldEffects(entity, new HeldEffects(running));
+		if (running.remove(id) == null) return;
+		PlatformHelper.getInstance().setHeldEffects(entity, new HeldEffects(running));
+		PlatformHelper.getInstance().effectStopped(entity, id);
 	}
 
 	public static void stopAll(Entity entity) {
-		if (!PlatformHelper.getInstance().heldEffects(entity).running.isEmpty()) PlatformHelper.getInstance().setHeldEffects(entity, NONE);
+		Map<ResourceLocation, Held> running = PlatformHelper.getInstance().heldEffects(entity).running;
+		if (running.isEmpty()) return;
+		PlatformHelper.getInstance().setHeldEffects(entity, NONE);
+		running.keySet().forEach(id -> PlatformHelper.getInstance().effectStopped(entity, id));
 	}
 
 	// sends ages, the client's clock can be a few ticks off

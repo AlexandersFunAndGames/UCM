@@ -149,14 +149,14 @@ public class EffectTests {
 		});
 	}
 
-	private static ServerPlayer player(GameTestHelper helper, Vec3 at) {
+	static ServerPlayer player(GameTestHelper helper, Vec3 at) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(), ConnectionProtocol.PLAY).add(Constants.id("effect"));
 		player.moveTo(at);
 		return player;
 	}
 
-	private static List<PlayedEffect> sent(ServerPlayer player) {
+	static List<PlayedEffect> sent(ServerPlayer player) {
 		EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
 		// the server holds packets back while it ticks
 		channel.flushOutbound();

@@ -60,7 +60,7 @@ final class StateBlocks {
 			if (length != null) {
 				double seconds = length.eval(c);
 				if (!(seconds > 0)) throw new ScriptException("length has to be above 0, got " + seconds, where);
-				ticks = (int) Math.ceil(seconds * 20);
+				ticks = States.ticks(seconds);
 			}
 			States.start(entity, file, ticks);
 		};

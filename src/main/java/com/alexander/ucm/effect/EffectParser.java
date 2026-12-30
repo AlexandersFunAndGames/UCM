@@ -32,11 +32,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 
 final class EffectParser {
 	private static final int MAX_LAYERS = 16, MAX_WEIGHT = 1000;
 	private static final float LONGEST = 600, LONGEST_FADE = 60, LONGEST_KICK = 5, LONGEST_SCREEN_FADE = 5, SHORTEST_EVERY = 0.05F, FARTHEST_PIXELS = 1024,
 		FASTEST_SCROLL = 10, FASTEST_WAVE = 10;
+	private static final Set<String> SHARED_KEYS = keys();
 	private static final Set<String> SOUND_KEYS = keys("sound", "volume", "pitch", "pitch_spread", "source", "follow", "loop", "fade_in", "fade_out");
 	private static final Set<String> PARTICLE_KEYS = keys("particle", "count", "offset", "spread", "motion", "follow", "every", "until", "values", "anchor",
 		"hand");
@@ -96,7 +99,10 @@ final class EffectParser {
 		if (!(json.get("layers") instanceof JsonArray list) || list.isEmpty() || list.size() > MAX_LAYERS) {
 			parser.fail("layers", "expected a list of 1 to " + MAX_LAYERS + " layers");
 		} else {
-			for (int i = 0; i < list.size(); i++) layers.add(layer(list.get(i), "layers[" + i + "]"));
+			for (int i = 0; i < list.size(); i++) {
+				EffectFile.Layer layer = layer(list.get(i), "layers[" + i + "]");
+				if (layer != null) layers.add(layer);
+			}
 		}
 		return new EffectFile(file, json, layers, values);
 	}
@@ -123,7 +129,28 @@ final class EffectParser {
 		if (type.equals("entity")) return entity(layer, at + ".");
 		if (type.equals("photon")) return photon(layer, at + ".");
 		if (type.equals("world")) return world(layer, at + ".");
+		ResourceLocation custom = type.indexOf(':') < 0 ? null : ResourceLocation.tryParse(type);
+		if (custom != null) return custom(layer, at + ".", custom);
 		return parser.fail(at + ".type", "use one of sound, particle, trail, hitstop, flash, camera, screen, entity, photon, world");
+	}
+
+	@Nullable
+	private EffectFile.Custom custom(JsonObject json, String at, ResourceLocation type) {
+		BiFunction<JsonObject, BiConsumer<String, String>, Object> reader = LayerTypes.reader(type);
+		if (reader == null) {
+			// a client can be without the mod that adds it, it plays the rest
+			return materials == null ? null : parser.fail(at + "type", "unknown layer type '" + type + "', is the mod that adds it installed?");
+		}
+		JsonObject own = json.deepCopy();
+		SHARED_KEYS.forEach(own::remove);
+		Object data;
+		try {
+			data = reader.apply(own, (key, message) -> parser.fail(at + key, message));
+		} catch (RuntimeException e) {
+			// addon code, one bad file can't stop the whole load
+			return parser.fail(at + "type", type + " couldn't read this layer: " + e);
+		}
+		return new EffectFile.Custom(seconds(json, at, "time", LONGEST), filter(json, at), type, data);
 	}
 
 	private EffectFile.Sound sound(JsonObject json, String at) {

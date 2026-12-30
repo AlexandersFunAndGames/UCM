@@ -25,6 +25,8 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.MobAttack;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.ThrownWeapon;
+import com.alexander.ucm.neoforge.api.EffectEvent;
+import com.alexander.ucm.neoforge.api.StateEvent;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.CustomParticle;
@@ -312,6 +314,32 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void setHeldEffects(Entity entity, HeldEffects effects) {
 		entity.setData(UCMAttachments.EFFECTS, effects);
+	}
+
+	@Override
+	public boolean canPlayEffect(ServerLevel level, PlayedEffect effect) {
+		return !NeoForge.EVENT_BUS.post(new EffectEvent.Play(level, effect.effect(), level.getEntity(effect.entity()), effect.at(), effect.values(),
+			level.getEntity(effect.source()))).isCanceled();
+	}
+
+	@Override
+	public boolean canStartEffect(Entity entity, ResourceLocation effect, Map<String, Float> values) {
+		return !NeoForge.EVENT_BUS.post(new EffectEvent.Start(effect, entity, values)).isCanceled();
+	}
+
+	@Override
+	public void effectStopped(Entity entity, ResourceLocation effect) {
+		NeoForge.EVENT_BUS.post(new EffectEvent.Stop(effect, entity));
+	}
+
+	@Override
+	public boolean canStartState(LivingEntity entity, ResourceLocation state, int ticks) {
+		return !NeoForge.EVENT_BUS.post(new StateEvent.Start(entity, state, ticks)).isCanceled();
+	}
+
+	@Override
+	public void stateEnded(LivingEntity entity, ResourceLocation state, boolean expired) {
+		NeoForge.EVENT_BUS.post(new StateEvent.End(entity, state, expired));
 	}
 
 	@Override

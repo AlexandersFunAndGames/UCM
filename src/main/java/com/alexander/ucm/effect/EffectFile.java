@@ -250,6 +250,10 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 		}
 	}
 
+	// a type an addon adds, data is what its reader made of the layer
+	public record Custom(float time, Filter filter, ResourceLocation type, Object data) implements Layer {
+	}
+
 	public static Map<ResourceLocation, EffectFile> load(Map<ResourceLocation, JsonElement> files, Map<ResourceLocation, ParticleFile> particles,
 		Set<ResourceLocation> particleFiles, @Nullable Materials.Known materials, Function<ResourceLocation, Parser> parsers) {
 		Map<ResourceLocation, EffectFile> effects = new TreeMap<>();

@@ -300,7 +300,7 @@ public final class Effects {
 		Function<Ctx, EffectFile> effect = effectFile(a);
 		ValueNode<?> on = a.value("on");
 		Where where = a.where("on");
-		return c -> PlatformHelper.getInstance().heldEffects(effectEntity(on, c, where)).running().containsKey(effect.apply(c).id());
+		return c -> HeldEffects.playing(effectEntity(on, c, where), effect.apply(c).id());
 	}
 
 	static Entity effectEntity(ValueNode<?> on, Ctx c, Where where) {
@@ -340,7 +340,8 @@ public final class Effects {
 		Map<String, Where> where) {
 		Map<String, Float> passed = AnimationValues.numbers(given(id, declared.defaults(), values, c, where));
 		passed.forEach((key, value) -> {
-			if (!Float.isFinite(value)) throw new ScriptException("'" + key + "' of " + id + " can't be " + value, where.get(key));
+			String wrong = AnimationValues.wrong(id, declared.defaults(), key, value);
+			if (wrong != null) throw new ScriptException(wrong, where.get(key));
 		});
 		return passed;
 	}
@@ -478,7 +479,8 @@ public final class Effects {
 		Map<String, Object> given = new HashMap<>();
 		values.forEach((name, node) -> {
 			Where at = where.get(name);
-			if (!defaults.containsKey(name)) throw new ScriptException(id + " has no value '" + name + "'", at);
+			String wrong = AnimationValues.wrong(id, defaults, name, null);
+			if (wrong != null) throw new ScriptException(wrong, at);
 			Object value = node.eval(c);
 			ValueType type = AnimationValues.type(defaults.get(name));
 			if (AnimationValues.type(value) != type) throw new ScriptException("'" + name + "' of " + id + " needs " + type.words() + ", but got " + value, at);

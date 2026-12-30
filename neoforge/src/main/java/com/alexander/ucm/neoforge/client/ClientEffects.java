@@ -53,6 +53,9 @@ import java.util.function.Consumer;
 public final class ClientEffects {
 	private static final List<Running> running = new ArrayList<>();
 	private static final List<Waiting> waiting = new ArrayList<>();
+	// what addon layers of one shots left to clean up
+	private static final int MOST_ONE_SHOTS = 256;
+	private static final List<Runnable> oneShots = new ArrayList<>();
 	private static Map<ResourceLocation, EffectFile> effects = Map.of();
 	private static Map<ResourceLocation, List<ResourceLocation>> states = Map.of();
 
@@ -177,7 +180,10 @@ public final class ClientEffects {
 	}
 
 	public static void clear() {
+		running.forEach(Running::release);
 		running.clear();
+		oneShots.forEach(Runnable::run);
+		oneShots.clear();
 		waiting.clear();
 		BladeContacts.clear();
 		Trails.clear();
@@ -223,7 +229,7 @@ public final class ClientEffects {
 		private final List<LayerSound> loops = new ArrayList<>();
 		private final List<Ribboned> trails = new ArrayList<>();
 		private final List<FadedLayer<?>> faded = new ArrayList<>();
-		// releases the photon fx of a held effect
+		// releases the photon fx and addon layers of a held effect
 		private final List<Runnable> releases = new ArrayList<>();
 		private int age;
 		private int stoppedAt = -1;
@@ -270,16 +276,23 @@ public final class ClientEffects {
 			trails.forEach(trail -> trail.laying.stop());
 			// one shot layers end on their own, just not after a respawn
 			if (held || anchor instanceof LocalPlayer) faded.forEach(FadedLayer::stop);
-			releases.forEach(Runnable::run);
+			release();
 		}
 
-		// loops, trails, fading and photon layers that began before this player saw the entity
+		// stop can come more than once
+		private void release() {
+			releases.forEach(Runnable::run);
+			releases.clear();
+		}
+
+		// loops, trails, fading, photon and addon layers that began before this player saw the entity
 		private void joinLate() {
 			life.age(age);
 			for (EffectFile.Layer layer : file.layers()) {
 				if (layer instanceof EffectFile.Sound sound && sound.loop() && ticks(sound.time()) < age && wanted(sound)) play(sound);
 				if (layer instanceof EffectFile.Trail trail && ticks(trail.time()) < age && wanted(trail)) lay(trail);
 				if (layer instanceof EffectFile.PhotonFx photon && ticks(photon.time()) < age && wanted(photon)) playFx(photon);
+				if (layer instanceof EffectFile.Custom custom && ticks(custom.time()) < age && wanted(custom)) playCustom(custom);
 				if (layer instanceof EffectFile.Fading fading && ticks(fading.time()) < age && wanted(fading)
 						&& (fading.length() == 0 || age < ticks(fading.time() + fading.fadeIn() + fading.length() + fading.fadeOut()))) {
 					show(fading, age - ticks(fading.time()));
@@ -323,6 +336,7 @@ public final class ClientEffects {
 						life.get(camera.punch()), life.get(camera.fov()));
 					case EffectFile.Fading fading -> show(fading, 0);
 					case EffectFile.PhotonFx photon -> playFx(photon);
+					case EffectFile.Custom custom -> playCustom(custom);
 				}
 			}
 			for (Ribboned trail : trails) {
@@ -399,6 +413,14 @@ public final class ClientEffects {
 				life.get(layer.scale()), life.get(layer.speed()), life.direction(), left, held);
 			// a one shot lets its fx play on
 			if (held) releases.add(release);
+		}
+
+		private void playCustom(EffectFile.Custom layer) {
+			Runnable stop = LayerPlayers.play(layer, life, anchor, position(), source, held, (age - ticks(layer.time())) / 20F);
+			// like photon, a one shot's plays on
+			if (stop == null) return;
+			(held ? releases : oneShots).add(stop);
+			if (oneShots.size() > MOST_ONE_SHOTS) oneShots.removeFirst().run();
 		}
 
 		private boolean wanted(EffectFile.Layer layer) {

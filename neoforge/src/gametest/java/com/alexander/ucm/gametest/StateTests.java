@@ -11,7 +11,6 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -23,8 +22,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
-import net.neoforged.neoforge.network.registration.ChannelAttributes;
 
 import java.util.HashMap;
 import java.util.List;
@@ -160,10 +157,6 @@ public class StateTests {
 		AttackFileTests.request(player, "rage_only", 1);
 		AttackFileTests.steps(helper, player, Map.of(3, () -> {
 			helper.assertValueEqual(List.of(1), AttackFileTests.refused(player), "refused without the state");
-			// mock players never negotiated the sync channel, the others here could be watching
-			for (ServerPlayer watching : helper.getLevel().players()) {
-				ChannelAttributes.getOrCreateCommonChannels(watching.connection.getConnection(), ConnectionProtocol.PLAY).add(SyncAttachmentsPayload.TYPE.id());
-			}
 			Scripts scripts = blocks(helper);
 			run(scripts, "start", player);
 			AttackFileTests.request(player, "rage_only", 2);

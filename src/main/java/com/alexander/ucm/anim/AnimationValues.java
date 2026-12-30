@@ -52,6 +52,13 @@ public record AnimationValues(Map<String, Object> defaults, Set<String> broken) 
 		return values;
 	}
 
+	// null when it can be passed, value is null while it isn't known yet
+	@Nullable
+	public static String wrong(ResourceLocation id, Map<String, Object> defaults, String name, @Nullable Float value) {
+		if (!defaults.containsKey(name)) return id + " has no value '" + name + "'";
+		return value == null || Float.isFinite(value) ? null : "'" + name + "' of " + id + " can't be " + value;
+	}
+
 	public static Map<String, Float> numbers(Map<String, Object> values) {
 		Map<String, Float> numbers = new LinkedHashMap<>();
 		values.forEach((name, value) -> {

@@ -94,6 +94,14 @@ versionRange = "[7.2.11,)"
 ordering = "NONE"
 side = "CLIENT"
 
+# UCMEvents and the UCM binding for scripts
+[[dependencies.${mod_id}]]
+modId = "kubejs"
+type = "optional"
+versionRange = "[2101.7,)"
+ordering = "NONE"
+side = "BOTH"
+
 # photon layers in effects
 [[dependencies.${mod_id}]]
 modId = "photon"

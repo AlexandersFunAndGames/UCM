@@ -55,6 +55,9 @@ public record States(Map<ResourceLocation, On> on) {
 	public static void start(LivingEntity entity, StateFile file, int ticks) {
 		// a dead player would take it through the respawn
 		if (entity.isDeadOrDying()) return;
+		if (!of(entity).on.containsKey(file.id()) && !PlatformHelper.getInstance().canStartState(entity, file.id(), ticks)) return;
+		// a listener can kill it
+		if (entity.isDeadOrDying()) return;
 		On old = of(entity).on.get(file.id()), now = new On(ticks, old == null ? entity.level().getGameTime() : old.start);
 		// on_start can start it again, that's still the first start
 		now.starting = old == null || old.starting;
@@ -69,6 +72,10 @@ public record States(Map<ResourceLocation, On> on) {
 		if (current == null || !current.starting) return;
 		current.starting = false;
 		Triggers.STATE_START.fire(entity, file.id(), PlatformHelper.getInstance().stepBudget());
+	}
+
+	public static int ticks(double seconds) {
+		return (int) Math.ceil(seconds * 20);
 	}
 
 	public static void stop(LivingEntity entity, ResourceLocation id) {
@@ -92,11 +99,14 @@ public record States(Map<ResourceLocation, On> on) {
 		if (ended == null) return;
 		set(entity, on);
 		StateFile file = Scripts.current().states().get(id);
-		// its file has an error since the last reload
-		if (file == null) return;
-		file.removeModifiers(entity);
-		run(file.onEnd(), entity, expired);
-		if (!ended.starting) Triggers.STATE_END.fire(entity, id, expired, PlatformHelper.getInstance().stepBudget());
+		// null when its file has an error since the last reload
+		if (file != null) {
+			file.removeModifiers(entity);
+			run(file.onEnd(), entity, expired);
+			if (!ended.starting) Triggers.STATE_END.fire(entity, id, expired, PlatformHelper.getInstance().stepBudget());
+		}
+		// last, a listener can start it again
+		PlatformHelper.getInstance().stateEnded(entity, id, expired);
 	}
 
 	private static void run(@Nullable ScriptEvent actions, LivingEntity entity, boolean expired) {

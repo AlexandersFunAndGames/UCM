@@ -121,6 +121,17 @@ public interface PlatformHelper {
 
 	void setHeldEffects(Entity entity, HeldEffects effects);
 
+	// false when something canceled it
+	boolean canPlayEffect(ServerLevel level, PlayedEffect effect);
+
+	boolean canStartEffect(Entity entity, ResourceLocation effect, Map<String, Float> values);
+
+	void effectStopped(Entity entity, ResourceLocation effect);
+
+	boolean canStartState(LivingEntity entity, ResourceLocation state, int ticks);
+
+	void stateEnded(LivingEntity entity, ResourceLocation state, boolean expired);
+
 	States states(Entity entity);
 
 	void setStates(Entity entity, States states);

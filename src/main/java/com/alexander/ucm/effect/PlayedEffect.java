@@ -20,6 +20,7 @@ public record PlayedEffect(ResourceLocation effect, int entity, Vec3 at, Map<Str
 	public static final StreamCodec<FriendlyByteBuf, PlayedEffect> STREAM_CODEC = StreamCodec.of(PlayedEffect::write, PlayedEffect::read);
 
 	public void send(ServerLevel level) {
+		if (!PlatformHelper.getInstance().canPlayEffect(level, this)) return;
 		for (ServerPlayer player : level.players()) {
 			if (player.blockPosition().closerToCenterThan(at, 32)) PlatformHelper.getInstance().playEffect(player, this);
 		}

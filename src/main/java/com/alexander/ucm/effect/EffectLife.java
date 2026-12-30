@@ -35,6 +35,11 @@ public final class EffectLife {
 		context.values.put("age", ticks / 20F);
 	}
 
+	// 0 when the effect has no such value
+	public float value(String name) {
+		return context.values.getOrDefault(name, 0F);
+	}
+
 	// null when the effect has no dir values
 	@Nullable
 	public Vec3 direction() {
