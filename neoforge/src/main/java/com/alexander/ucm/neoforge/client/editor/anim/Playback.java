@@ -25,12 +25,12 @@ import java.util.List;
 final class Playback {
 	private static final List<Float> SPEEDS = List.of(1F, 0.5F, 0.25F, 0.1F);
 	private static boolean repeat;
+	private static float speed = 1;
 
 	final UIElement row = AnimationScreen.row();
 	private final AnimationScreen screen;
 	private final Button play = new Button();
 	private float time;
-	private float speed = 1;
 	private boolean playing;
 	private long lastFrame;
 	private final List<SoundInstance> sounding = new ArrayList<>();
@@ -41,7 +41,7 @@ final class Playback {
 		play.setText("ucm.animator.play").setOnClick(e -> play(!playing));
 		play.layout(l -> l.width(36)).setId("play");
 		play.style(s -> s.tooltips(Component.translatable("ucm.animator.play.tooltip")));
-		Selector<Float> speeds = new Dropdown<Float>().setCandidates(SPEEDS).setSelected(1F, false);
+		Selector<Float> speeds = new Dropdown<Float>().setCandidates(SPEEDS).setSelected(speed, false);
 		speeds.setCandidateUIProvider(s -> new Label().setText(Component.translatable("ucm.animator.speed", Clip.text(s == null ? 1 : s))));
 		speeds.setOnValueChanged(s -> speed = s);
 		speeds.layout(l -> l.width(48));

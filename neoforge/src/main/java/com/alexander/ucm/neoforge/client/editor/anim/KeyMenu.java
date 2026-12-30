@@ -30,7 +30,7 @@ final class KeyMenu {
 	}
 
 	KeyMenu key(@Nullable String bone, List<Clip.Key> row) {
-		BoneKeys keys = screen.boneKeys();
+		BoneKeys keys = screen.boneKeys;
 		String names = keys.several() ? "ucm.animator.keys." : "ucm.animator.key.";
 		items.leaf(names + "copy", keys::copy);
 		paste(bone);
@@ -43,7 +43,7 @@ final class KeyMenu {
 	}
 
 	KeyMenu spot(@Nullable String bone, @Nullable Kind kind, List<Clip.Key> row) {
-		BoneKeys keys = screen.boneKeys();
+		BoneKeys keys = screen.boneKeys;
 		if (bone == null && !row.isEmpty()) items.leaf("ucm.animator.key.add_here", screen::keyPose);
 		else if (bone != null && !keys.missing(kind).isEmpty()) items.leaf("ucm.animator.key.add_here", () -> keys.add(kind));
 		paste(bone);
@@ -52,13 +52,13 @@ final class KeyMenu {
 	}
 
 	private void paste(@Nullable String bone) {
-		if (screen.boneKeys().canPaste()) items.leaf("ucm.animator.key.paste_here", () -> screen.boneKeys().paste(bone));
+		if (screen.boneKeys.canPaste()) items.leaf("ucm.animator.key.paste_here", () -> screen.boneKeys.paste(bone));
 	}
 
 	private void row(List<Clip.Key> row) {
 		if (row.isEmpty()) return;
 		items.leaf("ucm.animator.keys.row", () -> {
-			screen.boneKeys().set(row);
+			screen.boneKeys.set(row);
 			screen.refreshValues();
 		});
 	}

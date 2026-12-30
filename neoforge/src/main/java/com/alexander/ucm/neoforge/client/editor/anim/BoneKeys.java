@@ -165,6 +165,11 @@ final class BoneKeys {
 		screen.say(Component.translatable("ucm.animator.keys.copied", keys.size()));
 	}
 
+	void cut() {
+		copy();
+		if (!picked().isEmpty()) delete();
+	}
+
 	void copyPose() {
 		if (screen.clip() == null) return;
 		pose = screen.clip().pose(screen.time());

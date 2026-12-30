@@ -137,22 +137,28 @@ public class AnimationScreen extends FittedScreen {
 
 	private void windowMenu() {
 		Component editor = Component.translatable("ucm.animator.window.editor"), preview = Component.translatable("ucm.animator.window.preview");
+		Component keys = Component.translatable("ucm.animator.shortcuts");
 		TreeBuilder.Menu items = TreeBuilder.Menu.start()
 			.leaf(EditorWindow.hosts(this) ? Themes.CHECK : IGuiTexture.EMPTY, editor, this::flipWindow)
-			.leaf(stage.isAway() ? Themes.CHECK : IGuiTexture.EMPTY, preview, stage::flipWindow);
+			.leaf(stage.isAway() ? Themes.CHECK : IGuiTexture.EMPTY, preview, stage::flipWindow)
+			.crossLine()
+			.leaf(IGuiTexture.EMPTY, keys, () -> show(Dialogs.shortcuts(height)));
 		Menu<Tuple<IGuiTexture, Component>, Runnable> menu = new Menu<>(items.build(), TreeBuilder.Menu::uiProvider);
 		Vector2f below = new Vector2f(window.getPositionX(), window.getPositionY() + window.getSizeHeight());
 		Vector2f at = root.worldToLocalLayoutOffset(window.localToWorld(below));
-		int widest = Math.max(Minecraft.getInstance().font.width(editor), Minecraft.getInstance().font.width(preview));
+		int widest = Stream.of(editor, preview, keys).mapToInt(Minecraft.getInstance().font::width).max().getAsInt();
 		menu.setHoverTextureProvider(Themes::menuHover).setCloseOnClick(false).layout(l -> l.left(at.x).top(at.y).width(widest + 30));
 		root.addChild(menu);
 		windowMenu = menu;
 		// Menu picks on mouse down, the release would land in the other window
-		menu.getNodeUIs().forEach((node, item) -> item.addEventListener(UIEvents.CLICK, e -> {
-			if (e.button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return;
-			menu.close();
-			node.getContent().run();
-		}));
+		menu.getNodeUIs().forEach((node, item) -> {
+			if (node.getKey().getB() == keys) item.setId("shortcuts");
+			item.addEventListener(UIEvents.CLICK, e -> {
+				if (e.button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return;
+				menu.close();
+				node.getContent().run();
+			});
+		});
 	}
 
 	@Override
@@ -350,10 +356,6 @@ public class AnimationScreen extends FittedScreen {
 
 	boolean isPlaying() {
 		return playback.isPlaying();
-	}
-
-	BoneKeys boneKeys() {
-		return boneKeys;
 	}
 
 	void follow() {

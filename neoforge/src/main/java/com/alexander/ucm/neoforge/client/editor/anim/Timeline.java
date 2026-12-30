@@ -193,7 +193,7 @@ final class Timeline extends UIElement {
 		if (bone != null && screen.mob() != null) label.style(s -> s.tooltips(Component.literal(bone)));
 		if (bone == null) label.style(s -> s.tooltips(pickingHelp()));
 		label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-			screen.boneKeys().row(kind == null ? bone : null);
+			screen.boneKeys.row(kind == null ? bone : null);
 			if (bone != null) screen.select(bone);
 			if (kind != null) screen.kind(kind);
 		});
@@ -389,7 +389,7 @@ final class Timeline extends UIElement {
 					if (x(marker.time) > Math.min(x, toX) - 3 && x(marker.time) < Math.max(x, toX) + 3) inside.addAll(marker.keys);
 				}
 			}
-			screen.boneKeys().set(inside);
+			screen.boneKeys.set(inside);
 		}
 
 		private void draw(GUIContext context) {
@@ -446,7 +446,7 @@ final class Timeline extends UIElement {
 			if (event.button != 0) return;
 			Vector2f mouse = getLocalMouse(event.x, event.y);
 			Marker near = near(mouse.x);
-			BoneKeys keys = screen.boneKeys();
+			BoneKeys keys = screen.boneKeys;
 			clicked = null;
 			unpick = null;
 			if (near == null) {
@@ -470,7 +470,7 @@ final class Timeline extends UIElement {
 		}
 
 		private void rightClicked(UIEvent event) {
-			BoneKeys keys = screen.boneKeys();
+			BoneKeys keys = screen.boneKeys;
 			Marker near = near(getLocalMouse(event.x, event.y).x);
 			if (near == null) {
 				scrub(this, event);
@@ -485,10 +485,10 @@ final class Timeline extends UIElement {
 		}
 
 		private void pick(@Nullable Marker marker) {
-			screen.boneKeys().row(kind == null ? bone : null);
+			screen.boneKeys.row(kind == null ? bone : null);
 			if (kind != null) screen.kind(kind);
 			if (bone != null) screen.select(bone);
-			else if (marker != null) screen.boneKeys().set(marker.keys);
+			else if (marker != null) screen.boneKeys.set(marker.keys);
 		}
 
 		private void dragged(UIEvent event) {
@@ -517,7 +517,7 @@ final class Timeline extends UIElement {
 			}
 			box = null;
 			if (clicked != null) pick(clicked);
-			if (unpick != null) screen.boneKeys().toggle(unpick.keys);
+			if (unpick != null) screen.boneKeys.toggle(unpick.keys);
 			clicked = null;
 			unpick = null;
 		}
@@ -529,7 +529,7 @@ final class Timeline extends UIElement {
 		}
 
 		private boolean isPicked(Marker marker) {
-			return !marker.keys.isEmpty() && marker.keys.stream().allMatch(screen.boneKeys()::has);
+			return !marker.keys.isEmpty() && marker.keys.stream().allMatch(screen.boneKeys::has);
 		}
 
 		private List<Marker> markers() {

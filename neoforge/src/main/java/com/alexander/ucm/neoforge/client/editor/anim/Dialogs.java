@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -66,6 +67,50 @@ final class Dialogs {
 		dialog.addContent(list);
 		dialog.addButton(new Button().setText("ucm.editor.auto_scale.ok").setOnClick(e -> dialog.close()));
 		return dialog;
+	}
+
+	static Dialog shortcuts(int height) {
+		Dialog dialog = new Dialog();
+		dialog.setTitle("ucm.animator.shortcuts");
+		dialog.overlay.layout(l -> l.width(280));
+		ScrollerView list = new ScrollerView();
+		list.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
+		key(list, "Space", "play");
+		key(list, "Home", "start");
+		key(list, "End", "end");
+		key(list, "Left", "step_back");
+		key(list, "Right", "step_forward");
+		key(list, "Ctrl+Left", "previous_key");
+		key(list, "Ctrl+Right", "next_key");
+		key(list, "K", "key_pose");
+		key(list, "Ctrl+A", "select_all");
+		key(list, "Ctrl+C", "copy");
+		key(list, "Ctrl+X", "cut");
+		key(list, "Ctrl+V", "paste");
+		key(list, "Ctrl+D", "duplicate");
+		key(list, "Delete", "delete");
+		key(list, "Ctrl+Z", "undo");
+		key(list, "Ctrl+Y", "redo");
+		key(list, "Ctrl+Shift+Z", "redo");
+		key(list, "Ctrl+S", "save");
+		key(list, "Ctrl+F", "find");
+		key(list, "Page Up", "previous_animation");
+		key(list, "Page Down", "next_animation");
+		key(list, "V", "view");
+		key(list, "B", "both_views");
+		// leaves room for the title and the button on a small screen
+		list.layout(l -> l.widthPercent(100).height(Math.min(list.viewContainer.getChildren().size() * 13 + 8, height - 70)));
+		dialog.addContent(list);
+		dialog.addButton(new Button().setText("ucm.editor.close").setOnClick(e -> dialog.close()).setId("shortcuts_close"));
+		dialog.setId("shortcuts_dialog");
+		return dialog;
+	}
+
+	private static void key(ScrollerView list, String keys, String action) {
+		Label name = new Label();
+		name.setText(Component.literal(keys)).layout(l -> l.width(72));
+		UIElement does = text(Component.translatable("ucm.animator.shortcuts." + action)).layout(l -> l.flex(1).flexShrink(1));
+		list.addScrollViewChild(AnimationScreen.row().layout(l -> l.paddingBottom(3)).addChildren(name, does));
 	}
 
 	static Label text(Component text) {

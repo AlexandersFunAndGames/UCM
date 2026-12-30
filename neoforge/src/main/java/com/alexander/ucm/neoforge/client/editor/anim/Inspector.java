@@ -81,7 +81,7 @@ final class Inspector extends UIElement {
 		setupMessages();
 		arc = action("blade.arc", aim::arc);
 		blade = row().addChildren(name("blade"), action("blade.edge", () -> aim.edge(KeyState.isShiftDown())), arc);
-		pastePose = action("pose.paste", () -> screen.boneKeys().paste(screen.bone()));
+		pastePose = action("pose.paste", () -> screen.boneKeys.paste(screen.bone()));
 		keyPose = action("pose.key", screen::keyPose);
 		hinge = new HingePanel(screen);
 		poseModeRow = poseModeRow();
@@ -136,7 +136,7 @@ final class Inspector extends UIElement {
 		easing.setCandidates(List.of(Easing.values()));
 		easing.setCandidateUIProvider(Inspector::easing);
 		easing.setOnValueChanged(e -> {
-			if (easing.isActive()) screen.boneKeys().ease(e);
+			if (easing.isActive()) screen.boneKeys.ease(e);
 		});
 		easing.style(s -> s.tooltips(Component.translatable("ucm.animator.easing.tooltip")));
 		easing.layout(l -> l.flex(1)).setId("easing");
@@ -149,16 +149,16 @@ final class Inspector extends UIElement {
 
 	private UIElement keyRow() {
 		key.setOnClick(e -> {
-			if (hasKey || screen.boneKeys().several()) screen.boneKeys().delete();
+			if (hasKey || screen.boneKeys.several()) screen.boneKeys.delete();
 			else screen.setValue(screen.kind(), shown[0], shown[1], shown[2]);
 		});
-		key.layout(l -> l.flex(1)).setId("add_key");
-		reset.setOnClick(e -> screen.boneKeys().reset());
+		key.setId("add_key");
+		reset.setOnClick(e -> screen.boneKeys.reset());
 		reset.style(s -> s.tooltips(Component.translatable("ucm.animator.key.reset.tooltip")));
-		reset.layout(l -> l.flex(1));
 		roll(key);
 		roll(reset);
-		return row().addChildren(key, reset);
+		// side by side cuts both off
+		return new UIElement().layout(l -> l.widthPercent(100).gapAll(3)).addChildren(key, reset);
 	}
 
 	private UIElement poseModeRow() {
@@ -166,8 +166,9 @@ final class Inspector extends UIElement {
 		poseMode.setCandidateUIProvider(mode -> roll(new Label()).setText("ucm.animator.pose_mode." + (mode == null ? LIKE : mode)));
 		poseMode.setOnValueChanged(mode -> screen.rows.changed(() -> screen.rows.get().pose(screen.bone(), mode.equals(LIKE) ? null : mode)));
 		poseMode.style(s -> s.tooltips(Component.translatable("ucm.animator.pose_mode.tooltip")));
-		poseMode.layout(l -> l.flex(1).minWidth(0)).setId("pose_mode");
-		return row().addChildren(roll(new Label()).setText("ucm.animator.pose_mode").layout(l -> l.width(62)), poseMode);
+		poseMode.layout(l -> l.widthPercent(100)).setId("pose_mode");
+		return new UIElement().layout(l -> l.widthPercent(100).gapAll(2))
+			.addChildren(roll(new Label()).setText("ucm.animator.pose_mode"), poseMode);
 	}
 
 	private UIElement animationRow() {
@@ -198,7 +199,7 @@ final class Inspector extends UIElement {
 
 	private UIElement poseRow() {
 		return row().layout(l -> l.gapAll(2)).addChildren(name("pose").layout(l -> l.width(37)),
-			action("pose.copy", screen.boneKeys()::copyPose),
+			action("pose.copy", screen.boneKeys::copyPose),
 			pastePose, keyPose);
 	}
 
@@ -351,7 +352,7 @@ final class Inspector extends UIElement {
 			formulaHelp();
 		}
 		refused.setDisplay(playheadKey().equals(refusedOn));
-		BoneKeys keys = screen.boneKeys();
+		BoneKeys keys = screen.boneKeys;
 		boolean multi = keys.several();
 		boolean leftOut = hasKey && keys.picked().isEmpty();
 		several.setDisplay(multi);
