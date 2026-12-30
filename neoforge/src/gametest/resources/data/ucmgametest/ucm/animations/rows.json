@@ -12,7 +12,8 @@
 		"animation.rows.player": {"animation_length": 1, "bones": {}},
 		"animation.rows.late": {"animation_length": 0.3, "bones": {}},
 		"animation.rows.stopped": {"animation_length": 1, "bones": {}},
-		"animation.rows.cleave": {"animation_length": 0.5, "bones": {}}
+		"animation.rows.cleave": {"animation_length": 0.5, "bones": {}},
+		"animation.rows.strike": {"animation_length": 0.5, "bones": {}}
 	},
 	"ucm": {
 		"animation.rows.tall": {
@@ -55,6 +56,9 @@
 		},
 		"animation.rows.cleave": {
 			"hitboxes": {"from": 0.2, "to": 0.3, "shape": "sphere", "range": 2, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "knockback": 0, "cleave": 0.5}]}
+		},
+		"animation.rows.strike": {
+			"hitboxes": {"from": 0.2, "to": 0.3, "shape": "blade", "range": 6, "actions": [{"type": "attack", "attacker": "$this", "target": "$target", "knockback": 0, "effect": "strike"}]}
 		},
 		"animation.rows.lunge": {
 			"movement": [{"from": 0.2, "to": 0.5, "keyframes": {"0.35": [1.5, 0, 0], "0.5": {"to": [2, 0, 0], "easing": "easeOutQuad"}}}]

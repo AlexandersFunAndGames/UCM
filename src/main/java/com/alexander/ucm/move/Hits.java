@@ -111,7 +111,7 @@ public final class Hits {
 		left.sort(Comparator.comparingDouble(target -> box.apply(target).distanceToSqr(eye)));
 		for (Blade swept : Blade.swept(swing, reach)) {
 			Blade blade = swept.facing(eye, pitch, yaw);
-			left.removeIf(target -> blade.touches(box.apply(target), eye) && struck.add(target));
+			left.removeIf(target -> blade.touch(box.apply(target), eye) != null && struck.add(target));
 		}
 		return struck;
 	}
@@ -376,7 +376,7 @@ public final class Hits {
 	}
 
 	// Player.attack keeps enchantments, durability, stats and events
-	public static boolean attack(Player player, LivingEntity entity, Move.Hit with, boolean first, @Nullable Vec3 along) {
+	public static boolean attack(Player player, LivingEntity entity, Move.Hit with, boolean first, @Nullable Vec3 along, Strike strike) {
 		if (with.ignoreIframes()) entity.invulnerableTime = 0;
 		AttributeInstance damage = player.getAttribute(Attributes.ATTACK_DAMAGE);
 		AttributeModifier outerDamage = damage.getModifier(DAMAGE);
@@ -431,7 +431,7 @@ public final class Hits {
 			waiting.clear();
 			queued.forEach(Runnable::run);
 		}
-		if (hurt) land(player, entity, with, weapon, open, dealt);
+		if (hurt) land(player, entity, with, weapon, open, dealt, strike);
 		return hurt;
 	}
 
@@ -463,7 +463,7 @@ public final class Hits {
 			damage.removeModifier(DAMAGE);
 			if (outerDamage != null) damage.addTransientModifier(outerDamage);
 		}
-		if (hurt) land(mob, entity, with, weapon, open, dealt);
+		if (hurt) land(mob, entity, with, weapon, open, dealt, Strike.NONE);
 		return hurt;
 	}
 
@@ -477,7 +477,7 @@ public final class Hits {
 	}
 
 	private static void land(LivingEntity attacker, LivingEntity entity, Move.Hit hit, ResourceLocation weapon, boolean open,
-		float dealt) {
+		float dealt, Strike strike) {
 		int hitstun = hit.hitstun();
 		if (open) {
 			Move.Interrupt interrupt = hit.interrupt();
@@ -488,7 +488,7 @@ public final class Hits {
 			feedback(attacker, entity, interrupt.sound(), interrupt.particle());
 		}
 		feedback(attacker, entity, hit.sound(), hit.particle());
-		if (hit.effect() != null) play(hit.effect(), attacker, entity, weapon, Math.max(0, dealt));
+		if (hit.effect() != null) play(hit.effect(), attacker, entity, weapon, Math.max(0, dealt), strike);
 		if (hitstun > 0) stun(entity, hitstun);
 	}
 
@@ -502,11 +502,26 @@ public final class Hits {
 		}
 	}
 
-	private static void play(EffectFile effect, LivingEntity attacker, LivingEntity entity, ResourceLocation weapon, float dealt) {
+	private static void play(EffectFile effect, LivingEntity attacker, LivingEntity entity, ResourceLocation weapon, float dealt,
+		Strike strike) {
+		AABB box = entity.getBoundingBox();
+		Vec3 eye = attacker.getEyePosition(), middle = box.getCenter();
+		Vec3 at = box.clip(eye, middle).orElse(middle), dir = middle.subtract(eye).normalize();
+		float speed = 0;
+		Vec3 met = strike.points().get(entity.getId());
+		if (met != null) {
+			// the client may see it somewhere else
+			at = closest(box.inflate(0.5), met);
+			dir = strike.dir();
+			speed = strike.speed();
+		}
+		Vec3 normal = at.subtract(middle).multiply(1, 0, 1).normalize();
 		Map<String, Float> values = new HashMap<>(Map.of("damage", dealt, "health_share", Mth.clamp(dealt / entity.getMaxHealth(), 0, 1),
-			"killed", entity.isDeadOrDying() ? 1F : 0F));
+			"killed", entity.isDeadOrDying() ? 1F : 0F, "speed", speed,
+			"dir_x", (float) dir.x, "dir_y", (float) dir.y, "dir_z", (float) dir.z,
+			"normal_x", (float) normal.x, "normal_y", (float) normal.y, "normal_z", (float) normal.z));
 		values.keySet().retainAll(effect.values().defaults().keySet());
-		new PlayedEffect(effect.id(), entity.getId(), entity.position(), values, attacker.getId(), weapon).send((ServerLevel) entity.level());
+		new PlayedEffect(effect.id(), entity.getId(), at, values, attacker.getId(), weapon).send((ServerLevel) entity.level());
 	}
 
 	// interrupts don't cancel native attacks, the stun just freezes them

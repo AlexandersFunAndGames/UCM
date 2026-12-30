@@ -11,6 +11,7 @@ import com.alexander.ucm.move.Carry;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.neoforge.AttackLandedPayload;
 import com.alexander.ucm.neoforge.AttackPlayPayload;
 import com.alexander.ucm.neoforge.StunPayload;
@@ -94,7 +95,7 @@ public class HitTests {
 	}
 
 	private static void report(Player player, String animation, LivingEntity... targets) {
-		Animator.hit(player, id(animation), -1, 0, Stream.of(targets).map(LivingEntity::getId).toList());
+		Animator.hit(player, id(animation), -1, 0, Stream.of(targets).map(LivingEntity::getId).toList(), Strike.NONE);
 	}
 
 	private static Move.Hit row(String animation) {
@@ -175,10 +176,10 @@ public class HitTests {
 			// the test server has pvp off
 			boolean pvp = helper.getLevel().getServer().isPvpAllowed();
 			helper.getLevel().getServer().setPvpAllowed(true);
-			boolean hurt = Hits.attack(attacker, winding, GoalTests.STAGGER, true, null);
+			boolean hurt = Hits.attack(attacker, winding, GoalTests.STAGGER, true, null, Strike.NONE);
 			helper.getLevel().getServer().setPvpAllowed(pvp);
 			helper.assertTrue(hurt, "interrupt hit didn't hurt");
-			helper.assertTrue(Hits.attack(attacker, swinging, GoalTests.STAGGER, true, null), "plain hit didn't hurt");
+			helper.assertTrue(Hits.attack(attacker, swinging, GoalTests.STAGGER, true, null, Strike.NONE), "plain hit didn't hurt");
 			helper.assertTrue(Math.abs(swinging.getMaxHealth() - swinging.getHealth() - base) < 0.01F,
 				"plain damage " + (swinging.getMaxHealth() - swinging.getHealth()));
 			helper.assertTrue(Math.abs(winding.getMaxHealth() - winding.getHealth() - base * 3) < 0.01F,
@@ -315,7 +316,7 @@ public class HitTests {
 			float damage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
 			report(player, "hits.edge", near);
 			helper.assertTrue(lost(near) == 0, "the tip row took " + lost(near) + " from the near one");
-			Animator.hit(player, id("hits.edge"), -1, 1, List.of(near.getId()));
+			Animator.hit(player, id("hits.edge"), -1, 1, List.of(near.getId()), Strike.NONE);
 			report(player, "hits.edge", tip);
 			helper.assertTrue(Math.abs(lost(near) - damage / 2) < 0.01F, "near took " + lost(near) + ", not " + damage / 2);
 			helper.assertTrue(Math.abs(lost(tip) - damage * 2) < 0.01F, "tip took " + lost(tip) + ", not " + damage * 2);
@@ -373,7 +374,7 @@ public class HitTests {
 			helper.assertTrue(target.getY() - ground.y < 0.3 && target.getHealth() == health[0],
 				"target came down at " + (target.getY() - ground.y) + " with " + target.getHealth());
 			Animator.skipRow(player, id("hits.launch"), -1, 0);
-			Animator.hit(player, id("hits.launch"), -1, 1, List.of(target.getId()));
+			Animator.hit(player, id("hits.launch"), -1, 1, List.of(target.getId()), Strike.NONE);
 			helper.assertTrue(target.getHealth() < health[0], "impact didn't hurt");
 		});
 		helper.runAfterDelay(11, () -> player.setPos(ground.add(0, 5, 0)));
@@ -391,7 +392,7 @@ public class HitTests {
 		Zombie target = zombie(helper, 4.5, 4.5);
 		helper.runAfterDelay(1, () -> {
 			AttackFileTests.request(player, "hits_grab_rod", 1);
-			Animator.hit(player, id("hits.launch"), 1, 0, List.of(target.getId()));
+			Animator.hit(player, id("hits.launch"), 1, 0, List.of(target.getId()), Strike.NONE);
 		});
 		helper.runAfterDelay(2, () -> player.setPos(ground.add(0, 2, 0)));
 		helper.runAfterDelay(3, () -> {

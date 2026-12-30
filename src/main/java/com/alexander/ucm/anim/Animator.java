@@ -6,6 +6,7 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Carry;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Where;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
@@ -372,7 +373,7 @@ public final class Animator {
 			if (!target.isAlive() || struck.contains(target.getId()) || !row.canHit(entity, target)) continue;
 			struck.add(target.getId());
 			take(entity, track, target, pass);
-			hitbox.run(entity, target, struck.size() == 1, null, track.values, PlatformHelper.getInstance().stepBudget());
+			hitbox.run(entity, target, struck.size() == 1, null, Strike.NONE, track.values, PlatformHelper.getInstance().stepBudget());
 			if (--left == 0 || over(entity, track)) return;
 		}
 	}
@@ -400,7 +401,7 @@ public final class Animator {
 			.filter(hitbox -> hitbox.row().index() == index).findFirst().orElse(null);
 	}
 
-	public static void hit(Player player, ResourceLocation id, int number, int index, List<Integer> targets) {
+	public static void hit(Player player, ResourceLocation id, int number, int index, List<Integer> targets, Strike strike) {
 		if (!player.isAlive() || player.isSpectator()) return;
 		if (ENDED.containsKey(player)) dropOld(player, ENDED.get(player));
 		List<Track> ended = ENDED.getOrDefault(player, List.of());
@@ -413,7 +414,7 @@ public final class Animator {
 		for (int target : targets.stream().distinct().toList()) {
 			for (Pass pass : passes) {
 				if (over(player, track)) return;
-				if (hitReported(player, track, hitbox, pass, target)) break;
+				if (hitReported(player, track, hitbox, pass, target, strike)) break;
 			}
 		}
 	}
@@ -434,7 +435,7 @@ public final class Animator {
 		}
 	}
 
-	private static boolean hitReported(Player player, Track track, AnimationHitbox hitbox, Pass pass, int id) {
+	private static boolean hitReported(Player player, Track track, AnimationHitbox hitbox, Pass pass, int id, Strike strike) {
 		HitboxRow row = track.playing.row(hitbox);
 		IntSet struck = track.struck(hitbox, pass);
 		if (struck.contains(id) || !(player.level().getEntity(id) instanceof LivingEntity target)) return false;
@@ -443,7 +444,7 @@ public final class Animator {
 		if (!Hits.touched(player, row.hit(), path, target, row.throughWalls())) return false;
 		struck.add(id);
 		take(player, track, target, pass);
-		hitbox.run(player, target, struck.size() == 1, null, values(track), PlatformHelper.getInstance().stepBudget());
+		hitbox.run(player, target, struck.size() == 1, null, row.blade() ? strike : Strike.NONE, values(track), PlatformHelper.getInstance().stepBudget());
 		return true;
 	}
 

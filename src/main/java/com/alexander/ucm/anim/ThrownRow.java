@@ -2,6 +2,7 @@ package com.alexander.ucm.anim;
 
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.platform.PlatformHelper;
 import it.unimi.dsi.fastutil.ints.IntSet;
@@ -84,7 +85,7 @@ public final class ThrownRow implements ThrownWeapon.Thrower {
 	}
 
 	@Override
-	public void met(List<LivingEntity> targets, IntSet struck, Vec3 way) {
+	public void met(List<LivingEntity> targets, IntSet struck, Vec3 way, Strike strike) {
 		if (targets.isEmpty()) return;
 		AnimationHitbox hitbox = hitbox();
 		Map<String, Object> values = Scripts.current().animationValues().getOrDefault(animation, AnimationValues.NONE).with(given);
@@ -93,7 +94,7 @@ public final class ThrownRow implements ThrownWeapon.Thrower {
 			if (!flying(weapon)) return;
 			if (!playing.row(hitbox).canTarget(owner, target) || !struck.add(target.getId())) continue;
 			Animator.take(owner, animation, playing.number(), pass, target);
-			hitbox.run(owner, target, struck.size() == 1, way, values, PlatformHelper.getInstance().stepBudget());
+			hitbox.run(owner, target, struck.size() == 1, way, strike, values, PlatformHelper.getInstance().stepBudget());
 		}
 	}
 

@@ -48,6 +48,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.weapon_trails")
 		.define("weapon_trails", true);
 
+	public static final ModConfigSpec.BooleanValue BLADE_CONTACT = BUILDER
+		.comment("Sparks, dust and sounds where a swinging blade touches a block, when the attack has them. Off hides them")
+		.translation("ucm.configuration.blade_contact")
+		.define("blade_contact", true);
+
 	public static final ModConfigSpec.BooleanValue ENTITY_EFFECTS = BUILDER
 		.comment("Effects can tint, outline, resize and dress up mobs and players. Off hides all of it")
 		.translation("ucm.configuration.entity_effects")

@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.anim;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.AnimationCamera;
 import com.alexander.ucm.anim.AnimationCarry;
+import com.alexander.ucm.anim.AnimationContact;
 import com.alexander.ucm.anim.AnimationEffect;
 import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationSkip;
@@ -56,6 +57,7 @@ public final class ClientAnimations {
 	private static Map<ResourceLocation, List<AnimationCarry>> carries = Map.of();
 	private static Map<ResourceLocation, List<AnimationCamera>> cameras = Map.of();
 	private static Map<ResourceLocation, List<AnimationEffect>> effects = Map.of();
+	private static Map<ResourceLocation, List<AnimationContact>> contacts = Map.of();
 	private static Map<ResourceLocation, PlayRows.Source> playRows = Map.of();
 	private static Map<ResourceLocation, Map<String, Float>> values = Map.of();
 	// true for the ones that are true or false
@@ -85,6 +87,7 @@ public final class ClientAnimations {
 		carries = AnimationCarry.load(json, spots);
 		cameras = AnimationCamera.load(json, spots);
 		effects = AnimationEffect.load(json, spots);
+		contacts = AnimationContact.load(json, spots);
 		playRows = PlayRows.load(json, spots);
 		guessedHitboxes = new HashMap<>(hitboxes);
 		playRows.forEach((id, source) -> guessedHitboxes.put(id, source.guessHitboxes()));
@@ -159,6 +162,14 @@ public final class ClientAnimations {
 
 	public static List<AnimationCamera> cameras(Playing playing) {
 		return playing.rows() == null ? cameras.getOrDefault(playing.animation().id(), List.of()) : playing.rows().cameras();
+	}
+
+	public static boolean anyContacts() {
+		return !contacts.isEmpty();
+	}
+
+	public static List<AnimationContact> contacts(ResourceLocation id) {
+		return contacts.getOrDefault(id, List.of());
 	}
 
 	public static Map<String, Float> values(ResourceLocation id) {
@@ -270,6 +281,11 @@ public final class ClientAnimations {
 		if (back != Double.POSITIVE_INFINITY) runEffects(entity, playing, target + back - Animator.JUST_BEFORE);
 	}
 
+	// everyone with something playing
+	public static int[] entities() {
+		return PLAYING.keySet().toIntArray();
+	}
+
 	// for every entity, also the ones that aren't rendered
 	public static void tick() {
 		Level level = Minecraft.getInstance().level;
@@ -359,6 +375,7 @@ public final class ClientAnimations {
 		carries = Map.of();
 		cameras = Map.of();
 		effects = Map.of();
+		contacts = Map.of();
 		playRows = Map.of();
 		values = Map.of();
 		queries = Map.of();

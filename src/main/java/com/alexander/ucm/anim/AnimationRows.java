@@ -26,8 +26,8 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 	List<AnimationHitbox.Source> hitboxes, Map<ResourceLocation, List<AnimationMovement>> movements,
 	Map<ResourceLocation, List<AnimationWindow>> windows, Map<ResourceLocation, List<AnimationStop>> stops, Map<ResourceLocation, List<AnimationSkip>> skips,
 	Map<ResourceLocation, List<AnimationCarry>> carries, Map<ResourceLocation, AnimationValues> values, Map<ResourceLocation, PlayRows.Source> perPlay) {
-	private static final Set<String> KEYS = Set.of("events", "ticks", "hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "effects", "values");
-	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "effects", "values");
+	private static final Set<String> KEYS = Set.of("events", "ticks", "hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "effects", "contacts", "values");
+	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "effects", "contacts", "values");
 	private static final Set<String> HITBOX_SENT = HitboxRow.KEYS.stream().filter(key -> !key.equals("actions") && !key.equals("target")).collect(Collectors.toUnmodifiableSet());
 
 	public static AnimationRows parse(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, Set<ResourceLocation> keys,
@@ -88,21 +88,31 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		values.put(animation.id(), AnimationValues.parse(object.get("values"), where.child("values"), taken, parser));
 	}
 
-	// only clients run effect rows, parsed here to report mistakes
+	// only clients run effect and contact rows, parsed here to report mistakes
 	private static void checkEffects(Animation animation, JsonElement json, Where where, Map<ResourceLocation, EffectFile> effects,
 		Set<ResourceLocation> effectFiles, Parser parser, List<LoadError> errors) {
-		if (!(json instanceof JsonObject object) || !object.has("effects")) return;
-		PlayRows.Source source = PlayRows.Source.of(animation, object, where);
-		JsonElement rows = (source == null ? object : source.standIns()).get("effects");
-		AnimationEffect.parse(animation, rows, where.child("effects"), parser, errors, (row, at) -> {
-			EffectFile file = effects.get(row.effect());
-			if (file == null) {
-				parser.fail(at.child("effect"), EffectFile.unknown(row.effect(), effectFiles));
-				return;
-			}
-			row.values().keySet().forEach(name -> {
-				if (!file.values().defaults().containsKey(name)) parser.fail(at.child("values").child(name), row.effect() + " has no value '" + name + "'");
-			});
+		if (!(json instanceof JsonObject object)) return;
+		if (object.has("effects")) {
+			PlayRows.Source source = PlayRows.Source.of(animation, object, where);
+			JsonElement rows = (source == null ? object : source.standIns()).get("effects");
+			AnimationEffect.parse(animation, rows, where.child("effects"), parser, errors,
+				(row, at) -> checkEffect(row.effect(), row.values(), at, effects, effectFiles, parser));
+		}
+		if (object.has("contacts")) {
+			AnimationContact.parse(animation, object.get("contacts"), where.child("contacts"), parser, errors,
+				(row, at) -> checkEffect(row.effect(), row.values(), at, effects, effectFiles, parser));
+		}
+	}
+
+	private static void checkEffect(ResourceLocation effect, Map<String, Float> values, Where at, Map<ResourceLocation, EffectFile> effects,
+		Set<ResourceLocation> effectFiles, Parser parser) {
+		EffectFile file = effects.get(effect);
+		if (file == null) {
+			parser.fail(at.child("effect"), EffectFile.unknown(effect, effectFiles));
+			return;
+		}
+		values.keySet().forEach(name -> {
+			if (!file.values().defaults().containsKey(name)) parser.fail(at.child("values").child(name), effect + " has no value '" + name + "'");
 		});
 	}
 
@@ -186,11 +196,8 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		sent(entry, "skips", row -> whole(row, AnimationSkip.KEYS));
 		sent(entry, "carry", row -> whole(row, AnimationCarry.KEYS));
 		sent(entry, "camera", row -> whole(row, AnimationCamera.KEYS));
-		sent(entry, "effects", row -> {
-			JsonObject effect = whole(row, AnimationEffect.KEYS);
-			// blocks stay on the server
-			return effect.get("effect") instanceof JsonPrimitive p && p.isString() ? effect : new JsonObject();
-		});
+		sent(entry, "effects", row -> effectRow(row, AnimationEffect.KEYS));
+		sent(entry, "contacts", row -> effectRow(row, AnimationContact.KEYS));
 		if (entry.get("windows") instanceof JsonObject windows) {
 			// a typo'd window would exist on clients but not the server
 			windows.entrySet().removeIf(window -> !(window.getValue() instanceof JsonObject object) || !AnimationWindow.KEYS.containsAll(object.keySet()));
@@ -209,6 +216,12 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		} else if (entry.has(key)) {
 			entry.add(key, row.apply(entry.get(key)));
 		}
+	}
+
+	// blocks stay on the server
+	private static JsonObject effectRow(JsonElement row, Set<String> keys) {
+		JsonObject effect = whole(row, keys);
+		return effect.get("effect") instanceof JsonPrimitive p && p.isString() ? effect : new JsonObject();
 	}
 
 	// typo rows become empty so the others keep their index

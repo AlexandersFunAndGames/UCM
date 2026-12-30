@@ -4,6 +4,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,11 +20,11 @@ public record Blade(Vec3 hand, Vec3 tip) {
 		return new Blade(hand, hand.add(along.scale(Math.sqrt(b * b - past) - b)));
 	}
 
-	private Blade toward(Blade to, double t) {
+	Blade toward(Blade to, double t) {
 		return new Blade(hand.lerp(to.hand, t), tip.lerp(to.tip, t));
 	}
 
-	Blade facing(Vec3 eye, float pitch, float yaw) {
+	public Blade facing(Vec3 eye, float pitch, float yaw) {
 		return new Blade(turned(hand, pitch, yaw).add(eye), turned(tip, pitch, yaw).add(eye));
 	}
 
@@ -32,9 +33,10 @@ public record Blade(Vec3 hand, Vec3 tip) {
 	}
 
 	// the arm counts too, or a stab misses a target right in front
-	boolean touches(AABB box, Vec3 eye) {
+	@Nullable
+	Vec3 touch(AABB box, Vec3 eye) {
 		AABB grown = box.inflate(THICKNESS);
-		return grown.contains(hand) || grown.clip(hand, tip).isPresent() || grown.clip(hand, eye).isPresent();
+		return grown.contains(hand) ? hand : grown.clip(hand, tip).or(() -> grown.clip(hand, eye)).orElse(null);
 	}
 
 	// an eased strike can cross half the arc in one step

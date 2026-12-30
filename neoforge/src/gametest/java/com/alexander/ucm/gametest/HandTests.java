@@ -6,6 +6,7 @@ import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.script.node.Effects;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
@@ -77,7 +78,7 @@ public class HandTests {
 
 	private static void hitLeft(ServerPlayer player, LivingEntity target) {
 		Animator.play(player, animation(), 1, 0, 0, Double.POSITIVE_INFINITY, null, false, Map.of());
-		Animator.hit(player, id("hands.left"), Animator.active(player).getFirst().number(), 0, List.of(target.getId()));
+		Animator.hit(player, id("hands.left"), Animator.active(player).getFirst().number(), 0, List.of(target.getId()), Strike.NONE);
 	}
 
 	private static ServerPlayer dual(GameTestHelper helper, int damage) {
@@ -159,7 +160,7 @@ public class HandTests {
 		watched = zombie;
 		midHit = () -> {
 			helper.assertValueEqual("dual", Scripts.current().moves().weapon(player).id().getPath(), "weapon file during the hit");
-			Hits.attack(player, other, Move.Hit.plain(InteractionHand.MAIN_HAND, 1, 0, 0, false, true), true, null);
+			Hits.attack(player, other, Move.Hit.plain(InteractionHand.MAIN_HAND, 1, 0, 0, false, true), true, null, Strike.NONE);
 			played[0] = PlayerAttacks.play(player, Scripts.current().attacks().attack(id("hands_turret")), true);
 		};
 		hitLeft(player, zombie);
@@ -198,7 +199,7 @@ public class HandTests {
 		Zombie zombie = zombie(helper, 2.5);
 		watched = zombie;
 		midHit = () -> player.heal(1);
-		Hits.attack(player, zombie, left(), true, null);
+		Hits.attack(player, zombie, left(), true, null, Strike.NONE);
 		helper.assertValueEqual(30F, player.getHealth(), "health after a heal in the middle of it");
 		done(helper, player);
 	}
@@ -218,7 +219,7 @@ public class HandTests {
 		watched = zombie;
 		midHit = () -> player.hurt(player.damageSources().mobAttack(zombie), 5);
 		refilled = player;
-		Hits.attack(player, zombie, left(), true, null);
+		Hits.attack(player, zombie, left(), true, null, Strike.NONE);
 		refilled = null;
 		helper.assertTrue(shield.isEmpty(), "the shield didn't break");
 		helper.assertTrue(player.getMainHandItem() == iron, "main hand has " + player.getMainHandItem());
@@ -240,7 +241,7 @@ public class HandTests {
 		double[] during = new double[1];
 		watched = zombie;
 		midHit = () -> during[0] = fall.getValue();
-		Hits.attack(player, zombie, left(), true, null);
+		Hits.attack(player, zombie, left(), true, null, Strike.NONE);
 		helper.assertValueEqual(9.0, during[0], "safe fall during the hit");
 		helper.assertValueEqual(6.0, fall.getValue(), "safe fall after it");
 		helper.assertValueEqual(before, fall.save(), "what gets saved");

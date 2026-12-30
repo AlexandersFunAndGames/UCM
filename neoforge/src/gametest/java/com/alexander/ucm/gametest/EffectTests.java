@@ -1,18 +1,28 @@
 package com.alexander.ucm.gametest;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationContact;
+import com.alexander.ucm.anim.AnimationRows;
+import com.alexander.ucm.anim.Animations;
+import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.effect.HeldEffects;
 import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.effect.PlayedEffect;
+import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.neoforge.EffectPayload;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.script.Where;
+import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.HashSet;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -29,6 +39,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.PlayLevelSoundEvent;
@@ -194,22 +206,61 @@ public class EffectTests {
 						"sound": "ucmgametest:clang", "sound_volume": {"type": "divide", "a": "$power", "b": 10}, "sound_pitch": 1.5}]}""");
 		helper.assertTrue(scripts.errors().isEmpty(), "the attack block didn't compile: " + scripts.errors());
 		HITS.clear();
-		Vec3 first = pig.position();
 		run(scripts, "hit", zombie, pig, "blood", 8.0);
-		Vec3 second = pig.position();
 		run(scripts, "hit", zombie, pig, "blood", 20.0);
-		Vec3 third = punched.position();
 		run(scripts, "hit", attacker, punched, "bare", 10.0);
 		ResourceLocation blood = ResourceLocation.parse("ucmgametest:blood");
 		ResourceLocation metal = ResourceLocation.parse("ucm:metal");
 		helper.assertValueEqual(List.of(
-			new PlayedEffect(blood, pig.getId(), first, Map.of("damage", 8F, "health_share", 0.8F, "killed", 0F), zombie.getId(), metal),
-			new PlayedEffect(blood, pig.getId(), second, Map.of("damage", 2F, "health_share", 0.2F, "killed", 1F), zombie.getId(), metal),
-			new PlayedEffect(ResourceLocation.parse("ucmgametest:bare"), punched.getId(), third, Map.of("damage", 8F), attacker.getId(), Materials.NONE)
-		), sent(near), "effects of the hits");
+			new PlayedEffect(blood, pig.getId(), Vec3.ZERO, Map.of("damage", 8F, "health_share", 0.8F, "killed", 0F), zombie.getId(), metal),
+			new PlayedEffect(blood, pig.getId(), Vec3.ZERO, Map.of("damage", 2F, "health_share", 0.2F, "killed", 1F), zombie.getId(), metal),
+			new PlayedEffect(ResourceLocation.parse("ucmgametest:bare"), punched.getId(), Vec3.ZERO, Map.of("damage", 8F), attacker.getId(), Materials.NONE)
+		), sent(near).stream().map(hit -> new PlayedEffect(hit.effect(), hit.entity(), Vec3.ZERO, hit.values(), hit.source(), hit.weapon())).toList(),
+			"effects of the hits");
 		helper.assertValueEqual(List.of("0.8 1.5", "2.0 1.5", "1.0 1.5"), HITS, "hit sounds");
 		helper.getLevel().getServer().getPlayerList().remove(near);
 		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void hitEffectsPlayWhereTheHitLanded(GameTestHelper helper) {
+		ServerPlayer player = player(helper, helper.absoluteVec(new Vec3(3.5, 0, 0.5)));
+		player.setYRot(0);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 0, 2);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 0, 5), other = helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 0, 5);
+		Scripts scripts = MoveTests.load(helper, "effects/strike", Scripts.current().effects().get(ResourceLocation.parse("ucmgametest:strike")).json().toString(),
+			"functions/play", """
+				{"params": {"e": "living"}, "body": [{"type": "play_animation", "of": "$e", "animation": "ucmgametest:rows.strike"}]}""",
+			"functions/hit", """
+				{"params": {"a": "living", "t": "living"}, "body": [{"type": "attack", "attacker": "$a", "target": "$t", "effect": "strike"}]}""");
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		run(scripts, "play", player);
+		int number = Animator.active(player).getFirst().number();
+		helper.runAfterDelay(5, () -> {
+			Strike lied = new Strike(Map.of(pig.getId(), pig.position().add(40, 60, -20)), new Vec3(3, 0, 4), 900);
+			Animator.hit(player, ResourceLocation.parse("ucmgametest:rows.strike"), number, 0, List.of(pig.getId()), lied);
+			PlayedEffect cut = sent(player).getLast();
+			helper.assertValueEqual(pig.getId(), cut.entity(), "what the blade hit");
+			helper.assertTrue(pig.getBoundingBox().inflate(0.501).contains(cut.at()), "a point far off landed at " + cut.at() + ", the pig is at " + pig.position());
+			Map<String, Float> values = cut.values();
+			helper.assertTrue(dir(values).distanceTo(new Vec3(0.6, 0, 0.8)) < 1e-4, "direction of the blade " + dir(values));
+			helper.assertValueEqual(200F, values.get("speed"), "speed of the blade");
+
+			AABB box = other.getBoundingBox();
+			Vec3 way = box.getCenter().subtract(zombie.getEyePosition()).normalize();
+			run(scripts, "hit", zombie, other);
+			PlayedEffect bite = sent(player).getLast();
+			helper.assertValueEqual(other.getId(), bite.entity(), "what the husk hit");
+			helper.assertTrue(Math.abs(bite.at().x - box.minX) < 0.1 && box.inflate(0.01).contains(bite.at()), "the husk's hit landed at " + bite.at() + " on " + box);
+			helper.assertTrue(dir(bite.values()).distanceTo(way) < 1e-4, "direction of the husk's hit " + dir(bite.values()));
+			helper.assertTrue(bite.values().get("normal_x") < -0.99F, "normal of the husk's hit " + bite.values());
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
+	}
+
+	private static Vec3 dir(Map<String, Float> values) {
+		return new Vec3(values.get("dir_x"), values.get("dir_y"), values.get("dir_z"));
 	}
 
 	@GameTest(template = "empty")
@@ -222,12 +273,12 @@ public class EffectTests {
 			"effects/who", "{\"layers\": [{\"type\": \"hitstop\", \"who\": \"target\"}]}",
 			"effects/color", "{\"layers\": [{\"type\": \"flash\", \"color\": \"red\"}]}",
 			"effects/material", "{\"layers\": [{\"type\": \"sound\", \"sound\": \"a\", \"material\": \"ucm:cheese\"}]}",
-			// wood is only an item material
-			"effects/kind", "{\"layers\": [{\"type\": \"sound\", \"sound\": \"a\", \"material\": \"ucm:wood\"}]}");
+			// flesh is only an entity material
+			"effects/kind", "{\"layers\": [{\"type\": \"sound\", \"sound\": \"a\", \"weapon\": \"ucm:flesh\"}]}");
 		Map<String, String> errors = new HashMap<>();
 		scripts.errors().forEach(error -> errors.put(error.file().getPath(), error.path()));
 		helper.assertValueEqual(Map.of("effects/who", "layers[0].who", "effects/color", "layers[0].color", "effects/material", "layers[0].material",
-			"effects/kind", "layers[0].material"),
+			"effects/kind", "layers[0].weapon"),
 			errors, "files with errors");
 		helper.assertValueEqual(Set.of(ResourceLocation.parse("ucmgametest:feel")), scripts.effects().keySet(), "loaded effects");
 		// the data pack one, checked while the tags were still loading
@@ -398,6 +449,58 @@ public class EffectTests {
 			.forEach((type, wanted) -> helper.assertValueEqual(wanted, run(scripts, "material", helper.spawn(type, 1, 1, 1)), "material of " + type));
 		helper.assertValueEqual("ucm:metal", run(scripts, "item_material", new ItemStack(Items.IRON_SWORD)), "material of an iron sword");
 		helper.assertValueEqual("", run(scripts, "item_material", ItemStack.EMPTY), "material of nothing");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void blocksHaveMaterials(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "functions/block_material",
+			"{\"params\": {\"l\": \"level\", \"p\": \"vec3\"}, \"returns\": \"string\", \"result\": {\"type\": \"block_material\", \"level\": \"$l\", \"at\": \"$p\"}}",
+			"effects/sandy", "{\"layers\": [{\"type\": \"sound\", \"sound\": \"a\", \"material\": \"ucm:sand\"}]}",
+			"effects/cheesy", "{\"layers\": [{\"type\": \"sound\", \"sound\": \"a\", \"material\": \"ucm:cheese\"}]}");
+		helper.assertValueEqual(List.of("effects/cheesy"), scripts.errors().stream().map(error -> error.file().getPath()).toList(), "files with errors");
+		BlockPos pos = new BlockPos(1, 1, 1);
+		Map.of(Blocks.STONE, "ucm:stone", Blocks.OAK_PLANKS, "ucm:wood", Blocks.IRON_BLOCK, "ucm:metal", Blocks.SAND, "ucm:sand",
+			Blocks.AMETHYST_BLOCK, "ucm_test:crystal", Blocks.AIR, "", Blocks.WATER, "").forEach((block, wanted) -> {
+				helper.setBlock(pos, block);
+				ResourceLocation material = Materials.of(helper.getBlockState(pos));
+				helper.assertValueEqual(wanted, material == null ? "" : material.toString(), "material of " + block);
+				helper.assertValueEqual(wanted, run(scripts, "block_material", helper.getLevel(), Vec3.atCenterOf(helper.absolutePos(pos))), "block_material of " + block);
+			});
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void contactRowsLoadOrSayWhy(GameTestHelper helper) {
+		String row = "{\"from\": 0.2, \"to\": 0.45, \"effect\": \"touch\"}";
+		Scripts scripts = MoveTests.load(helper, "effects/touch", """
+				{"values": {"speed": 0, "dir_x": 0, "dir_y": 0, "dir_z": 0, "normal_x": 0, "normal_y": 0, "normal_z": 0}, "layers": [
+					{"type": "particle", "particle": "minecraft:block", "anchor": "contact", "count": "v.speed",
+						"motion": ["v.dir_x * 4", "v.dir_y * 4 + 1", "v.dir_z + v.normal_x + v.normal_y + v.normal_z"]},
+					{"type": "trail", "to": "contact"}]}""",
+			"animations/touch", """
+				{"animations": {"animation.ok": {"animation_length": 1}, "animation.bad": {"animation_length": 1}, "animation.many": {"animation_length": 1}},
+					"ucm": {"animation.ok": {"events": {"0.5": []}, "contacts": [ROW]},
+						"animation.bad": {"contacts": [
+							{"from": 0.2, "to": 0.45, "effect": "touch", "colour": 1},
+							{"from": 0.2, "to": 0.45, "effect": "nope"},
+							{"from": 0.45, "to": 0.2, "effect": "touch"},
+							{"from": 0.2, "to": 0.45, "effect": "touch", "every": 0.01}]},
+						"animation.many": {"contacts": [ROW, ROW, ROW, ROW, ROW, ROW, ROW, ROW, ROW]}}}""".replace("ROW", row));
+		helper.assertValueEqual(List.of("ucm.animation.bad.contacts[0].colour", "ucm.animation.bad.contacts[1].effect", "ucm.animation.bad.contacts[2].to",
+			"ucm.animation.bad.contacts[3].every", "ucm.animation.many.contacts[8]"),
+			scripts.errors().stream().map(LoadError::path).sorted().toList(), "errors: " + scripts.errors());
+
+		ResourceLocation file = ResourceLocation.parse("ucmgametest:animations/touch");
+		JsonElement sent = AnimationRows.forClients(scripts.animationFiles().get(file));
+		helper.assertFalse(sent.getAsJsonObject().getAsJsonObject("ucm").getAsJsonObject("animation.ok").has("events"), "events were sent");
+		Map<Where, Animation> spots = new HashMap<>();
+		Animations.load(Map.of(file, sent), new ArrayList<>(), new HashMap<>(), spots, new HashSet<>());
+		helper.assertValueEqual(List.of(new AnimationContact(0.2F, 0.45F, ResourceLocation.parse("ucmgametest:touch"), InteractionHand.MAIN_HAND, 0, Map.of())),
+			AnimationContact.load(Map.of(file, sent), spots).get(ResourceLocation.parse("ucmgametest:ok")), "rows on the client");
+		EffectFile.Particles particles = (EffectFile.Particles) scripts.effects().get(ResourceLocation.parse("ucmgametest:touch")).layers().get(0);
+		helper.assertValueEqual(EffectFile.Anchor.Point.CONTACT, particles.anchor(), "particle anchor");
+		helper.assertTrue(particles.block(), "a block particle isn't marked");
 		helper.succeed();
 	}
 

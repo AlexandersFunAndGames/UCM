@@ -133,7 +133,11 @@ public final class ClientIds {
 			case ITEM_ID -> names(BuiltInRegistries.ITEM);
 			case KEY -> PackKeys.ids();
 			case LEVEL -> sorted(Minecraft.getInstance().getConnection().levels().stream().map(ResourceKey::location));
-			case ENTITY_MATERIAL -> sorted(Materials.known(Minecraft.getInstance().getConnection().registryAccess()).entities().stream());
+			// blade touches go by the block's material, in the same filter
+			case ENTITY_MATERIAL -> {
+				Materials.Known known = Materials.known(Minecraft.getInstance().getConnection().registryAccess());
+				yield sorted(Stream.concat(known.entities().stream(), known.blocks().stream()).distinct());
+			}
 			case ITEM_MATERIAL -> sorted(Materials.known(Minecraft.getInstance().getConnection().registryAccess()).items().stream());
 			case MEMORY -> names(BuiltInRegistries.MEMORY_MODULE_TYPE);
 			case PARTICLE -> names(BuiltInRegistries.PARTICLE_TYPE);

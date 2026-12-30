@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.neoforge.client.ClientParticles;
 import com.alexander.ucm.neoforge.client.ScreenEffects;
+import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.compile.Parser;
@@ -18,6 +19,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
+import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -39,7 +41,7 @@ class EffectForm {
 	private static final List<String> TYPES = List.of("sound", "particle", "trail", "hitstop", "flash", "camera", "screen", "entity");
 	private static final List<String> FILTERS = List.of("material", "except_material", "weapon", "except_weapon");
 	static final List<String> WHO = List.of("self", "source", "both");
-	private static final List<String> ANCHORS = List.of("entity", "hand", "blade_base", "blade_tip", "bone");
+	private static final List<String> ANCHORS = List.of("entity", "hand", "blade_base", "blade_tip", "contact", "bone");
 	private static final List<String> HELD = List.of("hand", "blade_base", "blade_tip");
 	static final List<String> HANDS = List.of("main", "off");
 	static final List<String> BLENDS = List.of("add", "normal");
@@ -619,7 +621,8 @@ class EffectForm {
 		if (value != null && !(value instanceof JsonPrimitive)) return raw(path, value);
 		Map<String, Component> known = new LinkedHashMap<>(IdSearch.known(IdKind.CUSTOM_PARTICLE));
 		IdSearch.known(IdKind.PARTICLE).forEach((id, name) -> {
-			if (BuiltInRegistries.PARTICLE_TYPE.get(ResourceLocation.parse(id)) instanceof SimpleParticleType) known.putIfAbsent(id, name);
+			ParticleType<?> type = BuiltInRegistries.PARTICLE_TYPE.get(ResourceLocation.parse(id));
+			if (type instanceof SimpleParticleType || EffectFile.blockParticle(type)) known.putIfAbsent(id, name);
 		});
 		return picker(path, IdKind.CUSTOM_PARTICLE, known, value, picked -> {
 			pickParticle(i, picked);

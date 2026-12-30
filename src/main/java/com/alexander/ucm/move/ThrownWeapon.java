@@ -29,7 +29,9 @@ import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 // visual copy, the real stack stays in the inventory
 public final class ThrownWeapon extends Entity {
@@ -58,7 +60,7 @@ public final class ThrownWeapon extends Entity {
 
 		boolean canHit(LivingEntity target, Vec3 from);
 
-		void met(List<LivingEntity> targets, IntSet struck, Vec3 way);
+		void met(List<LivingEntity> targets, IntSet struck, Vec3 way, Strike strike);
 	}
 
 	public ThrownWeapon(EntityType<ThrownWeapon> type, Level level) {
@@ -144,13 +146,16 @@ public final class ThrownWeapon extends Entity {
 			left -= thrown.speed();
 		}
 		List<LivingEntity> met = met(from, to);
+		Map<Integer, Vec3> points = new HashMap<>();
+		for (LivingEntity target : met) points.put(target.getId(), touch(target, from, to));
 		int room = thrown.pierce() - struck.size();
 		if (!returning && thrown.pierce() > 0 && met.size() >= room) {
 			met = met.subList(0, room);
-			to = touch(met.getLast(), from, to);
+			to = points.get(met.getLast().getId());
 			ends = true;
 		}
-		thrower.met(met, struck, to.subtract(from));
+		Vec3 way = to.subtract(from);
+		thrower.met(met, struck, way, new Strike(points, way, thrown.speed() * 20));
 		if (isRemoved()) return;
 		setPos(to.subtract(0, half, 0));
 		if (!ends) return;

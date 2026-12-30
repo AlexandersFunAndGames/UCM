@@ -1,5 +1,6 @@
 package com.alexander.ucm.script.node;
 
+import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
 import com.alexander.ucm.script.ScriptException;
@@ -27,6 +28,7 @@ import static com.alexander.ucm.script.ValueType.VEC3;
 final class BlockStates {
 	static void register(BiConsumer<String, NodeType> r) {
 		r.accept("block_at", NodeType.value(BLOCK_STATE).in("level", LEVEL).in("at", VEC3).build(BlockStates::blockAt));
+		r.accept("block_material", NodeType.value(STRING).in("level", LEVEL).in("at", VEC3).build(BlockStates::blockMaterial));
 		r.accept("state_of", NodeType.value(BLOCK_STATE).in("block", IdKind.BLOCK).build(BlockStates::stateOf));
 		r.accept("state_value", NodeType.value(STRING).in("state", BLOCK_STATE).in("name", STRING).build(BlockStates::stateValue));
 		r.accept("with_state", NodeType.value(BLOCK_STATE).in("state", BLOCK_STATE).in("name", STRING).in("value", STRING).build(BlockStates::withState));
@@ -38,6 +40,15 @@ final class BlockStates {
 			Level l = (Level) level.eval(c);
 			BlockPos pos = BlockPos.containing((Vec3) at.eval(c));
 			return l.isLoaded(pos) ? l.getBlockState(pos) : null;
+		};
+	}
+
+	private static ValueNode<String> blockMaterial(Args a) {
+		ValueNode<BlockState> block = blockAt(a);
+		return c -> {
+			BlockState state = (BlockState) block.eval(c);
+			ResourceLocation material = state == null ? null : Materials.of(state);
+			return material == null ? "" : material.toString();
 		};
 	}
 

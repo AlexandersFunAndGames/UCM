@@ -8,6 +8,7 @@ import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Side;
@@ -156,8 +157,8 @@ public class GoalTests {
 		helper.runAfterDelay(5, () -> {
 			helper.assertTrue(running(winding) && running(plain), "goals aren't running");
 			float base = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-			helper.assertTrue(Hits.attack(player, winding, STAGGER, true, null), "interrupt hit didn't hurt");
-			helper.assertTrue(Hits.attack(player, plain, STAGGER, true, null), "plain hit didn't hurt");
+			helper.assertTrue(Hits.attack(player, winding, STAGGER, true, null, Strike.NONE), "interrupt hit didn't hurt");
+			helper.assertTrue(Hits.attack(player, plain, STAGGER, true, null, Strike.NONE), "plain hit didn't hurt");
 			helper.assertTrue(Math.abs(plain.getMaxHealth() - plain.getHealth() - base) < 0.01F,
 				"plain damage " + (plain.getMaxHealth() - plain.getHealth()));
 			helper.assertTrue(Math.abs(winding.getMaxHealth() - winding.getHealth() - base * 3) < 0.01F,
@@ -230,7 +231,7 @@ public class GoalTests {
 		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
 		helper.runAfterDelay(5, () -> {
 			helper.assertValueEqual(1, Animator.active(hit).size(), "windup animations");
-			Hits.attack(player, hit, STAGGER, true, null);
+			Hits.attack(player, hit, STAGGER, true, null, Strike.NONE);
 			helper.assertValueEqual(1.0, count(hit, "goal_stops"), "stops after the hit");
 			helper.assertValueEqual(1.0, count(hit, "goal_ticks"), "$interrupted after the hit");
 			helper.assertValueEqual(0, Animator.active(hit).size(), "animations after the hit");

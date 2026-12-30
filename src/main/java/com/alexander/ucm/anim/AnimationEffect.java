@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 
+import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,16 +28,22 @@ public record AnimationEffect(float time, ResourceLocation effect, Map<String, F
 		BiConsumer<AnimationEffect, Where> check) {
 		return AnimationRows.rows(json, at, KEYS, "{\"time\": 0.5, \"effect\": \"mypack:slash\"}", parser, errors, (object, index, where) -> {
 			float time = AnimationRows.time(object, "time", animation, where, parser);
-			ResourceLocation effect = object.get("effect") instanceof JsonPrimitive p && p.isString()
-				? Parser.id(p.getAsString(), animation.id().getNamespace()) : null;
-			if (effect == null) parser.fail(where.child("effect"), "expected an effect id like \"mypack:slash\"");
+			ResourceLocation effect = effect(object, animation, where, parser);
 			AnimationEffect row = new AnimationEffect(time, effect, values(object, where, parser));
 			if (effect != null) check.accept(row, where);
 			return row;
 		});
 	}
 
-	private static Map<String, Float> values(JsonObject object, Where where, Parser parser) {
+	@Nullable
+	static ResourceLocation effect(JsonObject object, Animation animation, Where where, Parser parser) {
+		ResourceLocation effect = object.get("effect") instanceof JsonPrimitive p && p.isString()
+			? Parser.id(p.getAsString(), animation.id().getNamespace()) : null;
+		if (effect == null) parser.fail(where.child("effect"), "expected an effect id like \"mypack:slash\"");
+		return effect;
+	}
+
+	static Map<String, Float> values(JsonObject object, Where where, Parser parser) {
 		if (!object.has("values")) return Map.of();
 		Map<String, Float> values = new HashMap<>();
 		if (!(object.get("values") instanceof JsonObject given)) {

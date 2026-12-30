@@ -12,7 +12,8 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 import java.util.Map;
 
-// at is only used without an entity, source is who caused it and weapon the material it was done with
+// at is the contact point of a hit, otherwise it only matters without an entity.
+// source is who caused it, weapon the material it was done with and only hits have one
 public record PlayedEffect(ResourceLocation effect, int entity, Vec3 at, Map<String, Float> values, int source,
 		@Nullable ResourceLocation weapon) {
 	public static final int NO_ENTITY = -1;

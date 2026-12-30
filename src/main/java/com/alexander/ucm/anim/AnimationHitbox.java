@@ -1,6 +1,7 @@
 package com.alexander.ucm.anim;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.script.ActionNode;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Expr;
@@ -69,7 +70,7 @@ public final class AnimationHitbox {
 		}
 	}
 
-	void run(LivingEntity self, LivingEntity target, boolean first, @Nullable Vec3 way, Map<String, Object> values, int budget) {
+	void run(LivingEntity self, LivingEntity target, boolean first, @Nullable Vec3 way, Strike strike, Map<String, Object> values, int budget) {
 		Frame frame = new Frame(frameSize);
 		frame.obj(this.self, self);
 		frame.obj(level, self.level());
@@ -77,6 +78,7 @@ public final class AnimationHitbox {
 		Ctx c = new Ctx(frame, budget);
 		c.firstTarget(first);
 		c.flight(way);
+		c.strike(strike);
 		AnimationValues.put(c, this.values, values);
 		try {
 			body.run(c);

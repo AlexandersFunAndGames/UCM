@@ -14,6 +14,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -166,18 +167,21 @@ final class EffectParser {
 		String name = json.get("particle") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
 		ResourceLocation id = name.isEmpty() ? null : Parser.id(name, file.getNamespace());
 		boolean custom = id != null && particles.containsKey(id);
+		boolean block = false;
 		if (name.isEmpty() || id == null) {
 			parser.fail(at + "particle", "expected a name like \"minecraft:flame\"");
 		} else if (!custom) {
 			// a plain name means vanilla here when no particle file has it
 			ResourceLocation type = ResourceLocation.tryParse(name);
-			if (BuiltInRegistries.PARTICLE_TYPE.getOptional(type).orElse(null) instanceof SimpleParticleType) id = type;
-			else if (BuiltInRegistries.PARTICLE_TYPE.containsKey(type)) parser.fail(at + "particle", name + " needs extra settings, use a custom particle");
+			ParticleType<?> vanilla = BuiltInRegistries.PARTICLE_TYPE.getOptional(type).orElse(null);
+			if (vanilla != null) block = EffectFile.blockParticle(vanilla);
+			if (block || vanilla instanceof SimpleParticleType) id = type;
+			else if (vanilla != null) parser.fail(at + "particle", name + " needs extra settings, use a custom particle");
 			else parser.fail(at + "particle", ParticleFile.unknown(id, particleFiles));
 		}
 		float every = seconds(json, at, "every", LONGEST);
 		if (every > 0 && every < SHORTEST_EVERY) parser.fail(at + "every", "has to be 0 or at least " + SHORTEST_EVERY);
-		return new EffectFile.Particles(seconds(json, at, "time", LONGEST), filter(json, at), id, custom, number(json, at, "count", 1, 0, CustomParticle.MAX_COUNT),
+		return new EffectFile.Particles(seconds(json, at, "time", LONGEST), filter(json, at), id, custom, block, number(json, at, "count", 1, 0, CustomParticle.MAX_COUNT),
 			anchor(json, at, "anchor", EffectFile.Anchor.Point.ENTITY), hand(json, at),
 			three(json, at, "offset", CustomParticle.MAX_PATH), three(json, at, "spread", CustomParticle.MAX_PATH),
 			three(json, at, "motion", CustomParticle.MAX_SPEED), flag(json, at, "follow"), every, seconds(json, at, "until", LONGEST),
@@ -219,7 +223,7 @@ final class EffectParser {
 		EffectFile.Anchor.Point point = point(json.get(key));
 		if (point != null) return point;
 		return parser.fail(at + key,
-			"use \"entity\", \"hand\", \"blade_base\", \"blade_tip\", {\"bone\": \"right_arm\"} or {\"point\": \"blade_tip\", \"offset\": [0, 2, 0]}");
+			"use \"entity\", \"hand\", \"blade_base\", \"blade_tip\", \"contact\", {\"bone\": \"right_arm\"} or {\"point\": \"blade_tip\", \"offset\": [0, 2, 0]}");
 	}
 
 	@Nullable
@@ -234,7 +238,7 @@ final class EffectParser {
 	private EffectFile.Anchor.Moved moved(JsonObject json, String at) {
 		checkKeys(json, at, Set.of("point", "offset"));
 		EffectFile.Anchor.Point point = point(json.get("point"));
-		if (point == null || point == EffectFile.Anchor.Point.ENTITY)
+		if (point == null || point == EffectFile.Anchor.Point.ENTITY || point == EffectFile.Anchor.Point.CONTACT)
 			return parser.fail(at + "point", "use \"hand\", \"blade_base\" or \"blade_tip\"");
 		return new EffectFile.Anchor.Moved(point, offset(json, at));
 	}
@@ -407,7 +411,7 @@ final class EffectParser {
 		for (JsonElement entry : list) {
 			ResourceLocation id = entry instanceof JsonPrimitive p && p.isString() ? Parser.id(p.getAsString(), file.getNamespace()) : null;
 			if (id == null || id.getPath().isEmpty()) parser.fail(at + key, "expected a material like \"ucm:metal\" or a list of them");
-			else if (materials != null && !(weapon ? materials.items() : materials.entities()).contains(id)) parser.fail(at + key, missing(id, weapon));
+			else if (materials != null && !(weapon ? materials.items().contains(id) : materials.entities().contains(id) || materials.blocks().contains(id))) parser.fail(at + key, missing(id, weapon));
 			else ids.add(id);
 		}
 		if (value instanceof JsonArray array && array.isEmpty()) parser.fail(at + key, "expected at least one material");
@@ -416,8 +420,9 @@ final class EffectParser {
 
 	private String missing(ResourceLocation id, boolean weapon) {
 		if (weapon && materials.entities().contains(id)) return "'" + id + "' is an entity material, it can't be a weapon";
+		if (weapon && materials.blocks().contains(id)) return "'" + id + "' is a block material, it can't be a weapon";
 		if (!weapon && materials.items().contains(id)) return "'" + id + "' is an item material, it can't be what was hit";
-		return "no " + (weapon ? "item" : "entity type") + " tag backs the material '" + id + "'";
+		return "no " + (weapon ? "item" : "entity type or block") + " tag backs the material '" + id + "'";
 	}
 
 	// the values a custom particle gets, it has to declare them

@@ -5,6 +5,7 @@ import com.alexander.ucm.effect.EffectLife;
 import com.alexander.ucm.effect.HeldEffects;
 import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.effect.PlayedEffect;
+import com.alexander.ucm.move.Touch;
 import com.alexander.ucm.neoforge.UCMAttachments;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.script.CustomParticle;
@@ -19,6 +20,10 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundManager;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -26,8 +31,10 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -66,13 +73,29 @@ public final class ClientEffects {
 			if (anchor == null) return;
 		}
 		Entity source = played.source() == PlayedEffect.NO_ENTITY ? null : Minecraft.getInstance().level.getEntity(played.source());
-		start(file, anchor, played.at(), played.values(), source, played.weapon());
+		Vec3 at = anchor == null || played.weapon() != null ? played.at() : null;
+		start(file, anchor, at, played.values(), source, played.weapon());
 	}
 
-	// at is only used without an anchor
-	static void start(EffectFile file, @Nullable Entity anchor, Vec3 at, Map<String, Float> values, @Nullable Entity source,
+	// at is the contact point, only null when there's an anchor to use instead
+	static void start(EffectFile file, @Nullable Entity anchor, @Nullable Vec3 at, Map<String, Float> values, @Nullable Entity source,
 			@Nullable ResourceLocation weapon) {
 		Running effect = new Running(file, anchor, at, values, source, weapon, false, 0);
+		if (effect.tick()) running.add(effect);
+	}
+
+	static void touch(ResourceLocation id, LivingEntity holder, InteractionHand hand, Touch touch, Map<String, Float> row) {
+		EffectFile file = effects.get(id);
+		if (file == null) return;
+		Vec3 dir = touch.dir(), normal = touch.normal();
+		Map<String, Float> values = new HashMap<>(Map.of("speed", touch.speed(),
+			"dir_x", (float) dir.x, "dir_y", (float) dir.y, "dir_z", (float) dir.z,
+			"normal_x", (float) normal.x, "normal_y", (float) normal.y, "normal_z", (float) normal.z));
+		values.keySet().retainAll(file.values().defaults().keySet());
+		values.putAll(row);
+		Running effect = new Running(file, null, touch.at(), values, holder, Materials.of(holder.getItemInHand(hand)), false, 0);
+		effect.touched = holder.level().getBlockState(touch.pos());
+		effect.touchedAt = touch.pos();
 		if (effect.tick()) running.add(effect);
 	}
 
@@ -106,7 +129,7 @@ public final class ClientEffects {
 			EffectFile file = effects.get(id);
 			if (file == null || kept.contains(id)) return;
 			int age = (int) Math.max(0, entity.level().getGameTime() - held.start());
-			Running effect = new Running(file, entity, Vec3.ZERO, held.values(), null, null, true, age);
+			Running effect = new Running(file, entity, null, held.values(), null, null, true, age);
 			effect.joinLate();
 			effect.tick();
 			running.add(effect);
@@ -138,11 +161,14 @@ public final class ClientEffects {
 			next.spot.stop();
 		}
 		waiting.clear();
+		// last, effects it queues wait for the next frame
+		BladeContacts.frame();
 	}
 
 	public static void clear() {
 		running.clear();
 		waiting.clear();
+		BladeContacts.clear();
 		Trails.clear();
 		ScreenEffects.clear();
 		EntityLooks.clear();
@@ -168,6 +194,7 @@ public final class ClientEffects {
 		private final EffectFile file;
 		@Nullable
 		private final Entity anchor;
+		@Nullable
 		private final Vec3 at;
 		@Nullable
 		private final Entity source;
@@ -181,8 +208,13 @@ public final class ClientEffects {
 		private final List<FadedLayer<?>> faded = new ArrayList<>();
 		private int age;
 		private int stoppedAt = -1;
+		// only for a blade touch
+		@Nullable
+		private BlockState touched;
+		@Nullable
+		private BlockPos touchedAt;
 
-		private Running(EffectFile file, @Nullable Entity anchor, Vec3 at, Map<String, Float> values, @Nullable Entity source,
+		private Running(EffectFile file, @Nullable Entity anchor, @Nullable Vec3 at, Map<String, Float> values, @Nullable Entity source,
 				@Nullable ResourceLocation weapon, boolean held, int age) {
 			this.file = file;
 			this.anchor = anchor;
@@ -263,7 +295,8 @@ public final class ClientEffects {
 				switch (layer) {
 					case EffectFile.Sound sound -> play(sound);
 					case EffectFile.Particles particles -> {
-						if (anchor == null || particles.anchor() == EffectFile.Anchor.Point.ENTITY) spawn(particles, position());
+						if (particles.anchor() == EffectFile.Anchor.Point.CONTACT) spawn(particles, at == null ? position() : at);
+						else if (anchor == null || particles.anchor() == EffectFile.Anchor.Point.ENTITY) spawn(particles, position());
 						else waiting.add(new Waiting(this, particles, AnchorPoints.follow(anchor, particles.hand(), particles.anchor(), EffectFile.Edge.MIDDLE)));
 					}
 					case EffectFile.Trail trail -> lay(trail);
@@ -299,10 +332,12 @@ public final class ClientEffects {
 
 		private void lay(EffectFile.Trail layer) {
 			// length 0 lasts as long as a held effect, a one shot lays nothing then
-			if (anchor == null || layer.length() == 0 && !held) return;
+			// a touch has no anchor, its trail goes on the holder
+			Entity on = touched != null ? source : anchor;
+			if (on == null || layer.length() == 0 && !held) return;
 			int end = layer.length() == 0 ? Integer.MAX_VALUE : ticks(layer.time()) + ticks(layer.length());
 			if (age >= end) return;
-			Trails.Laying laying = Trails.lay(anchor, layer);
+			Trails.Laying laying = Trails.lay(on, layer, at);
 			laying.alpha(life.get(layer.alpha()));
 			trails.add(new Ribboned(layer, laying, end));
 		}
@@ -311,6 +346,7 @@ public final class ClientEffects {
 			EffectFile.Filter filter = layer.filter();
 			if (filter.empty()) return true;
 			ResourceLocation material = anchor == null ? null : Materials.of(anchor.getType());
+			if (touched != null) material = Materials.of(touched);
 			ResourceLocation used = weapon;
 			if (used == null && anchor instanceof LivingEntity living) used = Materials.of(living.getMainHandItem());
 			return filter.plays(material, used);
@@ -373,6 +409,8 @@ public final class ClientEffects {
 		}
 
 		private void spawn(EffectFile.Particles layer, Vec3 from) {
+			// nothing to take the texture from
+			if (layer.block() && touched == null) return;
 			int count = (int) life.get(layer.count());
 			Vec3 offset = life.get(layer.offset()), spread = life.get(layer.spread()), motion = life.get(layer.motion());
 			if (layer.custom()) {
@@ -385,12 +423,19 @@ public final class ClientEffects {
 			}
 			ClientLevel level = Minecraft.getInstance().level;
 			RandomSource random = level.random;
-			SimpleParticleType type = (SimpleParticleType) BuiltInRegistries.PARTICLE_TYPE.get(layer.particle());
+			ParticleOptions type = options(layer);
 			Vec3 pos = from.add(offset), speed = motion.scale(1.0 / 20);
 			for (int i = 0; i < count; i++) {
 				level.addParticle(type, pos.x + random.nextGaussian() * spread.x, pos.y + random.nextGaussian() * spread.y,
 					pos.z + random.nextGaussian() * spread.z, speed.x, speed.y, speed.z);
 			}
+		}
+
+		@SuppressWarnings("unchecked")
+		private ParticleOptions options(EffectFile.Particles layer) {
+			ParticleType<?> type = BuiltInRegistries.PARTICLE_TYPE.get(layer.particle());
+			if (!layer.block()) return (SimpleParticleType) type;
+			return new BlockParticleOption((ParticleType<BlockParticleOption>) type, touched).setPos(touchedAt);
 		}
 
 		// a sound that loops or fades

@@ -6,6 +6,7 @@ import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
@@ -310,10 +311,10 @@ public class MoveTests {
 		pig.setInvulnerable(true);
 		AttackFileTests.request(player, "swing", 1);
 		AttackFileTests.steps(helper, player, Map.of(3, () -> {
-			Animator.hit(player, id("attack.swing"), 1, 0, List.of(pig.getId()));
+			Animator.hit(player, id("attack.swing"), 1, 0, List.of(pig.getId()), Strike.NONE);
 			helper.assertValueEqual(List.of(), AttackFileTests.landed(player), "told about a hit on an invulnerable target");
 			pig.setInvulnerable(false);
-			Animator.hit(player, id("attack.swing"), 1, 0, List.of(pig.getId()));
+			Animator.hit(player, id("attack.swing"), 1, 0, List.of(pig.getId()), Strike.NONE);
 			helper.assertValueEqual(pig.getMaxHealth(), pig.getHealth(), "blocked target got a second try");
 			AttackFileTests.request(player, "swing_hit", 2);
 			helper.assertValueEqual(List.of(2, 1), AttackFileTests.refused(player), "swing_hit after a blocked hit");

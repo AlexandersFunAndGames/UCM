@@ -43,7 +43,7 @@ public class UCMNeoForge {
 		NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> {
 			var context = event.getConditionContext();
 			event.addListener(new ScriptReloadListener(event.getRegistryAccess(),
-				() -> Materials.known(filled(context, Registries.ENTITY_TYPE), filled(context, Registries.ITEM))));
+				() -> Materials.known(filled(context, Registries.ENTITY_TYPE), filled(context, Registries.ITEM), filled(context, Registries.BLOCK))));
 		});
 		NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> UCMCommand.register(event.getDispatcher(), event.getBuildContext()));
 		NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.class, event -> {

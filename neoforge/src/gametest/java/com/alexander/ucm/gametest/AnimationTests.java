@@ -7,6 +7,7 @@ import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.anim.Walk;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.MoveCarryPayload;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -410,7 +411,7 @@ public class AnimationTests {
 		play(helper, player, "carry.dash", "");
 		int number = Animator.active(player).getFirst().number();
 		helper.runAfterDelay(4, () -> {
-			Animator.hit(player, id("carry.dash"), number, 0, List.of(pig.getId()));
+			Animator.hit(player, id("carry.dash"), number, 0, List.of(pig.getId()), Strike.NONE);
 			helper.assertValueEqual(1, count(pig, "row_hits"), "hits after the report");
 		});
 		for (int i = 8; i < 12; i++) helper.runAfterDelay(i, () -> player.moveTo(player.position().add(1, 0, 0)));
@@ -434,24 +435,24 @@ public class AnimationTests {
 		play(helper, player, "rows.player", "");
 		int number = Animator.active(player).getFirst().number();
 		// the arc is active from 0.2 to 0.3 seconds, ticks 4 to 6
-		Animator.hit(player, rows, number, 1, List.of(near.getId()));
+		Animator.hit(player, rows, number, 1, List.of(near.getId()), Strike.NONE);
 		helper.assertValueEqual(0, count(near, "row_hits"), "hits before the row");
 		helper.runAfterDelay(6, () -> {
 			helper.assertValueEqual("0 0 0", pigHits(near, other, far), "hits without a report");
-			Animator.hit(player, rows, number, 1, List.of(-1, player.getId(), far.getId(), near.getId(), near.getId()));
+			Animator.hit(player, rows, number, 1, List.of(-1, player.getId(), far.getId(), near.getId(), near.getId()), Strike.NONE);
 			helper.assertValueEqual("1 0 0", pigHits(near, other, far), "hits after a report for the near and the far one");
-			Animator.hit(player, rows, number, 1, List.of(near.getId()));
-			Animator.hit(player, rows, number, 0, List.of(other.getId()));
-			Animator.hit(player, rows, number, -1, List.of(other.getId()));
-			Animator.hit(player, rows, number, 3, List.of(other.getId()));
-			Animator.hit(player, id("rows.once"), number, 0, List.of(other.getId()));
-			Animator.hit(player, id("nope"), number, 0, List.of(other.getId()));
+			Animator.hit(player, rows, number, 1, List.of(near.getId()), Strike.NONE);
+			Animator.hit(player, rows, number, 0, List.of(other.getId()), Strike.NONE);
+			Animator.hit(player, rows, number, -1, List.of(other.getId()), Strike.NONE);
+			Animator.hit(player, rows, number, 3, List.of(other.getId()), Strike.NONE);
+			Animator.hit(player, id("rows.once"), number, 0, List.of(other.getId()), Strike.NONE);
+			Animator.hit(player, id("nope"), number, 0, List.of(other.getId()), Strike.NONE);
 			helper.assertValueEqual("1 0 0", pigHits(near, other, far), "hits after the same again, the wrong rows and animations that aren't playing");
-			Animator.hit(player, rows, number, 2, List.of(near.getId(), far.getId()));
+			Animator.hit(player, rows, number, 2, List.of(near.getId(), far.getId()), Strike.NONE);
 			helper.assertValueEqual("1 0 1", pigHits(near, other, far), "hits after a report for the blade");
 		});
 		helper.runAfterDelay(12, () -> {
-			Animator.hit(player, rows, number, 1, List.of(other.getId()));
+			Animator.hit(player, rows, number, 1, List.of(other.getId()), Strike.NONE);
 			helper.assertValueEqual("1 0 1", pigHits(near, other, far), "hits after a late report");
 			helper.getLevel().getServer().getPlayerList().remove(player);
 			helper.succeed();
@@ -471,8 +472,8 @@ public class AnimationTests {
 		play(helper, player, "rows.cleave", "");
 		int number = Animator.active(player).getFirst().number();
 		helper.runAfterDelay(6, () -> {
-			Animator.hit(player, id("rows.cleave"), number, 0, List.of(first.getId()));
-			Animator.hit(player, id("rows.cleave"), number, 0, List.of(second.getId()));
+			Animator.hit(player, id("rows.cleave"), number, 0, List.of(first.getId()), Strike.NONE);
+			Animator.hit(player, id("rows.cleave"), number, 0, List.of(second.getId()), Strike.NONE);
 			helper.assertValueEqual("6.0 8.0", near.getHealth() + " " + far.getHealth(), "health after the husk's row");
 			helper.assertValueEqual("6.0 8.0", first.getHealth() + " " + second.getHealth(), "health after the player's row");
 			helper.getLevel().getServer().getPlayerList().remove(player);
@@ -491,28 +492,28 @@ public class AnimationTests {
 		int[] number = new int[1];
 		helper.runAfterDelay(7, () -> {
 			helper.assertTrue(Animator.active(player).isEmpty(), "still playing after its end");
-			Animator.hit(player, late, first, 0, List.of(near.getId()));
+			Animator.hit(player, late, first, 0, List.of(near.getId()), Strike.NONE);
 			helper.assertValueEqual(1, count(near, "row_hits"), "hits after a report for the one that ended");
-			Animator.hit(player, late, first, 0, List.of(near.getId()));
+			Animator.hit(player, late, first, 0, List.of(near.getId()), Strike.NONE);
 			helper.assertValueEqual(1, count(near, "row_hits"), "hits after the same report again");
 			number[0] = playLate(helper, player);
 		});
 		helper.runAfterDelay(12, () -> {
-			Animator.hit(player, late, first, 0, List.of(near.getId()));
+			Animator.hit(player, late, first, 0, List.of(near.getId()), Strike.NONE);
 			helper.assertValueEqual(1, count(near, "row_hits"), "hits after a report for the play before");
-			Animator.hit(player, late, number[0], 0, List.of(near.getId()));
+			Animator.hit(player, late, number[0], 0, List.of(near.getId()), Strike.NONE);
 			helper.assertValueEqual(2, count(near, "row_hits"), "hits after a report for the new play");
 			number[0] = playLate(helper, player);
 		});
 		helper.runAfterDelay(17, () -> {
 			Animator.stop(player, late, 0);
-			Animator.hit(player, late, number[0], 0, List.of(near.getId()));
+			Animator.hit(player, late, number[0], 0, List.of(near.getId()), Strike.NONE);
 			helper.assertValueEqual(2, count(near, "row_hits"), "hits after a report for a stopped one");
 			number[0] = playLate(helper, player);
 		});
 		helper.runAfterDelay(24, () -> {
 			Animator.stop(player, late, 0);
-			Animator.hit(player, late, number[0], 0, List.of(near.getId()));
+			Animator.hit(player, late, number[0], 0, List.of(near.getId()), Strike.NONE);
 			helper.assertValueEqual(2, count(near, "row_hits"), "hits after a report for one that ended and got stopped");
 			helper.assertTrue(PlayerAttacks.play(mover, Scripts.current().attacks().attack(id("late")), false), "the attack didn't start");
 			number[0] = Animator.active(mover).getFirst().number();
@@ -523,9 +524,9 @@ public class AnimationTests {
 			helper.assertFalse(PlayerAttacks.playing(mover, null), "the attack is still going");
 		});
 		helper.runAfterDelay(31, () -> {
-			Animator.hit(mover, stopped, number[0], 1, List.of(near.getId()));
+			Animator.hit(mover, stopped, number[0], 1, List.of(near.getId()), Strike.NONE);
 			helper.assertValueEqual(2, count(near, "row_hits"), "hits after a report for a row the attack never got to");
-			Animator.hit(mover, stopped, number[0], 0, List.of(near.getId()));
+			Animator.hit(mover, stopped, number[0], 0, List.of(near.getId()), Strike.NONE);
 			helper.assertValueEqual(3, count(near, "row_hits"), "hits after a report for the finished attack");
 			helper.assertTrue(PlayerAttacks.play(mover, Scripts.current().attacks().attack(id("late")), false), "the attack didn't start again");
 			number[0] = Animator.active(mover).getFirst().number();
@@ -533,7 +534,7 @@ public class AnimationTests {
 		helper.runAfterDelay(36, () -> {
 			for (int i = 0; i < 5; i++) PlayerAttacks.tick(mover);
 			PlayerAttacks.stop(mover);
-			Animator.hit(mover, stopped, number[0], 0, List.of(near.getId()));
+			Animator.hit(mover, stopped, number[0], 0, List.of(near.getId()), Strike.NONE);
 			helper.assertValueEqual(3, count(near, "row_hits"), "hits after a report for a finished attack and a stop");
 			PlayerAttacks.forget(mover);
 			Animator.forget(mover);

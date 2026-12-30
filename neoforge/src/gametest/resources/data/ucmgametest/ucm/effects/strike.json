@@ -1,0 +1,4 @@
+{
+	"values": {"speed": 0, "dir_x": 0, "dir_y": 0, "dir_z": 0, "normal_x": 0, "normal_y": 0, "normal_z": 0},
+	"layers": [{"type": "sound", "sound": "minecraft:block.anvil.land"}]
+}

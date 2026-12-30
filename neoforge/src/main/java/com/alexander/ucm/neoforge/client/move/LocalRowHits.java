@@ -7,6 +7,7 @@ import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.neoforge.AnimationHitPayload;
 import com.alexander.ucm.neoforge.client.anim.BladeSampler;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
@@ -16,8 +17,10 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -25,6 +28,14 @@ import java.util.function.Predicate;
 // the server only runs a player's hitbox rows for hits reported from here, thrown ones it does alone
 final class LocalRowHits {
 	record Struck(int row, long pass) {
+	}
+
+	private record Swing(List<Blade> blades, float pitch, float reach, double seconds) {
+		private Strike strike(LocalPlayer player, List<LivingEntity> found) {
+			Map<Integer, AABB> boxes = new HashMap<>();
+			found.forEach(target -> boxes.put(target.getId(), target.getBoundingBox()));
+			return Strike.of(player.getEyePosition(), pitch, player.getYRot(), Hits.scaled(player, blades), reach, seconds, boxes);
+		}
 	}
 
 	static void check(LocalPlayer player, Playing playing, List<Pass> passes, Map<Struck, IntSet> struck) {
@@ -37,11 +48,14 @@ final class LocalRowHits {
 				Struck key = new Struck(row.index(), pass.index());
 				IntSet done = struck.getOrDefault(key, IntSet.of());
 				Predicate<LivingEntity> wanted = e -> !done.contains(e.getId()) && Hits.targetable(player, e) && row.canHit(player, e);
-				List<LivingEntity> found = row.blade() ? blade(player, playing, row, pass, wanted) : Hits.targets(player, row.path(pass), wanted);
+				Swing swing = row.blade() ? swing(player, playing, row, pass) : null;
+				List<LivingEntity> found = swing == null ? Hits.targets(player, row.path(pass), wanted)
+					: LocalMoves.bladed(player, swing.pitch, row.hit(), swing.reach, swing.blades, wanted);
 				if (found.isEmpty()) continue;
+				Strike strike = swing == null ? Strike.NONE : swing.strike(player, found);
 				List<Integer> targets = found.stream().map(LivingEntity::getId).toList();
 				struck.computeIfAbsent(key, k -> new IntOpenHashSet()).addAll(targets);
-				PacketDistributor.sendToServer(new AnimationHitPayload(animation.id(), playing.number(), row.index(), targets));
+				PacketDistributor.sendToServer(new AnimationHitPayload(animation.id(), playing.number(), row.index(), targets, strike));
 			}
 		}
 	}
@@ -55,12 +69,12 @@ final class LocalRowHits {
 		}
 	}
 
-	private static List<LivingEntity> blade(LocalPlayer player, Playing playing, HitboxRow row, Pass pass, Predicate<LivingEntity> wanted) {
+	private static Swing swing(LocalPlayer player, Playing playing, HitboxRow row, Pass pass) {
 		Move.Hit hit = row.hit();
 		float from = (float) Math.max(pass.from(), row.from()), to = (float) Math.min(pass.to(), row.to());
 		InteractionHand hand = Hits.hand(player, hit.hand());
-		List<Blade> swing = BladeSampler.sample(player, hand, playing.animation(), playing.values(), from, to, Math.max(1, Mth.ceil((to - from) * 160)));
-		return LocalMoves.bladed(player, playing.tilt(player.getXRot()), hit, Hits.reach(player, ClientMoves.moves().weapon(player), hit), swing, wanted);
+		List<Blade> blades = BladeSampler.sample(player, hand, playing.animation(), playing.values(), from, to, Math.max(1, Mth.ceil((to - from) * 160)));
+		return new Swing(blades, playing.tilt(player.getXRot()), Hits.reach(player, ClientMoves.moves().weapon(player), hit), (to - from) / playing.speed());
 	}
 
 	private LocalRowHits() {

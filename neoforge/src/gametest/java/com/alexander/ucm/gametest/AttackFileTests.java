@@ -10,6 +10,7 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.Moves;
+import com.alexander.ucm.move.Strike;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Side;
@@ -471,7 +472,7 @@ public class AttackFileTests {
 			helper.assertValueEqual(List.of(2, 1), refused(player), "refused before a hit");
 			request(player, "swing", 3);
 		}, 3, () -> {
-			Animator.hit(player, id("attack.swing"), 3, 0, List.of(pig.getId()));
+			Animator.hit(player, id("attack.swing"), 3, 0, List.of(pig.getId()), Strike.NONE);
 			helper.assertTrue(pig.getHealth() < pig.getMaxHealth(), "the swing didn't hit");
 			helper.assertValueEqual(List.of(3), landed(player), "client told about the hit");
 			request(player, "swing_hit", 4);
@@ -482,7 +483,7 @@ public class AttackFileTests {
 			Animator.play(player, Scripts.current().animation(id("attack.swing")), 1, 0, 0, Double.POSITIVE_INFINITY, null, false, Map.of());
 		}, 15, () -> {
 			float health = pig.getHealth();
-			Animator.hit(player, id("attack.swing"), Animator.active(player).getFirst().number(), 0, List.of(pig.getId()));
+			Animator.hit(player, id("attack.swing"), Animator.active(player).getFirst().number(), 0, List.of(pig.getId()), Strike.NONE);
 			helper.assertTrue(pig.getHealth() < health, "the plain animation didn't hit");
 			helper.assertValueEqual(List.of(3), landed(player), "client told about a hit without an attack");
 		}));
@@ -496,16 +497,16 @@ public class AttackFileTests {
 		player.moveTo(helper.absoluteVec(new Vec3(3.5, 0, 0.5)), 0, 0);
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 0, 1);
 		request(player, "stab", 1);
-		steps(helper, player, Map.of(5, () -> Animator.hit(player, id("attack.stab"), 1, 0, List.of(pig.getId())), 14, () -> {
+		steps(helper, player, Map.of(5, () -> Animator.hit(player, id("attack.stab"), 1, 0, List.of(pig.getId()), Strike.NONE), 14, () -> {
 			helper.assertValueEqual(List.of(1), landed(player), "client told about the hit in the window");
 			request(player, "stab_hit", 2);
 			helper.assertValueEqual("[attack.poke 2]", playing(player), "playing stab_hit after the window closed");
 		}, 20, () -> request(player, "stab", 3), 32, () -> {
-			Animator.hit(player, id("attack.stab"), 3, 0, List.of(pig.getId()));
+			Animator.hit(player, id("attack.stab"), 3, 0, List.of(pig.getId()), Strike.NONE);
 			helper.assertValueEqual(List.of(1, 3), landed(player), "client told about the late hit");
 			request(player, "stab_hit", 4);
 			helper.assertValueEqual(List.of(4, 3), refused(player), "refused with a hit after the window");
-		}, 40, () -> request(player, "stab", 5), 45, () -> Animator.hit(player, id("attack.stab"), 5, 0, List.of(pig.getId())), 67, () -> {
+		}, 40, () -> request(player, "stab", 5), 45, () -> Animator.hit(player, id("attack.stab"), 5, 0, List.of(pig.getId()), Strike.NONE), 67, () -> {
 			helper.assertValueEqual(List.of(1, 3, 5), landed(player), "client told about the last hit");
 			request(player, "stab_hit", 6);
 			helper.assertValueEqual(List.of(4, 3, 6), refused(player), "refused more than 20 ticks after the hit");

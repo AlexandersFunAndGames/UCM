@@ -45,6 +45,13 @@ public final class AnchorPoints {
 		return spot;
 	}
 
+	// a point that stays put in the world, nothing has to draw it
+	public static Spot fixed(Entity entity, Vec3 at) {
+		Spot spot = new Spot(entity, InteractionHand.MAIN_HAND, Anchor.Point.CONTACT, EffectFile.Edge.MIDDLE);
+		spot.world = at;
+		return spot;
+	}
+
 	public static void clear() {
 		SPOTS.clear();
 	}
@@ -277,7 +284,11 @@ public final class AnchorPoints {
 
 		// false when the last frame didn't draw it, the points below are old then
 		public boolean drawn() {
-			return frame == AnchorPoints.frame;
+			return fixed() || frame == AnchorPoints.frame;
+		}
+
+		public boolean fixed() {
+			return anchor == Anchor.Point.CONTACT;
 		}
 
 		// draw it in the hand pass with hand(), world() would sit under the item
@@ -291,7 +302,9 @@ public final class AnchorPoints {
 
 		// camera space of the hand pass, x right, y up, z back. Only after the hands are drawn
 		public Vector3f hand() {
-			return behind(screen, HAND);
+			if (!fixed()) return behind(screen, HAND);
+			Vec3 at = world.subtract(camera);
+			return behind(LEVEL.transform(new Vector4f(at.toVector3f(), 1)), HAND);
 		}
 
 		public void stop() {

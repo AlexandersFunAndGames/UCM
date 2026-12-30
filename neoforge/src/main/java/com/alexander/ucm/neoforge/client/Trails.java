@@ -30,6 +30,7 @@ import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
@@ -59,8 +60,8 @@ public final class Trails {
 		}
 	}
 
-	static Laying lay(Entity entity, EffectFile.Trail layer) {
-		Laying trail = new Laying(entity, layer);
+	static Laying lay(Entity entity, EffectFile.Trail layer, @Nullable Vec3 contact) {
+		Laying trail = new Laying(entity, layer, contact);
 		trails.add(trail);
 		return trail;
 	}
@@ -153,11 +154,17 @@ public final class Trails {
 		private int sampled;
 		private Vec3 base = Vec3.ZERO;
 
-		private Laying(Entity entity, EffectFile.Trail layer) {
+		private Laying(Entity entity, EffectFile.Trail layer, @Nullable Vec3 contact) {
 			this.entity = entity;
 			this.layer = layer;
-			from = AnchorPoints.follow(entity, layer.hand(), layer.from(), layer.edge());
-			to = AnchorPoints.follow(entity, layer.hand(), layer.to(), layer.edge());
+			from = spot(layer.from(), contact);
+			to = spot(layer.to(), contact);
+		}
+
+		private AnchorPoints.Spot spot(EffectFile.Anchor anchor, @Nullable Vec3 contact) {
+			if (anchor != EffectFile.Anchor.Point.CONTACT) return AnchorPoints.follow(entity, layer.hand(), anchor, layer.edge());
+			return contact != null ? AnchorPoints.fixed(entity, contact)
+				: AnchorPoints.follow(entity, layer.hand(), EffectFile.Anchor.Point.ENTITY, layer.edge());
 		}
 
 		void alpha(float alpha) {
@@ -178,7 +185,10 @@ public final class Trails {
 		}
 
 		private void sample(boolean hand) {
-			if (stopped || !from.drawn() || !to.drawn() || from.firstPerson() != hand || to.firstPerson() != hand) return;
+			if (stopped || !from.drawn() || !to.drawn()) return;
+			// a fixed end goes along with the other one
+			boolean inHand = from.firstPerson() || to.firstPerson();
+			if (inHand != hand || !from.fixed() && from.firstPerson() != hand || !to.fixed() && to.firstPerson() != hand) return;
 			if (!UCMClientConfig.WEAPON_TRAILS.get() || !from.sided() || !to.sided()) return;
 			Vec3 start = hand ? inHand(from) : from.world(), end = hand ? inHand(to) : to.world();
 			// no flat sheet across a teleport or frames out of view

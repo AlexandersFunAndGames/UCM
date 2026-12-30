@@ -7,6 +7,8 @@ import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -78,10 +80,10 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 		SELF, SOURCE, BOTH
 	}
 
-	// where on the entity, hand and blade are about the item in the layer's hand
+	// where on the entity, hand and blade are about the item in the layer's hand. contact is where a blade touched
 	public sealed interface Anchor {
 		enum Point implements Anchor {
-			ENTITY, HAND, BLADE_BASE, BLADE_TIP
+			ENTITY, HAND, BLADE_BASE, BLADE_TIP, CONTACT
 		}
 
 		// offset is in pixels, in the bone's own space
@@ -110,8 +112,8 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 	public record Choice(ResourceLocation sound, int weight) {
 	}
 
-	// custom is a particle file, otherwise a simple particle type
-	public record Particles(float time, Filter filter, ResourceLocation particle, boolean custom, FormulaNumber count, Anchor anchor, InteractionHand hand,
+	// custom is a particle file, otherwise a vanilla type, block ones need the touched block
+	public record Particles(float time, Filter filter, ResourceLocation particle, boolean custom, boolean block, FormulaNumber count, Anchor anchor, InteractionHand hand,
 			Three offset, Three spread, Three motion, boolean follow, float every, float until, Map<String, FormulaNumber> values) implements Layer {
 	}
 
@@ -162,6 +164,11 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 			if (effect != null) effects.put(effect.id(), effect);
 		});
 		return effects;
+	}
+
+	// the ones with a BlockParticleOption
+	public static boolean blockParticle(ParticleType<?> type) {
+		return type == ParticleTypes.BLOCK || type == ParticleTypes.BLOCK_MARKER || type == ParticleTypes.FALLING_DUST || type == ParticleTypes.DUST_PILLAR;
 	}
 
 	// why an effect isn't there, files are the ones that exist

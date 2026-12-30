@@ -1,6 +1,7 @@
 package com.alexander.ucm.script;
 
 import com.alexander.ucm.attack.PlayerAttacks;
+import com.alexander.ucm.move.Strike;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -16,6 +17,7 @@ public final class Ctx {
 	private boolean firstTarget = true;
 	@Nullable
 	private Vec3 flight;
+	private Strike strike = Strike.NONE;
 	@Nullable
 	private PlayerAttacks.Run attack;
 
@@ -55,6 +57,14 @@ public final class Ctx {
 
 	public void flight(@Nullable Vec3 way) {
 		flight = way;
+	}
+
+	public Strike strike() {
+		return strike;
+	}
+
+	public void strike(Strike strike) {
+		this.strike = strike;
 	}
 
 	public void attack(@Nullable PlayerAttacks.Run attack) {
