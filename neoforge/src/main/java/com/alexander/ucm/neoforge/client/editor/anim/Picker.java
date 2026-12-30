@@ -48,7 +48,7 @@ final class Picker extends SearchList {
 		previous.noText().addPreIcon(Icons.LEFT).setOnClick(e -> step(-1)).style(s -> s.tooltips(Component.translatable("ucm.animator.previous")));
 		next.noText().addPreIcon(Icons.RIGHT).setOnClick(e -> step(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.next")));
 		layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2)).addChildren(button, previous, next, screen.along.count);
-		button.style(s -> s.tooltips(Component.translatable("ucm.animator.search.tooltip"), Component.translatable("ucm.animator.search.words")));
+		button.style(s -> s.tooltips(Component.translatable("ucm.animator.search.tooltip")));
 		for (Filter each : Filter.values()) {
 			String key = "ucm.animator.filter." + each.name().toLowerCase(Locale.ROOT);
 			Button tab = new Button();
@@ -66,7 +66,7 @@ final class Picker extends SearchList {
 		duplicate.setText("ucm.animator.duplicate").setOnClick(e -> {
 			hide();
 			askCopy();
-		}).style(s -> s.tooltips(Component.translatable("ucm.animator.duplicate.tooltip")));
+		});
 		create.layout(l -> l.flexGrow(1));
 		duplicate.layout(l -> l.flexGrow(1));
 		list.addChild(new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(2)).addChildren(create, duplicate));
@@ -121,7 +121,6 @@ final class Picker extends SearchList {
 	void entries(List<Entry> found) {
 		entries = found;
 		create.setText("ucm.animator.new");
-		create.style(s -> s.tooltips(Component.translatable(screen.mob() == null ? "ucm.animator.new.player.tooltip" : "ucm.animator.new.tooltip")));
 		if (isOpen()) refill();
 	}
 
