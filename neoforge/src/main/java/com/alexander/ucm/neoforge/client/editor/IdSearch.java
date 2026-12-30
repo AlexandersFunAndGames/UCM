@@ -32,7 +32,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-class IdSearch extends SearchComponent<String> {
+public class IdSearch extends SearchComponent<String> {
 	private static final Set<IdKind> NAMED = EnumSet.of(IdKind.HAND, IdKind.SLOT, IdKind.OPERATION, IdKind.COMBINE, IdKind.VALUE_TYPE,
 		IdKind.SOUND_SOURCE, IdKind.ENTITY_KINDS, IdKind.DATA_TYPE,
 		IdKind.ENTITY_MATERIAL, IdKind.ITEM_MATERIAL);
@@ -98,7 +98,7 @@ class IdSearch extends SearchComponent<String> {
 	}
 
 	// closed lists show the name in the open field too, the rest show the id people type
-	static IdSearch of(IdKind kind, Map<String, Component> known, Component empty) {
+	public static IdSearch of(IdKind kind, Map<String, Component> known, Component empty) {
 		Function<String, List<Component>> info = kind == IdKind.PROPERTY ? IdSearch::property : id -> List.of();
 		return new IdSearch(known, empty, info, NAMED.contains(kind));
 	}
@@ -170,7 +170,7 @@ class IdSearch extends SearchComponent<String> {
 	}
 
 	// search runs off thread, resolve names up front
-	static Map<String, Component> known(IdKind kind) {
+	public static Map<String, Component> known(IdKind kind) {
 		return kind == IdKind.KEY ? names(kind) : KNOWN.computeIfAbsent(kind, IdSearch::names);
 	}
 

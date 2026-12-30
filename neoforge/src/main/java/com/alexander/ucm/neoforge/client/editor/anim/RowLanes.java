@@ -85,6 +85,8 @@ final class RowLanes {
 		String at = row.spot().at();
 		return switch (kind) {
 			case EVENTS, MOVEMENT, CAMERA -> Component.translatable(key(kind));
+			case EFFECTS, CONTACTS -> row.name().isEmpty() ? Component.translatable(key(kind))
+				: Component.literal(row.name().substring(row.name().indexOf(':') + 1));
 			case TICKS, HITBOXES -> Component.translatable(key(kind), Integer.parseInt(at) + 1);
 			case WINDOWS -> Component.translatable(key(kind), at);
 			case STOPS -> Component.translatable(key(kind),
@@ -280,8 +282,11 @@ final class RowLanes {
 			context.graphics.flush();
 			for (Rows.Row row : screen.rows.all()) {
 				if (!line.has(row)) continue;
-				if (row.point()) key(context.graphics, line.kind == Rows.Kind.CAMERA ?
-					icon(screen.rows.get().get(row.spot(), "easing")) : KeyIcon.LINEAR, row.from(), row.equals(picked));
+				if (row.point()) key(context.graphics, switch (line.kind) {
+					case CAMERA -> icon(screen.rows.get().get(row.spot(), "easing"));
+					case EFFECTS -> KeyIcon.EFFECT;
+					default -> KeyIcon.LINEAR;
+				}, row.from(), row.equals(picked));
 				for (float at : row.keys()) key(context.graphics, icon(row, at), at, row.equals(picked) && Math.abs(at - screen.time()) < 0.0005F);
 			}
 		}
@@ -291,7 +296,11 @@ final class RowLanes {
 			int from = Math.round(timeline.x(row.from()));
 			int wide = Math.max(2, Math.round(timeline.x(Math.min(row.to(), screen.length()))) - from - 1);
 			float top = getPositionY(), high = getSizeHeight() - 1;
-			int color = line.kind == Rows.Kind.HITBOXES ? theme.hitPhase : theme.phase;
+			int color = switch (line.kind) {
+				case HITBOXES -> theme.hitPhase;
+				case CONTACTS -> 0xFF000000 | theme.kinds.effect();
+				default -> theme.phase;
+			};
 			if (!screen.rows.errors(row).isEmpty()) color = 0xFF000000 | EditorTheme.ERROR;
 			DrawerHelper.drawSolidRect(graphics, from, top, wide, high, color);
 			if (!picked) return;

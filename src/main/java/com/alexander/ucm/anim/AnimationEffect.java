@@ -39,8 +39,9 @@ public record AnimationEffect(float time, ResourceLocation effect, Map<String, F
 	static ResourceLocation effect(JsonObject object, Animation animation, Where where, Parser parser) {
 		ResourceLocation effect = object.get("effect") instanceof JsonPrimitive p && p.isString()
 			? Parser.id(p.getAsString(), animation.id().getNamespace()) : null;
-		if (effect == null) parser.fail(where.child("effect"), "expected an effect id like \"mypack:slash\"");
-		return effect;
+		if (effect != null && !effect.getPath().isEmpty()) return effect;
+		parser.fail(where.child("effect"), "expected an effect id like \"mypack:slash\"");
+		return null;
 	}
 
 	static Map<String, Float> values(JsonObject object, Where where, Parser parser) {

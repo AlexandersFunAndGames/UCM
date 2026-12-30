@@ -17,7 +17,7 @@ import java.util.function.BiConsumer;
 // while the blade is live it plays the effect where it touches a block
 public record AnimationContact(float from, float to, ResourceLocation effect, InteractionHand hand, float every, Map<String, Float> values) {
 	static final Set<String> KEYS = Set.of("from", "to", "effect", "hand", "every", "values");
-	private static final int MAX_ROWS = 8;
+	public static final int MAX_ROWS = 8;
 
 	public static Map<ResourceLocation, List<AnimationContact>> load(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots) {
 		return AnimationRows.load(files, spots, "contacts",

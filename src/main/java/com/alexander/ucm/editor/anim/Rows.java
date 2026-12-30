@@ -3,6 +3,7 @@ package com.alexander.ucm.editor.anim;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.AnimationCamera;
+import com.alexander.ucm.anim.AnimationContact;
 import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.Animations;
@@ -50,9 +51,11 @@ public final class Rows extends Draft {
 	// timeline order
 	public enum Kind {
 		EVENTS(0, "{}"),
+		EFFECTS(0, "{\"time\": 0, \"effect\": \"\"}"),
 		TICKS(0.25F, "{\"actions\": []}"),
 		HITBOXES(0.15F, "{\"shape\": \"arc\", \"range\": 3, \"angle\": 90, "
 			+ "\"actions\": [{\"type\": \"attack\", \"attacker\": \"$this\", \"target\": \"$target\"}]}"),
+		CONTACTS(0.25F, "{\"effect\": \"\"}"),
 		MOVEMENT(0.25F, "{}"),
 		WINDOWS(Float.MAX_VALUE, "{}"),
 		STOPS(Float.MAX_VALUE, "{\"input\": \"use\"}"),
@@ -67,6 +70,11 @@ public final class Rows extends Draft {
 		Kind(float length, String fresh) {
 			this.length = length;
 			this.fresh = fresh;
+		}
+
+		// rows at one "time" in a list
+		private boolean point() {
+			return this == EFFECTS || this == CAMERA;
 		}
 
 		private boolean named() {
@@ -290,15 +298,16 @@ public final class Rows extends Draft {
 			float time = Float.parseFloat(spot.at);
 			return new Row(spot, time, time, true, List.of(), "");
 		}
-		if (spot.kind == Kind.CAMERA) {
+		if (spot.kind.point()) {
 			if (!(json instanceof JsonObject object) || !(object.get("time") instanceof JsonPrimitive p) || !p.isNumber()) return null;
-			return new Row(spot, p.getAsFloat(), p.getAsFloat(), true, List.of(), "");
+			return new Row(spot, p.getAsFloat(), p.getAsFloat(), true, List.of(), text(object, "effect"));
 		}
 		if (!(json instanceof JsonObject object) || !(object.get("from") instanceof JsonPrimitive start) || !start.isNumber()) return null;
 		String name = switch (spot.kind) {
 			case WINDOWS -> spot.at;
 			case STOPS -> text(object, "input");
 			case HITBOXES -> text(object, "shape");
+			case CONTACTS -> text(object, "effect");
 			default -> "";
 		};
 		float from = start.getAsFloat();
@@ -317,9 +326,9 @@ public final class Rows extends Draft {
 	@Nullable
 	public Spot add(Kind kind, float time) {
 		// adding to a broken one would throw it away
-		if (kind.named() && json.has(kind.key) && !json.get(kind.key).isJsonObject()) return null;
+		if (kind.named() && json.has(kind.key) && !json.get(kind.key).isJsonObject() || full(kind)) return null;
 		if (kind == Kind.EVENTS) return event(time, new JsonArray());
-		if (kind == Kind.CAMERA) return camera(time, new JsonObject());
+		if (kind.point()) return point(kind, time, JsonParser.parseString(kind.fresh).getAsJsonObject());
 		float from = start(time);
 		if (kind == Kind.MOVEMENT) from = gap(from);
 		float to = Math.min(from + kind.length, ceiling(kind, from));
@@ -330,6 +339,11 @@ public final class Rows extends Draft {
 		row.asMap().putAll(JsonParser.parseString(kind.fresh).getAsJsonObject().asMap());
 		if (kind == Kind.MOVEMENT) row.add("keyframes", ahead(to));
 		return append(kind, "combo", "window", row);
+	}
+
+	// the loader takes no more
+	public boolean full(Kind kind) {
+		return kind == Kind.CONTACTS && entries(json, kind).size() >= AnimationContact.MAX_ROWS;
 	}
 
 	private float start(float time) {
@@ -344,10 +358,11 @@ public final class Rows extends Draft {
 
 	@Nullable
 	public Spot duplicate(Spot spot) {
+		if (full(spot.kind)) return null;
 		Row row = row(spot);
 		JsonElement copy = entries(json, spot.kind).get(spot.at).deepCopy();
 		if (spot.kind == Kind.EVENTS) return event(row.from, copy);
-		if (spot.kind == Kind.CAMERA) return camera(row.from, copy.getAsJsonObject());
+		if (spot.kind.point()) return point(spot.kind, row.from, copy.getAsJsonObject());
 		if (spot.kind == Kind.MOVEMENT) {
 			float from = gap(row.to), to = Math.min(from + row.to - row.from, ceiling(spot.kind, from));
 			if (Clip.rounded(to - from) < SNAP) return null;
@@ -367,12 +382,13 @@ public final class Rows extends Draft {
 	}
 
 	@Nullable
-	private Spot camera(float time, JsonObject key) {
+	private Spot point(Kind kind, float time, JsonObject row) {
 		time = Math.min(time, end);
-		float at = free(time, time, SNAP, 0, end, times(Kind.CAMERA, null));
+		// effects can share a time
+		float at = kind == Kind.EFFECTS ? Clip.rounded(Math.max(0, time)) : free(time, time, SNAP, 0, end, times(kind, null));
 		if (Float.isNaN(at)) return null;
-		key.add("time", Clip.number(at, 4));
-		return append(Kind.CAMERA, "", "", key);
+		row.add("time", Clip.number(at, 4));
+		return append(kind, "", "", row);
 	}
 
 	private Spot append(Kind kind, String name, String more, JsonElement row) {
@@ -433,8 +449,9 @@ public final class Rows extends Draft {
 			edit(() -> put(moved, json.getAsJsonObject(Kind.EVENTS.key).remove(spot.at)));
 			return moved;
 		}
-		if (spot.kind == Kind.CAMERA) {
-			float at = free(Mth.clamp(time, 0, end), row.from, fine ? FINE : SNAP, 0, end, times(Kind.CAMERA, row));
+		if (spot.kind.point()) {
+			float at = spot.kind == Kind.EFFECTS ? Clip.rounded(Mth.clamp(time, 0, end))
+				: free(Mth.clamp(time, 0, end), row.from, fine ? FINE : SNAP, 0, end, times(spot.kind, row));
 			if (!Float.isNaN(at) && at != row.from) set(spot, "time", Clip.number(at, 4));
 			return spot;
 		}

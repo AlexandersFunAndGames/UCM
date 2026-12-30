@@ -8,7 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Locale;
 
 enum KeyIcon {
-	LINEAR, IN, OUT, IN_OUT, SMOOTH, STEP;
+	LINEAR, IN, OUT, IN_OUT, SMOOTH, STEP, EFFECT;
 
 	final ResourceLocation sprite, picked;
 

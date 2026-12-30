@@ -72,6 +72,10 @@ public final class ClientEffects {
 		}
 	}
 
+	public static Map<ResourceLocation, EffectFile> loaded() {
+		return effects;
+	}
+
 	public static void play(PlayedEffect played) {
 		EffectFile file = effects.get(played.effect());
 		if (file == null) return;

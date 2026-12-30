@@ -1,19 +1,27 @@
 package com.alexander.ucm.gametest;
 
+import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationContact;
+import com.alexander.ucm.anim.AnimationEffect;
+import com.alexander.ucm.anim.AnimationRows;
+import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.molang.MolangContext;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.MobAttack;
+import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.EditorErrorsPayload;
 import com.alexander.ucm.neoforge.EditorRowCheckPayload;
 import com.alexander.ucm.neoforge.EditorRowsPayload;
 import com.alexander.ucm.neoforge.EditorSectionPayload;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -22,6 +30,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.ServerOpList;
 import net.minecraft.server.players.ServerOpListEntry;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -35,6 +44,8 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -180,6 +191,44 @@ public class EditorAnimationTests {
 			})
 			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the second reload"))
 			.thenExecute(() -> helper.assertValueEqual(before, JsonParser.parseString(EditorTests.read(file)), "file without them again"))
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_effects", timeoutTicks = 300)
+	public static void saveEffectRows(GameTestHelper helper) throws IOException {
+		MinecraftServer server = helper.getLevel().getServer();
+		AtomicReference<Boolean> ready = new AtomicReference<>();
+		AtomicReference<EditorFiles.Result> saved = new AtomicReference<>();
+		Path effects = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_editor_effects/data/ucmgametest/ucm/effects");
+		Files.createDirectories(effects);
+		Files.writeString(effects.resolve("editor_effects.json"),
+			"{\"values\": {\"power\": 1}, \"layers\": [{\"type\": \"particle\", \"particle\": \"minecraft:flame\"}]}");
+		rowsFile(server, "editor_effects", ready);
+		String id = "ucmgametest:animations/editor_effects", name = "animation.editor_effects_a";
+		ResourceLocation file = ResourceLocation.parse(id), effect = ResourceLocation.parse("ucmgametest:editor_effects");
+
+		Rows rows = new Rows(file, name, new JsonObject(), 1);
+		Rows.Spot played = rows.add(Rows.Kind.EFFECTS, 0.25F), contact = rows.add(Rows.Kind.CONTACTS, 0.5F);
+		for (Rows.Spot spot : List.of(played, contact)) rows.set(spot, "effect", new JsonPrimitive("editor_effects"));
+		rows.set(played, "values", JsonParser.parseString("{\"power\": 2}"));
+		rows.set(contact, "hand", new JsonPrimitive("off"));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> saveRows(server, id, name, rows.json().toString(), "{}", saved::set))
+			.thenWaitUntil(() -> helper.assertTrue(saved.get() != null, "waiting for the save reload"))
+			.thenExecute(() -> {
+				helper.assertValueEqual("ucm.editor.saved", saved.get().message(), "message");
+				List<LoadError> errors = Scripts.current().errors().stream().filter(error -> error.path().startsWith("ucm." + name)).toList();
+				helper.assertValueEqual(List.of(), errors, "errors");
+				JsonElement sent = AnimationRows.forClients(Scripts.current().animationFiles().get(file));
+				Map<Where, Animation> spots = new HashMap<>();
+				Animations.load(Map.of(file, sent), new ArrayList<>(), new HashMap<>(), spots, new HashSet<>());
+				ResourceLocation animation = ResourceLocation.parse("ucmgametest:editor_effects_a");
+				helper.assertValueEqual(List.of(new AnimationEffect(0.25F, effect, Map.of("power", 2F))),
+					AnimationEffect.load(Map.of(file, sent), spots).get(animation), "effects on the client");
+				helper.assertValueEqual(List.of(new AnimationContact(0.5F, 0.75F, effect, InteractionHand.OFF_HAND, 0, Map.of())),
+					AnimationContact.load(Map.of(file, sent), spots).get(animation), "contacts on the client");
+			})
 			.thenSucceed();
 	}
 

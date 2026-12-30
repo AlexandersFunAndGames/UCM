@@ -99,7 +99,11 @@ public record PlayRows(List<Double> results, List<HitboxRow> hitboxes, List<Anim
 	}
 
 	public static boolean worksOut(@Nullable JsonElement json) {
-		return json instanceof JsonPrimitive p && p.isString() && p.getAsString().startsWith("$") || json instanceof JsonObject block && block.has("type");
+		return json instanceof JsonPrimitive p && p.isString() && p.getAsString().startsWith("$") || isBlock(json);
+	}
+
+	public static boolean isBlock(@Nullable JsonElement json) {
+		return json instanceof JsonObject block && block.has("type");
 	}
 
 	public static JsonObject preview(JsonObject entry, Map<String, Float> defaults) {

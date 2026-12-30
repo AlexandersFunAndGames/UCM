@@ -146,7 +146,7 @@ final class HeldField extends UIElement {
 		holds.style(s -> s.tooltips(what, Component.translatable(LANG + "field.held").withStyle(ChatFormatting.GRAY)));
 	}
 
-	private static Component held(JsonElement written) {
+	static Component held(JsonElement written) {
 		if (!(written instanceof JsonObject block)) return Component.literal(written.getAsString()).withColor(EditorTheme.current().syntax.variable());
 		ResourceLocation type = block.get("type") instanceof JsonPrimitive p ? Parser.id(p.getAsString()) : null;
 		if (type == null) return Component.literal(block.get("type").toString());

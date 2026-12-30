@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.anim.AnimationContact;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.RowKeys.Place;
 import com.alexander.ucm.editor.anim.Rows;
@@ -86,14 +87,14 @@ final class OpenRows {
 
 	void add(Rows.Kind kind) {
 		screen.play(false);
-		added(() -> get().add(kind, screen.time()));
+		added(kind, () -> get().add(kind, screen.time()));
 	}
 
 	void duplicate() {
-		if (picked() != null) added(() -> get().duplicate(picked));
+		if (picked() != null) added(picked.kind(), () -> get().duplicate(picked));
 	}
 
-	private void added(Supplier<Rows.Spot> edit) {
+	private void added(Rows.Kind kind, Supplier<Rows.Spot> edit) {
 		int before = all().size();
 		changed(() -> {
 			Rows.Spot made = edit.get();
@@ -101,7 +102,9 @@ final class OpenRows {
 			screen.boneKeys.clear();
 			take(made);
 		});
-		if (all().size() == before) screen.say(Component.translatable("ucm.animator.rows.no_room"));
+		if (all().size() != before) return;
+		screen.say(get().full(kind) ? Component.translatable("ucm.animator.rows.contacts.full", AnimationContact.MAX_ROWS)
+			: Component.translatable("ucm.animator.rows.no_room"));
 	}
 
 	void delete() {
@@ -231,7 +234,10 @@ final class OpenRows {
 			if (!rows.same(at, screen.drafts.section(rows.file(), rows.name()))) continue;
 			Rows.Row row = at.spot() == null ? null : rows.row(at.spot());
 			if (row != null && row.from() <= screen.animation().length()) {
-				String path = at.spot().kind() == Rows.Kind.CAMERA && at.path().matches("roll|yaw|pitch") ? "camera_" + at.path() : at.path();
+				Rows.Kind kind = at.spot().kind();
+				String path = kind == Rows.Kind.CAMERA && at.path().matches("roll|yaw|pitch") ? "camera_" + at.path() : at.path();
+				// those are the effect's values, not the $ ones
+				if ((kind == Rows.Kind.EFFECTS || kind == Rows.Kind.CONTACTS) && path.startsWith("values.")) path = path.substring("values.".length());
 				errors.computeIfAbsent(at.spot(), spot -> new ArrayList<>()).add(new LoadError(error.file(), path, error.message()));
 			} else others.add(new LoadError(error.file(), inside, error.message()));
 		}

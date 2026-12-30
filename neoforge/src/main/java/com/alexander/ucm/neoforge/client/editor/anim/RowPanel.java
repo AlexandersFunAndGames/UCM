@@ -67,6 +67,7 @@ final class RowPanel extends UIElement {
 	private final Label title = new Label(), actions = new Label(), keyframe = new Label(),
 		errors = Dialogs.text(Component.empty()), touched = Dialogs.text(Component.empty());
 	private final EasingPicker easing = new EasingPicker();
+	private final EffectFields effect;
 	private final Button key = new Button();
 	private final Map<String, UIElement> fields = new HashMap<>();
 	private final Map<String, NumberRow> numbers = new HashMap<>();
@@ -94,10 +95,16 @@ final class RowPanel extends UIElement {
 		UIElement blocks = line().addChildren(roll(actions).layout(l -> l.flex(1)), edit);
 		fields.put("actions", blocks);
 		addChild(blocks);
+		effect = new EffectFields(screen, this);
+		add("effect", named("effect", effect.picker), this);
 
 		choice("shape", List.of("arc", "box", "sphere", "blade", "thrown"),
 			picked -> attempt((rows, spot) -> rows.shape(spot, Fields.enumOf(Move.Shape.class, picked))));
 		choice("hand", List.of("main", "off"), picked -> write("hand", picked.equals("main") ? null : new JsonPrimitive(picked)));
+		// under 0.03 the file doesn't load
+		number("every", 0, 2, value -> write("every", value <= 0 ? null : Clip.number(Math.max(0.03F, value), 3)))
+			.zero(Component.translatable(LANG + "every.once"));
+		add("passed", effect.values, this);
 		number("part_from", 0, 1, value -> part(0, value));
 		number("part_to", 0, 1, value -> part(1, value));
 		choice("mode", List.of("keyframes", "impulse"), picked -> attempt((rows, spot) -> {
@@ -147,7 +154,7 @@ final class RowPanel extends UIElement {
 		target = text("target", more, screen.rows::target);
 	}
 
-	private static UIElement line() {
+	static UIElement line() {
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
 	}
 
@@ -179,7 +186,7 @@ final class RowPanel extends UIElement {
 		};
 	}
 
-	private static UIElement named(String key, UIElement field) {
+	static UIElement named(String key, UIElement field) {
 		return line().addChildren(roll(new Label()).setText(LANG + key).layout(l -> l.width(NAMES)),
 			field.layout(l -> l.flex(1).minWidth(0)).setId("field_" + key));
 	}
@@ -280,7 +287,7 @@ final class RowPanel extends UIElement {
 	}
 
 	// start and end redo from the undo step's first state, don't share steps
-	private void typing(String key) {
+	void typing(String key) {
 		if (!key.equals(typed)) screen.rows.get().endDrag();
 		typed = key;
 		screen.rows.get().startDrag();
@@ -460,11 +467,24 @@ final class RowPanel extends UIElement {
 			case CARRY -> {
 			}
 			case CAMERA -> camera(rows.preview(row.spot()));
+			case EFFECTS -> effect(rows, row);
+			case CONTACTS -> {
+				effect(rows, row);
+				show("hand", rows.get(row.spot(), "hand") instanceof JsonPrimitive p && p.getAsString().equals("off") ? "off" : "main");
+				show("every", rows.get(row.spot(), "every") instanceof JsonPrimitive p && p.isNumber() ? p.getAsFloat() : 0, 0, 2, 0.01F);
+			}
 		}
+		String hand = LANG + (row.spot().kind() == Rows.Kind.CONTACTS ? "hand.contacts.tooltip" : "hand.tooltip");
+		fields.get("hand").style(s -> s.tooltips(Component.translatable(hand)));
 		fields.forEach((key, field) -> field.setDisplay(used.contains(key)));
 		used.stream().filter(held::containsKey).forEach(key -> held.get(key).refresh());
 		arrow.style(s -> s.backgroundTexture((moreOpen ? Timeline.OPEN : Timeline.CLOSED).copy().setColor(EditorTheme.current().text)));
 		more.setDisplay(moreOpen && used.contains("more"));
+	}
+
+	private void effect(Rows rows, Rows.Row row) {
+		used.add("effect");
+		if (effect.refresh(rows, row)) used.add("passed");
 	}
 
 	private void camera(JsonObject json) {

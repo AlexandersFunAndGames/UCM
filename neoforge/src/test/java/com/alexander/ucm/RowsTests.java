@@ -1,6 +1,7 @@
 package com.alexander.ucm;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.anim.RowKeys.Place;
 import com.alexander.ucm.editor.anim.Rows;
@@ -210,13 +211,52 @@ class RowsTests {
 	}
 
 	@Test
+	void effectAndContactRows() {
+		Rows rows = open("""
+			{"effects": [{"time": 0.2, "effect": "slash", "mine": [1]}, {"time": 0.6, "effect": "mypack:dust", "values": {"power": 2}}],
+				"contacts": [{"from": 0.2, "to": 0.45, "effect": "sparks", "hand": "off", "mine": true}]}""");
+		Spot slash = new Spot(Kind.EFFECTS, "0"), dust = new Spot(Kind.EFFECTS, "1"), sparks = new Spot(Kind.CONTACTS, "0");
+		assertEquals(List.of(new Rows.Row(slash, 0.2F, 0.2F, true, List.of(), "slash"), new Rows.Row(dust, 0.6F, 0.6F, true, List.of(), "mypack:dust"),
+			new Rows.Row(sparks, 0.2F, 0.45F, false, List.of(), "sparks")), rows.rows());
+
+		rows.move(slash, 0.4F, false);
+		rows.moveEnd(sparks, 0.7F, false);
+		rows.move(sparks, 0.3F, false);
+		assertJson("""
+			{"effects": [{"time": 0.4, "effect": "slash", "mine": [1]}, {"time": 0.6, "effect": "mypack:dust", "values": {"power": 2}}],
+				"contacts": [{"from": 0.3, "to": 0.8, "effect": "sparks", "hand": "off", "mine": true}]}""", rows);
+
+		Spot added = rows.add(Kind.EFFECTS, 0.8F);
+		assertEquals(JsonParser.parseString("{\"time\": 0.8, \"effect\": \"\"}"), rows.copy(added));
+		rows.remove(added);
+		rows.remove(sparks);
+		assertFalse(rows.json().has("contacts"));
+		assertEquals(JsonParser.parseString("{\"time\": 0.6, \"effect\": \"mypack:dust\", \"values\": {\"power\": 2}}"), rows.copy(rows.duplicate(dust)));
+
+		for (int i = 0; i < 8; i++) assertNotNull(rows.add(Kind.CONTACTS, 0.5F), "contact " + i);
+		assertEquals(JsonParser.parseString("{\"from\": 0.5, \"to\": 0.75, \"effect\": \"\"}"), rows.copy(sparks));
+		assertTrue(rows.full(Kind.CONTACTS));
+		assertNull(rows.add(Kind.CONTACTS, 0.5F));
+		assertNull(rows.duplicate(sparks));
+		assertEquals(8, rows.json().getAsJsonArray("contacts").size());
+	}
+
+	@Test
+	void onlyTypedObjectsAreBlocks() {
+		for (String json : new String[]{"{}", "[1,2]", "null", "2"}) assertFalse(PlayRows.isBlock(JsonParser.parseString(json)), json);
+		assertTrue(PlayRows.isBlock(JsonParser.parseString("{\"type\": \"ucm:add\"}")));
+	}
+
+	@Test
 	void newRowsLoad() {
 		for (float time : new float[]{0, 0.5F, 1}) {
 			Rows rows = open("{}");
 			for (Kind kind : Kind.values()) assertNotNull(rows.add(kind, time), kind + " at " + time);
 			assertEquals(Kind.values().length, rows.rows().size());
 			Scripts scripts = load(rows);
-			assertEquals(List.of(), scripts.errors(), "added at " + time);
+			// no effect picked yet
+			assertEquals(List.of("ucm.animation.slam.contacts[0].effect", "ucm.animation.slam.effects[0].effect"),
+				scripts.errors().stream().map(LoadError::path).sorted().toList(), "added at " + time);
 			assertEquals(1, scripts.animationHitboxes().size() * scripts.animationEvents().size() * scripts.animationTicks().size(), "rows with actions");
 		}
 	}
