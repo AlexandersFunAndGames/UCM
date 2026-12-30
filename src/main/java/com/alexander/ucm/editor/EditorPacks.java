@@ -102,6 +102,10 @@ public final class EditorPacks {
 		return false;
 	}
 
+	static boolean canOpen(MinecraftServer server, String open) {
+		return open.equals(EditorFiles.PACK) || exists(server, open);
+	}
+
 	private static boolean isPack(Path folder) {
 		return Files.isRegularFile(folder.resolve("pack.mcmeta"), LinkOption.NOFOLLOW_LINKS) && (isFolder(folder.resolve("data")) || isFolder(folder.resolve("assets")));
 	}

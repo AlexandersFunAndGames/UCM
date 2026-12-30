@@ -102,23 +102,21 @@ public final class UCMCommand {
 			.filter(attack -> attack.start().failures() > 0 || attack.canStart() != null && attack.canStart().failures() > 0).toList();
 		List<LoadError> errors = scripts.errorsWithoutTies(), warnings = scripts.warnings();
 		int rows = failing.size() + failingKeyframes.size() + failingTicks.size() + failingHitboxes.size();
-		source.sendSuccess(() -> Component.translatable("commands.ucm.errors",
-			errors.size(), rows, failingGoals.size(), failingAttacks.size(), warnings.size()), false);
 		List<Component> lines = new ArrayList<>();
 		for (LoadError error : errors) {
 			lines.add(copyable(Component.literal(error.toString()), error.toString()));
 		}
 		for (ScriptEvent event : failing) {
-			lines.add(copyable(Component.translatable("commands.ucm.errors.event", event.failures(), event.firstFailure()), event.firstFailure()));
+			lines.add(eventFailure(event.failures(), event.firstFailure()));
 		}
 		for (AnimationEvent event : failingKeyframes) {
-			lines.add(copyable(Component.translatable("commands.ucm.errors.event", event.failures(), event.firstFailure()), event.firstFailure()));
+			lines.add(eventFailure(event.failures(), event.firstFailure()));
 		}
 		for (AnimationTicks row : failingTicks) {
-			lines.add(copyable(Component.translatable("commands.ucm.errors.event", row.failures(), row.firstFailure()), row.firstFailure()));
+			lines.add(eventFailure(row.failures(), row.firstFailure()));
 		}
 		for (AnimationHitbox hitbox : failingHitboxes) {
-			lines.add(copyable(Component.translatable("commands.ucm.errors.event", hitbox.failures(), hitbox.firstFailure()), hitbox.firstFailure()));
+			lines.add(eventFailure(hitbox.failures(), hitbox.firstFailure()));
 		}
 		for (GoalScript goal : failingGoals) {
 			lines.add(copyable(Component.translatable("commands.ucm.errors.goal", goal.failures(), goal.firstFailure()), goal.firstFailure()));
@@ -132,12 +130,24 @@ public final class UCMCommand {
 		for (LoadError warning : warnings) {
 			lines.add(copyable(Component.literal(warning.toString()).withStyle(ChatFormatting.YELLOW), warning.toString()));
 		}
+		if (lines.isEmpty()) {
+			source.sendSuccess(() -> Component.translatable("commands.ucm.errors.none"), false);
+			return 0;
+		}
+		source.sendSuccess(() -> Component.translatable("commands.ucm.errors",
+			counted("commands.ucm.errors.load_count", errors.size()), counted("commands.ucm.errors.event_count", rows),
+			counted("commands.ucm.errors.goal_count", failingGoals.size()), counted("commands.ucm.errors.attack_count", failingAttacks.size()),
+			counted("commands.ucm.errors.warning_count", warnings.size())), false);
 		for (int i = 0; i < Math.min(lines.size(), MAX_LINES); i++) {
 			Component line = lines.get(i);
 			source.sendSuccess(() -> line, false);
 		}
 		if (lines.size() > MAX_LINES) source.sendSuccess(() -> Component.translatable("commands.ucm.errors.more", lines.size() - MAX_LINES), false);
 		return lines.size();
+	}
+
+	private static Component eventFailure(int failures, String first) {
+		return copyable(Component.translatable("commands.ucm.errors.event", failures, first), first);
 	}
 
 	private static Component attackFailure(Attack attack, int failures, String first) {
@@ -174,7 +184,7 @@ public final class UCMCommand {
 
 	private static int attacks(CommandSourceStack source) {
 		Map<ResourceLocation, Attack> attacks = Scripts.current().attacks().attacks();
-		source.sendSuccess(() -> Component.translatable("commands.ucm.attacks", attacks.size()), false);
+		source.sendSuccess(() -> counted("commands.ucm.attacks", attacks.size()), false);
 		for (Attack attack : attacks.values()) {
 			Component input = attack.input() == null ? Component.translatable("commands.ucm.attacks.script") : Component.literal(attack.input().name());
 			source.sendSuccess(() -> Component.translatable("commands.ucm.attacks.attack", attack.id().toString(), attack.priority(), input), false);
@@ -230,7 +240,8 @@ public final class UCMCommand {
 			}
 		}
 		int overrides = lines.size() - entries.size();
-		source.sendSuccess(() -> Component.translatable("commands.ucm.data", entity.getDisplayName(), entries.size(), overrides), false);
+		source.sendSuccess(() -> Component.translatable("commands.ucm.data", entity.getDisplayName(),
+			counted("commands.ucm.data.stored", entries.size()), counted("commands.ucm.data.overrides", overrides)), false);
 		lines.forEach(line -> source.sendSuccess(() -> line, false));
 		return lines.size();
 	}
@@ -265,7 +276,9 @@ public final class UCMCommand {
 			lines.add(copyable(Component.translatable("commands.ucm.goals.removed",
 				selectorName(mob, saved.selector()), saved.priority(), name), name));
 		}
-		source.sendSuccess(() -> Component.translatable("commands.ucm.goals", mob.getDisplayName(), lines.size() - removed.size(), removed.size()), false);
+		int count = lines.size() - removed.size();
+		source.sendSuccess(() -> Component.translatable(count == 1 ? "commands.ucm.goals.one" : "commands.ucm.goals",
+			mob.getDisplayName(), count, removed.size()), false);
 		lines.forEach(line -> source.sendSuccess(() -> line, false));
 		return lines.size() + brain(source, mob);
 	}
@@ -340,11 +353,13 @@ public final class UCMCommand {
 			return 0;
 		}
 		List<NativeMoves.Move> moves = NativeMoves.list(entity);
-		source.sendSuccess(() -> Component.translatable("commands.ucm.native", type.getDescription(), moves.size()), false);
+		source.sendSuccess(() -> Component.translatable(moves.size() == 1 ? "commands.ucm.native.one" : "commands.ucm.native",
+			type.getDescription(), moves.size()), false);
 		for (NativeMoves.Move move : moves) {
 			String kind = move.kind().name().toLowerCase(Locale.ROOT);
 			Component line = move.duration() < 0 ? Component.translatable("commands.ucm.native.entry", move.name(), kind)
-				: Component.translatable("commands.ucm.native.timed", move.name(), kind, move.duration());
+				: Component.translatable(move.duration() == 1 ? "commands.ucm.native.timed.one" : "commands.ucm.native.timed",
+					move.name(), kind, move.duration());
 			source.sendSuccess(() -> line, false);
 		}
 		return moves.size();
@@ -352,6 +367,10 @@ public final class UCMCommand {
 
 	private static Component selectorName(Mob mob, GoalSelector selector) {
 		return Component.translatable(selector == mob.targetSelector ? "commands.ucm.goals.target" : "commands.ucm.goals.goal");
+	}
+
+	private static Component counted(String key, int count) {
+		return count == 1 ? Component.translatable(key + ".one") : Component.translatable(key, count);
 	}
 
 	private static MutableComponent copyable(MutableComponent line, String text) {

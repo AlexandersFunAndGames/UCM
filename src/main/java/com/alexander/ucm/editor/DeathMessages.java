@@ -38,7 +38,7 @@ public final class DeathMessages extends PackJson {
 
 	public static Info info(MinecraftServer server, String open, String id) {
 		if (!isDamageType(id)) return Info.failed(id, "ucm.editor.bad_id");
-		if (!open.equals(EditorFiles.PACK) && !EditorPacks.exists(server, open)) return Info.failed(id, "ucm.editor.pack.gone");
+		if (!EditorPacks.canOpen(server, open)) return Info.failed(id, "ucm.editor.pack.gone");
 		try {
 			return new Info(id, "", new DeathMessages(EditorFiles.packDir(server, open)).text(ResourceLocation.parse(id)));
 		} catch (Refused e) {

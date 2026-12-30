@@ -11,7 +11,6 @@ import net.minecraft.server.MinecraftServer;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,7 +34,7 @@ public final class SoundEvents extends PackJson {
 
 	public static Info info(MinecraftServer server, String open, String id) {
 		if (!EditorFiles.isSafe(id, AssetFiles.FOLDERS) || !id.contains(":sounds/")) return Info.failed(id, "ucm.editor.bad_id");
-		if (!open.equals(EditorFiles.PACK) && !EditorPacks.exists(server, open)) return Info.failed(id, "ucm.editor.pack.gone");
+		if (!EditorPacks.canOpen(server, open)) return Info.failed(id, "ucm.editor.pack.gone");
 		try {
 			return new SoundEvents(EditorFiles.packDir(server, open)).info(ResourceLocation.parse(id));
 		} catch (Refused e) {

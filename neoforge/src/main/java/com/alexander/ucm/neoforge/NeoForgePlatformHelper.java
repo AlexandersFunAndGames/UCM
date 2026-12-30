@@ -209,26 +209,23 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 
 	@Override
 	public void sendFiles(Collection<ServerPlayer> players) {
+		Scripts scripts = Scripts.current();
 		Map<ResourceLocation, String> files = new HashMap<>();
-		Scripts.current().animationFiles().forEach((file, json) -> files.put(file, AnimationRows.forClients(json).toString()));
+		scripts.animationFiles().forEach((file, json) -> files.put(file, AnimationRows.forClients(json).toString()));
 		Map<ResourceLocation, Boolean> queries = new HashMap<>();
-		Scripts.current().queries().forEach((id, query) -> queries.put(id, query.flag()));
+		scripts.queries().forEach((id, query) -> queries.put(id, query.flag()));
 		AnimationFilesPayload payload = new AnimationFilesPayload(files, queries);
-		Map<ResourceLocation, String> moveFiles = new HashMap<>();
-		Scripts.current().moves().files().forEach((file, json) -> moveFiles.put(file, json.toString()));
-		MoveFilesPayload moves = new MoveFilesPayload(moveFiles);
-		Map<ResourceLocation, String> attackFiles = new HashMap<>();
-		Scripts.current().attacks().files().forEach((file, json) -> attackFiles.put(file, json.toString()));
-		AttackFilesPayload attacks = new AttackFilesPayload(attackFiles);
+		MoveFilesPayload moves = new MoveFilesPayload(strings(scripts.moves().files()));
+		AttackFilesPayload attacks = new AttackFilesPayload(strings(scripts.attacks().files()));
 		Map<ResourceLocation, String> particleFiles = new HashMap<>();
-		Scripts.current().particles().values().forEach(particle -> particleFiles.put(particle.file(), particle.json().toString()));
+		scripts.particles().values().forEach(particle -> particleFiles.put(particle.file(), particle.json().toString()));
 		ParticleFilesPayload particles = new ParticleFilesPayload(particleFiles);
 		Map<ResourceLocation, String> effectFiles = new HashMap<>();
-		Scripts.current().effects().values().forEach(effect -> effectFiles.put(effect.file(), effect.json().toString()));
+		scripts.effects().values().forEach(effect -> effectFiles.put(effect.file(), effect.json().toString()));
 		Map<ResourceLocation, List<ResourceLocation>> stateEffects = new HashMap<>();
-		Scripts.current().states().forEach((id, state) -> stateEffects.put(id, state.effects()));
+		scripts.states().forEach((id, state) -> stateEffects.put(id, state.effects()));
 		EffectFilesPayload effects = new EffectFilesPayload(effectFiles, stateEffects);
-		PackKeysPayload keys = new PackKeysPayload(List.copyOf(Scripts.current().packKeys().values()));
+		PackKeysPayload keys = new PackKeysPayload(List.copyOf(scripts.packKeys().values()));
 		players.forEach(player -> {
 			UCMNeoForge.sendIfListening(player, keys);
 			UCMNeoForge.sendIfListening(player, payload);
@@ -245,6 +242,12 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 				if (!states(entity).on().isEmpty()) entity.syncData(UCMAttachments.STATES);
 			}
 		}
+	}
+
+	private static Map<ResourceLocation, String> strings(Map<ResourceLocation, JsonElement> files) {
+		Map<ResourceLocation, String> strings = new HashMap<>();
+		files.forEach((file, json) -> strings.put(file, json.toString()));
+		return strings;
 	}
 
 	@Override

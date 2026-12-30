@@ -197,22 +197,25 @@ public final class EditorFiles {
 
 	private static Map<String, String> params(ResourceLocation file) {
 		if (file.getPath().startsWith(Table.TABLES)) {
-			Table table = Scripts.current().tables().get(file.withPath(file.getPath().substring(Table.TABLES.length())));
+			Table table = Scripts.current().tables().get(cut(file, Table.TABLES));
 			return table == null ? Map.of() : Map.of("keys", table.keys().toString(), "type", table.type().toString());
 		}
 		Map<String, String> params = new LinkedHashMap<>();
 		if (file.getPath().startsWith("data/")) {
-			DataKey key = Scripts.current().key(file.withPath(file.getPath().substring("data/".length())));
+			DataKey key = Scripts.current().key(cut(file, "data/"));
 			if (key != null) params.put("type", key.type().toString());
 		} else if (file.getPath().startsWith(DataTypes.TYPES)) {
-			ValueType object = Scripts.current().types().get(file.withPath(file.getPath().substring(DataTypes.TYPES.length())));
+			ValueType object = Scripts.current().types().get(cut(file, DataTypes.TYPES));
 			if (object != null) object.fields().forEach((name, field) -> params.put(name, field.type().toString()));
+		} else if (file.getPath().startsWith(Scripts.FUNCTIONS)) {
+			ScriptFunction function = Scripts.current().function(cut(file, Scripts.FUNCTIONS));
+			if (function != null) function.params().forEach((name, type) -> params.put(name, type.toString()));
 		}
-		if (!file.getPath().startsWith("functions/")) return params;
-		ScriptFunction function = Scripts.current().function(file.withPath(file.getPath().substring("functions/".length())));
-		if (function == null) return params;
-		function.params().forEach((name, type) -> params.put(name, type.toString()));
 		return params;
+	}
+
+	private static ResourceLocation cut(ResourceLocation file, String prefix) {
+		return file.withPath(file.getPath().substring(prefix.length()));
 	}
 
 	static List<String> shared(MinecraftServer server, String pack) {
@@ -283,7 +286,7 @@ public final class EditorFiles {
 	private static String others(MinecraftServer server, ResourceLocation file, String pack) {
 		if (!file.getPath().startsWith(Table.TABLES)) return "";
 		JsonObject others = new JsonObject(), entries = new JsonObject();
-		Table table = Scripts.current().tables().get(file.withPath(file.getPath().substring(Table.TABLES.length())));
+		Table table = Scripts.current().tables().get(cut(file, Table.TABLES));
 		for (Resource resource : server.getResourceManager().getResourceStack(FILES.idToFile(file))) {
 			if (table == null || !table.packs().contains(resource.sourcePackId())) continue;
 			if (!(parse(file, resource) instanceof JsonObject copy)) continue;
@@ -303,7 +306,7 @@ public final class EditorFiles {
 	}
 
 	public static void add(MinecraftServer server, String pack, String id, Consumer<Result> reply) {
-		finish(server, List.of(addTable(server, pack, id)), results -> reply.accept(results.getFirst()));
+		finish(server, addTable(server, pack, id), reply);
 	}
 
 	private static Written addTable(MinecraftServer server, String open, String id) {
@@ -311,7 +314,7 @@ public final class EditorFiles {
 		if (saving) return new Written(id, null, "ucm.editor.busy");
 		ResourceLocation file = ResourceLocation.parse(id);
 		if (server.getResourceManager().getResource(FILES.idToFile(file)).isEmpty()) return new Written(id, null, "ucm.editor.not_found");
-		if (!open.equals(PACK) && !EditorPacks.exists(server, open)) return new Written(id, null, "ucm.editor.pack.gone");
+		if (!EditorPacks.canOpen(server, open)) return new Written(id, null, "ucm.editor.pack.gone");
 		Written off = keptOff(server, open, id);
 		if (off != null) return off;
 		Path pack = packDir(server, open), path = target(pack, file);
@@ -333,22 +336,23 @@ public final class EditorFiles {
 	}
 
 	public static void save(MinecraftServer server, String pack, String id, String json, String base, Consumer<Result> reply) {
-		finish(server, List.of(saveScript(server, pack, id, json, base)), results -> reply.accept(results.getFirst()));
+		finish(server, saveScript(server, pack, id, json, base), reply);
 	}
 
 	// written as typed to keep formatting, base "null" means a new file
 	private static Written saveScript(MinecraftServer server, String open, String id, String json, String base) {
 		if (!isSafe(id, FOLDERS)) return new Written(id, null, "ucm.editor.bad_id");
 		if (json.getBytes(StandardCharsets.UTF_8).length > MAX_JSON) return new Written(id, null, "ucm.editor.too_large");
-		if (!isObject(json)) return new Written(id, null, "ucm.editor.bad_json");
+		JsonObject parsed = object(json);
+		if (parsed == null) return new Written(id, null, "ucm.editor.bad_json");
 		if (saving) return new Written(id, null, "ucm.editor.busy");
 		ResourceLocation file = ResourceLocation.parse(id);
 		if (AssetFiles.isBinary(file.getPath())) return new Written(id, null, "ucm.editor.bad_id");
 		boolean fresh = base.equals("null"), tag = TagFiles.isTag(file.getPath()), lang = AssetFiles.isLang(file.getPath());
 		boolean damage = DamageFiles.isDamageType(file.getPath());
-		List<LoadError> refused = tag ? TagFiles.check(file, JsonParser.parseString(json))
-			: lang ? AssetFiles.checkLang(file, JsonParser.parseString(json))
-			: damage ? DamageFiles.check(file, JsonParser.parseString(json)) : List.of();
+		List<LoadError> refused = tag ? TagFiles.check(file, parsed)
+			: lang ? AssetFiles.checkLang(file, parsed)
+			: damage ? DamageFiles.check(file, parsed) : List.of();
 		if (!refused.isEmpty()) {
 			String message = tag ? "ucm.editor.bad_tag" : lang ? "ucm.editor.asset.bad_lang" : "ucm.editor.bad_damage_type";
 			return new Written(id, null, message, refused, List.of());
@@ -381,13 +385,13 @@ public final class EditorFiles {
 	}
 
 	public static void upload(MinecraftServer server, String pack, String id, byte[] bytes, String subtitle, String event, Consumer<Result> reply) {
-		finish(server, List.of(saveUpload(server, pack, id, bytes, subtitle, event)), results -> reply.accept(results.getFirst()));
+		finish(server, saveUpload(server, pack, id, bytes, subtitle, event), reply);
 	}
 
 	private static Written saveUpload(MinecraftServer server, String open, String id, byte[] bytes, String subtitle, String event) {
 		if (!isSafe(id, AssetFiles.FOLDERS)) return new Written(id, null, "ucm.editor.bad_id");
 		ResourceLocation file = ResourceLocation.parse(id);
-		if (!open.equals(PACK) && !EditorPacks.exists(server, open)) return new Written(id, null, "ucm.editor.pack.gone");
+		if (!EditorPacks.canOpen(server, open)) return new Written(id, null, "ucm.editor.pack.gone");
 		if (Files.exists(target(packDir(server, open), file)) || !stack(server, file).isEmpty()) return new Written(id, null, "ucm.editor.exists");
 		return saveBytes(server, open, file, bytes, subtitle, event, null);
 	}
@@ -398,12 +402,12 @@ public final class EditorFiles {
 	}
 
 	public static void copy(MinecraftServer server, String pack, String from, String to, Consumer<Result> reply) {
-		finish(server, List.of(copyAsset(server, pack, from, to)), results -> reply.accept(results.getFirst()));
+		finish(server, copyAsset(server, pack, from, to), reply);
 	}
 
 	private static Written copyAsset(MinecraftServer server, String open, String from, String to) {
 		if (!isSafe(from, AssetFiles.FOLDERS) || !isSafe(to, AssetFiles.FOLDERS)) return new Written(to, null, "ucm.editor.bad_id");
-		if (!open.equals(PACK) && !EditorPacks.exists(server, open)) return new Written(to, null, "ucm.editor.pack.gone");
+		if (!EditorPacks.canOpen(server, open)) return new Written(to, null, "ucm.editor.pack.gone");
 		ResourceLocation file = ResourceLocation.parse(to);
 		Resource source = edited(server, open, ResourceLocation.parse(from));
 		if (source == null) return new Written(to, null, "ucm.editor.not_found");
@@ -450,14 +454,14 @@ public final class EditorFiles {
 
 	public static void changeSound(MinecraftServer server, String pack, String id, String event, String subtitle, List<String> loaded,
 		List<String> names, Consumer<Result> reply) {
-		finish(server, List.of(saveSound(server, pack, id, event, subtitle, loaded, names)), results -> reply.accept(results.getFirst()));
+		finish(server, saveSound(server, pack, id, event, subtitle, loaded, names), reply);
 	}
 
 	// loaded is the name list the page showed
 	private static Written saveSound(MinecraftServer server, String open, String id, String event, String subtitle, List<String> loaded,
 		List<String> names) {
 		if (!isSafe(id, AssetFiles.FOLDERS) || !id.contains(":sounds/")) return new Written(id, null, "ucm.editor.bad_id");
-		if (!open.equals(PACK) && !EditorPacks.exists(server, open)) return new Written(id, null, "ucm.editor.pack.gone");
+		if (!EditorPacks.canOpen(server, open)) return new Written(id, null, "ucm.editor.pack.gone");
 		if (saving) return new Written(id, null, "ucm.editor.busy");
 		ResourceLocation file = ResourceLocation.parse(id);
 		Written off = keptOff(server, open, id);
@@ -479,11 +483,8 @@ public final class EditorFiles {
 	}
 
 	public static void changeDeathMessage(ServerPlayer player, String pack, String id, String text, Consumer<Result> reply) {
-		if (allowed(player)) {
-			finish(player.server, List.of(saveDeathMessage(player.server, pack, id, text)), results -> reply.accept(results.getFirst()));
-		} else {
-			reply.accept(denied(id));
-		}
+		if (allowed(player)) finish(player.server, saveDeathMessage(player.server, pack, id, text), reply);
+		else reply.accept(denied(id));
 	}
 
 	// the result carries the lang file, the open damage type keeps its unsaved state
@@ -491,7 +492,7 @@ public final class EditorFiles {
 		if (!DeathMessages.isDamageType(id)) return new Written(id, null, "ucm.editor.bad_id");
 		ResourceLocation file = ResourceLocation.parse(id);
 		ResourceLocation lang = file.withPath("lang/en_us");
-		if (!open.equals(PACK) && !EditorPacks.exists(server, open)) return new Written(lang.toString(), null, "ucm.editor.pack.gone");
+		if (!EditorPacks.canOpen(server, open)) return new Written(lang.toString(), null, "ucm.editor.pack.gone");
 		if (saving) return new Written(lang.toString(), null, "ucm.editor.busy");
 		Written off = keptOff(server, open, lang.toString());
 		if (off != null) return off;
@@ -566,7 +567,7 @@ public final class EditorFiles {
 	@Nullable
 	static String packFor(MinecraftServer server, ResourceLocation file, @Nullable Resource resource, String open) {
 		if (resource != null && !addsUp(file) && folderPack(server, resource.sourcePackId()) != null) return resource.sourcePackId();
-		return open.equals(PACK) || EditorPacks.exists(server, open) ? open : null;
+		return EditorPacks.canOpen(server, open) ? open : null;
 	}
 
 	static Path target(Path pack, ResourceLocation file) {
@@ -617,6 +618,10 @@ public final class EditorFiles {
 	static Written written(String id, String pack, @Nullable Resource resource) {
 		if (DamageFiles.isDamageType(ResourceLocation.parse(id).getPath())) return new Written(id, pack, "ucm.editor.damage_type.saved");
 		return new Written(id, pack, resource == null || resource.sourcePackId().equals(pack) ? "ucm.editor.saved" : "ucm.editor.copied");
+	}
+
+	private static void finish(MinecraftServer server, Written written, Consumer<Result> reply) {
+		finish(server, List.of(written), results -> reply.accept(results.getFirst()));
 	}
 
 	private static void finish(MinecraftServer server, List<Written> written, Consumer<List<Result>> reply) {
@@ -954,11 +959,12 @@ public final class EditorFiles {
 		return Scripts.current().errors().stream().filter(error -> error.file().equals(file)).toList();
 	}
 
-	private static boolean isObject(String json) {
+	@Nullable
+	private static JsonObject object(String json) {
 		try {
-			return JsonParser.parseString(json).isJsonObject();
+			return JsonParser.parseString(json) instanceof JsonObject object ? object : null;
 		} catch (JsonParseException e) {
-			return false;
+			return null;
 		}
 	}
 

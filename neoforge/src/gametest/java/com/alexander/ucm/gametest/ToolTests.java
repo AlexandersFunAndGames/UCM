@@ -142,7 +142,7 @@ public class ToolTests {
 			before.install();
 		}
 		String all = String.join("\n", output);
-		helper.assertTrue(output.get(0).contains("1 load errors, 1 failing events"), "header: " + all);
+		helper.assertTrue(output.get(0).contains("1 load error, 1 failing event"), "header: " + all);
 		helper.assertTrue(all.contains(scripts.errors().get(0).toString()), "load error missing: " + all);
 		helper.assertTrue(all.contains("[failed 1x] ucmgametest:events/throws"), "failing event missing: " + all);
 		helper.succeed();
@@ -155,7 +155,7 @@ public class ToolTests {
 		Behavior.PUSHABLE.set(pig, false);
 		List<String> output = run(helper, "ucm data " + pig.getStringUUID());
 		String all = String.join("\n", output);
-		helper.assertTrue(output.get(0).contains("1 stored data entries and 1 overrides"), "header: " + all);
+		helper.assertTrue(output.get(0).contains("1 stored data entry and 1 override"), "header: " + all);
 		helper.assertTrue(all.contains("ucmgametest:mana = 7"), "stored data missing: " + all);
 		helper.assertTrue(all.contains("pushable overridden to false"), "override missing: " + all);
 		helper.succeed();
