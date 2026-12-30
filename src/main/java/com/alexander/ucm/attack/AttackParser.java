@@ -35,7 +35,8 @@ import java.util.function.Predicate;
 import static com.alexander.ucm.move.Fields.*;
 
 final class AttackParser {
-	private static final Set<String> KEYS = Set.of("name", "input", "holding", "offhand", "after", "can_start", "priority", "cooldown", "start");
+	private static final Set<String> KEYS = Set.of("name", "input", "holding", "offhand", "after", "can_start", "priority", "cooldown", "charging", "start");
+	private static final Set<String> CHARGING_KEYS = Set.of("animation", "after", "first_person");
 	private static final Set<String> AFTER_KEYS = Set.of("attack", "window");
 	private static final ResourceLocation PLAY_ANIMATION = Constants.id("play_animation");
 	private static final Set<String> SENT = Set.of("type", "of", "animation", "speed", "swing_time", "hand", "first_person", "lean", "fade_in", "fade_out",
@@ -54,6 +55,8 @@ final class AttackParser {
 			parser.fail("input", "expected click, hold, release, use, key_1 to key_4, hit, land or the id of a key like \"mypack:dodge\"");
 		} else if ((Move.Trigger.HIT.equals(input) || Move.Trigger.LAND.equals(input)) && !object.has("after")) {
 			parser.fail("after", "missing \"after\", " + object.get("input").getAsString() + " only starts an attack out of another one");
+		} else if (object.has("charging") && !Move.Trigger.HOLD.equals(input) && !Move.Trigger.RELEASE.equals(input)) {
+			parser.fail("charging", "only an attack with input hold or release can charge");
 		}
 
 		Weapon.Items holding = object.has("holding") ? WeaponParser.items(object, "holding", ops, parser) : null;
@@ -65,6 +68,8 @@ final class AttackParser {
 		else if (object.has("priority")) parser.fail("priority", "expected a whole number");
 		int cooldown = whole(object, "cooldown", 0, Moves.MAX_TICKS, "", parser);
 
+		Attack.Charging charging = object.has("charging") ? charging(object.get("charging"), parser) : null;
+
 		Expr check = object.has("can_start") ? parser.expr(object.get("can_start"), "can_start") : null;
 		Expr actions = object.has("start") ? parser.expr(object.get("start"), "start") : null;
 		if (starts != null && !object.has("start")) parser.fail("start", "missing \"start\"");
@@ -75,7 +80,23 @@ final class AttackParser {
 		Attack.Start start = starts == null ? null : starts.apply(actions);
 		if (errors.size() > before) return null;
 		return new Attack(file.withPath(file.getPath().substring(Attacks.ATTACKS.length())), name, input, holding, offhand,
-			after, canStart, priority, cooldown, play(actions), start);
+			after, canStart, priority, cooldown, charging, play(actions), start);
+	}
+
+	@Nullable
+	private static Attack.Charging charging(JsonElement json, Parser parser) {
+		if (!(json instanceof JsonObject object)) return parser.fail("charging", "expected an object like {\"animation\": \"mypack:charge\"}");
+		unknownKeys(object, CHARGING_KEYS, "charging.", parser);
+		Moves.View firstPerson = new Moves.View(null, false);
+		if (object.has("first_person")) {
+			JsonElement written = object.get("first_person");
+			firstPerson = Moves.view(written);
+			if (firstPerson == null || written instanceof JsonObject model && model.size() > 1) {
+				parser.fail("charging.first_person", "expected \"vanilla\", \"model\", an animation id or {\"model\": id}");
+			}
+		}
+		return new Attack.Charging(id(object.get("animation"), "charging.animation", parser),
+			whole(object, "after", 4, Moves.MAX_TICKS, "charging.", parser), firstPerson);
 	}
 
 	private static List<Attack.After> after(JsonElement json, Parser parser) {
@@ -107,10 +128,22 @@ final class AttackParser {
 	}
 
 	static boolean checkAnimations(Attack attack, JsonObject file, Predicate<ResourceLocation> animations, List<LoadError> errors) {
-		if (attack.animation() == null) return true;
-		ResourceLocation animation = attack.animation().animation(), firstPerson = attack.animation().firstPerson().animation();
 		Parser parser = new Parser(attack.file(), errors);
+		if (attack.charging() != null) {
+			ResourceLocation charge = attack.charging().animation(), firstPerson = attack.charging().firstPerson().animation();
+			if (!animations.test(charge)) parser.fail("charging.animation", "unknown animation '" + charge + "'");
+			if (charge.equals(firstPerson)) {
+				parser.fail("charging.first_person", "first_person is the same as animation, first person needs its own file");
+			} else if (firstPerson != null && !animations.test(firstPerson)) {
+				parser.fail("charging.first_person", "unknown animation '" + firstPerson + "'");
+			}
+		}
+		if (attack.animation() == null) return !parser.failed();
+		ResourceLocation animation = attack.animation().animation(), firstPerson = attack.animation().firstPerson().animation();
 		String at = file.get("start") instanceof JsonArray ? "start[0]." : "start.";
+		if (attack.charging() != null && animation.equals(attack.charging().animation())) {
+			parser.fail("charging.animation", "charging.animation is the same as the animation of the attack, it needs its own");
+		}
 		if (!animations.test(animation)) parser.fail(at + "animation", "unknown animation '" + animation + "'");
 		if (animation.equals(firstPerson)) parser.fail(at + "first_person", "first_person is the same as animation, first person needs its own file");
 		else if (firstPerson != null && !animations.test(firstPerson)) parser.fail(at + "first_person", "unknown animation '" + firstPerson + "'");

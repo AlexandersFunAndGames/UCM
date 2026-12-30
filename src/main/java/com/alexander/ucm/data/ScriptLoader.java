@@ -465,8 +465,9 @@ final class ScriptLoader {
 			Compiler compiler = compiler(actions.where().file());
 			int self = compiler.declareContext("this", ValueType.PLAYER);
 			int level = compiler.declareContext("level", ValueType.LEVEL);
+			int held = compiler.declareContext("held", ValueType.NUMBER);
 			ActionNode body = rowActions(compiler, actions, actions.where());
-			return body == null ? null : new Attack.Start(actions.where(), body, compiler.frameSize(), self, level);
+			return body == null ? null : new Attack.Start(actions.where(), body, compiler.frameSize(), self, level, held);
 		}, id -> animations.containsKey(id) || loaded != null && loaded.animation(id) != null, attackWindows, packKeys.keySet(), stateFiles.keySet(), errors);
 	}
 

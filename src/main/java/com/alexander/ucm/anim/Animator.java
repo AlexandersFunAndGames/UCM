@@ -280,7 +280,7 @@ public final class Animator {
 		PlayRows own = track.playing.rows();
 		List<AnimationMovement> movements = own == null ? Scripts.current().animationMovements().getOrDefault(id, List.of()) : own.movements();
 		if (events.isEmpty() && ticks.isEmpty() && hitboxes.isEmpty() && movements.isEmpty()) return;
-		Map<String, Object> values = values(track);
+		Map<String, Object> values = values(track, entity.level().getGameTime());
 		List<Pass> passes = track.playing.passes(from, to);
 		for (AnimationEvent event : AnimationEvent.due(events, passes)) {
 			if (over(entity, track)) return;
@@ -347,8 +347,9 @@ public final class Animator {
 		PlatformHelper.getInstance().jumpAnimationToOthers(entity, jumped, seconds);
 	}
 
-	private static Map<String, Object> values(Track track) {
+	private static Map<String, Object> values(Track track, long now) {
 		AnimationValues declared = declared(track.playing.animation());
+		if (track.playing.number() == Playing.CHARGING) return declared.with(Map.of("held", (double) track.playing.values(now).getOrDefault("held", 0F)));
 		if (declared != track.declared) {
 			track.values = declared.with(track.given);
 			track.declared = declared;
@@ -445,7 +446,7 @@ public final class Animator {
 		if (!Hits.touched(player, row.hit(), path, target, row.throughWalls())) return false;
 		struck.add(id);
 		take(player, track, target, pass);
-		hitbox.run(player, target, struck.size() == 1, null, row.blade() ? strike : Strike.NONE, values(track), PlatformHelper.getInstance().stepBudget());
+		hitbox.run(player, target, struck.size() == 1, null, row.blade() ? strike : Strike.NONE, values(track, player.level().getGameTime()), PlatformHelper.getInstance().stepBudget());
 		return true;
 	}
 

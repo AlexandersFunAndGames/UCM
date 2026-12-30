@@ -12,6 +12,7 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.ScriptException;
 import net.minecraft.Util;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -86,6 +87,8 @@ public final class PlayerAttacks {
 		@Nullable
 		private Press press;
 		private int released;
+		@Nullable
+		private Run charging;
 
 		private State(Player player) {
 			this.player = player;
@@ -203,25 +206,26 @@ public final class PlayerAttacks {
 		}
 		state.sequence = sequence;
 		refuseWaiting(state);
+		Attack attack = Scripts.current().attacks().attack(id);
+		// only hold and release attacks have a hold, a press counts for one hold attack, even a refused one
+		Press press = null;
+		if (attack != null && Move.Trigger.HOLD.equals(attack.input()) && state.press != null && state.press.up == null && !state.press.used) {
+			press = state.press;
+			press.used = true;
+		}
 		// a script attack the client hasn't seen is about to replace this
 		if (played < state.told) {
 			refuse(state, id, sequence);
 			return;
 		}
-		Attack attack = Scripts.current().attacks().attack(id);
 		if (attack == null || attack.input() == null) {
 			deny(state, id, sequence);
 			return;
 		}
-		// only hold and release attacks have a hold, a press counts for one hold attack
-		Press press = null;
 		int seen = 0;
 		if (attack.input().equals(Move.Trigger.RELEASE)) {
 			seen = state.released;
 			state.released = 0;
-		} else if (attack.input().equals(Move.Trigger.HOLD) && state.press != null && state.press.up == null && !state.press.used) {
-			press = state.press;
-			press.used = true;
 		}
 		state.waiting = new Request(attack, sequence, Math.min(held, press == null ? seen : held), press, player.level().getGameTime() + slack(player));
 		answer(player, state);
@@ -229,19 +233,58 @@ public final class PlayerAttacks {
 
 	public static void hold(Player player, boolean down, long at) {
 		State state = STATES.computeIfAbsent(player, State::new);
+		stopCharging(player, state);
 		if (down) {
 			state.press = new Press(at);
 		} else if (state.press != null && state.press.up == null) {
 			state.press.up = at;
 			// the client can keep a release for later, short clicks after it don't replace it
-			state.released = Math.max(state.released, ticksHeld(state, state.press));
+			state.released = Math.max(state.released, ticksHeld(state.press) + slack(player));
 		}
 	}
 
 	// the client counts the tick of the press too
-	private static int ticksHeld(State state, Press press) {
+	private static int ticksHeld(Press press) {
 		long end = press.up == null ? Util.getMillis() : press.up;
-		return (int) ((end - press.at) / 50) + 1 + slack(state.player);
+		return (int) ((end - press.at) / 50) + 1;
+	}
+
+	private static boolean able(Player player) {
+		return !ThrownRow.threw(player) && player.isAlive() && !player.isSpectator() && !Hits.stunned(player);
+	}
+
+	// no slack on this hold, it's only for show and short clicks would flash
+	private static void charge(Player player, State state) {
+		Press press = state.press;
+		boolean holds = press != null && press.up == null && !press.used && able(player) && AttackBlockers.allows(player);
+		int held = holds ? ticksHeld(press) : 0;
+		Attack attack = holds ? Scripts.current().attacks().charging(player, held, state) : null;
+		if (attack == (state.charging == null ? null : state.charging.attack)) return;
+		stopCharging(player, state);
+		if (attack == null) return;
+		Run run = new Run(attack, Playing.CHARGING);
+		state.charging = run;
+		Map<String, Object> values = Map.of("held", (double) held);
+		try {
+			Playing playing = Animator.workOut(player, Playing.charging(Scripts.current().animation(attack.charging().animation()),
+				player.level().getGameTime(), attack.charging().firstPerson()), values);
+			QuerySync.play(player, playing);
+			// working out the values can have started an attack
+			if (state.charging != run) return;
+			run.playing = playing;
+			Animator.playToOthers(player, playing, values, attack);
+			// the player's own client plays it itself but can't work out rows
+			if (playing.rows() != null) tellValues(player, playing);
+		} catch (ScriptException e) {
+			attack.start().fail(e.getMessage());
+		}
+	}
+
+	private static void stopCharging(Player player, State state) {
+		if (state.charging == null) return;
+		Playing playing = state.charging.playing;
+		state.charging = null;
+		if (playing != null && Animator.has(player, playing)) Animator.stopToOthers(player, playing.animation().id(), FADE);
 	}
 
 	private static void answer(Player player, State state) {
@@ -250,9 +293,8 @@ public final class PlayerAttacks {
 		Attack attack = request.attack;
 		boolean onHit = attack.input().equals(Move.Trigger.HIT);
 		// worked out again on every retry, the press packet can be late
-		int held = request.press == null ? request.held : Math.min(request.held, ticksHeld(state, request.press));
-		boolean may = !ThrownRow.threw(player) && player.isAlive() && !player.isSpectator() && !Hits.stunned(player)
-			&& attack.fits(player) && attack.ready(onHit ? new SinceHit(state) : state);
+		int held = request.press == null ? request.held : Math.min(request.held, ticksHeld(request.press) + slack(player));
+		boolean may = able(player) && attack.fits(player) && attack.ready(onHit ? new SinceHit(state) : state);
 		if (may && onHit) may = state.run().landedAt >= 0;
 		if (may && (attack.input().equals(Move.Trigger.LAND) && !grounded(player) || !attack.canStart(player, held))) {
 			// sprinting and on ground reach the server late
@@ -260,7 +302,7 @@ public final class PlayerAttacks {
 			may = false;
 		}
 		state.waiting = null;
-		if (may && start(player, state, attack, request.sequence)) state.startedAt = player.level().getGameTime();
+		if (may && start(player, state, attack, request.sequence, held)) state.startedAt = player.level().getGameTime();
 		else deny(state, attack.id(), request.sequence);
 	}
 
@@ -272,11 +314,11 @@ public final class PlayerAttacks {
 
 	public static boolean play(Player player, Attack attack, boolean force) {
 		State state = STATES.computeIfAbsent(player, State::new);
-		if (state.starting || !player.isAlive() || player.isSpectator() || Hits.stunned(player) || ThrownRow.threw(player)) return false;
+		if (state.starting || !able(player)) return false;
 		if (!attack.fits(player) || !force && !attack.ready(state) || !attack.canStart(player, 0)) return false;
 		Run replaced = state.running;
 		int sequence = -(state.played + 1);
-		if (!start(player, state, attack, sequence)) return false;
+		if (!start(player, state, attack, sequence, 0)) return false;
 		state.played++;
 		refuseWaiting(state);
 		if (state.running != null && state.running.sequence == sequence) {
@@ -301,17 +343,18 @@ public final class PlayerAttacks {
 		state.waiting = null;
 	}
 
-	private static boolean start(Player player, State state, Attack attack, int sequence) {
+	private static boolean start(Player player, State state, Attack attack, int sequence, int held) {
 		state.starting = true;
 		try {
 			if (!PlatformHelper.getInstance().canStart(player, attack)) return false;
+			stopCharging(player, state);
 			if (state.running != null) end(player, state);
 			Animator.dropEndedAttack(player);
 			Run run = new Run(attack, sequence);
 			state.running = run;
 			state.ended = null;
 			player.resetAttackStrengthTicker();
-			attack.start().run(player, attack.animation() == null ? null : run);
+			attack.start().run(player, attack.animation() == null ? null : run, held);
 			if (state.running == run && run.playing == null) {
 				close(player, state);
 				// the play block failed here but not on the client, cancel it there
@@ -422,7 +465,9 @@ public final class PlayerAttacks {
 
 	public static void jumped(Player player, Playing from, Playing to) {
 		State state = STATES.get(player);
-		if (state != null && state.running != null && state.running.playing == from) state.running.playing = to;
+		if (state == null) return;
+		if (state.running != null && state.running.playing == from) state.running.playing = to;
+		if (state.charging != null && state.charging.playing == from) state.charging.playing = to;
 	}
 
 	public static void tick(Player player) {
@@ -432,6 +477,7 @@ public final class PlayerAttacks {
 		if (state == null) return;
 		if (state.running != null) check(player, state);
 		if (state.waiting != null) answer(player, state);
+		charge(player, state);
 	}
 
 	private static void check(Player player, State state) {

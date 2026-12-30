@@ -1,0 +1,5 @@
+{
+	"input": "hold",
+	"holding": ["minecraft:prismarine_shard"],
+	"start": {"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.poke"}
+}

@@ -571,7 +571,7 @@ class EditorModelTests {
 
 	@Test
 	void attackSchema() {
-		assertEquals(Set.of("name", "input", "holding", "offhand", "after", "can_start", "priority", "cooldown", "start"), Set.copyOf(offered("{|}")));
+		assertEquals(Set.of("name", "input", "holding", "offhand", "after", "can_start", "charging", "priority", "cooldown", "start"), Set.copyOf(offered("{|}")));
 		assertEquals(List.of("click", "hold", "release", "use", "key_1", "key_2", "key_3", "key_4", "hit", "land"), offered("{\"input\": \"|\"}"));
 
 		List<String> check = offered("{\"can_start\": |}"), inside = offered("{\"can_start\": {\"type\": \"and\", \"a\": |}}");
@@ -597,7 +597,7 @@ class EditorModelTests {
 		assertTrue(offered("{\"start\": [{\"type\": \"|\"}]}").contains("call"));
 		assertTrue(offered("{\"start\": [{\"type\": \"if\", \"condition\": |}]}").contains("has_data"));
 		List<String> amount = offered("{\"start\": [{\"type\": \"let\", \"name\": \"n\", \"value\": |}]}");
-		assertTrue(amount.containsAll(List.of("$this", "$level")) && !amount.contains("$held"), amount.toString());
+		assertTrue(amount.containsAll(List.of("$this", "$level", "$held")), amount.toString());
 		assertEquals(List.of("$this", "$level", "$held"), schema.variables("{}").stream().map(Completion::name).toList());
 	}
 

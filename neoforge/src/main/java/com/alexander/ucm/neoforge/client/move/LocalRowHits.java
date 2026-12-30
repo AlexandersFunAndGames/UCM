@@ -73,7 +73,7 @@ final class LocalRowHits {
 		Move.Hit hit = row.hit();
 		float from = (float) Math.max(pass.from(), row.from()), to = (float) Math.min(pass.to(), row.to());
 		InteractionHand hand = Hits.hand(player, hit.hand());
-		List<Blade> blades = BladeSampler.sample(player, hand, playing.animation(), playing.values(), from, to, Math.max(1, Mth.ceil((to - from) * 160)));
+		List<Blade> blades = BladeSampler.sample(player, hand, playing.animation(), playing.values(player.level().getGameTime()), from, to, Math.max(1, Mth.ceil((to - from) * 160)));
 		return new Swing(blades, playing.tilt(player.getXRot()), Hits.reach(player, ClientMoves.moves().weapon(player), hit), (to - from) / playing.speed());
 	}
 

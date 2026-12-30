@@ -34,6 +34,7 @@ class AttackForm {
 	private static final String SCRIPT = "script";
 	private static final List<String> INPUTS = List.of("click", "hold", "release", "use", "key_1", "key_2", "key_3", "key_4", "hit", "land", SCRIPT);
 	private static final Set<String> KEYS = Set.of("name", "input", "holding", "offhand", "after", "priority", "cooldown");
+	private static final Set<String> CHARGES = Set.of("hold", "release");
 	private static final String COMBO = "combo";
 
 	private final BlockView view;
@@ -53,8 +54,10 @@ class AttackForm {
 		form.addChild(Header.row("attacks", "holding", items("holding")));
 		form.addChild(Header.row("attacks", "offhand", items("offhand")));
 		form.addChild(Header.row("attacks", "after", after(values.get("after"))));
+		boolean charges = values.get("input") instanceof JsonPrimitive p && CHARGES.contains(p.getAsString());
+		if (charges) charging(form, values.get("charging"));
 		values.forEach((key, value) -> {
-			if (!KEYS.contains(key)) form.addChild(unknown(key, value));
+			if (!KEYS.contains(key) && !(charges && key.equals("charging"))) form.addChild(unknown(key, value));
 		});
 		form.addChild(header.fold());
 		if (!view.advanced) return form;
@@ -80,6 +83,9 @@ class AttackForm {
 		Selector<String> selector = header.picker(inputs, current, "ucm.editor.attacks.input.", picked -> {
 			if (picked.equals(SCRIPT)) view.file.clear("input");
 			else view.file.setHeader("input", new JsonPrimitive(picked));
+			// charging on any other input fails the load
+			if (!CHARGES.contains(picked) && values.containsKey("charging")) view.file.clear("charging");
+			BlockView.later(view::rebuild);
 		});
 		selector.setCandidateUIProvider(id -> {
 			Label label = Header.described(new Label(), "ucm.editor.attacks.input." + id, PackKeys.name(id));
@@ -189,6 +195,61 @@ class AttackForm {
 		return field;
 	}
 
+	private void charging(UIElement form, @Nullable JsonElement value) {
+		JsonObject charging = value instanceof JsonObject o ? o : new JsonObject();
+		JsonElement animation = charging.get("animation"), delay = charging.get("after");
+		if (value != null && !(animation instanceof JsonPrimitive)) {
+			form.addChild(Header.row("attacks", "charging", raw("charging", value)));
+			return;
+		}
+		IdSearch search = search(IdSearch.known(IdKind.ANIMATION), "ucm.editor.id.pick", Parser::id,
+			picked -> changeCharging("animation", new JsonPrimitive(picked)));
+		if (animation != null) search.setSelected(animation.getAsString(), false);
+		search.setActive(view.editable());
+		search.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(100));
+		view.fields.put("charging.animation", search);
+		UIElement row = BlockView.row().addChild(search);
+		if (value != null && view.editable()) row.addChild(view.button(Themes.REMOVE, "ucm.editor.header.entities.remove", () -> view.remove("charging")));
+		form.addChild(Header.row("attacks", "charging", row));
+		UIElement firstPerson = chargingView(charging.get("first_person"));
+		firstPerson.setActive(view.editable() && animation != null);
+		form.addChild(Header.row("attacks", "charging.first_person", firstPerson));
+
+		UIElement after = number("charging.after", delay, "4", 0, Moves.MAX_TICKS, number -> changeCharging("after", number));
+		after.setActive(view.editable() && animation != null);
+		form.addChild(Header.row("attacks", "charging.after", after));
+	}
+
+	private UIElement chargingView(@Nullable JsonElement value) {
+		if (value != null && !(value instanceof JsonPrimitive)) return view.raw("charging.first_person", value);
+		Map<String, Component> known = new LinkedHashMap<>();
+		known.put("vanilla", Component.translatable("ucm.editor.attacks.charging.first_person.vanilla"));
+		known.put("model", Component.translatable("ucm.editor.attacks.charging.first_person.model"));
+		known.putAll(IdSearch.known(IdKind.ANIMATION));
+		IdSearch search = IdSearch.named(known, Component.translatable("ucm.editor.id.pick"));
+		search.setSelected(value == null ? "vanilla" : value.getAsString(), false);
+		search.setOnValueChanged(picked -> {
+			view.flush();
+			if (!picked.isEmpty() && !known.containsKey(picked) && Parser.id(picked) == null) {
+				BlockView.later(view::rebuild);
+				return;
+			}
+			// an empty field goes back to the normal hands, like no key
+			changeCharging("first_person", picked.isEmpty() || picked.equals("vanilla") ? null : new JsonPrimitive(picked));
+			view.edited(true);
+		});
+		view.fields.put("charging.first_person", search);
+		return search;
+	}
+
+	private void changeCharging(String key, @Nullable JsonPrimitive value) {
+		JsonElement current = view.file.header().get("charging");
+		JsonObject charging = current instanceof JsonObject o ? o.deepCopy() : new JsonObject();
+		if (value == null) charging.remove(key);
+		else charging.add(key, value);
+		view.file.setHeader("charging", charging);
+	}
+
 	private static List<String> windows(String attack) {
 		ResourceLocation id = Parser.id(attack);
 		Attack known = id == null ? null : ClientAttacks.attacks().attacks().get(id);
@@ -253,23 +314,29 @@ class AttackForm {
 	}
 
 	private UIElement number(String key, int min, int max) {
-		JsonElement value = values.get(key);
-		if (value != null && !(value instanceof JsonPrimitive p && !p.isBoolean())) return view.raw(key, value);
+		return number(key, values.get(key), "0", min, max, number -> {
+			if (number == null) view.file.clear(key);
+			else view.file.setHeader(key, number);
+		});
+	}
+
+	private UIElement number(String path, @Nullable JsonElement value, String placeholder, int min, int max, Consumer<JsonPrimitive> write) {
+		if (value != null && !(value instanceof JsonPrimitive p && !p.isBoolean())) return view.raw(path, value);
 		TextField field = new TextField();
-		field.textFieldStyle(s -> s.placeholder(Component.literal("0")));
+		field.textFieldStyle(s -> s.placeholder(Component.literal(placeholder)));
 		Consumer<String> commit = typed -> {
 			if (typed.isEmpty()) {
-				view.file.clear(key);
+				write.accept(null);
 				return;
 			}
 			JsonPrimitive number = BlockView.number(typed);
 			if (Parser.whole(number)) number = new JsonPrimitive(Math.clamp(number.getAsInt(), min, max));
-			view.file.setHeader(key, number);
+			write.accept(number);
 			if (!typed.equals(number.getAsString())) BlockView.later(view::rebuild);
 		};
 		view.commitOn(field, value == null ? "" : value.getAsString(), typed -> typed.isEmpty() || Parser.whole(BlockView.number(typed)), commit);
 		if (value instanceof JsonPrimitive p && p.isString()) view.commitUntouched(field, commit);
-		view.fields.put(key, field);
+		view.fields.put(path, field);
 		return field;
 	}
 }

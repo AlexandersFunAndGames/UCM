@@ -1,9 +1,11 @@
 package com.alexander.ucm.anim;
 
+import com.alexander.ucm.move.Moves;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 import javax.annotation.Nullable;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -11,6 +13,8 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 	@Nullable ResourceLocation firstPerson, boolean model, boolean move, boolean lean, int number, double ends, double held, double until,
 	@Nullable PlayRows rows, Map<String, Float> values) {
 	public static final int MAX_SPEED = 100;
+	// the number of every charging animation, no attack or play counts up to it
+	public static final int CHARGING = Integer.MAX_VALUE;
 
 	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut) {
 		this(animation, start, speed, fadeIn, fadeOut, null, false, false, true, 0);
@@ -19,6 +23,10 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson,
 		boolean model, boolean move, boolean lean, int number) {
 		this(animation, start, speed, fadeIn, fadeOut, Double.POSITIVE_INFINITY, 0, firstPerson, model, move, lean, number, Double.POSITIVE_INFINITY, 0, 0, null, Map.of());
+	}
+
+	public static Playing charging(Animation animation, long start, Moves.View view) {
+		return new Playing(animation, start, 1, 3, 3, view.animation(), view.model(), false, true, CHARGING);
 	}
 
 	public Playing with(@Nullable PlayRows rows, Map<String, Float> values) {
@@ -56,11 +64,24 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 	// whole ticks, so it can land slightly past seconds
 	public Playing jump(long now, double seconds) {
 		long ticks = (long) Math.ceil((seconds - 5e-5) * 20 / speed);
-		return new Playing(animation, now - ticks, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, ends, 0, 0, rows, values);
+		return new Playing(animation, now - ticks, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, ends, 0, 0, rows,
+			counted(now - ticks - start));
 	}
 
 	private Playing hold(double held, double until) {
 		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, ends, held, until, rows, values);
+	}
+
+	// $held of a charge counts up from what it started with, so nobody has to send it again
+	public Map<String, Float> values(double now) {
+		return counted(Math.min(now, stoppedAt) - start);
+	}
+
+	private Map<String, Float> counted(double ticks) {
+		if (number != CHARGING || !values.containsKey("held")) return values;
+		Map<String, Float> counted = new HashMap<>(values);
+		counted.merge("held", (float) ticks, Float::sum);
+		return counted;
 	}
 
 	public List<Double> results() {

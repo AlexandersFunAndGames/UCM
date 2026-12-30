@@ -7,9 +7,13 @@
 		"animation.attack.stab": {"animation_length": 1, "bones": {}},
 		"animation.attack.heavy": {"animation_length": 1, "bones": {}},
 		"animation.attack.guard": {"animation_length": 1, "bones": {}},
-		"animation.attack.again": {"animation_length": 0.5, "bones": {}}
+		"animation.attack.again": {"animation_length": 0.5, "bones": {}},
+		"animation.attack.charge": {"animation_length": 1, "loop": true, "bones": {}}
 	},
 	"ucm": {
+		"animation.attack.charge": {
+			"values": {"held": 0}
+		},
 		"animation.attack.slash": {
 			"windows": {"combo": {"from": 0.5}}
 		},

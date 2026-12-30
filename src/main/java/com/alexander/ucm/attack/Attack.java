@@ -22,11 +22,15 @@ import java.util.List;
 
 // start and animation can be null on a client
 public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Move.Trigger input, @Nullable Weapon.Items holding,
-	@Nullable Weapon.Items offhand, List<After> after, @Nullable CanStart canStart, int priority, int cooldown, @Nullable Play animation, @Nullable Start start) {
+	@Nullable Weapon.Items offhand, List<After> after, @Nullable CanStart canStart, int priority, int cooldown, @Nullable Charging charging,
+	@Nullable Play animation, @Nullable Start start) {
 	static final String COMBO = "combo";
 	static final String WINDUP = "windup";
 
 	public record After(ResourceLocation attack, String window) {
+	}
+
+	public record Charging(ResourceLocation animation, int after, Moves.View firstPerson) {
 	}
 
 	public record Play(ResourceLocation animation, float speed, boolean swingTime,
@@ -39,22 +43,25 @@ public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Mo
 		private final int frameSize;
 		private final int self;
 		private final int level;
+		private final int held;
 		private int failures;
 		@Nullable
 		private String firstFailure;
 
-		public Start(Where where, ActionNode body, int frameSize, int self, int level) {
+		public Start(Where where, ActionNode body, int frameSize, int self, int level, int held) {
 			this.where = where;
 			this.body = body;
 			this.frameSize = frameSize;
 			this.self = self;
 			this.level = level;
+			this.held = held;
 		}
 
-		void run(Player player, @Nullable PlayerAttacks.Run own) {
+		void run(Player player, @Nullable PlayerAttacks.Run own, int held) {
 			Ctx c = new Ctx(frameSize, PlatformHelper.getInstance().stepBudget());
 			c.obj(self, player);
 			c.obj(level, player.level());
+			c.num(this.held, held);
 			c.attack(own);
 			try {
 				body.run(c);
@@ -63,7 +70,7 @@ public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Mo
 			}
 		}
 
-		private void fail(String message) {
+		void fail(String message) {
 			if (failures++ > 0) return;
 			firstFailure = message;
 			Constants.LOGGER.error("UCM attack {} failed, further failures are only counted until the next reload: {}", where, message);

@@ -125,7 +125,7 @@ final class BladeContacts {
 			}
 
 			Blade blade = null;
-			if (firstPerson) blade = sampled(minecraft.player, playing, hand, seconds);
+			if (firstPerson) blade = sampled(minecraft.player, playing, hand, seconds, now);
 			else if (base.drawn() && tip.drawn()) blade = new Blade(base.world(), tip.world());
 			if (blade == null) {
 				last = null;
@@ -163,9 +163,9 @@ final class BladeContacts {
 		}
 
 		// the blade the hit test uses, stretched to the reach when the animation has a blade hitbox
-		private static Blade sampled(LocalPlayer player, Playing playing, InteractionHand hand, float seconds) {
+		private static Blade sampled(LocalPlayer player, Playing playing, InteractionHand hand, float seconds, double now) {
 			float partial = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
-			Blade blade = Hits.scaled(player, BladeSampler.sample(player, hand, playing.animation(), playing.values(), List.of(seconds))).getFirst();
+			Blade blade = Hits.scaled(player, BladeSampler.sample(player, hand, playing.animation(), playing.values(now), List.of(seconds))).getFirst();
 			for (HitboxRow row : ClientAnimations.hitboxes(playing)) {
 				if (!row.blade() || Hits.hand(player, row.hit().hand()) != hand) continue;
 				blade = blade.reaching(Hits.reach(player, ClientMoves.moves().weapon(player), row.hit()));

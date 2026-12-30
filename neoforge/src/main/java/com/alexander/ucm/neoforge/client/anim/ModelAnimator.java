@@ -111,8 +111,8 @@ public final class ModelAnimator {
 			if (animation == null) continue;
 			float seconds = p.seconds(animation, now);
 			float weight = p.weight(now);
-			if (p.move() && p.lean()) lean = Math.max(lean, weight);
-			MOLANG.values = p.values();
+			if ((p.move() || p.number() == Playing.CHARGING) && p.lean()) lean = Math.max(lean, weight);
+			MOLANG.values = p.values(now);
 			add(model, entity, animation, seconds, weight, touched);
 		}
 		Map<String, Bone> bones = bones(model);
@@ -299,7 +299,7 @@ public final class ModelAnimator {
 				POSED_PARTS.add(baked);
 				molang(drawing.entity(), drawing.partialTick());
 			}
-			MOLANG.values = p.values();
+			MOLANG.values = p.values(drawing.at());
 			apply(bone, keys, p.seconds(drawing.at()), p.weight(drawing.at()), p.animation().overrides(name));
 		}
 		MOLANG.entity = null;
@@ -321,7 +321,7 @@ public final class ModelAnimator {
 			if (animation == null) continue;
 			float seconds = p.seconds(animation, now);
 			float weight = p.weight(now);
-			MOLANG.values = p.values();
+			MOLANG.values = p.values(now);
 			animation.bones().forEach((name, keys) -> {
 				Bone hand = hands.get(name);
 				if (hand == null) return;

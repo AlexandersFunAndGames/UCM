@@ -202,18 +202,32 @@ class AttackFileTests {
 			"number_check", "{\"input\": \"click\", \"can_start\": \"$held\", " + SLASH + "}",
 			"start", "{\"input\": \"click\", \"start\": [{\"type\": \"stop_animation\", \"of\": \"$target\"}]}",
 			"start_held", "{\"input\": \"release\", \"start\": [{\"type\": \"let\", \"name\": \"x\", \"value\": \"$held\"}]}",
+			"charge", "{\"input\": \"release\", \"charging\": {\"animation\": \"ucmtest:poke\"}, " + SLASH + "}",
+			"charge_click", "{\"input\": \"click\", \"charging\": {\"animation\": \"ucmtest:poke\"}, " + SLASH + "}",
+			"charge_gone", "{\"input\": \"hold\", \"charging\": {\"animation\": \"ucmtest:gone\", \"after\": 0}, \"start\": []}",
+			"charge_half", "{\"input\": \"hold\", \"charging\": {\"animation\": \"ucmtest:poke\", \"after\": 1.5}, " + SLASH + "}",
+			"charge_below", "{\"input\": \"hold\", \"charging\": {\"animation\": \"ucmtest:poke\", \"after\": -1}, " + SLASH + "}",
+			"charge_same", "{\"input\": \"hold\", \"charging\": {\"animation\": \"ucmtest:slash\"}, " + SLASH + "}",
+			"charge_view", "{\"input\": \"hold\", \"charging\": {\"animation\": \"ucmtest:poke\", \"first_person\": \"model\"}, " + SLASH + "}",
+			"charge_view_other", "{\"input\": \"hold\", \"charging\": {\"animation\": \"ucmtest:poke\", \"first_person\": {\"model\": \"ucmtest:slash\"}}, " + SLASH + "}",
+			"charge_view_same", "{\"input\": \"hold\", \"charging\": {\"animation\": \"ucmtest:poke\", \"first_person\": \"ucmtest:poke\"}, " + SLASH + "}",
+			"charge_view_gone", "{\"input\": \"hold\", \"charging\": {\"animation\": \"ucmtest:poke\", \"first_person\": \"ucmtest:gone\"}, " + SLASH + "}",
 			"priority", "{\"input\": \"click\", \"priority\": 1.5, " + SLASH + "}",
 			"cooldown", "{\"input\": \"click\", \"cooldown\": -1, " + SLASH + "}");
 		assertEquals(List.of("after_broken after[1]", "after_chain after", "after_empty after", "after_keys after.attack",
 			"after_keys after.move", "after_keys after.window", "after_nobody after", "after_script after", "after_window after",
+			"charge_below charging.after", "charge_click charging", "charge_gone charging.animation", "charge_half charging.after",
+			"charge_same charging.animation", "charge_view_gone charging.first_person", "charge_view_same charging.first_person",
 			"cooldown cooldown", "function_check can_start.function", "hit after", "holding holding[1]", "input input", "key items", "land after",
 			"list ", "name name", "no_start start", "number_check can_start", "offhand offhand", "priority priority",
-			"server_check can_start.value", "start start[0].of", "start_held start[0].value"),
+			"server_check can_start.value", "start start[0].of"),
 			scripts.errors().stream().map(error -> error.file().getPath().substring("attacks/".length()) + " " + error.path()).sorted().toList(),
 			() -> "errors: " + scripts.errors());
-		assertEquals(Set.of(id("fine"), id("fine_next"), id("no_input"), id("plain")), scripts.attacks().attacks().keySet(), "attacks that are fine");
+		assertEquals(Set.of(id("charge"), id("charge_view"), id("charge_view_other"), id("fine"), id("fine_next"), id("no_input"), id("plain"), id("start_held")), scripts.attacks().attacks().keySet(), "attacks that are fine");
 		assertEquals(List.of(new Attack.After(id("fine"), "combo"), new Attack.After(id("fine_next"), "parry")),
 			scripts.attacks().attack(id("fine_next")).after());
+		assertEquals(new Attack.Charging(id("poke"), 4, new Moves.View(null, false)), scripts.attacks().attack(id("charge")).charging());
+		assertEquals(new Moves.View(null, true), scripts.attacks().attack(id("charge_view")).charging().firstPerson());
 	}
 
 	@Test

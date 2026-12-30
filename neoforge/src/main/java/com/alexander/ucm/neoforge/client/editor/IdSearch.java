@@ -97,6 +97,10 @@ public class IdSearch extends SearchComponent<String> {
 		}, true);
 	}
 
+	static IdSearch named(Map<String, Component> known, Component empty) {
+		return new IdSearch(known, empty, id -> List.of(), true);
+	}
+
 	// closed lists show the name in the open field too, the rest show the id people type
 	public static IdSearch of(IdKind kind, Map<String, Component> known, Component empty) {
 		Function<String, List<Component>> info = kind == IdKind.PROPERTY ? IdSearch::property : id -> List.of();

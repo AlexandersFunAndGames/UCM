@@ -92,6 +92,8 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("offhand", new ListOf(new Ids(IdKind.ITEM))),
 		field("after", new ListOf(new Ids(IdKind.ATTACK))),
 		field("can_start", CONDITION),
+		field("charging", object(required("animation", new Ids(IdKind.ANIMATION)), field("after", Simple.WHOLE, "4"),
+			field("first_person", new WordsOr(List.of("vanilla", "model"), IdKind.ANIMATION), "vanilla"))),
 		required("start", Simple.ACTIONS),
 		field("priority", Simple.WHOLE, "0"),
 		field("cooldown", Simple.WHOLE, "0"));
@@ -303,7 +305,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case ListOf list -> p == null ? null : wanted(list.item(), json);
 			case Words words -> text ? null : "text";
 			case Types types -> text ? null : "text";
-			case WordsOr or -> text ? null : "text";
+			case WordsOr or -> p == null || text ? null : "text";
 			// tag entries can be objects
 			case Ids ids -> p == null || text ? null : "an id";
 			case Stored stored -> stored.type() == ValueType.ANY || DataKey.accepts(stored.type(), json) ? null : stored.type().words();
@@ -668,7 +670,6 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		Cursor.Tree root = cursor.stack().getFirst();
 		Map<String, String> own = own(cursor);
 		Map<String, String> vars = scope(root);
-		if (ScriptFile.Kind.of(file) == ScriptFile.Kind.ATTACK && !inCanStart(cursor.path().getFirst().toString())) vars.remove("held");
 		if (ScriptFile.Kind.of(file) == ScriptFile.Kind.STATE && !"on_end".equals(cursor.path().getFirst())) vars.remove("expired");
 		vars.putAll(own);
 		return vars.entrySet().stream()

@@ -6,6 +6,7 @@ import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.anim.molang.MolangContext;
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
 import com.google.gson.JsonElement;
@@ -220,6 +221,13 @@ class AnimationTests {
 		Playing stopped = playing.stop(100, 10);
 		assertEquals(0.5f, stopped.weight(105), 1e-5f);
 		assertTrue(stopped.weight(107.5f) > 0 && stopped.weight(107.5f) < 0.25f, "quarter fade out left " + stopped.weight(107.5f));
+	}
+
+	@Test
+	void aSkipKeepsTheChargeCounting() {
+		Animation animation = load("animations/zombie", ZOMBIE).animation(id("zombie.wave"));
+		Playing charging = Playing.charging(animation, 100, new Moves.View(null, false)).with(null, Map.of("held", 4F));
+		assertEquals(charging.values(110).get("held"), charging.jump(110, 1).values(110).get("held"));
 	}
 
 	// a huge game time, like a server that has been up for weeks

@@ -1,0 +1,9 @@
+{
+	"input": "release",
+	"holding": ["minecraft:prismarine_shard"],
+	"charging": {"animation": "ucmgametest:attack.charge", "after": 10},
+	"start": [
+		{"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.poke"},
+		{"type": "store", "key": "charge_held", "of": "$this", "value": "$held"}
+	]
+}

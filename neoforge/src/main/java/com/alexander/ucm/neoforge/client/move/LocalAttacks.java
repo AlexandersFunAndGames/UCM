@@ -58,6 +58,9 @@ public final class LocalAttacks {
 	private static int held;
 	private static boolean holdUsed;
 	private static boolean spent;
+	// the attack the held button charges for
+	@Nullable
+	private static Attack charging;
 	private static int slot;
 	@Nullable
 	private static Item item;
@@ -110,7 +113,11 @@ public final class LocalAttacks {
 		clicked = false;
 		// screens let go of every key, that's not a release
 		boolean covered = mc.screen != null || mc.getOverlay() != null;
-		if (covered) held = 0;
+		if (covered) {
+			// no release comes after this, others would keep seeing the charge
+			if (held > 0) PacketDistributor.sendToServer(new AttackHoldPayload(false));
+			held = 0;
+		}
 		if (mc.isPaused()) return;
 		// vanilla sends the slot change later in the tick, a click right after it would use the old item
 		((MultiPlayerGameModeAccessor) mc.gameMode).ucm$ensureHasSentCarriedItem();
@@ -124,6 +131,7 @@ public final class LocalAttacks {
 		if (running) check(player);
 		boolean free = free(player);
 		Item inHand = player.getMainHandItem().getItem();
+		boolean wasSpent = held != 1 && spent;
 		if (held == 1) {
 			holdUsed = false;
 			// creative never reports isDestroying
@@ -132,6 +140,11 @@ public final class LocalAttacks {
 			item = inHand;
 		}
 		spent |= !free || mc.gameMode.isDestroying() || slot != player.getInventory().selected || item != inHand;
+		// the server can't tell, same as above
+		if (held > 0 && spent && !wasSpent) PacketDistributor.sendToServer(new AttackHoldPayload(false));
+		Attack charge = held > 0 && !holdUsed && !spent && player.isAlive() && !Hits.stunned(player)
+			? ClientAttacks.attacks().charging(player, held, CHAIN) : null;
+		if (charge != charging) charge(player, charge);
 		boolean usePressed = mc.options.keyUse.isDown() && !using;
 		using = mc.options.keyUse.isDown();
 		if (!using) useTaken = false;
@@ -316,7 +329,26 @@ public final class LocalAttacks {
 		return false;
 	}
 
+	private static void charge(LocalPlayer player, @Nullable Attack attack) {
+		stopCharging(player);
+		charging = attack;
+		if (attack == null) return;
+		ResourceLocation id = attack.charging().animation();
+		Animation animation = ClientAnimations.animation(id);
+		if (animation == null) return;
+		Map<String, Float> values = new HashMap<>(ClientAnimations.values(id));
+		values.replace("held", (float) held);
+		ClientAnimations.play(player.level(), AnimationPlayPayload.of(player, Playing.charging(animation, now(), attack.charging().firstPerson()).with(null, values)));
+	}
+
+	private static void stopCharging(LocalPlayer player) {
+		if (charging == null) return;
+		ClientAnimations.stop(now(), player.getId(), charging.charging().animation(), PlayerAttacks.FADE);
+		charging = null;
+	}
+
 	private static void run(LocalPlayer player, Attack attack, int number) {
+		stopCharging(player);
 		last = new Run(attack, number);
 		if (EMOTECRAFT) EmotecraftCompat.stop();
 		player.resetAttackStrengthTicker();
@@ -430,7 +462,7 @@ public final class LocalAttacks {
 	}
 
 	public static boolean model() {
-		return running && last.playing.model();
+		return running && last.playing.model() || charging != null && charging.charging().firstPerson().model();
 	}
 
 	public static boolean landing() {
@@ -457,6 +489,7 @@ public final class LocalAttacks {
 		held = 0;
 		holdUsed = false;
 		spent = false;
+		charging = null;
 		using = false;
 		useTaken = false;
 	}

@@ -34,12 +34,14 @@ public final class Attacks {
 
 	private final Map<ResourceLocation, Attack> attacks;
 	private final Map<Move.Trigger, List<Attack>> byInput = new HashMap<>();
+	private final List<Attack> charging;
 	private final Map<ResourceLocation, JsonElement> files;
 	private List<LoadError> ties = List.of();
 
 	private Attacks(Map<ResourceLocation, Attack> attacks, Map<ResourceLocation, JsonElement> files) {
 		this.attacks = Collections.unmodifiableMap(attacks);
 		this.files = files;
+		charging = attacks.values().stream().filter(attack -> attack.charging() != null).toList();
 		for (Attack attack : attacks.values()) {
 			if (attack.input() != null) byInput.computeIfAbsent(attack.input(), input -> new ArrayList<>()).add(attack);
 		}
@@ -97,8 +99,21 @@ public final class Attacks {
 		return null;
 	}
 
+	// the attack a held button charges for, can_start only matters once it starts
+	@Nullable
+	public Attack charging(Player player, int held, Chain chain) {
+		for (Attack attack : fitting(player, charging)) {
+			if (attack.ready(chain)) return held < attack.charging().after() ? null : attack;
+		}
+		return null;
+	}
+
 	public List<Attack> fitting(Player player, Move.Trigger input) {
-		List<Attack> fitting = new ArrayList<>(byInput.getOrDefault(input, List.of()));
+		return fitting(player, byInput.getOrDefault(input, List.of()));
+	}
+
+	private static List<Attack> fitting(Player player, List<Attack> attacks) {
+		List<Attack> fitting = new ArrayList<>(attacks);
 		fitting.removeIf(attack -> !attack.fits(player));
 		ItemStack main = Hits.held(player, InteractionHand.MAIN_HAND);
 		// stable sort, ties keep id order

@@ -4,6 +4,7 @@ import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.HitboxRow;
+import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.attack.Attacks;
 import com.alexander.ucm.attack.PlayerAttacks;
@@ -449,6 +450,83 @@ public class AttackFileTests {
 			helper.assertValueEqual("[attack.poke 1]", playing(player), "playing on the retry");
 			helper.assertValueEqual(List.of(), refused(player), "refused");
 		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void theStartReadsTheHoldTheServerMeasured(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.PRISMARINE_SHARD));
+		steps(helper, player, Map.of(1, () -> {
+			press(player, 2000);
+			PlayerAttacks.request(player, id("charge_up"), 1, 200, 0);
+			// the tick of the press and two of slack on top
+			helper.assertValueEqual(43.0, GoalTests.count(player, "charge_held"), "held after two seconds");
+		}, 9, () -> {
+			press(player, 500);
+			PlayerAttacks.request(player, id("charge_up"), 2, 200, 0);
+			helper.assertValueEqual(13.0, GoalTests.count(player, "charge_held"), "held after a short press that claims 200");
+		}, 17, () -> {
+			helper.assertTrue(PlayerAttacks.play(player, Scripts.current().attacks().attack(id("charge_up")), false), "a script couldn't start it");
+			helper.assertValueEqual(0.0, GoalTests.count(player, "charge_held"), "held when a script starts it");
+		}));
+	}
+
+	private static void press(ServerPlayer player, int millis) {
+		long now = Util.getMillis();
+		PlayerAttacks.hold(player, true, now - millis);
+		PlayerAttacks.hold(player, false, now);
+	}
+
+	// charge_up shows its charge after 10 ticks
+	@GameTest(template = "empty")
+	public static void aHeldButtonShowsTheCharge(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.PRISMARINE_SHARD));
+		String charging = "[attack.charge " + Playing.CHARGING + "]";
+		PlayerAttacks.hold(player, true, Util.getMillis());
+		steps(helper, player, Map.ofEntries(Map.entry(1, () -> {
+			helper.assertValueEqual("[]", playing(player), "playing before the delay");
+			PlayerAttacks.hold(player, true, Util.getMillis() - 2000);
+		}), Map.entry(2, () -> {
+			helper.assertValueEqual(charging, playing(player), "playing after two seconds");
+			helper.assertTrue(held(player) >= 41, "started with too little held: " + held(player));
+			float before = held(player);
+			helper.runAfterDelay(3, () -> helper.assertValueEqual(before + 3, held(player), "held three ticks later"));
+		}), Map.entry(6, () -> {
+			PlayerAttacks.hold(player, false, Util.getMillis());
+			helper.assertValueEqual("[]", playing(player), "playing after letting go");
+			PlayerAttacks.hold(player, true, Util.getMillis() - 2000);
+		}), Map.entry(7, () -> {
+			helper.assertValueEqual(charging, playing(player), "playing in the next press");
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+		}), Map.entry(8, () -> {
+			helper.assertValueEqual("[]", playing(player), "playing with a stick");
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.PRISMARINE_SHARD));
+		}), Map.entry(9, () -> {
+			helper.assertValueEqual(charging, playing(player), "playing with the item back");
+			PlayerAttacks.play(player, Scripts.current().attacks().attack(id("charge_up")), false);
+			helper.assertValueEqual("[attack.poke -1]", playing(player), "playing once the attack started");
+		}), Map.entry(10, () -> {
+			helper.assertValueEqual("[attack.poke -1]", playing(player), "playing a tick into the attack");
+			PlayerAttacks.stop(player);
+			PlayerAttacks.hold(player, false, Util.getMillis());
+			PlayerAttacks.hold(player, true, Util.getMillis() - 2000);
+		}), Map.entry(11, () -> {
+			helper.assertValueEqual(charging, playing(player), "playing before the hold attack");
+			PlayerAttacks.request(player, id("charge_press"), 1, 72000, 1);
+			helper.assertValueEqual("[attack.poke 1]", playing(player), "playing once the hold attack started");
+		}), Map.entry(12, () -> PlayerAttacks.stop(player)), Map.entry(13, () -> {
+			helper.assertValueEqual("[]", playing(player), "playing after the hold attack while still held");
+			PlayerAttacks.hold(player, false, Util.getMillis());
+			PlayerAttacks.hold(player, true, Util.getMillis() - 2000);
+		}), Map.entry(14, () -> {
+			// the script attack this one didn't see gets it refused
+			PlayerAttacks.request(player, id("charge_press"), 2, 72000, 0);
+		}), Map.entry(15, () -> helper.assertValueEqual("[]", playing(player), "playing after the refused hold attack"))));
+	}
+
+	private static float held(ServerPlayer player) {
+		return Animator.active(player).getFirst().values(player.level().getGameTime()).get("held");
 	}
 
 	private static void charge(ServerPlayer player, String attack, int sequence) {
