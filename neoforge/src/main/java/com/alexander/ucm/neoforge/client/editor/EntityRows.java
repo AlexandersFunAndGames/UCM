@@ -121,7 +121,7 @@ class EntityRows {
 		String path = "layers[" + i + "].look";
 		String current = value instanceof JsonPrimitive p ? p.getAsString() : "";
 		if (value != null && !LOOKS.contains(current)) return form.raw(path, value);
-		Selector<String> selector = new Header(form.view).picker(LOOKS, current, "ucm.editor.effects.entity.look.", picked -> pickLook(form, i, picked));
+		Selector<String> selector = Header.picker(form.view, LOOKS, current, "ucm.editor.effects.entity.look.", picked -> pickLook(form, i, picked));
 		form.view.fields.put(path, selector);
 		return selector;
 	}

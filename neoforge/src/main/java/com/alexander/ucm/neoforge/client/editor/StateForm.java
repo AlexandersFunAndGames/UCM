@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.script.IdKind;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -19,6 +20,7 @@ import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 class StateForm {
 	private static final int MOST_EFFECTS = 8, MOST_MODIFIERS = 16;
@@ -45,12 +47,22 @@ class StateForm {
 		if (value != null && !(value instanceof JsonPrimitive)) return view.raw("length", value);
 		TextField field = new TextField();
 		field.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.states.length.empty")));
-		view.commitOn(field, value == null ? "" : value.getAsString(), typed -> {
+		Predicate<String> fits = typed -> typed.isBlank() || number(typed) >= 0.05 && number(typed) <= Scripts.MAX_SECONDS;
+		Consumer<String> commit = typed -> {
+			if (!fits.test(typed)) return;
 			if (typed.isBlank()) view.file.clear("length");
 			else view.file.setHeader("length", BlockView.number(typed.trim()));
-		});
+		};
+		view.commitOn(field, value == null ? "" : value.getAsString(), fits, commit);
+		if (value != null && value.getAsJsonPrimitive().isString()) view.commitUntouched(field, commit);
 		view.fields.put("length", field);
 		return field;
+	}
+
+	// NaN for text, it fails every check
+	private static double number(String typed) {
+		JsonPrimitive number = BlockView.number(typed.trim());
+		return number.isNumber() ? number.getAsDouble() : Double.NaN;
 	}
 
 	private UIElement keep() {
@@ -83,6 +95,8 @@ class StateForm {
 			UIElement row = EffectForm.line();
 			entry.fill(row, path, i, list.get(i));
 			if (view.editable()) {
+				if (i > 0) row.addChild(view.button(Themes.UP, "ucm.editor.states.up", () -> move(key, index, index - 1)).setId(path + ".up"));
+				if (i < list.size() - 1) row.addChild(view.button(Themes.DOWN, "ucm.editor.states.down", () -> move(key, index, index + 1)).setId(path + ".down"));
 				row.addChild(view.button(Themes.REMOVE, "ucm.editor.states.remove", () -> change(key, edited -> edited.remove(index))).setId(path + ".remove"));
 			}
 			column.addChild(row);
@@ -120,8 +134,13 @@ class StateForm {
 		else {
 			TextField field = new TextField();
 			field.layout(l -> l.width(48));
-			view.commitOn(field, amount == null ? "" : amount.getAsString(),
-				typed -> set(i, "amount", typed.isBlank() ? null : BlockView.number(typed.trim())));
+			Predicate<String> fits = typed -> Double.isFinite(number(typed));
+			Consumer<String> commit = typed -> {
+				if (fits.test(typed)) set(i, "amount", BlockView.number(typed.trim()));
+				else if (typed.isBlank()) BlockView.later(view::rebuild);
+			};
+			view.commitOn(field, amount == null ? "" : amount.getAsString(), fits, commit);
+			if (amount != null && amount.getAsJsonPrimitive().isString()) view.commitUntouched(field, commit);
 			view.fields.put(path + ".amount", field);
 			row.addChild(field);
 		}
@@ -131,7 +150,7 @@ class StateForm {
 		String current = operation instanceof JsonPrimitive p ? p.getAsString() : "";
 		if (!operations.containsKey(current)) row.addChild(raw(path + ".operation", operation == null ? new JsonPrimitive("") : operation));
 		else {
-			Selector<String> selector = new Header(view).picker(List.copyOf(operations.keySet()), current, "ucm.editor.operation.",
+			Selector<String> selector = Header.picker(view, List.copyOf(operations.keySet()), current, "ucm.editor.operation.",
 				picked -> set(i, "operation", new JsonPrimitive(picked)));
 			selector.setCandidateUIProvider(id -> new Label().setText(operations.get(id)));
 			selector.layout(l -> l.width(130));
@@ -179,12 +198,21 @@ class StateForm {
 		change("modifiers", list -> list.add(modifier));
 	}
 
-	private void set(int i, String key, @Nullable JsonElement value) {
+	private void set(int i, String key, JsonElement value) {
 		JsonArray list = view.file.header().get("modifiers").getAsJsonArray().deepCopy();
 		JsonObject modifier = list.get(i).getAsJsonObject();
-		if (value == null) modifier.remove(key);
-		else modifier.add(key, value);
+		modifier.add(key, value);
 		view.file.setHeader("modifiers", list);
+	}
+
+	private void move(String key, int from, int to) {
+		change(key, list -> {
+			JsonElement moved = list.get(from);
+			list.set(from, list.get(to));
+			list.set(to, moved);
+		});
+		// same size, change() won't rebuild
+		view.edited(true);
 	}
 
 	// header() returns the file's own json, edit a copy

@@ -80,7 +80,7 @@ class AttackForm {
 		Collection<String> keys = ClientIds.ids(IdKind.KEY);
 		inputs.addAll(inputs.indexOf(SCRIPT), keys);
 		if (value != null && (current.equals(SCRIPT) || !inputs.contains(current))) return view.raw("input", value);
-		Selector<String> selector = header.picker(inputs, current, "ucm.editor.attacks.input.", picked -> {
+		Selector<String> selector = Header.picker(view, inputs, current, "ucm.editor.attacks.input.", picked -> {
 			if (picked.equals(SCRIPT)) view.file.clear("input");
 			else view.file.setHeader("input", new JsonPrimitive(picked));
 			// charging on any other input fails the load
@@ -126,7 +126,7 @@ class AttackForm {
 		boolean exact = entry instanceof JsonObject;
 		if (!((exact ? entry.getAsJsonObject().get("item") : entry) instanceof JsonPrimitive id) || !id.isString()) return raw(path, entry);
 		Component name = IdSearch.itemName(id.getAsString());
-		UIElement chip = header.chip(exact ? Component.translatable("ucm.editor.attacks.exact", name) : name, () -> view.remove(path));
+		UIElement chip = Header.chip(view, exact ? Component.translatable("ucm.editor.attacks.exact", name) : name, () -> view.remove(path));
 		if (exact) chip.style(s -> s.tooltips(Component.translatable("ucm.editor.attacks.exact.desc")));
 		view.elements.put(path, chip);
 		return chip;
@@ -181,7 +181,7 @@ class AttackForm {
 		List<String> windows = windows(attack);
 		if (!windows.isEmpty()) {
 			if (!windows.contains(current)) windows.add(current);
-			Selector<String> selector = header.picker(windows, current, "ucm.editor.attacks.window.", picked -> setWindow(index, picked));
+			Selector<String> selector = Header.picker(view, windows, current, "ucm.editor.attacks.window.", picked -> setWindow(index, picked));
 			selector.layout(l -> l.width(90));
 			view.fields.put(path, selector);
 			return selector;

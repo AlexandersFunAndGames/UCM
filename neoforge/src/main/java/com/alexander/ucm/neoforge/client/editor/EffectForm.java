@@ -357,7 +357,7 @@ class EffectForm {
 		String path = "layers[" + i + "]." + key;
 		String current = value == null ? options.getFirst() : value instanceof JsonPrimitive p ? p.getAsString() : "";
 		if (!options.contains(current)) return raw(path, value);
-		Selector<String> selector = new Header(view).picker(options, current, lang,
+		Selector<String> selector = Header.picker(view, options, current, lang,
 			picked -> set(i, key, picked.equals(options.getFirst()) ? null : new JsonPrimitive(picked)));
 		view.fields.put(path, selector);
 		return selector;
@@ -377,7 +377,7 @@ class EffectForm {
 			column.addChild(Header.row(folder, key, raw(path, value)));
 			return;
 		}
-		Selector<String> selector = new Header(view).picker(ANCHORS, current, "ucm.editor.effects.anchor.", picked -> {
+		Selector<String> selector = Header.picker(view, ANCHORS, current, "ucm.editor.effects.anchor.", picked -> {
 			JsonElement written = picked.equals(unset) ? null : new JsonPrimitive(picked);
 			if (picked.equals("bone")) {
 				JsonObject fresh = new JsonObject();
@@ -495,7 +495,7 @@ class EffectForm {
 			ResourceLocation id = Parser.id(ids.get(j), view.schema.file().getNamespace());
 			Component name = id == null ? null : known.remove(id.toString());
 			int at = j;
-			chips.addChild(new Header(view).chip(name == null ? Component.literal(ids.get(j)) : name, () -> {
+			chips.addChild(Header.chip(view, name == null ? Component.literal(ids.get(j)) : name, () -> {
 				view.flush();
 				ids.remove(at);
 				setMaterials(i, key, ids);
@@ -579,7 +579,7 @@ class EffectForm {
 		String current = value instanceof JsonPrimitive p ? p.getAsString() : "own";
 		if (value != null && !sources.containsKey(current)) return raw(path, value);
 		List<String> options = Stream.concat(Stream.of("own"), sources.keySet().stream()).toList();
-		Selector<String> selector = new Header(view).picker(options, current, "ucm.editor.effects.source.", picked -> set(i, "source", picked.equals("own") ? null : new JsonPrimitive(picked)));
+		Selector<String> selector = Header.picker(view, options, current, "ucm.editor.effects.source.", picked -> set(i, "source", picked.equals("own") ? null : new JsonPrimitive(picked)));
 		selector.setCandidateUIProvider(id -> {
 			Label label = Header.described(new Label(), "ucm.editor.effects.source." + id, id);
 			if (!id.equals("own")) label.setText(sources.get(id));

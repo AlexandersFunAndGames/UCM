@@ -84,7 +84,7 @@ class WorldRows {
 		String path = "layers[" + i + "].look";
 		String current = value instanceof JsonPrimitive p ? p.getAsString() : "";
 		if (value != null && !LOOKS.contains(current)) return form.raw(path, value);
-		Selector<String> selector = new Header(form.view).picker(LOOKS, current, "ucm.editor.effects.world.look.", picked -> pickLook(form, i, picked));
+		Selector<String> selector = Header.picker(form.view, LOOKS, current, "ucm.editor.effects.world.look.", picked -> pickLook(form, i, picked));
 		form.view.fields.put(path, selector);
 		return selector;
 	}
@@ -137,7 +137,7 @@ class WorldRows {
 		boolean angle = value instanceof JsonPrimitive p && p.isNumber();
 		String current = value == null ? "random" : angle ? "angle" : value instanceof JsonPrimitive p ? p.getAsString() : "";
 		if (!TURNS.contains(current)) return form.raw(path, value);
-		Selector<String> selector = new Header(form.view).picker(TURNS, current, "ucm.editor.effects.world.turn.", picked -> {
+		Selector<String> selector = Header.picker(form.view, TURNS, current, "ucm.editor.effects.world.turn.", picked -> {
 			form.set(i, "turn", picked.equals("random") ? null : picked.equals("swing") ? new JsonPrimitive(picked) : new JsonPrimitive(0));
 			form.view.edited(true);
 		});

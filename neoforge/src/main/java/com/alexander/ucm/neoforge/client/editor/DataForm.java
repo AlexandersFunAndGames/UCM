@@ -126,7 +126,7 @@ class DataForm {
 	private UIElement sync(@Nullable JsonElement value) {
 		String current = value instanceof JsonPrimitive p ? p.getAsString() : "none";
 		if (value != null && !SYNC.contains(current)) return view.raw("sync", value);
-		Selector<String> selector = header.picker(SYNC, current, "ucm.editor.data.sync.", picked -> {
+		Selector<String> selector = Header.picker(view, SYNC, current, "ucm.editor.data.sync.", picked -> {
 			if (picked.equals("none")) view.file.clear("sync");
 			else view.file.setHeader("sync", new JsonPrimitive(picked));
 		});

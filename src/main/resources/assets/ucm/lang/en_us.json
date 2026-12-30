@@ -3004,6 +3004,8 @@
 	"ucm.editor.states.add_effects": "Add FX",
 	"ucm.editor.states.add_modifiers": "Add Modifier",
 	"ucm.editor.states.remove": "Remove",
+	"ucm.editor.states.up": "Move up",
+	"ucm.editor.states.down": "Move down",
 	"ucm.editor.states.no_effects": "Make an FX file first, then add it here",
 	"ucm.editor.field.states.length": "How many seconds the state lasts. Leave it empty to keep it on until something stops it",
 	"ucm.editor.field.states.keep_on_death": "A player still has the state after respawning",

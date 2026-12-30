@@ -196,7 +196,7 @@ class Header {
 
 	private UIElement selector(@Nullable JsonElement value) {
 		if (value != null && !(value instanceof JsonPrimitive p && SELECTORS.contains(p.getAsString()))) return view.raw("selector", value);
-		return picker(SELECTORS, value == null ? "goal" : value.getAsString(), "ucm.editor.goals.selector.", picked -> {
+		return picker(view, SELECTORS, value == null ? "goal" : value.getAsString(), "ucm.editor.goals.selector.", picked -> {
 			// keys the new selector does not allow would fail the load
 			Map<String, JsonElement> header = file.header();
 			for (String key : picked.equals("brain") ? List.of("flags", "replaceable", "pause_brain") : List.of("activity")) {
@@ -268,7 +268,7 @@ class Header {
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
 		UIElement chips = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(2));
 		for (String id : ids) {
-			chips.addChild(chip(IdSearch.entityName(id), () -> {
+			chips.addChild(chip(view, IdSearch.entityName(id), () -> {
 				List<String> remaining = new ArrayList<>(ids);
 				remaining.remove(id);
 				setEntities(remaining);
@@ -297,7 +297,7 @@ class Header {
 		return column.addChild(search);
 	}
 
-	UIElement chip(Component name, Runnable remove) {
+	static UIElement chip(BlockView view, Component name, Runnable remove) {
 		UIElement chip = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2).height(14).paddingHorizontal(3));
 		chip.style(s -> s.background(BlockView.sprite(16, 1, 0x404040)));
 		chip.addChild(BlockView.white(name));
@@ -352,7 +352,7 @@ class Header {
 	UIElement choice(String key, @Nullable JsonElement value, String lang, Component unset, Consumer<Boolean> write) {
 		if (value != null && !(value instanceof JsonPrimitive p && p.isBoolean())) return view.raw(key, value);
 		String current = value == null ? "unset" : value.getAsBoolean() ? "on" : "off";
-		Selector<String> selector = picker(List.of("unset", "on", "off"), current, lang,
+		Selector<String> selector = picker(view, List.of("unset", "on", "off"), current, lang,
 			picked -> write.accept(picked.equals("unset") ? null : picked.equals("on")));
 		selector.setCandidateUIProvider(id -> {
 			Label label = described(new Label(), lang + id, id);
@@ -363,7 +363,7 @@ class Header {
 		return selector;
 	}
 
-	Selector<String> picker(List<String> options, String current, String lang, Consumer<String> write) {
+	static Selector<String> picker(BlockView view, List<String> options, String current, String lang, Consumer<String> write) {
 		Selector<String> selector = new Dropdown<String>().setCandidates(options).setSelected(current, false);
 		selector.setCandidateUIProvider(id -> described(new Label(), lang + id, id));
 		selector.setOnValueChanged(picked -> {
@@ -491,7 +491,7 @@ class Header {
 		ValueType known = view.schema.type(element(current));
 		String element = known == null ? element(current) : known.toString();
 		if (!options.contains(element)) options.add(element);
-		Selector<String> selector = picker(options, element, "ucm.editor.type.", picked -> {
+		Selector<String> selector = picker(view, options, element, "ucm.editor.type.", picked -> {
 			String old = type.get();
 			boolean single = picked.equals("nothing") || element(old).equals(old);
 			write.accept(single ? picked : old.substring(0, old.indexOf('<') + 1) + picked + ">");

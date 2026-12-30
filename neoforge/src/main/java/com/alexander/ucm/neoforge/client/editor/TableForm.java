@@ -28,7 +28,6 @@ class TableForm {
 	private static final List<String> KEYS = List.of("entity", "item", "text");
 
 	private final BlockView view;
-	private final Header header;
 	private final DataForm data;
 	private final Map<String, JsonElement> values;
 	private final Map<String, String> merged;
@@ -40,7 +39,6 @@ class TableForm {
 
 	TableForm(BlockView view) {
 		this.view = view;
-		header = new Header(view);
 		data = new DataForm(view);
 		values = view.file.header();
 		String id = view.schema.file().toString();
@@ -131,7 +129,7 @@ class TableForm {
 		List<String> options = new ArrayList<>(KEYS);
 		String current = values.containsKey("keys") ? own("keys") : given("keys") ? keys : "unset";
 		if (!options.contains(current)) options.addFirst(current);
-		UIElement picker = header.picker(options, current, "ucm.editor.tables.keys.", picked -> {
+		UIElement picker = Header.picker(view, options, current, "ucm.editor.tables.keys.", picked -> {
 			if (picked.equals(current)) return;
 			view.file.setHeader("keys", new JsonPrimitive(picked));
 			BlockView.later(view::rebuild);

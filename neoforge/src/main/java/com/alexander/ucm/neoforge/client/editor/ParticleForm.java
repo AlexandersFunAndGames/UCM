@@ -27,13 +27,11 @@ class ParticleForm {
 	private static final List<String> COLLIDE = List.of("none", "stop", "bounce", "vanish"), FACE = List.of("camera", "motion", "ground");
 
 	private final BlockView view;
-	private final Header header;
 	private final Map<String, JsonElement> values;
 	private final UIElement form = new UIElement().layout(l -> l.gapAll(3).paddingVertical(2));
 
 	ParticleForm(BlockView view) {
 		this.view = view;
-		header = new Header(view);
 		values = view.file.header();
 	}
 
@@ -186,7 +184,7 @@ class ParticleForm {
 		JsonElement value = values.get(key);
 		String current = value instanceof JsonPrimitive p ? p.getAsString() : words.getFirst();
 		if (value != null && !(value instanceof JsonPrimitive && words.contains(current))) return view.raw(key, value);
-		Selector<String> selector = header.picker(words, current, "ucm.editor.particles." + key + ".", picked -> {
+		Selector<String> selector = Header.picker(view, words, current, "ucm.editor.particles." + key + ".", picked -> {
 			if (picked.equals(words.getFirst())) view.file.clear(key);
 			else view.file.setHeader(key, new JsonPrimitive(picked));
 			BlockView.later(view::rebuild);

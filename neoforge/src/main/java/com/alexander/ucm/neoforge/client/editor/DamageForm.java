@@ -26,14 +26,12 @@ import java.util.Map;
 
 class DamageForm {
 	private final BlockView view;
-	private final Header header;
 	private final Map<String, JsonElement> values;
 	private String pack;
 	private DeathMessages.Info shown;
 
 	DamageForm(BlockView view) {
 		this.view = view;
-		header = new Header(view);
 		values = view.file.header();
 	}
 
@@ -107,7 +105,7 @@ class DamageForm {
 		String current = value == null ? fallback : value.getAsString();
 		List<String> options = new ArrayList<>(List.of(choices));
 		if (!options.contains(current)) options.add(current);
-		Selector<String> selector = header.picker(options, current, "ucm.editor.damage_type." + key + ".", picked -> {
+		Selector<String> selector = Header.picker(view, options, current, "ucm.editor.damage_type." + key + ".", picked -> {
 			if (picked.equals(fallback)) view.file.clear(key);
 			else view.file.setHeader(key, new JsonPrimitive(picked));
 		});

@@ -110,7 +110,7 @@ class AiForm {
 		UIElement chips = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).gapAll(2));
 		for (int i = 0; i < names.size(); i++) {
 			int index = i;
-			chips.addChild(header.chip(Component.literal(names.get(i)), () -> {
+			chips.addChild(Header.chip(view, Component.literal(names.get(i)), () -> {
 				List<String> left = new ArrayList<>(names);
 				left.remove(index);
 				write.accept(left);
@@ -398,7 +398,7 @@ class AiForm {
 		label.layout(l -> l.minWidth(110));
 		row.addChild(label);
 		if (STATUSES.contains(current)) {
-			Selector<String> status = header.picker(STATUSES, current, "ucm.editor.ai.memory.",
+			Selector<String> status = Header.picker(view, STATUSES, current, "ucm.editor.ai.memory.",
 				picked -> changeRequires(id, map -> map.addProperty(memory, picked)));
 			status.layout(l -> l.width(72));
 			view.fields.put(path, status);
