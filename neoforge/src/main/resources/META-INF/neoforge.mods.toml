@@ -9,7 +9,8 @@ version = "${version}"
 displayName = "${mod_name}"
 description = '''${mod_description}'''
 authors = "${mod_authors}"
-logoFile = "ucm.png"
+logoFile = "ucm_logo.png"
+logoBlur = false
 
 [[dependencies.${mod_id}]]
 modId = "neoforge"
