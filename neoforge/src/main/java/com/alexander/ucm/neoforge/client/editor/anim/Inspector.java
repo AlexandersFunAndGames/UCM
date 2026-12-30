@@ -89,7 +89,7 @@ final class Inspector extends UIElement {
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
 		addChildren(refused, formula, testValues, several, easingRow(), keyRow(),
 			poseModeRow, blade, hinge,
-			animation, animationRow(), override, poseRow());
+			animation, animationRow(), loopRow(), override, poseRow());
 	}
 
 	private UIElement kindTabs() {
@@ -180,6 +180,14 @@ final class Inspector extends UIElement {
 		});
 		length.style(s -> s.tooltips(Component.translatable("ucm.animator.length.tooltip")));
 		length.layout(l -> l.width(36));
+		override.setText("ucm.animator.override").setOnToggleChanged(on -> screen.changed(() -> screen.clip().override(on)));
+		override.style(s -> s.tooltips(Component.translatable("ucm.animator.override.tooltip")));
+		override.layout(l -> l.widthPercent(100));
+		AnimationScreen.wrap(override);
+		return row().addChildren(name("length"), length);
+	}
+
+	private UIElement loopRow() {
 		loop.setCandidates(List.of(Animation.Loop.values()));
 		loop.setCandidateUIProvider(l -> {
 			String mode = (l == null ? Animation.Loop.ONCE : l).name().toLowerCase(Locale.ROOT);
@@ -189,12 +197,9 @@ final class Inspector extends UIElement {
 			if (screen.clip() != null) screen.changed(() -> screen.clip().loop(l));
 		});
 		loop.style(s -> s.tooltips(Component.translatable("ucm.animator.loop.tooltip")));
-		loop.layout(l -> l.flex(1).minWidth(0));
-		override.setText("ucm.animator.override").setOnToggleChanged(on -> screen.changed(() -> screen.clip().override(on)));
-		override.style(s -> s.tooltips(Component.translatable("ucm.animator.override.tooltip")));
-		override.layout(l -> l.widthPercent(100));
-		AnimationScreen.wrap(override);
-		return row().addChildren(name("length"), length, loop);
+		loop.layout(l -> l.widthPercent(100));
+		return new UIElement().layout(l -> l.widthPercent(100).gapAll(2))
+			.addChildren(roll(new Label()).setText("ucm.animator.loop"), loop);
 	}
 
 	private UIElement poseRow() {

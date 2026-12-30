@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.GeckoJson;
@@ -31,7 +32,8 @@ record Native(@Nullable Clip clip, Component refused, Set<String> easings) {
 		String name = path(original);
 		if (Animations.parse(original.file(), name, copy, errors, ClientAnimations.queries()) == null) {
 			LoadError first = errors.getFirst();
-			return new Native(null, Component.literal(first.path() + ": " + first.message()), easings);
+			Constants.LOGGER.warn("Can't read {} of {}: {}: {}", original.animation(), original.file(), first.path(), first.message());
+			return new Native(null, Component.translatable("ucm.animator.native.unreadable"), easings);
 		}
 		return new Native(new Clip(original.file(), name, copy), Component.empty(), easings);
 	}

@@ -44,7 +44,7 @@ final class Picker extends SearchList {
 	Picker(AnimationScreen screen, Drafts drafts) {
 		this.screen = screen;
 		this.drafts = drafts;
-		button.layout(l -> l.flex(1).minWidth(70).maxWidth(260));
+		button.layout(l -> l.flex(1).minWidth(24).maxWidth(260));
 		previous.noText().addPreIcon(Icons.LEFT).setOnClick(e -> step(-1)).style(s -> s.tooltips(Component.translatable("ucm.animator.previous")));
 		next.noText().addPreIcon(Icons.RIGHT).setOnClick(e -> step(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.next")));
 		layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2)).addChildren(button, previous, next, screen.along.count);
@@ -88,7 +88,6 @@ final class Picker extends SearchList {
 
 	void refreshAlong() {
 		screen.along.refresh(entries);
-		button.layout(l -> l.minWidth(screen.along.count.isDisplayed() ? 24 : 70));
 	}
 
 	private void askName() {

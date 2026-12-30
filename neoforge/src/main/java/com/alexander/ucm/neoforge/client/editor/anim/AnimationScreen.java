@@ -34,7 +34,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import dev.vfyjxf.taffy.style.FlexWrap;
 import com.google.common.collect.Iterables;
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
@@ -165,7 +164,6 @@ public class AnimationScreen extends FittedScreen {
 	@Override
 	public void init() {
 		super.init();
-		top.layout(l -> l.flexWrap(width < 475 ? FlexWrap.WRAP : FlexWrap.NO_WRAP));
 		arrange();
 		timeline.rebuild();
 	}

@@ -21,4 +21,17 @@ class TimeViewTests {
 		assertEquals(0, view.start());
 		assertEquals(100, view.scale(), 0.0001F);
 	}
+
+	@Test
+	void zoomsUpToAQuarterSecondAcross() {
+		TimeView view = new TimeView();
+		view.span(0, 1920, 2);
+		view.zoom(0, 100);
+		assertEquals(0.25F, view.end() - view.start(), 0.0001F);
+		assertEquals(8 * 1920 / 2F, view.scale(), 0.01F);
+		view.fit();
+		view.span(0, 1920, 0.2F);
+		view.zoom(0, 100);
+		assertEquals(1920 / 0.2F, view.scale(), 0.01F);
+	}
 }

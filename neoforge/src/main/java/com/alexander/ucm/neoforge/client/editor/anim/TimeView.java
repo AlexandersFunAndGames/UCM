@@ -5,8 +5,8 @@ import net.minecraft.util.Mth;
 // which part of the animation the timeline shows, and where on the screen
 final class TimeView {
 	private static final float[] STEPS = {0.05F, 0.1F, 0.25F, 0.5F, 1, 2, 5, 10, 30, 60};
-	// a tick is 40 pixels wide
-	private static final float CLOSEST = 40 / 0.05F;
+	// seconds across the lane at the closest zoom
+	private static final float MIN_SPAN = 0.25F;
 
 	private float left, width = 1, length = 1;
 	private float zoom = 1, start;
@@ -20,7 +20,7 @@ final class TimeView {
 	}
 
 	private float closest() {
-		return Math.max(1, CLOSEST * length / width);
+		return Math.max(1, length / MIN_SPAN);
 	}
 
 	float start() {

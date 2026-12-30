@@ -45,7 +45,7 @@ final class Playback {
 		speeds.setCandidateUIProvider(s -> new Label().setText(Component.translatable("ucm.animator.speed", Clip.text(s == null ? 1 : s))));
 		speeds.setOnValueChanged(s -> speed = s);
 		speeds.layout(l -> l.width(48));
-		UIElement repeats = new Toggle().setText("ucm.animator.repeat").setOn(repeat, false).setOnToggleChanged(on -> repeat = on).layout(l -> l.width(60))
+		UIElement repeats = new Toggle().setText("ucm.animator.repeat").setOn(repeat, false).setOnToggleChanged(on -> repeat = on).layout(l -> l.width(96))
 			.style(s -> s.tooltips(Component.translatable("ucm.animator.repeat.tooltip")));
 		UIElement sounds = new Toggle().setText("ucm.animator.sounds").setOn(UCMClientConfig.PREVIEW_SOUNDS.get(), false).setOnToggleChanged(on -> {
 			UCMClientConfig.PREVIEW_SOUNDS.set(on);
