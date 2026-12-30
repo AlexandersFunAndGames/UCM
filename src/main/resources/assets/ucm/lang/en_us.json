@@ -2822,6 +2822,8 @@
 	"ucm.editor.field.states.on_end": "What happens when the state ends",
 	"ucm.editor.effects.reads": "Numbers the formulas below read as v.name. They can also read v.age (seconds since the effect started) and v.random_1 to v.random_4 (0 to 1, stays the same each time the effect runs)",
 	"ucm.editor.effects.layers": "Layers",
+	"ucm.editor.effects.play": "Play in World",
+	"ucm.editor.effects.play.tooltip": "Closes the editor and plays this effect on you, as it is shown here",
 	"ucm.editor.effects.layer": "%s. %s",
 	"ucm.editor.effects.sound": "Sound",
 	"ucm.editor.effects.particle": "Particle",

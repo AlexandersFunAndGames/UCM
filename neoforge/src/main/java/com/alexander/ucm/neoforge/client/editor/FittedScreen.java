@@ -217,7 +217,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		if (!asking()) leave(this::close);
 	}
 
-	private void close() {
+	void close() {
 		if (EditorWindow.hosts(this)) EditorWindow.shut();
 		else super.onClose();
 	}

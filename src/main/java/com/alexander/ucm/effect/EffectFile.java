@@ -4,6 +4,7 @@ import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.molang.FormulaNumber;
 import com.alexander.ucm.anim.molang.FormulaNumber.Three;
 import com.alexander.ucm.particle.ParticleFile;
+import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -262,6 +263,31 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 			if (effect != null) effects.put(effect.id(), effect);
 		});
 		return effects;
+	}
+
+	// parsed the way a client parses what the server sends, null with the errors filled
+	@Nullable
+	public static EffectFile preview(ResourceLocation file, JsonElement json, Map<ResourceLocation, ParticleFile> particles, List<LoadError> errors) {
+		return EffectParser.parse(file, json, particles, particles.keySet(), null, new Parser(file, errors));
+	}
+
+	// seconds Play in World holds the effect for, 0 plays it once
+	public float previewHold() {
+		// these only show or make sense while the effect is held
+		boolean held = layers.stream().anyMatch(layer -> layer instanceof Trail trail && trail.length() == 0
+			|| layer instanceof Sound sound && sound.loop()
+			|| layer instanceof Particles particles && particles.every() > 0 && particles.until() == 0
+			|| layer instanceof Fading fading && fading.length() == 0);
+		if (!held) return 0;
+		float last = 0;
+		for (Layer layer : layers) {
+			last = Math.max(last, layer.time());
+			if (layer instanceof Fading fading) last = Math.max(last, layer.time() + fading.fadeIn() + fading.length());
+			if (layer instanceof Trail trail) last = Math.max(last, trail.time() + trail.length());
+			if (layer instanceof Particles particles) last = Math.max(last, particles.until());
+		}
+		// long enough to see the last one start
+		return Math.max(3, last + 1);
 	}
 
 	// the ones with a BlockParticleOption

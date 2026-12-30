@@ -1,9 +1,11 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.ClientParticles;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.IdKind;
+import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -15,9 +17,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -55,6 +60,11 @@ class EffectForm {
 	}
 
 	UIElement form() {
+		Button play = play();
+		UIElement top = line().addChild(play);
+		// a disabled button doesn't tick
+		top.addEventListener(UIEvents.TICK, e -> play.setActive(view.errors.isEmpty() && !((EditorScreen) view.host).checking()));
+		form.addChild(top);
 		heading("values");
 		form.addChild(TagForm.note(Component.translatable("ucm.editor.effects.reads")));
 		form.addChild(new ParticleForm(view).declared(view.file.header().get("values")));
@@ -79,6 +89,30 @@ class EffectForm {
 			form.addChild(add);
 		}
 		return form;
+	}
+
+	private Button play() {
+		Button button = new Button().setText("ucm.editor.effects.play").addPreIcon(Themes.PLAY);
+		button.style(s -> s.tooltips(Component.translatable("ucm.editor.effects.play.tooltip")));
+		button.setOnClick(e -> {
+			view.flush();
+			BlockView.later(() -> {
+				EditorScreen screen = (EditorScreen) view.host;
+				List<LoadError> errors = new ArrayList<>();
+				EffectFile file = EffectFile.preview(screen.id(), view.file.encode(), ClientParticles.loaded(), errors);
+				if (file == null) screen.showErrors(errors);
+				else {
+					ClientEffects.preview(file);
+					screen.close();
+					// closing our own window can leave the game paused or thinking it lost focus
+					Minecraft minecraft = Minecraft.getInstance();
+					if (minecraft.screen instanceof PauseScreen) minecraft.setScreen(null);
+					minecraft.setWindowActive(true);
+				}
+			});
+		});
+		button.setId("play");
+		return button;
 	}
 
 	private Button adder(String type, @Nullable String picked) {

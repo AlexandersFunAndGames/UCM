@@ -131,6 +131,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	private int edits;
 	private int savedAt = -1;
 	private int checkIn;
+	// the server hasn't answered for the last edit
+	private boolean unchecked;
 	private List<LoadError> errors = List.of();
 	@Nullable
 	private String selectedPath;
@@ -295,6 +297,19 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	@Override
 	public void checked(int edit, String fileId, List<LoadError> found) {
 		if (edit != edits || !fileId.equals(id)) return;
+		unchecked = false;
+		showErrors(found);
+	}
+
+	ResourceLocation id() {
+		return ResourceLocation.parse(id);
+	}
+
+	boolean checking() {
+		return unchecked;
+	}
+
+	void showErrors(List<LoadError> found) {
 		errors = found;
 		showErrors();
 	}
@@ -430,8 +445,10 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			return;
 		}
 		// refused saves have no errors and newer edits shift paths
-		if (result.ok() && edits == savedAt) errors = result.errors();
+		boolean current = result.ok() && edits == savedAt;
+		if (current) errors = result.errors();
 		else checkIn = 1;
+		unchecked = !current;
 		if (result.ok()) {
 			boolean couldEdit = editable;
 			EditorFiles.File saved = tree.file(id);
@@ -599,6 +616,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		errors = fileErrors;
 		selectedPath = null;
 		checkIn = 0;
+		unchecked = false;
 		json.schema = new Schema(ResourceLocation.parse(fileId), ClientIds.SOURCE);
 		json.hidePopup();
 		json.setValue(text.split("\n", -1), false);
@@ -614,6 +632,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		edits++;
 		dirty = true;
 		checkIn = 10;
+		unchecked = true;
 		decode(String.join("\n", lines));
 		if (file == null) {
 			errors = List.of();
@@ -692,6 +711,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		edits++;
 		dirty = true;
 		checkIn = 1;
+		unchecked = true;
 		String text = EditorFiles.pretty(file.encode());
 		json.setValue(text.split("\n", -1), false);
 		palette.update(json.schema, text);
@@ -884,6 +904,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		dirty = true;
 		edits++;
 		checkIn = 1;
+		unchecked = true;
 		refresh();
 	}
 

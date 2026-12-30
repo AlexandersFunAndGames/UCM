@@ -109,7 +109,7 @@ class BlockView extends ScrollerView {
 	Consumer<InputConstants.Key> listening;
 	private final Map<String, Supplier<List<Component>>> infos = new HashMap<>();
 	private final Map<String, List<Component>> errorLines = new HashMap<>();
-	private List<LoadError> errors = List.of();
+	List<LoadError> errors = List.of();
 	final Map<UIElement, IGuiTexture> overlays = new HashMap<>();
 	private final Map<UIElement, UIEventListener> tips = new HashMap<>();
 	ScriptFile file;

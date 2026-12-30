@@ -56,6 +56,10 @@ public final class ClientEffects {
 	// what addon layers of one shots left to clean up
 	private static final int MOST_ONE_SHOTS = 256;
 	private static final List<Runnable> oneShots = new ArrayList<>();
+	// the editor's Play in World, waits for the screen to be gone
+	@Nullable
+	private static EffectFile preview;
+	private static int previewIn;
 	private static Map<ResourceLocation, EffectFile> effects = Map.of();
 	private static Map<ResourceLocation, List<ResourceLocation>> states = Map.of();
 
@@ -93,6 +97,23 @@ public final class ClientEffects {
 	static void start(EffectFile file, @Nullable Entity anchor, @Nullable Vec3 at, Map<String, Float> values, @Nullable Entity source,
 			@Nullable ResourceLocation weapon) {
 		Running effect = new Running(file, anchor, at, values, source, weapon, false, 0);
+		if (effect.tick()) running.add(effect);
+	}
+
+	public static void preview(EffectFile file) {
+		preview = file;
+		previewIn = 10;
+	}
+
+	private static void playPreview(EffectFile file) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		float hold = file.previewHold();
+		if (hold == 0) {
+			start(file, player, null, Map.of(), player, null);
+			return;
+		}
+		Running effect = new Running(file, player, null, Map.of(), player, null, true, 0);
+		effect.stopAt = Running.ticks(hold);
 		if (effect.tick()) running.add(effect);
 	}
 
@@ -160,6 +181,10 @@ public final class ClientEffects {
 		Minecraft minecraft = Minecraft.getInstance();
 		// the particle engine stops in a tick freeze, its queue would only grow
 		if (minecraft.isPaused() || minecraft.level == null || !minecraft.level.tickRateManager().runsNormally()) return;
+		if (preview != null && --previewIn <= 0) {
+			playPreview(preview);
+			preview = null;
+		}
 		Trails.tick();
 		ScreenEffects.tick();
 		EntityLooks.tick();
@@ -188,6 +213,7 @@ public final class ClientEffects {
 		running.clear();
 		oneShots.forEach(Runnable::run);
 		oneShots.clear();
+		preview = null;
 		waiting.clear();
 		BladeContacts.clear();
 		Trails.clear();
@@ -237,6 +263,8 @@ public final class ClientEffects {
 		private final List<Runnable> releases = new ArrayList<>();
 		private int age;
 		private int stoppedAt = -1;
+		// only for a held preview, the server knows nothing of it
+		private int stopAt;
 		// only for a blade touch
 		@Nullable
 		private BlockState touched;
@@ -271,7 +299,7 @@ public final class ClientEffects {
 		}
 
 		private boolean holds(Entity entity) {
-			return held && stoppedAt < 0 && anchor == entity;
+			return held && stopAt == 0 && stoppedAt < 0 && anchor == entity;
 		}
 
 		// it stays around until its sounds, trails and fading layers are done
@@ -310,6 +338,7 @@ public final class ClientEffects {
 				stop();
 				if (!held) return false;
 			}
+			if (stopAt > 0 && age >= stopAt) stop();
 			life.age(age);
 			trails.forEach(trail -> trail.laying.alpha(life.get(trail.layer.alpha())));
 			faded.forEach(next -> next.read(life));
