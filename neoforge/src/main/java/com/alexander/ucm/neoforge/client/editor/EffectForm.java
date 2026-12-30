@@ -11,6 +11,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -52,6 +55,9 @@ class EffectForm {
 	private static final List<String> EDGES = List.of("trailing", "middle");
 	static final List<String> XYZ = List.of("ucm.editor.particles.part.x", "ucm.editor.particles.part.y", "ucm.editor.particles.part.z");
 
+	private static final IGuiTexture DARK_COPY = Icons.COPY.copy().setColor(EditorTheme.LIGHT.text);
+	private static final IGuiTexture COPY = DynamicTexture.of(() -> EditorTheme.current() == EditorTheme.LIGHT ? DARK_COPY : Icons.COPY);
+
 	final BlockView view;
 	private final UIElement form = new UIElement().layout(l -> l.gapAll(3).paddingVertical(2));
 
@@ -85,9 +91,7 @@ class EffectForm {
 		if (view.editable() && layers.size() < MOST_LAYERS) {
 			heading("add_layer");
 			UIElement add = line();
-			add.addChildren(adder("sound", SOUND), adder("particle", PARTICLE), adder("trail", null), adder("hitstop", null),
-				adder("flash", null), adder("camera", null), adder("screen", null),
-				adder("entity", null), adder("photon", null), adder("world", null));
+			for (String type : TYPES) add.addChild(adder(type));
 			form.addChild(add);
 		}
 		return form;
@@ -117,14 +121,14 @@ class EffectForm {
 		return button;
 	}
 
-	private Button adder(String type, @Nullable String picked) {
+	private Button adder(String type) {
 		Button button = new Button().setText("ucm.editor.effects.add_" + type).addPreIcon(Themes.ADD);
 		// same width for all so they wrap as a grid
 		button.layout(l -> l.width(118));
 		button.style(s -> s.tooltips(Component.translatable("ucm.editor.effects.add_" + type + ".desc")));
 		button.setOnClick(e -> {
 			view.flush();
-			BlockView.later(() -> add(type, picked));
+			BlockView.later(() -> add(type));
 		});
 		button.setId("add_" + type);
 		return button;
@@ -168,6 +172,7 @@ class EffectForm {
 		if (view.editable()) {
 			if (i > 0) header.addChild(view.button(Themes.UP, "ucm.editor.effects.up", () -> move(i, i - 1)).setId(path + ".up"));
 			if (i < count - 1) header.addChild(view.button(Themes.DOWN, "ucm.editor.effects.down", () -> move(i, i + 1)).setId(path + ".down"));
+			if (count < MOST_LAYERS) header.addChild(view.button(COPY, "ucm.editor.effects.duplicate", () -> duplicate(i)).setId(path + ".duplicate"));
 			if (count > 1) header.addChild(view.button(Themes.REMOVE, "ucm.editor.effects.remove", () -> remove(i)).setId(path + ".remove"));
 		}
 		panel.addChild(header);
@@ -790,19 +795,22 @@ class EffectForm {
 		view.file.setHeader("layers", layers);
 	}
 
-	private void add(String type, @Nullable String picked) {
+	private void add(String type) {
 		JsonObject layer = new JsonObject();
 		layer.addProperty("type", type);
-		if (picked != null) layer.addProperty(type, picked);
-		// a one shot with length 0 shows nothing
-		if (type.equals("trail")) layer.addProperty("length", 0.35);
-		if (type.equals("world")) {
-			layer.addProperty("look", "ring");
-			layer.addProperty("length", 0.5);
-		}
-		if (type.equals("screen") || type.equals("entity")) {
-			layer.addProperty("look", "tint");
-			layer.addProperty("length", 0.5);
+		switch (type) {
+			case "sound" -> layer.addProperty("sound", SOUND);
+			case "particle" -> layer.addProperty("particle", PARTICLE);
+			// a one shot with length 0 shows nothing
+			case "trail" -> layer.addProperty("length", 0.35);
+			case "world" -> {
+				layer.addProperty("look", "ring");
+				layer.addProperty("length", 0.5);
+			}
+			case "screen", "entity" -> {
+				layer.addProperty("look", "tint");
+				layer.addProperty("length", 0.5);
+			}
 		}
 		JsonArray layers = layers();
 		layers.add(layer);
@@ -820,6 +828,27 @@ class EffectForm {
 		swap(view.foldedLayers, from, to);
 		swap(view.openMaterials, from, to);
 		write(layers);
+	}
+
+	private void duplicate(int i) {
+		JsonArray layers = layers();
+		JsonArray written = new JsonArray();
+		for (int j = 0; j < layers.size(); j++) {
+			written.add(layers.get(j));
+			if (j == i) written.add(layers.get(j).deepCopy());
+		}
+		spread(view.foldedLayers, i, layers.size());
+		spread(view.openMaterials, i, layers.size());
+		write(written);
+	}
+
+	// the copy starts out folded like the one it came from
+	private static void spread(Set<Integer> marked, int copied, int count) {
+		for (int j = count - 1; j > copied; j--) {
+			if (marked.remove(j)) marked.add(j + 1);
+		}
+		if (marked.contains(copied)) marked.add(copied + 1);
+		else marked.remove(copied + 1);
 	}
 
 	private static void swap(Set<Integer> marked, int from, int to) {

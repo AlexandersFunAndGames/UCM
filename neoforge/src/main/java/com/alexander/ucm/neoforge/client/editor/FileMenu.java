@@ -13,22 +13,29 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
 
 final class FileMenu {
+	static boolean changes(EditorFiles.File file) {
+		return file.editable() && EditorFiles.isScript(ResourceLocation.parse(file.id()));
+	}
+
 	static void file(EditorScreen screen, UIEvent e, EditorFiles.File file) {
 		String id = file.id();
 		TreeBuilder.Menu menu = TreeBuilder.Menu.start();
 		if (EditorFiles.isScript(ResourceLocation.parse(id))) {
-			if (file.editable()) {
-				menu.leaf("ucm.editor.rename", () -> screen.rename(id));
+			if (changes(file)) {
+				menu.leaf("ucm.editor.file.rename", () -> screen.fileOps.rename(id));
 				Component duplicate = file.pack().equals(EditorClient.pack) ? Component.translatable("ucm.editor.file.duplicate")
 					: Component.translatable("ucm.editor.file.duplicate.to", PackPicker.name(EditorClient.pack, false));
-				menu.leaf(duplicate, () -> screen.duplicate(id));
-				menu.leaf("ucm.editor.delete", () -> screen.delete(id));
+				menu.leaf(duplicate, () -> screen.fileOps.duplicate(id));
+				menu.leaf("ucm.editor.file.delete", () -> screen.fileOps.delete(id));
 			} else {
 				Component copy = Component.translatable("ucm.editor.copy_to_pack", PackPicker.name(EditorClient.pack, false));
 				menu.leaf(copy, () -> screen.copyToPack(id));
 			}
 		}
-		menu.leaf("ucm.editor.file.copy_id", () -> Minecraft.getInstance().keyboardHandler.setClipboard(id));
+		menu.leaf("ucm.editor.file.copy_id", () -> {
+			Minecraft.getInstance().keyboardHandler.setClipboard(id);
+			screen.say(Component.translatable("ucm.editor.sounds.copied", id));
+		});
 		open(screen.getModularUI(), e, menu);
 	}
 

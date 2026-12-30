@@ -47,6 +47,8 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import org.lwjgl.glfw.GLFW;
@@ -263,6 +265,11 @@ class BlockView extends ScrollerView {
 	private UIEventListener explain(UIElement element, String path, Supplier<List<Component>> info) {
 		UIEventListener tip = e -> {
 			List<Component> lines = new ArrayList<>(errorLines.getOrDefault(path, List.of()));
+			TextField field = element instanceof IdSearch search ? search.textField : element instanceof TextField text ? text : null;
+			if (field != null && textWidth(Component.literal(field.getValue())) > field.getContentWidth()) {
+				for (FormattedText line : Minecraft.getInstance().font.getSplitter().splitLines(field.getValue(), 200, Style.EMPTY))
+					lines.add(Component.literal(line.getString()));
+			}
 			lines.addAll(info.get());
 			if (!lines.isEmpty()) e.hoverTooltips = new HoverTooltips(lines, null, null, null);
 		};
@@ -383,24 +390,36 @@ class BlockView extends ScrollerView {
 			return true;
 		}
 		if (ctrl && key == GLFW.GLFW_KEY_Z && !shift) {
-			flush();
-			if (file.canUndo()) {
-				file.undo();
-				forgetLayers();
-				edited(true);
-			}
+			undo();
 			return true;
 		}
 		if (ctrl && (key == GLFW.GLFW_KEY_Y || key == GLFW.GLFW_KEY_Z)) {
+			redo();
+			return true;
+		}
+		if (ctrl && key == GLFW.GLFW_KEY_D && selected != null && selected.endsWith("]")) {
 			flush();
-			if (file.canRedo()) {
-				file.redo();
-				forgetLayers();
-				edited(true);
-			}
+			if (!(file.find(selected) instanceof Block block)) return false;
+			new BlockMenu(this).duplicate(selected, block);
 			return true;
 		}
 		return false;
+	}
+
+	void undo() {
+		flush();
+		if (!file.canUndo()) return;
+		file.undo();
+		forgetLayers();
+		edited(true);
+	}
+
+	void redo() {
+		flush();
+		if (!file.canRedo()) return;
+		file.redo();
+		forgetLayers();
+		edited(true);
 	}
 
 	private boolean selecting() {
@@ -597,8 +616,9 @@ class BlockView extends ScrollerView {
 	private UIElement literal(String path, @Nullable Slot slot, NodeType.Input input) {
 		// no validator, a refused keystroke would keep the old value
 		TextField field = variables.field(path, input);
-		field.textFieldStyle(s -> s.placeholder(placeholder(input)));
-		field.layout(l -> l.width(56));
+		Component hint = placeholder(input);
+		field.textFieldStyle(s -> s.placeholder(hint));
+		field.layout(l -> l.width(Math.max(56, textWidth(hint) + 8)));
 		if (file.kind() == ScriptFile.Kind.OVERRIDE && path.equals("replace")) field.layout(l -> l.widthPercent(100));
 		infos.put(path, () -> {
 			Component variable = field.getValue().startsWith("$") ? host.palette().describe(field.getValue()) : null;
@@ -620,6 +640,10 @@ class BlockView extends ScrollerView {
 		field.setId(path);
 		fields.put(path, field);
 		return field;
+	}
+
+	private static int textWidth(Component text) {
+		return Minecraft.getInstance().font.width(text.copy().withStyle(s -> s.withFont(EditorTheme.current().font)));
 	}
 
 	private static Component placeholder(NodeType.Input input) {

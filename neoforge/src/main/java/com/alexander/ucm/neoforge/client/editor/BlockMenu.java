@@ -15,6 +15,10 @@ import javax.annotation.Nullable;
 record BlockMenu(BlockView view) {
 	void open(UIEvent e, String path, Block block) {
 		TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+		if (view.editable() && (view.file.canUndo() || view.file.canRedo())) {
+			history(menu);
+			menu.crossLine();
+		}
 		menu.leaf("ucm.editor.block.copy", view.clipboard::copy);
 		if (view.editable()) {
 			menu.leaf("ucm.editor.block.cut", view.clipboard::cut);
@@ -46,10 +50,16 @@ record BlockMenu(BlockView view) {
 	void openEmpty(UIEvent e, String listPath) {
 		TreeBuilder.Menu menu = TreeBuilder.Menu.start();
 		menu.leaf("ucm.editor.block.paste", () -> view.clipboard.paste(listPath));
+		history(menu);
 		FileMenu.open(view.getModularUI(), e, menu);
 	}
 
-	private void duplicate(String path, Block block) {
+	private void history(TreeBuilder.Menu menu) {
+		if (view.file.canUndo()) menu.leaf("ucm.editor.block.undo", view::undo);
+		if (view.file.canRedo()) menu.leaf("ucm.editor.block.redo", view::redo);
+	}
+
+	void duplicate(String path, Block block) {
 		if (view.refuse(path, block)) return;
 		int open = path.lastIndexOf('[');
 		int next = Integer.parseInt(path.substring(open + 1, path.length() - 1)) + 1;

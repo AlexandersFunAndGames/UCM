@@ -31,6 +31,12 @@ final class Asks {
 	}
 
 	static Dialog confirm(Component message, String action, Runnable onConfirm) {
+		Dialog ask = choice(message, action, onConfirm);
+		ask.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> ask.close()));
+		return ask;
+	}
+
+	private static Dialog choice(Component message, String action, Runnable onConfirm) {
 		Dialog ask = new Dialog();
 		ask.titleBar.setDisplay(false);
 		ask.overlay.layout(l -> l.width(220));
@@ -38,6 +44,15 @@ final class Asks {
 		ask.addButton(new Button().setText(action).setOnClick(e -> {
 			ask.close();
 			onConfirm.run();
+		}));
+		return ask;
+	}
+
+	static Dialog unsaved(Component message, Runnable save, Runnable discard) {
+		Dialog ask = choice(message, "ucm.editor.save", save);
+		ask.addButton(new Button().setText("ucm.editor.discard.confirm").setOnClick(e -> {
+			ask.close();
+			discard.run();
 		}));
 		ask.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> ask.close()));
 		return ask;

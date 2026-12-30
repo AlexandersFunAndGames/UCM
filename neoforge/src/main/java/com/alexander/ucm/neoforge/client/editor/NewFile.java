@@ -69,7 +69,7 @@ class NewFile extends Dialog {
 	}
 
 	@Nullable
-	private static Component queryProblem(String name) {
+	static Component queryProblem(String name) {
 		if (!name.matches("[a-z0-9_]+")) return Component.translatable("ucm.editor.new.query.letters");
 		return Molang.isBuiltIn(name) ? Component.translatable("ucm.editor.new.query.built_in", name) : null;
 	}

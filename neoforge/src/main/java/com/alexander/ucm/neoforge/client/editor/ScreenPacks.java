@@ -67,7 +67,6 @@ class ScreenPacks {
 		screen.leave(() -> {
 			EditorClient.pack = pack;
 			EditorClient.packGone = false;
-			screen.tree.unfold();
 			if (screen.id != null && !screen.tree.has(screen.id)) {
 				screen.loading = null;
 				screen.closeFile();

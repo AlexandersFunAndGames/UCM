@@ -75,11 +75,18 @@ import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
+import java.util.Set;
+
 @Mod(value = Constants.MOD_ID, dist = Dist.CLIENT)
 public class UCMNeoForgeClient {
+	// the mod writes these itself, so the config screen leaves them out
+	private static final Set<String> REMEMBERED = Set.of("tutorial_offered", "tutorial_opened", "tutorial_step",
+		"editor_window_bounds", "preview_window_bounds");
+
 	public UCMNeoForgeClient(IEventBus modEventBus, ModContainer container) {
 		container.registerConfig(ModConfig.Type.CLIENT, UCMClientConfig.SPEC);
-		container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+		container.registerExtensionPoint(IConfigScreenFactory.class, (mod, parent) -> new ConfigurationScreen(mod, parent,
+			(context, key, element) -> REMEMBERED.contains(key) ? null : element));
 		modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> {
 			for (KeyMapping key : LocalMoves.KEYS) event.register(key);
 			event.register(EditorClient.EDITOR_KEY);

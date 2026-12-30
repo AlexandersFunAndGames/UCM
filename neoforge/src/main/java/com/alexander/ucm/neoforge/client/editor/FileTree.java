@@ -3,26 +3,52 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 class FileTree extends TreeList<TreeNode<String, EditorFiles.File>> {
 	static final String OTHERS = "/others";
 
+	// open or folded by pack and path, kept until the game closes
+	private static final Map<String, Boolean> folds = new HashMap<>();
+	private static String revealed = "";
+
+	private final EditorScreen screen;
+	final TextField find = new TextField();
+	// every file, nodes only has the ones the search shows
+	private final Map<String, EditorFiles.File> files = new HashMap<>();
 	private final Map<String, TreeNode<String, EditorFiles.File>> nodes = new HashMap<>();
-	private final Set<String> seen = new HashSet<>();
-	private String revealed = "";
+	private String query = "";
+
+	static void leftWorld() {
+		folds.clear();
+		revealed = "";
+	}
 
 	FileTree(EditorScreen screen) {
+		this.screen = screen;
+		find.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.search")));
+		find.setTextResponder(text -> {
+			query = text.toLowerCase(Locale.ROOT);
+			refresh();
+			reveal(screen.id);
+		});
+		find.setId("file_search");
+		// Delete and F2 only act while this has focus
+		setFocusable(true);
 		getTreeListStyle().hoverTexture(DynamicTexture.of(Themes::picked));
 		setFlattenRoot(true);
 		setClickToExpand(true);
@@ -46,16 +72,17 @@ class FileTree extends TreeList<TreeNode<String, EditorFiles.File>> {
 	}
 
 	boolean has(@Nullable String id) {
-		return nodes.containsKey(id);
+		return files.containsKey(id);
 	}
 
 	@Nullable
 	EditorFiles.File file(@Nullable String id) {
-		return has(id) ? nodes.get(id).getContent() : null;
+		return files.get(id);
 	}
 
 	void refresh() {
 		TreeNode<String, EditorFiles.File> top = new TreeNode<>("");
+		files.clear();
 		nodes.clear();
 		String first = PackPicker.namespace() + ":";
 		Comparator<EditorFiles.File> order = Comparator.comparing((EditorFiles.File file) -> !file.pack().equals(EditorClient.pack))
@@ -63,6 +90,9 @@ class FileTree extends TreeList<TreeNode<String, EditorFiles.File>> {
 			.thenComparing(EditorFiles.File::pack)
 			.thenComparing(file -> !file.id().startsWith(first));
 		for (EditorFiles.File entry : EditorClient.files.stream().map(file -> file.in(EditorClient.pack)).sorted(order).toList()) {
+			files.put(entry.id(), entry);
+			if (!entry.id().toLowerCase(Locale.ROOT).contains(query)
+				&& !FileLabels.file(entry).getString().toLowerCase(Locale.ROOT).contains(query)) continue;
 			ResourceLocation id = ResourceLocation.parse(entry.id());
 			String path = id.getPath(), namespace = id.getNamespace();
 			int slash = path.indexOf('/');
@@ -77,10 +107,33 @@ class FileTree extends TreeList<TreeNode<String, EditorFiles.File>> {
 			folder.addContent(path.substring(slash + 1), entry);
 			nodes.put(entry.id(), folder.getOrCreateChild(path.substring(slash + 1)));
 		}
-		Set<String> open = new HashSet<>();
-		for (TreeNode<String, EditorFiles.File> node : getExpandedNodes()) open.add(path(node));
 		setRoot(top);
-		expandAllNodesIf(top, node -> open.contains(path(node)) || !path(node).startsWith("/" + OTHERS) && seen.add(path(node)));
+		open(top);
+		if (nodes.isEmpty() && !query.isEmpty()) addChild(new Label().setText(Component.translatable("ucm.editor.search.none")));
+	}
+
+	// folded folders get their children opened too, they show once the parent does
+	private void open(TreeNode<String, EditorFiles.File> node) {
+		// other packs start out folded
+		if (!query.isEmpty() || folds.getOrDefault(fold(node), !fold(node).contains("/" + OTHERS))) expandNode(node);
+		for (TreeNode<String, EditorFiles.File> child : node.getChildren()) open(child);
+	}
+
+	@Override
+	public void expandNode(TreeNode<String, EditorFiles.File> node) {
+		// searching unfolds everything, don't remember that
+		if (query.isEmpty() && !node.isLeaf()) folds.put(fold(node), true);
+		super.expandNode(node);
+	}
+
+	@Override
+	public void collapseNode(TreeNode<String, EditorFiles.File> node) {
+		if (query.isEmpty() && isNodeExpanded(node)) folds.put(fold(node), false);
+		super.collapseNode(node);
+	}
+
+	private static String fold(TreeNode<String, EditorFiles.File> node) {
+		return EditorClient.pack + path(node);
 	}
 
 	private static String path(TreeNode<String, EditorFiles.File> node) {
@@ -93,15 +146,23 @@ class FileTree extends TreeList<TreeNode<String, EditorFiles.File>> {
 		return node.parent.getKey().equals(OTHERS) ? node.getKey() : otherPack(node.parent);
 	}
 
-	void unfold() {
-		seen.clear();
-	}
-
 	void reveal(@Nullable String id) {
 		TreeNode<String, EditorFiles.File> node = nodes.get(id);
-		String at = node == null ? "" : path(node);
-		if (!at.equals(revealed)) expandNodeAlongPath(node);
-		revealed = at;
+		if (node != null && query.isEmpty()) {
+			String at = fold(node);
+			if (!at.equals(revealed)) expandNodeAlongPath(node);
+			revealed = at;
+		}
 		setSelected(node == null ? Set.of() : Set.of(node), false);
+	}
+
+	// F2 and Delete, same as the right click menu
+	boolean pressed(int key) {
+		if (key != GLFW.GLFW_KEY_F2 && key != GLFW.GLFW_KEY_DELETE || getSelected().isEmpty()) return false;
+		EditorFiles.File file = getSelected().iterator().next().getContent();
+		if (!FileMenu.changes(file)) return false;
+		if (key == GLFW.GLFW_KEY_F2) screen.fileOps.rename(file.id());
+		else screen.fileOps.delete(file.id());
+		return true;
 	}
 }

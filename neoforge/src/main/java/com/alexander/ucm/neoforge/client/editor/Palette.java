@@ -59,6 +59,7 @@ class Palette extends UIElement {
 			fill();
 		});
 		find.setId("block_search");
+		find.style(s -> s.tooltips(Component.translatable("ucm.editor.palette.search.tooltip")));
 		setId("palette");
 		entries.layout(l -> l.flex(1));
 		// a bar that shows up late leaves wrapped names one line tall

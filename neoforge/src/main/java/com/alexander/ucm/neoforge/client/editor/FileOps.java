@@ -1,0 +1,76 @@
+package com.alexander.ucm.neoforge.client.editor;
+
+import com.alexander.ucm.editor.DamageFiles;
+import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.Starters;
+import com.alexander.ucm.editor.TagFiles;
+import com.alexander.ucm.editor.model.ScriptFile;
+import com.alexander.ucm.neoforge.EditorDeletePayload;
+import com.alexander.ucm.neoforge.EditorRenamePayload;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+record FileOps(EditorScreen screen) {
+	void rename(String from) {
+		screen.blockView.flush();
+		if (screen.waiting() || !screen.tree.has(from)) return;
+		if (from.equals(screen.id) && (screen.dirty || screen.unsent())) {
+			screen.status.setText(Component.translatable("ucm.editor.rename.save_first"));
+			return;
+		}
+		String path = ResourceLocation.parse(from).getPath();
+		String folder = path.substring(0, path.indexOf('/', TagFiles.isTag(path) ? "tags/".length() : 0) + 1);
+		String type = Assets.is(from) ? path.substring(path.lastIndexOf('.')) : "";
+		String old = path.substring(folder.length(), path.length() - type.length());
+		String start = ResourceLocation.parse(from).getNamespace() + ":" + folder;
+		// the regex cap keeps the id inside the packet limit
+		screen.prompt("ucm.editor.rename", old, "[a-z0-9_./-]{0," + (EditorFiles.MAX_ID - start.length() - type.length()) + "}", name -> {
+			if (name.equals(old)) return;
+			Component refused = folder.equals("queries/") ? NewFile.queryProblem(name) : null;
+			if (refused != null) {
+				screen.status.setText(refused);
+				return;
+			}
+			screen.renaming = new EditorRenamePayload(from, start + name + type);
+			screen.refreshButtons();
+			PacketDistributor.sendToServer(screen.renaming);
+		});
+	}
+
+	void delete(String fileId) {
+		if (screen.waiting() || !screen.tree.has(fileId)) return;
+		EditorDeletePayload delete = new EditorDeletePayload(screen.tree.file(fileId).pack(), fileId);
+		Component message = Component.translatable("ucm.editor.delete.confirm", fileId, PackPicker.name(delete.pack(), false));
+		screen.confirm(message, "ucm.editor.delete", () -> PacketDistributor.sendToServer(delete));
+	}
+
+	void duplicate(String fileId) {
+		boolean asset = Assets.is(fileId);
+		int end = asset ? fileId.lastIndexOf('.') : fileId.length();
+		String name = fileId.substring(0, end) + "_copy";
+		String extension = fileId.substring(end);
+		String copy = name + extension;
+		for (int i = 2; screen.tree.has(copy); i++) copy = name + "_" + i + extension;
+		if (copy.length() > EditorFiles.MAX_ID) {
+			screen.status.setText(Component.translatable("ucm.editor.file.duplicate.long"));
+			return;
+		}
+		String free = copy;
+		if (asset) {
+			screen.assets.copy(fileId, free);
+			return;
+		}
+		screen.withOpen(fileId, () -> {
+			screen.blockView.flush();
+			String typed = screen.json.text();
+			String text = screen.file != null && screen.file.kind() == ScriptFile.Kind.TABLE ? TableForm.whole(fileId, typed) : typed;
+			String copied = DamageFiles.isDamageType(free.substring(free.indexOf(':') + 1))
+				? Starters.copiedDamageType(text, ResourceLocation.parse(free)) : text;
+			screen.leave(() -> {
+				screen.open(free, copied);
+				screen.save();
+			});
+		});
+	}
+}

@@ -15,11 +15,15 @@ record BlockClipboard(BlockView view) {
 		view.flush();
 		if (view.selected == null || !(view.file.find(view.selected) instanceof Block block)) return false;
 		Minecraft.getInstance().keyboardHandler.setClipboard(block.encode().toString());
+		view.say(Component.translatable("ucm.editor.block.copied"));
 		return true;
 	}
 
 	void cut() {
-		if (copy()) view.remove(view.selected);
+		if (!copy()) return;
+		view.remove(view.selected);
+		// removing clears the status
+		view.say(Component.translatable("ucm.editor.block.copied"));
 	}
 
 	// ctrl v in a value field or the open block list, any other text pastes as usual

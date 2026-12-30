@@ -9,11 +9,8 @@ import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
 import java.util.List;
-import java.util.Set;
 
 final class FileLabels {
-	private static final Set<String> NAMED_FOLDERS = Set.of("lang", "damage_type", "queries", "particles", "effects", "states");
-
 	static Component colored(TreeNode<String, EditorFiles.File> node) {
 		String pack = FileTree.otherPack(node);
 		if (node.getContent() != null ? !node.getContent().editable() : pack != null && !PackPicker.isListed(pack)) {
@@ -25,8 +22,10 @@ final class FileLabels {
 	}
 
 	static Component label(TreeNode<String, EditorFiles.File> node) {
-		EditorFiles.File entry = node.getContent();
-		if (entry == null) return folder(node);
+		return node.getContent() == null ? folder(node) : file(node.getContent());
+	}
+
+	static Component file(EditorFiles.File entry) {
 		Component name = name(ResourceLocation.parse(entry.id()).getPath());
 		boolean readOnly = !entry.editable() && PackPicker.isListed(entry.pack());
 		if (readOnly && entry.errors() > 0) return Component.translatable("ucm.editor.file.read_only_errors", name, entry.errors());
@@ -43,7 +42,8 @@ final class FileLabels {
 			return PackPicker.isListed(key) ? name : Component.translatable("ucm.editor.file.read_only", name);
 		}
 		String folder = key.substring(Math.max(key.lastIndexOf('/'), key.lastIndexOf(':')) + 1);
-		return NAMED_FOLDERS.contains(folder) ? Component.translatable("ucm.editor.folder." + folder) : Component.literal(folder);
+		// namespaces have no colon
+		return key.contains(":") ? Component.translatableWithFallback("ucm.editor.folder." + folder, folder) : Component.literal(folder);
 	}
 
 	static Component result(EditorFiles.Result result, FileTree tree, @Nullable EditorRenamePayload renaming) {
