@@ -302,6 +302,19 @@ public class GoalTests {
 	}
 
 	@GameTest(template = "empty", timeoutTicks = 60)
+	public static void canStartCalculatesFirst(GameTestHelper helper) {
+		Scripts scripts = load(helper, "goals/math", """
+			{"entities": "minecraft:pig", "priority": 0,
+				"can_start": {"type": "do_then", "do": [{"type": "let", "name": "x", "value": 2}],
+					"then": {"type": "greater", "a": "$x", "b": 1}},
+				"start": [%s]}""".formatted(counter("goal_starts")));
+		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
+		Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
+		replace(pig, scripts);
+		helper.succeedWhen(() -> helper.assertTrue(count(pig, "goal_starts") > 0, "never started"));
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 60)
 	public static void reapplyKeepsGoalRunning(GameTestHelper helper) {
 		String priority = "{\"entities\": \"minecraft:pig\", \"set_priority\": {\"ucmgametest:goals/hold\": %d}}";
 		Scripts scripts = load(helper, "goals/hold", """

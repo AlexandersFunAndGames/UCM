@@ -27,6 +27,13 @@ public final class Triggers {
 	public static final Trigger.Var HURT_SOURCE = ENTITY_HURT.input("source", ValueType.STRING);
 	public static final Trigger.Var HURT_AMOUNT = ENTITY_HURT.output("amount", ValueType.NUMBER);
 
+	public static final Trigger ENTITY_DAMAGED = new Trigger(ValueType.LIVING);
+	public static final Trigger.Var DAMAGED_ATTACKER = ENTITY_DAMAGED.input("attacker", ValueType.ENTITY);
+	public static final Trigger.Var DAMAGED_DIRECT = ENTITY_DAMAGED.input("direct", ValueType.ENTITY);
+	public static final Trigger.Var DAMAGED_SOURCE = ENTITY_DAMAGED.input("source", ValueType.STRING);
+	public static final Trigger.Var DAMAGED_AMOUNT = ENTITY_DAMAGED.input("amount", ValueType.NUMBER);
+	public static final Trigger.Var DAMAGED_INCOMING = ENTITY_DAMAGED.input("incoming", ValueType.NUMBER);
+
 	public static final Trigger ENTITY_ATTACK = Trigger.cancellable(ValueType.LIVING);
 	public static final Trigger.Var ATTACK_TARGET = ENTITY_ATTACK.input("target", ValueType.LIVING);
 	public static final Trigger.Var ATTACK_DIRECT = ENTITY_ATTACK.input("direct", ValueType.ENTITY);
@@ -56,6 +63,7 @@ public final class Triggers {
 		registry.accept(Constants.id("world_data_set"), WORLD_DATA_SET);
 		registry.accept(Constants.id("world_data_removed"), WORLD_DATA_REMOVED);
 		registry.accept(Constants.id("entity_hurt"), ENTITY_HURT);
+		registry.accept(Constants.id("entity_damaged"), ENTITY_DAMAGED);
 		registry.accept(Constants.id("entity_attack"), ENTITY_ATTACK);
 		registry.accept(Constants.id("entity_death"), ENTITY_DEATH);
 		registry.accept(Constants.id("target_change"), TARGET_CHANGE);

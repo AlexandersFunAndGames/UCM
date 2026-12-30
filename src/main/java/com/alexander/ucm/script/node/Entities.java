@@ -156,6 +156,16 @@ public final class Entities {
 			(Entity e, double y) -> setMotion(e, e.getDeltaMovement().with(Direction.Axis.Y, y))).limit(MAX_MOTION));
 		p.accept("motion_z", Property.number(ENTITY, (Entity e) -> e.getDeltaMovement().z,
 			(Entity e, double z) -> setMotion(e, e.getDeltaMovement().with(Direction.Axis.Z, z))).limit(MAX_MOTION));
+		p.accept("forward_speed", Property.number(ENTITY, (Entity e) -> {
+			Vec3 moved = moved(e);
+			float yaw = headYaw(e);
+			return moved.z * Mth.cos(yaw) - moved.x * Mth.sin(yaw);
+		}, null));
+		p.accept("sideways_speed", Property.number(ENTITY, (Entity e) -> {
+			Vec3 moved = moved(e);
+			float yaw = headYaw(e);
+			return -moved.x * Mth.cos(yaw) - moved.z * Mth.sin(yaw);
+		}, null));
 		p.accept("on_ground", Property.bool(ENTITY, Entity::onGround, null));
 		p.accept("no_gravity", Property.bool(ENTITY, Entity::isNoGravity, Entity::setNoGravity));
 		p.accept("is_baby", Property.bool(LIVING, LivingEntity::isBaby, null));
@@ -219,6 +229,15 @@ public final class Entities {
 		p.accept("vehicle", Property.of(ENTITY, ENTITY, Entity::getVehicle, null));
 		p.accept("level", Property.of(ENTITY, LEVEL, Entity::level, null));
 		for (Behavior behavior : Behavior.values()) p.accept(behavior.id(), override(behavior));
+	}
+
+	// the client only knows the real movement from how far it got
+	private static Vec3 moved(Entity e) {
+		return e.level().isClientSide ? new Vec3(e.getX() - e.xo, 0, e.getZ() - e.zo) : e.getKnownMovement();
+	}
+
+	private static float headYaw(Entity e) {
+		return (e instanceof LivingEntity living ? living.getYHeadRot() : e.getYRot()) * Mth.DEG_TO_RAD;
 	}
 
 	private static Property override(Behavior b) {

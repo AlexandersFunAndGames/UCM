@@ -35,7 +35,7 @@ import java.util.Map;
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
 public class CombatTriggerTests {
-	private static final List<Trigger> COMBAT = List.of(Triggers.ENTITY_HURT, Triggers.ENTITY_ATTACK, Triggers.ENTITY_DEATH, Triggers.TARGET_CHANGE);
+	private static final List<Trigger> COMBAT = List.of(Triggers.ENTITY_HURT, Triggers.ENTITY_DAMAGED, Triggers.ENTITY_ATTACK, Triggers.ENTITY_DEATH, Triggers.TARGET_CHANGE);
 
 	private static ResourceLocation id(String path) {
 		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
@@ -284,6 +284,23 @@ public class CombatTriggerTests {
 		helper.assertTrue(!pig.isNoGravity(), "event ran for a hit the i-frames ate");
 		with(helper, scripts, () -> pig.hurt(sources.generic(), 6));
 		helper.assertTrue(pig.isNoGravity(), "event skipped a hit stronger than the last one");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void damageDealt(GameTestHelper helper) {
+		Scripts scripts = load(helper, "events/dealt", """
+			{"trigger": "entity_damaged", "entities": "minecraft:zombie", "actions": [
+				{"type": "set", "property": "frozen_time", "of": "$this",
+					"value": {"type": "add", "a": {"type": "get", "property": "frozen_time", "of": "$this"}, "b": 1}},
+				{"type": "set", "property": "air", "of": "$this", "value": "$incoming"},
+				{"type": "set", "property": "fall_distance", "of": "$this", "value": "$amount"}]}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		zombie.getAttribute(Attributes.ARMOR).setBaseValue(20);
+		with(helper, scripts, () -> zombie.hurt(helper.getLevel().damageSources().cactus(), 10));
+		helper.assertValueEqual(1, zombie.getTicksFrozen(), "fired once");
+		helper.assertValueEqual(10, zombie.getAirSupply(), "incoming");
+		helper.assertTrue(zombie.fallDistance > 0 && zombie.fallDistance < 10, "amount " + zombie.fallDistance);
 		helper.succeed();
 	}
 

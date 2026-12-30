@@ -751,18 +751,24 @@ public final class Rows extends Draft {
 				JsonElement item = list.get(i);
 				list.set(i, renamed(item, from, to));
 				// after this let, the name is its own variable
-				if (item instanceof JsonObject block && isLet(type(block)) && names(block).contains(from)) break;
+				if (redeclares(item, from)) break;
 			}
 		}
 		if (json instanceof JsonObject object) {
 			NodeType type = type(object);
 			boolean own = names(object).contains(from);
 			object.asMap().replaceAll((key, value) -> {
-				boolean shadowed = own && type.sees(key);
+				// the then of do_then reads what do declared
+				boolean shadowed = own && type.sees(key) || key.equals("then") && object.get("do") instanceof JsonArray body
+					&& body.asList().stream().anyMatch(item -> redeclares(item, from));
 				return isMeta(object, key) || shadowed ? value : renamed(value, from, to);
 			});
 		}
 		return json;
+	}
+
+	private static boolean redeclares(JsonElement item, String name) {
+		return item instanceof JsonObject block && isLet(type(block)) && names(block).contains(name);
 	}
 
 	private static Set<String> declared(JsonElement json) {

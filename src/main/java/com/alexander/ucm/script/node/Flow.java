@@ -109,6 +109,9 @@ final class Flow {
 		r.accept("select", NodeType.value(ANY).in("condition", BOOLEAN).in("then", ANY).in("else", ANY)
 			.output(a -> ValueType.common(a.type("then"), a.type("else")))
 			.build(Flow::select));
+		r.accept("do_then", NodeType.value(ANY).actions("do").in("then", ANY).sees("then").acts()
+			.output(a -> a.type("then"))
+			.build(Flow::doThen));
 		r.accept("value", NodeType.value(ANY).in("value", ANY)
 			.output(a -> a.type("value"))
 			.build(a -> a.node("value", a.expected())));
@@ -149,6 +152,27 @@ final class Flow {
 		}
 		ValueNode<?> then = a.value("then"), otherwise = a.value("else");
 		return (ValueNode<Object>) c -> condition.eval(c) ? then.eval(c) : otherwise.eval(c);
+	}
+
+	// "then" is compiled in the same scope, it can read what "do" declared
+	private static Node doThen(Args a) {
+		a.push();
+		ActionNode first = a.statements("do");
+		Node then = a.node("then", a.expected());
+		a.pop();
+		if (then instanceof NumberNode number) return (NumberNode) c -> {
+			first.run(c);
+			return number.eval(c);
+		};
+		if (then instanceof BoolNode bool) return (BoolNode) c -> {
+			first.run(c);
+			return bool.eval(c);
+		};
+		ValueNode<?> value = (ValueNode<?>) then;
+		return (ValueNode<Object>) c -> {
+			first.run(c);
+			return value.eval(c);
+		};
 	}
 
 	private static NumberNode command(Args a) {

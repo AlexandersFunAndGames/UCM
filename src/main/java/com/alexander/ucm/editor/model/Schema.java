@@ -773,15 +773,13 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		for (int i = 0; i < cursor.path().size(); i++) {
 			Cursor.Tree tree = cursor.stack().get(i);
 			if (cursor.path().get(i) instanceof Integer index) {
-				for (int item = 0; item < index; item++) {
-					if (tree.get(item) instanceof Cursor.Tree node && "let".equals(node.string("type")) && node.string("name") != null) {
-						vars.put(node.string("name"), output(node.get("value"), vars).toString());
-					}
-				}
+				lets(tree, index, vars);
 				continue;
 			}
 			NodeType type = nodeType(tree);
 			if (type == null || !type.sees((String) cursor.path().get(i))) continue;
+			// do_then's value also sees what its actions made
+			if ("then".equals(cursor.path().get(i)) && tree.get("do") instanceof Cursor.Tree steps) lets(steps, steps.keys().size(), vars);
 			type.locals().forEach((name, local) -> vars.put(name, local.toString()));
 			for (NodeType.Input input : type.inputs()) {
 				if (input.kind() != NodeType.InputKind.NAME) continue;
@@ -795,6 +793,14 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 					default -> ValueType.ANY;
 				};
 				vars.put(name, var.toString());
+			}
+		}
+	}
+
+	private void lets(Cursor.Tree list, int end, Map<String, String> vars) {
+		for (int i = 0; i < end; i++) {
+			if (list.get(i) instanceof Cursor.Tree node && "let".equals(node.string("type")) && node.string("name") != null) {
+				vars.put(node.string("name"), output(node.get("value"), vars).toString());
 			}
 		}
 	}

@@ -104,6 +104,10 @@ class CompletionTests {
 				{"state": {"hit": "boolean"}, "tick": [{"type": "repeat", "count": 1, "index": "i",
 					"do": [{"type": "let", "name": "n", "value": "$|"}]}]}""");
 		assertTrue(goal.containsAll(List.of("$target", "$time", "$phase", "$hit", "$i")), goal.toString());
+		List<String> then = names("events/a", """
+				{"actions": [{"type": "let", "name": "n", "value": {"type": "do_then",
+					"do": [{"type": "let", "name": "x", "value": 2}], "then": "$|"}}]}""");
+		assertTrue(then.contains("$x"), then.toString());
 		assertEquals(List.of("id", "meta"), names("events/a", "{\"actions\": [{\"type\": \"cancel\", |}]}"));
 		assertTrue(names("events/a", "{\"actions\": [{\"type\": \"set\", \"property\": \"|\"}]}").contains("health"));
 		assertTrue(names("events/a", "{\"actions\": [{\"type\": \"play_sound\", \"source\": \"|\"}]}").contains("hostile"));

@@ -49,6 +49,24 @@ public class PropertyTests {
 		helper.succeed();
 	}
 
+	@GameTest(template = "empty")
+	public static void movementFollowsTheLook(GameTestHelper helper) {
+		Scripts scripts = Scripts.load(Map.<ResourceLocation, JsonElement>of(id("functions/forward"), JsonParser.parseString("""
+				{"params": {"e": "entity"}, "returns": "number", "value": {"type": "get", "property": "forward_speed", "of": "$e"}}"""),
+			id("functions/sideways"), JsonParser.parseString("""
+				{"params": {"e": "entity"}, "returns": "number", "value": {"type": "get", "property": "sideways_speed", "of": "$e"}}""")),
+			Side.SERVER, helper.getLevel().registryAccess());
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		zombie.setYHeadRot(0);
+		zombie.setDeltaMovement(0, 0, 0.2);
+		helper.assertTrue((double) call(helper, scripts, "forward", zombie) > 0.19, "forward");
+		helper.assertTrue(Math.abs((double) call(helper, scripts, "sideways", zombie)) < 0.001, "not sideways");
+		// facing south, west is on the right
+		zombie.setDeltaMovement(-0.2, 0, 0);
+		helper.assertTrue((double) call(helper, scripts, "sideways", zombie) > 0.19, "right");
+		helper.succeed();
+	}
+
 	// a position packet would hold the player until the client confirms it
 	@GameTest(template = "empty")
 	public static void turningAPlayerKeepsMotion(GameTestHelper helper) {

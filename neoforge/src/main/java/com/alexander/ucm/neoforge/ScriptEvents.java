@@ -20,6 +20,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
@@ -31,6 +32,7 @@ final class ScriptEvents {
 		// LOWEST so joins another mod cancels never reach scripts
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, EntityJoinLevelEvent.class, ScriptEvents::join);
 		NeoForge.EVENT_BUS.addListener(LivingIncomingDamageEvent.class, ScriptEvents::damage);
+		NeoForge.EVENT_BUS.addListener(LivingDamageEvent.Post.class, ScriptEvents::damaged);
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, LivingDeathEvent.class, ScriptEvents::death);
 		NeoForge.EVENT_BUS.addListener(LivingChangeTargetEvent.class, ScriptEvents::changeTarget);
 	}
@@ -131,6 +133,19 @@ final class ScriptEvents {
 
 	private static void setAmount(LivingIncomingDamageEvent event, double amount) {
 		event.setAmount((float) Math.max(0, amount));
+	}
+
+	private static void damaged(LivingDamageEvent.Post event) {
+		LivingEntity victim = event.getEntity();
+		Frame frame = Triggers.ENTITY_DAMAGED.frame(victim);
+		if (frame == null) return;
+		DamageSource source = event.getSource();
+		frame.obj(Triggers.DAMAGED_ATTACKER.slot(), source.getEntity());
+		frame.obj(Triggers.DAMAGED_DIRECT.slot(), source.getDirectEntity());
+		frame.obj(Triggers.DAMAGED_SOURCE.slot(), source.typeHolder().getRegisteredName());
+		frame.num(Triggers.DAMAGED_AMOUNT.slot(), event.getNewDamage());
+		frame.num(Triggers.DAMAGED_INCOMING.slot(), event.getOriginalDamage());
+		Triggers.ENTITY_DAMAGED.fire(victim, frame, UCMConfig.STEP_BUDGET.getAsInt());
 	}
 
 	private static void death(LivingDeathEvent event) {
