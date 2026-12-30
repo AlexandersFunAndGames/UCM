@@ -33,7 +33,7 @@ interface Preview {
 
 		// override drops the vanilla pose, unkeyed channels keep what plays along
 		private static Vector3f rest(Animation animation, String bone, Kind kind, Vector3f initial, Vector3f vanilla, Vector3f under) {
-			if (!animation.override()) return new Vector3f(under);
+			if (!animation.overrides(bone)) return new Vector3f(under);
 			Animation.Bone keys = animation.bones().get(bone);
 			if (keys != null && kind.of(keys) != null) return new Vector3f(initial);
 			return new Vector3f(initial).add(under).sub(vanilla);
@@ -58,6 +58,10 @@ interface Preview {
 	Map<String, String> parents();
 
 	default Set<String> doubles() {
+		return Set.of();
+	}
+
+	default Set<String> outer() {
 		return Set.of();
 	}
 

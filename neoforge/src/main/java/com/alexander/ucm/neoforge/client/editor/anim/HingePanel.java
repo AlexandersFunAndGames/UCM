@@ -13,6 +13,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 
 final class HingePanel extends UIElement {
 	private final AnimationScreen screen;
@@ -21,6 +23,7 @@ final class HingePanel extends UIElement {
 	private final UIElement settings = new UIElement();
 	private final Points points = new Points();
 	private final Along along = new Along();
+	private final Still still = new Still();
 	private final Button move = new Button(), bake = new Button();
 	private final Label pose = new Label();
 
@@ -36,12 +39,12 @@ final class HingePanel extends UIElement {
 		AnimationScreen.roll(bake);
 		pose.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		pose.setText("ucm.animator.hinge.pose").layout(l -> l.widthPercent(100));
-		settings.layout(l -> l.widthPercent(100).gapAll(3)).addChildren(row("point", points, move), row("along", along), bake, pose);
+		settings.layout(l -> l.widthPercent(100).gapAll(3)).addChildren(row("point", 36, points, move), row("along", 72, along), row("still", 72, still), bake, pose);
 		layout(l -> l.widthPercent(100).gapAll(3).marginTop(4)).addChildren(on, settings);
 	}
 
-	private static UIElement row(String name, UIElement... parts) {
-		UIElement label = AnimationScreen.roll(new Label()).setText("ucm.animator.hinge." + name).layout(l -> l.width(36));
+	private static UIElement row(String name, int width, UIElement... parts) {
+		UIElement label = AnimationScreen.roll(new Label()).setText("ucm.animator.hinge." + name).layout(l -> l.width(width));
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3))
 			.addChild(label).addChildren(parts);
 	}
@@ -55,12 +58,19 @@ final class HingePanel extends UIElement {
 		settings.setDisplay(open);
 		if (!open) return;
 		points.name(hinges.name());
-		List<Component> names = hinges.picked().stream().map(Preview::name).toList();
-		along.name(names.isEmpty() ? Component.translatable("ucm.animator.hinge.along.none") : ComponentUtils.formatList(names, Component.literal(", ")));
+		along.name(listed(hinges.picked(), "ucm.animator.hinge.along.none"));
+		still.name(listed(hinges.pickedStill(), "ucm.animator.hinge.still.none"));
 		Themes.mark(move, hinges.isMoving());
 		boolean can = hinges.canBake();
 		bake.setActive(can).style(s -> s.tooltips(Component.translatable(can ? "ucm.animator.hinge.bake.tooltip" : "ucm.animator.hinge.bake.none")));
-		pose.setDisplay(screen.mob() != null && !screen.animation().override() && screen.animation().copyOf() == null);
+		boolean adds = Stream.of(List.of(screen.bone()), hinges.along(), hinges.still()).flatMap(List::stream)
+			.anyMatch(bone -> !screen.animation().overrides(bone));
+		pose.setDisplay(screen.mob() != null && adds && screen.animation().copyOf() == null);
+	}
+
+	private static Component listed(Set<String> bones, String none) {
+		if (bones.isEmpty()) return Component.translatable(none);
+		return ComponentUtils.formatList(bones.stream().map(Preview::name).toList(), Component.literal(", "));
 	}
 
 	private final class Points extends SearchList {
@@ -93,6 +103,26 @@ final class HingePanel extends UIElement {
 				if (!matches(name.getString() + " " + bone)) continue;
 				row(name, bone, hinges.picked().contains(bone), 2, () -> {
 					hinges.attach(bone);
+					show();
+				});
+			}
+		}
+	}
+
+	private final class Still extends SearchList {
+		Still() {
+			button.style(s -> s.tooltips(Component.translatable("ucm.animator.hinge.still.tooltip")));
+			button.layout(l -> l.widthPercent(100));
+			layout(l -> l.flex(1).minWidth(0)).addChild(button);
+		}
+
+		@Override
+		protected void fill() {
+			for (String bone : hinges.holdable()) {
+				Component name = Preview.name(bone);
+				if (!matches(name.getString() + " " + bone)) continue;
+				row(name, bone, hinges.pickedStill().contains(bone), 2, () -> {
+					hinges.hold(bone);
 					show();
 				});
 			}

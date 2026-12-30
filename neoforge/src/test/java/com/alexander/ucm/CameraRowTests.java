@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class CameraRowTests {
 	private static final ResourceLocation FILE = ResourceLocation.parse("ucmtest:animations/slam");
-	private static final Animation SLAM = new Animation(ResourceLocation.parse("ucmtest:slam"), 2, Animation.Loop.ONCE, false, Map.of(), null, false, null);
+	private static final Animation SLAM = new Animation(ResourceLocation.parse("ucmtest:slam"), 2, Animation.Loop.ONCE, false, Map.of(), null, false, null, Map.of());
 
 	private static List<AnimationCamera> parse(String json, List<LoadError> errors) {
 		return AnimationCamera.parse(SLAM, JsonParser.parseString(json), new Where(FILE, "camera"), new Parser(FILE, errors), errors);

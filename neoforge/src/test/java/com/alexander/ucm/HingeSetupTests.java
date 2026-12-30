@@ -46,6 +46,27 @@ class HingeSetupTests {
 	}
 
 	@Test
+	void aBoneIsAlongOrStillButNotBoth() {
+		HingeSetups setups = new HingeSetups();
+		setups.attach("body", "head");
+		setups.hold("body", "head");
+		assertEquals(List.of(), List.copyOf(setups.along("body")));
+		assertEquals(List.of("head"), List.copyOf(setups.still("body")));
+
+		setups.undo();
+		assertEquals(List.of("head"), List.copyOf(setups.along("body")));
+		assertEquals(List.of(), List.copyOf(setups.still("body")));
+		setups.redo();
+
+		setups.attach("body", "head");
+		assertEquals(List.of(), List.copyOf(setups.still("body")));
+		setups.hold("body", "head");
+		setups.hold("body", "head");
+		assertEquals(List.of(), List.copyOf(setups.still("body")));
+		assertEquals(List.of(), List.copyOf(setups.along("body")));
+	}
+
+	@Test
 	void olderStepsWaitBehindANewAnimation() {
 		HingeSetups setups = new HingeSetups();
 		setups.on("body", true);

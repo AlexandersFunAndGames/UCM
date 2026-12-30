@@ -43,11 +43,15 @@ final class Drafts {
 	private record Source(ResourceLocation file, String name, Animation animation) {
 	}
 
+	private record Posed(Animation base, Animation animation) {
+	}
+
 	// test values of queries, by name, gone with the editor
 	final Map<String, Float> tests = new HashMap<>();
 	final Saving saving = new Saving(this);
 	private final Map<ResourceLocation, Clip> clips = new HashMap<>();
 	private final Map<ResourceLocation, Rows> rows = new HashMap<>();
+	private final Map<ResourceLocation, Posed> posed = new HashMap<>();
 	private final Map<ResourceLocation, JsonObject> sections = new HashMap<>();
 	private final Map<ResourceLocation, List<LoadError>> errors = new HashMap<>();
 	private final Set<ResourceLocation> asked = new HashSet<>();
@@ -390,7 +394,22 @@ final class Drafts {
 	@Nullable
 	Animation shown(ResourceLocation id) {
 		Clip open = originals.containsKey(id) ? original(id).clip() : clips.get(id);
-		return open == null ? ClientAnimations.animation(id) : open.animation();
+		return open == null ? ClientAnimations.animation(id) : posed(open.animation());
+	}
+
+	// pose modes are in the rows, the clip doesn't have them
+	Animation posed(Animation animation) {
+		Rows open = rows.get(animation.id());
+		Animation loaded = open == null ? ClientAnimations.animation(animation.id()) : null;
+		if (open == null && loaded == null) return animation;
+		Map<String, Boolean> poses = open != null ? open.poses() : loaded.poses();
+		// the preview only samples again for a new instance
+		Posed last = posed.get(animation.id());
+		if (last == null || last.base != animation || !last.animation.poses().equals(poses)) {
+			last = new Posed(animation, animation.posed(poses));
+			posed.put(animation.id(), last);
+		}
+		return last.animation;
 	}
 
 	@Nullable

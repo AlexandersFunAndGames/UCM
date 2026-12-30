@@ -26,8 +26,8 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 	List<AnimationHitbox.Source> hitboxes, Map<ResourceLocation, List<AnimationMovement>> movements,
 	Map<ResourceLocation, List<AnimationWindow>> windows, Map<ResourceLocation, List<AnimationStop>> stops, Map<ResourceLocation, List<AnimationSkip>> skips,
 	Map<ResourceLocation, List<AnimationCarry>> carries, Map<ResourceLocation, AnimationValues> values, Map<ResourceLocation, PlayRows.Source> perPlay) {
-	private static final Set<String> KEYS = Set.of("events", "ticks", "hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "effects", "contacts", "values");
-	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "effects", "contacts", "values");
+	private static final Set<String> KEYS = Set.of("events", "ticks", "hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "effects", "contacts", "values", "poses");
+	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "effects", "contacts", "values", "poses");
 	private static final Set<String> HITBOX_SENT = HitboxRow.KEYS.stream().filter(key -> !key.equals("actions") && !key.equals("target")).collect(Collectors.toUnmodifiableSet());
 
 	public static AnimationRows parse(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, Set<ResourceLocation> keys,

@@ -48,7 +48,7 @@ final class PreviewMob implements Preview {
 	private Map<String, Bone> found = Map.of();
 	private List<String> bones = List.of();
 	private Map<String, String> parents = Map.of();
-	private Set<String> doubles = Set.of();
+	private Set<String> doubles = Set.of(), outer = Set.of();
 	@Nullable
 	private Component problem;
 	@Nullable
@@ -108,6 +108,11 @@ final class PreviewMob implements Preview {
 	}
 
 	@Override
+	public Set<String> outer() {
+		return outer;
+	}
+
+	@Override
 	public boolean isPosed() {
 		return !posed.isEmpty();
 	}
@@ -139,7 +144,7 @@ final class PreviewMob implements Preview {
 
 	private List<Playing> playing(List<Animation> along, Animation animation, long start, float speed) {
 		return Stream.concat(along.stream(), Stream.of(animation.hold()))
-			.map(each -> isRecorded(each) ? new Animation(each.id(), each.length(), each.loop(), each.override(), each.bones(), null, false, null) : each)
+			.map(each -> isRecorded(each) ? new Animation(each.id(), each.length(), each.loop(), each.override(), each.bones(), null, false, null, each.poses()) : each)
 			.map(each -> new Playing(each, start, speed, 0, 20).with(null, drafts.values(each.id()))).toList();
 	}
 
@@ -188,6 +193,7 @@ final class PreviewMob implements Preview {
 			found = drawn.bones();
 			parents = drawn.parents();
 			doubles = drawn.doubles();
+			outer = drawn.outer();
 			Stream<String> parts = found.keySet().stream()
 				.sorted(Comparator.comparing((String bone) -> bone.equals("hat") || doubles.contains(bone)).thenComparing(Comparator.naturalOrder()));
 			bones = Stream.concat(parts,

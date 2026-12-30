@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public record Animation(ResourceLocation id, float length, Loop loop, boolean override, Map<String, Bone> bones, @Nullable Original copyOf, boolean replaces,
-		@Nullable ResourceLocation state) {
+		@Nullable ResourceLocation state, Map<String, Boolean> poses) {
 	public record Original(ResourceLocation file, String animation) {
 		public boolean recorded() {
 			return !file.getPath().endsWith(".json");
@@ -72,7 +72,15 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 	}
 
 	public Animation with(Loop loop) {
-		return loop == this.loop ? this : new Animation(id, length, loop, override, bones, copyOf, replaces, state);
+		return loop == this.loop ? this : new Animation(id, length, loop, override, bones, copyOf, replaces, state, poses);
+	}
+
+	public Animation posed(Map<String, Boolean> poses) {
+		return poses.equals(this.poses) ? this : new Animation(id, length, loop, override, bones, copyOf, replaces, state, poses);
+	}
+
+	public boolean overrides(String bone) {
+		return poses.getOrDefault(bone, override);
 	}
 
 	public float wrap(float seconds) {

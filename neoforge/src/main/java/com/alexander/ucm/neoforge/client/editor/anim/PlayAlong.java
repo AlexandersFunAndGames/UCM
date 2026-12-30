@@ -47,7 +47,7 @@ final class PlayAlong {
 	List<Animation> playing(float seconds) {
 		List<Animation> playing = new ArrayList<>();
 		for (ResourceLocation id : on) {
-			Animation animation = screen.drafts.clip(id).animation();
+			Animation animation = screen.drafts.posed(screen.drafts.clip(id).animation());
 			boolean once = animation.loop() == Animation.Loop.ONCE;
 			if (once && seconds > animation.length()) continue;
 			playing.add(once ? animation.hold() : animation);

@@ -20,12 +20,17 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-public record Hinge(Clip clip, String bone, Vector3f point, List<String> along, Function<Float, Map<String, Joint>> poses, Map<Key, Baked> baked) {
+public record Hinge(Clip clip, String bone, Vector3f point, List<String> along, List<String> still,
+		Function<Float, Map<String, Joint>> poses, Map<Key, Baked> baked) {
 	private static final float STEP = 0.025F, MOST_OFF = 0.1F, MOST_TURNED = 0.5F;
 
 	// ModelPart pixels and radians, parent maps to the scene
 	public record Joint(Matrix4f parent, Vector3f restPosition, Vector3f restRotation, Vector3f position, Vector3f rotation) {
 		private Joint at(Vector3f position, Vector3f rotation) {
+			return new Joint(parent, restPosition, restRotation, position, rotation);
+		}
+
+		private Joint under(Matrix4f parent) {
 			return new Joint(parent, restPosition, restRotation, position, rotation);
 		}
 
@@ -78,7 +83,7 @@ public record Hinge(Clip clip, String bone, Vector3f point, List<String> along, 
 	}
 
 	private List<Track> tracks() {
-		return Stream.concat(Stream.of(bone), along.stream())
+		return Stream.of(List.of(bone), along, still).flatMap(List::stream)
 			.flatMap(name -> Stream.of(new Track(name, Kind.ROTATION), new Track(name, Kind.POSITION)))
 			.toList();
 	}
@@ -98,8 +103,15 @@ public record Hinge(Clip clip, String bone, Vector3f point, List<String> along, 
 			Joint joint = from.get(other);
 			Matrix4f held = new Matrix4f(back).mul(joint.matrix());
 			for (int i = 1; i <= steps; i++) {
-				Joint part = start.at(end.position, new Vector3f(start.rotation).lerp(end.rotation, (float) i / steps));
-				joint = joint.moved(part.matrix().mul(held), joint.rotation);
+				joint = joint.moved(part(start, end, (float) i / steps).matrix().mul(held), joint.rotation);
+			}
+			put(values, other, joint);
+		}
+		for (String other : still) {
+			Joint joint = from.get(other);
+			Matrix4f there = joint.matrix(), above = new Matrix4f(back).mul(joint.parent);
+			for (int i = 1; i <= steps; i++) {
+				joint = joint.under(part(start, end, (float) i / steps).matrix().mul(above)).moved(there, joint.rotation);
 			}
 			put(values, other, joint);
 		}
@@ -107,6 +119,10 @@ public record Hinge(Clip clip, String bone, Vector3f point, List<String> along, 
 			pin(time);
 			write(values, time);
 		});
+	}
+
+	private static Joint part(Joint start, Joint end, float done) {
+		return start.at(end.position, new Vector3f(start.rotation).lerp(end.rotation, done));
 	}
 
 	private static void put(Map<Track, Vector3f> values, String name, Joint joint) {
@@ -198,7 +214,7 @@ public record Hinge(Clip clip, String bone, Vector3f point, List<String> along, 
 		TreeMap<Float, Map<String, Joint>> seen = new TreeMap<>();
 		for (float time : grid) seen.put(time, poses.apply(time));
 		// some renderers don't draw every bone all the time
-		if (seen.values().stream().anyMatch(pose -> pose.size() <= along.size())) return "hidden";
+		if (seen.values().stream().anyMatch(pose -> pose.size() <= along.size() + still.size())) return "hidden";
 		List<Float> at = List.copyOf(grid);
 		List<Map<Track, Vector3f>> wanted = wanted(at, seen);
 		if (off(wanted.getLast(), values(seen.get(to))) > 1) return "too_far";
@@ -230,17 +246,10 @@ public record Hinge(Clip clip, String bone, Vector3f point, List<String> along, 
 		Joint first = seen.firstEntry().getValue().get(bone), last = seen.lastEntry().getValue().get(bone);
 		Map<String, TreeMap<Float, Matrix4f>> held = new HashMap<>();
 		Map<String, Vector3f> near = new HashMap<>();
-		for (String other : along) {
-			TreeMap<Float, Matrix4f> keys = new TreeMap<>();
-			seen.forEach((time, pose) -> {
-				boolean keyed = Stream.of(Kind.ROTATION, Kind.POSITION).anyMatch(kind -> !Float.isNaN(clip.keyAt(other, kind, time)));
-				if (keyed || time.equals(seen.firstKey()) || time.equals(seen.lastKey())) {
-					keys.put(time, pose.get(bone).matrix().invert().mul(pose.get(other).matrix()));
-				}
-			});
-			held.put(other, keys);
-			near.put(other, seen.firstEntry().getValue().get(other).rotation);
-		}
+		for (String other : along) held.put(other, held(seen, other, pose -> pose.get(bone).matrix()));
+		Matrix4f start = new Matrix4f(first.parent).invert().mul(first.matrix());
+		for (String other : still) held.put(other, held(seen, other, pose -> unturned(pose, other, start)));
+		held.keySet().forEach(other -> near.put(other, seen.firstEntry().getValue().get(other).rotation));
 		List<Map<Track, Vector3f>> wanted = new ArrayList<>();
 		for (float time : at) {
 			Map<String, Joint> pose = seen.get(time);
@@ -251,13 +260,37 @@ public record Hinge(Clip clip, String bone, Vector3f point, List<String> along, 
 			held.forEach((other, keys) -> {
 				float before = keys.floorKey(time), after = keys.ceilingKey(time);
 				float part = before == after ? 0 : keys.size() == 2 ? done : (time - before) / (after - before);
-				Joint joint = pose.get(other).moved(turned.matrix().mul(between(keys.get(before), keys.get(after), part)), near.get(other));
+				Joint joint = pose.get(other);
+				Matrix4f frame = turned.matrix();
+				if (still.contains(other)) {
+					joint = joint.under(turned.matrix().mul(pose.get(bone).matrix().invert()).mul(joint.parent));
+					frame = unturned(pose, other, start);
+				}
+				joint = joint.moved(frame.mul(between(keys.get(before), keys.get(after), part)), near.get(other));
 				near.put(other, joint.rotation);
 				put(values, other, joint);
 			});
 			wanted.add(values);
 		}
 		return wanted;
+	}
+
+	// where the still bone's parent would be if the bone never turned
+	private Matrix4f unturned(Map<String, Joint> pose, String other, Matrix4f start) {
+		Joint turned = pose.get(bone);
+		return new Matrix4f(turned.parent).mul(start).mul(turned.matrix().invert()).mul(pose.get(other).parent);
+	}
+
+	// the bone's place inside frame, at its own keys and at both ends
+	private TreeMap<Float, Matrix4f> held(TreeMap<Float, Map<String, Joint>> seen, String other, Function<Map<String, Joint>, Matrix4f> frame) {
+		TreeMap<Float, Matrix4f> keys = new TreeMap<>();
+		seen.forEach((time, pose) -> {
+			boolean keyed = Stream.of(Kind.ROTATION, Kind.POSITION).anyMatch(kind -> !Float.isNaN(clip.keyAt(other, kind, time)));
+			if (keyed || time.equals(seen.firstKey()) || time.equals(seen.lastKey())) {
+				keys.put(time, new Matrix4f(frame.apply(pose)).invert().mul(pose.get(other).matrix()));
+			}
+		});
+		return keys;
 	}
 
 	private static Matrix4f between(Matrix4f from, Matrix4f to, float part) {

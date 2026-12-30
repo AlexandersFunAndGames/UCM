@@ -180,7 +180,7 @@ public final class ModelAnimator {
 				continue;
 			}
 			touch(bone, touched);
-			apply(bone, entry.getValue(), seconds, weight, animation.override());
+			apply(bone, entry.getValue(), seconds, weight, animation.overrides(entry.getKey()));
 		}
 	}
 
@@ -300,7 +300,7 @@ public final class ModelAnimator {
 				molang(drawing.entity(), drawing.partialTick());
 			}
 			MOLANG.values = p.values();
-			apply(bone, keys, p.seconds(drawing.at()), p.weight(drawing.at()), p.animation().override());
+			apply(bone, keys, p.seconds(drawing.at()), p.weight(drawing.at()), p.animation().overrides(name));
 		}
 		MOLANG.entity = null;
 		return bone;
@@ -326,7 +326,7 @@ public final class ModelAnimator {
 				Bone hand = hands.get(name);
 				if (hand == null) return;
 				hand.save();
-				apply(hand, keys, seconds, weight, animation.override());
+				apply(hand, keys, seconds, weight, animation.overrides(name));
 			});
 		}
 		MOLANG.entity = null;

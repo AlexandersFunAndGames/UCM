@@ -1,6 +1,7 @@
 package com.alexander.ucm;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationRows;
 import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.anim.molang.MolangContext;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -96,6 +98,30 @@ class AnimationTests {
 		Animation.Channel drop = slam.bones().get("head").position();
 		assertSample(drop, slam.wrap(0.25f), 0, -4, 0);
 		assertSample(drop, slam.wrap(3), 0, -8, 0);
+	}
+
+	@Test
+	void bonesCanGoAgainstTheAnimationsPoseSwitch() {
+		String file = """
+			{"animations": {"animation.pose.add": {}, "animation.pose.replace": {"override_previous_animation": true}},
+			"ucm": {
+				"animation.pose.add": {"poses": {"head": "replace", "body": "add"}},
+				"animation.pose.replace": {"poses": {"head": "add", "right_arm": "replace", "body": "both", "left_arm": true}}
+			}}""";
+		Scripts scripts = load("animations/pose", file);
+		assertEquals(List.of("ucm.animation.pose.replace.poses.body", "ucm.animation.pose.replace.poses.left_arm"),
+			scripts.errors().stream().map(LoadError::path).sorted().toList(), "errors " + scripts.errors());
+		// clients only get the stripped file
+		Scripts sent = load("animations/pose", AnimationRows.forClients(JsonParser.parseString(file)).toString());
+		for (Scripts each : List.of(scripts, sent)) {
+			Animation add = each.animation(id("pose.add")), replace = each.animation(id("pose.replace"));
+			assertTrue(add.overrides("head"));
+			assertFalse(add.overrides("body"));
+			assertFalse(add.overrides("right_arm"));
+			assertFalse(replace.overrides("head"));
+			assertTrue(replace.overrides("right_arm"));
+			assertTrue(replace.overrides("body"));
+		}
 	}
 
 	@Test
@@ -244,7 +270,7 @@ class AnimationTests {
 	}
 
 	private static Animation animation(float length, Animation.Loop loop) {
-		return new Animation(id("test"), length, loop, false, Map.of(), null, false, null);
+		return new Animation(id("test"), length, loop, false, Map.of(), null, false, null, Map.of());
 	}
 
 	@Test

@@ -7,6 +7,7 @@ import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.anim.molang.MolangContext;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Euler;
+import com.alexander.ucm.editor.anim.Rows;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -373,6 +374,21 @@ class ClipTests {
 		assertFalse(mob.animation().override() || mob.json().getAsJsonObject().has("override_previous_animation"));
 		mob.undo();
 		assertTrue(mob.animation().override());
+	}
+
+	@Test
+	void bonePoseModesAreOneUndoStepEach() {
+		Rows rows = new Rows(FILE, "animation.slam", new JsonObject(), 1);
+		rows.pose("head", "add");
+		assertEquals(json("{\"poses\": {\"head\": \"add\"}}"), rows.json());
+		assertEquals(Map.of("head", false), rows.poses());
+		rows.pose("head", null);
+		assertEquals(new JsonObject(), rows.json());
+		assertTrue(rows.poses().isEmpty());
+		rows.undo();
+		assertEquals(Map.of("head", false), rows.poses());
+		rows.undo();
+		assertTrue(rows.poses().isEmpty() && !rows.canUndo());
 	}
 
 	@Test

@@ -172,6 +172,27 @@ final class Hinges extends MoveHandle {
 		screen.refreshValues();
 	}
 
+	Set<String> pickedStill() {
+		return setups().still(screen.bone());
+	}
+
+	void hold(String other) {
+		setups().hold(screen.bone(), other);
+		screen.touched();
+		screen.refreshValues();
+	}
+
+	List<String> holdable() {
+		return screen.preview().bones().stream()
+			.filter(other -> !screen.preview().doubles().contains(other) && canHold(screen.bone(), other))
+			.toList();
+	}
+
+	private boolean canHold(String bone, String other) {
+		return screen.preview().posed(other) != null && !screen.preview().outer().contains(other)
+			&& MobPose.under(screen.preview().parents(), other, bone) && keyable(other);
+	}
+
 	List<String> attachable() {
 		return screen.preview().bones().stream()
 			.filter(other -> !screen.preview().doubles().contains(other) && canAttach(screen.bone(), other))
@@ -189,8 +210,20 @@ final class Hinges extends MoveHandle {
 	}
 
 	private List<String> along(String from) {
-		List<String> along = setups().along(from).stream().filter(other -> canAttach(from, other)).toList();
-		return along.stream().filter(bone -> along.stream().noneMatch(other -> MobPose.under(screen.preview().parents(), bone, other))).toList();
+		return outermost(setups().along(from).stream().filter(other -> canAttach(from, other)).toList());
+	}
+
+	List<String> still() {
+		return isOn() ? still(screen.bone()) : List.of();
+	}
+
+	private List<String> still(String from) {
+		return outermost(setups().still(from).stream().filter(other -> canHold(from, other)).toList());
+	}
+
+	// the ones under another picked bone follow it anyway
+	private List<String> outermost(List<String> picked) {
+		return picked.stream().filter(bone -> picked.stream().noneMatch(other -> MobPose.under(screen.preview().parents(), bone, other))).toList();
 	}
 
 	Set<String> moved() {
@@ -200,16 +233,17 @@ final class Hinges extends MoveHandle {
 		for (String name : parents.keySet()) {
 			if (MobPose.under(parents, name, screen.bone()) || along.stream().anyMatch(above -> MobPose.under(parents, name, above))) moved.add(name);
 		}
+		for (String kept : still()) moved.removeIf(name -> name.equals(kept) || MobPose.under(parents, name, kept));
 		return moved;
 	}
 
 	boolean moves(String bone, Clip.Track track) {
 		if (track.kind() == Kind.SCALE || !isOn(bone) || isIdle(bone)) return false;
-		return track.bone().equals(bone) || along(bone).contains(track.bone());
+		return track.bone().equals(bone) || along(bone).contains(track.bone()) || still(bone).contains(track.bone());
 	}
 
 	private boolean isIdle(String bone) {
-		return setups().point(bone).lengthSquared() == 0 && along(bone).isEmpty();
+		return setups().point(bone).lengthSquared() == 0 && along(bone).isEmpty() && still(bone).isEmpty();
 	}
 
 	boolean reset(boolean whole) {
@@ -234,16 +268,17 @@ final class Hinges extends MoveHandle {
 	}
 
 	private Hinge hinge() {
-		List<String> along = along();
+		List<String> along = along(), still = still();
 		Map<Clip.Key, Baked> baked = BAKED.computeIfAbsent(screen.clip().animation().id(), id -> new HashMap<>());
-		return new Hinge(screen.clip(), screen.bone(), setups().point(screen.bone()), along, time -> pose(time, along), baked);
+		return new Hinge(screen.clip(), screen.bone(), setups().point(screen.bone()), along, still,
+			time -> pose(time, Stream.of(List.of(screen.bone()), along, still).flatMap(List::stream)), baked);
 	}
 
-	private Map<String, Joint> pose(float time, List<String> along) {
+	private Map<String, Joint> pose(float time, Stream<String> names) {
 		Preview preview = screen.preview();
 		screen.poseAlone(time);
 		Map<String, Joint> pose = new HashMap<>();
-		Stream.concat(Stream.of(screen.bone()), along.stream()).forEach(name -> {
+		names.forEach(name -> {
 			Preview.Posed posed = preview.posed(name);
 			if (posed != null) pose.put(name, new Joint(posed.parent(), posed.restPosition(), posed.restRotation(), posed.position(), posed.rotation()));
 		});

@@ -66,20 +66,41 @@ public final class HingeSetups extends Draft {
 	}
 
 	public Set<String> along(String bone) {
-		Set<String> along = new LinkedHashSet<>();
-		JsonObject setup = setup(bone);
-		if (setup.has("along")) setup.getAsJsonArray("along").forEach(other -> along.add(other.getAsString()));
-		return along;
+		return names(setup(bone), "along");
+	}
+
+	public Set<String> still(String bone) {
+		return names(setup(bone), "still");
 	}
 
 	public void attach(String bone, String other) {
-		Set<String> along = along(bone);
-		if (!along.remove(other)) along.add(other);
+		toggle(bone, other, "along", "still");
+	}
+
+	public void hold(String bone, String other) {
+		toggle(bone, other, "still", "along");
+	}
+
+	// a bone is only ever in one of the two lists
+	private void toggle(String bone, String other, String list, String opposite) {
 		change(bone, setup -> {
-			JsonArray names = new JsonArray();
-			along.forEach(name -> names.add(new JsonPrimitive(name)));
-			setup.add("along", names);
+			Set<String> picked = names(setup, list), dropped = names(setup, opposite);
+			if (!picked.remove(other)) picked.add(other);
+			put(setup, list, picked);
+			if (dropped.remove(other)) put(setup, opposite, dropped);
 		});
+	}
+
+	private static Set<String> names(JsonObject setup, String list) {
+		Set<String> names = new LinkedHashSet<>();
+		if (setup.has(list)) setup.getAsJsonArray(list).forEach(name -> names.add(name.getAsString()));
+		return names;
+	}
+
+	private static void put(JsonObject setup, String list, Set<String> names) {
+		JsonArray values = new JsonArray();
+		names.forEach(name -> values.add(new JsonPrimitive(name)));
+		setup.add(list, values);
 	}
 
 	private JsonObject setup(String bone) {

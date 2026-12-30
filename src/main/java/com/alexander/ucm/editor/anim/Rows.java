@@ -115,6 +115,8 @@ public final class Rows extends Draft {
 	private Map<String, Float> defaults;
 	@Nullable
 	private JsonObject preview;
+	@Nullable
+	private Map<String, Boolean> poses;
 	private final RowKeys keys = new RowKeys(this);
 
 	public Rows(ResourceLocation file, String name, JsonObject json, float length) {
@@ -129,6 +131,22 @@ public final class Rows extends Draft {
 
 	public RowKeys keys() {
 		return keys;
+	}
+
+	public Map<String, Boolean> poses() {
+		if (poses == null) poses = Animations.poses(json, new Where(file(), "ucm").child(name), new ArrayList<>());
+		return poses;
+	}
+
+	// null follows the animation's own switch again
+	public void pose(String bone, @Nullable String mode) {
+		edit(() -> {
+			JsonObject bones = json.get("poses") instanceof JsonObject object ? object : new JsonObject();
+			if (mode == null) bones.remove(bone);
+			else bones.addProperty(bone, mode);
+			if (bones.isEmpty()) json.remove("poses");
+			else json.add("poses", bones);
+		});
 	}
 
 	public ResourceLocation animation() {
@@ -157,6 +175,7 @@ public final class Rows extends Draft {
 		walk = null;
 		defaults = null;
 		preview = null;
+		poses = null;
 		rows = new ArrayList<>();
 		for (Kind kind : Kind.values()) {
 			entries(json, kind).forEach((at, entry) -> {
@@ -271,7 +290,7 @@ public final class Rows extends Draft {
 
 	// the parsers only read the length
 	private Animation timed() {
-		return new Animation(animation(), length, Animation.Loop.ONCE, false, Map.of(), null, false, null);
+		return new Animation(animation(), length, Animation.Loop.ONCE, false, Map.of(), null, false, null, Map.of());
 	}
 
 	private Where where(Kind kind) {

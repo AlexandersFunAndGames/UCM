@@ -82,6 +82,11 @@ public final class MobPose {
 		return doubles;
 	}
 
+	// sleeves and such only look attached, they don't move with the part under them
+	public Set<String> outer() {
+		return model instanceof PlayerModel<?> ? ModelAnimator.OUTER.keySet() : Set.of();
+	}
+
 	public Map<String, String> parents() {
 		Map<Object, String> names = new IdentityHashMap<>();
 		bones.forEach((name, bone) -> {

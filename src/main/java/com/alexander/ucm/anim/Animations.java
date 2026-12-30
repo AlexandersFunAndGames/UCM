@@ -121,12 +121,33 @@ public final class Animations {
 		Map<String, Animation> animations = new LinkedHashMap<>();
 		for (Map.Entry<String, JsonElement> entry : list.entrySet()) {
 			try {
-				animations.put(entry.getKey(), animation(file, entry.getKey(), entry.getValue(), where.child(entry.getKey()), queries));
+				Animation animation = animation(file, entry.getKey(), entry.getValue(), where.child(entry.getKey()), queries);
+				if (root.get("ucm") instanceof JsonObject rows && rows.get(entry.getKey()) instanceof JsonObject about)
+					animation = animation.posed(poses(about, new Where(file, "ucm").child(entry.getKey()), errors));
+				animations.put(entry.getKey(), animation);
 			} catch (CompileException e) {
 				errors.add(new LoadError(e.where(), e.getMessage()));
 			}
 		}
 		return animations;
+	}
+
+	// from the "ucm" section, true where a bone replaces the normal pose
+	public static Map<String, Boolean> poses(JsonObject rows, Where where, List<LoadError> errors) {
+		JsonElement json = rows.get("poses");
+		if (json == null) return Map.of();
+		Where at = where.child("poses");
+		if (!(json instanceof JsonObject bones)) {
+			errors.add(new LoadError(at, "expected an object like {\"head\": \"add\"}"));
+			return Map.of();
+		}
+		Map<String, Boolean> poses = new HashMap<>();
+		bones.entrySet().forEach(bone -> {
+			String mode = bone.getValue() instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+			if (mode.equals("replace") || mode.equals("add")) poses.put(bone.getKey(), mode.equals("replace"));
+			else errors.add(new LoadError(at.child(bone.getKey()), "expected \"replace\" or \"add\""));
+		});
+		return Map.copyOf(poses);
 	}
 
 	public static String path(String name) {
@@ -180,7 +201,7 @@ public final class Animations {
 		}
 		float length = object.has("animation_length") ? number(object.get("animation_length"), where.child("animation_length")) : lastKey;
 		if (length < 0) throw new CompileException(where.child("animation_length"), "can't be negative");
-		return new Animation(id, length, loop, override, Map.copyOf(bones), copyOf, replaces, state);
+		return new Animation(id, length, loop, override, Map.copyOf(bones), copyOf, replaces, state, Map.of());
 	}
 
 	private static boolean bool(JsonObject object, String field, Where where) {

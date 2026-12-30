@@ -43,6 +43,7 @@ import static com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen.roll
 final class Inspector extends UIElement {
 	private static final String[] AXES = {"X", "Y", "Z"};
 	private static final int NAMED = 4;
+	private static final String LIKE = "like";
 
 	private final AnimationScreen screen;
 	private final Aim aim;
@@ -57,6 +58,8 @@ final class Inspector extends UIElement {
 	private final TextField length = new TextField();
 	private final Selector<Animation.Loop> loop = new Dropdown<>();
 	private final Toggle override = new Toggle();
+	private final Selector<String> poseMode = new Dropdown<>();
+	private final UIElement poseModeRow;
 	private final float[] shown = new float[3];
 	private boolean hasKey;
 	private Set<String> readable = Set.of();
@@ -81,10 +84,11 @@ final class Inspector extends UIElement {
 		pastePose = action("pose.paste", () -> screen.boneKeys().paste(screen.bone()));
 		keyPose = action("pose.key", screen::keyPose);
 		hinge = new HingePanel(screen);
+		poseModeRow = poseModeRow();
 		Label animation = new Label();
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
 		addChildren(refused, formula, testValues, several, easingRow(), keyRow(),
-			blade, hinge,
+			poseModeRow, blade, hinge,
 			animation, animationRow(), override, poseRow());
 	}
 
@@ -155,6 +159,15 @@ final class Inspector extends UIElement {
 		roll(key);
 		roll(reset);
 		return row().addChildren(key, reset);
+	}
+
+	private UIElement poseModeRow() {
+		poseMode.setCandidates(List.of(LIKE, "replace", "add"));
+		poseMode.setCandidateUIProvider(mode -> roll(new Label()).setText("ucm.animator.pose_mode." + (mode == null ? LIKE : mode)));
+		poseMode.setOnValueChanged(mode -> screen.rows.changed(() -> screen.rows.get().pose(screen.bone(), mode.equals(LIKE) ? null : mode)));
+		poseMode.style(s -> s.tooltips(Component.translatable("ucm.animator.pose_mode.tooltip")));
+		poseMode.layout(l -> l.flex(1).minWidth(0)).setId("pose_mode");
+		return row().addChildren(roll(new Label()).setText("ucm.animator.pose_mode").layout(l -> l.width(62)), poseMode);
 	}
 
 	private UIElement animationRow() {
@@ -350,6 +363,10 @@ final class Inspector extends UIElement {
 		key.setActive(screen.canEdit() && multi || editable && !leftOut);
 		reset.setText(multi ? "ucm.animator.keys.reset" : "ucm.animator.key.reset");
 		reset.setActive(screen.canEdit() && multi || hasKey && editable && !leftOut);
+		poseModeRow.setDisplay(clip != null && screen.animation().copyOf() == null && !screen.bone().isEmpty());
+		poseMode.setActive(screen.canEdit() && screen.rows.get() != null);
+		Boolean replaced = screen.animation().poses().get(screen.bone());
+		poseMode.setSelected(replaced == null ? LIKE : replaced ? "replace" : "add", false);
 		hinge.refresh();
 		blade.setDisplay(aim.isOn());
 		if (aim.isOn()) {
