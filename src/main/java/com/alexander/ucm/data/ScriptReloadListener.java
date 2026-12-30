@@ -8,8 +8,10 @@ import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.QuerySync;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.editor.DamageFiles;
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.Failures;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.state.States;
@@ -102,6 +104,9 @@ public class ScriptReloadListener extends SimpleJsonResourceReloadListener {
 		if (pending == null) return;
 		install(pending);
 		pending = null;
+		MinecraftServer server = PlatformHelper.getInstance().getCurrentServer();
+		// the editor shows its own
+		if (server != null && !EditorFiles.saving()) Failures.loaded(server, Scripts.current().errorsWithoutTies().size());
 	}
 
 	private static void install(Scripts scripts) {

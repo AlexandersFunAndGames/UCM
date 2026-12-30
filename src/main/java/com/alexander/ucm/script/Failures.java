@@ -38,6 +38,15 @@ public final class Failures {
 		return server.getPlayerList().getPlayers().stream().filter(EditorFiles::allowed).toList();
 	}
 
+	public static void loaded(MinecraftServer server, int errors) {
+		if (errors == 0) return;
+		Component line = Component.translatable(errors == 1 ? "ucm.load_errors.one" : "ucm.load_errors", errors)
+			.withStyle(style -> style.withColor(ChatFormatting.RED)
+				.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/ucm errors"))
+				.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("ucm.load_errors.hover"))));
+		receivers(server).forEach(player -> player.sendSystemMessage(line));
+	}
+
 	public static Component line(LoadError failure) {
 		return Component.translatable("ucm.script_failed", failure.file().toString(), failure.message())
 			.withStyle(style -> style.withColor(ChatFormatting.RED)

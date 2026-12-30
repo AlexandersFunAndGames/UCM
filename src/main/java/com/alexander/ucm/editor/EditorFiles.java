@@ -913,6 +913,10 @@ public final class EditorFiles {
 		return path.getParent().toRealPath().startsWith(pack.toRealPath());
 	}
 
+	public static boolean saving() {
+		return saving;
+	}
+
 	static Path packDir(MinecraftServer server, String pack) {
 		return server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(pack.substring(FOLDER_PACK.length()));
 	}
