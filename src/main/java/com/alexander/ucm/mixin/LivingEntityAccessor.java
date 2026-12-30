@@ -1,5 +1,6 @@
 package com.alexander.ucm.mixin;
 
+import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
@@ -9,6 +10,11 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(LivingEntity.class)
 public interface LivingEntityAccessor {
+	@Accessor("DATA_LIVING_ENTITY_FLAGS")
+	static EntityDataAccessor<Byte> ucm$flags() {
+		throw new AssertionError();
+	}
+
 	@Invoker("getBaseExperienceReward")
 	int ucm$getBaseExperienceReward();
 

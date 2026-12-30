@@ -48,6 +48,10 @@ public final class Triggers {
 	public static final Trigger.Var NEW_TARGET = TARGET_CHANGE.output("new_target", ValueType.LIVING);
 	public static final Trigger.Var OLD_TARGET = TARGET_CHANGE.input("old_target", ValueType.LIVING);
 
+	public static final Trigger ITEM_USE = Trigger.cancellable(ValueType.PLAYER);
+	public static final Trigger.Var USE_STACK = ITEM_USE.input("stack", ValueType.ITEM_STACK);
+	public static final Trigger.Var USE_HAND = ITEM_USE.input("hand", ValueType.STRING);
+
 	public static final Trigger STATE_START = Trigger.state(null);
 	public static final Trigger STATE_END = Trigger.state("expired");
 
@@ -67,6 +71,7 @@ public final class Triggers {
 		registry.accept(Constants.id("entity_attack"), ENTITY_ATTACK);
 		registry.accept(Constants.id("entity_death"), ENTITY_DEATH);
 		registry.accept(Constants.id("target_change"), TARGET_CHANGE);
+		registry.accept(Constants.id("item_use"), ITEM_USE);
 		registry.accept(Constants.id("state_start"), STATE_START);
 		registry.accept(Constants.id("state_end"), STATE_END);
 		registry.accept(Constants.id("key_pressed"), KEY_PRESSED);

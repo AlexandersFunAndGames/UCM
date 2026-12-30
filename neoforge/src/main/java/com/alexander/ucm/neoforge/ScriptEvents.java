@@ -11,11 +11,17 @@ import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.state.States;
 import com.alexander.ucm.store.DataStore;
+import net.minecraft.network.protocol.game.ClientboundCooldownPacket;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -23,6 +29,7 @@ import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -35,6 +42,7 @@ final class ScriptEvents {
 		NeoForge.EVENT_BUS.addListener(LivingDamageEvent.Post.class, ScriptEvents::damaged);
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, LivingDeathEvent.class, ScriptEvents::death);
 		NeoForge.EVENT_BUS.addListener(LivingChangeTargetEvent.class, ScriptEvents::changeTarget);
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, PlayerInteractEvent.RightClickItem.class, ScriptEvents::useItem);
 	}
 
 	private static void tick(EntityTickEvent.Pre event) {
@@ -170,6 +178,25 @@ final class ScriptEvents {
 		frame.obj(Triggers.OLD_TARGET.slot(), mob.getTarget());
 		if (Triggers.TARGET_CHANGE.fire(mob, frame, UCMConfig.STEP_BUDGET.getAsInt())) event.setCanceled(true);
 		else event.setNewAboutToBeSetTarget((LivingEntity) frame.obj(slot));
+	}
+
+	private static void useItem(PlayerInteractEvent.RightClickItem event) {
+		Player player = event.getEntity();
+		if (player.level().isClientSide) return;
+		Frame frame = Triggers.ITEM_USE.frame(player);
+		if (frame == null) return;
+		Item item = event.getItemStack().getItem();
+		frame.obj(Triggers.USE_STACK.slot(), event.getItemStack());
+		frame.obj(Triggers.USE_HAND.slot(), event.getHand() == InteractionHand.MAIN_HAND ? "main" : "off");
+		if (!Triggers.ITEM_USE.fire(player, frame, UCMConfig.STEP_BUDGET.getAsInt())) return;
+		event.setCanceled(true);
+		if (!(player instanceof ServerPlayer online)) return;
+		// the client already started the use on its own, a forced flag update makes it stop
+		SynchedEntityData data = online.getEntityData();
+		data.set(LivingEntityAccessor.ucm$flags(), data.get(LivingEntityAccessor.ucm$flags()), true);
+		online.inventoryMenu.sendAllDataToRemote();
+		// pearls and horns start a cooldown in the client's own use
+		if (!online.getCooldowns().isOnCooldown(item)) online.connection.send(new ClientboundCooldownPacket(item, 0));
 	}
 
 	private ScriptEvents() {

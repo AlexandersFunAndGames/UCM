@@ -16,8 +16,10 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSources;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.animal.Pig;
@@ -25,6 +27,7 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -35,7 +38,8 @@ import java.util.Map;
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
 public class CombatTriggerTests {
-	private static final List<Trigger> COMBAT = List.of(Triggers.ENTITY_HURT, Triggers.ENTITY_DAMAGED, Triggers.ENTITY_ATTACK, Triggers.ENTITY_DEATH, Triggers.TARGET_CHANGE);
+	private static final List<Trigger> COMBAT = List.of(Triggers.ENTITY_HURT, Triggers.ENTITY_DAMAGED, Triggers.ENTITY_ATTACK, Triggers.ENTITY_DEATH, Triggers.TARGET_CHANGE,
+		Triggers.ITEM_USE);
 
 	private static ResourceLocation id(String path) {
 		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
@@ -323,6 +327,24 @@ public class CombatTriggerTests {
 				"error path of " + error.file());
 		}
 		helper.assertTrue(scripts.events(Triggers.TARGET_CHANGE).all().size() == 1, "good event didn't load");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void itemUse(GameTestHelper helper) {
+		Scripts scripts = load(helper, "events/use", """
+			{"trigger": "item_use", "entities": "minecraft:player", "actions": [
+				{"type": "use_up", "stack": "$stack"},
+				{"type": "if", "condition": {"type": "equals", "a": "$hand", "b": "off"}, "then": [{"type": "cancel"}]}]}""");
+		Player player = helper.makeMockServerPlayerInLevel();
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.ENDER_PEARL, 3));
+		player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.ENDER_PEARL, 5));
+		with(helper, scripts, () -> {
+			helper.assertTrue(CommonHooks.onItemRightClick(player, InteractionHand.MAIN_HAND) == null, "main hand use was cancelled");
+			helper.assertValueEqual(2, player.getMainHandItem().getCount(), "pearls in the main hand");
+			helper.assertTrue(CommonHooks.onItemRightClick(player, InteractionHand.OFF_HAND) != null, "off hand use went through");
+			helper.assertValueEqual(4, player.getOffhandItem().getCount(), "pearls in the off hand");
+		});
 		helper.succeed();
 	}
 }
