@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
+import static com.alexander.ucm.script.ValueType.NBT;
 import static com.alexander.ucm.script.ValueType.ANY;
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
 import static com.alexander.ucm.script.ValueType.CHUNK;
@@ -157,7 +158,7 @@ final class StoredData {
 	}
 
 	static ValueNode<?> storable(Args a, ValueType type) {
-		ValueNode<?> value = type == STRING ? a.nullable("value", type) : a.value("value", type);
+		ValueNode<?> value = type == STRING || type == NBT ? a.nullable("value", type) : a.value("value", type);
 		Where where = a.where("value");
 		return c -> {
 			Object v = value.eval(c);

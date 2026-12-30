@@ -5,6 +5,9 @@ import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.ScriptException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -16,6 +19,7 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
@@ -24,6 +28,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 @GameTestHolder("ucmgametest")
@@ -43,6 +48,66 @@ public class ItemTests {
 		} catch (ScriptException e) {
 			helper.assertTrue(e.getMessage().contains(message), e.getMessage());
 		}
+	}
+
+	@GameTest(template = "empty")
+	public static void nbtBlocks(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "functions/tag", """
+			{"params": {"of": "entity", "nbt": "nbt"}, "body": [{"type": "merge_entity_nbt", "of": "$of", "nbt": "$nbt"}]}""",
+			"functions/read", """
+			{"params": {"of": "entity", "path": "string"}, "returns": "number", "value": {"type": "nbt_number", "nbt": {"type": "entity_nbt", "of": "$of"}, "path": "$path"}}""",
+			"functions/with", """
+			{"params": {"nbt": "nbt", "path": "string", "value": "any"}, "returns": "nbt", "value": {"type": "nbt_with", "nbt": "$nbt", "path": "$path", "value": "$value"}}""",
+			"functions/write", """
+			{"params": {"stack": "item_stack", "nbt": "nbt"}, "body": [{"type": "set_item_nbt", "stack": "$stack", "nbt": "$nbt"}]}""",
+			"functions/label", """
+			{"params": {"stack": "item_stack"}, "returns": "string", "value": {"type": "nbt_text", "nbt": {"type": "item_nbt", "stack": "$stack"}, "path": "Owner.name"}}""",
+			"functions/contains", """
+			{"params": {"text": "string", "part": "string"}, "returns": "boolean", "value": {"type": "text_contains", "text": "$text", "part": "$part"}}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, AT);
+		CompoundTag custom = (CompoundTag) call(helper, scripts, "with", new CompoundTag(), "NeoForgeData.level", 3.0);
+		call(helper, scripts, "tag", zombie, custom);
+		helper.assertValueEqual(3.0, call(helper, scripts, "read", zombie, "NeoForgeData.level"), "merged");
+		helper.assertValueEqual(0.0, call(helper, scripts, "read", zombie, "Nothing[0].here"), "missing path");
+
+		CompoundTag changed = (CompoundTag) call(helper, scripts, "with", custom, "NeoForgeData.level", 4.0);
+		helper.assertValueEqual(3, custom.getCompound("NeoForgeData").getInt("level"), "original");
+		helper.assertValueEqual(4, changed.getCompound("NeoForgeData").getInt("level"), "copy");
+
+		UUID uuid = zombie.getUUID();
+		CompoundTag foreign = new CompoundTag();
+		foreign.putUUID("UUID", UUID.randomUUID());
+		call(helper, scripts, "tag", zombie, foreign);
+		helper.assertValueEqual(uuid, zombie.getUUID(), "uuid after a merge");
+		Vec3 stood = zombie.position();
+		ListTag nowhere = new ListTag();
+		for (int i = 0; i < 3; i++) nowhere.add(DoubleTag.valueOf(Double.NaN));
+		foreign.put("Pos", nowhere);
+		assertError(helper, "couldn't load", () -> call(helper, scripts, "tag", zombie, foreign));
+		helper.assertTrue(zombie.position().equals(stood) && zombie.getUUID().equals(uuid), "half loaded at " + zombie.position());
+		call(helper, scripts, "tag", zombie, call(helper, scripts, "with", new CompoundTag(), "Motion", List.of(0.0, 1.0, 0.0)));
+		helper.assertValueEqual(new Vec3(0, 1, 0), zombie.getDeltaMovement(), "whole number motion");
+
+		ItemStack sword = new ItemStack(Items.IRON_SWORD);
+		call(helper, scripts, "write", sword, call(helper, scripts, "with", new CompoundTag(), "Owner.name", "Bob"));
+		helper.assertValueEqual("Bob", call(helper, scripts, "label", sword), "item nbt");
+		call(helper, scripts, "write", sword, new CompoundTag());
+		helper.assertTrue(!sword.has(DataComponents.CUSTOM_DATA), "empty tag removes it");
+		CustomData.update(DataComponents.CUSTOM_DATA, sword, tag -> tag.putString("ucm:data", "kept"));
+		call(helper, scripts, "write", sword, new CompoundTag());
+		helper.assertValueEqual("kept", sword.get(DataComponents.CUSTOM_DATA).copyTag().getString("ucm:data"), "stored data");
+
+		Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+		assertError(helper, "player", () -> call(helper, scripts, "tag", player, custom));
+		assertError(helper, "isn't a path", () -> call(helper, scripts, "read", zombie, "a["));
+		assertError(helper, "there's nobody", () -> call(helper, scripts, "tag", null, custom));
+		Scripts broken = MoveTests.load(helper, "functions/bad", """
+			{"params": {"nbt": "nbt"}, "returns": "boolean", "value": {"type": "nbt_has", "nbt": "$nbt", "path": "a["}}""");
+		helper.assertTrue(broken.errors().toString().contains("isn't a path"), broken.errors().toString());
+
+		helper.assertValueEqual(true, call(helper, scripts, "contains", "Diamond Sword", "sword"), "has sword");
+		helper.assertValueEqual(false, call(helper, scripts, "contains", "Diamond Sword", "axe"), "no axe");
+		helper.succeed();
 	}
 
 	@GameTest(template = "empty")

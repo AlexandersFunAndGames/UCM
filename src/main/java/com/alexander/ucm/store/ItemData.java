@@ -11,6 +11,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
 import javax.annotation.Nullable;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -42,6 +43,23 @@ public final class ItemData {
 
 	public static void remove(ItemStack stack, DataKey key) {
 		update(stack, data -> data.remove(key.id().toString()));
+	}
+
+	// the custom data other mods and packs own, without our entry
+	public static CompoundTag foreign(ItemStack stack) {
+		CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+		tag.remove(KEY);
+		return tag;
+	}
+
+	public static void setForeign(ItemStack stack, CompoundTag foreign) {
+		CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
+			Tag ours = tag.get(KEY);
+			List.copyOf(tag.getAllKeys()).forEach(tag::remove);
+			tag.merge(foreign);
+			tag.remove(KEY);
+			if (ours != null) tag.put(KEY, ours);
+		});
 	}
 
 	private static void update(ItemStack stack, Consumer<CompoundTag> change) {

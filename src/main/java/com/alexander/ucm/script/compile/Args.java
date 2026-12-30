@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
 
 public final class Args {
 	private static final Set<ValueType> NEVER_EMPTY = Set.of(ValueType.VEC3, ValueType.BLOCK_STATE, ValueType.LEVEL, ValueType.ITEM_STACK,
-		ValueType.CHUNK, ValueType.WORLD, ValueType.STRING);
+		ValueType.CHUNK, ValueType.WORLD, ValueType.STRING, ValueType.NBT);
 
 	private final Compiler compiler;
 	private final NodeSpec spec;
@@ -124,6 +124,11 @@ public final class Args {
 		ActionNode actions = compiler.actions(spec.args().get(input));
 		compiler.pop();
 		return actions;
+	}
+
+	// no scope of their own, for blocks that read the variables afterwards
+	public ActionNode statements(String input) {
+		return compiler.actions(spec.args().get(input));
 	}
 
 	public String name(String input) {

@@ -45,6 +45,7 @@ public final class Nodes {
 		BlockStates.register(in("data", registry));
 		World.register(in("data", registry));
 		ItemStacks.register(in("data", registry));
+		Nbt.register(in("data", registry));
 		Modifiers.register(in("modifiers", registry));
 		Effects.register(in("effects", registry));
 		StateBlocks.register(in("states", registry));
