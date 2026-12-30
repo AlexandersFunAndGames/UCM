@@ -192,8 +192,16 @@ class AssetPage extends ScrollerView {
 		add.setOnValueChanged(picked -> change(file, info, typed.get(), Stream.concat(info.sounds().stream(), Stream.of(picked)).toList()));
 		add.style(s -> s.tooltips(Component.translatable(others.isEmpty() ? "ucm.editor.asset.add_sound.none" : "ucm.editor.asset.add_sound.tooltip")));
 		add.setActive(editable && !others.isEmpty() && info.sounds().size() < SoundEvents.MAX_SOUNDS);
-		add.layout(l -> l.widthPercent(100).marginTop(2));
-		page.addChild(sounds.addChild(add));
+		add.layout(l -> l.flex(1).minWidth(100));
+		add.setId("add_sound");
+		Button upload = new Button().setText("ucm.editor.asset.upload_sound");
+		upload.setOnClick(e -> screen.assets.another(file.getNamespace(), info.event(), typed.get()));
+		upload.style(s -> s.tooltips(Component.translatable("ucm.editor.asset.upload_sound.tooltip")));
+		upload.setActive(editable && info.sounds().size() < SoundEvents.MAX_SOUNDS);
+		upload.setId("upload_sound");
+		sounds.addChild(new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP)
+			.alignItems(AlignItems.CENTER).gapAll(4).marginTop(2)).addChildren(add, upload));
+		page.addChild(sounds);
 	}
 
 	private static String shortName(ResourceLocation file, String name) {

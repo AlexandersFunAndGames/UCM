@@ -35,7 +35,7 @@ class ScreenRows {
 		row(column, "look", look(form, i, layer.get("look")));
 		// a hand written one the look can't take stays visible so it can be cleared
 		if (!post || layer.has("color")) row(column, "color", form.color(i, "color", layer.get("color"), Component.literal(color)));
-		row(column, "strength", form.number(i, layer, "strength", "1"));
+		row(column, "strength", form.formula("effects.screen", i, layer, "strength", "1"));
 		row(column, "fade_in", form.number(i, layer, "fade_in", "0"));
 		row(column, "length", form.number(i, layer, "length", "0"));
 		row(column, "fade_out", form.number(i, layer, "fade_out", "0.3"));
@@ -149,7 +149,8 @@ class ScreenRows {
 		box.layout(l -> l.width(40).flexGrow(1).flexShrink(1).minWidth(24));
 
 		UIElement row = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
-		row.addChildren(field, BlockView.plain(Component.translatable("ucm.editor.effects.screen.formula")), box);
+		row.addChildren(field, BlockView.plain(Component.translatable("ucm.editor.effects.screen.formula")), box,
+			form.blocks(box, path, Component.literal(name), "0"));
 		if (form.view.editable()) {
 			row.addChild(form.view.button(Themes.REMOVE, "ucm.editor.effects.screen.remove_input", () -> removeInput(form, i, at)).setId(path + ".remove"));
 		}

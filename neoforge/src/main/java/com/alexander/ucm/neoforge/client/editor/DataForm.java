@@ -7,16 +7,15 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -49,32 +48,15 @@ class DataForm {
 	}
 
 	UIElement type(String type) {
-		List<String> types = new ArrayList<>(DataKey.TYPES);
-		for (String custom : header.customTypes()) types.addAll(List.of(custom, "list<" + custom + ">", "map<" + custom + ">"));
 		ValueType known = view.schema.type(type);
 		String current = known == null ? type : known.toString();
-		if (!types.contains(current)) types.add(current);
-		Selector<String> selector = new Dropdown<String>().setCandidates(types).setSelected(current, false);
-		selector.setCandidateUIProvider(id -> new Label().setText(typeLabel(id)));
-		selector.setOnValueChanged(picked -> {
+		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
+		view.fields.put("type", header.typeControls(row, header.baseTypes(DataKey.TYPES), () -> current, picked -> {
 			if (picked.equals(current)) return;
-			view.flush();
 			view.file.setType(picked);
-			view.edited(true);
-		});
-		selector.setActive(view.editable());
-		view.fields.put("type", selector);
-		return selector;
-	}
-
-	private Component typeLabel(String id) {
-		if (id.isEmpty()) return Component.translatable("ucm.editor.not_set");
-		ValueType type = view.schema.type(id);
-		if (type != null && type.isObject()) return BlockView.typeName(type);
-		if (type != null && (type.isList() || type.isMap()) && type.element().isObject()) {
-			return Component.translatable("ucm.editor.data.type." + (type.isList() ? "list" : "map"), BlockView.typeName(type.element()));
-		}
-		return Component.translatableWithFallback("ucm.editor.data.type." + id, id);
+			BlockView.later(view::rebuild);
+		}));
+		return row;
 	}
 
 	UIElement fallback(@Nullable ValueType type, @Nullable JsonElement value, Component placeholder) {

@@ -60,14 +60,24 @@ class Assets {
 		if (!screen.waiting()) screen.inPack(() -> PacketDistributor.sendToServer(new EditorCopyPayload(EditorClient.pack, from, to)));
 	}
 
+	private record Into(String namespace, String event, String subtitle) {}
+
 	void choose(String folder) {
+		pick(folder, new Into(PackPicker.namespace(), "", ""));
+	}
+
+	void another(String namespace, String event, String subtitle) {
+		pick("sounds", new Into(namespace, event, subtitle));
+	}
+
+	private void pick(String folder, Into into) {
 		String type = folder.equals("textures") ? ".png" : ".ogg";
 		screen.zips.pick("ucm.editor.asset.choose." + folder, Dialog.suffixFilter(type),
 			file -> file.getName().toLowerCase(Locale.ROOT).endsWith(type) && file.isFile(),
-			"ucm.editor.pack.icon.choose", "ucm.editor.asset.limits." + folder, file -> read(folder, type, file));
+			"ucm.editor.pack.icon.choose", "ucm.editor.asset.limits." + folder, file -> read(folder, type, file, into));
 	}
 
-	private void read(String folder, String type, File file) {
+	private void read(String folder, String type, File file, Into into) {
 		Util.ioPool().execute(() -> {
 			byte[] bytes;
 			try (InputStream in = new FileInputStream(file)) {
@@ -81,12 +91,12 @@ class Assets {
 			Minecraft.getInstance().execute(() -> {
 				if (EditorClient.listener != screen) return;
 				if (refused != null) screen.say(Component.translatable(refused));
-				else ask(folder, type, file.getName(), bytes);
+				else ask(folder, type, file.getName(), bytes, into);
 			});
 		});
 	}
 
-	private void ask(String folder, String type, String fileName, byte[] bytes) {
+	private void ask(String folder, String type, String fileName, byte[] bytes, Into into) {
 		Selector<String> use = new Dropdown<String>().setCandidates(List.of(PARTICLES, SCREENS, AURAS, DECALS, OTHERS)).setSelected(PARTICLES, false);
 		use.setCandidateUIProvider(in -> new Label().setText(switch (in) {
 			case PARTICLES -> "ucm.editor.asset.use.particle";
@@ -97,16 +107,18 @@ class Assets {
 		}));
 		UIElement useRow = EditorScreen.field("ucm.editor.asset.use", use);
 		useRow.setDisplay(type.equals(".png"));
-		UnaryOperator<String> id = name -> PackPicker.namespace() + ":" + (type.equals(".png") ? use.getValue() : "sounds/") + name + type;
-		Selector<String> event = new Dropdown<String>().setCandidates(List.of("")).setSelected("", false);
+		UnaryOperator<String> id = name -> into.namespace() + ":" + (type.equals(".png") ? use.getValue() : "sounds/") + name + type;
+		Selector<String> event = new Dropdown<String>().setCandidates(Stream.of("", into.event()).distinct().toList())
+			.setSelected(into.event(), false);
 		event.setCandidateUIProvider(in -> new Label().setText(in.isEmpty() ? Component.translatable("ucm.editor.asset.event.own") : Component.literal(in)));
 		event.style(s -> s.tooltips(Component.translatable("ucm.editor.asset.event.tooltip")));
 		TextField subtitle = subtitleField();
+		subtitle.setText(into.subtitle(), false);
 		UIElement eventRow = EditorScreen.field("ucm.editor.asset.event", event);
 		UIElement subtitleRow = EditorScreen.field("ucm.editor.asset.subtitle", subtitle);
 		eventRow.setDisplay(type.equals(".ogg"));
 		subtitleRow.setDisplay(type.equals(".ogg"));
-		if (type.equals(".ogg")) events(event, subtitle);
+		if (type.equals(".ogg")) events(into.namespace(), event, subtitle);
 		NewThing ask = new NewThing("ucm.editor.asset.new." + folder, "ucm.editor.asset.hint." + folder, name -> taken(id.apply(name)),
 				name -> send(id.apply(name), bytes, subtitle.getValue().trim(), event.getValue()), useRow, eventRow, subtitleRow, note()) {
 			// dots in a sound name read as folders in the event id
@@ -129,8 +141,8 @@ class Assets {
 	}
 
 	// any sound id of the namespace gets us its events
-	private static void events(Selector<String> event, TextField subtitle) {
-		String id = PackPicker.namespace() + ":sounds/new.ogg";
+	private static void events(String namespace, Selector<String> event, TextField subtitle) {
+		String id = namespace + ":sounds/new.ogg";
 		EditorClient.sound = null;
 		PacketDistributor.sendToServer(new EditorAskSoundPayload(EditorClient.pack, id));
 		Map<String, String> subtitles = new LinkedHashMap<>();

@@ -34,12 +34,13 @@ class WorldRows {
 		row(column, "look", look(form, i, layer.get("look")));
 		form.anchor(column, i, layer, "effects.world", "anchor", "entity");
 		row(column, "hand", form.option(i, "hand", layer.get("hand"), EffectForm.HANDS, "ucm.editor.hand."));
-		PhotonRows.three(form, column, i, layer, "effects.world", "offset");
+		form.formulaBoxes(PhotonRows.three(form, column, i, layer, "effects.world", "offset"), "layers[" + i + "].offset",
+			Header.label("effects.world", "offset"));
 		if (beam) {
 			form.anchor(column, i, layer, "effects.world.beam", "to", "");
 			row(column, "to_on", form.option(i, "to_on", layer.get("to_on"), ENDS, "ucm.editor.effects.who."));
 		}
-		row(column, "strength", form.number(i, layer, "strength", "1"));
+		row(column, "strength", form.formula("effects.world", i, layer, "strength", "1"));
 		if (shows(kind, layer, "fade_in")) row(column, "fade_in", form.number(i, layer, "fade_in", "0"));
 		row(column, "length", form.number(i, layer, "length", "0"));
 		// debris only lands, but a hand written one can still be cleared

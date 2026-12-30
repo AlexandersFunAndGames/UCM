@@ -24,7 +24,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
@@ -32,6 +31,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FastColor;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -60,7 +60,7 @@ class NewKinds extends Dialog {
 		this.plain = plain;
 		setTitle("ucm.editor.new");
 		setId("new_kinds");
-		overlay.layout(l -> l.width(404).maxWidthPercent(92).maxHeightPercent(92));
+		overlay.layout(l -> l.width(392).maxWidthPercent(92).maxHeightPercent(92));
 		ScrollerView rows = new ScrollerView();
 		rows.scrollerStyle(s -> s.adaptiveHeight(true)).layout(l -> l.widthPercent(100).flexShrink(1).minHeight(30));
 		rows.viewPort.layout(l -> l.paddingAll(0)).style(s -> s.background(IGuiTexture.EMPTY));
@@ -72,25 +72,19 @@ class NewKinds extends Dialog {
 	}
 
 	private void kind(String folder) {
-		EditorTheme theme = EditorTheme.current();
-		// only the light theme has dark kind colors
-		boolean light = theme == EditorTheme.LIGHT;
-		int text = light ? 0xFFFFFF : 0x101010;
-		IGuiTexture fill = BlockView.sprite(0, 2, theme.kinds.of(folder));
-		IGuiTexture hover = new GuiTextureGroup(fill, new ColorBorderTexture(-1, 0xFFFFFFFF));
+		// pastel on every theme, the light theme's own kind colors are too dark to fill with
+		int color = EditorTheme.Kinds.ON_DARK.of(folder);
+		IGuiTexture fill = BlockView.sprite(0, 2, FastColor.ARGB32.lerp(0.5F, color, 0xFFFFFF));
+		IGuiTexture hover = new GuiTextureGroup(BlockView.sprite(0, 2, FastColor.ARGB32.lerp(0.8F, color, 0xFFFFFF)),
+			new ColorBorderTexture(-1, 0xFFFFFFFF));
 		Button pick = new Button().setText("ucm.editor.new.folder." + folder);
 		pick.setId("kind_" + folder);
+		pick.style(s -> s.tooltips(Component.translatable("ucm.editor.new.folder." + folder + ".desc")));
 		pick.buttonStyle(s -> s.baseTexture(fill).hoverTexture(hover).pressedTexture(hover));
-		pick.textStyle(s -> s.textColor(text).textShadow(light).adaptiveWidth(true).adaptiveHeight(true));
-		Label about = new Label();
-		about.setText("ucm.editor.new.folder." + folder + ".desc");
-		about.textStyle(s -> s.textColor(text).textShadow(light).adaptiveWidth(true).adaptiveHeight(true));
+		pick.textStyle(s -> s.textColor(0x101010).textShadow(false));
 		// hover only shows when the button itself is what's under the mouse
 		pick.text.setAllowHitTest(false);
-		about.setAllowHitTest(false);
-		pick.addChild(about);
-		pick.layout(l -> l.width(190).flexGrow(1).height(24).flexDirection(FlexDirection.COLUMN).alignItems(AlignItems.CENTER)
-			.justifyContent(AlignContent.CENTER).gapAll(1).paddingAll(0));
+		pick.layout(l -> l.width(120).height(18).paddingAll(0));
 		kinds.addChild(pick.setOnClick(e -> {
 			close();
 			pick(folder);

@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.neoforge.client.editor.FormulaWindow;
 import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -27,7 +28,6 @@ final class NumberRow extends UIElement {
 	}
 
 	private static final VanillaSpriteTexture SLIDER = VanillaSpriteTexture.of(Constants.id("editor/slider"));
-	private static final VanillaSpriteTexture BLOCKS = VanillaSpriteTexture.of(Constants.id("editor/blocks"));
 	private static final int NARROW = 20, FIELD = 44, BUTTON = 14, POPUP = 90;
 
 	private final Label name = new Label();
@@ -103,15 +103,12 @@ final class NumberRow extends UIElement {
 	}
 
 	NumberRow blocks(Runnable open) {
-		blocks = new Button();
-		blocks.noText().addPreIcon(BLOCKS);
+		blocks = FormulaWindow.button();
 		blocks.setOnClick(e -> {
 			commit();
 			write();
 			open.run();
 		});
-		blocks.style(s -> s.tooltips(Component.translatable("ucm.animator.formula.blocks")));
-		blocks.layout(l -> l.width(11).height(11).paddingAll(2).flexShrink(0));
 		addChild(blocks);
 		return this;
 	}

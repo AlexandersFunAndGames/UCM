@@ -88,6 +88,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 				if (redo && file.canRedo()) file.redo();
 				else if (!redo && file.canUndo()) file.undo();
 				else return;
+				blockView.forgetLayers();
 				blocksEdited(true);
 			} else super.onExecuteCommand(event);
 		}
@@ -156,7 +157,6 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		});
 		save.setId("save");
 		blocks.setId("blocks");
-		palette.setId("palette");
 		title.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flexGrow(1).flexShrink(1));
 		Label pack = new Label();
 		pack.textStyle(s -> s.adaptiveWidth(true)).setText("ucm.editor.pack");

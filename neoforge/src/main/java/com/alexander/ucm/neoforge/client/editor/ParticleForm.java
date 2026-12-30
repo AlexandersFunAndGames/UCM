@@ -113,7 +113,16 @@ class ParticleForm {
 			if (typed.isBlank()) view.file.clear(key);
 			else view.file.setHeader(key, BlockView.number(typed.trim()));
 		});
-		return field;
+		return withBlocks(field, key, Header.label("particles", key), empty);
+	}
+
+	private UIElement withBlocks(TextField field, String path, Component title, String empty) {
+		field.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(24));
+		return Header.together(2, field, blocks(field, path, title, empty));
+	}
+
+	private UIElement blocks(TextField field, String path, Component title, String empty) {
+		return FormulaWindow.beside(view, field, empty, title, ParticleFile::readable, ParticleFile::refusal).setId(path + ".blocks");
 	}
 
 	private TextField box(String path, @Nullable JsonElement value, String empty) {
@@ -158,8 +167,10 @@ class ParticleForm {
 				}
 				view.file.setHeader(key, written);
 			});
-			Label name = BlockView.plain(Component.translatable("ucm.editor.particles.part." + parts.get(i)));
-			pairs[i] = Header.together(2, name, field);
+			Component word = Component.translatable("ucm.editor.particles.part." + parts.get(i));
+			Label name = BlockView.plain(word);
+			Component title = Component.translatable("ucm.editor.formula.part", Header.label("particles", key), word);
+			pairs[i] = Header.together(2, name, field, blocks(field, key + "[" + i + "]", title, empty));
 		}
 		row.addChild(Header.together(4, pairs));
 		form.addChild(row);
@@ -210,7 +221,7 @@ class ParticleForm {
 		TextField field = box(key + "." + amount, child.get(amount), fallback);
 		view.commitOn(field, text(child.get(amount)),
 			typed -> set(key, amount, typed.isBlank() ? null : BlockView.number(typed.trim())));
-		row(key + "." + amount, field);
+		row(key + "." + amount, withBlocks(field, key + "." + amount, Header.label("particles", key + "." + amount), fallback));
 	}
 
 	// header() returns the file's live json, copy it

@@ -14,7 +14,6 @@ import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -76,9 +75,7 @@ class TypeForm {
 		view.fields.put("fields." + name, field);
 		row.addChild(field);
 
-		List<String> types = new ArrayList<>(DataKey.TYPES);
-		types.removeIf(type -> type.startsWith("list<") || type.startsWith("map<"));
-		types.addAll(header.customTypes());
+		List<String> types = header.baseTypes(DataKey.TYPES);
 		// a type can't hold itself
 		types.remove(view.schema.file().withPath(path -> path.substring(path.indexOf('/') + 1)).toString());
 		view.fields.put("fields." + name + ".type", header.typeControls(row, types, () -> at(index).get("type").getAsString(), picked -> {

@@ -29,14 +29,16 @@ import java.util.function.ToIntFunction;
 import java.util.stream.Stream;
 
 class GuideBox extends UIElement {
-	private static final int GAP = 6;
+	private static final int GAP = 6, WIDTH = 210;
 	private static boolean folded;
 
 	private final FittedScreen screen;
 	private final Label where = new Label(), title = new Label(), text = new Label(), todo = new Label();
 	private final UIElement body = new UIElement(), frame = new UIElement(), well = new UIElement();
-	private final Button link = new Button(), spawn = new Button(), skip = new Button(), stop = new Button(), next = new Button(), finish = new Button();
-	private final Button fold = Themes.windowButton(DynamicTexture.of(() -> folded ? Themes.DOWN : Themes.UP), () -> folded = !folded);
+	private final Button previous = new Button(), link = new Button(), spawn = new Button(), skip = new Button(), stop = new Button(), next = new Button(), finish = new Button();
+	// folds toward the edge it's anchored to
+	private boolean atBottom = true;
+	private final Button fold = Themes.windowButton(DynamicTexture.of(() -> folded == atBottom ? Themes.UP : Themes.DOWN), () -> folded = !folded);
 	private final Button goOn = new Button(), close = Themes.windowButton(Themes.REMOVE, this::dismiss);
 	private boolean stopped;
 	@Nullable
@@ -55,7 +57,7 @@ class GuideBox extends UIElement {
 
 	GuideBox(FittedScreen screen) {
 		this.screen = screen;
-		addClasses("panel_bg", "ucm_guide").style(s -> s.zIndex(50)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).width(210));
+		addClasses("panel_bg", "ucm_guide").style(s -> s.zIndex(50)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).width(WIDTH));
 		where.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flex(1));
 		fold.style(s -> s.tooltips(Component.translatable("ucm.tutorial.fold")));
 		close.style(s -> s.tooltips(Component.translatable("ucm.tutorial.close")));
@@ -64,7 +66,12 @@ class GuideBox extends UIElement {
 		well.addClass("__scroller_view_view-port__").layout(l -> l.widthPercent(100)).addChild(todo);
 		link.setOnClick(e -> GuideDialogs.link(screen, last.link())).layout(l -> l.alignSelf(AlignItems.FLEX_START));
 		spawn.setText("ucm.tutorial.spawn").setOnClick(e -> spawn());
+		previous.setText("ucm.tutorial.previous").setOnClick(e -> Guide.back());
 		skip.setText("ucm.tutorial.skip").setOnClick(e -> Guide.skip());
+		fold.setId("tutorial_fold");
+		previous.setId("tutorial_back");
+		skip.setId("tutorial_skip");
+		next.setId("tutorial_next");
 		stop.setText("ucm.tutorial.stop").setOnClick(e -> {
 			stopped = true;
 			Guide.stop();
@@ -76,7 +83,7 @@ class GuideBox extends UIElement {
 		});
 		UIElement buttons = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).justifyContent(AlignContent.FLEX_END)
 			.gapAll(4))
-			.addChildren(spawn, skip, stop, next, finish);
+			.addChildren(spawn, previous, skip, stop, next, finish);
 		body.layout(l -> l.widthPercent(100).gapAll(5)).addChildren(title, text, link, well, buttons);
 		UIElement top = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4))
 			.addChildren(where, fold, close, goOn);
@@ -136,7 +143,8 @@ class GuideBox extends UIElement {
 		frame(target);
 		for (UIElement list : root.getChildren()) {
 			boolean dropdown = list.hasClass("__selector_dialog__") || list.hasClass("__search-component_dialog__");
-			if (dropdown && list.getStyle().zIndex() < 40) list.style(s -> s.zIndex(45));
+			// open lists and the block search go over the box
+			if (dropdown && list.getStyle().zIndex() < 55) list.style(s -> s.zIndex(55));
 		}
 		boolean covers = place(root, target, outline);
 		if (!fresh && covers) cramped = true;
@@ -172,12 +180,14 @@ class GuideBox extends UIElement {
 		link.setDisplay(step.link() != null && back == null && !cramped);
 		spawn.setDisplay(step.needs().isOutside() && step.needs().hasMob() && Guide.mob() != null && Minecraft.getInstance().player.hasPermissions(2));
 		spawn.setActive(!taken);
-		skip.setDisplay(!end && !step.isRead());
+		previous.setDisplay(step.previous() != null);
+		boolean waiting = step.isRead() || Guide.isHeld() && !end;
+		skip.setDisplay(!end && !waiting);
 		stop.setDisplay(!end);
 		GuideStep after = end ? step.next() : null;
 		if (after != null) next.setText(Component.translatable("ucm.tutorial.next", Component.translatable("ucm.tutorial." + after.chapter())));
-		if (step.isRead()) next.setText("ucm.tutorial.continue");
-		next.setDisplay(after != null || step.isRead());
+		if (waiting) next.setText(step.isRead() ? "ucm.tutorial.continue" : "ucm.tutorial.forward");
+		next.setDisplay(after != null || waiting);
 		finish.setText(after == null ? "ucm.tutorial.done" : "ucm.tutorial.finish");
 		finish.setDisplay(end);
 		body.setDisplay(!folded);
@@ -247,10 +257,14 @@ class GuideBox extends UIElement {
 	}
 
 	private boolean place(UIElement root, @Nullable ScreenRectangle target, List<String> outline) {
-		int width = (int) getSizeWidth(), height = (int) getSizeHeight();
+		ScreenRectangle blocks = root.selectId("palette").map(GuideBox::visibleArea).filter(area -> area != null && area.width() > 0)
+			.min(Comparator.comparingInt(ScreenRectangle::left)).orElse(null);
+		// small windows have less than a full box beside the palette
+		int width = blocks == null ? WIDTH : Math.clamp(blocks.left() - 2 * GAP, 150, WIDTH);
+		if ((int) getSizeWidth() != width) layout(l -> l.width(width));
+		int height = (int) getSizeHeight();
 		int right = (int) root.getSizeWidth() - width - GAP, bottom = (int) root.getSizeHeight() - height - GAP;
 		int low = Math.max(GAP, bottom);
-		ScreenRectangle blocks = outline.contains("block_search") ? root.selectId("palette").findFirst().map(GuideBox::visibleArea).orElse(null) : null;
 		if (blocks != null) right = Math.max(GAP, blocks.left() - width - GAP);
 		int edge = right;
 		ScreenRectangle dialog = screen.asking() ? area(screen.dialog.overlay) : null;
@@ -269,7 +283,7 @@ class GuideBox extends UIElement {
 		boolean covers = covered(best, target) > 0;
 		if (best.equals(placed)) return covers;
 		placed = best;
-		boolean atBottom = best.top() == bottom;
+		atBottom = best.top() == bottom;
 		int left = best.left(), top = best.top();
 		layout(l -> {
 			l.rightAuto().left(left);

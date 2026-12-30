@@ -164,6 +164,12 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 	}
 
 	@Nullable
+	GuideStep previous() {
+		int at = ALL.indexOf(this);
+		return at == 0 ? null : ALL.get(at - 1);
+	}
+
+	@Nullable
 	GuideStep next() {
 		int next = ALL.indexOf(this) + 1;
 		return next == ALL.size() ? null : ALL.get(next);

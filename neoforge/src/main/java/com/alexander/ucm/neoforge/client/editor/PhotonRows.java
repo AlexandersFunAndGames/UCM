@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import net.minecraft.network.chat.Component;
 import net.neoforged.fml.ModList;
 
@@ -23,10 +24,10 @@ class PhotonRows {
 		row(column, "fx", fx(form, i, layer.get("fx")));
 		form.anchor(column, i, layer, "effects", "anchor", "entity");
 		row(column, "hand", form.option(i, "hand", layer.get("hand"), EffectForm.HANDS, "ucm.editor.hand."));
-		three(form, column, i, layer, "effects.photon", "offset");
+		form.formulaBoxes(three(form, column, i, layer, "effects.photon", "offset"), "layers[" + i + "].offset", Header.label("effects.photon", "offset"));
 		three(form, column, i, layer, "effects.photon", "rotation");
-		row(column, "scale", form.number(i, layer, "scale", "1"));
-		row(column, "speed", form.number(i, layer, "speed", "1"));
+		row(column, "scale", form.formula("effects.photon", i, layer, "scale", "1"));
+		row(column, "speed", form.formula("effects.photon", i, layer, "speed", "1"));
 		row(column, "follow", form.flag(i, layer, "follow", true));
 		row(column, "turn", form.option(i, "turn", layer.get("turn"), TURNS, "ucm.editor.effects.turn."));
 		row(column, "length", form.number(i, layer, "length", "0"));
@@ -51,8 +52,8 @@ class PhotonRows {
 	}
 
 	// all zero writes nothing
-	static void three(EffectForm form, UIElement column, int i, JsonObject layer, String folder, String key) {
-		form.boxes(column, "layers[" + i + "]." + key, Header.name(folder, key), layer.get(key), EffectForm.XYZ, "0", written -> {
+	static TextField[] three(EffectForm form, UIElement column, int i, JsonObject layer, String folder, String key) {
+		return form.boxes(column, "layers[" + i + "]." + key, Header.name(folder, key), layer.get(key), EffectForm.XYZ, "0", written -> {
 			boolean zero = written == null || written.asList().stream().allMatch(EffectForm::zero);
 			form.set(i, key, zero ? null : written);
 		});

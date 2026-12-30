@@ -31,7 +31,9 @@ class Palette extends UIElement {
 	private static final String ALL = "all";
 	private static final String VARIABLES = "variables";
 	private final BlockView view;
+	private final List<String> fixed;
 	final Map<String, List<ResourceLocation>> groups;
+	private final Selector<String> categories = new Dropdown<>();
 	private final ScrollerView entries = new ScrollerView();
 	List<Completion> variables = List.of();
 	private String category = ALL;
@@ -42,9 +44,9 @@ class Palette extends UIElement {
 		groups = Block.palette(kind);
 
 		// formulas have no $ variables
-		List<String> names = new ArrayList<>(kind == ScriptFile.Kind.FORMULA ? List.of(ALL) : List.of(ALL, VARIABLES));
-		names.addAll(groups.keySet());
-		Selector<String> categories = new Dropdown<String>().setCandidates(names).setSelected(category, false);
+		fixed = kind == ScriptFile.Kind.FORMULA ? List.of(ALL) : List.of(ALL, VARIABLES);
+		listCategories();
+		categories.setSelected(category, false);
 		categories.setCandidateUIProvider(UIElementProvider.text(c -> Component.translatableWithFallback("ucm.editor.category." + c, c)));
 		categories.setOnValueChanged(picked -> {
 			category = picked;
@@ -57,6 +59,7 @@ class Palette extends UIElement {
 			fill();
 		});
 		find.setId("block_search");
+		setId("palette");
 		entries.layout(l -> l.flex(1));
 		// a bar that shows up late leaves wrapped names one line tall
 		entries.scrollerStyle(s -> s.verticalScrollDisplay(ScrollDisplay.ALWAYS));
@@ -65,6 +68,19 @@ class Palette extends UIElement {
 		addEventListener(UIEvents.DRAG_PERFORM, e -> {
 			if (e.dragHandler.draggingObject instanceof BlockView.Drag drag && drag.from() != null) view.remove(drag.from());
 		});
+		fill();
+	}
+
+	private void listCategories() {
+		List<String> names = new ArrayList<>(fixed);
+		names.addAll(groups.keySet());
+		categories.setCandidates(names);
+	}
+
+	void remove(ResourceLocation id) {
+		groups.values().forEach(ids -> ids.remove(id));
+		groups.values().removeIf(List::isEmpty);
+		listCategories();
 		fill();
 	}
 

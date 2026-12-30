@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.anim.molang.MolangBlocks;
 import com.alexander.ucm.anim.molang.MolangException;
@@ -15,8 +16,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
@@ -28,11 +31,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 public final class FormulaWindow extends BlockWindow {
-	private final ResourceLocation animation;
-	private final boolean replaces;
+	private static final VanillaSpriteTexture BLOCKS = VanillaSpriteTexture.of(Constants.id("editor/blocks"));
+
+	private final ResourceLocation source;
+	private final Set<ResourceLocation> offered;
+	// why the formula can't be used there
+	private final Function<Molang, String> refusal;
 	private final Set<String> values;
 	private final Predicate<String> write;
 	private final Button lines = new Button();
@@ -41,11 +50,21 @@ public final class FormulaWindow extends BlockWindow {
 	private String formula;
 	private final String opened;
 
-	public FormulaWindow(Component title, ResourceLocation animation, Molang source, boolean replaces, Set<String> values,
+	public FormulaWindow(Component title, ResourceLocation animation, Molang molang, boolean replaces, Set<String> values,
 			Predicate<String> write) {
+		// a replacing animation can't read any queries
+		this(title, animation, molang, replaces ? Set.of() : ClientAnimations.queries(), formula -> {
+			formula.check(ClientAnimations.queries(), replaces);
+			return null;
+		}, values, write);
+	}
+
+	private FormulaWindow(Component title, ResourceLocation source, Molang molang, Set<ResourceLocation> offered,
+			Function<Molang, String> refusal, Set<String> values, Predicate<String> write) {
 		super(title, ScriptFile.Kind.FORMULA);
-		this.animation = animation;
-		this.replaces = replaces;
+		this.source = source;
+		this.offered = offered;
+		this.refusal = refusal;
 		this.values = values;
 		this.write = write;
 		status.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.maxHeight(48));
@@ -54,10 +73,50 @@ public final class FormulaWindow extends BlockWindow {
 		addButton(lines);
 		addButton(cancelButton.setId("formula_cancel"));
 		setId("formula");
+		// every query would be an error
+		if (offered.isEmpty()) palette.remove(Constants.id("molang.query"));
 
-		open(animation.withPrefix("molang/"), MolangBlocks.write(source), Map.of());
+		open(source.withPrefix("molang/"), MolangBlocks.write(molang), Map.of());
 		check();
 		this.opened = formula;
+	}
+
+	public static Button button() {
+		Button button = new Button();
+		button.noText().addPreIcon(BLOCKS);
+		button.style(s -> s.tooltips(Component.translatable("ucm.animator.formula.blocks")));
+		button.layout(l -> l.width(11).height(11).paddingAll(2).flexShrink(0));
+		return button;
+	}
+
+	// for a particle or FX formula box, empty is what a blank one stands for
+	static Button beside(BlockView view, TextField field, String empty, Component title,
+			Function<Set<String>, Set<String>> readable, BiFunction<Molang, Predicate<String>, String> refusal) {
+		Button button = button();
+		button.setOnClick(e -> {
+			view.flush();
+			String text = field.getValue().trim();
+			// "same" and "none" start from 0
+			if (text.isEmpty()) text = Animations.isNumber(empty) ? empty : "0";
+			Molang molang;
+			try {
+				molang = Molang.compile(text, new Where(view.schema.file(), "value"));
+			} catch (MolangException ex) {
+				view.say(Component.translatable("ucm.animator.formula.refused", ex.reason()));
+				return;
+			}
+			Set<String> names = readable.apply(view.file.header().get("values") instanceof JsonObject declared ? declared.keySet() : Set.of());
+			view.host.ask(new FormulaWindow(Component.translatable("ucm.editor.formula.title", title), view.schema.file(), molang,
+					Set.of(), formula -> refusal.apply(formula, names::contains), names, written -> {
+				// the form was rebuilt under the window
+				if (field.getModularUI() == null) return false;
+				field.setText(written, true);
+				view.flush();
+				return true;
+			}));
+		});
+		button.setActive(view.editable());
+		return button;
 	}
 
 	@Override
@@ -81,7 +140,7 @@ public final class FormulaWindow extends BlockWindow {
 		blockView.flush();
 		if (formula == null) return;
 		if (!edited() || write.test(formula)) shut();
-		else status.setText(Component.translatable("ucm.animator.rows.actions.gone"));
+		else status.setText(Component.translatable("ucm.editor.formula.gone"));
 	}
 
 	@Override
@@ -94,10 +153,14 @@ public final class FormulaWindow extends BlockWindow {
 		List<LoadError> found = new ArrayList<>();
 		formula = MolangBlocks.read(id, file.encode().getAsJsonObject(), ClientAnimations.queries()::contains, found);
 		if (formula != null) {
+			String why;
 			try {
-				Molang.compile(formula, new Where(id, root())).check(ClientAnimations.queries(), replaces);
+				why = refusal.apply(Molang.compile(formula, new Where(id, root())));
 			} catch (MolangException e) {
-				found.add(new LoadError(id, root(), e.reason()));
+				why = e.reason();
+			}
+			if (why != null) {
+				found.add(new LoadError(id, root(), why));
 				formula = null;
 			}
 		}
@@ -147,11 +210,9 @@ public final class FormulaWindow extends BlockWindow {
 	@Override
 	public Map<String, Component> queries() {
 		Map<String, Component> queries = new LinkedHashMap<>();
-		// a replacing animation can't read any
-		if (replaces) return queries;
-		ClientAnimations.queries().stream()
+		offered.stream()
 			.sorted()
-			.map(id -> Molang.queryName(id, animation.getNamespace()))
+			.map(id -> Molang.queryName(id, source.getNamespace()))
 			.filter(Objects::nonNull)
 			.forEach(name -> queries.put(name, Component.literal("q." + name)));
 		return queries;

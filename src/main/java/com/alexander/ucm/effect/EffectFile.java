@@ -3,6 +3,7 @@ package com.alexander.ucm.effect;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.molang.FormulaNumber;
 import com.alexander.ucm.anim.molang.FormulaNumber.Three;
+import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
@@ -20,11 +21,13 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -269,6 +272,18 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 	@Nullable
 	public static EffectFile preview(ResourceLocation file, JsonElement json, Map<ResourceLocation, ParticleFile> particles, List<LoadError> errors) {
 		return EffectParser.parse(file, json, particles, particles.keySet(), null, new Parser(file, errors));
+	}
+
+	// what its formulas can read, built in names first
+	public static Set<String> readable(Set<String> declared) {
+		Set<String> names = new LinkedHashSet<>(EffectLife.BUILT_IN.stream().sorted().toList());
+		names.addAll(declared);
+		return names;
+	}
+
+	@Nullable
+	public static String refusal(Molang formula, Predicate<String> readable) {
+		return formula.refusal(readable, "effects only read values. Pass it in as a value instead", "v.age or v.random_1 to v.random_4");
 	}
 
 	// seconds Play in World holds the effect for, 0 plays it once

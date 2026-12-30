@@ -87,7 +87,13 @@ class TableForm {
 				.style(s -> s.tooltips(Component.translatable("ucm.editor.tables.add.tooltip")))));
 		}
 		form.addChild(Header.row("tables", "keys", keys()));
-		form.addChild(Header.row("tables", "type", data.type(given("type") ? used("type") : own("type")).setActive(view.editable() && !given("type"))));
+		UIElement picker = data.type(given("type") ? used("type") : own("type"));
+		if (given("type")) {
+			picker.setActive(false);
+			// grays out the dropdown too
+			view.fields.get("type").setActive(false);
+		}
+		form.addChild(Header.row("tables", "type", picker));
 		Component unset = others.has("default")
 			? Component.translatable("ucm.editor.tables.default.others", shown(others.get("default")))
 			: Component.translatable("ucm.editor.choice.default.unset");

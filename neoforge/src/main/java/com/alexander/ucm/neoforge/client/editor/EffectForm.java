@@ -76,12 +76,14 @@ class EffectForm {
 			return form;
 		}
 		JsonArray layers = value == null ? new JsonArray() : value.getAsJsonArray();
+		if (layers.isEmpty() && view.editable()) form.addChild(TagForm.note(Component.translatable("ucm.editor.effects.empty")));
 		UIElement column = new UIElement().layout(l -> l.gapAll(8));
 		for (int i = 0; i < layers.size(); i++) column.addChild(layer(i, layers.size(), layers.get(i).getAsJsonObject()));
 		view.fields.put("layers", column);
 		form.addChild(column);
 
 		if (view.editable() && layers.size() < MOST_LAYERS) {
+			heading("add_layer");
 			UIElement add = line();
 			add.addChildren(adder("sound", SOUND), adder("particle", PARTICLE), adder("trail", null), adder("hitstop", null),
 				adder("flash", null), adder("camera", null), adder("screen", null),
@@ -117,6 +119,9 @@ class EffectForm {
 
 	private Button adder(String type, @Nullable String picked) {
 		Button button = new Button().setText("ucm.editor.effects.add_" + type).addPreIcon(Themes.ADD);
+		// same width for all so they wrap as a grid
+		button.layout(l -> l.width(118));
+		button.style(s -> s.tooltips(Component.translatable("ucm.editor.effects.add_" + type + ".desc")));
 		button.setOnClick(e -> {
 			view.flush();
 			BlockView.later(() -> add(type, picked));
@@ -139,18 +144,37 @@ class EffectForm {
 		String path = "layers[" + i + "]";
 		String type = layer.get("type") instanceof JsonPrimitive p ? p.getAsString() : "";
 		boolean known = TYPES.contains(type);
-		UIElement column = new UIElement().layout(l -> l.gapAll(3));
-		UIElement title = line();
-		title.addChild(BlockView.plain(Component.translatable("ucm.editor.effects.layer", i + 1,
-			known ? Component.translatable("ucm.editor.effects." + type) : Component.literal(type))));
-		if (view.editable()) {
-			if (i > 0) title.addChild(view.button(Themes.UP, "ucm.editor.effects.up", () -> move(i, i - 1)).setId(path + ".up"));
-			if (i < count - 1) title.addChild(view.button(Themes.DOWN, "ucm.editor.effects.down", () -> move(i, i + 1)).setId(path + ".down"));
-			if (count > 1) title.addChild(view.button(Themes.REMOVE, "ucm.editor.effects.remove", () -> remove(i)).setId(path + ".remove"));
-		}
-		column.addChild(title);
-		view.fields.put(path, column);
+		boolean folded = view.foldedLayers.contains(i);
+		EditorTheme theme = EditorTheme.current();
+		UIElement panel = new UIElement();
+		panel.style(s -> s.background(BlockView.sprite(32, 1, theme.lane)));
+		view.fields.put(path, panel);
 
+		UIElement header = line();
+		header.layout(l -> l.paddingAll(3));
+		header.style(s -> s.background(BlockView.sprite(0, 2, theme.lane)));
+		Label title = BlockView.plain(Component.translatable("ucm.editor.effects.layer", i + 1,
+			known ? Component.translatable("ucm.editor.effects." + type) : Component.literal(type)));
+		title.textStyle(s -> s.textColor(theme.text).textShadow(theme != EditorTheme.LIGHT));
+		// pushes the buttons to the right
+		header.addChildren(title, new UIElement().layout(l -> l.flexGrow(1)));
+		Button fold = new Button().setText(folded ? "ucm.editor.effects.show" : "ucm.editor.effects.hide");
+		fold.setOnClick(e -> {
+			view.flush();
+			if (!view.foldedLayers.remove(i)) view.foldedLayers.add(i);
+			BlockView.later(view::rebuild);
+		});
+		header.addChild(fold.setId(path + ".fold"));
+		if (view.editable()) {
+			if (i > 0) header.addChild(view.button(Themes.UP, "ucm.editor.effects.up", () -> move(i, i - 1)).setId(path + ".up"));
+			if (i < count - 1) header.addChild(view.button(Themes.DOWN, "ucm.editor.effects.down", () -> move(i, i + 1)).setId(path + ".down"));
+			if (count > 1) header.addChild(view.button(Themes.REMOVE, "ucm.editor.effects.remove", () -> remove(i)).setId(path + ".remove"));
+		}
+		panel.addChild(header);
+		if (folded) return panel;
+
+		UIElement column = new UIElement().layout(l -> l.gapAll(3).paddingAll(4));
+		panel.addChild(column);
 		switch (type) {
 			case "sound" -> sound(column, i, layer);
 			case "particle" -> particle(column, i, layer);
@@ -165,14 +189,14 @@ class EffectForm {
 			default -> column.addChild(BlockView.rawBox(layer));
 		}
 		if (known) filters(column, i, layer);
-		return column;
+		return panel;
 	}
 
 	private void sound(UIElement column, int i, JsonObject layer) {
 		row(column, "time", number(i, layer, "time", "0"));
 		row(column, "sound", sounds(i, layer.get("sound")));
-		row(column, "volume", number(i, layer, "volume", "1"));
-		row(column, "pitch", number(i, layer, "pitch", "1"));
+		row(column, "volume", formula("effects", i, layer, "volume", "1"));
+		row(column, "pitch", formula("effects", i, layer, "pitch", "1"));
 		row(column, "pitch_spread", number(i, layer, "pitch_spread", "0"));
 		row(column, "source", source(i, layer.get("source")));
 		row(column, "follow", flag(i, layer, "follow", false));
@@ -186,7 +210,7 @@ class EffectForm {
 		ParticleFile file = custom(name);
 		row(column, "time", number(i, layer, "time", "0"));
 		row(column, "particle", particles(i, layer.get("particle")));
-		row(column, "count", number(i, layer, "count", "1"));
+		row(column, "count", formula("effects", i, layer, "count", "1"));
 		anchor(column, i, layer, "effects", "anchor", "entity");
 		row(column, "hand", option(i, "hand", layer.get("hand"), HANDS, "ucm.editor.hand."));
 		three(column, i, layer, "offset");
@@ -208,7 +232,7 @@ class EffectForm {
 		row(column, "edge", option(i, "edge", layer.get("edge"), EDGES, "ucm.editor.effects.edge."));
 		row(column, "color", color(i, "color", layer.get("color"), Component.literal("#ffffff")));
 		row(column, "end_color", color(i, "end_color", layer.get("end_color"), Component.translatable("ucm.editor.particles.same")));
-		row(column, "alpha", number(i, layer, "alpha", "0.8"));
+		row(column, "alpha", formula("effects", i, layer, "alpha", "0.8"));
 		row(column, "linger", number(i, layer, "linger", "0.2"));
 		row(column, "width", number(i, layer, "width", "1"));
 		row(column, "taper", number(i, layer, "taper", "0"));
@@ -301,7 +325,7 @@ class EffectForm {
 
 	private void hitstop(UIElement column, int i, JsonObject layer) {
 		row(column, "time", number(i, layer, "time", "0"));
-		row(column, "length", number(i, layer, "length", "0.06"));
+		row(column, "length", formula("effects", i, layer, "length", "0.06"));
 		row(column, "jitter", number(i, layer, "jitter", "0"));
 		row(column, "who", option(i, "who", layer.get("who"), WHO, "ucm.editor.effects.who."));
 	}
@@ -309,16 +333,16 @@ class EffectForm {
 	private void flash(UIElement column, int i, JsonObject layer) {
 		row(column, "time", number(i, layer, "time", "0"));
 		row(column, "color", color(i, "color", layer.get("color"), Component.literal("#ffffff")));
-		row(column, "strength", number(i, layer, "strength", "1"));
+		row(column, "strength", formula("effects", i, layer, "strength", "1"));
 		row(column, "length", number(i, layer, "length", "0.15"));
 		row(column, "who", option(i, "who", layer.get("who"), WHO, "ucm.editor.effects.who."));
 	}
 
 	private void camera(UIElement column, int i, JsonObject layer) {
 		row(column, "time", number(i, layer, "time", "0"));
-		row(column, "shake", number(i, layer, "shake", "0"));
-		row(column, "punch", number(i, layer, "punch", "0"));
-		row(column, "fov", number(i, layer, "fov", "0"));
+		row(column, "shake", formula("effects", i, layer, "shake", "0"));
+		row(column, "punch", formula("effects", i, layer, "punch", "0"));
+		row(column, "fov", formula("effects", i, layer, "fov", "0"));
 		row(column, "length", number(i, layer, "length", "0.25"));
 		row(column, "who", option(i, "who", layer.get("who"), WHO, "ucm.editor.effects.who."));
 	}
@@ -429,13 +453,15 @@ class EffectForm {
 	// empty ones stay folded away
 	private void filters(UIElement column, int i, JsonObject layer) {
 		String path = "layers[" + i + "]";
-		boolean open = view.openMaterials.contains(path);
+		boolean open = view.openMaterials.contains(i);
 		if (view.editable()) {
 			Button fold = new Button().setText("ucm.editor.effects.materials").addPreIcon(open ? Themes.UP : Themes.DOWN);
-			fold.layout(l -> l.width(84));
+			// column children stretch otherwise
+			fold.layout(l -> l.alignSelf(AlignItems.FLEX_START));
+			fold.style(s -> s.tooltips(Component.translatable("ucm.editor.effects.materials.tooltip")));
 			fold.setOnClick(e -> {
 				view.flush();
-				if (!view.openMaterials.remove(path)) view.openMaterials.add(path);
+				if (!view.openMaterials.remove(i)) view.openMaterials.add(i);
 				BlockView.later(view::rebuild);
 			});
 			fold.setId(path + ".materials");
@@ -654,14 +680,16 @@ class EffectForm {
 	}
 
 	private void three(UIElement column, int i, JsonObject layer, String key) {
-		boxes(column, "layers[" + i + "]." + key, Header.name("effects", key), layer.get(key), XYZ, "0", written -> set(i, key, written));
+		String path = "layers[" + i + "]." + key;
+		formulaBoxes(boxes(column, path, Header.name("effects", key), layer.get(key), XYZ, "0", written -> set(i, key, written)),
+			path, Header.label("effects", key));
 	}
 
-	// the numbers share one list, it goes away once all boxes are empty
-	void boxes(UIElement column, String path, Label label, @Nullable JsonElement value, List<String> parts, String unset, Consumer<JsonArray> write) {
+	// the numbers share one list, it goes away once all boxes are empty. a hand written one has no boxes
+	TextField[] boxes(UIElement column, String path, Label label, @Nullable JsonElement value, List<String> parts, String unset, Consumer<JsonArray> write) {
 		if (value != null && !(value instanceof JsonArray list && list.size() == parts.size() && list.asList().stream().allMatch(JsonElement::isJsonPrimitive))) {
 			column.addChild(line().addChildren(label, raw(path, value)));
-			return;
+			return new TextField[0];
 		}
 		UIElement row = line();
 		row.addChild(label);
@@ -686,6 +714,29 @@ class EffectForm {
 		}
 		row.addChild(Header.together(4, pairs));
 		column.addChild(row);
+		return boxes;
+	}
+
+	void formulaBoxes(TextField[] boxes, String path, Component name) {
+		for (int j = 0; j < boxes.length; j++) {
+			Component title = Component.translatable("ucm.editor.formula.part", name, Component.translatable(XYZ.get(j)));
+			boxes[j].getParent().addChild(blocks(boxes[j], path + "[" + j + "]", title, "0"));
+		}
+	}
+
+	UIElement formula(String folder, int i, JsonObject layer, String key, String empty) {
+		UIElement input = number(i, layer, key, empty);
+		if (!(input instanceof TextField field)) return input;
+		return withBlocks(field, "layers[" + i + "]." + key, Header.label(folder, key), empty);
+	}
+
+	private UIElement withBlocks(TextField field, String path, Component title, String empty) {
+		field.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(24));
+		return Header.together(2, field, blocks(field, path, title, empty));
+	}
+
+	UIElement blocks(TextField field, String path, Component title, String empty) {
+		return FormulaWindow.beside(view, field, empty, title, EffectFile::readable, EffectFile::refusal).setId(path + ".blocks");
 	}
 
 	// what a custom particle declares, plus leftovers so they can be cleared
@@ -708,7 +759,8 @@ class EffectForm {
 				fallback == null ? "" : fallback.toString(), typed -> pass(i, name, typed));
 			field.layout(l -> l.width(120));
 			UIElement row = line();
-			row.addChildren(label, field);
+			row.addChildren(label, Header.together(2, field, blocks(field, path + "." + name, Component.literal(name),
+				fallback == null ? "" : fallback.toString())));
 			column.addChild(row);
 		}
 	}
@@ -754,6 +806,9 @@ class EffectForm {
 		}
 		JsonArray layers = layers();
 		layers.add(layer);
+		// the JSON text can drop layers and leave their flags behind
+		view.foldedLayers.remove(layers.size() - 1);
+		view.openMaterials.remove(layers.size() - 1);
 		write(layers);
 	}
 
@@ -762,13 +817,30 @@ class EffectForm {
 		JsonElement moved = layers.get(from);
 		layers.set(from, layers.get(to));
 		layers.set(to, moved);
+		swap(view.foldedLayers, from, to);
+		swap(view.openMaterials, from, to);
 		write(layers);
+	}
+
+	private static void swap(Set<Integer> marked, int from, int to) {
+		boolean first = marked.remove(from), second = marked.remove(to);
+		if (first) marked.add(to);
+		if (second) marked.add(from);
 	}
 
 	private void remove(int i) {
 		JsonArray layers = layers();
 		layers.remove(i);
+		shift(view.foldedLayers, i, layers.size());
+		shift(view.openMaterials, i, layers.size());
 		write(layers);
+	}
+
+	private static void shift(Set<Integer> marked, int removed, int left) {
+		marked.remove(removed);
+		for (int j = removed + 1; j <= left; j++) {
+			if (marked.remove(j)) marked.add(j - 1);
+		}
 	}
 
 	void write(JsonArray layers) {

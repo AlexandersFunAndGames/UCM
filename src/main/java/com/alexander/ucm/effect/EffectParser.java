@@ -599,8 +599,8 @@ final class EffectParser {
 
 	@Nullable
 	private FormulaNumber number(JsonElement json, String at, float min, float max) {
-		return FormulaNumber.parse(json, at, min, max, values, EffectLife.BUILT_IN, "v.age or v.random_1 to v.random_4",
-			"effects only read values. Pass it in as a value instead", file, parser);
+		return FormulaNumber.parse(json, at, min, max, formula -> EffectFile.refusal(formula,
+			name -> EffectLife.BUILT_IN.contains(name) || values.defaults().containsKey(name) || values.broken().contains(name)), file, parser);
 	}
 
 	@Nullable

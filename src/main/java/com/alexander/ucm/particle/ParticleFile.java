@@ -3,6 +3,7 @@ package com.alexander.ucm.particle;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.molang.FormulaNumber;
 import com.alexander.ucm.anim.molang.FormulaNumber.Three;
+import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -13,11 +14,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 // seconds and blocks, the ends are null when nothing fades
@@ -40,6 +43,18 @@ public record ParticleFile(ResourceLocation file, JsonObject json, ResourceLocat
 	}
 
 	public record End(ResourceLocation particle, FormulaNumber count) {
+	}
+
+	// what its formulas can read, built in names first
+	public static Set<String> readable(Set<String> declared) {
+		Set<String> names = new LinkedHashSet<>(ParticleLife.BUILT_IN.stream().sorted().toList());
+		names.addAll(declared);
+		return names;
+	}
+
+	@Nullable
+	public static String refusal(Molang formula, Predicate<String> readable) {
+		return formula.refusal(readable, "a particle has no entity. Pass it in as a value instead", "v.age, v.life or v.random_1 to v.random_4");
 	}
 
 	public static Map<ResourceLocation, ParticleFile> load(Map<ResourceLocation, JsonElement> files, Function<ResourceLocation, Parser> parsers) {

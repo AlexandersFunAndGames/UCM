@@ -329,9 +329,13 @@ class Header {
 			.addChildren(parts);
 	}
 
+	static Component label(String folder, String key) {
+		return Component.translatable("ucm.editor." + folder + "." + key);
+	}
+
 	static Label name(String folder, String key) {
 		Label label = new Label();
-		label.setText(Component.translatable("ucm.editor." + folder + "." + key));
+		label.setText(label(folder, key));
 		label.textStyle(s -> s.textAlignVertical(Vertical.CENTER));
 		label.layout(l -> l.width(84).height(14));
 		label.style(s -> s.tooltips(help(folder, key)));
@@ -424,7 +428,7 @@ class Header {
 			JsonObject types = file.header().get(key).getAsJsonObject();
 			setTyped(key, index, new ArrayList<>(types.keySet()).get(index), picked);
 		};
-		typeControls(row, baseTypes(), type, write);
+		typeControls(row, baseTypes(ValueType.names()), type, write);
 
 		if (view.editable()) row.addChild(view.button(Themes.REMOVE, "ucm.editor.header." + key + ".remove", () -> {
 			JsonObject types = file.header().get(key).getAsJsonObject().deepCopy();
@@ -464,7 +468,7 @@ class Header {
 	private UIElement returns(@Nullable JsonElement value) {
 		if (value != null && !(value instanceof JsonPrimitive p && p.isString())) return view.raw("returns", value);
 		Supplier<String> type = () -> file.header().get("returns") instanceof JsonPrimitive p ? p.getAsString() : "nothing";
-		List<String> options = baseTypes();
+		List<String> options = baseTypes(ValueType.names());
 		options.addFirst("nothing");
 		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
 		view.fields.put("returns", typeControls(row, options, type, picked -> {
@@ -475,15 +479,12 @@ class Header {
 		return row;
 	}
 
-	private List<String> baseTypes() {
-		List<String> types = new ArrayList<>(ValueType.names());
-		types.removeIf(name -> name.startsWith("list<") || name.startsWith("map<"));
-		types.addAll(customTypes());
+	// lists and maps are left out, typeControls has switches for them
+	List<String> baseTypes(List<String> names) {
+		// own types go first, the built in ones push them below the fold
+		List<String> types = new ArrayList<>(view.schema.ids().types().keySet().stream().map(ResourceLocation::toString).sorted().toList());
+		names.stream().filter(name -> !name.startsWith("list<") && !name.startsWith("map<")).forEach(types::add);
 		return types;
-	}
-
-	List<String> customTypes() {
-		return view.schema.ids().types().keySet().stream().map(ResourceLocation::toString).sorted().toList();
 	}
 
 	Selector<String> typeControls(UIElement row, List<String> options, Supplier<String> type, Consumer<String> write) {
@@ -497,6 +498,7 @@ class Header {
 			write.accept(single ? picked : old.substring(0, old.indexOf('<') + 1) + picked + ">");
 		});
 		selector.setCandidateUIProvider(id -> {
+			if (id.isEmpty()) return new Label().setText("ucm.editor.not_set");
 			ValueType custom = view.schema.type(id);
 			if (custom == null || !custom.isObject()) return described(new Label(), "ucm.editor.type." + id, id);
 			Label label = new Label();
@@ -505,9 +507,10 @@ class Header {
 			return label;
 		});
 		selector.layout(l -> l.width(96));
-		selector.selectorStyle(s -> s.maxItemCount(11));
+		// ldlib2 only shows 5 rows once the list has to scroll
+		selector.selectorStyle(s -> s.maxItemCount(11).scrollerViewHeight(103));
 		row.addChild(selector);
-		if (current.equals("nothing")) return selector;
+		if (current.equals("nothing") || current.isEmpty()) return selector;
 
 		for (String kind : List.of("list", "map")) {
 			Switch toggle = new Switch().setOn(!element.equals(current) && current.startsWith(kind), false);

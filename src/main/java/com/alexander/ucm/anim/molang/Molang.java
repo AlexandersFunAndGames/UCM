@@ -70,6 +70,16 @@ public final class Molang {
 		}
 	}
 
+	// particle and effect formulas have no entity, only the values they're handed
+	@Nullable
+	public String refusal(Predicate<String> readable, String noQueries, String hint) {
+		if (!queries.isEmpty()) return "can't read q." + queries.iterator().next() + ", " + noQueries;
+		for (String name : reads) {
+			if (!readable.test(name)) return "there is no v." + name + " here, add it under values or use " + hint;
+		}
+		return null;
+	}
+
 	public float eval(MolangContext context) {
 		if (variables > 0) context.clearVariables(variables);
 		if (globals > 0) context.bindGlobals(globals);

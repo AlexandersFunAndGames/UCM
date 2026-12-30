@@ -11,6 +11,8 @@ import java.util.List;
 // runs without LDLib2, keep ui classes out
 public final class Guide {
 	private static boolean running;
+	// a step reached with Back waits for Next
+	private static boolean held;
 	@Nullable
 	private static Showing start;
 	private static List<String> mobs = List.of();
@@ -35,10 +37,13 @@ public final class Guide {
 		seen();
 		running = true;
 		start = null;
-		if (!isKept(chapter)) saveStep(GuideStep.chapter(chapter).getFirst().id());
+		if (isKept(chapter)) return;
+		held = false;
+		saveStep(GuideStep.chapter(chapter).getFirst().id());
 	}
 
 	static void startOver(String chapter) {
+		held = false;
 		saveStep(GuideStep.chapter(chapter).getFirst().id());
 		go(chapter);
 	}
@@ -61,14 +66,28 @@ public final class Guide {
 		GuideStep step = savedStep();
 		GuideStep next = step == null ? null : step.next();
 		start = null;
+		held = false;
 		if (next == null) {
 			running = false;
 		}
 		saveStep(next == null ? "" : next.id());
 	}
 
+	static void back() {
+		// a fast double click lands here again on the first step
+		GuideStep previous = savedStep().previous();
+		if (previous == null) return;
+		start = null;
+		held = true;
+		saveStep(previous.id());
+	}
+
+	static boolean isHeld() {
+		return held;
+	}
+
 	static void exported() {
-		if (running && UCMClientConfig.TUTORIAL_STEP.get().equals("share/export")) skip();
+		if (running && !held && UCMClientConfig.TUTORIAL_STEP.get().equals("share/export")) skip();
 	}
 
 	private static void saveStep(String id) {
@@ -87,7 +106,7 @@ public final class Guide {
 			}
 			boolean otherFile = start != null && step.needs().compares() && (!start.open().equals(now.open()) || !step.needs().comparable(start));
 			if (start == null || otherFile) start = now;
-			if (!step.done().test(start, now)) return step;
+			if (held || !step.done().test(start, now)) return step;
 			skip();
 		}
 		return null;
@@ -95,7 +114,7 @@ public final class Guide {
 
 	@Nullable
 	static GuideStep outside() {
-		GuideStep step = running ? savedStep() : null;
+		GuideStep step = running && !held ? savedStep() : null;
 		return step != null && step.needs().isOutside() ? step : null;
 	}
 

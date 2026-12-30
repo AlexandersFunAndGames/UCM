@@ -28,7 +28,8 @@ class EntityRows {
 		// a hand written one the look can't take stays visible so it can be cleared
 		if (!grows || layer.has("color")) row(column, "color", form.color(i, "color", layer.get("color"), Component.literal("#ffffff")));
 		// same key on size but it is a scale there
-		row(column, grows ? "effects.entity_size" : "effects.entity", "strength", form.number(i, layer, "strength", "1"));
+		String strength = grows ? "effects.entity_size" : "effects.entity";
+		row(column, strength, "strength", form.formula(strength, i, layer, "strength", "1"));
 		row(column, "fade_in", form.number(i, layer, "fade_in", "0"));
 		row(column, "length", form.number(i, layer, "length", "0"));
 		row(column, "fade_out", form.number(i, layer, "fade_out", "0.3"));

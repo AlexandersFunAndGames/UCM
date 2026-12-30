@@ -116,7 +116,8 @@ class BlockView extends ScrollerView {
 	Schema schema;
 	private boolean editable;
 	boolean advanced;
-	final Set<String> openMaterials = new HashSet<>();
+	final Set<Integer> openMaterials = new HashSet<>();
+	final Set<Integer> foldedLayers = new HashSet<>();
 	@Nullable
 	String selected;
 	@Nullable
@@ -133,7 +134,9 @@ class BlockView extends ScrollerView {
 	}
 
 	void show(ScriptFile file, Schema schema, boolean editable, @Nullable String select) {
-		if (this.schema != null && !this.schema.file().equals(schema.file())) openMaterials.clear();
+		if (this.schema != null && !this.schema.file().equals(schema.file())) {
+			forgetLayers();
+		}
 		this.file = file;
 		this.schema = schema;
 		this.editable = editable;
@@ -145,6 +148,12 @@ class BlockView extends ScrollerView {
 			scrollTo(elements.get(at));
 			return;
 		}
+	}
+
+	// fold flags go by index, undo can shuffle the layers
+	void forgetLayers() {
+		openMaterials.clear();
+		foldedLayers.clear();
 	}
 
 	boolean editable() {
@@ -425,6 +434,7 @@ class BlockView extends ScrollerView {
 			advanced = true;
 			rebuild();
 		}
+		if (foldedLayers.removeIf(i -> path.startsWith("layers[" + i + "]"))) rebuild();
 		for (String at = path; at != null; at = parent(at)) {
 			UIElement field = fields.get(at);
 			if (field == null && !elements.containsKey(at)) continue;
@@ -487,6 +497,7 @@ class BlockView extends ScrollerView {
 			flush();
 			if (file.canUndo()) {
 				file.undo();
+				forgetLayers();
 				edited(true);
 			}
 			return true;
@@ -495,6 +506,7 @@ class BlockView extends ScrollerView {
 			flush();
 			if (file.canRedo()) {
 				file.redo();
+				forgetLayers();
 				edited(true);
 			}
 			return true;

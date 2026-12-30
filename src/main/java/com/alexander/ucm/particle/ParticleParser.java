@@ -101,8 +101,8 @@ final class ParticleParser {
 
 	@Nullable
 	private FormulaNumber number(JsonElement json, String at, float min, float max) {
-		FormulaNumber number = FormulaNumber.parse(json, at, min, max, values, ParticleLife.BUILT_IN, "v.age, v.life or v.random_1 to v.random_4",
-			"a particle has no entity. Pass it in as a value instead", file, parser);
+		FormulaNumber number = FormulaNumber.parse(json, at, min, max, formula -> ParticleFile.refusal(formula,
+			name -> ParticleLife.BUILT_IN.contains(name) || values.defaults().containsKey(name) || values.broken().contains(name)), file, parser);
 		if (number != null && number.formula() != null) formulas = true;
 		return number;
 	}
