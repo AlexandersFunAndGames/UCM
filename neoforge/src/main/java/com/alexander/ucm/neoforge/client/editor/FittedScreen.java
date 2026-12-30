@@ -6,12 +6,16 @@ import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.editor.anim.Popup;
 import com.alexander.ucm.script.compile.LoadError;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.UISurface;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -184,6 +188,32 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		long game = minecraft.getWindow().getWindow();
 		if (GLFW.glfwGetWindowAttrib(game, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE) GLFW.glfwRestoreWindow(game);
 		GLFW.glfwFocusWindow(game);
+	}
+
+	// lines are the keys and the end of a lang key under title
+	public static Dialog shortcutDialog(int height, String title, String[][] lines) {
+		Dialog dialog = new Dialog();
+		dialog.setTitle(title);
+		dialog.overlay.layout(l -> l.width(280));
+		dialog.addClass("ucm_shortcuts");
+		ScrollerView list = new ScrollerView();
+		list.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
+		for (String[] line : lines) {
+			Label keys = new Label();
+			keys.setText(Component.literal(line[0])).layout(l -> l.width(72));
+			Label does = new Label();
+			does.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+			does.setText(Component.translatable(title + "." + line[1])).layout(l -> l.widthPercent(100).flex(1).flexShrink(1));
+			list.addScrollViewChild(new UIElement()
+				.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4).paddingBottom(3))
+				.addChildren(keys, does));
+		}
+		// leaves room for the title and the button on a small screen
+		list.layout(l -> l.widthPercent(100).height(Math.min(lines.length * 13 + 8, height - 70)));
+		dialog.addContent(list);
+		dialog.addButton(new Button().setText("ucm.editor.close").setOnClick(e -> dialog.close()).setId("shortcuts_close"));
+		dialog.setId("shortcuts_dialog");
+		return dialog;
 	}
 
 	protected boolean asking() {

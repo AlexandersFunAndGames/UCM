@@ -27,7 +27,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
@@ -39,7 +38,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
-import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -63,7 +61,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	final FileOps fileOps = new FileOps(this);
 	final PackPicker packs = new PackPicker(icons, pack -> packing.switchPack(pack, Component.empty()));
 	private final UIElement head = new UIElement();
-	private final Button save = new Button();
+	final Button save = new Button();
 	private final Button rename = new Button();
 	private final Button delete = new Button();
 	private final Button blocks = new Button();
@@ -95,6 +93,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		}
 	};
 	StartPage startPage = new StartPage(this);
+	private final Shortcuts shortcuts = new Shortcuts(this);
 	private final Label info = new Label();
 	private final UIElement jsonPane = new UIElement();
 	private final ErrorSection errorSection = new ErrorSection(this);
@@ -127,7 +126,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	@Nullable
 	private Runnable afterSave;
 	private boolean blockMode = true;
-	private boolean showingBlocks;
+	boolean showingBlocks;
 	private int edits;
 	private int savedAt = -1;
 	private int checkIn;
@@ -185,6 +184,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			blocks,
 			new Button().setText("ucm.editor.animations").setOnClick(e -> leave(AnimationScreen::open)).setId("animations"),
 			tutorial,
+			new Button().setText(Component.literal("?")).setOnClick(e -> show(shortcutDialog(height, "ucm.editor.shortcuts", Shortcuts.LINES)))
+				.setId("shortcuts").layout(l -> l.width(14)).style(s -> s.tooltips(Component.translatable("ucm.editor.shortcuts"))),
 			window,
 			close);
 
@@ -422,7 +423,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			if (saved == null) closeFile();
 			else {
 				editable = saved.editable();
-				dirty = edits != savedAt;
+				dirty = edits != savedAt && !matchesBase(json.text());
 				boolean other = switch (result.message()) {
 					case "ucm.editor.shadowed" -> !dirty;
 					case "ucm.editor.deleted", "ucm.editor.damage_type.deleted", "ucm.editor.tables.added" -> true;
@@ -433,7 +434,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 					status.setText(Component.translatable(result.message()));
 				} else if (couldEdit != editable) showWorkspace();
 			}
-		}
+		} else if (dirty && matchesBase(json.text())) dirty = false;
 	}
 
 	private void putAway() {
@@ -493,45 +494,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
-		if (blockView.heard(key == GLFW.GLFW_KEY_ESCAPE ? null : InputConstants.getKey(key, scanCode))) return true;
-		// AltGr reports ctrl and alt, it types letters
-		boolean ctrl = (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT)) == GLFW.GLFW_MOD_CONTROL;
-		if (key == GLFW.GLFW_KEY_S && ctrl && save.isActive() && !asking()) {
-			// an IdSearch only commits typed text on blur
-			if (modularUI.getFocusedElement() instanceof TextField field && field.getParent() instanceof IdSearch) field.blur();
-			save();
-			return true;
-		}
-		if (key == GLFW.GLFW_KEY_N && ctrl && !asking()) {
-			newFile();
-			return true;
-		}
-		if (key == GLFW.GLFW_KEY_F && ctrl && !asking()) {
-			// shift always searches files
-			if (showingBlocks && palette.getParent() != null && (modifiers & GLFW.GLFW_MOD_SHIFT) == 0) {
-				palette.selectId("block_search").findFirst().ifPresent(UIElement::focus);
-			} else tree.find.focus();
-			return true;
-		}
-		UIElement focused = modularUI.getFocusedElement();
-		boolean onTree = focused != null && (focused == tree || tree.isAncestorOf(focused));
-		if (!asking() && onTree && tree.pressed(key)) return true;
-		if (showingBlocks && !asking() && blockView.clipboard.pasteInto(key, modifiers)) return true;
-		if (showingBlocks && !asking() && !(modularUI.getFocusedElement() instanceof TextField) && !(onTree && key == GLFW.GLFW_KEY_DELETE) && blockView.shortcut(key, modifiers)) return true;
-		// the screen gets Esc before the UI does
-		if (key == GLFW.GLFW_KEY_ESCAPE && focused == tree.find && !tree.find.getValue().isEmpty()) {
-			tree.find.setText("");
-			return true;
-		}
-		if (key == GLFW.GLFW_KEY_ESCAPE && modularUI.getFocusedElement() instanceof Menu<?, ?> menu) {
-			menu.close();
-			return true;
-		}
-		if (key == GLFW.GLFW_KEY_ESCAPE && json.popupOpen()) {
-			json.hidePopup();
-			return true;
-		}
-		return super.keyPressed(key, scanCode, modifiers);
+		return shortcuts.pressed(key, scanCode, modifiers) || super.keyPressed(key, scanCode, modifiers);
 	}
 
 	@Override
@@ -621,16 +584,30 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 
 	private void edited(String[] lines) {
 		edits++;
-		dirty = true;
+		String typed = String.join("\n", lines);
+		dirty = !matchesBase(typed);
 		checkIn = 10;
 		unchecked = true;
-		decode(String.join("\n", lines));
+		decode(typed);
 		if (file == null) {
 			errors = List.of();
 			showErrors();
 		}
 		blocks.setActive(file != null && file.hasBlocks());
 		refreshTitle();
+	}
+
+	private boolean matchesBase(String text) {
+		return sent == null && tree.has(id) && tree.file(id).editable() && text.equals(base);
+	}
+
+	private boolean onDisk(JsonElement now) {
+		try {
+			return now.equals(ScriptFile.read(base));
+		} catch (JsonParseException e) {
+			// a hand broken file, fixed here but not saved yet
+			return false;
+		}
 	}
 
 	private void decode(String text) {
@@ -702,10 +679,12 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	@Override
 	public void blocksEdited(boolean moved) {
 		edits++;
-		dirty = true;
 		checkIn = 1;
 		unchecked = true;
-		String text = EditorFiles.pretty(file.encode());
+		// undone back to what's on disk, its own formatting comes back too
+		JsonElement now = file.encode();
+		String text = onDisk(now) ? base : EditorFiles.pretty(now);
+		dirty = !matchesBase(text);
 		json.setValue(text.split("\n", -1), false);
 		palette.update(json.schema, text);
 		if (moved) dropErrors();
@@ -801,7 +780,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		return waiting;
 	}
 
-	private void newFile() {
+	void newFile() {
 		blockView.flush();
 		packing.inPack(() -> show(newKinds()));
 	}

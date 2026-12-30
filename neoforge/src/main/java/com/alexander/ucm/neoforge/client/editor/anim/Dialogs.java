@@ -1,6 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
-import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -70,47 +70,33 @@ final class Dialogs {
 	}
 
 	static Dialog shortcuts(int height) {
-		Dialog dialog = new Dialog();
-		dialog.setTitle("ucm.animator.shortcuts");
-		dialog.overlay.layout(l -> l.width(280));
-		ScrollerView list = new ScrollerView();
-		list.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
-		key(list, "Space", "play");
-		key(list, "Home", "start");
-		key(list, "End", "end");
-		key(list, "Left", "step_back");
-		key(list, "Right", "step_forward");
-		key(list, "Ctrl+Left", "previous_key");
-		key(list, "Ctrl+Right", "next_key");
-		key(list, "K", "key_pose");
-		key(list, "Ctrl+A", "select_all");
-		key(list, "Ctrl+C", "copy");
-		key(list, "Ctrl+X", "cut");
-		key(list, "Ctrl+V", "paste");
-		key(list, "Ctrl+D", "duplicate");
-		key(list, "Delete", "delete");
-		key(list, "Ctrl+Z", "undo");
-		key(list, "Ctrl+Y", "redo");
-		key(list, "Ctrl+Shift+Z", "redo");
-		key(list, "Ctrl+S", "save");
-		key(list, "Ctrl+F", "find");
-		key(list, "Page Up", "previous_animation");
-		key(list, "Page Down", "next_animation");
-		key(list, "V", "view");
-		key(list, "B", "both_views");
-		// leaves room for the title and the button on a small screen
-		list.layout(l -> l.widthPercent(100).height(Math.min(list.viewContainer.getChildren().size() * 13 + 8, height - 70)));
-		dialog.addContent(list);
-		dialog.addButton(new Button().setText("ucm.editor.close").setOnClick(e -> dialog.close()).setId("shortcuts_close"));
-		dialog.setId("shortcuts_dialog");
-		return dialog;
-	}
-
-	private static void key(ScrollerView list, String keys, String action) {
-		Label name = new Label();
-		name.setText(Component.literal(keys)).layout(l -> l.width(72));
-		UIElement does = text(Component.translatable("ucm.animator.shortcuts." + action)).layout(l -> l.flex(1).flexShrink(1));
-		list.addScrollViewChild(AnimationScreen.row().layout(l -> l.paddingBottom(3)).addChildren(name, does));
+		return FittedScreen.shortcutDialog(height, "ucm.animator.shortcuts", new String[][] {
+			{"Space", "play"},
+			{"Home", "start"},
+			{"End", "end"},
+			{"Left", "step_back"},
+			{"Right", "step_forward"},
+			{"Ctrl+Left", "previous_key"},
+			{"Ctrl+Right", "next_key"},
+			{"K", "key_pose"},
+			{"Ctrl+A", "select_all"},
+			{"Ctrl+C", "copy"},
+			{"Ctrl+X", "cut"},
+			{"Ctrl+V", "paste"},
+			{"Ctrl+D", "duplicate"},
+			{"Delete", "delete"},
+			{"Ctrl+Z", "undo"},
+			{"Ctrl+Y", "redo"},
+			{"Ctrl+Shift+Z", "redo"},
+			{"Ctrl+S", "save"},
+			{"Ctrl+F", "find"},
+			{"Page Up", "previous_animation"},
+			{"Page Down", "next_animation"},
+			{"V", "view"},
+			{"B", "both_views"},
+			{"Ctrl+Wheel", "zoom"},
+			{"Shift+Wheel", "scroll"}
+		});
 	}
 
 	static Label text(Component text) {

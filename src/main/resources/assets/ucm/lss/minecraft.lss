@@ -21,7 +21,7 @@ text, label {
 }
 
 // this side panel has no well
-.__scroller_view_view-port__ CopyPanel label, .__scroller_view_view-port__ Inspector label, .__scroller_view_view-port__ RowPanel label, .ucm_values .__scroller_view_view-port__ label {
+.__scroller_view_view-port__ CopyPanel label, .__scroller_view_view-port__ Inspector label, .__scroller_view_view-port__ RowPanel label, .ucm_values .__scroller_view_view-port__ label, .ucm_shortcuts .__scroller_view_view-port__ label {
   text-color: #404040;
   text-shadow: false;
 }
