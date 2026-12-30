@@ -34,7 +34,7 @@ final class HingePanel extends UIElement {
 		move.setText("ucm.animator.hinge.move").setOnClick(e -> hinges.moving(!hinges.isMoving()));
 		move.style(s -> s.tooltips(Component.translatable("ucm.animator.hinge.move.tooltip"))).layout(l -> l.width(34));
 		bake.setText("ucm.animator.hinge.bake").setOnClick(e -> hinges.bake(KeyState.isShiftDown())).layout(l -> l.widthPercent(100));
-		AnimationScreen.roll(on.toggleLabel);
+		AnimationScreen.wrap(on);
 		AnimationScreen.roll(move);
 		AnimationScreen.roll(bake);
 		pose.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));

@@ -193,7 +193,7 @@ final class Inspector extends UIElement {
 		override.setText("ucm.animator.override").setOnToggleChanged(on -> screen.changed(() -> screen.clip().override(on)));
 		override.style(s -> s.tooltips(Component.translatable("ucm.animator.override.tooltip")));
 		override.layout(l -> l.widthPercent(100));
-		roll(override.toggleLabel);
+		AnimationScreen.wrap(override);
 		return row().addChildren(name("length"), length, loop);
 	}
 

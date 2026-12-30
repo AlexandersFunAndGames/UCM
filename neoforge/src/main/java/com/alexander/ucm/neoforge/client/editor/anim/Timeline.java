@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
@@ -61,7 +62,11 @@ final class Timeline extends UIElement {
 	private final Phases phases = new Phases();
 	@Nullable
 	private UIElement firstLane;
-	private float left, width = 1;
+	TimeView view = new TimeView();
+	@Nullable
+	private Clip viewed;
+	private float followed;
+	private final Button fit = new Button();
 	int names = NAMES;
 	private List<String> bones = List.of();
 	private Map<String, String> parents = Map.of();
@@ -82,6 +87,10 @@ final class Timeline extends UIElement {
 
 	Timeline(AnimationScreen screen) {
 		this.screen = screen;
+		fit.setText("ucm.animator.fit").setOnClick(e -> view.fit()).setId("timeline_fit");
+		fit.style(s -> s.tooltips(Component.translatable("ucm.animator.fit.tooltip")));
+		screen.playback.row.addChild(fit);
+		addEventListener(UIEvents.MOUSE_WHEEL, this::wheeled, true);
 		rowLanes = new RowLanes(screen, this);
 		rows.layout(l -> l.flex(1).widthPercent(100));
 		rows.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
@@ -236,18 +245,35 @@ final class Timeline extends UIElement {
 
 	float x(float time) {
 		measure();
-		return left + time / screen.length() * width;
+		return view.x(time);
 	}
 
 	private void measure() {
-		if (firstLane == null || firstLane.getContentWidth() <= 0) return;
-		left = firstLane.getContentX() + INSET;
-		width = firstLane.getContentWidth() - INSET * 2;
+		if (firstLane == null || firstLane.getContentWidth() <= INSET * 2) return;
+		if (screen.clip() != viewed) {
+			// another animation of the same length keeps the zoom
+			if (screen.length() != view.length()) view.fit();
+			viewed = screen.clip();
+		}
+		view.span(firstLane.getContentX() + INSET, firstLane.getContentWidth() - INSET * 2, screen.length());
 	}
 
 	float at(float x) {
 		measure();
-		return (x - left) / width * screen.length();
+		return view.at(x);
+	}
+
+	private void wheeled(UIEvent event) {
+		Vector2f mouse = getLocalMouse(event.x, event.y);
+		boolean sideways = event.isShiftDown() && view.zoomed();
+		// the wheel over the rows still scrolls them
+		if (!event.isCtrlDown() && !sideways && mouse.y >= rows.getPositionY()) return;
+		event.stopPropagation();
+		if (firstLane == null || isDragging()) return;
+		float notches = event.deltaY != 0 ? event.deltaY : event.deltaX;
+		measure();
+		if (event.isCtrlDown()) view.zoom(mouse.x, notches);
+		else view.scroll(-notches * 40 / view.scale());
 	}
 
 	private float time(float x, boolean fine) {
@@ -263,6 +289,7 @@ final class Timeline extends UIElement {
 	}
 
 	void playhead(GUIContext context, UIElement in) {
+		if (!view.shows(screen.time())) return;
 		DrawerHelper.drawSolidRect(context.graphics, Math.round(x(screen.time())), in.getPositionY(), 1, in.getSizeHeight(), EditorTheme.current().playhead);
 	}
 
@@ -310,7 +337,7 @@ final class Timeline extends UIElement {
 		Ruler() {
 			setId("ruler").layout(l -> l.widthPercent(100).height(10));
 			addEventListener(UIEvents.MOUSE_DOWN, e -> {
-				if (e.button != 0 || firstLane == null) return;
+				if (e.button != 0 || firstLane == null || getLocalMouse(e.x, e.y).x < firstLane.getPositionX()) return;
 				scrub(this, e);
 				startDrag(this, null);
 			});
@@ -322,9 +349,9 @@ final class Timeline extends UIElement {
 			if (firstLane == null) return;
 			GuiGraphics graphics = context.graphics;
 			Font font = context.mc.font;
-			float step = 0.05F;
-			while (x(step) - x(0) < 24) step *= step < 0.1F || step > 0.4F ? 2 : 2.5F;
-			for (int i = 0; i * step <= screen.length() + 0.001F; i++) {
+			measure();
+			float step = view.step(30);
+			for (int i = Mth.ceil(view.start() / step - 0.001F); i * step <= screen.length() + 0.001F && view.shows(i * step); i++) {
 				int x = Math.round(x(i * step));
 				Component text = text(Component.literal(Clip.text(i * step)));
 				graphics.drawString(font, text, Math.min(x - font.width(text) / 2, (int) (getPositionX() + getSizeWidth()) - font.width(text)),
@@ -341,7 +368,7 @@ final class Timeline extends UIElement {
 			layout(l -> l.widthPercent(100).height(10));
 			addChild(phaseNames.setText("ucm.animator.phases").layout(l -> l.width(NAMES).paddingLeft(2)));
 			addEventListener(UIEvents.MOUSE_DOWN, e -> {
-				if (e.button != 0 || firstLane == null) return;
+				if (e.button != 0 || firstLane == null || getLocalMouse(e.x, e.y).x < firstLane.getPositionX()) return;
 				float at = time(getLocalMouse(e.x, e.y).x, true);
 				screen.bands().stream().filter(band -> band.at(at)).findFirst().ifPresent(screen::show);
 			});
@@ -353,7 +380,9 @@ final class Timeline extends UIElement {
 			Font font = context.mc.font;
 			for (Band band : screen.bands()) {
 				if (band.from() >= screen.length()) break;
-				int from = Math.round(x(band.from())), to = Math.round(x(Math.min(band.to(), screen.length())));
+				int from = Math.round(x(Math.max(band.from(), view.start()))),
+					to = Math.round(x(Math.min(band.to(), Math.min(view.end(), screen.length()))));
+				if (to - from < 2) continue;
 				DrawerHelper.drawSolidRect(context.graphics, from, getPositionY(), to - from - 1, getSizeHeight() - 1, EditorTheme.current().phase);
 				Component name = text(Component.literal(band.name())),
 					full = band.full() == Float.POSITIVE_INFINITY ? name
@@ -379,7 +408,8 @@ final class Timeline extends UIElement {
 
 		private void drag(Vector2f mouse) {
 			moved = true;
-			toX = mouse.x;
+			// no picking keys scrolled out of view
+			toX = Mth.clamp(mouse.x, firstLane.getPositionX(), firstLane.getPositionX() + firstLane.getSizeWidth());
 			toY = mouse.y - rows.viewContainer.getPositionY();
 			Set<Clip.Key> inside = new HashSet<>(before);
 			for (Lane lane : lanes) {
@@ -409,7 +439,18 @@ final class Timeline extends UIElement {
 
 	@Override
 	public void drawBackgroundAdditional(GUIContext context) {
-		if (firstLane != null) playhead(context, rows);
+		if (firstLane == null) return;
+		measure();
+		float time = screen.time();
+		// a box keeps its corner in pixels, the view has to hold still
+		if (box == null && time != followed) {
+			// pages while playing and leaves a view you scrolled away alone
+			if (!screen.isPlaying()) view.reveal(time);
+			else if (time < followed || followed <= view.end() && time > view.end()) view.scroll(time - view.start());
+			followed = time;
+		}
+		fit.setActive(view.zoomed());
+		playhead(context, rows);
 	}
 
 	@Override
@@ -436,6 +477,7 @@ final class Timeline extends UIElement {
 		Lane(@Nullable String bone, @Nullable Kind kind) {
 			this.bone = bone;
 			this.kind = kind;
+			setOverflowVisible(false);
 			addEventListener(UIEvents.MOUSE_DOWN, this::pressed);
 			addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::dragged);
 			addEventListener(UIEvents.DRAG_END, this::dropped);

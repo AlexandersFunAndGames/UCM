@@ -27,6 +27,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
@@ -201,6 +202,14 @@ public class AnimationScreen extends FittedScreen {
 		button.layout(l -> l.minWidth(0));
 		button.text.layout(l -> l.flex(1));
 		roll(button.text);
+	}
+
+	static void wrap(Toggle toggle) {
+		toggle.layout(l -> l.heightAuto().minHeight(14));
+		// the box is sized off the row height otherwise
+		toggle.toggleButton.layout(l -> l.height(12));
+		toggle.toggleLabel.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		toggle.toggleLabel.layout(l -> l.heightAuto().flexShrink(1).minWidth(0));
 	}
 
 	void pick(@Nullable EntityType<?> picked) {
@@ -720,6 +729,7 @@ public class AnimationScreen extends FittedScreen {
 		removed();
 		AnimationScreen next = new AnimationScreen();
 		next.along.take(along);
+		next.timeline.view = timeline.view;
 		next.drafts.tests.putAll(drafts.tests);
 		next.refreshValues();
 		if (preview != null) next.stage.goInto(preview);

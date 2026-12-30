@@ -189,6 +189,7 @@ final class RowLanes {
 
 		Lane(Line line) {
 			this.line = line;
+			setOverflowVisible(false);
 			addEventListener(UIEvents.MOUSE_DOWN, this::pressed);
 			addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::dragged);
 			addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
