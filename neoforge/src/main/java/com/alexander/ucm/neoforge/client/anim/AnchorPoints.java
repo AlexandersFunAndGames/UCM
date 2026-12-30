@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.anim;
 
+import com.alexander.ucm.Constants;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.effect.EffectFile.Anchor;
 import com.alexander.ucm.neoforge.client.PoseHold;
@@ -9,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -22,14 +24,17 @@ import org.joml.Vector4f;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class AnchorPoints {
 	private static final Vector3f ORIGIN = new Vector3f();
 	// by identity, the editor's preview player has your id
 	private static final Map<Entity, List<Spot>> SPOTS = new IdentityHashMap<>();
+	private static final Set<Map.Entry<EntityType<?>, String>> MISSING = new HashSet<>();
 	private static final Matrix4f LEVEL = new Matrix4f(), HAND = new Matrix4f(), VIEW = new Matrix4f();
 	// blocks a frame, slower than this keeps the side it had
 	private static final float STILL = 0.002F;
@@ -54,6 +59,10 @@ public final class AnchorPoints {
 
 	public static void clear() {
 		SPOTS.clear();
+	}
+
+	public static void forgetMissing() {
+		MISSING.clear();
 	}
 
 	public static void beginFrame(RenderLevelStageEvent event) {
@@ -101,7 +110,11 @@ public final class AnchorPoints {
 		if (entity != drawing) return;
 		for (Spot spot : SPOTS.get(entity)) {
 			if (spot.bone != null || !(spot.anchor instanceof Anchor.Bone anchor)) continue;
-			if (!(ModelAnimator.bones(model).get(anchor.name()) instanceof DrawnBone bone)) continue;
+			Map<String, Bone> bones = ModelAnimator.bones(model);
+			if (!(bones.get(anchor.name()) instanceof DrawnBone bone)) {
+				if (MISSING.add(Map.entry(entity.getType(), anchor.name()))) warn(entity, anchor.name(), bones);
+				continue;
+			}
 			spot.bone = bone;
 			if (bone.part() instanceof ModelPart part) {
 				List<ModelPart> path = new ArrayList<>();
@@ -109,6 +122,12 @@ public final class AnchorPoints {
 				spot.path = root != null && ModelPartBones.path(root, part, path) ? path : List.of(part);
 			}
 		}
+	}
+
+	private static void warn(Entity entity, String name, Map<String, Bone> bones) {
+		List<String> has = bones.keySet().stream().filter(one -> bones.get(one) instanceof DrawnBone).toList();
+		String listed = has.size() > 20 ? String.join(", ", has.subList(0, 20)) + " and " + (has.size() - 20) + " more" : String.join(", ", has);
+		Constants.LOGGER.warn("An FX anchor skips bone {}, {} doesn't have it. Its bones: {}", name, EntityType.getKey(entity.getType()), listed);
 	}
 
 	// babies and rabbits scale parts while drawing, so start at the first drawn part above the bone

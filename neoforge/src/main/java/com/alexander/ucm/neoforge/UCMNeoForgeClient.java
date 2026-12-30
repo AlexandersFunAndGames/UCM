@@ -83,6 +83,7 @@ public class UCMNeoForgeClient {
 		});
 		modEventBus.addListener(EntityRenderersEvent.AddLayers.class, event -> {
 			ModelAnimator.forget();
+			AnchorPoints.forgetMissing();
 			RecordedCopies.remeasure();
 		});
 		modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerEntityRenderer(UCMEntities.THROWN_WEAPON, ThrownWeaponRenderer::new));
