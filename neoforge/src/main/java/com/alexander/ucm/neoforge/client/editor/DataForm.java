@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.store.DataKey;
 import com.google.gson.JsonElement;
@@ -39,7 +40,7 @@ class DataForm {
 		String type = values.get("type") instanceof JsonPrimitive p ? p.getAsString() : "";
 		ValueType parsed = view.schema.type(type);
 		form.addChild(Header.row("data", "type", type(type)));
-		Component none = parsed == ValueType.BOOLEAN ? Component.translatable("ucm.editor.choice.default.unset") : Component.literal(empty(parsed));
+		Component none = parsed == ValueType.BOOLEAN ? Component.translatable("ucm.editor.choice.default.unset") : Component.literal(ScriptFile.emptyText(parsed));
 		form.addChild(Header.row("data", "default", fallback(parsed, values.get("default"), none)));
 		form.addChild(Header.row("data", "save", flag("save", true)));
 		form.addChild(Header.row("data", "sync", sync(values.get("sync"))));
@@ -53,7 +54,7 @@ class DataForm {
 		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(3));
 		view.fields.put("type", header.typeControls(row, header.baseTypes(DataKey.TYPES), () -> current, picked -> {
 			if (picked.equals(current)) return;
-			view.file.setType(picked);
+			view.file.setType(picked, view.schema.type(picked));
 			BlockView.later(view::rebuild);
 		}));
 		return row;
@@ -67,7 +68,7 @@ class DataForm {
 		if (value != null && !typable(type, value)) return view.raw("default", value);
 		TextField field = field(type, value, placeholder, typed -> {
 			if (typed == null) view.file.clear("default");
-			else view.file.setHeader("default", typed);
+			else if (type == null || DataKey.accepts(type, typed)) view.file.setHeader("default", typed);
 		});
 		view.fields.put("default", field);
 		return field;
@@ -86,16 +87,6 @@ class DataForm {
 		view.commitOn(field, value == null ? "" : value.isJsonPrimitive() ? value.getAsString() : value.toString(), fits, commit);
 		if (value != null && type != null && !DataKey.accepts(type, value)) view.commitUntouched(field, commit);
 		return field;
-	}
-
-	static String empty(@Nullable ValueType type) {
-		if (type == null) return "";
-		if (type.isList()) return "[]";
-		if (type.isMap() || type.isObject()) return "{}";
-		if (type == ValueType.NUMBER) return "0";
-		if (type == ValueType.BOOLEAN) return "false";
-		if (type == ValueType.VEC3) return "[0, 0, 0]";
-		return type == ValueType.NBT ? "{}" : "";
 	}
 
 	static JsonElement parse(@Nullable ValueType type, String typed) {

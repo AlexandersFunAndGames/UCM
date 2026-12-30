@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.store.DataKey;
@@ -107,7 +108,7 @@ class TypeForm {
 		}
 		if (value != null && !DataForm.typable(type, value)) return view.raw(path, value);
 		TextField[] box = new TextField[1];
-		box[0] = data.field(type, value, Component.literal(DataForm.empty(type)), typed -> {
+		box[0] = data.field(type, value, Component.literal(ScriptFile.emptyText(type)), typed -> {
 			if (typed != null && type != null && !DataKey.accepts(type, typed)) {
 				view.say(Component.translatable("ucm.editor.types.bad_default", box[0].getValue()));
 				JsonElement kept = at(index).get("default");

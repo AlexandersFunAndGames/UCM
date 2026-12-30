@@ -1,5 +1,6 @@
 package com.alexander.ucm.editor.model;
 
+import com.alexander.ucm.data.GoalSource;
 import com.alexander.ucm.editor.model.Slot.ListOf;
 import com.alexander.ucm.editor.model.Slot.MapOf;
 import com.alexander.ucm.editor.model.Slot.Raw;
@@ -10,6 +11,7 @@ import com.alexander.ucm.script.NodeType.InputKind;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.script.node.Nodes;
+import com.alexander.ucm.store.DataKey;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -236,11 +238,47 @@ public final class ScriptFile {
 		});
 	}
 
-	public void setType(String type) {
+	public void setType(String type, @Nullable ValueType parsed) {
 		edit(() -> {
 			fields.put("type", new Raw(new JsonPrimitive(type)));
 			fields.remove("default");
+			Slot slot = fields.get("entries");
+			if (parsed == null || slot == null || !(slot.encode() instanceof JsonObject old)) return;
+			JsonObject entries = new JsonObject();
+			old.entrySet().forEach(entry -> entries.add(entry.getKey(), convert(entry.getValue(), parsed)));
+			fields.put("entries", new Raw(entries));
 		});
+	}
+
+	private static JsonElement convert(JsonElement value, ValueType type) {
+		if (DataKey.accepts(type, value)) return value;
+		String text = value.isJsonPrimitive() ? value.getAsString() : value.toString();
+		if (type == ValueType.STRING || type == ValueType.TEXT) return new JsonPrimitive(text);
+		try {
+			JsonElement parsed = JsonParser.parseString(text);
+			return DataKey.accepts(type, parsed) ? parsed : startValue(type);
+		} catch (JsonParseException e) {
+			return startValue(type);
+		}
+	}
+
+	public static JsonElement startValue(ValueType type) {
+		return type == ValueType.STRING || type == ValueType.TEXT ? new JsonPrimitive("") : JsonParser.parseString(emptyText(type));
+	}
+
+	// how a value with nothing in it is typed
+	public static String emptyText(@Nullable ValueType type) {
+		if (type == null) return "";
+		if (type.isList()) return "[]";
+		if (type.isMap() || type.isObject()) return "{}";
+		if (type == ValueType.NUMBER) return "0";
+		if (type == ValueType.BOOLEAN) return "false";
+		if (type == ValueType.VEC3) return "[0, 0, 0]";
+		return type == ValueType.NBT ? "{}" : "";
+	}
+
+	public static boolean takenByGoal(String name) {
+		return GoalSource.GOAL_CONTEXT.contains(name);
 	}
 
 	public void insert(String listPath, int index, Slot slot) {

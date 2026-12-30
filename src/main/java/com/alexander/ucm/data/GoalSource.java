@@ -22,12 +22,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-record GoalSource(EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean replaceable,
+public record GoalSource(EntityFilter filter, boolean target, @Nullable Activity activity, int priority, EnumSet<Goal.Flag> flags, boolean replaceable,
 	boolean pauseBrain, int cooldown, Map<String, ValueType> state, List<PhaseSource> phases, Map<String, Expr> roots) {
 	private static final Set<String> GOAL_KEYS = Set.of("entities", "selector", "activity", "priority", "flags", "replaceable", "pause_brain", "cooldown", "state",
 		"can_start", "can_continue", "phases", "start", "tick", "stop");
 	private static final Map<String, Goal.Flag> FLAGS = Map.of("move", Goal.Flag.MOVE, "look", Goal.Flag.LOOK, "jump", Goal.Flag.JUMP, "target", Goal.Flag.TARGET);
-	private static final Set<String> GOAL_CONTEXT = Set.of("this", "level", "target", "time", "phase", "interrupted");
+	public static final Set<String> GOAL_CONTEXT = Set.of("this", "level", "target", "time", "phase", "interrupted");
 
 	@Nullable
 	static GoalSource parse(ResourceLocation file, JsonElement json, Map<ResourceLocation, ValueType> types, Parser parser) {

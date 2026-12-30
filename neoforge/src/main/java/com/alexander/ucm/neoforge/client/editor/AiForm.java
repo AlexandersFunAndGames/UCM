@@ -372,7 +372,12 @@ class AiForm {
 			column.addChild(memory(id, entry.getKey(), entry.getValue()));
 		});
 		if (view.editable()) column.addChild(search(path, known, "ucm.editor.ai.activity.requires.add",
-			memory -> isId(memory) && (value == null || !value.getAsJsonObject().has(memory)),
+			memory -> {
+				if (!isId(memory)) return false;
+				if (IdSearch.known(IdKind.MEMORY).containsKey(memory)) return value == null || !value.getAsJsonObject().has(memory);
+				view.say(Component.translatable("ucm.editor.ai.activity.requires.unknown", memory));
+				return false;
+			},
 			memory -> changeRequires(id, map -> map.addProperty(memory, "present"))));
 		return column;
 	}

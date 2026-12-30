@@ -63,8 +63,8 @@ class Header {
 				form.addChild(setting("events", "priority", field("priority", header.get("priority")), new JsonPrimitive(0)));
 				if (picked != null && picked.key() != null || header.containsKey("key")) {
 					IdKind kind = picked == null ? null : picked.key();
-					boolean listed = kind == IdKind.KEY || kind == IdKind.STATE;
-					form.addChild(setting("events", "key", listed ? listedKey(kind, header.get("key")) : field("key", header.get("key"))));
+					Component any = Component.translatable("ucm.editor.header.key.any");
+					form.addChild(setting("events", "key", kind != null ? listed("key", kind, header.get("key"), any) : field("key", header.get("key"))));
 				}
 			}
 			case GOAL -> {
@@ -116,7 +116,7 @@ class Header {
 		form.addChild(setting("goals", "selector", selector, new JsonPrimitive("goal")));
 		boolean brain = header.get("selector") instanceof JsonPrimitive p && p.getAsString().equals("brain");
 		if (brain || header.containsKey("activity")) {
-			UIElement activity = field("activity", header.get("activity"));
+			UIElement activity = listed("activity", IdKind.ACTIVITY, header.get("activity"), Component.translatable("ucm.editor.id.pick"));
 			activity.setId("activity");
 			form.addChild(setting("goals", "activity", activity));
 		}
@@ -164,18 +164,31 @@ class Header {
 		return label;
 	}
 
-	private UIElement listedKey(IdKind kind, @Nullable JsonElement value) {
-		if (value != null && !(value instanceof JsonPrimitive)) return view.raw("key", value);
-		IdSearch search = new IdSearch(IdSearch.known(kind), Component.translatable("ucm.editor.header.key.any"));
+	private UIElement listed(String key, IdKind kind, @Nullable JsonElement value, Component empty) {
+		if (value != null && !(value instanceof JsonPrimitive)) return view.raw(key, value);
+		IdSearch search = new IdSearch(IdSearch.known(kind), empty) {
+			// a new data key or activity can be made here, without a namespace too
+			@Override
+			String left() {
+				String known = super.left();
+				return known == null && (kind == IdKind.DATA_KEY || kind == IdKind.ACTIVITY) ? textField.getValue().trim() : known;
+			}
+
+			@Override
+			String onlyMatch() {
+				String typed = left();
+				return typed == null ? super.onlyMatch() : typed;
+			}
+		};
 		if (value != null) search.setSelected(value.getAsString(), false);
 		search.setOnValueChanged(picked -> {
 			view.flush();
-			if (picked.isEmpty()) file.clear("key");
-			else file.setHeader("key", new JsonPrimitive(picked));
+			if (picked.isEmpty()) file.clear(key);
+			else file.setHeader(key, new JsonPrimitive(picked));
 			view.edited(false);
 		});
 		search.setActive(view.editable());
-		view.fields.put("key", search);
+		view.fields.put(key, search);
 		return search;
 	}
 
@@ -184,7 +197,10 @@ class Header {
 		boolean numeric = key.equals("priority");
 		TextField field = new TextField();
 		// goals have no default priority, the loader requires one
-		if (numeric && file.kind() != ScriptFile.Kind.GOAL) field.textFieldStyle(s -> s.placeholder(Component.literal("0")));
+		boolean required = key.equals("target") || key.equals("name") && file.kind() == ScriptFile.Kind.KEY
+			|| numeric && file.kind() == ScriptFile.Kind.GOAL;
+		if (required) field.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.header.required")));
+		else if (numeric) field.textFieldStyle(s -> s.placeholder(Component.literal("0")));
 		Predicate<String> fits = text -> !numeric || text.isBlank() || Parser.whole(BlockView.number(text));
 		view.commitOn(field, value == null ? "" : value.getAsString(), fits, text -> {
 			if (text.isBlank()) file.clear(key);
@@ -405,14 +421,17 @@ class Header {
 			.setId(key + "_row");
 		TextField field = new TextField();
 		field.layout(l -> l.width(70));
-		view.commitOn(field, name, typed -> typed.isBlank() || Parser.isName(typed.trim()), text -> {
+		Predicate<String> builtIn = typed -> key.equals("state") && ScriptFile.takenByGoal(typed);
+		view.commitOn(field, name, typed -> typed.isBlank() || Parser.isName(typed.trim()) && !builtIn.test(typed.trim()), text -> {
 			JsonObject types = file.header().get(key).getAsJsonObject();
 			String old = new ArrayList<>(types.keySet()).get(index);
 			String next = text.trim();
 			if (next.equals(old)) return;
-			if (next.isEmpty() || types.has(next)) {
-				if (!next.isEmpty()) view.say(Component.translatable("ucm.editor.header." + key + ".taken", next));
-				field.setText(old, false);
+			if (next.isEmpty() || types.has(next) || builtIn.test(next)) {
+				if (builtIn.test(next)) view.say(Component.translatable("ucm.editor.header.state.built_in", next));
+				else if (!next.isEmpty()) view.say(Component.translatable("ucm.editor.header." + key + ".taken", next));
+				// notifies so the red goes away too
+				field.setText(old, true);
 				return;
 			}
 			setTyped(key, index, next, types.get(old).getAsString());

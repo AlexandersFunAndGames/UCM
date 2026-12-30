@@ -5,6 +5,7 @@ import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ValueType;
+import com.alexander.ucm.store.DataKey;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -183,7 +184,7 @@ class TableForm {
 
 	private void add(String key) {
 		JsonObject entries = entries();
-		entries.add(key, start());
+		entries.add(key, ScriptFile.startValue(type));
 		view.file.setHeader("entries", entries);
 		view.edited(true);
 		BlockView.later(() -> {
@@ -193,26 +194,26 @@ class TableForm {
 		});
 	}
 
-	private JsonElement start() {
-		return DataForm.parse(type, DataForm.empty(type));
-	}
-
 	// header() returns the file's live json, copy it
 	private JsonObject entries() {
 		return view.file.header().get("entries") instanceof JsonObject object ? object.deepCopy() : new JsonObject();
 	}
 
 	private UIElement row(int index, String key, JsonElement value) {
-		UIElement row = BlockView.row().addChildren(key(index, key), value(index, "entries." + key, value));
+		Label mark = BlockView.plain(Component.translatable("ucm.editor.tables.entries.unknown"));
+		mark.style(s -> s.tooltips(Component.translatable("ucm.editor.tables.entries.unknown.tooltip")));
+		mark.setId("unknown " + key);
+		mark.setDisplay((keys.equals("entity") || keys.equals("item")) && unknown(key));
+		UIElement row = BlockView.row().addChildren(key(index, key, mark), value(index, "entries." + key, value));
 		if (view.editable()) row.addChild(view.button(Themes.REMOVE, "ucm.editor.tables.entries.remove", () -> remove(index)));
-		return row;
+		return row.addChild(mark);
 	}
 
 	private String keyAt(int index) {
 		return List.copyOf(entries().keySet()).get(index);
 	}
 
-	private UIElement key(int index, String key) {
+	private UIElement key(int index, String key, Label mark) {
 		if (!keys.equals("entity") && !keys.equals("item")) {
 			TextField field = new TextField();
 			field.layout(l -> l.flex(1).minWidth(100).maxWidth(150));
@@ -228,10 +229,19 @@ class TableForm {
 		search.layout(l -> l.flex(1).minWidth(100).maxWidth(150));
 		search.setOnValueChanged(picked -> {
 			view.flush();
-			if (isId(picked) && rename(index, picked)) view.edited(false);
-			else BlockView.later(view::rebuild);
+			if (isId(picked) && rename(index, picked)) {
+				mark.setDisplay(unknown(picked));
+				view.edited(false);
+			} else BlockView.later(view::rebuild);
 		});
 		return search;
+	}
+
+	// ids can be written without the minecraft part
+	private boolean unknown(String key) {
+		String hash = key.startsWith("#") ? "#" : "";
+		ResourceLocation id = ResourceLocation.tryParse(key.substring(hash.length()));
+		return id == null || !IdSearch.known(idKind()).containsKey(hash + id);
 	}
 
 	private boolean rename(int index, String to) {
@@ -270,7 +280,10 @@ class TableForm {
 			view.fields.put(path, toggle);
 			return toggle;
 		}
-		TextField field = data.field(type, value, Component.literal(DataForm.empty(type)), typed -> write(index, typed == null ? start() : typed));
+		TextField field = data.field(type, value, Component.literal(ScriptFile.emptyText(type)), typed -> {
+			if (typed == null) write(index, ScriptFile.startValue(type));
+			else if (DataKey.accepts(type, typed)) write(index, typed);
+		});
 		field.layout(l -> l.width(type == ValueType.NUMBER ? 60 : 120));
 		view.fields.put(path, field);
 		return field;

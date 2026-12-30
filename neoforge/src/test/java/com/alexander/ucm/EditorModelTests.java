@@ -442,6 +442,28 @@ class EditorModelTests {
 	}
 
 	@Test
+	void newTableTypeConvertsEntries() {
+		String json = """
+			{"keys": "entity", "type": "string", "entries": {"minecraft:zombie": "2", "minecraft:pig": "fast"}}""";
+		ScriptFile file = decode("tables/speed", json);
+		file.setType("number", ValueType.NUMBER);
+		assertEquals(JsonParser.parseString("""
+			{"keys": "entity", "type": "number", "entries": {"minecraft:zombie": 2, "minecraft:pig": 0}}"""), file.encode());
+		file.setType("string", ValueType.STRING);
+		assertEquals(JsonParser.parseString("""
+			{"keys": "entity", "type": "string", "entries": {"minecraft:zombie": "2", "minecraft:pig": "0"}}"""), file.encode());
+		file.undo();
+		file.undo();
+		assertEquals(JsonParser.parseString(json), file.encode());
+	}
+
+	@Test
+	void goalVariablesCantUseBuiltInNames() {
+		for (String name : List.of("this", "level", "target", "time", "phase", "interrupted")) assertTrue(ScriptFile.takenByGoal(name), name);
+		assertFalse(ScriptFile.takenByGoal("hit"));
+	}
+
+	@Test
 	void phasesKeepUnknownKeys() {
 		String json = """
 			{"entities": "minecraft:zombie", "priority": 1, "can_start": true, "phases": [
