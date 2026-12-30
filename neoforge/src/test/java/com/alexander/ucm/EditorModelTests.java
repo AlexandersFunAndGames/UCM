@@ -1,5 +1,6 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.Constants;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.Rows;
@@ -645,6 +646,35 @@ class EditorModelTests {
 		assertEquals(Set.of("priority", "start[0].fade_in", "start[0].lean"), found.keySet());
 		assertEquals("needs a number, but \"t\" is text", found.get("start[0].fade_in"));
 		assertEquals(Set.of("priority"), errors("events/a", "{\"trigger\": \"entity_tick\", \"priority\": 2.5, \"actions\": []}").keySet());
+	}
+
+	@Test
+	void fixedWordInputsArePickLists() {
+		record Listed(String node, String input, IdKind kind, List<String> words, String block) {}
+		String animation = "{\"type\": \"play_animation\", \"of\": \"$e\", \"animation\": \"ucmtest:swing\", ";
+		List<Listed> listed = List.of(
+			new Listed("attack", "hand", IdKind.HAND, List.of("main", "off"),
+				"{\"type\": \"attack\", \"attacker\": \"$e\", \"target\": \"$e\", \"hand\": \"%s\"}"),
+			new Listed("swing", "hand", IdKind.HAND, List.of("main", "off"), "{\"type\": \"swing\", \"of\": \"$e\", \"hand\": \"%s\"}"),
+			new Listed("play_animation", "hand", IdKind.HAND, List.of("main", "off"), animation + "\"swing_time\": true, \"hand\": \"%s\"}"),
+			new Listed("holding", "hand", IdKind.HOLDING_HAND, List.of("main", "off", "either"), "{\"type\": \"let\", \"name\": \"x\", "
+				+ "\"value\": {\"type\": \"holding\", \"of\": \"$e\", \"item\": \"minecraft:stick\", \"hand\": \"%s\"}}"),
+			new Listed("hitbox", "shape", IdKind.HITBOX_SHAPE, List.of("sphere", "arc", "box"),
+				"{\"type\": \"hitbox\", \"of\": \"$e\", \"shape\": \"%s\", \"actions\": [], SIZE}"),
+			new Listed("play_animation", "first_person", IdKind.FIRST_PERSON, List.of("vanilla", "model"), animation + "\"first_person\": \"%s\"}"));
+		for (Listed list : listed) {
+			assertEquals(list.kind(), Block.create(Constants.id(list.node())).nodeType().input(list.input()).ids(), list.node());
+			assertEquals(list.words(), List.copyOf(IdSource.COMMON.ids(list.kind())), list.node());
+			for (String word : list.words()) {
+				String block = list.block().formatted(word).replace("SIZE",
+					word.equals("box") ? "\"size\": {\"type\": \"vec3\", \"x\": 1, \"y\": 1, \"z\": 1}" : "\"range\": 3");
+				assertEquals(Map.of(), errors("functions/f", "{\"params\": {\"e\": \"living\"}, \"body\": [" + block + "]}"), block);
+			}
+			// first_person takes animation ids too
+			if (list.kind() == IdKind.FIRST_PERSON) continue;
+			String block = list.block().formatted("left").replace("SIZE", "\"range\": 3");
+			assertEquals(1, errors("functions/f", "{\"params\": {\"e\": \"living\"}, \"body\": [" + block + "]}").size(), block);
+		}
 	}
 
 	@Test

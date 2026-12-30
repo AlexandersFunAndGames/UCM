@@ -69,16 +69,16 @@ final class Combat {
 				mob.doHurtTarget(e);
 			};
 		}));
-		r.accept("attack", NodeType.action().in("attacker", LIVING).in("target", LIVING).optional("hand", STRING).in("damage", NUMBER, 1).in("knockback", NUMBER, 1)
+		r.accept("attack", NodeType.action().in("attacker", LIVING).in("target", LIVING).optional("hand", IdKind.HAND).in("damage", NUMBER, 1).in("knockback", NUMBER, 1)
 			.in("hitstun", NUMBER, 0).optional("crit", BOOLEAN).optional("ignore_iframes", BOOLEAN)
 			.in("cleave", NUMBER, 1).optional("interrupt", BOOLEAN).in("freeze", NUMBER, 0).in("shake", NUMBER, 0).optional("sound", IdKind.SOUND)
 			.optional("particle", IdKind.PARTICLE).in("sound_volume", NUMBER, 1).in("sound_pitch", NUMBER, 1)
 			.optional("effect", IdKind.CUSTOM_EFFECT).optionalActions("landed").side(Side.SERVER).build(Combat::attack));
-		r.accept("hitbox", NodeType.action().in("of", LIVING).in("shape", STRING).optional("range", NUMBER).optional("angle", NUMBER).optional("height", NUMBER).optional("size", VEC3)
+		r.accept("hitbox", NodeType.action().in("of", LIVING).in("shape", IdKind.HITBOX_SHAPE).optional("range", NUMBER).optional("angle", NUMBER).optional("height", NUMBER).optional("size", VEC3)
 			.optional("offset", VEC3).in("yaw", NUMBER, 0).optional("allies", BOOLEAN).optionalName("target", "target").actions("actions")
 				.side(Side.SERVER).build(Combat::hitbox));
 		r.accept("knockback", NodeType.action().in("of", LIVING).in("strength", NUMBER).in("from", VEC3).side(Side.SERVER).build(Combat::knockback));
-		r.accept("swing", NodeType.action().in("of", LIVING).optional("hand", STRING).side(Side.SERVER).build(Combat::swing));
+		r.accept("swing", NodeType.action().in("of", LIVING).optional("hand", IdKind.HAND).side(Side.SERVER).build(Combat::swing));
 		r.accept("look_at", NodeType.action().in("of", MOB).in("at", VEC3).optional("instant", BOOLEAN).side(Side.SERVER).build(Combat::lookAt));
 		r.accept("can_see", NodeType.value(BOOLEAN).in("of", LIVING).in("target", ENTITY).build(a -> {
 			ValueNode<?> of = a.value("of"), target = a.value("target");

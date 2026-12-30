@@ -113,7 +113,7 @@ public final class Entities {
 			.optional("exclude", ENTITY).build(Entities::nearestPlayer));
 		r.accept("spawn", NodeType.value(ENTITY).id("entity", IdKind.ENTITY).in("level", LEVEL).in("at", VEC3).side(Side.SERVER).acts().build(Entities::spawn));
 		r.accept("entity_by_uuid", NodeType.value(ENTITY).in("level", LEVEL).in("uuid", STRING).side(Side.SERVER).build(Entities::byUuid));
-		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", IdKind.ITEM).optional("hand", STRING).build(Entities::holding));
+		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", IdKind.ITEM).optional("hand", IdKind.HOLDING_HAND).build(Entities::holding));
 		r.accept("is_a", NodeType.value(BOOLEAN).in("of", ANY).in("kind", IdKind.ENTITY_KINDS).build(Entities::isA));
 		// the input can't be called type, that key names the node
 		r.accept("is_type", NodeType.value(BOOLEAN).in("of", ENTITY).in("entity_type", IdKind.ENTITIES).build(Entities::isType));

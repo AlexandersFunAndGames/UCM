@@ -33,7 +33,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 public class IdSearch extends SearchComponent<String> {
-	private static final Set<IdKind> NAMED = EnumSet.of(IdKind.HAND, IdKind.SLOT, IdKind.SLOT_GROUP, IdKind.OPERATION, IdKind.COMBINE, IdKind.VALUE_TYPE,
+	private static final Set<IdKind> NAMED = EnumSet.of(IdKind.HAND, IdKind.HOLDING_HAND, IdKind.HITBOX_SHAPE, IdKind.FIRST_PERSON, IdKind.SLOT, IdKind.SLOT_GROUP, IdKind.OPERATION, IdKind.COMBINE, IdKind.VALUE_TYPE,
 		IdKind.SOUND_SOURCE, IdKind.ENTITY_KINDS, IdKind.DATA_TYPE,
 		IdKind.ENTITY_MATERIAL, IdKind.ITEM_MATERIAL);
 	private static final Map<IdKind, Map<String, Component>> KNOWN = new EnumMap<>(IdKind.class);
@@ -197,12 +197,11 @@ public class IdSearch extends SearchComponent<String> {
 				case OPERATION -> Component.translatable("ucm.editor.operation." + id);
 				case COMBINE -> Component.translatable("ucm.editor.combine." + id);
 				case ENTITY_KINDS -> Component.translatable("ucm.editor.kind." + id);
-				case VALUE_TYPE, DATA_TYPE, MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_QUERY,
+				case FIRST_PERSON, HAND, HITBOX_SHAPE, HOLDING_HAND, VALUE_TYPE, DATA_TYPE, MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_QUERY,
 					MOLANG_RANDOM -> ClientIds.SOURCE.label(kind, id);
 				case KEY -> Component.literal(PackKeys.name(id));
 				// packs add their own, those show the id
 				case ENTITY_MATERIAL, ITEM_MATERIAL -> Component.translatableWithFallback("ucm.material." + id.replace(':', '.'), id);
-				case HAND -> Component.translatable("ucm.editor.hand." + id);
 				case SLOT -> Component.translatable("ucm.editor.slot." + id);
 				case SLOT_GROUP -> Component.translatable("ucm.editor.slot_group." + id);
 				case SOUND_SOURCE -> Component.translatable("soundCategory." + id);

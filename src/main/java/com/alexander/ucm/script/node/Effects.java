@@ -100,7 +100,7 @@ public final class Effects {
 			.in("volume", NUMBER, 1).in("pitch", NUMBER, 1).side(Side.SERVER)
 			.build(Effects::playSound));
 		r.accept("play_animation", NodeType.action().in("of", LIVING).in("animation", IdKind.ANIMATION).in("speed", NUMBER, 1).in("fade_in", NUMBER, 3)
-			.in("fade_out", NUMBER, 3).optional("first_person", STRING).optional("swing_time", BOOLEAN).optional("hand", STRING).in("lean", BOOLEAN, true)
+			.in("fade_out", NUMBER, 3).optional("first_person", IdKind.FIRST_PERSON).optional("swing_time", BOOLEAN).optional("hand", IdKind.HAND).in("lean", BOOLEAN, true)
 			.optional("loop", BOOLEAN).optional("duration", NUMBER).args("values").side(Side.SERVER)
 			.build(Effects::playAnimation));
 		r.accept("stop_animation", NodeType.action().in("of", LIVING).optional("animation", IdKind.ANIMATION).in("fade", NUMBER, 3).side(Side.SERVER)

@@ -31,6 +31,10 @@ public interface IdSource {
 		case SOUND_SOURCE -> Behavior.SOUND_SOURCE.names();
 		case COMBINE -> Table.COMBINE;
 		case HAND -> List.of("main", "off");
+		case HOLDING_HAND -> List.of("main", "off", "either");
+		case HITBOX_SHAPE -> List.of("sphere", "arc", "box");
+		// the client adds animation ids
+		case FIRST_PERSON -> List.of("vanilla", "model");
 		case MOLANG_QUERY -> MolangBlocks.queries();
 		case MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_RANDOM -> MolangBlocks.functions(kind);
 		case SLOT -> Arrays.stream(EquipmentSlot.values()).map(EquipmentSlot::getName).toList();
@@ -54,7 +58,10 @@ public interface IdSource {
 	default Component label(IdKind kind, String id) {
 		return switch (kind) {
 			case VALUE_TYPE -> id.indexOf(':') < 0 ? Component.translatable("ucm.editor.type." + id) : Component.literal(id);
-			case HAND -> Component.translatable("ucm.editor.hand." + id);
+			case HAND, HOLDING_HAND -> Component.translatable("ucm.editor.hand." + id);
+			case HITBOX_SHAPE -> Component.translatable("ucm.animator.rows.shape." + id);
+			case FIRST_PERSON -> id.equals("vanilla") || id.equals("model")
+				? Component.translatable("ucm.editor.attacks.charging.first_person." + id) : Component.literal(id);
 			case MOLANG_QUERY -> Component.translatableWithFallback("ucm.editor.query." + id, id);
 			case MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_RANDOM -> Component.translatable("ucm.editor.function." + id);
 			case SLOT -> Component.translatable("ucm.editor.slot." + id);
