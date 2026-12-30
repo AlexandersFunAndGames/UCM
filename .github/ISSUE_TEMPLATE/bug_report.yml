@@ -1,22 +1,22 @@
 name: Bug report
-description: Something in Untitled Combat Mod does not work the way it should, or the game crashes
+description: Something is broken or the game crashes
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Explain the problem and the steps to reproduce it clearly. Reports with vague or missing details can't be worked on until the details are added.
+        Tell us what broke and how to make it happen again. If we can't reproduce it we can't fix it.
 
-        If this happens in a modpack, try to narrow it down to as few mods as possible first. That gets it fixed much faster.
+        Playing a big modpack? Try with fewer mods first. Finding the one mod that causes it saves everyone a lot of time.
 
   - type: checkboxes
     id: checks
     attributes:
       label: Before you post
       options:
-        - label: I searched the support forum, including closed posts, and this is not a duplicate
+        - label: I looked through the support forum (closed posts too) and didn't find this
           required: true
-        - label: I am on the latest Untitled Combat Mod version for my Minecraft version, or I listed why not below
+        - label: I'm on the newest version of the mod for my Minecraft version
           required: true
 
   - type: dropdown
@@ -35,9 +35,9 @@ body:
       label: Where does it happen?
       options:
         - Singleplayer
-        - Multiplayer, dedicated server
-        - Multiplayer, LAN or hosted world
-        - The game crashes on startup
+        - On a dedicated server
+        - LAN or a hosted world
+        - The game crashes while starting
         - Not sure
     validations:
       required: true
@@ -46,15 +46,15 @@ body:
     id: description
     attributes:
       label: What happened?
-      description: Describe the problem and what you expected instead. Screenshots or a short video help a lot.
+      description: What went wrong, and what did you expect? A screenshot or a short clip helps a lot.
     validations:
       required: true
 
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce
-      description: Number each step, from launching the game to seeing the problem.
+      label: How do we make it happen?
+      description: Step by step, starting from loading the world.
       value: |
         1.
         2.
@@ -66,7 +66,7 @@ body:
     id: log
     attributes:
       label: latest.log
-      description: "Your full `logs/latest.log`. Upload it to [mclo.gs](https://mclo.gs/) and paste the link, or drag the file into this box. Pasted log text is not accepted."
+      description: "The whole `logs/latest.log` file. Upload it to [mclo.gs](https://mclo.gs/) and paste the link, or drop the file in here. Please don't paste the log text itself."
       placeholder: https://mclo.gs/
     validations:
       required: true
@@ -75,14 +75,14 @@ body:
     id: datapacks
     attributes:
       label: Datapacks and config
-      description: The datapack files or config values that show the problem, if you changed any.
+      description: If you changed any datapack files or config values, put them here.
     validations:
       required: false
 
   - type: textarea
     id: mods
     attributes:
-      label: Mod list
-      description: "Paste a mod list with a link to each mod, not only jar names. For a public modpack, give its name and version too."
+      label: Other mods
+      description: Your mod list, or the modpack name and version.
     validations:
       required: false
