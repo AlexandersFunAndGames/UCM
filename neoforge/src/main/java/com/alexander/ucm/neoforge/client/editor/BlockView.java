@@ -527,6 +527,8 @@ class BlockView extends ScrollerView {
 		boolean phase = path.startsWith("phases[") && path.endsWith("]");
 		if (phase && file.get("phases") instanceof ListOf phases && phases.items().size() == 1) path = "phases";
 		if (removers.containsKey(path)) removers.get(path).run();
+		// a raw box inside a hand written header value has no slot of its own
+		else if (file.find(path) == null) return;
 		else file.clear(path);
 		selected = null;
 		edited(true);

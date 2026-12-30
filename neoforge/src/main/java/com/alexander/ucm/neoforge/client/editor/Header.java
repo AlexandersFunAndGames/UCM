@@ -195,9 +195,8 @@ class Header {
 	}
 
 	private UIElement selector(@Nullable JsonElement value) {
-		String current = value instanceof JsonPrimitive p ? p.getAsString() : "goal";
-		if (value != null && !SELECTORS.contains(current)) return view.raw("selector", value);
-		return picker(SELECTORS, current, "ucm.editor.goals.selector.", picked -> {
+		if (value != null && !(value instanceof JsonPrimitive p && SELECTORS.contains(p.getAsString()))) return view.raw("selector", value);
+		return picker(SELECTORS, value == null ? "goal" : value.getAsString(), "ucm.editor.goals.selector.", picked -> {
 			// keys the new selector does not allow would fail the load
 			Map<String, JsonElement> header = file.header();
 			for (String key : picked.equals("brain") ? List.of("flags", "replaceable", "pause_brain") : List.of("activity")) {
