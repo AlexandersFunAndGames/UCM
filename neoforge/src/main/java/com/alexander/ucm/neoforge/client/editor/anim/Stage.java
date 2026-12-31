@@ -41,6 +41,7 @@ final class Stage extends UIElement {
 	private StageWindow window;
 	private UIElement home;
 	private boolean moving;
+	private float flatWide;
 
 	Stage(AnimationScreen screen, PreviewPlayer player, Label status) {
 		this.screen = screen;
@@ -76,6 +77,20 @@ final class Stage extends UIElement {
 		// removing a scene drops its renderer, keep both and hide one
 		layout(l -> l.flex(1).widthPercent(100).flexDirection(FlexDirection.ROW))
 			.addChildren(mini.back, thirdPerson, firstPerson, mini, problem, status, tools);
+	}
+
+	@Override
+	public void screenTick() {
+		super.screenTick();
+		// the flat views make way first, they have keys and a menu too
+		boolean eyes = screen.inFirstPerson(), both = screen.mob() == null && mode == Mode.BOTH;
+		if (flat.getSizeWidth() > 0) flatWide = flat.getSizeWidth();
+		float needed = flatWide;
+		for (UIElement tool : tools.getChildren()) {
+			if (tool != flat && tool.isDisplayed()) needed += tool.getSizeWidth() + 4;
+		}
+		float room = both ? getContentWidth() / 2 : getContentWidth() - 1;
+		flat.setDisplay((both || !eyes) && needed <= room);
 	}
 
 	void flipWindow() {

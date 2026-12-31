@@ -3,6 +3,8 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.network.chat.Component;
@@ -21,6 +23,8 @@ final class BoneKeys {
 	@Nullable
 	private static Map<Clip.Track, JsonElement> pose;
 	private static Map<Clip.Key, JsonObject> copied = Map.of();
+	@Nullable
+	private static Rows.Copied row;
 
 	private final AnimationScreen screen;
 	@Nullable
@@ -155,6 +159,14 @@ final class BoneKeys {
 	}
 
 	void copy() {
+		Rows.Row picked = screen.rows.picked();
+		if (picked != null) {
+			row = screen.rows.get().copied(picked.spot());
+			pose = null;
+			copied = Map.of();
+			screen.say(Component.translatable("ucm.animator.rows.copied", RowLanes.name(screen, picked)));
+			return;
+		}
 		List<Clip.Key> keys = picked();
 		if (keys.isEmpty()) {
 			screen.say(Component.translatable("ucm.animator.keys.none"));
@@ -162,27 +174,39 @@ final class BoneKeys {
 		}
 		copied = screen.clip().copyKeys(keys);
 		pose = null;
+		row = null;
 		screen.say(Component.translatable("ucm.animator.keys.copied", keys.size()));
 	}
 
 	void cut() {
+		boolean entry = screen.rows.picked() != null;
 		copy();
-		if (!picked().isEmpty()) delete();
+		if (entry) screen.rows.delete();
+		else if (!picked().isEmpty()) delete();
 	}
 
 	void copyPose() {
 		if (screen.clip() == null) return;
 		pose = screen.clip().pose(screen.time());
 		copied = Map.of();
+		row = null;
 		screen.say(Component.translatable("ucm.animator.pose.copied"));
 	}
 
+	boolean copiedRow() {
+		return row != null;
+	}
+
 	boolean canPaste() {
-		return screen.clip() != null && (pose != null || !copied.isEmpty());
+		return screen.clip() != null && (pose != null || row != null || !copied.isEmpty());
 	}
 
 	void paste(@Nullable String bone) {
 		if (!canPaste()) return;
+		if (row != null) {
+			screen.rows.paste(row);
+			return;
+		}
 		Collection<String> bones = screen.preview().bones();
 		Set<String> leftOut = new HashSet<>();
 		Map<Clip.Track, JsonElement> posed = pose == null ? null : screen.clip().fitting(pose, Clip.Track::bone, bones, leftOut);
@@ -200,19 +224,55 @@ final class BoneKeys {
 		if (!leftOut.isEmpty()) screen.say(Component.translatable("ucm.animator.paste.left_out", leftOut.size()));
 	}
 
+	void mirror() {
+		List<Clip.Key> keys = picked();
+		if (keys.isEmpty()) return;
+		screen.play(false);
+		int[] formulas = {0};
+		screen.changed(() -> {
+			Clip.Mirrored mirrored = screen.clip().mirror(keys, screen.preview().bones());
+			set(mirrored.keys());
+			formulas[0] = mirrored.formulas();
+		});
+		// changed clears the message
+		warn(formulas[0]);
+	}
+
+	void mirrorPose() {
+		if (screen.clip() == null) return;
+		screen.play(false);
+		int[] formulas = {0};
+		screen.changed(() -> {
+			clear();
+			formulas[0] = screen.clip().mirrorPose(screen.time(), screen.preview().bones(), ModelAnimator.ITEMS);
+		});
+		warn(formulas[0]);
+	}
+
+	private void warn(int formulas) {
+		if (formulas > 0) screen.say(Component.translatable("ucm.animator.mirror.formulas", formulas));
+	}
+
 	final class Drag {
 		private final List<Float> from;
 		private final float grabbed, first, last;
 		private List<Clip.Key> keys;
 		private List<Float> times;
+		private float at;
 
 		Drag(List<Clip.Key> keys, float grabbed) {
 			this.keys = keys;
 			this.grabbed = grabbed;
+			at = grabbed;
 			from = keys.stream().map(Clip.Key::time).toList();
 			times = from;
 			first = from.stream().min(Float::compare).orElse(grabbed);
 			last = from.stream().max(Float::compare).orElse(grabbed);
+		}
+
+		// where the grabbed key is now
+		float at() {
+			return at;
 		}
 
 		boolean moved() {
@@ -242,6 +302,7 @@ final class BoneKeys {
 				if (moved.isEmpty()) return;
 				keys = moved;
 				times = to;
+				at = playhead;
 				if (several()) set(moved);
 				screen.scrub(playhead);
 			});

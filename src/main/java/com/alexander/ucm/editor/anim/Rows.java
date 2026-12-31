@@ -92,6 +92,9 @@ public final class Rows extends Draft {
 	public record Row(Spot spot, float from, float to, boolean point, List<Float> keys, String name) {
 	}
 
+	public record Copied(Row row, JsonElement entry) {
+	}
+
 	public record At(@Nullable Spot spot, String path) {
 	}
 
@@ -388,6 +391,35 @@ public final class Rows extends Draft {
 			place(row, copy.getAsJsonObject(), Clip.rounded(from), Clip.rounded(to));
 		}
 		return append(spot.kind, spot.at, spot.at.replaceFirst("_\\d+$", ""), copy);
+	}
+
+	public Copied copied(Spot spot) {
+		return new Copied(row(spot), entries(json, spot.kind).get(spot.at).deepCopy());
+	}
+
+	// can come from another animation, so it has to fit this one
+	@Nullable
+	public Spot paste(Copied copied, float time) {
+		Row was = copied.row;
+		Kind kind = was.spot.kind;
+		if (kind.named() && json.has(kind.key) && !json.get(kind.key).isJsonObject() || full(kind)) return null;
+		JsonElement entry = copied.entry.deepCopy();
+		if (kind == Kind.EVENTS) return event(time, entry);
+		JsonObject row = entry.getAsJsonObject();
+		if (kind.point()) return point(kind, time, row);
+		String name = was.spot.at, more = name.replaceFirst("_\\d+$", "");
+		if (was.point) {
+			row.add("from", Clip.number(start(time), 4));
+			return append(kind, name, more, row);
+		}
+		boolean open = kind.open() && !row.has("to");
+		float size = open ? 0 : was.to - was.from;
+		float from = Clip.rounded(Math.max(0, Math.min(Math.min(time, end - size), end - SNAP)));
+		if (kind == Kind.MOVEMENT) from = gap(from);
+		float to = open ? end : Math.min(from + size, ceiling(kind, from));
+		if (Clip.rounded(to - from) < SNAP) return null;
+		place(was, row, from, Clip.rounded(to));
+		return append(kind, name, more, row);
 	}
 
 	@Nullable

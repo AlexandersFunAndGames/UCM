@@ -209,12 +209,16 @@ final class RowLanes {
 				if (event.button == 0) startDrag(this, null);
 				screen.rows.pick(null);
 				timeline.scrub(this, event);
+				if (event.button == 1) timeline.open(new KeyMenu(screen).empty(), event);
 				return;
 			}
 			Part part = part(row, mouse);
 			if (key != null && part == Part.MIDDLE) part = Part.KEY;
 			float edge = part == Part.KEY ? key : part == Part.END ? row.to() : row.from();
-			if (event.button == 0) startDrag(new Grab(part, timeline.at(mouse) - edge, new boolean[1]), null);
+			if (event.button == 0) {
+				timeline.targets(screen.time(), edge, List.of(), row.spot(), part == Part.KEY ? key : Float.NaN);
+				startDrag(new Grab(part, timeline.at(mouse) - edge, new boolean[1]), null);
+			}
 			screen.rows.pick(row.spot());
 			if (part == Part.MIDDLE && !row.point()) timeline.scrub(this, event);
 			else screen.scrub(key != null ? key : edge);
@@ -252,16 +256,25 @@ final class RowLanes {
 			if (!grab.moved[0] && Math.abs(event.x - event.dragStartX) < 3 || screen.rows.picked() == null) return;
 			grab.moved[0] = true;
 			float to = timeline.at(getLocalMouse(event.x, event.y).x) - grab.grabbed;
+			Rows.Row dragged = screen.rows.picked();
+			float width = grab.part == Part.MIDDLE && !dragged.point() ? Math.min(dragged.to(), screen.length()) - dragged.from() : 0;
+			float stuck = timeline.stick(to, width, event.isShiftDown() || event.isCtrlDown());
+			// a stuck time must not round to the usual steps
+			boolean fine = event.isShiftDown() || !Float.isNaN(stuck);
+			if (!Float.isNaN(stuck)) to = stuck;
 			switch (grab.part) {
-				case START -> screen.rows.moveStart(to, event.isShiftDown());
-				case MIDDLE -> screen.rows.move(to, event.isShiftDown());
-				case END -> screen.rows.moveEnd(to, event.isShiftDown());
+				case START -> screen.rows.moveStart(to, fine);
+				case MIDDLE -> screen.rows.move(to, fine);
+				case END -> screen.rows.moveEnd(to, fine);
 				case KEY -> {
-					screen.rows.moveKey(Math.min(to, screen.length()), event.isShiftDown());
+					screen.rows.moveKey(Math.min(to, screen.length()), fine);
+					timeline.landed(screen.time(), screen.time());
 					return;
 				}
 			}
 			Rows.Row row = screen.rows.picked();
+			float end = Math.min(row.to(), screen.length());
+			timeline.landed(grab.part == Part.END ? end : row.from(), grab.part == Part.START ? row.from() : end);
 			if (grab.part == Part.MIDDLE && !row.point()) timeline.scrub(this, event);
 			else screen.scrub(grab.part == Part.END ? row.to() : row.from());
 		}

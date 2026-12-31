@@ -27,7 +27,7 @@ import java.util.Map;
 final class Views {
 	private static final List<FlatView> PICKED = List.of(FlatView.FRONT, FlatView.SIDE, FlatView.TOP);
 	private static final float DEPTH = 100;
-	static boolean bones;
+	static boolean bones, onion;
 
 	private final AnimationScreen screen;
 	private final ThirdPersonView view;
@@ -119,6 +119,7 @@ final class Views {
 			.leaf("ucm.animator.view.reset", view::reset)
 			.crossLine()
 			.leaf(bones ? Themes.CHECK : IGuiTexture.EMPTY, Component.translatable("ucm.animator.view.bones"), () -> bones = !bones)
+			.leaf(onion ? Themes.CHECK : IGuiTexture.EMPTY, Component.translatable("ucm.animator.view.ghosts"), () -> onion = !onion)
 			.leaf(RowPreview.stays ? Themes.CHECK : IGuiTexture.EMPTY, Component.translatable("ucm.animator.view.stay"), () -> {
 				RowPreview.stays = !RowPreview.stays;
 				screen.refreshValues();

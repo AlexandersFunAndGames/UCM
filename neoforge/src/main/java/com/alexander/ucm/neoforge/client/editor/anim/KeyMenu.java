@@ -37,6 +37,7 @@ final class KeyMenu {
 		List<Clip.Key> eased = keys.eased();
 		if (!eased.isEmpty()) easing(keys.easing(eased), List.of(Easing.values()), keys::ease);
 		items.leaf(names + "reset", keys::reset);
+		items.leaf(names + "mirror", keys::mirror).leaf("ucm.animator.pose.mirror", keys::mirrorPose);
 		row(row);
 		items.crossLine().leaf(names + "delete", keys::delete);
 		return this;
@@ -47,7 +48,13 @@ final class KeyMenu {
 		if (bone == null && !row.isEmpty()) items.leaf("ucm.animator.key.add_here", screen::keyPose);
 		else if (bone != null && !keys.missing(kind).isEmpty()) items.leaf("ucm.animator.key.add_here", () -> keys.add(kind));
 		paste(bone);
+		items.leaf("ucm.animator.pose.mirror", keys::mirrorPose);
 		row(row);
+		return this;
+	}
+
+	KeyMenu empty() {
+		paste(null);
 		return this;
 	}
 
@@ -65,6 +72,8 @@ final class KeyMenu {
 
 	KeyMenu entry() {
 		if (screen.rows.onKey()) items.leaf("ucm.animator.rows.delete_key", screen.rows::deleteKey).crossLine();
+		items.leaf("ucm.animator.rows.copy", screen.boneKeys::copy).leaf("ucm.animator.rows.cut", screen.boneKeys::cut);
+		paste(null);
 		items.leaf("ucm.animator.rows.duplicate", screen.rows::duplicate).crossLine().leaf("ucm.animator.rows.delete", screen.rows::delete);
 		return this;
 	}
@@ -116,7 +125,7 @@ final class KeyMenu {
 	private static UIElement item(Tuple<IGuiTexture, Component> key) {
 		UIElement item = TreeBuilder.Menu.uiProvider(key);
 		if (key.getA() != IGuiTexture.EMPTY) item.getChildren().getFirst().layout(l -> l.marginLeft(3).marginRight(2).width(7).height(7));
-		if (key.getB().getContents() instanceof TranslatableContents name && name.getKey().startsWith("ucm.animator.rows.add.")) {
+		if (key.getB().getContents() instanceof TranslatableContents name && (name.getKey().startsWith("ucm.animator.rows.add.") || name.getKey().endsWith(".mirror"))) {
 			item.style(s -> s.tooltips(Component.translatable(name.getKey() + ".tooltip")));
 		}
 		return item;

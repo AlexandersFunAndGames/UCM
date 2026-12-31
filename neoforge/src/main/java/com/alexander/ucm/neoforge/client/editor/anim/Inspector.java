@@ -379,7 +379,7 @@ final class Inspector extends UIElement {
 			String problem = aim.arcProblem();
 			arc.setActive(problem == null).style(s -> s.tooltips(Component.translatable("ucm.animator.blade.arc." + (problem == null ? "tooltip" : problem))));
 		}
-		pastePose.setActive(screen.canEdit());
+		pastePose.setActive(screen.canEdit() && !screen.boneKeys.copiedRow());
 		keyPose.setActive(screen.canEdit());
 		length.setActive(screen.canEdit());
 		loop.setActive(screen.canEdit());

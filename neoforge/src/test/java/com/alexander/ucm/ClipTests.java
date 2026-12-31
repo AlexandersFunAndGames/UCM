@@ -58,6 +58,84 @@ class ClipTests {
 		assertEquals(0, clip.value("head", Kind.ROTATION, 0)[0]);
 	}
 
+	@Test
+	void mirroringPutsTheRightArmOnTheLeft() {
+		Clip clip = new Clip(FILE, "animation.swing", json("""
+			{"animation_length": 1, "bones": {
+				"right_arm": {"rotation": {"0.5": [-100, 30, 20]}, "position": {"0.5": [-1, 2, -3]}},
+				"body": {"rotation": {"0.5": ["math.sin(query.anim_time) * 40", "-(q.health)", 5]}}
+			}}"""));
+		List<String> bones = List.of("body", "right_arm", "left_arm");
+		JsonObject before = clip.json().deepCopy();
+		Vector3f right = hand(clip, "right_arm", -5);
+		Clip.Mirrored mirrored = clip.mirror(clip.keys(), bones);
+		Vector3f left = hand(clip, "left_arm", 5);
+		assertArrayEquals(new float[] {-right.x, right.y, right.z}, new float[] {left.x, left.y, left.z}, 1e-4F);
+		assertEquals(List.of(), clip.times("right_arm", Kind.ROTATION));
+		assertEquals(0, mirrored.formulas());
+		String[] body = clip.formulas("body", Kind.ROTATION, 0.5F);
+		assertEquals("math.sin(query.anim_time) * 40", body[0]);
+		assertEquals("q.health", body[1]);
+		loaded(clip);
+		clip.mirror(mirrored.keys(), bones);
+		for (String bone : List.of("right_arm", "body")) {
+			for (Kind kind : Kind.values()) assertArrayEquals(new Clip(FILE, "animation.swing", before).value(bone, kind, 0.5F), clip.value(bone, kind, 0.5F));
+		}
+		clip.undo();
+		clip.undo();
+		assertEquals(before, clip.json());
+	}
+
+	@Test
+	void mirroringKeepsAKeySmoothedByTheOneBeforeIt() {
+		Clip clip = new Clip(FILE, "animation.swing", json("""
+			{"animation_length": 1, "bones": {"right_arm": {"rotation": {"0": {"post": [0, 0, 0], "lerp_mode": "catmullrom"}, "0.5": [-90, 0, 0]}}}}"""));
+		clip.mirror(List.of(new Clip.Key(new Clip.Track("right_arm", Kind.ROTATION), 0.5F)), List.of("right_arm", "left_arm"));
+		assertEquals(Easing.CATMULLROM, clip.easing("left_arm", Kind.ROTATION, 0.5F));
+	}
+
+	@Test
+	void mirroringAPoseLeavesTheItem() {
+		Clip clip = new Clip(FILE, "animation.swing", json("""
+			{"animation_length": 1, "bones": {"right_arm": {"rotation": [-90, 10, 0]}, "right_item": {"rotation": [0, 45, 0]}}}"""));
+		clip.mirrorPose(0, List.of("right_arm", "left_arm", "right_item", "left_item"), Set.of("right_item", "left_item"));
+		assertArrayEquals(new float[] {-90, -10, 0}, clip.value("left_arm", Kind.ROTATION, 0));
+		assertArrayEquals(new float[] {0, 0, 0}, clip.value("right_arm", Kind.ROTATION, 0));
+		assertArrayEquals(new float[] {0, 45, 0}, clip.value("right_item", Kind.ROTATION, 0));
+		clip.undo();
+		assertEquals(List.of(), clip.times("left_arm", Kind.ROTATION));
+	}
+
+	@Test
+	void stickingTakesTheNearestWithinReach() {
+		List<Float> targets = List.of(0.2F, 0.5F, 0.56F);
+		assertEquals(0.56F, Clip.stick(0.54F, 0.05F, targets));
+		assertEquals(0.2F, Clip.stick(0.18F, 0.05F, targets));
+		assertTrue(Float.isNaN(Clip.stick(0.35F, 0.05F, targets)), "nothing near");
+		assertTrue(Float.isNaN(Clip.stick(0.501F, 0, targets)), "free");
+	}
+
+	@Test
+	void rowsPasteIntoAShorterAnimation() {
+		Rows from = new Rows(FILE, "animation.swing", json("""
+			{"movement": [{"from": 0.2, "to": 1.2, "keyframes": {"0.7": [1, 0, 0], "1.2": [2, 0, 0]}}]}"""), 2);
+		Rows into = new Rows(FILE, "animation.short", new JsonObject(), 0.5F);
+		Rows.Spot pasted = into.paste(from.copied(from.rows().getFirst().spot()), 0.3F);
+		assertEquals(0, into.row(pasted).from());
+		assertEquals(0.5F, into.row(pasted).to());
+		assertEquals(List.of(0.25F, 0.5F), into.row(pasted).keys());
+		into.undo();
+		assertEquals(List.of(), into.rows());
+	}
+
+	// the hand of an arm in model space, pivot and offsets the way the model applies them
+	private static Vector3f hand(Clip clip, String bone, float pivot) {
+		Animation.Bone keys = loaded(clip).bones().get(bone);
+		Vector3f rotation = sample(keys.rotation(), 0.5F), position = sample(keys.position(), 0.5F);
+		return new Vector3f(Math.signum(pivot), 10, 0).rotate(new Quaternionf().rotationZYX(rotation.z, rotation.y, rotation.x))
+			.add(position).add(pivot, 2, 0);
+	}
+
 	private static JsonObject json(String text) {
 		return JsonParser.parseString(text).getAsJsonObject();
 	}

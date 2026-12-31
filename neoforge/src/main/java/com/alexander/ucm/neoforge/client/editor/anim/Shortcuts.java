@@ -5,8 +5,6 @@ import com.alexander.ucm.editor.anim.FlatView;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import org.lwjgl.glfw.GLFW;
 
-import java.util.TreeSet;
-
 record Shortcuts(AnimationScreen screen, Picker picker) {
 	boolean control(int key) {
 		switch (key) {
@@ -31,7 +29,10 @@ record Shortcuts(AnimationScreen screen, Picker picker) {
 		switch (key) {
 			case GLFW.GLFW_KEY_A -> screen.boneKeys.all();
 			case GLFW.GLFW_KEY_C -> screen.boneKeys.copy();
-			case GLFW.GLFW_KEY_X -> screen.boneKeys.cut();
+			case GLFW.GLFW_KEY_X -> {
+				// cut would take the whole row
+				if (!screen.rows.onKey()) screen.boneKeys.cut();
+			}
 			case GLFW.GLFW_KEY_D -> screen.rows.duplicate();
 			case GLFW.GLFW_KEY_V -> screen.boneKeys.paste(screen.bone());
 			case GLFW.GLFW_KEY_LEFT -> jump(false);
@@ -46,10 +47,8 @@ record Shortcuts(AnimationScreen screen, Picker picker) {
 	private void jump(boolean forward) {
 		Clip clip = screen.clip();
 		if (clip == null) return;
-		TreeSet<Float> keys = new TreeSet<>();
-		clip.tracks().forEach(track -> keys.addAll(clip.times(track.bone(), track.kind())));
-		Float key = forward ? keys.higher(screen.time() + 0.0005F) : keys.lower(screen.time() - 0.0005F);
-		if (key != null) screen.scrub(key);
+		float key = clip.neighbor(screen.time(), forward);
+		if (!Float.isNaN(key)) screen.scrub(key);
 	}
 
 	boolean single(int key) {
@@ -61,10 +60,10 @@ record Shortcuts(AnimationScreen screen, Picker picker) {
 			case GLFW.GLFW_KEY_RIGHT -> screen.scrub(Timeline.snap(screen.time(), 0.025F) + 0.025F);
 			case GLFW.GLFW_KEY_V -> screen.flipView();
 			case GLFW.GLFW_KEY_B -> screen.flipBoth();
-			case GLFW.GLFW_KEY_1 -> screen.thirdPerson.views.look(FlatView.FRONT);
-			case GLFW.GLFW_KEY_2 -> screen.thirdPerson.views.look(FlatView.SIDE);
-			case GLFW.GLFW_KEY_3 -> screen.thirdPerson.views.look(FlatView.TOP);
-			case GLFW.GLFW_KEY_F -> screen.thirdPerson.frame();
+			case GLFW.GLFW_KEY_1 -> thirdPerson().views.look(FlatView.FRONT);
+			case GLFW.GLFW_KEY_2 -> thirdPerson().views.look(FlatView.SIDE);
+			case GLFW.GLFW_KEY_3 -> thirdPerson().views.look(FlatView.TOP);
+			case GLFW.GLFW_KEY_F -> thirdPerson().frame();
 			case GLFW.GLFW_KEY_PAGE_UP -> picker.step(-1);
 			case GLFW.GLFW_KEY_PAGE_DOWN -> picker.step(1);
 			case GLFW.GLFW_KEY_HOME -> screen.scrub(0);
@@ -74,5 +73,11 @@ record Shortcuts(AnimationScreen screen, Picker picker) {
 			}
 		}
 		return true;
+	}
+
+	// these do nothing you can see while only first person shows
+	private ThirdPersonView thirdPerson() {
+		if (!screen.thirdPerson.isDisplayed()) screen.look(false);
+		return screen.thirdPerson;
 	}
 }

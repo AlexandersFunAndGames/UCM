@@ -30,6 +30,7 @@ final class Highlight {
 	private static final RenderType LINES = lines("ucm_highlight_lines", 3, RenderStateShard.LEQUAL_DEPTH_TEST);
 	private static final RenderType LINES_BEHIND = lines("ucm_highlight_lines_behind", 3, RenderStateShard.GREATER_DEPTH_TEST);
 
+	private static final RenderType GHOST = tint("ucm_ghost", RenderStateShard.LEQUAL_DEPTH_TEST);
 	private static final RenderType MOVED = tint("ucm_moved", RenderStateShard.LEQUAL_DEPTH_TEST);
 	private static final RenderType MOVED_LINES = lines("ucm_moved_lines", 2, RenderStateShard.LEQUAL_DEPTH_TEST);
 	private static final RenderType MOVED_BEHIND = lines("ucm_moved_lines_behind", 2, RenderStateShard.GREATER_DEPTH_TEST);
@@ -68,6 +69,10 @@ final class Highlight {
 		outline(buffers.getBuffer(MOVED_LINES), edges, 0xC0000000 | color);
 	}
 
+	static void ghost(List<Vector3f> corners, int color, MultiBufferSource buffers) {
+		fill(buffers.getBuffer(GHOST), corners, 0x40000000 | color);
+	}
+
 	static void bones(Preview preview, List<String> bones, String picked, MultiBufferSource buffers) {
 		Map<String, List<Vector3f>> found = new LinkedHashMap<>();
 		for (String name : bones) {
@@ -95,18 +100,12 @@ final class Highlight {
 		outline(inner, marked, EditorTheme.current().selected);
 	}
 
-	// nested models say their parent through the matrix, flat ones like the player hang off the body
+	// flat models have no parents, their bones hang off the body
 	@Nullable
 	private static String above(Preview preview, Set<String> bones, String name) {
-		if (ModelAnimator.ITEMS.contains(name)) {
-			String arm = name.replace("item", "arm");
-			return bones.contains(arm) ? arm : null;
-		}
-		Matrix4f parent = preview.posed(name).parent();
-		for (String other : bones) {
-			if (!other.equals(name) && preview.posed(other).matrix().equals(parent, 1e-4F)) return other;
-		}
-		return !name.equals("body") && bones.contains("body") ? "body" : null;
+		String parent = preview.parents().get(name);
+		if (parent != null && bones.contains(parent)) return parent;
+		return !name.equals("body") && !ModelAnimator.ITEMS.contains(name) && bones.contains("body") ? "body" : null;
 	}
 
 	private static void fill(VertexConsumer quads, List<Vector3f> corners, int color) {

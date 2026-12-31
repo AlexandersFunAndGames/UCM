@@ -3,12 +3,14 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.anim.HitboxRow;
+import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.HitOutline;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.editor.anim.Walk;
 import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.lowdragmc.lowdraglib2.client.scene.WorldSceneRenderer;
@@ -19,6 +21,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.math.ITransform;
 import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -47,6 +50,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -67,6 +71,7 @@ final class ThirdPersonView extends SceneEditor {
 	private boolean zoomedOut;
 	@Nullable
 	private Vector2i pressed, menuAt;
+	private Vector3f menuEye = new Vector3f();
 	private boolean onHandle;
 	private final Map<String, Shape> shapes = new HashMap<>();
 
@@ -157,12 +162,22 @@ final class ThirdPersonView extends SceneEditor {
 		return transformGizmo.getTargetTransform() == bone && screen.canEdit() && screen.preview().posed(screen.bone()) != null;
 	}
 
+	// ldlib has set the projection by the time the world draws
+	@Override
+	public void drawBackgroundAdditional(GUIContext context) {
+		views.update();
+		super.drawBackgroundAdditional(context);
+	}
+
 	@Override
 	protected void renderAfterWorld(MultiBufferSource buffers, float partialTicks) {
 		Pose shown = screen.pose(false);
 		stands = ahead(shown.spot());
-		views.update();
 		if (ground.isGrid()) Grid.draw(buffers, scene.getCenter(), scene.getZoom());
+		// posed before the real one, the bones are read from the last draw
+		Clip clip = screen.clip();
+		List<Vector3f> before = Views.onion && clip != null ? ghost(clip.neighbor(screen.time(), false)) : List.of();
+		List<Vector3f> after = Views.onion && clip != null ? ghost(clip.neighbor(screen.time(), true)) : List.of();
 		HitboxRow row = screen.rowPreview.hitbox();
 		player.cut = row != null && row.blade() ? row : null;
 		thrown.hands(() -> screen.preview().draw(screen.along.playing(shown.seconds()), shown.animation(), shown.seconds(), shown.stack(), buffers));
@@ -179,9 +194,24 @@ final class ThirdPersonView extends SceneEditor {
 		if (aim.isOn()) aim.drawKeys(buffers.getBuffer(RenderType.lines()));
 		if (screen.hinges.isOn()) drawPoint(buffers.getBuffer(RenderType.lines()));
 		drawRows(shown, buffers);
+		Highlight.ghost(before, 0x3F9BFF, buffers);
+		Highlight.ghost(after, 0xFF8A2A, buffers);
 		if (Views.bones) Highlight.bones(screen.preview(), shownBones(), screen.bone(), buffers);
 		transformGizmo.setEnabled(canGrab());
 		super.renderAfterWorld(buffers, partialTicks);
+	}
+
+	private List<Vector3f> ghost(float time) {
+		if (Float.isNaN(time)) return List.of();
+		Pose shown = screen.pose(false);
+		Vec3 spot = screen.rowPreview.spot(shown.animation().id(), time);
+		screen.preview().draw(screen.along.playing(time), shown.animation(), time, new Pose(shown.animation(), time, spot).stack(),
+			layer -> new Corners(new ArrayList<>()));
+		Set<String> doubles = screen.preview().doubles(), outer = screen.preview().outer();
+		return shownBones().stream()
+			.filter(name -> !ModelAnimator.ITEMS.contains(name) && !doubles.contains(name) && !outer.contains(name))
+			.map(screen.preview()::posed).filter(Objects::nonNull)
+			.flatMap(posed -> Highlight.corners(posed).stream()).toList();
 	}
 
 	private Matrix4f camera() {
@@ -502,7 +532,10 @@ final class ThirdPersonView extends SceneEditor {
 		}
 		if (event.button == 0 && transformGizmo.getHoverHandle() != null) screen.play(false);
 		super.onMouseDown(event);
-		if (event.button == 1) menuAt = isCameraMoving ? new Vector2i((int) event.x, (int) event.y) : null;
+		if (event.button == 1) {
+			menuAt = isCameraMoving ? new Vector2i((int) event.x, (int) event.y) : null;
+			menuEye = new Vector3f(scene.getRenderer().getEyePos());
+		}
 		if (event.button != 0) return;
 		onHandle = event.propagationStopped;
 		pressed = null;
@@ -514,7 +547,9 @@ final class ThirdPersonView extends SceneEditor {
 	@Override
 	protected void onMouseUp(UIEvent event) {
 		super.onMouseUp(event);
-		if (event.button == 1 && menuAt != null && menuAt.equals((int) event.x, (int) event.y)) views.menu(event);
+		// flying with wasd keeps the mouse still
+		if (event.button == 1 && menuAt != null && menuAt.equals((int) event.x, (int) event.y) && menuEye.equals(scene.getRenderer().getEyePos()))
+			views.menu(event);
 		if (event.button != 0) return;
 		if (pressed != null && pressed.equals((int) event.x, (int) event.y)) {
 			boolean hit = screen.preview().isPosed() && getMouseRay().map(this::pick).orElse(false);

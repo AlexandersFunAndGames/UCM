@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
@@ -44,6 +45,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 final class Timeline extends UIElement {
@@ -82,6 +84,9 @@ final class Timeline extends UIElement {
 	private final RowLanes rowLanes;
 	@Nullable
 	private Box box;
+	// what the dragged thing can stick to, and where it did
+	private List<Float> targets = List.of();
+	private float stuck = Float.NaN;
 	@Nullable
 	private Menu<?, ?> menu;
 
@@ -284,6 +289,49 @@ final class Timeline extends UIElement {
 		return text.withStyle(s -> s.withFont(EditorTheme.current().font));
 	}
 
+	void targets(float playhead, float grabbed, List<Clip.Key> moving, @Nullable Rows.Spot row, float key) {
+		Set<Clip.Key> skipped = new HashSet<>(moving);
+		Set<Clip.Track> tracks = moving.stream().map(Clip.Key::track).collect(Collectors.toSet());
+		targets = new ArrayList<>(List.of(0F, screen.length()));
+		// a key on the playhead couldn't move one step off it
+		if (Math.abs(playhead - grabbed) >= Clip.SAME_TIME) targets.add(playhead);
+		List<Float> taken = new ArrayList<>();
+		for (Clip.Key other : screen.clip().keys()) {
+			if (!skipped.contains(other)) (tracks.contains(other.track()) ? taken : targets).add(other.time());
+		}
+		boolean apart = row != null && (row.kind() == Rows.Kind.EVENTS || row.kind() == Rows.Kind.CAMERA);
+		for (Rows.Row other : screen.rows.all()) {
+			if (other.spot().equals(row)) {
+				if (!Float.isNaN(key)) other.keys().stream().filter(at -> at != key).forEach(taken::add);
+				continue;
+			}
+			if (apart && other.spot().kind() == row.kind()) {
+				taken.add(other.from());
+				continue;
+			}
+			targets.add(other.from());
+			targets.add(other.to());
+			targets.addAll(other.keys());
+		}
+		targets.removeIf(time -> !Float.isNaN(Clip.stick(time, Clip.SAME_TIME, taken)));
+		stuck = Float.NaN;
+	}
+
+	// where the dragged time lands, width is for a row that can stick with either end
+	float stick(float time, float width, boolean free) {
+		float within = 4 / view.scale();
+		float from = free ? Float.NaN : Clip.stick(time, within, targets);
+		float to = free || width <= 0 ? Float.NaN : Clip.stick(time + width, within, targets);
+		boolean end = !Float.isNaN(to) && (Float.isNaN(from) || Math.abs(to - width - time) < Math.abs(from - time));
+		stuck = end ? to : from;
+		return end ? to - width : from;
+	}
+
+	// drops the line if a neighbor or an end stopped it short, rows round to 1 ms
+	void landed(float from, float to) {
+		if (Math.abs(from - stuck) > 0.0006F && Math.abs(to - stuck) > 0.0006F) stuck = Float.NaN;
+	}
+
 	static float snap(float time, float step) {
 		return Math.round(time / step) * step;
 	}
@@ -457,6 +505,10 @@ final class Timeline extends UIElement {
 	protected void drawChildren(GUIContext context) {
 		super.drawChildren(context);
 		if (box != null) box.draw(context);
+		if (!isDragging()) stuck = Float.NaN;
+		if (!Float.isNaN(stuck) && view.shows(stuck)) {
+			DrawerHelper.drawSolidRect(context.graphics, Math.round(x(stuck)), rows.getPositionY(), 1, rows.getSizeHeight(), EditorTheme.current().selected);
+		}
 	}
 
 	private final class Lane extends UIElement {
@@ -489,6 +541,7 @@ final class Timeline extends UIElement {
 			Vector2f mouse = getLocalMouse(event.x, event.y);
 			Marker near = near(mouse.x);
 			BoneKeys keys = screen.boneKeys;
+			float playhead = screen.time();
 			clicked = null;
 			unpick = null;
 			if (near == null) {
@@ -498,17 +551,22 @@ final class Timeline extends UIElement {
 			}
 			if (event.isCtrlDown() && isPicked(near)) {
 				unpick = near;
-				startDrag(keys.new Drag(keys.picked(), near.time), null);
+				grab(keys.picked(), near.time, playhead);
 				return;
 			}
 			if (event.isShiftDown() || event.isCtrlDown()) {
-				if (keys.toggle(near.keys)) startDrag(keys.new Drag(keys.picked(), near.time), null);
+				if (keys.toggle(near.keys)) grab(keys.picked(), near.time, playhead);
 				return;
 			}
 			screen.scrub(near.time);
 			if (keys.several() && isPicked(near)) clicked = near;
-			startDrag(keys.new Drag(clicked == null ? keys.together(near.keys) : keys.picked(), near.time), null);
+			grab(clicked == null ? keys.together(near.keys) : keys.picked(), near.time, playhead);
 			if (clicked == null) pick(near);
+		}
+
+		private void grab(List<Clip.Key> keys, float time, float playhead) {
+			targets(playhead, time, keys, null, Float.NaN);
+			startDrag(screen.boneKeys.new Drag(keys, time), null);
 		}
 
 		private void rightClicked(UIEvent event) {
@@ -543,9 +601,11 @@ final class Timeline extends UIElement {
 					if (!drag.moved() && Math.abs(event.x - event.dragStartX) < 3) return;
 					clicked = null;
 					unpick = null;
-					float to = time(mouse.x, event.isShiftDown());
+					float to = stick(at(mouse.x), 0, event.isShiftDown() || event.isCtrlDown());
+					if (Float.isNaN(to)) to = time(mouse.x, event.isShiftDown());
 					if (event.isCtrlDown()) drag.stretch(to);
 					else drag.move(to);
+					landed(drag.at(), drag.at());
 				}
 				default -> {
 				}

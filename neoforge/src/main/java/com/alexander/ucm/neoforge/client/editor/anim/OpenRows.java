@@ -94,6 +94,12 @@ final class OpenRows {
 		if (picked() != null) added(picked.kind(), () -> get().duplicate(picked));
 	}
 
+	void paste(Rows.Copied copied) {
+		if (get() == null) return;
+		screen.play(false);
+		added(copied.row().spot().kind(), () -> get().paste(copied, screen.time()));
+	}
+
 	private void added(Rows.Kind kind, Supplier<Rows.Spot> edit) {
 		int before = all().size();
 		changed(() -> {

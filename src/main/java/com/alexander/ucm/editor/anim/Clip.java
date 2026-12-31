@@ -27,6 +27,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,12 +36,16 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 // edits go into the json and leave unknown fields alone
 public final class Clip extends Draft {
 	public static final float SAME_TIME = 0.0005F;
 
 	public record Track(String bone, Kind kind) {
+	}
+
+	public record Mirrored(List<Key> keys, int formulas) {
 	}
 
 	public record Key(Track track, float time) {
@@ -293,6 +298,101 @@ public final class Clip extends Draft {
 		}
 		edit(() -> tracks.forEach((track, all) -> write(track.bone, track.kind, all)));
 		return moved;
+	}
+
+	// NaN when nothing is close enough
+	public static float stick(float time, float within, Collection<Float> targets) {
+		float found = Float.NaN;
+		for (float target : targets) {
+			if (Math.abs(target - time) <= within) {
+				found = target;
+				within = Math.abs(target - time);
+			}
+		}
+		return found;
+	}
+
+	public float neighbor(float time, boolean forward) {
+		Stream<Float> times = keys().stream().map(Key::time).filter(key -> forward ? key > time + SAME_TIME : key < time - SAME_TIME);
+		return (forward ? times.min(Float::compare) : times.max(Float::compare)).orElse(Float.NaN);
+	}
+
+	public static String partner(String bone, Collection<String> bones) {
+		for (List<String> pair : List.of(List.of("left", "right"), List.of("Left", "Right"), List.of("LEFT", "RIGHT"))) {
+			String other = bone.contains(pair.get(0)) ? bone.replace(pair.get(0), pair.get(1)) : bone.replace(pair.get(1), pair.get(0));
+			if (!other.equals(bone) && bones.contains(other)) return other;
+		}
+		return bone;
+	}
+
+	public Mirrored mirror(List<Key> picked, Collection<String> bones) {
+		Set<Key> all = new LinkedHashSet<>(picked);
+		// the other side's key at that time swaps over too, nothing gets overwritten
+		for (Key key : picked) {
+			Track other = new Track(partner(key.track.bone, bones), key.track.kind);
+			float there = near(parsed(other.bone, other.kind).keySet(), key.time);
+			if (!Float.isNaN(there)) all.add(new Key(other, there));
+		}
+		Map<Track, TreeMap<Float, JsonElement>> tracks = new LinkedHashMap<>();
+		Map<Key, JsonObject> values = new LinkedHashMap<>();
+		int[] formulas = {0};
+		for (Key key : all) {
+			JsonElement value = tracks.computeIfAbsent(key.track, track -> keys(track.bone, track.kind)).remove(key.time);
+			if (value == null) continue;
+			Track other = new Track(partner(key.track.bone, bones), key.track.kind);
+			values.put(new Key(other, key.time), mirrored(wholeKey(key.track, key.time, value), key.track.kind, formulas).getAsJsonObject());
+		}
+		values.forEach((key, value) -> put(tracks.computeIfAbsent(key.track, track -> keys(track.bone, track.kind)), key.time, value));
+		edit(() -> tracks.forEach((track, keys) -> write(track.bone, track.kind, keys)));
+		return new Mirrored(List.copyOf(values.keySet()), formulas[0]);
+	}
+
+	public int mirrorPose(float time, Collection<String> bones, Set<String> stays) {
+		Map<Track, JsonElement> mirrored = new LinkedHashMap<>();
+		int[] formulas = {0};
+		pose(time).forEach((track, value) -> {
+			if (stays.contains(track.bone)) mirrored.put(track, value);
+			else mirrored.put(new Track(partner(track.bone, bones), track.kind), mirrored(value, track.kind, formulas));
+		});
+		paste(mirrored, time);
+		return formulas[0];
+	}
+
+	// across the body, x of positions and y and z of rotations turn around
+	private static JsonElement mirrored(JsonElement value, Kind kind, int[] formulas) {
+		if (kind == Kind.SCALE) return value;
+		if (value instanceof JsonObject key) {
+			JsonObject copy = key.deepCopy();
+			for (String side : List.of("pre", "post", "vector")) if (copy.has(side)) copy.add(side, mirrored(copy.get(side), kind, formulas));
+			return copy;
+		}
+		JsonArray vector = new JsonArray();
+		for (int i = 0; i < 3; i++) {
+			boolean flips = kind == Kind.ROTATION ? i > 0 : i == 0;
+			vector.add(flips ? negated(axis(value, i), formulas) : axis(value, i));
+		}
+		return vector;
+	}
+
+	private static JsonElement negated(JsonElement value, int[] formulas) {
+		String text = value.getAsString().trim();
+		if (Animations.isNumber(text)) return new JsonPrimitive(new BigDecimal(text).negate());
+		// only a single expression fits in brackets
+		if (text.contains(";") || text.contains("return")) {
+			formulas[0]++;
+			return value;
+		}
+		return new JsonPrimitive(isNegated(text) ? text.substring(2, text.length() - 1) : "-(" + text + ")");
+	}
+
+	private static boolean isNegated(String text) {
+		if (!text.startsWith("-(") || !text.endsWith(")")) return false;
+		int depth = 0;
+		for (int i = 1; i < text.length() - 1; i++) {
+			if (text.charAt(i) == '(') depth++;
+			else if (text.charAt(i) == ')' && --depth == 0) return false;
+		}
+		return true;
 	}
 
 	// copied times are relative to the first key
