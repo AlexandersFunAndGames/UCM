@@ -16,6 +16,7 @@ import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.EntityType;
@@ -202,11 +203,14 @@ class GuideBox extends UIElement {
 
 	private static void spawn() {
 		EntityType<?> mob = Guide.mob();
+		ClientPacketListener connection = Minecraft.getInstance().player.connection;
+		// villagers panic next to the zombie of an older chapter
+		if (mob != EntityType.ZOMBIE) connection.sendCommand("execute as @e[type=zombie,tag=ucm_tutorial] run kill @s");
 		String cap = mob == EntityType.ZOMBIE
-			? " {ArmorItems:[{},{},{},{id:\"minecraft:leather_helmet\",count:1,components:{\"minecraft:unbreakable\":{}}}]}"
+			? " {Tags:[\"ucm_tutorial\"],ArmorItems:[{},{},{},{id:\"minecraft:leather_helmet\",count:1,components:{\"minecraft:unbreakable\":{}}}]}"
 			: "";
 		// rotated ~ 0 or it spawns underground when looking down
-		Minecraft.getInstance().player.connection.sendCommand("execute rotated ~ 0 run summon " + EntityType.getKey(mob) + " ^ ^ ^3" + cap);
+		connection.sendCommand("execute rotated ~ 0 run summon " + EntityType.getKey(mob) + " ^ ^ ^3" + cap);
 	}
 
 	@Nullable
