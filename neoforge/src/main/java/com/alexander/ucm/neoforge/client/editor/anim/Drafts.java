@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animation.Original;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.editor.anim.Clip;
@@ -416,6 +417,14 @@ final class Drafts {
 	Animation shown(ResourceLocation id) {
 		Clip open = originals.containsKey(id) ? original(id).clip() : clips.get(id);
 		return open == null ? ClientAnimations.animation(id) : posed(open.animation());
+	}
+
+	// unsaved windows too
+	List<AnimationWindow> windows(ResourceLocation id) {
+		Rows open = rows.get(id);
+		if (open == null) return ClientAnimations.windows(id);
+		return open.rows().stream().filter(row -> row.spot().kind() == Rows.Kind.WINDOWS)
+			.map(row -> new AnimationWindow(row.spot().at(), row.from(), row.to(), 0, false)).toList();
 	}
 
 	// pose modes are in the rows, the clip doesn't have them

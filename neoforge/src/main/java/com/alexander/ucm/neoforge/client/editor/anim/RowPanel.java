@@ -356,7 +356,7 @@ final class RowPanel extends UIElement {
 	private boolean addKey(Rows rows, Rows.Spot spot) {
 		float at = rows.keys().add(spot, screen.time());
 		if (Float.isNaN(at)) return false;
-		screen.playback.time(at);
+		screen.playback.jump(at);
 		return true;
 	}
 

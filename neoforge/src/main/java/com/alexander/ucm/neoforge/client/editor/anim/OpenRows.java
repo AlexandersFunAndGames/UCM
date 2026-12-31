@@ -150,7 +150,7 @@ final class OpenRows {
 	void moveKey(float to, boolean fine) {
 		changed(() -> {
 			float at = get().keys().move(picked, screen.time(), to, fine);
-			if (!Float.isNaN(at)) screen.playback.time(at);
+			if (!Float.isNaN(at)) screen.playback.jump(at);
 		});
 	}
 

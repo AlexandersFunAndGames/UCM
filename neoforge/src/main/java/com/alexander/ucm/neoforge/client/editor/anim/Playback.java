@@ -19,6 +19,7 @@ import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -53,7 +54,7 @@ final class Playback {
 			if (!on) hush();
 		}).layout(l -> l.width(60)).style(s -> s.tooltips(Component.translatable("ucm.animator.sounds.tooltip")));
 		sounds.setId("sounds");
-		row.addChildren(play, speeds, repeats, sounds);
+		row.addChildren(play, speeds, screen.combo.row, repeats, sounds);
 		row.layout(l -> l.flexWrap(FlexWrap.WRAP).paddingBottom(3));
 	}
 
@@ -62,7 +63,16 @@ final class Playback {
 	}
 
 	void time(float seconds) {
+		screen.combo.stop();
 		time = seconds;
+	}
+
+	void jump(float seconds) {
+		time = seconds;
+	}
+
+	void follow() {
+		time = screen.combo.cursor(time);
 	}
 
 	void trim() {
@@ -75,8 +85,10 @@ final class Playback {
 
 	// snap on pause, or edits make near duplicate keys
 	void play(boolean on) {
+		boolean combo = screen.combo.active();
 		if (playing && !on) time = Math.min(Timeline.snap(time, 0.025F), screen.length());
-		if (on && time >= screen.length()) time = 0;
+		if (on && combo) screen.combo.resume();
+		else if (on && time >= screen.length()) time = 0;
 		// just before, so a sound right at the start is heard
 		if (on && !playing) heard = time - 0.0001F;
 		if (!on) hush();
@@ -86,7 +98,16 @@ final class Playback {
 
 	void frame() {
 		long now = Util.getMillis();
-		if (playing) {
+		if (playing && screen.combo.active()) {
+			if (!screen.combo.advance((now - lastFrame) / 1000F * speed, repeat)) {
+				playing = false;
+				play.setText("ucm.animator.play");
+			}
+			follow();
+			if (!playing) time = Math.min(Timeline.snap(time, 0.025F), screen.length());
+			heard = time;
+			screen.refreshNumbers();
+		} else if (playing) {
 			time += (now - lastFrame) / 1000F * speed;
 			boolean loops = repeat || screen.animation().loop() == Animation.Loop.LOOP;
 			hear(loops ? Animation.Loop.LOOP : Animation.Loop.ONCE);
@@ -107,12 +128,14 @@ final class Playback {
 	}
 
 	private void hear(Animation.Loop loop) {
-		Rows rows = screen.rows.get();
+		// after a lag spike a short loop would play the same sound many times at once
+		sound(screen.rows.get(), loop, Math.max(heard, time - screen.length()), time);
+	}
+
+	void sound(@Nullable Rows rows, Animation.Loop loop, float from, float to) {
 		if (rows == null || !UCMClientConfig.PREVIEW_SOUNDS.get()) return;
 		SoundManager manager = Minecraft.getInstance().getSoundManager();
-		// after a lag spike a short loop would play the same sound many times at once
-		float from = Math.max(heard, time - screen.length());
-		for (Rows.Sound sound : rows.sounds(loop, from, time)) {
+		for (Rows.Sound sound : rows.sounds(loop, from, to)) {
 			sounding.removeIf(old -> !manager.isActive(old));
 			SoundInstance next = SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(sound.sound()), sound.pitch(), sound.volume());
 			manager.play(next);

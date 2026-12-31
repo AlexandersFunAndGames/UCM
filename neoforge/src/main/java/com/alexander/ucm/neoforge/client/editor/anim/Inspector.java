@@ -325,7 +325,7 @@ final class Inspector extends UIElement {
 	private void blocks(int axis) {
 		if (screen.asksForCopy()) return;
 		// a running playhead would leave the key it opened for
-		screen.play(false);
+		screen.editing();
 		refresh();
 		Clip clip = screen.clip();
 		Object opened = playheadKey();

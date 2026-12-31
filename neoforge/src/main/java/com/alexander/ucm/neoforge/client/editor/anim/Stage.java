@@ -76,7 +76,7 @@ final class Stage extends UIElement {
 			.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).topPercent(45).widthPercent(95));
 		// removing a scene drops its renderer, keep both and hide one
 		layout(l -> l.flex(1).widthPercent(100).flexDirection(FlexDirection.ROW))
-			.addChildren(mini.back, thirdPerson, firstPerson, mini, problem, status, tools);
+			.addChildren(mini.back, thirdPerson, firstPerson, mini, problem, status, screen.combo.name, tools);
 	}
 
 	@Override

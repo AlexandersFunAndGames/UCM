@@ -73,7 +73,7 @@ final class Aim extends MoveHandle {
 	@Override
 	public void position(Vector3f to) {
 		if (held == null && to.distance(position()) < 0.01F) return;
-		screen.play(false);
+		screen.editing();
 		float time = screen.time();
 		if (held == null) {
 			heldKeys = keys();
@@ -84,7 +84,7 @@ final class Aim extends MoveHandle {
 	}
 
 	void edge(boolean every) {
-		screen.play(false);
+		screen.editing();
 		screen.poseAlone(screen.time());
 		Matrix4f gripped = BladeSampler.gripped(player, player.getItemInHand(hand()), right());
 		Vector3f edge = gripped.transformDirection(new Vector3f(1, -1, 0)).mul(player.posed(item()).scale());
@@ -104,7 +104,7 @@ final class Aim extends MoveHandle {
 	}
 
 	void arc() {
-		screen.play(false);
+		screen.editing();
 		screen.poseAlone(screen.time());
 		if (arcProblem() == null) change(() -> keys().arc(keys().stretch(screen.time())));
 	}

@@ -78,6 +78,7 @@ final class History {
 	}
 
 	private void undone(Draft draft) {
+		if (screen.combo.active()) screen.editing();
 		if (draft instanceof Clip) screen.boneKeys.clear();
 		screen.playback.trim();
 		screen.touched();

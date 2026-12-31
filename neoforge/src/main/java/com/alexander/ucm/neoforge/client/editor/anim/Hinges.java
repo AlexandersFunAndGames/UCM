@@ -85,6 +85,7 @@ final class Hinges extends MoveHandle {
 
 	void moving(boolean on) {
 		if (moving == on) return;
+		if (on) screen.editing();
 		moving = on;
 		screen.refreshValues();
 	}
@@ -298,7 +299,7 @@ final class Hinges extends MoveHandle {
 	}
 
 	void bake(boolean every) {
-		screen.play(false);
+		screen.editing();
 		String[] said = new String[1];
 		screen.changed(() -> {
 			JsonObject before = screen.clip().json().deepCopy();

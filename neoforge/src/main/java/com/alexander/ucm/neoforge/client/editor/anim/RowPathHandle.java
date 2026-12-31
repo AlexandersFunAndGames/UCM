@@ -44,7 +44,7 @@ final class RowPathHandle extends MoveHandle {
 
 	@Override
 	public void position(Vector3f to) {
-		screen.play(false);
+		screen.editing();
 		if (pushes()) {
 			Vec3 push = screen.rows.get().pushTo(spot(), way(to));
 			if (push.distanceTo(row().movement().impulse()) >= 0.001) screen.rowPanel.write("impulse", (rows, spot) -> Rows.vector(push));

@@ -120,10 +120,14 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 
 	void draw(List<Animation> along, Animation animation, float seconds, boolean firstPerson, PoseStack pose, MultiBufferSource buffers) {
 		// time goes in as the partial tick, this player never ticks
-		float ticks = seconds * 20;
-		List<Playing> under = along.stream().map(other -> playing(other, firstPerson)).toList();
-		List<Playing> playing = new ArrayList<>(under);
-		playing.add(playing(animation.hold(), firstPerson));
+		draw(along, List.of(playing(animation.hold(), firstPerson)), animation, seconds * 20, firstPerson, pose, buffers);
+	}
+
+	// animation is the one the gizmos and trails are on, the last of own
+	void draw(List<Animation> along, List<Playing> own, Animation animation, float ticks, boolean firstPerson, PoseStack pose, MultiBufferSource buffers) {
+		List<Playing> playing = new ArrayList<>(along.stream().map(other -> playing(other, firstPerson)).toList());
+		playing.addAll(own);
+		List<Playing> under = playing.subList(0, playing.size() - 1);
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		ClientAnimations.preview(getId(), playing, drafts.tests, () -> {
 			dispatcher.setRenderShadow(false);

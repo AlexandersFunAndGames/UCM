@@ -97,7 +97,7 @@ final class FirstPersonView extends UIElement {
 		view.lookAt(0, eyes, 0, 0, eyes, 1, 0, 1, 0);
 		drawn.set(view);
 		RenderSystem.applyModelViewMatrix();
-		player.draw(screen.along.playing(shown.seconds()), shown.animation(), shown.seconds(), true, new PoseStack(), buffers);
+		screen.drawPreview(shown, true, new PoseStack(), buffers);
 		buffers.endBatch();
 	}
 }

@@ -82,6 +82,11 @@ final class HingePanel extends UIElement {
 
 		@Override
 		protected void fill() {
+			// the spots come from the pose on screen
+			if (screen.combo.active()) {
+				screen.editing();
+				screen.poseAlone(screen.time());
+			}
 			for (Hinges.Spot spot : hinges.spots()) {
 				if (!matches(spot.name().getString())) continue;
 				row(spot.name(), spot.name().getString(), spot.name().equals(hinges.name()), 2, () -> hinges.point(spot));

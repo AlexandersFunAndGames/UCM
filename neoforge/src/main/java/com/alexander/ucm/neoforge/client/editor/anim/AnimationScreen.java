@@ -41,7 +41,9 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import com.google.common.collect.Iterables;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -71,6 +73,7 @@ public class AnimationScreen extends FittedScreen {
 	final Drafts drafts = new Drafts();
 	final Hinges hinges = new Hinges(this);
 	final PlayAlong along = new PlayAlong(this);
+	final ComboPreview combo = new ComboPreview(this);
 	private final Picker picker = new Picker(this, drafts);
 	private final Label status = new Label();
 	private final Button save = new Button(), undo = new Button(), redo = new Button(), window = new Button();
@@ -318,6 +321,7 @@ public class AnimationScreen extends FittedScreen {
 
 	void open(Entry picked) {
 		boolean same = picked.equals(entry);
+		if (entry == null || !picked.id().equals(entry.id())) combo.stop();
 		entry = picked;
 		LAST.put(mob(), picked);
 		openClip();
@@ -426,14 +430,25 @@ public class AnimationScreen extends FittedScreen {
 	}
 
 	Pose pose(boolean eyes) {
+		return combo.shows() ? combo.pose(eyes) : openPose(eyes);
+	}
+
+	private Pose openPose(boolean eyes) {
 		float time = time();
 		Animation shown = entry == null ? null : drafts.shown(entry.id());
 		if (shown == null) shown = NOTHING;
 		return new Pose(shown, Math.min(time, shown.length()), eyes ? Vec3.ZERO : rowPreview.spot(shown.id(), time));
 	}
 
+	void drawPreview(Pose shown, boolean firstPerson, PoseStack stack, MultiBufferSource buffers) {
+		List<Animation> under = along.playing(combo.shows() ? combo.seconds() : shown.seconds());
+		if (combo.shows()) combo.draw(player, under, firstPerson, stack, buffers);
+		else if (firstPerson) player.draw(under, shown.animation(), shown.seconds(), true, stack, buffers);
+		else preview().draw(under, shown.animation(), shown.seconds(), stack, buffers);
+	}
+
 	void poseAlone(float time) {
-		Pose shown = pose(false);
+		Pose shown = openPose(false);
 		preview().draw(List.of(), shown.animation(), time, shown.stack(), layer -> new Corners(new ArrayList<>()));
 	}
 
@@ -441,7 +456,14 @@ public class AnimationScreen extends FittedScreen {
 		scrub(band.from());
 	}
 
+	// a combo pauses on the open animation, or an edit would read another attack's pose
+	void editing() {
+		play(false);
+		combo.edit();
+	}
+
 	void changedRows(Runnable edit) {
+		if (combo.active()) editing();
 		edit.run();
 		touched();
 		refreshValues();
@@ -521,7 +543,7 @@ public class AnimationScreen extends FittedScreen {
 
 	void setValue(Kind of, float x, float y, float z) {
 		if (clip == null) return;
-		play(false);
+		editing();
 		boneKeys.clear();
 		changed(() -> hinges.set(of, x, y, z));
 	}
@@ -529,7 +551,7 @@ public class AnimationScreen extends FittedScreen {
 	@Nullable
 	String type(int axis, String text) {
 		if (clip == null || copyPanel.asksFirst()) return null;
-		play(false);
+		editing();
 		boneKeys.clear();
 		String refused = clip.type(bone, kind, time(), axis, text, ClientAnimations.queries());
 		edited();
@@ -538,6 +560,7 @@ public class AnimationScreen extends FittedScreen {
 
 	void changed(Runnable edit) {
 		if (copyPanel.asksFirst()) return;
+		if (combo.active()) editing();
 		edit.run();
 		edited();
 	}
@@ -555,7 +578,7 @@ public class AnimationScreen extends FittedScreen {
 
 	void keyPose() {
 		if (clip == null) return;
-		play(false);
+		editing();
 		boneKeys.clear();
 		changed(() -> clip.paste(clip.pose(time()), time()));
 	}
@@ -666,6 +689,7 @@ public class AnimationScreen extends FittedScreen {
 
 	void refreshValues() {
 		picker.refreshAlong();
+		combo.refresh();
 		stage.refreshItem();
 		findBands();
 		rows.refresh();

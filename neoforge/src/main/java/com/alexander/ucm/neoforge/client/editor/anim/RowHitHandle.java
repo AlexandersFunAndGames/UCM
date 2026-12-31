@@ -37,7 +37,7 @@ final class RowHitHandle extends MoveHandle {
 
 	@Override
 	public void position(Vector3f to) {
-		screen.play(false);
+		screen.editing();
 		Vec3 offset = rounded(way(to).subtract(eyes()));
 		if (offset.distanceTo(area().offset()) < 0.01) return;
 		screen.rowPanel.shape("offset", area -> Rows.vector(offset));

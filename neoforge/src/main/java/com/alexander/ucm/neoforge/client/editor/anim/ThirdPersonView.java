@@ -156,7 +156,7 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	private boolean canGrab() {
-		if (screen.inFirstPerson()) return false;
+		if (screen.inFirstPerson() || screen.combo.elsewhere()) return false;
 		if (aim.isOn() || screen.hinges.isMoving()) return true;
 		if (screen.rows.picked() != null) return rowHit.isOn() || rowPath.isOn();
 		return transformGizmo.getTargetTransform() == bone && screen.canEdit() && screen.preview().posed(screen.bone()) != null;
@@ -175,24 +175,25 @@ final class ThirdPersonView extends SceneEditor {
 		stands = ahead(shown.spot());
 		if (ground.isGrid()) Grid.draw(buffers, scene.getCenter(), views.isFlat() ? scene.getCenter() : scene.getRenderer().getEyePos(), scene.getZoom());
 		// posed before the real one, the bones are read from the last draw
-		Clip clip = screen.clip();
+		boolean elsewhere = screen.combo.elsewhere();
+		Clip clip = elsewhere ? null : screen.clip();
 		List<Vector3f> before = Views.onion && clip != null ? ghost(clip.neighbor(screen.time(), false)) : List.of();
 		List<Vector3f> after = Views.onion && clip != null ? ghost(clip.neighbor(screen.time(), true)) : List.of();
 		HitboxRow row = screen.rowPreview.hitbox();
 		player.cut = row != null && row.blade() ? row : null;
-		thrown.hands(() -> screen.preview().draw(screen.along.playing(shown.seconds()), shown.animation(), shown.seconds(), shown.stack(), buffers));
+		thrown.hands(() -> screen.drawPreview(shown, false, shown.stack(), buffers));
 		thrown.draw(buffers);
 		dummy.draw(buffers);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
-		Preview.Posed selected = screen.rows.picked() != null ? null : screen.preview().seen(screen.bone());
-		drawMoved(buffers);
+		Preview.Posed selected = screen.rows.picked() != null || elsewhere ? null : screen.preview().seen(screen.bone());
+		if (!elsewhere) drawMoved(buffers);
 		if (selected != null) {
 			if (!ModelAnimator.ITEMS.contains(screen.bone())) Highlight.tint(Highlight.corners(selected), buffers);
 			Highlight.outline(edges(screen.bone(), selected), buffers);
 		}
 		if (trail && screen.mob() == null) drawTrail(player.cut, buffers.getBuffer(RenderType.debugQuads()));
-		if (aim.isOn()) aim.drawKeys(buffers.getBuffer(RenderType.lines()));
-		if (screen.hinges.isOn()) drawPoint(buffers.getBuffer(RenderType.lines()));
+		if (aim.isOn() && !elsewhere) aim.drawKeys(buffers.getBuffer(RenderType.lines()));
+		if (screen.hinges.isOn() && !elsewhere) drawPoint(buffers.getBuffer(RenderType.lines()));
 		drawRows(shown, buffers);
 		Highlight.ghost(before, 0x3F9BFF, buffers);
 		Highlight.ghost(after, 0xFF8A2A, buffers);
@@ -530,7 +531,7 @@ final class ThirdPersonView extends SceneEditor {
 			event.stopPropagation();
 			return;
 		}
-		if (event.button == 0 && transformGizmo.getHoverHandle() != null) screen.play(false);
+		if (event.button == 0 && transformGizmo.getHoverHandle() != null) screen.editing();
 		super.onMouseDown(event);
 		if (event.button == 1) {
 			menuAt = isCameraMoving ? new Vector2i((int) event.x, (int) event.y) : null;
@@ -579,7 +580,7 @@ final class ThirdPersonView extends SceneEditor {
 	}
 
 	private boolean pick(Ray ray) {
-		Float key = aim.isOn() ? aim.key(ray) : null;
+		Float key = aim.isOn() && !screen.combo.elsewhere() ? aim.key(ray) : null;
 		if (key != null) {
 			screen.scrub(key);
 			return true;
