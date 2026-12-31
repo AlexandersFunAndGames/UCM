@@ -7,6 +7,7 @@ import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
+import com.alexander.ucm.mixin.ProjectileAccessor;
 import com.alexander.ucm.effect.HeldEffects;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Frame;
@@ -22,19 +23,28 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 final class ScriptEvents {
+	private static boolean inShot;
+
 	static void register() {
 		NeoForge.EVENT_BUS.addListener(EntityTickEvent.Pre.class, ScriptEvents::tick);
 		// LOWEST so joins another mod cancels never reach scripts
@@ -44,6 +54,9 @@ final class ScriptEvents {
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, LivingDeathEvent.class, ScriptEvents::death);
 		NeoForge.EVENT_BUS.addListener(LivingChangeTargetEvent.class, ScriptEvents::changeTarget);
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, PlayerInteractEvent.RightClickItem.class, ScriptEvents::useItem);
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, LivingEntityUseItemEvent.Tick.class, ScriptEvents::useTick);
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, LivingEntityUseItemEvent.Stop.class, ScriptEvents::release);
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, ProjectileImpactEvent.class, ScriptEvents::projectileHit);
 	}
 
 	private static void tick(EntityTickEvent.Pre event) {
@@ -86,7 +99,68 @@ final class ScriptEvents {
 			ScriptReloadListener.detach(mob);
 			ScriptReloadListener.attach(mob, Scripts.current());
 		}
-		if (!event.loadedFromDisk()) Triggers.ENTITY_JOIN.fire(entity, UCMConfig.STEP_BUDGET.getAsInt());
+		if (event.loadedFromDisk()) return;
+		if (entity instanceof Projectile projectile && shotCancelled(projectile)) {
+			event.setCanceled(true);
+			return;
+		}
+		Triggers.ENTITY_JOIN.fire(entity, UCMConfig.STEP_BUDGET.getAsInt());
+	}
+
+	private static boolean shotCancelled(Projectile projectile) {
+		// shoot inside projectile_shot would run it forever, and teleported ones join a second time
+		if (inShot || ((ProjectileAccessor) projectile).ucm$hasBeenShot() || !(projectile.getOwner() instanceof LivingEntity shooter)) return false;
+		Frame frame = Triggers.PROJECTILE_SHOT.frame(shooter);
+		if (frame == null) return false;
+		ItemStack weapon = projectile.getWeaponItem();
+		frame.obj(Triggers.SHOT_PROJECTILE.slot(), projectile);
+		frame.obj(Triggers.SHOT_WEAPON.slot(), weapon == null ? ItemStack.EMPTY : weapon);
+		inShot = true;
+		boolean canceled = Triggers.PROJECTILE_SHOT.fire(shooter, frame, UCMConfig.STEP_BUDGET.getAsInt());
+		inShot = false;
+		return canceled;
+	}
+
+	private static void projectileHit(ProjectileImpactEvent event) {
+		Projectile projectile = event.getProjectile();
+		if (projectile.level().isClientSide || !(projectile.getOwner() instanceof LivingEntity shooter)) return;
+		Frame frame = Triggers.PROJECTILE_HIT.frame(shooter);
+		if (frame == null) return;
+		HitResult hit = event.getRayTraceResult();
+		Entity target = hit instanceof EntityHitResult entityHit ? entityHit.getEntity() : null;
+		Vec3 at = hit.getLocation();
+		// entity hits are reported at their feet
+		if (target != null) {
+			Vec3 from = projectile.position();
+			at = target.getBoundingBox().inflate(0.3).clip(from, from.add(projectile.getDeltaMovement())).orElse(from);
+		}
+		frame.obj(Triggers.HIT_PROJECTILE.slot(), projectile);
+		frame.obj(Triggers.HIT_TARGET.slot(), target);
+		frame.obj(Triggers.HIT_AT.slot(), at);
+		if (Triggers.PROJECTILE_HIT.fire(shooter, frame, UCMConfig.STEP_BUDGET.getAsInt())) event.setCanceled(true);
+	}
+
+	private static void useTick(LivingEntityUseItemEvent.Tick event) {
+		LivingEntity user = event.getEntity();
+		if (user.level().isClientSide) return;
+		Frame frame = Triggers.ITEM_USE_TICK.frame(user);
+		if (frame == null) return;
+		frame.obj(Triggers.TICK_STACK.slot(), event.getItem());
+		frame.num(Triggers.TICK_TICKS.slot(), user.getTicksUsingItem());
+		Triggers.ITEM_USE_TICK.fire(user, frame, UCMConfig.STEP_BUDGET.getAsInt());
+	}
+
+	private static void release(LivingEntityUseItemEvent.Stop event) {
+		LivingEntity user = event.getEntity();
+		if (user.level().isClientSide) return;
+		Frame frame = Triggers.ITEM_RELEASE.frame(user);
+		if (frame == null) return;
+		frame.obj(Triggers.RELEASE_STACK.slot(), event.getItem());
+		frame.num(Triggers.RELEASE_TICKS.slot(), user.getTicksUsingItem());
+		if (!Triggers.ITEM_RELEASE.fire(user, frame, UCMConfig.STEP_BUDGET.getAsInt())) return;
+		event.setCanceled(true);
+		// the client ran its own release, a crossbow looks loaded there
+		if (user instanceof ServerPlayer online) online.inventoryMenu.sendAllDataToRemote();
 	}
 
 	private static void damage(LivingIncomingDamageEvent event) {

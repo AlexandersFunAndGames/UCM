@@ -11,6 +11,7 @@ import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
+import com.alexander.ucm.mixin.AbstractArrowAccessor;
 import com.alexander.ucm.mixin.MobAccessor;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -48,6 +49,7 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.entity.vehicle.VehicleEntity;
@@ -112,6 +114,8 @@ public final class Entities {
 		r.accept("nearest_player", NodeType.value(PLAYER).in("at", ANY).in("radius", NUMBER, 64).optional("level", LEVEL)
 			.optional("exclude", ENTITY).build(Entities::nearestPlayer));
 		r.accept("spawn", NodeType.value(ENTITY).id("entity", IdKind.ENTITY).in("level", LEVEL).in("at", VEC3).side(Side.SERVER).acts().build(Entities::spawn));
+		r.accept("shoot", NodeType.value(ENTITY).id("projectile", IdKind.ENTITY).in("by", LIVING).optional("from", VEC3).optional("direction", VEC3)
+			.in("speed", NUMBER, 3).in("spread", NUMBER, 0).optional("damage", NUMBER).side(Side.SERVER).acts().build(Entities::shoot));
 		r.accept("entity_by_uuid", NodeType.value(ENTITY).in("level", LEVEL).in("uuid", STRING).side(Side.SERVER).build(Entities::byUuid));
 		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", IdKind.ITEM).optional("hand", IdKind.HOLDING_HAND).build(Entities::holding));
 		r.accept("is_a", NodeType.value(BOOLEAN).in("of", ANY).in("kind", IdKind.ENTITY_KINDS).build(Entities::isA));
@@ -178,6 +182,15 @@ public final class Entities {
 		p.accept("armor", Property.number(LIVING, LivingEntity::getArmorValue, null));
 		p.accept("is_blocking", Property.bool(LIVING, LivingEntity::isBlocking, null));
 		p.accept("is_using_item", Property.bool(LIVING, LivingEntity::isUsingItem, null));
+		p.accept("use_ticks", Property.number(LIVING, LivingEntity::getTicksUsingItem, null));
+		p.accept("arrow_damage", Property.number(ENTITY, (Entity e) -> e instanceof AbstractArrow arrow ? arrow.getBaseDamage() : 0,
+			(Entity e, double damage) -> ((AbstractArrow) e).setBaseDamage(Math.max(0, damage))).refuses(Entities::onlyArrows));
+		p.accept("pierce", Property.number(ENTITY, (Entity e) -> e instanceof AbstractArrow arrow ? arrow.getPierceLevel() : 0,
+			(Entity e, double pierce) -> ((AbstractArrowAccessor) e).ucm$setPierceLevel((byte) Mth.clamp((int) pierce, 0, Byte.MAX_VALUE)))
+			.refuses(Entities::onlyArrows));
+		p.accept("critical", Property.bool(ENTITY, (Entity e) -> e instanceof AbstractArrow arrow && arrow.isCritArrow(),
+			(Entity e, Boolean critical) -> ((AbstractArrow) e).setCritArrow(critical)).refuses(Entities::onlyArrows));
+		p.accept("shooter", Property.of(ENTITY, ENTITY, (Entity e) -> e instanceof Projectile projectile ? projectile.getOwner() : null, null));
 		p.accept("target", Property.of(MOB, LIVING, Mob::getTarget, Entities::setTarget));
 		p.accept("persistent", Property.bool(MOB, Mob::isPersistenceRequired,
 			(Mob e, Boolean persistent) -> ((MobAccessor) e).ucm$setPersistenceRequired(persistent)));
@@ -231,6 +244,11 @@ public final class Entities {
 		p.accept("vehicle", Property.of(ENTITY, ENTITY, Entity::getVehicle, null));
 		p.accept("level", Property.of(ENTITY, LEVEL, Entity::level, null));
 		for (Behavior behavior : Behavior.values()) p.accept(behavior.id(), override(behavior));
+	}
+
+	@Nullable
+	private static String onlyArrows(Entity e, Object value) {
+		return e instanceof AbstractArrow ? null : "only arrows have that";
 	}
 
 	// the client only knows the real movement from how far it got
@@ -390,6 +408,44 @@ public final class Entities {
 			if (e instanceof Mob mob) PlatformHelper.getInstance().finalizeSpawn(mob, l);
 			// spawn blocking mods can turn it down, that isn't a script error
 			return l.tryAddFreshEntityWithPassengers(e) ? e : null;
+		};
+	}
+
+	private static ValueNode<Entity> shoot(Args a) {
+		ResourceLocation id = a.vanillaId("projectile");
+		EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id).filter(EntityType::canSummon)
+			.orElseThrow(() -> a.error("projectile", "'" + id + "' isn't an entity that can be summoned"));
+		ValueNode<?> by = a.value("by");
+		ValueNode<?> from = a.has("from") ? a.value("from") : null;
+		ValueNode<?> direction = a.has("direction") ? a.value("direction") : null;
+		NumberNode speed = a.number("speed"), spread = a.number("spread");
+		NumberNode damage = a.has("damage") ? a.number("damage") : null;
+		Where where = a.where();
+		Map<String, Where> wheres = a.wheres();
+		return c -> {
+			LivingEntity shooter = (LivingEntity) by.eval(c);
+			if (shooter == null) throw new ScriptException("\"by\" is empty", wheres.get("by"));
+			// a bit under the eyes like vanilla arrows
+			Vec3 pos = from == null ? shooter.getEyePosition().subtract(0, 0.1, 0) : Effects.finite("from", (Vec3) from.eval(c), wheres);
+			if (!Level.isInSpawnableBounds(BlockPos.containing(pos))) throw new ScriptException("can't shoot from outside the world, at " + pos, where);
+			Vec3 aim = direction == null ? shooter.getLookAngle() : Effects.finite("direction", (Vec3) direction.eval(c), wheres);
+			double fast = speed.eval(c), wobble = spread.eval(c), hurt = damage == null ? 0 : damage.eval(c);
+			if (!(fast >= 0 && fast <= MAX_MOTION)) throw new ScriptException("speed has to be from 0 to " + (int) MAX_MOTION + ", not " + fast, wheres.get("speed"));
+			if (!(wobble >= 0 && Double.isFinite(wobble))) throw new ScriptException("spread can't be " + wobble, wheres.get("spread"));
+			if (!(hurt >= 0 && Double.isFinite(hurt))) throw new ScriptException("damage can't be " + hurt, wheres.get("damage"));
+			ServerLevel l = (ServerLevel) shooter.level();
+			Entity e = type.create(l);
+			if (e == null) throw new ScriptException(id + " is turned off in this world", where);
+			if (!(e instanceof Projectile projectile)) throw new ScriptException(id + " isn't a projectile", where);
+			projectile.moveTo(pos.x, pos.y, pos.z);
+			projectile.setOwner(shooter);
+			projectile.shoot(aim.x, aim.y, aim.z, (float) fast, (float) wobble);
+			if (projectile instanceof AbstractArrow arrow) {
+				// after setOwner, that lets players pick them up
+				arrow.pickup = AbstractArrow.Pickup.DISALLOWED;
+				if (damage != null) arrow.setBaseDamage(hurt);
+			}
+			return l.addFreshEntity(projectile) ? projectile : null;
 		};
 	}
 

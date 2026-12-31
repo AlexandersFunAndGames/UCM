@@ -39,13 +39,13 @@ import java.util.Map;
 @PrefixGameTestTemplate(false)
 public class CombatTriggerTests {
 	private static final List<Trigger> COMBAT = List.of(Triggers.ENTITY_HURT, Triggers.ENTITY_DAMAGED, Triggers.ENTITY_ATTACK, Triggers.ENTITY_DEATH, Triggers.TARGET_CHANGE,
-		Triggers.ITEM_USE);
+		Triggers.ITEM_USE, Triggers.ITEM_USE_TICK, Triggers.ITEM_RELEASE, Triggers.PROJECTILE_SHOT, Triggers.PROJECTILE_HIT);
 
 	private static ResourceLocation id(String path) {
 		return ResourceLocation.fromNamespaceAndPath("ucmgametest", path);
 	}
 
-	private static Scripts load(GameTestHelper helper, String... pathsAndJson) {
+	static Scripts load(GameTestHelper helper, String... pathsAndJson) {
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
 		for (int i = 0; i < pathsAndJson.length; i += 2) {
 			files.put(id(pathsAndJson[i]), JsonParser.parseString(pathsAndJson[i + 1]));
@@ -53,7 +53,7 @@ public class CombatTriggerTests {
 		return Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
 	}
 
-	private static void with(GameTestHelper helper, Scripts scripts, Runnable run) {
+	static void with(GameTestHelper helper, Scripts scripts, Runnable run) {
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		Map<Trigger, EventIndex> before = new HashMap<>();
 		for (Trigger trigger : COMBAT) {

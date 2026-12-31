@@ -4,6 +4,7 @@
   "package": "com.alexander.ucm.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "AbstractArrowAccessor",
     "AbstractSkeletonMixin",
     "AffectedByFluidsMixin",
     "AttributeInstanceAccessor",
@@ -36,6 +37,7 @@
     "PickableMixin",
     "PistonPushReactionMixin",
     "PlayerMixin",
+    "ProjectileAccessor",
     "ProjectileHittableMixin",
     "SeenAsEnemyMixin",
     "SeenByAnyoneMixin",

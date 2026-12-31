@@ -81,6 +81,10 @@ public final class Starters {
 			{"type": "if", "condition": {"type": "equals", "a": {"type": "modulo", "a": {"type": "get", "property": "age", "of": "$this"}, "b": 20}, "b": 0}, "then": [
 						%s
 					]}""".formatted(show);
+		if (on == Triggers.ITEM_USE_TICK) show = """
+			{"type": "if", "condition": {"type": "equals", "a": "$ticks", "b": 20}, "then": [
+						%s
+					]}""".formatted(show);
 		return """
 			{
 				"trigger": "%s",%s

@@ -1,0 +1,13 @@
+{
+	"trigger": "item_use_tick",
+	"entities": "minecraft:player",
+	"actions": [
+		{"type": "if", "condition": {"type": "and",
+				"a": {"type": "item_is", "stack": "$stack", "item": "minecraft:bow"},
+				"b": {"type": "equals", "a": "$ticks", "b": 40}},
+			"then": [
+				{"type": "play_sound", "sound": "minecraft:block.note_block.bell", "at": "$this", "pitch": 1.5},
+				{"type": "particle", "particle": "minecraft:crit", "level": "$level", "at": {"type": "get", "property": "eye_position", "of": "$this"}, "count": 20, "speed": 0.4}
+			]}
+	]
+}

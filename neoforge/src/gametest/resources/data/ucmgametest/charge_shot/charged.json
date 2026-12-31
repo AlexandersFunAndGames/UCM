@@ -1,0 +1,14 @@
+{
+	"trigger": "projectile_shot",
+	"entities": "minecraft:player",
+	"actions": [
+		{"type": "if", "condition": {"type": "and",
+				"a": {"type": "item_is", "stack": "$weapon", "item": "minecraft:bow"},
+				"b": {"type": "greater_equal", "a": {"type": "get", "property": "use_ticks", "of": "$this"}, "b": 40}},
+			"then": [
+				{"type": "set", "property": "arrow_damage", "of": "$projectile", "value": {"type": "multiply", "a": {"type": "get", "property": "arrow_damage", "of": "$projectile"}, "b": 2}},
+				{"type": "set", "property": "motion", "of": "$projectile", "value": {"type": "vec_scale", "vec": {"type": "get", "property": "motion", "of": "$projectile"}, "factor": 1.5}},
+				{"type": "set", "property": "pierce", "of": "$projectile", "value": 2}
+			]}
+	]
+}

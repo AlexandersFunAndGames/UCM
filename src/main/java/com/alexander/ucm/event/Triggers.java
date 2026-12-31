@@ -52,6 +52,23 @@ public final class Triggers {
 	public static final Trigger.Var USE_STACK = ITEM_USE.input("stack", ValueType.ITEM_STACK);
 	public static final Trigger.Var USE_HAND = ITEM_USE.input("hand", ValueType.STRING);
 
+	public static final Trigger ITEM_USE_TICK = new Trigger(ValueType.LIVING);
+	public static final Trigger.Var TICK_STACK = ITEM_USE_TICK.input("stack", ValueType.ITEM_STACK);
+	public static final Trigger.Var TICK_TICKS = ITEM_USE_TICK.input("ticks", ValueType.NUMBER);
+
+	public static final Trigger ITEM_RELEASE = Trigger.cancellable(ValueType.LIVING);
+	public static final Trigger.Var RELEASE_STACK = ITEM_RELEASE.input("stack", ValueType.ITEM_STACK);
+	public static final Trigger.Var RELEASE_TICKS = ITEM_RELEASE.input("ticks", ValueType.NUMBER);
+
+	public static final Trigger PROJECTILE_SHOT = Trigger.cancellable(ValueType.LIVING);
+	public static final Trigger.Var SHOT_PROJECTILE = PROJECTILE_SHOT.input("projectile", ValueType.ENTITY);
+	public static final Trigger.Var SHOT_WEAPON = PROJECTILE_SHOT.input("weapon", ValueType.ITEM_STACK);
+
+	public static final Trigger PROJECTILE_HIT = Trigger.cancellable(ValueType.LIVING);
+	public static final Trigger.Var HIT_PROJECTILE = PROJECTILE_HIT.input("projectile", ValueType.ENTITY);
+	public static final Trigger.Var HIT_TARGET = PROJECTILE_HIT.input("target", ValueType.ENTITY);
+	public static final Trigger.Var HIT_AT = PROJECTILE_HIT.input("at", ValueType.VEC3);
+
 	public static final Trigger STATE_START = Trigger.state(null);
 	public static final Trigger STATE_END = Trigger.state("expired");
 
@@ -72,6 +89,10 @@ public final class Triggers {
 		registry.accept(Constants.id("entity_death"), ENTITY_DEATH);
 		registry.accept(Constants.id("target_change"), TARGET_CHANGE);
 		registry.accept(Constants.id("item_use"), ITEM_USE);
+		registry.accept(Constants.id("item_use_tick"), ITEM_USE_TICK);
+		registry.accept(Constants.id("item_release"), ITEM_RELEASE);
+		registry.accept(Constants.id("projectile_shot"), PROJECTILE_SHOT);
+		registry.accept(Constants.id("projectile_hit"), PROJECTILE_HIT);
 		registry.accept(Constants.id("state_start"), STATE_START);
 		registry.accept(Constants.id("state_end"), STATE_END);
 		registry.accept(Constants.id("key_pressed"), KEY_PRESSED);

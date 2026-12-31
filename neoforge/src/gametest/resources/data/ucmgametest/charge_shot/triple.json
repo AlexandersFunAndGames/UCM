@@ -1,0 +1,18 @@
+{
+	"trigger": "item_release",
+	"entities": "minecraft:player",
+	"actions": [
+		{"type": "if", "condition": {"type": "and",
+				"a": {"type": "and",
+					"a": {"type": "item_is", "stack": "$stack", "item": "minecraft:bow"},
+					"b": {"type": "get", "property": "is_sneaking", "of": "$this"}},
+				"b": {"type": "greater_equal", "a": "$ticks", "b": 20}},
+			"then": [
+				{"type": "repeat", "count": 3, "index": "i", "do": [
+					{"type": "shoot", "projectile": "minecraft:arrow", "by": "$this",
+						"direction": {"type": "vec_rotate", "vec": {"type": "get", "property": "look", "of": "$this"}, "yaw": {"type": "multiply", "a": {"type": "subtract", "a": "$i", "b": 1}, "b": 10}}}
+				]},
+				{"type": "cancel"}
+			]}
+	]
+}
