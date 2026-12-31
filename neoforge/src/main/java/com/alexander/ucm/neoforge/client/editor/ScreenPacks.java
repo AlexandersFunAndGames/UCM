@@ -30,7 +30,7 @@ class ScreenPacks {
 			return;
 		}
 		newPack.close();
-		if (firstPack && screen.dirty) {
+		if (firstPack && (screen.dirty || !EditorClient.DRAFTS.isEmpty())) {
 			EditorClient.pack = made.id();
 			EditorClient.packGone = false;
 			screen.refreshTree();
@@ -84,12 +84,13 @@ class ScreenPacks {
 	}
 
 	void newPack(Runnable then) {
-		if (!EditorClient.DRAFTS.isEmpty()) {
+		firstPack = !EditorClient.isListed(EditorClient.packs);
+		// without any pack the animations belong nowhere yet, the first one takes them
+		if (!firstPack && !EditorClient.DRAFTS.isEmpty()) {
 			screen.status.setText(Component.translatable("ucm.editor.pack.drafts"));
 			return;
 		}
 		afterPack = then;
-		firstPack = !EditorClient.isListed(EditorClient.packs);
 		newPack = new NewPack();
 		screen.show(newPack);
 	}
