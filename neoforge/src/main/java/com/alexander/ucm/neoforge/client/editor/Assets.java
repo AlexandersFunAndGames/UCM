@@ -40,7 +40,7 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 class Assets {
-	private static final String PARTICLES = "textures/particle/", SCREENS = "textures/screen/", AURAS = "textures/auras/",
+	private static final String SCREENS = "textures/screen/", AURAS = "textures/auras/",
 		OVERLAYS = "textures/overlays/", DECALS = "textures/decals/", OTHERS = "textures/";
 
 	private final EditorScreen screen;
@@ -98,9 +98,8 @@ class Assets {
 	}
 
 	private void ask(String folder, String type, String fileName, byte[] bytes, Into into) {
-		Selector<String> use = new Dropdown<String>().setCandidates(List.of(PARTICLES, SCREENS, AURAS, OVERLAYS, DECALS, OTHERS)).setSelected(PARTICLES, false);
+		Selector<String> use = new Dropdown<String>().setCandidates(List.of(SCREENS, AURAS, OVERLAYS, DECALS, OTHERS)).setSelected(SCREENS, false);
 		use.setCandidateUIProvider(in -> new Label().setText(switch (in) {
-			case PARTICLES -> "ucm.editor.asset.use.particle";
 			case SCREENS -> "ucm.editor.asset.use.screen";
 			case AURAS -> "ucm.editor.asset.use.aura";
 			case OVERLAYS -> "ucm.editor.asset.use.overlay";

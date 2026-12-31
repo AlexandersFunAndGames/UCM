@@ -3578,7 +3578,7 @@
 	"ucm.editor.field.effects.loop": "Starts over until the FX is stopped. Only works on FX that was started with Start FX",
 	"ucm.editor.field.effects.fade_in": "Seconds to get to full volume",
 	"ucm.editor.field.effects.fade_out": "Seconds to go quiet when it is stopped. Only works on FX that was started with Start FX",
-	"ucm.editor.field.effects.particle": "A custom particle or a simple one from the game or a mod",
+	"ucm.editor.field.effects.particle": "A particle from the game or a mod",
 	"ucm.editor.field.effects.count": "How many, from 0 to 200. A number or a formula",
 	"ucm.editor.field.effects.offset": "Blocks away from the entity or position. Each box takes a number or a formula",
 	"ucm.editor.field.effects.spread": "How far apart they appear at random. Each box takes a number or a formula",

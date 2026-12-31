@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.function.Function;
 
 public final class Block implements Slot {
+	private static final ResourceLocation CUSTOM_PARTICLE = Constants.id("custom_particle");
 	private static final Map<String, String> VECTOR_MATH = Map.of("add", "vec_add", "subtract", "vec_subtract", "multiply", "vec_scale");
 
 	private final String type;
@@ -125,6 +126,8 @@ public final class Block implements Slot {
 	public static Map<String, List<ResourceLocation>> palette(ScriptFile.Kind kind) {
 		Map<String, List<ResourceLocation>> groups = new LinkedHashMap<>();
 		for (ResourceLocation id : types(kind).keySet()) {
+			// old files with it still work, it comes back once particles run on blocks
+			if (id.equals(CUSTOM_PARTICLE)) continue;
 			groups.computeIfAbsent(Nodes.category(id), category -> new ArrayList<>()).add(id);
 		}
 		return groups;
