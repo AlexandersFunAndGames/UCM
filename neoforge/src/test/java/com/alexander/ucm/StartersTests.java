@@ -71,6 +71,11 @@ class StartersTests {
 	}
 
 	@Test
+	void weaponLoads() {
+		load("weapons/starter", Starters.of("weapons"));
+	}
+
+	@Test
 	void namesFromWhatWasTyped() {
 		assertEquals("zombie_jump", EditorFiles.name("Zombie jump"));
 		assertEquals("mobs/big-one", EditorFiles.name(" Mobs / Big-one! "));

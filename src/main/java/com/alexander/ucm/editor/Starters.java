@@ -25,6 +25,7 @@ public final class Starters {
 			case "particles" -> "{\n\t\"texture\": \"minecraft:flame\",\n\t\"size\": 0.3,\n\t\"opacity_end\": 0,\n\t\"glow\": true,\n\t\"motion\": [0, 0.5, 0],\n\t\"lifetime\": 1.5\n}";
 			case "effects" -> "{\n\t\"layers\": [\n\t\t{\"type\": \"sound\", \"sound\": \"minecraft:ui.button.click\"}\n\t]\n}";
 			case "states" -> "{\n\t\"length\": 10\n}";
+			case "weapons" -> "{\n\t\"items\": [\"minecraft:iron_sword\"]\n}";
 			case "keys" -> "{\n\t\"name\": \"New keybind\"\n}";
 			case "tags" -> "{\n\t\"values\": []\n}";
 			default -> "{\n}";

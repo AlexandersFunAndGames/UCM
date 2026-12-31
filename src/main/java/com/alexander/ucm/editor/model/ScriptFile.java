@@ -56,6 +56,7 @@ public final class ScriptFile {
 		PARTICLE,
 		EFFECT,
 		STATE("on_start", "on_tick", "on_end"),
+		WEAPON,
 		KEY,
 		TAG,
 		DAMAGE_TYPE,
@@ -89,6 +90,7 @@ public final class ScriptFile {
 				case "particles" -> PARTICLE;
 				case "effects" -> EFFECT;
 				case "states" -> STATE;
+				case "weapons" -> WEAPON;
 				case "keys" -> KEY;
 				case "tags" -> TAG;
 				case "damage_type" -> DAMAGE_TYPE;

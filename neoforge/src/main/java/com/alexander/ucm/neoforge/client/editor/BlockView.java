@@ -200,6 +200,7 @@ class BlockView extends ScrollerView {
 			case PARTICLE -> new ParticleForm(this).form();
 			case EFFECT -> new EffectForm(this).form();
 			case STATE -> new StateForm(this).form();
+			case WEAPON -> new WeaponForm(this).form();
 			case LANG -> new LangForm(this).form();
 			default -> new Header(this).form();
 		});

@@ -51,8 +51,8 @@ class AttackForm {
 		UIElement form = new UIElement().layout(l -> l.gapAll(4).paddingVertical(2));
 		form.addChild(Header.row("attacks", "name", header.field("name", values.get("name"))));
 		form.addChild(Header.row("attacks", "input", input(values.get("input"))));
-		form.addChild(Header.row("attacks", "holding", items("holding")));
-		form.addChild(Header.row("attacks", "offhand", items("offhand")));
+		form.addChild(Header.row("attacks", "holding", items("holding", "ucm.editor.attacks.holding.any")));
+		form.addChild(Header.row("attacks", "offhand", items("offhand", "ucm.editor.attacks.offhand.any")));
 		form.addChild(Header.row("attacks", "after", after(values.get("after"))));
 		boolean charges = values.get("input") instanceof JsonPrimitive p && CHARGES.contains(p.getAsString());
 		if (charges) charging(form, values.get("charging"));
@@ -66,7 +66,7 @@ class AttackForm {
 		return form;
 	}
 
-	private UIElement unknown(String key, JsonElement value) {
+	UIElement unknown(String key, JsonElement value) {
 		// clearHeader would read a dot in the key as a path
 		view.removers.put(key, () -> view.file.clearHeader(key));
 		Label label = BlockView.plain(Component.literal(key));
@@ -97,7 +97,7 @@ class AttackForm {
 		return selector;
 	}
 
-	private UIElement items(String key) {
+	UIElement items(String key, String empty) {
 		JsonElement value = values.get(key);
 		if (value != null && !(value instanceof JsonArray)) return view.raw(key, value);
 		List<JsonElement> entries = value == null ? List.of() : value.getAsJsonArray().asList();
@@ -109,7 +109,7 @@ class AttackForm {
 			view.removers.put(path, () -> change(key, list -> list.remove(index)));
 			chips.addChild(item(path, entries.get(i)));
 		}
-		column.addChild(entries.isEmpty() ? BlockView.plain(Component.translatable("ucm.editor.attacks." + key + ".any")) : chips);
+		column.addChild(entries.isEmpty() ? BlockView.plain(Component.translatable(empty)) : chips);
 		if (!view.editable()) return column;
 
 		Map<String, Component> known = new LinkedHashMap<>(IdSearch.known(IdKind.ITEM));
@@ -313,14 +313,14 @@ class AttackForm {
 		return row;
 	}
 
-	private UIElement number(String key, int min, int max) {
+	UIElement number(String key, int min, int max) {
 		return number(key, values.get(key), "0", min, max, number -> {
 			if (number == null) view.file.clear(key);
 			else view.file.setHeader(key, number);
 		});
 	}
 
-	private UIElement number(String path, @Nullable JsonElement value, String placeholder, int min, int max, Consumer<JsonPrimitive> write) {
+	UIElement number(String path, @Nullable JsonElement value, String placeholder, int min, int max, Consumer<JsonPrimitive> write) {
 		if (value != null && !(value instanceof JsonPrimitive p && !p.isBoolean())) return view.raw(path, value);
 		TextField field = new TextField();
 		field.textFieldStyle(s -> s.placeholder(Component.literal(placeholder)));

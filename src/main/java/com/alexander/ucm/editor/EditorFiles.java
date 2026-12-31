@@ -73,7 +73,7 @@ public final class EditorFiles {
 	private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]+");
 	private static final Pattern PATH = Pattern.compile("[a-z0-9_./-]+");
 	static final Set<String> FOLDERS = Set.of("events", "functions", "overrides", "data", "tables", "goals", "ai", "attacks", "keys", "tags", "types", "queries",
-		"particles", "effects", "states", "textures", "sounds", "lang", "damage_type");
+		"particles", "effects", "states", "weapons", "textures", "sounds", "lang", "damage_type");
 	static final Set<String> ANIMATIONS = Set.of("animations");
 	static boolean saving;
 	private static final Map<Map.Entry<Path, PackType>, Overlays> OVERLAYS = new ConcurrentHashMap<>();

@@ -7,6 +7,7 @@ import com.alexander.ucm.anim.CustomQuery;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
@@ -53,6 +54,7 @@ final class FileUsers {
 			case "tables" -> "table";
 			case "attacks" -> "attack";
 			case "keys" -> "key";
+			case "weapons" -> "parent";
 			default -> null;
 		};
 		IdKind kind = switch (path[0]) {
@@ -60,7 +62,7 @@ final class FileUsers {
 			case "keys" -> IdKind.KEY;
 			default -> null;
 		};
-		boolean attack = path[0].equals("attacks");
+		boolean attack = path[0].equals("attacks"), weapon = path[0].equals("weapons");
 		JsonPrimitive bare = new JsonPrimitive(path[1]);
 		List<String> users = new ArrayList<>();
 		// stop rows in animations name keys too
@@ -68,8 +70,8 @@ final class FileUsers {
 		EditorFiles.parsed(server, folders).forEach((file, json) -> {
 			String id = file.toString();
 			if (id.equals(to) || id.length() > EditorFiles.MAX_ID) return;
-			// a bare attack name means ucm:, others mean the file's own namespace
-			boolean local = old.getNamespace().equals(attack ? Constants.MOD_ID : file.getNamespace());
+			// bare attack and weapon names mean ucm:, others mean the file's own namespace
+			boolean local = old.getNamespace().equals(attack || weapon ? Constants.MOD_ID : file.getNamespace());
 			if (mentions(json, ids, local ? field : null, kind, bare) || attack && local && follows(file, json, bare)) users.add(id);
 		});
 		users.sort(null);
@@ -188,6 +190,11 @@ final class FileUsers {
 	private static boolean plays(ResourceLocation file, @Nullable JsonElement json, ResourceLocation effect) {
 		if (json instanceof JsonArray array) return array.asList().stream().anyMatch(value -> plays(file, value, effect));
 		if (!(json instanceof JsonObject object)) return false;
+		if (file.getPath().startsWith(Moves.WEAPONS)) {
+			// bare ids mean ucm: here
+			ResourceLocation ucm = Constants.id(file.getPath());
+			return object.get("drag") instanceof JsonObject drag && (names(ucm, drag.get("effect"), effect) || names(ucm, drag.get("touch"), effect));
+		}
 		if (file.getPath().startsWith(StateFile.STATES) && names(file, object.get("effects"), effect)) return true;
 		if (names(file, object.get("effect"), effect)) {
 			// rows in animations have no type, potion blocks have an effect input too

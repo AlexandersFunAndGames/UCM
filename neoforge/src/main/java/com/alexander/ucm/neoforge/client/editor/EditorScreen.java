@@ -663,7 +663,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		palette.update(json.schema, json.text());
 		workspace.addChild(blockView);
 		var noBlocks = Set.of(ScriptFile.Kind.DATA, ScriptFile.Kind.TABLE, ScriptFile.Kind.TYPE, ScriptFile.Kind.AI, ScriptFile.Kind.KEY, ScriptFile.Kind.TAG,
-			ScriptFile.Kind.DAMAGE_TYPE, ScriptFile.Kind.LANG, ScriptFile.Kind.PARTICLE, ScriptFile.Kind.EFFECT);
+			ScriptFile.Kind.DAMAGE_TYPE, ScriptFile.Kind.LANG, ScriptFile.Kind.PARTICLE, ScriptFile.Kind.EFFECT,
+			ScriptFile.Kind.WEAPON);
 		if (editable && !noBlocks.contains(file.kind())) workspace.addChild(palette);
 	}
 
