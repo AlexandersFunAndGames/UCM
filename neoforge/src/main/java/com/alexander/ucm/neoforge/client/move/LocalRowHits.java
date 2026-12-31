@@ -20,6 +20,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,8 +39,11 @@ final class LocalRowHits {
 		}
 	}
 
-	static void check(LocalPlayer player, Playing playing, List<Pass> passes, Map<Struck, IntSet> struck) {
-		if (player.isSpectator()) return;
+	// the last pass that hit someone
+	@Nullable
+	static Pass check(LocalPlayer player, Playing playing, List<Pass> passes, Map<Struck, IntSet> struck) {
+		if (player.isSpectator()) return null;
+		Pass hit = null;
 		Animation animation = playing.animation();
 		struck.keySet().removeIf(old -> old.pass() < passes.getFirst().index());
 		for (Pass pass : passes) {
@@ -56,8 +60,10 @@ final class LocalRowHits {
 				List<Integer> targets = found.stream().map(LivingEntity::getId).toList();
 				struck.computeIfAbsent(key, k -> new IntOpenHashSet()).addAll(targets);
 				PacketDistributor.sendToServer(new AnimationHitPayload(animation.id(), playing.number(), row.index(), targets, strike));
+				hit = pass;
 			}
 		}
+		return hit;
 	}
 
 	static void release(LocalPlayer player, Playing playing, List<Pass> passes) {

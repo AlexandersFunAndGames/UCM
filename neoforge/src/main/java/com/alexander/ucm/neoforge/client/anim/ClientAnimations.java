@@ -268,17 +268,33 @@ public final class ClientAnimations {
 			// jumping thaws it
 			list.set(i, PoseHold.freeze(Minecraft.getInstance().level.getEntity(entity), list.get(i).jump(now, seconds)));
 		}
-		REACHED.replace(new Played(entity, id, number), seconds - Animator.JUST_BEFORE);
+		// a jump the server decided can arrive once we are past it
+		REACHED.computeIfPresent(new Played(entity, id, number), (played, reached) -> Math.max(reached, seconds - Animator.JUST_BEFORE));
 	}
 
-	// rows before the skip still play, the earliest one when two lead to the same spot
+	// the server refused our skip, effects it jumped to play again when they are due
+	public static void back(long now, int entity, ResourceLocation id, int number, double seconds, double reached) {
+		List<Playing> list = PLAYING.get(entity);
+		if (list == null) return;
+		list.replaceAll(playing -> playing.number() != number || !playing.animation().id().equals(id) || playing.stoppedAt() != Double.POSITIVE_INFINITY ? playing
+			: PoseHold.freeze(Minecraft.getInstance().level.getEntity(entity), playing.jump(now, seconds)));
+		REACHED.computeIfPresent(new Played(entity, id, number), (played, old) -> reached);
+	}
+
+	// rows before the skip still play
 	private static void runUntilSkip(int entity, Playing playing, double target) {
+		double before = beforeSkip(playing, target);
+		if (before != Double.NEGATIVE_INFINITY) runEffects(entity, playing, before);
+	}
+
+	// where the skip to target started, the earliest one when two lead to the same spot
+	public static double beforeSkip(Playing playing, double target) {
 		double length = playing.animation().length(), back = Double.POSITIVE_INFINITY;
 		for (AnimationSkip row : skips(playing.animation().id())) {
 			double loops = (target - row.to()) / length;
 			if (Math.abs(loops - Math.round(loops)) < Animator.JUST_BEFORE) back = Math.min(back, row.from() - row.to());
 		}
-		if (back != Double.POSITIVE_INFINITY) runEffects(entity, playing, target + back - Animator.JUST_BEFORE);
+		return back == Double.POSITIVE_INFINITY ? Double.NEGATIVE_INFINITY : target + back - Animator.JUST_BEFORE;
 	}
 
 	// everyone with something playing

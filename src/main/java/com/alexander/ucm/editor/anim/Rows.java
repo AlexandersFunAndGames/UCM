@@ -117,6 +117,9 @@ public final class Rows extends Draft {
 	@Nullable
 	private Walk walk;
 	private boolean walkSkips;
+	private Map<Integer, Float> walkMoments = Map.of();
+	@Nullable
+	private List<AnimationSkip> skips;
 	@Nullable
 	private Map<String, Float> defaults;
 	@Nullable
@@ -179,6 +182,7 @@ public final class Rows extends Draft {
 		movements = null;
 		cameras = null;
 		walk = null;
+		skips = null;
 		defaults = null;
 		preview = null;
 		poses = null;
@@ -270,24 +274,27 @@ public final class Rows extends Draft {
 	}
 
 	public Walk walk() {
-		return walk(true);
+		return walk(true, Map.of());
 	}
 
 	// skips is false to play every part in full
-	public Walk walk(boolean skips) {
-		if (walk == null || walkSkips != skips) walk = walk(Vec3.ZERO, Walk.STANDING, 1, skips);
+	public Walk walk(boolean skips, Map<Integer, Float> moments) {
+		if (walk == null || walkSkips != skips || !walkMoments.equals(moments)) walk = walk(Vec3.ZERO, Walk.STANDING, 1, skips, moments);
 		walkSkips = skips;
+		walkMoments = moments;
 		return walk;
 	}
 
-	public Walk walk(Vec3 at, Vec3 speed, float playSpeed, boolean skips) {
-		return Walk.of(length, movements(), skips ? skips() : List.of(), at, speed, playSpeed / 20);
+	public Walk walk(Vec3 at, Vec3 speed, float playSpeed, boolean skips, Map<Integer, Float> moments) {
+		return Walk.of(length, movements(), skips ? skips() : List.of(), moments, at, speed, playSpeed / 20);
 	}
 
 	public List<AnimationSkip> skips() {
+		if (skips != null) return skips;
 		List<LoadError> errors = new ArrayList<>();
 		JsonElement all = preview().get(Kind.SKIPS.key);
-		return all == null ? List.of() : AnimationSkip.parse(timed(), all, where(Kind.SKIPS), new Parser(file(), errors), errors);
+		skips = all == null ? List.of() : AnimationSkip.parse(timed(), all, where(Kind.SKIPS), new Parser(file(), errors), errors);
+		return skips;
 	}
 
 	public List<AnimationCarry> carries() {
@@ -303,7 +310,7 @@ public final class Rows extends Draft {
 		boolean air = now.y > 0;
 		Move.Movement extra = new Move.Movement(was.impulse().add(1, air ? 1 : 0, 1), was.keys(), was.reset(), was.body(), was.input(), was.turn(), was.aim());
 		AnimationMovement more = new AnimationMovement(row.where(), row.from(), row.to(), extra);
-		Vec3 step = Walk.of(length, movements().stream().map(each -> each == row ? more : each).toList(), walk.landings(), walk.spots().getFirst(), walk.before(), walk.step()).landing(more).subtract(now);
+		Vec3 step = Walk.of(length, movements().stream().map(each -> each == row ? more : each).toList(), walk.rows(), walk.moments(), walk.spots().getFirst(), walk.before(), walk.step()).landing(more).subtract(now);
 		// the next row can start in the same tick
 		if (step.x == 0) return was.impulse();
 		// at height 0 it counts as grounded and never gets up again

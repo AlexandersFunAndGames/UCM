@@ -25,15 +25,17 @@ public final class ActionsWindow extends BlockWindow {
 	private final Predicate<JsonElement> write;
 	@Nullable
 	private final ValueType fieldType;
+	private final String hint;
 	private int edit = ++edits;
 	private int checkIn = 1;
 
-	public ActionsWindow(Component title, ResourceLocation animations, @Nullable ValueType fieldType, JsonElement written,
+	public ActionsWindow(Component title, ResourceLocation animations, @Nullable ValueType fieldType, String hint, JsonElement written,
 			Map<String, ValueType> variables, List<LoadError> errors, Predicate<JsonElement> write) {
 		super(title, ScriptFile.Kind.ROW);
 		this.animations = animations;
 		this.write = write;
 		this.fieldType = fieldType;
+		this.hint = hint;
 		addButton(doneButton.setId("actions_done"));
 		addButton(cancelButton.setId("actions_cancel"));
 		setId("actions");
@@ -47,6 +49,11 @@ public final class ActionsWindow extends BlockWindow {
 	@Override
 	String root() {
 		return fieldType == null ? "actions" : "value";
+	}
+
+	@Override
+	public String hint() {
+		return hint;
 	}
 
 	@Nullable

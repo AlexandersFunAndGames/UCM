@@ -315,8 +315,18 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
+	public void jumpAnimation(LivingEntity entity, Playing playing, double seconds, int asked) {
+		PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, new AnimationJumpPayload(entity.getId(), playing.animation().id(), playing.number(), seconds, asked, false));
+	}
+
+	@Override
+	public void refuseSkip(ServerPlayer player, Playing playing, double seconds, int asked) {
+		UCMNeoForge.sendIfListening(player, new AnimationJumpPayload(player.getId(), playing.animation().id(), playing.number(), seconds, asked, true));
+	}
+
+	@Override
 	public void jumpAnimationToOthers(LivingEntity entity, Playing playing, double seconds) {
-		PacketDistributor.sendToPlayersTrackingEntity(entity, new AnimationJumpPayload(entity.getId(), playing.animation().id(), playing.number(), seconds));
+		PacketDistributor.sendToPlayersTrackingEntity(entity, new AnimationJumpPayload(entity.getId(), playing.animation().id(), playing.number(), seconds, 0, false));
 	}
 
 	@Override

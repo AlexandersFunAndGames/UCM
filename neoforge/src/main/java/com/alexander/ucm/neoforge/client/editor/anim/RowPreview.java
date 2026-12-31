@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.anim.AnimationSkip;
 import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Rows;
@@ -9,12 +10,23 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 final class RowPreview {
 	static boolean stays, skips = true;
 
 	private final AnimationScreen screen;
+	// when a skip row with this index goes off, only while the editor is open
+	private final Map<Tried, Float> tried = new HashMap<>();
+	// what the target preview found out, per step of a combo
+	private final Map<Integer, Map<Integer, Float>> hits = new HashMap<>();
+	// goes up when one of them changes
+	int changes;
+
+	private record Tried(ResourceLocation animation, int row) {
+	}
 
 	RowPreview(AnimationScreen screen) {
 		this.screen = screen;
@@ -48,7 +60,51 @@ final class RowPreview {
 	// in a combo it goes on from where the attack before ended
 	Walk path(Rows rows) {
 		Act act = screen.combo.open();
-		return act == null ? rows.walk(skips) : act.path();
+		return act == null ? rows.walk(skips, moments(rows, 0)) : act.path();
+	}
+
+	// a landing finds its own moment
+	Map<Integer, Float> moments(Rows rows, int step) {
+		Map<Integer, Float> moments = new HashMap<>();
+		for (AnimationSkip row : rows.skips()) {
+			if (row.when() == AnimationSkip.When.HIT) {
+				Float hit = hits.getOrDefault(step, Map.of()).get(row.index());
+				if (hit != null) moments.put(row.index(), hit);
+			} else if (row.when() != AnimationSkip.When.LAND) {
+				moments.put(row.index(), tried(rows, row));
+			}
+		}
+		return moments;
+	}
+
+	float tried(Rows rows, AnimationSkip row) {
+		return Mth.clamp(tried.getOrDefault(new Tried(rows.animation(), row.index()), row.from()), row.from(), row.to());
+	}
+
+	void tryAt(Rows rows, int row, float time) {
+		tried.put(new Tried(rows.animation(), row), time);
+		changes++;
+	}
+
+	@Nullable
+	Float hit(int step, int row) {
+		return hits.getOrDefault(step, Map.of()).get(row);
+	}
+
+	void hit(int step, int row, float time) {
+		hits.computeIfAbsent(step, s -> new HashMap<>()).put(row, time);
+		changes++;
+	}
+
+	void forgetHits() {
+		if (hits.isEmpty()) return;
+		hits.clear();
+		changes++;
+	}
+
+	// the step of the combo that is open
+	int step() {
+		return screen.combo.active() ? acts().indexOf(open()) : 0;
 	}
 
 	// everything the preview runs, in order
@@ -56,7 +112,7 @@ final class RowPreview {
 		if (screen.combo.active()) return screen.combo.acts();
 		Rows rows = rows();
 		if (rows == null) return List.of();
-		Walk path = rows.walk(skips), walk = played(path);
+		Walk path = rows.walk(skips, moments(rows, 0)), walk = played(path);
 		return List.of(new Act(rows, screen.pose().animation(), path, walk, 1, 0, Mth.ceil(walk.played(screen.length()) * 20 - 0.001F)));
 	}
 

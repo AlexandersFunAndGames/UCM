@@ -2,6 +2,7 @@ package com.alexander.ucm.anim;
 
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.move.Fields;
+import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.script.compile.Parser;
@@ -24,7 +25,7 @@ import java.util.stream.Collectors;
 
 public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTicks.Source> ticks,
 	List<AnimationHitbox.Source> hitboxes, Map<ResourceLocation, List<AnimationMovement>> movements,
-	Map<ResourceLocation, List<AnimationWindow>> windows, Map<ResourceLocation, List<AnimationStop>> stops, Map<ResourceLocation, List<AnimationSkip>> skips,
+	Map<ResourceLocation, List<AnimationWindow>> windows, Map<ResourceLocation, List<AnimationStop>> stops, Map<ResourceLocation, List<AnimationSkip>> skips, List<SkipCondition.Source> conditions,
 	Map<ResourceLocation, List<AnimationCarry>> carries, Map<ResourceLocation, AnimationValues> values, Map<ResourceLocation, PlayRows.Source> perPlay) {
 	private static final Set<String> KEYS = Set.of("events", "ticks", "hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "effects", "contacts", "values", "poses");
 	private static final Set<String> SENT = Set.of("hitboxes", "movement", "windows", "stops", "skips", "carry", "camera", "effects", "contacts", "values", "poses");
@@ -33,7 +34,7 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 	public static AnimationRows parse(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots, Set<ResourceLocation> keys,
 		Map<ResourceLocation, EffectFile> effects, Set<ResourceLocation> effectFiles, List<LoadError> errors) {
 		AnimationRows rows = new AnimationRows(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
-			new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+			new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new ArrayList<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
 		new TreeMap<>(files).forEach((file, json) -> {
 			if (!(json instanceof JsonObject root) || !(root.get("animations") instanceof JsonObject animations) || !root.has("ucm")) return;
 			Parser parser = new Parser(file, errors);
@@ -78,7 +79,7 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 			stops.put(animation.id(), AnimationStop.known(AnimationStop.parse(animation, object.get("stops"), at, parser, errors),
 				object.get("stops"), at, keys, parser));
 		}
-		if (object.has("skips")) skips.put(animation.id(), AnimationSkip.parse(animation, object.get("skips"), where.child("skips"), parser, errors));
+		if (object.has("skips")) skips(animation, object.get("skips"), where.child("skips"), parser, errors);
 		if (object.has("carry")) carries.put(animation.id(), AnimationCarry.parse(animation, object.get("carry"), where.child("carry"), parser, errors));
 		// only clients use camera rows, parsed here to report mistakes
 		if (object.has("camera")) AnimationCamera.parse(animation, object.get("camera"), where.child("camera"), parser, errors);
@@ -86,6 +87,17 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		Set<String> taken = new HashSet<>(Set.of("this", "level"));
 		hitboxes.subList(before, hitboxes.size()).forEach(hitbox -> taken.add(hitbox.target()));
 		values.put(animation.id(), AnimationValues.parse(object.get("values"), where.child("values"), taken, parser));
+	}
+
+	private void skips(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors) {
+		List<AnimationSkip> rows = AnimationSkip.parse(animation, json, at, parser, errors);
+		skips.put(animation.id(), rows);
+		for (AnimationSkip row : rows) {
+			if (row.when() != AnimationSkip.When.BLOCK) continue;
+			Where when = (json instanceof JsonArray ? at.index(row.index()) : at).child("when");
+			Expr value = parser.expr(HitboxRow.list(json).get(row.index()).getAsJsonObject().get("when"), when);
+			if (value != null) conditions.add(new SkipCondition.Source(animation.id(), row.index(), when, value));
+		}
 	}
 
 	// only clients run effect and contact rows, parsed here to report mistakes
@@ -193,7 +205,7 @@ public record AnimationRows(List<AnimationEvent.Source> events, List<AnimationTi
 		});
 		sent(entry, "movement", row -> whole(row, AnimationMovement.KEYS));
 		sent(entry, "stops", row -> whole(row, AnimationStop.KEYS));
-		sent(entry, "skips", row -> whole(row, AnimationSkip.KEYS));
+		sent(entry, "skips", row -> AnimationSkip.forClients(whole(row, AnimationSkip.KEYS)));
 		sent(entry, "carry", row -> whole(row, AnimationCarry.KEYS));
 		sent(entry, "camera", row -> whole(row, AnimationCamera.KEYS));
 		sent(entry, "effects", row -> effectRow(row, AnimationEffect.KEYS));

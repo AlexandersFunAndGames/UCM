@@ -1,6 +1,8 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.anim.AnimationSkip;
 import com.alexander.ucm.anim.Easing;
+import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.RowKeys.Place;
 import com.alexander.ucm.editor.anim.Rows;
@@ -12,6 +14,7 @@ import com.alexander.ucm.neoforge.client.editor.ClientIds;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.script.IdKind;
+import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -65,7 +68,7 @@ final class RowPanel extends UIElement {
 
 	private final AnimationScreen screen;
 	private final TargetPreview dummy;
-	private final Label title = new Label(), actions = new Label(), keyframe = new Label(),
+	private final Label title = new Label(), actions = new Label(), condition = new Label(), keyframe = new Label(),
 		errors = Dialogs.text(Component.empty()), touched = Dialogs.text(Component.empty());
 	private final EasingPicker easing = new EasingPicker();
 	private final EffectFields effect;
@@ -155,9 +158,40 @@ final class RowPanel extends UIElement {
 		number("linger", 0, 72000, value -> write("linger", Math.round(value), linger(screen.rows.picked())));
 		toggle("early", this);
 		choice("input_key", INPUTS, picked -> write("input", new JsonPrimitive(picked)));
-		choice("when", List.of("land"), picked -> write("when", new JsonPrimitive(picked)));
+		choice("when", List.of("land", "hit", "wall", "release", "block"), picked -> {
+			if (picked.equals("block")) editCondition();
+			else write("when", new JsonPrimitive(picked));
+		});
+		Button editCondition = new Button();
+		editCondition.setText(LANG + "actions.edit");
+		editCondition.setOnClick(e -> editCondition()).setId("field_condition");
+		add("condition", line().addChildren(roll(condition).layout(l -> l.flex(1)), editCondition), this);
+		number("try_at", 0, 3600, value -> {
+			Rows rows = screen.rows.get();
+			AnimationSkip skip = skip(rows, screen.rows.picked());
+			if (skip == null) return;
+			screen.rowPreview.tryAt(rows, skip.index(), value);
+			screen.refreshValues();
+		});
 
 		target = text("target", more, screen.rows::target);
+	}
+
+	private void editCondition() {
+		Rows.Row row = screen.rows.picked();
+		if (row == null) return;
+		screen.play(false);
+		JsonElement now = screen.rows.get().get(row.spot(), "when");
+		screen.rows.editBlock(Component.translatable(LANG + "when"), ValueType.BOOLEAN, AnimationSkip.isBlock(now) ? now : new JsonPrimitive(true),
+			value -> write("when", value));
+		// the list goes back if the window closes without saving
+		refresh();
+	}
+
+	@Nullable
+	private static AnimationSkip skip(Rows rows, Rows.Row row) {
+		Rows.Spot spot = row.spot();
+		return rows.skips().stream().filter(skip -> skip.index() == (spot.at().isEmpty() ? 0 : Integer.parseInt(spot.at()))).findFirst().orElse(null);
 	}
 
 	static UIElement line() {
@@ -441,7 +475,7 @@ final class RowPanel extends UIElement {
 		List<Component> wrong = screen.rows.errors(row).stream().map(OpenRows::line).toList();
 		errors.setText(CommonComponents.joinLines(wrong).copy().withStyle(s -> s.withColor(EditorTheme.current().errorText())))
 			.setDisplay(!wrong.isEmpty());
-		Component hits = dummy.touched(row.spot());
+		Component hits = row.spot().kind() == Rows.Kind.SKIPS ? skips(row) : dummy.touched(row.spot());
 		touched.setText(hits == null ? Component.empty() : hits).setDisplay(hits != null);
 		float length = screen.length();
 		if (row.point()) {
@@ -490,7 +524,18 @@ final class RowPanel extends UIElement {
 				if (!inputs.equals(choices.get("input_key").getCandidates())) choices.get("input_key").setCandidates(inputs);
 				show("input_key", row.name());
 			}
-			case SKIPS -> show("when", rows.get(row.spot(), "when") instanceof JsonPrimitive p ? p.getAsString() : "");
+			case SKIPS -> {
+				JsonElement when = rows.get(row.spot(), "when");
+				boolean block = AnimationSkip.isBlock(when);
+				show("when", block ? "block" : when instanceof JsonPrimitive p ? p.getAsString() : "");
+				if (block) {
+					used.add("condition");
+					condition.setText(PlayRows.worksOut(when) ? HeldField.held(when) : Component.translatable(LANG + "condition." + when.getAsString()));
+				}
+				AnimationSkip skip = skip(rows, row);
+				if (skip != null && skip.when() != AnimationSkip.When.LAND && skip.when() != AnimationSkip.When.HIT)
+					show("try_at", screen.rowPreview.tried(rows, skip), skip.from(), skip.to(), 0.025F);
+			}
 			case CARRY -> {
 			}
 			case CAMERA -> camera(rows.preview(row.spot()));
@@ -507,6 +552,14 @@ final class RowPanel extends UIElement {
 		used.stream().filter(held::containsKey).forEach(key -> held.get(key).refresh());
 		arrow.style(s -> s.backgroundTexture((moreOpen ? Timeline.OPEN : Timeline.CLOSED).copy().setColor(EditorTheme.current().text)));
 		more.setDisplay(moreOpen && used.contains("more"));
+	}
+
+	@Nullable
+	private Component skips(Rows.Row row) {
+		AnimationSkip skip = skip(screen.rows.get(), row);
+		if (skip == null || skip.when() != AnimationSkip.When.HIT || !RowPreview.skips) return null;
+		Float at = screen.rowPreview.hit(screen.rowPreview.step(), skip.index());
+		return at == null ? Component.translatable(LANG + "skips.misses") : Component.translatable(LANG + "skips.hits", Clip.text(at));
 	}
 
 	private void effect(Rows rows, Rows.Row row) {

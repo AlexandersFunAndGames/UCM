@@ -45,6 +45,17 @@ public final class Animator {
 		// below 0 so rows at 0 run on the first tick
 		private double reached = -1;
 		private long jumped = -1;
+		// rows that jumped in that tick
+		private final IntSet jumps = new IntOpenHashSet();
+		// skips the client asked for, it counts them too
+		private int asked;
+		private long hitAt = -1;
+		private boolean thrownHit;
+		// its own tick clears horizontalCollision before we look at it
+		private boolean walled;
+		// what the client still plays until it hears of a jump
+		@Nullable
+		private Playing before;
 		private boolean dead;
 		private final Map<Swing, IntSet> struck = new HashMap<>();
 		private final RowCarry carry = new RowCarry();
@@ -274,7 +285,7 @@ public final class Animator {
 	private static void advance(LivingEntity entity, Track track, long now) {
 		// still fading out, but its rows are over
 		if (track.reached >= track.playing.endSeconds()) return;
-		if (!(entity instanceof Player)) skip(entity, track, now);
+		skip(entity, track, now);
 		run(entity, track, seconds(track.playing, now), List.of());
 	}
 
@@ -317,10 +328,12 @@ public final class Animator {
 			for (Pass pass : passes) {
 				for (AnimationHitbox hitbox : hitboxes) mobHits(entity, track, hitbox, pass);
 			}
+			track.walled = false;
 			for (Pass pass : passes) {
 				for (AnimationMovement movement : movements) {
 					if (over(entity, track)) return;
 					track.started = movement.move(entity, pass, track.started);
+					track.walled |= entity.horizontalCollision;
 				}
 			}
 		}
@@ -329,32 +342,59 @@ public final class Animator {
 		for (Pass pass : passes) track.carry.tick(entity, carries, pass);
 	}
 
-	private static void skip(LivingEntity mob, Track track, long now) {
+	// players ask for their skips, except the ones only we know about
+	private static void skip(LivingEntity entity, Track track, long now) {
 		Animation animation = track.playing.animation();
 		List<AnimationSkip> rows = Scripts.current().animationSkips().getOrDefault(animation.id(), List.of());
-		if (rows.isEmpty() || track.dead || !mob.onGround() && !mob.isInLiquid()) return;
+		if (rows.isEmpty() || track.dead || track.jumped == now || now >= track.playing.ends()) return;
 		double at = seconds(track.playing, now);
 		Pass pass = Pass.between(animation, at, at).getFirst();
 		for (AnimationSkip row : rows) {
-			if (!row.holds(pass)) continue;
-			jump(mob, track, now, row, pass);
+			if (!row.holds(pass) || !due(entity, track, row, pass)) continue;
+			// a condition can call a function that stops it
+			if (!over(entity, track)) jump(entity, track, now, row, pass, true);
 			return;
 		}
 	}
 
-	private static void jump(LivingEntity entity, Track track, long now, AnimationSkip row, Pass pass) {
+	private static boolean due(LivingEntity entity, Track track, AnimationSkip row, Pass pass) {
+		boolean player = entity instanceof Player;
+		return switch (row.when()) {
+			case LAND -> !player && (entity.onGround() || entity.isInLiquid());
+			case WALL -> !player && (entity.horizontalCollision || track.walled);
+			case HIT -> (!player || track.thrownHit) && hit(track, row, pass, 0, 0);
+			case RELEASE -> false;
+			case BLOCK -> Scripts.current().skipConditions().getOrDefault(track.playing.animation().id(), List.of()).stream()
+				.anyMatch(condition -> condition.row() == row.index()
+					&& condition.holds(entity, values(track, entity.level().getGameTime()), PlatformHelper.getInstance().stepBudget()));
+		};
+	}
+
+	private static boolean hit(Track track, AnimationSkip row, Pass at, int early, int late) {
+		if (track.hitAt < 0) return false;
+		return track.playing.passes(seconds(track.playing, track.hitAt - early), seconds(track.playing, track.hitAt + late)).stream()
+			.anyMatch(pass -> pass.index() == at.index() && row.holds(pass));
+	}
+
+	private static void jump(LivingEntity entity, Track track, long now, AnimationSkip row, Pass pass, boolean tell) {
 		Playing before = track.playing;
 		double start = row.before(before.animation(), pass), seconds = row.target(before.animation(), pass), reached = seconds - JUST_BEFORE;
-		Playing jumped = before.jump(now, seconds);
+		Playing jumped = before.jump(now, seconds).told(tell);
 		if (track.reached < start) {
 			run(entity, track, start, Pass.between(before.animation(), reached, seconds(jumped, now)));
 			if (over(entity, track)) return;
 		}
+		if (track.jumped != now) track.jumps.clear();
+		track.jumps.add(row.index());
 		track.jumped = now;
 		track.playing = jumped;
 		track.reached = reached;
+		track.before = tell ? before : null;
+		track.hitAt = -1;
+		track.thrownHit = false;
 		if (entity instanceof Player player) PlayerAttacks.jumped(player, before, jumped);
-		PlatformHelper.getInstance().jumpAnimationToOthers(entity, jumped, seconds);
+		if (tell) PlatformHelper.getInstance().jumpAnimation(entity, jumped, seconds, track.asked);
+		else PlatformHelper.getInstance().jumpAnimationToOthers(entity, jumped, seconds);
 	}
 
 	private static Map<String, Object> values(Track track, long now) {
@@ -384,6 +424,7 @@ public final class Animator {
 			// an earlier target's actions can kill this one
 			if (!target.isAlive() || struck.contains(target.getId()) || !row.canHit(entity, target)) continue;
 			struck.add(target.getId());
+			track.hitAt = entity.level().getGameTime();
 			take(entity, track, target, pass);
 			hitbox.run(entity, target, struck.size() == 1, null, Strike.NONE, track.values, PlatformHelper.getInstance().stepBudget());
 			if (--left == 0 || over(entity, track)) return;
@@ -397,12 +438,15 @@ public final class Animator {
 			PlatformHelper.getInstance().carry(player, track.playing.number(), target.getId());
 	}
 
-	static void take(Player player, ResourceLocation id, int number, long index, LivingEntity target) {
+	static void thrownHit(Player player, ResourceLocation id, int number, long index, LivingEntity target) {
 		for (Track track : tracks(player)) {
 			if (track.playing.number() != number || !track.playing.animation().id().equals(id)) continue;
 			double at = seconds(track.playing, player.level().getGameTime());
 			Pass pass = Pass.between(track.playing.animation(), at, at).getFirst();
-			if (pass.index() == index) take(player, track, target, pass);
+			if (pass.index() != index) return;
+			track.hitAt = player.level().getGameTime();
+			track.thrownHit = true;
+			take(player, track, target, pass);
 			return;
 		}
 	}
@@ -422,11 +466,17 @@ public final class Animator {
 			.findFirst().orElse(null);
 		AnimationHitbox hitbox = hitbox(id, index);
 		if (track == null || hitbox == null) return;
-		List<Pass> passes = reportable(player, track).stream().filter(track.playing.row(hitbox)::out).toList();
+		List<Pass> known = reportable(player, track);
+		List<Pass> passes = Stream.concat(known.stream(), beforeJump(player, track).stream()).filter(track.playing.row(hitbox)::out).toList();
 		for (int target : targets.stream().distinct().toList()) {
 			for (Pass pass : passes) {
 				if (over(player, track)) return;
-				if (hitReported(player, track, hitbox, pass, target, strike)) break;
+				if (!hitReported(player, track, hitbox, pass, target, strike)) continue;
+				if (known.contains(pass)) {
+					track.hitAt = player.level().getGameTime();
+					track.thrownHit = false;
+				}
+				break;
 			}
 		}
 	}
@@ -435,16 +485,41 @@ public final class Animator {
 		if (!player.isAlive()) return;
 		Track track = tracks(player).stream().filter(t -> t.playing.number() == number && t.playing.animation().id().equals(id)).findFirst().orElse(null);
 		AnimationSkip row = Scripts.current().animationSkips().getOrDefault(id, List.of()).stream().filter(r -> r.index() == index).findFirst().orElse(null);
-		if (track == null || row == null || !PlayerAttacks.grounded(player)) return;
+		if (track == null) return;
+		track.asked++;
+		if (row == null || !skipRow(player, track, row)) refuse(player, track);
+	}
+
+	private static boolean skipRow(Player player, Track track, AnimationSkip row) {
 		long now = player.level().getGameTime();
-		// one jump per tick, loop passes can be close enough right away
-		if (track.jumped == now) return;
+		// once per row and tick, loop passes can be close enough right away
+		if (track.jumped == now && track.jumps.contains(row.index())) return false;
 		for (Pass pass : reportable(player, track)) {
 			// skip passed ones, jumping back would run what's after twice
-			if (!row.holds(pass) || row.target(track.playing.animation(), pass) <= seconds(track.playing, now)) continue;
-			jump(player, track, now, row, pass);
-			return;
+			if (!row.holds(pass) || row.target(track.playing.animation(), pass) <= seconds(track.playing, now) || !allowed(player, track, row, pass)) continue;
+			jump(player, track, now, row, pass, false);
+			return true;
 		}
+		return false;
+	}
+
+	// it skipped already, so it has to go back to where we are
+	private static void refuse(Player player, Track track) {
+		Playing before = track.playing;
+		track.playing = before.told(true);
+		PlayerAttacks.jumped(player, before, track.playing);
+		double seconds = before.elapsed(player.level().getGameTime()) * (double) before.speed() / 20;
+		if (player instanceof ServerPlayer asking) PlatformHelper.getInstance().refuseSkip(asking, track.playing, seconds, track.asked);
+	}
+
+	private static boolean allowed(Player player, Track track, AnimationSkip row, Pass pass) {
+		return switch (row.when()) {
+			case LAND -> PlayerAttacks.grounded(player);
+			case WALL -> PlayerAttacks.walled(player);
+			case HIT -> hit(track, row, pass, PlayerAttacks.lateSlack(player, track.playing), PlayerAttacks.slack(player));
+			case RELEASE -> true;
+			case BLOCK -> false;
+		};
 	}
 
 	private static boolean hitReported(Player player, Track track, AnimationHitbox hitbox, Pass pass, int id, Strike strike) {
@@ -465,6 +540,14 @@ public final class Animator {
 		long now = player.level().getGameTime();
 		long latest = Math.min(now + 1, track.ended) + PlayerAttacks.slack(player);
 		return playing.passes(seconds(playing, now - PlayerAttacks.lateSlack(player, playing)), seconds(playing, latest));
+	}
+
+	private static List<Pass> beforeJump(Player player, Track track) {
+		Playing before = track.before;
+		long now = player.level().getGameTime();
+		if (before == null || now > track.jumped + PlayerAttacks.lateSlack(player, track.playing)) return List.of();
+		int late = PlayerAttacks.lateSlack(player, before);
+		return before.passes(seconds(before, track.jumped - late), seconds(before, now + PlayerAttacks.slack(player)));
 	}
 
 	private static boolean over(Entity entity, Track track) {

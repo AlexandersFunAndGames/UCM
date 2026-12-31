@@ -8,6 +8,7 @@ import com.alexander.ucm.anim.AnimationEvent;
 import com.alexander.ucm.anim.AnimationHitbox;
 import com.alexander.ucm.anim.AnimationRows;
 import com.alexander.ucm.anim.AnimationTicks;
+import com.alexander.ucm.anim.SkipCondition;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animations;
@@ -104,6 +105,7 @@ final class ScriptLoader {
 	private AnimationRows rows;
 	private final Map<ResourceLocation, List<AnimationEvent>> animationEvents = new HashMap<>();
 	private final Map<ResourceLocation, List<AnimationTicks>> animationTicks = new HashMap<>();
+	private final Map<ResourceLocation, List<SkipCondition>> skipConditions = new HashMap<>();
 	private final Map<ResourceLocation, List<AnimationHitbox>> animationHitboxes = new HashMap<>();
 	private final Map<ResourceLocation, PlayRows.Script> playRows = new HashMap<>();
 	private final Map<ResourceLocation, List<CustomQuery>> animationQueries = new HashMap<>();
@@ -145,7 +147,7 @@ final class ScriptLoader {
 			.filter(error -> errors.stream().noneMatch(known -> known.file().equals(file) && known.path().equals(error.path()))).forEach(errors::add));
 		var animated = new Scripts.Animated(Map.copyOf(animationFiles), Map.copyOf(animations), Map.copyOf(animationEvents), Map.copyOf(animationTicks),
 			Map.copyOf(animationHitboxes), Map.copyOf(rows.movements()), Map.copyOf(rows.windows()), Map.copyOf(rows.stops()),
-			Map.copyOf(rows.skips()), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(playRows),
+			Map.copyOf(rows.skips()), Map.copyOf(skipConditions), Map.copyOf(rows.carries()), Map.copyOf(rows.values()), Map.copyOf(playRows),
 			Map.copyOf(queries), Map.copyOf(animationQueries));
 		return new Scripts(Map.copyOf(functions), declared, Map.copyOf(events), Map.copyOf(types), Map.copyOf(keys), Map.copyOf(tables), Map.copyOf(packKeys),
 			Map.copyOf(particles), Map.copyOf(effects), Set.copyOf(effectFiles.keySet()), Map.copyOf(states), Set.copyOf(stateFiles.keySet()),
@@ -421,6 +423,18 @@ final class ScriptLoader {
 			if (body == null) continue;
 			animationTicks.computeIfAbsent(source.animation(), id -> new ArrayList<>())
 				.add(new AnimationTicks(source, body, compiler.frameSize(), self, level, values));
+		}
+		for (SkipCondition.Source source : rows.conditions()) {
+			Compiler compiler = compiler(source.where().file());
+			int self = compiler.declareContext("this", ValueType.LIVING);
+			int level = compiler.declareContext("level", ValueType.LEVEL);
+			Map<String, Integer> values = rows.values().getOrDefault(source.animation(), AnimationValues.NONE).declare(compiler);
+			Node value = compiler.value(source.value(), ValueType.BOOLEAN);
+			if (compiler.failed()) continue;
+			ScriptFunction callee = brokenCallee(compiler.calls(), failed);
+			if (callee != null) errors.add(new LoadError(source.where(), "calls " + callee.id() + ", which failed to load"));
+			else skipConditions.computeIfAbsent(source.animation(), id -> new ArrayList<>())
+				.add(new SkipCondition(source, (BoolNode) value, compiler.frameSize(), self, level, values));
 		}
 		for (AnimationHitbox.Source source : rows.hitboxes()) {
 			Compiler compiler = compiler(source.where().file());

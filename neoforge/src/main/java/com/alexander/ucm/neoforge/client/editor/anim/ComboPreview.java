@@ -27,6 +27,7 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 final class ComboPreview {
@@ -43,7 +44,7 @@ final class ComboPreview {
 	private boolean editing;
 	@Nullable
 	private List<Step> steps;
-	private int built;
+	private int built, changes;
 	private boolean stayed, skipped;
 	@Nullable
 	private Attacks searched;
@@ -236,10 +237,11 @@ final class ComboPreview {
 	private List<Step> steps() {
 		// rows of the others can arrive later
 		boolean missing = steps != null && steps.stream().anyMatch(step -> step.act.rows() == null && rows(step.act.animation().id()) != null);
-		if (steps != null && built == Draft.edits() && stayed == RowPreview.stays && skipped == RowPreview.skips && !missing) return steps;
+		if (steps != null && built == Draft.edits() && stayed == RowPreview.stays && skipped == RowPreview.skips && changes == screen.rowPreview.changes && !missing) return steps;
 		built = Draft.edits();
 		stayed = RowPreview.stays;
 		skipped = RowPreview.skips;
+		changes = screen.rowPreview.changes;
 		List<Attack> playable = combo.stream().filter(this::playable).toList();
 		steps = new ArrayList<>();
 		int start = 0;
@@ -251,7 +253,9 @@ final class ComboPreview {
 			if (play.loop() != null) animation = animation.with(play.loop());
 			List<AnimationWindow> windows = screen.drafts.windows(play.animation());
 			Rows rows = rows(play.animation());
-			Walk path = rows == null ? Walk.of(animation.length(), List.of(), List.of(), at, speed, play.speed() / 20) : rows.walk(at, speed, play.speed(), RowPreview.skips), walk = RowPreview.played(path);
+			Walk path = rows == null ? Walk.of(animation.length(), List.of(), List.of(), Map.of(), at, speed, play.speed() / 20)
+				: rows.walk(at, speed, play.speed(), RowPreview.skips, screen.rowPreview.moments(rows, i));
+			Walk walk = RowPreview.played(path);
 			int end = start + Combos.ticks(attack, walk.played(Combos.seconds(attack, next, windows, animation.length())));
 			int stopFade = next == null ? 0 : Combos.stopFade(attack, next, windows, animation.length());
 			Act act = new Act(rows, animation, path, walk, play.speed(), start, end);

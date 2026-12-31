@@ -10,6 +10,7 @@ import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationSkip;
 import com.alexander.ucm.anim.AnimationStop;
 import com.alexander.ucm.anim.AnimationTicks;
+import com.alexander.ucm.anim.SkipCondition;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.CustomQuery;
@@ -218,6 +219,10 @@ public final class Scripts {
 		return animations.skips();
 	}
 
+	public Map<ResourceLocation, List<SkipCondition>> skipConditions() {
+		return animations.conditions();
+	}
+
 	public Map<ResourceLocation, List<AnimationCarry>> animationCarries() {
 		return animations.carries();
 	}
@@ -315,7 +320,7 @@ public final class Scripts {
 		Map<ResourceLocation, List<AnimationEvent>> events, Map<ResourceLocation, List<AnimationTicks>> ticks,
 		Map<ResourceLocation, List<AnimationHitbox>> hitboxes, Map<ResourceLocation, List<AnimationMovement>> movements,
 		Map<ResourceLocation, List<AnimationWindow>> windows, Map<ResourceLocation, List<AnimationStop>> stops,
-		Map<ResourceLocation, List<AnimationSkip>> skips, Map<ResourceLocation, List<AnimationCarry>> carries,
+		Map<ResourceLocation, List<AnimationSkip>> skips, Map<ResourceLocation, List<SkipCondition>> conditions, Map<ResourceLocation, List<AnimationCarry>> carries,
 		Map<ResourceLocation, AnimationValues> values, Map<ResourceLocation, PlayRows.Script> playRows,
 		Map<ResourceLocation, CustomQuery> queries, Map<ResourceLocation, List<CustomQuery>> queriesOf) {
 	}

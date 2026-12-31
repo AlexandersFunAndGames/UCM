@@ -123,6 +123,10 @@ public interface PlatformHelper {
 
 	void stopAnimationToOthers(LivingEntity entity, ResourceLocation id, int fade);
 
+	void jumpAnimation(LivingEntity entity, Playing playing, double seconds, int asked);
+
+	void refuseSkip(ServerPlayer player, Playing playing, double seconds, int asked);
+
 	void jumpAnimationToOthers(LivingEntity entity, Playing playing, double seconds);
 
 	void cancelAttack(ServerPlayer player, int sequence, int left);

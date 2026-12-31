@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.anim.AnimationCarry;
+import com.alexander.ucm.anim.AnimationSkip;
 import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.anim.RowCarry;
@@ -57,8 +58,12 @@ final class Fight {
 	private final Map<Hitbox, Float> touches = new HashMap<>();
 	private final Map<Hitbox, Float> caught = new HashMap<>();
 	private final Map<Hitbox, Set<Fighter>> struck = new HashMap<>();
+	private final List<Landed> landed = new ArrayList<>();
 
 	private record Hitbox(int start, Rows.Spot spot) {
+	}
+
+	private record Landed(Act act, int tick) {
 	}
 
 	private static final class Fighter {
@@ -195,6 +200,7 @@ final class Fight {
 	private void land(Act act, Rows.Spot spot, Fighter fighter, int tick) {
 		// red for any hit, a function in there can hurt too
 		fighter.touched.add(tick);
+		landed.add(new Landed(act, tick));
 		JsonElement target = act.rows().get(spot, "target");
 		run(act, act.rows().get(spot, "actions"), "$" + (target == null ? "target" : target.getAsString()), fighter, tick);
 	}
@@ -258,6 +264,16 @@ final class Fight {
 		if (p.isNumber()) return p.getAsDouble();
 		Float value = p.getAsString().startsWith("$") ? act.rows().defaults().get(p.getAsString().substring(1)) : null;
 		return value == null ? otherwise : value;
+	}
+
+	// the first hit after that tick, -1 without one
+	int hit(Act act, AnimationSkip row, int after) {
+		return landed.stream().filter(hit -> hit.act == act && hit.tick > after && row.holds(pass(part(act, hit.tick)))).mapToInt(Landed::tick).min().orElse(-1);
+	}
+
+	// the game skips one tick after the hit
+	static float skips(Act act, int hit) {
+		return act.walk().reached(act.played(hit + 2));
 	}
 
 	@Nullable

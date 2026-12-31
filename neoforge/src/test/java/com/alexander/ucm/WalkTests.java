@@ -17,6 +17,7 @@ import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -223,7 +224,7 @@ class WalkTests {
 	void walksOnFromAnother() {
 		Rows rows = open("{\"movement\": [" + LUNGE + ", {\"from\": 0.9, \"to\": 1, \"impulse\": [0, 1, 0]}]}");
 		Walk first = rows.walk();
-		Walk next = rows.walk(first.at(1), first.speed(1), 1, true);
+		Walk next = rows.walk(first.at(1), first.speed(1), 1, true, Map.of());
 		assertEquals(first.at(1), next.at(0));
 		assertTrue(next.at(0.1F).y > first.at(1).y, "still going up, " + next.at(0.1F));
 		assertEquals(4, next.at(1).x, 0.01);
@@ -232,7 +233,7 @@ class WalkTests {
 	@Test
 	void fallsAtTheSameRateWhenPlayedFaster() {
 		Rows rows = open("{\"movement\": {\"from\": 0, \"to\": 0.2, \"impulse\": [0, 0.4984, 0]}}");
-		Walk normal = rows.walk(), fast = rows.walk(Vec3.ZERO, Walk.STANDING, 2, true);
+		Walk normal = rows.walk(), fast = rows.walk(Vec3.ZERO, Walk.STANDING, 2, true, Map.of());
 		for (int tick = 0; tick < 10; tick++) assertEquals(normal.spots().get(tick).y, fast.spots().get(tick).y, 1e-6, "tick " + tick);
 		assertEquals(normal.at(0.25F).y, fast.at(0.5F).y, 1e-6);
 	}
@@ -246,11 +247,22 @@ class WalkTests {
 	}
 
 	@Test
+	void skipsAtItsMoment() {
+		for (String when : List.of("\"hit\"", "\"wall\"", "\"release\"", "{}")) {
+			Rows rows = open("{\"skips\": [{\"from\": 0.2, \"to\": 0.4, \"when\": \"land\"}, {\"from\": 0.3, \"to\": 0.9, \"when\": " + when + "}]}");
+			assertEquals(List.of(), rows.walk().skips(), when + " without a moment");
+			assertEquals(List.of(new Walk.Span(0.5F, 0.9F)), rows.walk(true, Map.of(1, 0.5F)).skips(), when);
+			assertEquals(List.of(new Walk.Span(0.3F, 0.9F)), rows.walk(true, Map.of(1, 0.1F)).skips(), when + " before its row");
+			assertEquals(List.of(), rows.walk(true, Map.of(1, 0.9F)).skips(), when + " after its row");
+		}
+	}
+
+	@Test
 	void playsOnWithoutTheSkip() {
 		Rows rows = open("{\"movement\": {\"from\": 0, \"to\": 0.2, \"impulse\": [0, 0.3, 0]}, \"skips\": {\"from\": 0.3, \"to\": 0.9, \"when\": \"land\"}}");
 		assertEquals(1, rows.walk().skips().size());
-		assertEquals(List.of(), rows.walk(false).skips());
-		assertEquals(0.8F, rows.walk(false).played(0.8F));
+		assertEquals(List.of(), rows.walk(false, Map.of()).skips());
+		assertEquals(0.8F, rows.walk(false, Map.of()).played(0.8F));
 		assertEquals(1, rows.walk().skips().size());
 	}
 }

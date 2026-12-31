@@ -211,7 +211,7 @@ class BlockView extends ScrollerView {
 		else if (file.kind() == ScriptFile.Kind.FORMULA) RootRows.formula(this, roots);
 		else if (file.kind() == ScriptFile.Kind.STATE) RootRows.state(this, roots);
 		else if (host.fieldType() != null) {
-			addScrollViewChild(plain(Component.translatable("ucm.animator.rows.block.hint")));
+			addScrollViewChild(plain(Component.translatable(host.hint())));
 			addScrollViewChild(value("value", roots.get("value"), new NodeType.Input("value", InputKind.VALUE, host.fieldType(), false, null, null)));
 		} else roots.forEach((name, slot) -> {
 			if (file.kind() != ScriptFile.Kind.ROW) addScrollViewChild(section(name));

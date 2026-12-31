@@ -126,6 +126,10 @@ public final class PackKeys {
 		return CLICKED;
 	}
 
+	public static boolean isDown(Move.Trigger input) {
+		return MAPPINGS.stream().anyMatch(mapping -> mapping.isDown() && input.equals(new Move.Trigger(mapping.key.id())));
+	}
+
 	// there's no rebind event, and key screens don't all use the same method
 	private static void save() {
 		boolean changed = false;

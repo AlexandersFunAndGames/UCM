@@ -90,6 +90,7 @@ public final class UCMCommand {
 		scripts.animationEvents().values().forEach(failing::addAll);
 		scripts.animationTicks().values().forEach(failing::addAll);
 		scripts.animationHitboxes().values().forEach(failing::addAll);
+		scripts.skipConditions().values().forEach(failing::addAll);
 		failing.addAll(scripts.queries().values());
 		failing.removeIf(script -> script.failures() == 0);
 		List<GoalScript> failingGoals = scripts.goals().stream().filter(goal -> goal.failures() > 0).toList();

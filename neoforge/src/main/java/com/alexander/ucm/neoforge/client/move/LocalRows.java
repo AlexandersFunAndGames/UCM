@@ -33,6 +33,10 @@ public final class LocalRows {
 	private static final Map<Key, Run> RUNS = new HashMap<>();
 	// rows that just started, their reset and impulse go in after this tick's movement
 	private static final List<Started> STARTED = new ArrayList<>();
+	// wait for tick(), movement outside of it gets lost
+	private static final List<Jump> JUMPS = new ArrayList<>();
+	// 8 degrees, like vanilla
+	private static final double BRUSHING = Math.cos(Math.toRadians(8));
 	static boolean out;
 	static boolean following;
 	static boolean locked;
@@ -46,6 +50,19 @@ public final class LocalRows {
 	private record Key(ResourceLocation animation, long start, int number) {
 	}
 
+	private record Jump(ResourceLocation animation, int number, double target, int asked, boolean refused) {
+	}
+
+	// where a skip left off, for when the server refuses it
+	private record Left(@Nullable Refused row, double target, double reached, double checked, Set<LocalRowHits.Struck> struck) {
+		private Left after(double seconds) {
+			return new Left(row, target, Math.max(reached, seconds), Math.max(checked, seconds), struck);
+		}
+	}
+
+	private record Refused(int row, long pass) {
+	}
+
 	private record Started(Move.Movement movement, float heading) {
 	}
 
@@ -55,6 +72,8 @@ public final class LocalRows {
 		private double checked = -1;
 		@Nullable
 		private Where row;
+		@Nullable
+		private Pass hit;
 		private Move.Aimed aimed;
 		private float yaw;
 		private float pitch;
@@ -64,6 +83,10 @@ public final class LocalRows {
 		private final List<Pass> moved = new ArrayList<>();
 		private boolean over;
 		private boolean answered;
+		private int asked;
+		@Nullable
+		private Left left;
+		private final Set<Refused> refused = new HashSet<>();
 
 		private List<AnimationCarry> carries() {
 			return ClientAnimations.carries(playing.animation().id());
@@ -81,17 +104,21 @@ public final class LocalRows {
 			RUNS.values().forEach(run -> run.carry.clear());
 			RUNS.clear();
 			STARTED.clear();
+			JUMPS.clear();
 			out = following = false;
 			return;
 		}
 		if (mc.isPaused()) return;
 		long now = player.level().getGameTime();
 		boolean stunned = Hits.stunned(player);
+		boolean walled = walled(player);
 		settle(player);
 		if (stunned) STARTED.clear();
 		else start(player);
 		out = locked = floats = false;
 		way = Vec3.ZERO;
+		for (Jump jump : JUMPS) jump(player, jump, now, stunned);
+		JUMPS.clear();
 		Set<Key> live = new HashSet<>();
 		List<Playing> list = ClientAnimations.playing(player.getId(), now);
 		if (list != null) {
@@ -104,7 +131,7 @@ public final class LocalRows {
 				Run run = RUNS.computeIfAbsent(key, k -> new Run());
 				run.answered = run.playing != null && run.playing.rows() != playing.rows();
 				run.playing = playing;
-				if (skip(player, run, now)) {
+				if (skip(player, run, now, walled)) {
 					RUNS.remove(key);
 					key = new Key(id, run.playing.start(), playing.number());
 					RUNS.put(key, run);
@@ -148,44 +175,124 @@ public final class LocalRows {
 		});
 	}
 
-	private static boolean skip(LocalPlayer player, Run run, long now) {
+	private static boolean skip(LocalPlayer player, Run run, long now, boolean walled) {
 		Playing playing = run.playing;
 		if (now >= playing.ends()) return false;
 		Animation animation = playing.animation();
 		double at = seconds(playing, now);
 		Pass pass = Pass.between(animation, at, at).getFirst();
 		// a landing skip would never happen while flying
-		if (playing.move() && player.getAbilities().flying && ClientAnimations.skips(animation.id()).stream().anyMatch(skip -> skip.holds(pass))) {
+		if (playing.move() && player.getAbilities().flying && ClientAnimations.skips(animation.id()).stream().anyMatch(skip -> skip.when() == AnimationSkip.When.LAND && skip.holds(pass))) {
 			player.getAbilities().flying = false;
 			player.onUpdateAbilities();
 		}
-		AnimationSkip row = due(player, run, pass);
+		AnimationSkip row = due(player, run, pass, walled);
 		if (row == null) return false;
 		double before = row.before(animation, pass), target = row.target(animation, pass);
+		double reached = Math.max(run.reached, before), checked = Math.max(run.checked, before);
+		jump(player, run, now, before, target, false);
+		// a hit needs another one anyway
+		Refused again = row.when() == AnimationSkip.When.HIT ? null : new Refused(row.index(), pass.index());
+		run.left = new Left(again, target, reached, checked, Set.copyOf(run.struck.keySet()));
+		run.asked++;
+		PacketDistributor.sendToServer(new AnimationSkipRowPayload(animation.id(), playing.number(), row.index()));
+		return true;
+	}
+
+	// the server jumped first, for a condition of the pack or a thrown weapon that hit, or it refused our skip
+	public static void jump(ResourceLocation id, int number, double target, int asked, boolean refused) {
+		JUMPS.add(new Jump(id, number, target, asked, refused));
+	}
+
+	private static void jump(LocalPlayer player, Jump jump, long now, boolean stunned) {
+		ResourceLocation id = jump.animation;
+		int number = jump.number;
+		List<Playing> list = ClientAnimations.playing(player.getId(), now);
+		if (list == null) return;
+		for (Playing playing : List.copyOf(list)) {
+			if (playing.number() != number || !playing.animation().id().equals(id) || playing.stoppedAt() != Double.POSITIVE_INFINITY || ranOut(playing, now)) continue;
+			Run run = RUNS.remove(new Key(id, playing.start(), number));
+			if (run == null) run = new Run();
+			run.playing = playing;
+			// it still has to answer our last skip, that puts us right
+			if (jump.asked >= run.asked) {
+				if (jump.refused) back(player, run, now, jump.target);
+				else jump(player, run, now, ClientAnimations.beforeSkip(playing, jump.target), jump.target, stunned);
+			} else if (!jump.refused && run.left != null) {
+				run.left = run.left.after(jump.target - Animator.JUST_BEFORE);
+			}
+			RUNS.put(new Key(id, run.playing.start(), number), run);
+			return;
+		}
+	}
+
+	private static void back(LocalPlayer player, Run run, long now, double target) {
+		Playing playing = run.playing;
+		Left left = run.left;
+		double just = target - Animator.JUST_BEFORE;
+		if (left != null && left.row != null) run.refused.add(left.row);
+		if (left != null && target < left.target) {
+			// what we played after the skip didn't count
+			run.reached = Math.min(left.reached, just);
+			run.checked = Math.min(left.checked, just);
+			run.struck.keySet().retainAll(left.struck);
+		} else {
+			run.reached = Math.max(run.reached, just);
+			run.checked = Math.max(run.checked, just);
+		}
+		run.left = null;
+		run.hit = null;
+		ClientAnimations.back(now, player.getId(), playing.animation().id(), playing.number(), target, run.reached);
+		run.playing = playing.jump(now, target);
+		LocalAttacks.jumped(run.playing);
+	}
+
+	private static void jump(LocalPlayer player, Run run, long now, double before, double target, boolean stunned) {
+		Playing playing = run.playing;
+		Animation animation = playing.animation();
 		if (run.checked < before) {
 			List<Pass> passes = Pass.between(animation, run.checked, before);
 			LocalRowHits.release(player, playing, passes);
 			// report before the jump, the server checks against where it is when the hits arrive
 			LocalRowHits.check(player, playing, passes, run.struck);
 		}
-		if (run.reached < before) move(player, run, before, false);
+		if (run.reached < before) move(player, run, before, stunned);
 		ClientAnimations.jump(now, player.getId(), animation.id(), playing.number(), target);
 		run.playing = playing.jump(now, target);
-		run.reached = run.checked = target - Animator.JUST_BEFORE;
+		// a late one can find us past it
+		run.reached = Math.max(run.reached, target - Animator.JUST_BEFORE);
+		run.checked = Math.max(run.checked, target - Animator.JUST_BEFORE);
+		run.hit = null;
 		LocalAttacks.jumped(run.playing);
-		PacketDistributor.sendToServer(new AnimationSkipRowPayload(animation.id(), playing.number(), row.index()));
-		return true;
 	}
 
 	@Nullable
-	private static AnimationSkip due(LocalPlayer player, Run run, Pass pass) {
-		if (!player.onGround() && !player.isInLiquid() || Hits.stunned(player)) return null;
+	private static AnimationSkip due(LocalPlayer player, Run run, Pass pass, boolean walled) {
+		if (Hits.stunned(player)) return null;
 		Animation animation = run.playing.animation();
 		for (AnimationSkip row : ClientAnimations.skips(animation.id())) {
+			if (run.refused.contains(new Refused(row.index(), pass.index()))) continue;
 			// the clock can go backwards into a row we already left
-			if (row.holds(pass) && run.checked < row.target(animation, pass) - Animator.JUST_BEFORE) return row;
+			if (row.holds(pass) && run.checked < row.target(animation, pass) - Animator.JUST_BEFORE && triggered(player, run, row, pass, walled)) return row;
 		}
 		return null;
+	}
+
+	private static boolean triggered(LocalPlayer player, Run run, AnimationSkip row, Pass pass, boolean walled) {
+		return switch (row.when()) {
+			case LAND -> player.onGround() || player.isInLiquid();
+			case HIT -> run.hit != null && run.hit.index() == pass.index() && row.holds(run.hit);
+			case WALL -> walled;
+			case RELEASE -> !LocalAttacks.holdsButton(run.playing);
+			case BLOCK -> false;
+		};
+	}
+
+	// vanilla only knows minor ones while a movement key is held, a row moves without
+	private static boolean walled(LocalPlayer player) {
+		if (!player.horizontalCollision || player.minorHorizontalCollision) return false;
+		Vec3 wanted = way.multiply(1, 0, 1), moved = player.position().subtract(player.xo, player.yo, player.zo).multiply(1, 0, 1);
+		return !following || wanted.lengthSqr() < 1e-5 || moved.lengthSqr() < 1e-5 || wanted.normalize().dot(moved.normalize()) < BRUSHING;
 	}
 
 	// LocalAttacks calls this before it looks at the hand, tick() runs too late
@@ -201,7 +308,7 @@ public final class LocalRows {
 		Animation animation = run.playing.animation();
 		double to = seconds(run.playing, now);
 		Pass pass = Pass.between(animation, to, to).getFirst();
-		AnimationSkip row = due(player, run, pass);
+		AnimationSkip row = due(player, run, pass, walled(player));
 		if (row != null) to = row.before(animation, pass);
 		LocalRowHits.release(player, run.playing, run.playing.passes(run.checked, to));
 	}
@@ -238,7 +345,8 @@ public final class LocalRows {
 		if (from >= playing.endSeconds()) return;
 		release(player, run, now);
 		run.checked = Math.max(from, seconds(playing, now));
-		LocalRowHits.check(player, playing, playing.passes(from, run.checked), run.struck);
+		Pass hit = LocalRowHits.check(player, playing, playing.passes(from, run.checked), run.struck);
+		if (hit != null) run.hit = hit;
 	}
 
 	private static double seconds(Playing playing, double time) {

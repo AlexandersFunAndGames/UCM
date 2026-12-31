@@ -31,6 +31,7 @@ import com.alexander.ucm.script.node.Effects;
 import com.alexander.ucm.state.StateFile;
 import com.alexander.ucm.state.States;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -400,6 +401,20 @@ public final class LocalAttacks {
 		} else {
 			LocalRows.release(player, playing);
 		}
+	}
+
+	// the button it was started with, or the attack button
+	static boolean holdsButton(Playing playing) {
+		Minecraft mc = Minecraft.getInstance();
+		// screens let go of every key
+		if (mc.screen != null || mc.getOverlay() != null) return true;
+		Options options = mc.options;
+		Move.Trigger input = running && playing.move() && playing.number() == last.sequence ? last.attack.input() : null;
+		if (input == null) return options.keyAttack.isDown();
+		if (input.equals(Move.Trigger.USE)) return options.keyUse.isDown();
+		int key = Move.Trigger.BUILT_IN.indexOf(input) - Move.Trigger.BUILT_IN.indexOf(Move.Trigger.KEY_1);
+		if (key >= 0 && key < LocalMoves.KEYS.length) return LocalMoves.KEYS[key].isDown();
+		return Move.Trigger.BUILT_IN.contains(input) ? options.keyAttack.isDown() : PackKeys.isDown(input);
 	}
 
 	static void jumped(Playing playing) {

@@ -667,6 +667,107 @@ public class AnimationTests {
 		});
 	}
 
+	// the skips go from 0.1 to 1.5 seconds, event_start is at 1 and event_middle at 1.5
+	@GameTest(template = "empty")
+	public static void mobsSkipOnATrigger(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie hits = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 0, 1), misses = helper.spawnWithNoFreeWill(EntityType.HUSK, 7, 0, 1);
+		Zombie walled = helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 0, 3), released = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 0, 7);
+		Zombie sprints = helper.spawnWithNoFreeWill(EntityType.HUSK, 7, 0, 7);
+		helper.spawnWithNoFreeWill(EntityType.PIG, 2, 0, 1);
+		for (int y = 0; y < 3; y++) helper.setBlock(4, y, 5, Blocks.STONE);
+		helper.runAfterDelay(1, () -> {
+			call(scripts, "play", hits, "ucmgametest:skips.hit", 1.0);
+			call(scripts, "play", misses, "ucmgametest:skips.hit", 1.0);
+			call(scripts, "play", walled, "ucmgametest:skips.wall", 1.0);
+			call(scripts, "play", released, "ucmgametest:skips.release", 1.0);
+			call(scripts, "play", sprints, "ucmgametest:skips.condition", 1.0);
+		});
+		helper.runAfterDelay(5, () -> helper.assertValueEqual("0 0 0", counts(hits), "events before the hitbox"));
+		helper.runAfterDelay(8, () -> {
+			helper.assertValueEqual("0 0 0", counts(sprints), "events before the condition");
+			sprints.setSprinting(true);
+		});
+		helper.runAfterDelay(11, () -> {
+			helper.assertValueEqual("0 1 0", counts(hits), "events after the hit");
+			helper.assertValueEqual("0 1 0", counts(sprints), "events after the condition");
+		});
+		helper.runAfterDelay(19, () -> helper.assertValueEqual("0 1 0", counts(walled), "events after the wall"));
+		helper.runAfterDelay(44, () -> {
+			helper.assertValueEqual("1 1 0", counts(misses), "events without a target");
+			helper.assertValueEqual("1 1 0", counts(released), "events of a mob that can't let go");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void playersSkipOnATrigger(GameTestHelper helper) {
+		ServerPlayer hits = helper.makeMockServerPlayerInLevel(), walled = helper.makeMockServerPlayerInLevel(),
+			released = helper.makeMockServerPlayerInLevel(), sprints = helper.makeMockServerPlayerInLevel();
+		Vec3 open = helper.absoluteVec(new Vec3(6.5, 0, 6.5));
+		hits.moveTo(helper.absoluteVec(new Vec3(1.5, 0, 1.5)));
+		walled.moveTo(open);
+		released.moveTo(open.add(0, 4, 0));
+		sprints.moveTo(open);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 0, 1);
+		for (int y = 0; y < 3; y++) helper.setBlock(1, y, 6, Blocks.STONE);
+		helper.setBlock(4, 0, 6, Blocks.STONE_SLAB);
+		play(helper, hits, "skips.hit", "");
+		play(helper, walled, "skips.wall", "");
+		play(helper, released, "skips.release", "");
+		play(helper, sprints, "skips.condition", "");
+		helper.runAfterDelay(8, () -> {
+			helper.assertFalse(asks(hits, "skips.hit"), "skipped without a hit");
+			helper.assertTrue(Animator.active(hits).getFirst().late(), "the refused client has to go back first");
+			Animator.hit(hits, id("skips.hit"), Animator.active(hits).getFirst().number(), 0, List.of(pig.getId()), Strike.NONE);
+			helper.assertTrue(asks(hits, "skips.hit"), "the hit didn't count");
+			helper.assertFalse(asks(walled, "skips.wall"), "skipped without a wall");
+			walled.moveTo(helper.absoluteVec(new Vec3(2.4, 0, 6.5)));
+			helper.assertTrue(asks(walled, "skips.wall"), "the wall didn't count");
+			walled.moveTo(helper.absoluteVec(new Vec3(5.4, 0, 6.5)));
+			walled.setOnGround(true);
+			helper.assertFalse(PlayerAttacks.walled(walled), "a slab stopped someone who walks");
+			walled.moveTo(helper.absoluteVec(new Vec3(5.4, 0.3, 6.5)));
+			walled.setOnGround(false);
+			helper.assertTrue(PlayerAttacks.walled(walled), "a slab didn't stop someone in the air");
+			helper.assertTrue(asks(released, "skips.release"), "couldn't let go");
+			helper.assertFalse(asks(sprints, "skips.condition"), "asked for a condition");
+			sprints.setSprinting(true);
+		});
+		helper.runAfterDelay(11, () -> {
+			for (ServerPlayer player : List.of(hits, walled, released, sprints)) {
+				helper.assertValueEqual("0 1 0", counts(player), "events after the skip");
+				helper.getLevel().getServer().getPlayerList().remove(player);
+			}
+			helper.succeed();
+		});
+	}
+
+	// a laggy client can send both in one tick
+	@GameTest(template = "empty")
+	public static void twoSkipsInOneTick(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.moveTo(helper.absoluteVec(new Vec3(1.5, 0, 1.5)));
+		play(helper, player, "skips.two", "");
+		helper.runAfterDelay(8, () -> {
+			helper.assertTrue(asks(player, "skips.two", 0), "the first was refused");
+			helper.assertTrue(asks(player, "skips.two", 1), "the second was refused");
+			helper.assertFalse(asks(player, "skips.two", 1), "the second went twice");
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
+	}
+
+	private static boolean asks(ServerPlayer player, String animation) {
+		return asks(player, animation, 0);
+	}
+
+	private static boolean asks(ServerPlayer player, String animation, int row) {
+		Playing before = Animator.active(player).getFirst();
+		Animator.skipRow(player, id(animation), before.number(), row);
+		return Animator.active(player).getFirst().start() < before.start();
+	}
+
 	// events at 0.25, 0.6, 1 and a skips row from 0.3 to 1, at this speed ticks land on 0.24 and 0.3
 	@GameTest(template = "empty")
 	public static void aSkipKeepsWhatIsBeforeIt(GameTestHelper helper) {

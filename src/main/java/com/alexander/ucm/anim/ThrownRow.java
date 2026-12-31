@@ -93,7 +93,7 @@ public final class ThrownRow implements ThrownWeapon.Thrower {
 			// earlier actions can kill the thrower or remove the weapon
 			if (!flying(weapon)) return;
 			if (!playing.row(hitbox).canTarget(owner, target) || !struck.add(target.getId())) continue;
-			Animator.take(owner, animation, playing.number(), pass, target);
+			Animator.thrownHit(owner, animation, playing.number(), pass, target);
 			hitbox.run(owner, target, struck.size() == 1, way, strike, values, PlatformHelper.getInstance().stepBudget());
 		}
 	}

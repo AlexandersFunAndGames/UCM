@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.anim.AnimationSkip;
 import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Rows;
@@ -140,14 +141,19 @@ final class TargetPreview {
 		fight();
 	}
 
+	private List<Act> acts() {
+		return screen.rowPreview.acts().stream().filter(act -> act.rows() != null).toList();
+	}
+
 	private void fight() {
 		stands = List.of();
 		Entity attacker = screen.preview().entity();
-		List<Act> acts = screen.rowPreview.acts().stream().filter(act -> act.rows() != null).toList();
+		List<Act> acts = acts();
 		if (mobs.isEmpty() || attacker == null || acts.stream().allMatch(act -> act.rows().hitboxes().isEmpty())) {
 			fight = null;
 			tried = null;
 			fitted = false;
+			screen.rowPreview.forgetHits();
 			return;
 		}
 		EntityDimensions size = attacker.getDimensions(attacker.getPose());
@@ -160,8 +166,12 @@ final class TargetPreview {
 			LivingEntity you = PreviewMob.create(attacker.getType(), level) instanceof LivingEntity living ? living : EntityType.ZOMBIE.create(level);
 			Map<LivingEntity, Vec3> places = new LinkedHashMap<>();
 			for (int i = 0; i < mobs.size(); i++) places.put(mobs.get(i), stands.get(i));
-			fight = new Fight(acts, player, you, size, screen.mob() == null, places);
-			tried = current;
+			screen.rowPreview.forgetHits();
+			// a hit that skips changes everything after it
+			int hit = -1;
+			do fight = new Fight(acts = acts(), player, you, size, screen.mob() == null, places);
+			while (RowPreview.skips && (hit = skips(acts, hit)) >= 0);
+			tried = new Tried(acts, attacker, size, mobs, stands, current.main, current.off);
 		}
 		turn();
 		if (!screen.rowPreview.isOnHitbox()) fitted = false;
@@ -169,6 +179,25 @@ final class TargetPreview {
 			fitted = true;
 			if (!inView.getAsBoolean()) screen.fit();
 		}
+	}
+
+	// one at a time and in order, a skip uses up its hit
+	private int skips(List<Act> acts, int after) {
+		List<Act> steps = screen.rowPreview.acts();
+		Act hits = null;
+		int first = -1, index = 0;
+		for (Act act : acts) {
+			for (AnimationSkip row : act.rows().skips()) {
+				if (row.when() != AnimationSkip.When.HIT || screen.rowPreview.hit(steps.indexOf(act), row.index()) != null) continue;
+				int hit = fight.hit(act, row, after);
+				if (hit < 0 || first >= 0 && hit >= first) continue;
+				first = hit;
+				hits = act;
+				index = row.index();
+			}
+		}
+		if (hits != null) screen.rowPreview.hit(steps.indexOf(hits), index, Fight.skips(hits, first));
+		return first;
 	}
 
 	private void turn() {

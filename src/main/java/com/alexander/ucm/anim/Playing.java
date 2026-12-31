@@ -11,7 +11,7 @@ import java.util.Map;
 
 public record Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, double stoppedAt, int stopFade,
 	@Nullable ResourceLocation firstPerson, boolean model, boolean move, boolean lean, int number, double ends, double held, double until,
-	@Nullable PlayRows rows, Map<String, Float> values) {
+	@Nullable PlayRows rows, Map<String, Float> values, boolean late) {
 	public static final int MAX_SPEED = 100;
 	// the number of every charging animation, no attack or play counts up to it
 	public static final int CHARGING = Integer.MAX_VALUE;
@@ -22,7 +22,7 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 
 	public Playing(Animation animation, long start, float speed, int fadeIn, int fadeOut, @Nullable ResourceLocation firstPerson,
 		boolean model, boolean move, boolean lean, int number) {
-		this(animation, start, speed, fadeIn, fadeOut, Double.POSITIVE_INFINITY, 0, firstPerson, model, move, lean, number, Double.POSITIVE_INFINITY, 0, 0, null, Map.of());
+		this(animation, start, speed, fadeIn, fadeOut, Double.POSITIVE_INFINITY, 0, firstPerson, model, move, lean, number, Double.POSITIVE_INFINITY, 0, 0, null, Map.of(), number < 0);
 	}
 
 	public static Playing charging(Animation animation, long start, Moves.View view) {
@@ -30,11 +30,11 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 	}
 
 	public Playing with(@Nullable PlayRows rows, Map<String, Float> values) {
-		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, ends, held, until, rows, values);
+		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, ends, held, until, rows, values, late);
 	}
 
 	public Playing lasting(double ticks) {
-		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, start + ticks, held, until, rows, values);
+		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, start + ticks, held, until, rows, values, late);
 	}
 
 	public static double ticks(double seconds) {
@@ -48,7 +48,7 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 			// the shorter fade starts at the same weight
 			at -= Math.max(0, now - stoppedAt) * fade / stopFade;
 		}
-		return new Playing(animation, start, speed, fadeIn, fadeOut, at, fade, firstPerson, model, move, lean, number, ends, held, until, rows, values);
+		return new Playing(animation, start, speed, fadeIn, fadeOut, at, fade, firstPerson, model, move, lean, number, ends, held, until, rows, values, late);
 	}
 
 	// never more than one freeze behind, however often it hits
@@ -65,11 +65,16 @@ public record Playing(Animation animation, long start, float speed, int fadeIn, 
 	public Playing jump(long now, double seconds) {
 		long ticks = (long) Math.ceil((seconds - 5e-5) * 20 / speed);
 		return new Playing(animation, now - ticks, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, ends, 0, 0, rows,
-			counted(now - ticks - start));
+			counted(now - ticks - start), late);
+	}
+
+	// the player's client hears of it a round trip late
+	Playing told(boolean late) {
+		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, ends, held, until, rows, values, late);
 	}
 
 	private Playing hold(double held, double until) {
-		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, ends, held, until, rows, values);
+		return new Playing(animation, start, speed, fadeIn, fadeOut, stoppedAt, stopFade, firstPerson, model, move, lean, number, ends, held, until, rows, values, late);
 	}
 
 	// $held of a charge counts up from what it started with, so nobody has to send it again

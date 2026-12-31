@@ -24,6 +24,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 final class OpenRows {
+	private static final String HINT = "ucm.animator.rows.block.hint";
+
 	private final AnimationScreen screen;
 	@Nullable
 	private Rows.Spot picked;
@@ -182,7 +184,7 @@ final class OpenRows {
 			: RowLanes.name(screen, row);
 		JsonElement shown = before == null ? new JsonArray() : before;
 		List<LoadError> broken = errors(row).stream().filter(error -> error.path().startsWith("actions")).toList();
-		screen.show(new ActionsWindow(title, rows.file(), null, shown, rows.variables(spot), broken, actions -> {
+		screen.show(new ActionsWindow(title, rows.file(), null, HINT, shown, rows.variables(spot), broken, actions -> {
 			if (get() != rows) return false;
 			changed(() -> rows.actions(spot, actions));
 			return true;
@@ -193,7 +195,7 @@ final class OpenRows {
 		Rows rows = get();
 		Rows.Row row = picked();
 		Component title = Component.translatable("ucm.animator.rows.block.title", RowLanes.name(screen, row), field);
-		screen.show(new ActionsWindow(title, rows.file(), type, now, variables(), List.of(), written -> {
+		screen.show(new ActionsWindow(title, rows.file(), type, row.spot().kind() == Rows.Kind.SKIPS ? HINT + ".skip" : HINT, now, variables(), List.of(), written -> {
 			if (get() != rows) return false;
 			done.accept(written);
 			return true;

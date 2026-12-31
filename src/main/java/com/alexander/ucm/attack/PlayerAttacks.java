@@ -21,6 +21,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -195,13 +196,20 @@ public final class PlayerAttacks {
 		return Math.min(SLACK + latency(player) / 100, MAX_SLACK);
 	}
 
-	// server starts are negative and reach the client a round trip late
 	public static int lateSlack(Player player, Playing playing) {
-		return slack(player) + (playing.number() < 0 ? roundTrip(player) : 0);
+		return slack(player) + (playing.late() ? roundTrip(player) : 0);
 	}
 
 	public static boolean grounded(Player player) {
 		return player.onGround() || player.isInLiquid() || !player.level().noCollision(player, player.getBoundingBox().expandTowards(0, -1.5, 0));
+	}
+
+	public static boolean walled(Player player) {
+		AABB box = player.getBoundingBox();
+		// stairs and slabs are no wall, except in the air where nobody steps up
+		double step = player.onGround() ? player.maxUpStep() : 0.01;
+		AABB around = box.inflate(0.5, 0, 0.5).setMinY(Math.min(box.minY + step, box.maxY - 0.1));
+		return !player.level().noCollision(player, around);
 	}
 
 	public static void request(Player player, ResourceLocation id, int sequence, int held, int played) {

@@ -37,6 +37,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -720,7 +721,7 @@ class CoreTests {
 		assertNotNull(scripts.animation(id("jab")), "the animation didn't load");
 		assertEquals(List.of(new AnimationStop(0, 0.5F, 1, Move.Trigger.USE), new AnimationStop(9, 0, 0.4F, Move.Trigger.KEY_4)),
 			scripts.animationStops().get(id("slam")), "stops rows that are fine");
-		assertEquals(List.of(new AnimationSkip(7, 0.2F, 0.8F)), scripts.animationSkips().get(id("slam")), "skips rows that are fine");
+		assertEquals(List.of(new AnimationSkip(7, 0.2F, 0.8F, AnimationSkip.When.LAND)), scripts.animationSkips().get(id("slam")), "skips rows that are fine");
 		assertEquals(List.of(new AnimationCarry(0.3F, 0.6F)), scripts.animationCarries().get(id("slam")), "carry rows that are fine");
 		assertEquals(List.of(new AnimationStop(0, 0.2F, 1, Move.Trigger.CLICK)), scripts.animationStops().get(id("wave")), "one row without a list");
 		assertEquals(1, scripts.animationWindows().get(id("slam")).size(), "the window next to them");
@@ -733,6 +734,38 @@ class CoreTests {
 		assertEquals(scripts.animationStops(), AnimationStop.load(sent, spots), "stops rows on the client");
 		assertEquals(scripts.animationSkips(), AnimationSkip.load(sent, spots), "skips rows on the client");
 		assertEquals(scripts.animationCarries(), AnimationCarry.load(sent, spots), "carry rows on the client");
+	}
+
+	@Test
+	void skipTriggers() {
+		Scripts scripts = load("animations/slam", """
+			{
+				"format_version": "1.8.0",
+				"animations": {"animation.slam": {"animation_length": 1, "bones": {}}},
+				"ucm": {"animation.slam": {"values": {"ready": false}, "skips": [
+					{"from": 0, "to": 1, "when": "hit"},
+					{"from": 0, "to": 1, "when": "wall"},
+					{"from": 0, "to": 1, "when": "release"},
+					{"from": 0, "to": 1, "when": "$ready"},
+					{"from": 0, "to": 1, "when": {"type": "get", "property": "is_sprinting", "of": "$this"}},
+					{"from": 0, "to": 1, "when": "block"},
+					{"from": 0, "to": 1, "when": 3},
+					{"from": 0, "to": 1, "when": {"type": "nothing_like_it"}},
+					{"from": 0, "to": 1, "when": "$missing"}
+				]}}
+			}""");
+		String skips = "ucm.animation.slam.skips";
+		assertEquals(List.of(skips + "[5].when", skips + "[6].when", skips + "[7].when", skips + "[8].when"),
+			scripts.errors().stream().map(error -> error.path().replaceAll("(when).*", "$1")).sorted().toList(), () -> "errors: " + scripts.errors());
+		assertEquals(List.of(AnimationSkip.When.HIT, AnimationSkip.When.WALL, AnimationSkip.When.RELEASE, AnimationSkip.When.BLOCK, AnimationSkip.When.BLOCK,
+			AnimationSkip.When.BLOCK, AnimationSkip.When.BLOCK), scripts.animationSkips().get(id("slam")).stream().map(AnimationSkip::when).toList());
+		assertEquals(2, scripts.skipConditions().get(id("slam")).size(), "conditions that work");
+
+		Map<Where, Animation> spots = new HashMap<>();
+		JsonElement client = AnimationRows.forClients(scripts.animationFiles().get(id("animations/slam")));
+		assertFalse(client.toString().contains("is_sprinting"), "a condition was sent");
+		Animations.load(Map.of(id("animations/slam"), client), new ArrayList<>(), new HashMap<>(), spots);
+		assertEquals(scripts.animationSkips(), AnimationSkip.load(Map.of(id("animations/slam"), client), spots), "skips rows on the client");
 	}
 
 	@Test

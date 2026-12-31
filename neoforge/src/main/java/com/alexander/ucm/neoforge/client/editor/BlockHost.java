@@ -37,6 +37,10 @@ interface BlockHost {
 		return null;
 	}
 
+	default String hint() {
+		return "ucm.animator.rows.block.hint";
+	}
+
 	default void readOnlyMenu(TreeBuilder.Menu menu) {
 	}
 
