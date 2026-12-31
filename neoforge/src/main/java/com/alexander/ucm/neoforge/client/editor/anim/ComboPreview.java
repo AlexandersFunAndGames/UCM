@@ -140,12 +140,14 @@ final class ComboPreview {
 
 	void edit() {
 		if (!active()) return;
+		if (elsewhere()) screen.playback.hush();
 		editing = true;
 		name.setDisplay(false);
 	}
 
 	private void pick(List<Attack> path) {
 		screen.play(false);
+		screen.playback.hush();
 		combo = path;
 		fit();
 		steps = null;

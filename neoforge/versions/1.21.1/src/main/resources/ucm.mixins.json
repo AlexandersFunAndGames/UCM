@@ -90,6 +90,8 @@
     "RenderLayerMixin",
     "RenderTypeMixin",
     "SlimeOuterLayerMixin",
+    "SoundEngineAccessor",
+    "SoundManagerAccessor",
     "TextureStateAccessor",
     "TimerMixin",
     "TintedModelMixin",

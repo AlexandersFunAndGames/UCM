@@ -3,6 +3,8 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.mixin.SoundEngineAccessor;
+import com.alexander.ucm.mixin.SoundManagerAccessor;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -11,11 +13,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
+import com.mojang.blaze3d.audio.Channel;
 import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.ChannelAccess;
+import net.minecraft.client.sounds.SoundEngine;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
@@ -23,6 +28,7 @@ import net.minecraft.sounds.SoundEvent;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 final class Playback {
 	private static final List<Float> SPEEDS = List.of(1F, 0.5F, 0.25F, 0.1F);
@@ -37,6 +43,8 @@ final class Playback {
 	private long lastFrame;
 	private final List<SoundInstance> sounding = new ArrayList<>();
 	private float heard;
+	// where a pause left its sounds waiting
+	private float held = Float.NaN;
 
 	Playback(AnimationScreen screen) {
 		this.screen = screen;
@@ -73,10 +81,11 @@ final class Playback {
 
 	void time(float seconds) {
 		screen.combo.stop();
-		time = seconds;
+		jump(seconds);
 	}
 
 	void jump(float seconds) {
+		if (seconds != time) hush();
 		time = seconds;
 	}
 
@@ -106,14 +115,28 @@ final class Playback {
 		if (playing && !on) time = Math.min(Timeline.snap(time, 0.025F), screen.length());
 		if (on && combo) screen.combo.resume();
 		else if (on && time >= screen.length()) time = 0;
-		// just before, so a sound right at the start is heard
-		if (on && !playing) heard = time - 0.0001F;
-		if (!on) hush();
+		if (on && !playing) {
+			if (time == held) {
+				channels(Channel::unpause);
+				// back to before the snap, or a sound in between plays twice
+				if (!combo) time = heard;
+			} else {
+				if (!Float.isNaN(held)) hush();
+				// just before, so a sound right at the start is heard
+				heard = time - 0.0001F;
+			}
+			held = Float.NaN;
+		} else if (!on && playing) {
+			channels(Channel::pause);
+			held = time;
+		}
 		playing = on;
 		play.setText(on ? "ucm.animator.pause" : "ucm.animator.play");
 	}
 
 	void frame() {
+		// the game resumes every sound when one of its screens closes
+		if (!Float.isNaN(held)) channels(Channel::pause);
 		long now = Util.getMillis();
 		if (playing && screen.combo.active()) {
 			if (!screen.combo.advance((now - lastFrame) / 1000F * speed, repeat)) {
@@ -163,5 +186,14 @@ final class Playback {
 	void hush() {
 		sounding.forEach(Minecraft.getInstance().getSoundManager()::stop);
 		sounding.clear();
+		held = Float.NaN;
+	}
+
+	private void channels(Consumer<Channel> change) {
+		SoundEngine engine = ((SoundManagerAccessor) Minecraft.getInstance().getSoundManager()).ucm$soundEngine();
+		for (SoundInstance sound : sounding) {
+			ChannelAccess.ChannelHandle channel = ((SoundEngineAccessor) engine).ucm$channels().get(sound);
+			if (channel != null) channel.execute(change);
+		}
 	}
 }
