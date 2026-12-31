@@ -7,8 +7,9 @@ import com.alexander.ucm.editor.anim.BladeKeys;
 import com.alexander.ucm.editor.anim.BladeKeys.Stretch;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.alexander.ucm.neoforge.client.anim.BladeSampler;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -44,17 +45,19 @@ final class Aim extends MoveHandle {
 		return screen.mob() == null && !screen.inFirstPerson() && !item.isEmpty() && !(item.getItem() instanceof BlockItem);
 	}
 
-	void on(boolean picked) {
-		on = picked;
+	void flip() {
+		on = !on;
 		screen.refreshValues();
 	}
 
-	void refresh(Toggle toggle) {
+	void refresh(Button button) {
 		Clip clip = screen.clip();
 		formula = clip != null && Stream.of(arm(), item())
 			.anyMatch(bone -> clip.hasFormula(bone, Kind.ROTATION) || clip.hasFormula(bone, Kind.POSITION));
-		toggle.setOn(on && !formula, false).setActive(!formula && screen.canEdit()).setDisplay(canShow());
-		toggle.style(s -> s.tooltips(Component.translatable(formula ? "ucm.animator.blade.formula" : "ucm.animator.blade.tooltip")));
+		Themes.mark(button, on && !formula);
+		button.setActive(!formula && screen.canEdit()).setDisplay(canShow());
+		button.style(s -> s.tooltips(Component.translatable("ucm.animator.blade"),
+			Component.translatable(formula ? "ucm.animator.blade.formula" : "ucm.animator.blade.tooltip")));
 	}
 
 	boolean isOn() {

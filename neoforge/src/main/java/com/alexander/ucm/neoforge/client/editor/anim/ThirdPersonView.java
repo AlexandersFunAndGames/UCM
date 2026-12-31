@@ -13,12 +13,12 @@ import com.alexander.ucm.move.Move;
 import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
+import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.client.scene.WorldSceneRenderer;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
@@ -509,19 +509,30 @@ final class ThirdPersonView extends SceneEditor {
 		fit(size());
 	}
 
-	UIElement spaceButton() {
-		Button button = new Button();
-		button.setText("ucm.animator.space.local").setOnClick(e -> {
-			boolean world = transformGizmo.getSpace() == TransformGizmo.Space.LOCAL;
-			transformGizmo.setSpace(world ? TransformGizmo.Space.GLOBAL : TransformGizmo.Space.LOCAL);
-			button.setText(world ? "ucm.animator.space.world" : "ucm.animator.space.local");
+	Button spaceButton() {
+		Button button = Stage.iconButton(Stage.icon(() -> transformGizmo.getSpace() == TransformGizmo.Space.LOCAL ? "axes_local" : "axes_world",
+			() -> false), e -> {
+			boolean local = transformGizmo.getSpace() == TransformGizmo.Space.LOCAL;
+			transformGizmo.setSpace(local ? TransformGizmo.Space.GLOBAL : TransformGizmo.Space.LOCAL);
+			spaceTooltip((Button) e.currentElement);
 		});
-		return button.style(s -> s.tooltips(Component.translatable("ucm.animator.space.tooltip")));
+		spaceTooltip(button);
+		return button;
 	}
 
-	UIElement trailToggle() {
-		return new Toggle().setText("ucm.animator.trail").setOn(true, false).setOnToggleChanged(on -> trail = on).layout(l -> l.width(46))
-			.style(s -> s.tooltips(Component.translatable("ucm.animator.trail.tooltip")));
+	private void spaceTooltip(Button button) {
+		String space = transformGizmo.getSpace() == TransformGizmo.Space.LOCAL ? "local" : "world";
+		button.style(s -> s.tooltips(Component.translatable("ucm.animator.space." + space), Component.translatable("ucm.animator.space.tooltip")));
+	}
+
+	Button trailButton() {
+		Button button = Stage.iconButton(Stage.icon(() -> "trail", () -> trail), e -> {
+			trail = !trail;
+			Themes.mark((Button) e.currentElement, trail);
+		});
+		Themes.mark(button, trail);
+		button.style(s -> s.tooltips(Component.translatable("ucm.animator.trail"), Component.translatable("ucm.animator.trail.tooltip")));
+		return button;
 	}
 
 	@Override

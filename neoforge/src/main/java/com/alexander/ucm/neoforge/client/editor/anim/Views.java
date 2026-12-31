@@ -5,7 +5,6 @@ import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.client.scene.WorldSceneRenderer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Scene;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -13,16 +12,14 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Tuple;
-import dev.vfyjxf.taffy.style.FlexDirection;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 final class Views {
 	private static final List<FlatView> PICKED = List.of(FlatView.FRONT, FlatView.SIDE, FlatView.TOP);
@@ -32,7 +29,6 @@ final class Views {
 	private final AnimationScreen screen;
 	private final ThirdPersonView view;
 	private final Scene scene;
-	private final Map<FlatView, Button> buttons = new LinkedHashMap<>();
 	@Nullable
 	private FlatView flat;
 	@Nullable
@@ -44,27 +40,26 @@ final class Views {
 		this.scene = scene;
 	}
 
-	UIElement buttons() {
-		UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW));
-		for (FlatView picked : PICKED) {
-			Button button = new Button();
-			button.setText(name(picked)).setOnClick(e -> look(picked));
-			button.style(s -> s.tooltips(Component.translatable(name(picked) + ".tooltip")));
-			button.setId("view_" + picked.name().toLowerCase(Locale.ROOT));
-			buttons.put(picked, button);
-			row.addChild(button);
-		}
-		return row;
-	}
-
-	private static String name(FlatView view) {
+	static String name(FlatView view) {
 		return "ucm.animator.view." + view.name().toLowerCase(Locale.ROOT);
 	}
 
 	void look(FlatView picked) {
-		flat = FlatView.next(flat, picked);
+		show(FlatView.next(flat, picked));
+	}
+
+	void show(FlatView picked) {
+		flat = picked;
 		scene.useOrtho(true).setCameraYawAndPitch(flat.yaw, flat.pitch);
-		mark();
+	}
+
+	void orbit(float x, float y) {
+		perspective();
+		scene.setCameraYawAndPitch((scene.getRotationYaw() + x + 360) % 360, Mth.clamp(scene.getRotationPitch() + y, -89.9F, 89.9F));
+	}
+
+	Vector3f facing() {
+		return FlatView.facing(scene.getRotationYaw(), scene.getRotationPitch());
 	}
 
 	boolean isFlat() {
@@ -75,15 +70,6 @@ final class Views {
 		if (flat == null) return;
 		flat = null;
 		scene.useOrtho(false);
-		mark();
-	}
-
-	private void mark() {
-		buttons.forEach((picked, button) -> {
-			boolean on = flat != null && PICKED.get(flat.ordinal() / 2) == picked;
-			button.setText(name(on ? flat : picked));
-			Themes.mark(button, on);
-		});
 	}
 
 	// ldlib sizes its ortho box without the aspect ratio or any depth
@@ -128,12 +114,17 @@ final class Views {
 				RowPreview.stays = !RowPreview.stays;
 				screen.refreshValues();
 			});
+		open(items, new Vector2f(event.x, event.y));
+	}
+
+	Menu<Tuple<IGuiTexture, Component>, Runnable> open(TreeBuilder.Menu items, Vector2f spot) {
 		Menu<Tuple<IGuiTexture, Component>, Runnable> built = new Menu<>(items.build(), TreeBuilder.Menu::uiProvider);
 		built.setHoverTextureProvider(Themes::menuHover).setOnNodeClicked(TreeBuilder.Menu::handle).setOnClose(() -> menu = null);
 		UIElement root = view.getModularUI().ui.rootElement;
-		Vector2f at = root.worldToLocalLayoutOffset(new Vector2f(event.x, event.y));
+		Vector2f at = root.worldToLocalLayoutOffset(spot);
 		root.addChild(built.layout(l -> l.left(at.x).top(at.y)));
 		menu = built;
+		return built;
 	}
 
 	boolean pressed(int key) {
