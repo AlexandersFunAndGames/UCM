@@ -11,6 +11,7 @@ import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.neoforge.EditorAddPayload;
 import com.alexander.ucm.neoforge.EditorCheckPayload;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.EditorUsersPayload;
 import com.alexander.ucm.neoforge.EditorLoadPayload;
 import com.alexander.ucm.neoforge.EditorRenamePayload;
 import com.alexander.ucm.neoforge.EditorSavePayload;
@@ -251,7 +252,13 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	@Override
+	public void users(EditorUsersPayload answer) {
+		fileOps.deleteAnimations(answer);
+	}
+
+	@Override
 	public void result(int batch, EditorFiles.Result result) {
+		if (result.ok() && result.message().equals("ucm.editor.deleted")) EditorClient.forget(result.id());
 		refreshTree();
 		status.setText(FileLabels.result(result, tree, renaming));
 		boolean added = assets.added(result);

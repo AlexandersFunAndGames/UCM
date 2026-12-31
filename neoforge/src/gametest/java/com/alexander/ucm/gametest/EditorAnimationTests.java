@@ -518,4 +518,60 @@ public class EditorAnimationTests {
 			})
 			.thenSucceed();
 	}
+
+	private static final String DELETED_JSON = """
+		{"format_version": "1.8.0", "animations": {
+			"animation.editor_gone": {"animation_length": 1, "bones": {"head": {"rotation": [10, 0, 0]}}},
+			"animation.editor_stays": {"animation_length": 2, "bones": {"body": {"rotation": ["math.sin(1)", 0, 0]}}}},
+		"ucm": {"animation.editor_gone": {"carry": [{"from": 0.25, "to": 0.5}]},
+			"animation.editor_stays": {"carry": [{"from": 0.5, "to": 1}]}}}""";
+
+	@GameTest(template = "empty", batch = "ucm_editor_delete", timeoutTicks = 300)
+	public static void deleteAnimation(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		String id = "ucmgametest:animations/editor_delete", user = "ucmgametest:events/editor_delete_user";
+		AtomicReference<Boolean> ready = EditorTests.addPack(server, "ucm_delete", Map.of(
+			"data/ucmgametest/ucm/animations/editor_delete.json", DELETED_JSON,
+			"data/ucmgametest/ucm/events/editor_delete_user.json", """
+				{"trigger": "entity_tick", "actions": [{"type": "play_animation", "of": "$this", "animation": "ucmgametest:editor_gone"}]}"""));
+		Path pack = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_delete");
+		Path file = pack.resolve("data/ucmgametest/ucm/animations/editor_delete.json");
+		Path kept = pack.getParent().resolveSibling("ucm_deleted/ucm_delete/data/ucmgametest/ucm/animations/editor_delete.json");
+		JsonObject before = JsonParser.parseString(DELETED_JSON).getAsJsonObject();
+		AtomicReference<EditorFiles.Result> deleted = new AtomicReference<>();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> {
+				List<EditorFiles.Result> refused = new ArrayList<>();
+				EditorFiles.delete(player, "file/ucm_delete", id, "animation.editor_gone", refused::add);
+				EditorFiles.delete(server, "file/ucm_delete", "ucmgametest:animations/../../../x", "animation.editor_gone", refused::add);
+				EditorFiles.delete(server, "file/ucm_delete", id, "animation.nope", refused::add);
+				helper.assertValueEqual(List.of("ucm.editor.no_permission", "ucm.editor.bad_id", "ucm.editor.not_found"),
+					refused.stream().map(EditorFiles.Result::message).toList(), "reject messages");
+				helper.assertValueEqual(before, JsonParser.parseString(EditorTests.read(file)), "file after refusals");
+				helper.assertValueEqual(List.of(user), EditorFiles.users(server, id, "animation.editor_gone"), "users");
+				EditorFiles.delete(server, "file/ucm_delete", id, "animation.editor_gone", deleted::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(deleted.get() != null, "waiting for the delete reload"))
+			.thenExecute(() -> {
+				helper.assertValueEqual("ucm.editor.deleted", deleted.get().message(), "message");
+				JsonObject expected = before.deepCopy();
+				expected.getAsJsonObject("animations").remove("animation.editor_gone");
+				expected.getAsJsonObject("ucm").remove("animation.editor_gone");
+				helper.assertValueEqual(expected, JsonParser.parseString(EditorTests.read(file)), "file without the animation");
+				helper.assertValueEqual(before, JsonParser.parseString(EditorTests.read(kept)), "kept copy");
+				helper.assertTrue(Scripts.current().animation(ResourceLocation.parse("ucmgametest:editor_gone")) == null, "still loaded");
+				helper.assertTrue(Scripts.current().animation(ResourceLocation.parse("ucmgametest:editor_stays")) != null, "other one is gone");
+				deleted.set(null);
+				EditorFiles.delete(server, "file/ucm_delete", id, "animation.editor_stays", deleted::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(deleted.get() != null, "waiting for the last delete"))
+			.thenExecute(() -> {
+				helper.assertTrue(deleted.get().ok(), "last delete failed: " + deleted.get().message());
+				helper.assertFalse(Files.exists(file), "empty file is still there");
+				player.discard();
+			})
+			.thenSucceed();
+	}
 }

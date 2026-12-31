@@ -11,6 +11,7 @@ import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.store.DataKey;
 import com.alexander.ucm.store.DataTypes;
 import com.alexander.ucm.store.Table;
+import com.google.common.collect.Sets;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -717,13 +718,26 @@ public final class EditorFiles {
 		return out.toString();
 	}
 
+	public static List<String> users(MinecraftServer server, String id, String name) {
+		return isSafe(id, ANIMATIONS) ? FileUsers.animation(server, ResourceLocation.parse(id), name) : List.of();
+	}
+
 	public static void delete(ServerPlayer player, String pack, String id, Consumer<Result> reply) {
-		if (allowed(player)) delete(player.server, pack, id, reply);
+		delete(player, pack, id, "", reply);
+	}
+
+	// name picks one animation of a file, "" deletes the whole file
+	public static void delete(ServerPlayer player, String pack, String id, String name, Consumer<Result> reply) {
+		if (allowed(player)) delete(player.server, pack, id, name, reply);
 		else reply.accept(denied(id));
 	}
 
-	public static void delete(MinecraftServer server, String packId, String id, Consumer<Result> reply) {
-		if (!isSafe(id, FOLDERS)) {
+	public static void delete(MinecraftServer server, String pack, String id, Consumer<Result> reply) {
+		delete(server, pack, id, "", reply);
+	}
+
+	public static void delete(MinecraftServer server, String packId, String id, String name, Consumer<Result> reply) {
+		if (!isSafe(id, name.isEmpty() ? Sets.union(FOLDERS, ANIMATIONS) : ANIMATIONS)) {
 			reply.accept(fail(server, id, "ucm.editor.bad_id"));
 			return;
 		}
@@ -751,22 +765,9 @@ public final class EditorFiles {
 				return;
 			}
 		}
-		Path path = target(pack, file);
-		try {
-			if (!Files.exists(path) || !inside(pack, path)) {
-				reply.accept(fail(server, id, "ucm.editor.not_in_pack"));
-				return;
-			}
-			SoundEvents sounds = new SoundEvents(pack);
-			sounds.removed(file);
-			Path spot = EditorPacks.deletedSpot(pack, path);
-			sounds.save(() -> Files.move(path, spot), () -> Files.move(spot, path));
-		} catch (SoundEvents.Refused e) {
-			reply.accept(fail(server, id, e.getMessage()));
-			return;
-		} catch (IOException e) {
-			Constants.LOGGER.warn("Couldn't delete UCM file {}", path, e);
-			reply.accept(fail(server, id, "ucm.editor.io_failed"));
+		String refused = EditorPacks.remove(pack, file, name);
+		if (refused != null) {
+			reply.accept(fail(server, id, refused));
 			return;
 		}
 		String deleted = DamageFiles.isDamageType(file.getPath()) ? "ucm.editor.damage_type.deleted" : "ucm.editor.deleted";

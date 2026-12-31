@@ -160,8 +160,9 @@ class FileTree extends TreeList<TreeNode<String, EditorFiles.File>> {
 	boolean pressed(int key) {
 		if (key != GLFW.GLFW_KEY_F2 && key != GLFW.GLFW_KEY_DELETE || getSelected().isEmpty()) return false;
 		EditorFiles.File file = getSelected().iterator().next().getContent();
-		if (!FileMenu.changes(file)) return false;
-		if (key == GLFW.GLFW_KEY_F2) screen.fileOps.rename(file.id());
+		boolean rename = key == GLFW.GLFW_KEY_F2;
+		if (rename ? !FileMenu.changes(file) : !FileMenu.deletes(file)) return false;
+		if (rename) screen.fileOps.rename(file.id());
 		else screen.fileOps.delete(file.id());
 		return true;
 	}

@@ -3,11 +3,14 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
+import com.alexander.ucm.neoforge.client.editor.FileMenu;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
@@ -36,7 +39,7 @@ final class Picker extends SearchList {
 	private final UIElement tabs = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(2));
 	private final Map<Filter, Button> filters = new EnumMap<>(Filter.class);
 	private Filter filter = Filter.ALL;
-	private final Button previous = new Button(), next = new Button(), create = new Button(), duplicate = new Button();
+	private final Button previous = new Button(), next = new Button(), create = new Button(), duplicate = new Button(), delete = new Button();
 	private final Map<Button, ResourceLocation> toggles = new HashMap<>();
 	private int mobRows;
 	private List<Entry> entries = List.of();
@@ -67,9 +70,13 @@ final class Picker extends SearchList {
 			hide();
 			askCopy();
 		});
+		delete.setText("ucm.editor.delete").setOnClick(e -> {
+			hide();
+			screen.delete(screen.entry());
+		});
 		create.layout(l -> l.flexGrow(1));
 		duplicate.layout(l -> l.flexGrow(1));
-		list.addChild(new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(2)).addChildren(create, duplicate));
+		list.addChild(new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(2)).addChildren(create, duplicate, delete));
 		Button blockbench = new Button();
 		blockbench.setText("ucm.import.button").setOnClick(e -> {
 			hide();
@@ -140,6 +147,7 @@ final class Picker extends SearchList {
 	@Override
 	protected void fill() {
 		duplicate.setActive(screen.clip() != null);
+		delete.setDisplay(screen.entry() != null && screen.canDelete(screen.entry()));
 		toggles.clear();
 		tabs.setDisplay(hasTabs());
 		rows(entries, screen.mob());
@@ -172,6 +180,11 @@ final class Picker extends SearchList {
 			UIElement row = row(name, entry.id().toString(), entry.equals(screen.entry()), entry.phase() == null ? 8 : 18, () -> {
 				screen.pick(mob);
 				screen.open(entry);
+			});
+			if (mob == screen.mob()) row.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+				if (e.button != 1 || !screen.canDelete(entry)) return;
+				hide();
+				FileMenu.open(screen.getModularUI(), e, TreeBuilder.Menu.start().leaf("ucm.editor.file.delete", () -> screen.delete(entry)));
 			});
 			if (mob == screen.mob() && (screen.entry() == null || !entry.id().equals(screen.entry().id()))) row.addChild(toggle(entry.id()));
 		}

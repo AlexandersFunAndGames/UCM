@@ -5,13 +5,18 @@ import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
+import com.alexander.ucm.neoforge.EditorAskUsersPayload;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.EditorDeletePayload;
 import com.alexander.ucm.neoforge.EditorSectionPayload;
+import com.alexander.ucm.neoforge.EditorUsersPayload;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.Corners;
+import com.alexander.ucm.neoforge.client.editor.Asks;
 import com.alexander.ucm.neoforge.client.editor.BlockWindow;
 import com.alexander.ucm.neoforge.client.editor.Divider;
 import com.alexander.ucm.neoforge.client.editor.EditorWindow;
+import com.alexander.ucm.neoforge.client.editor.FileOps;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.alexander.ucm.neoforge.client.editor.Motion;
 import com.alexander.ucm.neoforge.client.editor.PackPicker;
@@ -43,6 +48,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.Tuple;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
 
@@ -100,6 +106,8 @@ public class AnimationScreen extends FittedScreen {
 	final Playback playback = new Playback(this);
 	private final History history = new History(this);
 	private boolean discarded;
+	@Nullable
+	private Clip deleting;
 
 	private AnimationScreen(UIElement root) {
 		super(root, Component.translatable("ucm.animator.title"));
@@ -375,6 +383,48 @@ public class AnimationScreen extends FittedScreen {
 		thirdPerson.fitRows();
 	}
 
+	// false for a mob's built in animations and packs that can't be changed
+	boolean canDelete(Entry doomed) {
+		if (!drafts.canOpen(doomed.id())) return false;
+		Clip clip = drafts.clip(doomed.id());
+		String file = clip.file().toString();
+		return clip.isNew() || EditorClient.files.stream().anyMatch(listed -> listed.editable() && listed.id().equals(file));
+	}
+
+	void delete(Entry doomed) {
+		if (saving.busy()) {
+			say(Component.translatable("ucm.editor.busy"));
+			return;
+		}
+		Clip clip = drafts.clip(doomed.id());
+		if (!clip.isNew()) {
+			PacketDistributor.sendToServer(new EditorAskUsersPayload(clip.file().toString(), clip.name()));
+			return;
+		}
+		// never saved, there's nothing on the server
+		Component message = Component.translatable("ucm.animator.delete.new.confirm", clip.animation().id().getPath());
+		show(Asks.confirm(message, "ucm.editor.delete", () -> deleted(clip.animation().id())));
+	}
+
+	@Override
+	public void users(EditorUsersPayload answer) {
+		Clip clip = drafts.clips().stream()
+			.filter(open -> open.file().toString().equals(answer.id()) && open.name().equals(answer.name())).findFirst().orElse(null);
+		if (clip == null || asking()) return;
+		String pack = EditorClient.files.stream().filter(listed -> listed.id().equals(answer.id())).findFirst().orElseThrow().pack();
+		Component asked = Component.translatable("ucm.animator.delete.confirm", clip.animation().id().getPath(), PackPicker.name(pack, false));
+		show(Asks.confirm(FileOps.usedBy(asked, answer.users()), "ucm.editor.delete", () -> {
+			deleting = clip;
+			PacketDistributor.sendToServer(new EditorDeletePayload(pack, answer.id(), answer.name()));
+		}));
+	}
+
+	private void deleted(ResourceLocation id) {
+		drafts.forget(id);
+		if (entry != null && entry.id().equals(id)) entry = null;
+		reload();
+	}
+
 	Pose pose(boolean eyes) {
 		float time = time();
 		Animation shown = entry == null ? null : drafts.shown(entry.id());
@@ -540,6 +590,12 @@ public class AnimationScreen extends FittedScreen {
 
 	@Override
 	public void result(int batch, EditorFiles.Result result) {
+		if (batch == 0 && deleting != null && result.id().equals(deleting.file().toString())) {
+			if (result.ok()) deleted(deleting.animation().id());
+			deleting = null;
+			say(Component.translatable(result.message()));
+			return;
+		}
 		Component said = saving.result(batch, result);
 		if (said != null) say(said);
 	}

@@ -387,6 +387,18 @@ final class Drafts {
 		return open;
 	}
 
+	Collection<Clip> clips() {
+		return clips.values();
+	}
+
+	void forget(ResourceLocation id) {
+		Clip gone = clips.remove(id);
+		rows.remove(id);
+		posed.remove(id);
+		if (gone != null) waiting.remove(gone);
+		if (removed != null && removed.animation().id().equals(id)) removed = null;
+	}
+
 	static ResourceLocation inPack(String path) {
 		return ResourceLocation.fromNamespaceAndPath(PackPicker.namespace(), path);
 	}

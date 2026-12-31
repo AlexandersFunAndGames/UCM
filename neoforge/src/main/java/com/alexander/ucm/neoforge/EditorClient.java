@@ -66,6 +66,9 @@ public final class EditorClient {
 		default void source(EditorFiles.Source source) {
 		}
 
+		default void users(EditorUsersPayload answer) {
+		}
+
 		default void section(EditorSectionPayload answer) {
 		}
 
@@ -176,6 +179,16 @@ public final class EditorClient {
 		if (entities.equals(aiNames.entities())) return;
 		aiNames = new EditorAiNamesPayload(entities, NO_NAMES);
 		if (!entities.isEmpty()) PacketDistributor.sendToServer(new EditorAskAiNamesPayload(entities));
+	}
+
+	static void users(EditorUsersPayload answer) {
+		if (listener != null) listener.users(answer);
+	}
+
+	// a deleted file's drafts and undo steps would bring it back
+	public static void forget(String file) {
+		DRAFTS.removeIf(draft -> draft.file().toString().equals(file));
+		HISTORY.removeIf(draft -> draft.file().toString().equals(file));
 	}
 
 	static void result(int batch, EditorFiles.Result result) {

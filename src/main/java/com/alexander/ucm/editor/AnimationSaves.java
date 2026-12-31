@@ -63,6 +63,19 @@ final class AnimationSaves {
 		});
 	}
 
+	// null when it was the last one
+	@Nullable
+	static JsonObject without(JsonObject root, String name) {
+		JsonObject animations = root.getAsJsonObject("animations");
+		animations.remove(name);
+		if (animations.isEmpty()) return null;
+		if (root.get("ucm") instanceof JsonObject rows) {
+			rows.remove(name);
+			if (rows.isEmpty()) root.remove("ucm");
+		}
+		return root;
+	}
+
 	private static void copyMissing(JsonObject source, JsonObject root, JsonObject from, JsonObject to) {
 		copyEvents(source, root, from.keySet().stream().filter(other -> !to.has(other)).toList());
 		for (String other : from.keySet()) {

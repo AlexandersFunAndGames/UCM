@@ -1,17 +1,26 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.editor.DamageFiles;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.editor.TagFiles;
 import com.alexander.ucm.editor.model.ScriptFile;
+import com.alexander.ucm.neoforge.EditorAskUsersPayload;
 import com.alexander.ucm.neoforge.EditorDeletePayload;
 import com.alexander.ucm.neoforge.EditorRenamePayload;
+import com.alexander.ucm.neoforge.EditorUsersPayload;
+import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-record FileOps(EditorScreen screen) {
+import java.util.List;
+import java.util.stream.Collectors;
+
+public record FileOps(EditorScreen screen) {
 	void rename(String from) {
 		screen.blockView.flush();
 		if (screen.waiting() || !screen.tree.has(from)) return;
@@ -40,9 +49,32 @@ record FileOps(EditorScreen screen) {
 
 	void delete(String fileId) {
 		if (screen.waiting() || !screen.tree.has(fileId)) return;
-		EditorDeletePayload delete = new EditorDeletePayload(screen.tree.file(fileId).pack(), fileId);
+		// animations get asked about first, to name the files that play them
+		if (ResourceLocation.parse(fileId).getPath().startsWith("animations/")) {
+			PacketDistributor.sendToServer(new EditorAskUsersPayload(fileId, ""));
+			return;
+		}
+		EditorDeletePayload delete = new EditorDeletePayload(screen.tree.file(fileId).pack(), fileId, "");
 		Component message = Component.translatable("ucm.editor.delete.confirm", fileId, PackPicker.name(delete.pack(), false));
 		screen.confirm(message, "ucm.editor.delete", () -> PacketDistributor.sendToServer(delete));
+	}
+
+	void deleteAnimations(EditorUsersPayload answer) {
+		if (screen.waiting() || !screen.tree.has(answer.id())) return;
+		EditorDeletePayload delete = new EditorDeletePayload(screen.tree.file(answer.id()).pack(), answer.id(), "");
+		JsonElement json = ClientAnimations.files().get(ResourceLocation.parse(answer.id()));
+		String names = json instanceof JsonObject file && file.get("animations") instanceof JsonObject animations
+			? animations.keySet().stream().map(Animations::path).collect(Collectors.joining(", ")) : "";
+		Component message = usedBy(Component.translatable("ucm.editor.delete.animations.confirm", answer.id(),
+			PackPicker.name(delete.pack(), false), names), answer.users());
+		screen.confirm(message, "ucm.editor.delete", () -> PacketDistributor.sendToServer(delete));
+	}
+
+	public static Component usedBy(Component message, List<String> users) {
+		if (users.isEmpty()) return message;
+		String named = String.join(", ", users.subList(0, Math.min(users.size(), 8)));
+		if (users.size() > 8) named += ", ...";
+		return Component.translatable("ucm.editor.delete.used", message, named);
 	}
 
 	void duplicate(String fileId) {

@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 final class FileUsers {
@@ -76,6 +77,26 @@ final class FileUsers {
 		});
 		users.sort(null);
 		return users;
+	}
+
+	// name "" means every animation in the file
+	static List<String> animation(MinecraftServer server, ResourceLocation file, String name) {
+		Map<ResourceLocation, JsonElement> files = EditorFiles.parsed(server, Sets.union(EditorFiles.FOLDERS, EditorFiles.ANIMATIONS));
+		if (!(files.get(file) instanceof JsonObject own) || !(own.get("animations") instanceof JsonObject animations)) return List.of();
+		Set<String> names = name.isEmpty() ? Set.copyOf(animations.keySet()) : Set.of(name);
+		Set<String> paths = names.stream().map(Animations::path).collect(Collectors.toSet());
+		Set<String> ids = paths.stream().map(path -> file.getNamespace() + ":" + path).collect(Collectors.toSet());
+		// its own rows don't count
+		names.forEach(gone -> {
+			animations.remove(gone);
+			if (own.get("ucm") instanceof JsonObject rows) rows.remove(gone);
+		});
+		// scripts can leave out ucm:
+		String field = file.getNamespace().equals(Constants.MOD_ID) ? "animation" : null;
+		return files.entrySet().stream()
+			.filter(entry -> mentions(entry.getValue(), ids, null, null, JsonNull.INSTANCE)
+				|| paths.stream().anyMatch(path -> mentions(entry.getValue(), Set.of(), field, null, new JsonPrimitive(path))))
+			.map(entry -> entry.getKey().toString()).filter(id -> id.length() <= EditorFiles.MAX_ID).sorted().toList();
 	}
 
 	// the game drops a whole tag when a required entry is missing

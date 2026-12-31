@@ -342,6 +342,37 @@ public final class EditorPacks {
 		});
 	}
 
+	// name picks one animation of a file, "" moves the whole file away
+	@Nullable
+	static String remove(Path pack, ResourceLocation file, String name) {
+		Path path = EditorFiles.target(pack, file);
+		try {
+			if (!Files.exists(path) || !EditorFiles.inside(pack, path)) return "ucm.editor.not_in_pack";
+			JsonObject rest = null;
+			if (!name.isEmpty()) {
+				JsonObject root = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+				if (!(root.get("animations") instanceof JsonObject animations) || !animations.has(name)) return "ucm.editor.not_found";
+				rest = AnimationSaves.without(root, name);
+			}
+			SoundEvents sounds = new SoundEvents(pack);
+			sounds.removed(file);
+			Path spot = deletedSpot(pack, path);
+			if (rest == null) sounds.save(() -> Files.move(path, spot), () -> Files.move(spot, path));
+			else {
+				Files.copy(path, spot);
+				EditorFiles.write(pack, file, EditorFiles.pretty(rest));
+			}
+		} catch (JsonParseException | IllegalStateException e) {
+			return "ucm.editor.bad_json";
+		} catch (SoundEvents.Refused e) {
+			return e.getMessage();
+		} catch (IOException e) {
+			Constants.LOGGER.warn("Couldn't delete UCM file {}", path, e);
+			return "ucm.editor.io_failed";
+		}
+		return null;
+	}
+
 	// same place in ucm_deleted as in its pack, numbered when the name is taken
 	static Path deletedSpot(Path pack, Path file) throws IOException {
 		Path spot = pack.getParent().resolveSibling("ucm_deleted").resolve(pack.getFileName()).resolve(pack.relativize(file));

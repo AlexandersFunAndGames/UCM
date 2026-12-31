@@ -50,7 +50,7 @@ public final class Asks {
 		return ask;
 	}
 
-	static Dialog confirm(Component message, String action, Runnable onConfirm) {
+	public static Dialog confirm(Component message, String action, Runnable onConfirm) {
 		Dialog ask = choice(message, action, onConfirm);
 		ask.addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> ask.close()));
 		return ask;
