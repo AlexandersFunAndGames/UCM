@@ -148,12 +148,13 @@ class NewKinds extends Dialog {
 
 	private void askAnimation() {
 		IdSearch mob = mobs();
-		Switch play = new Switch().setOn(true, false);
+		Switch play = new Switch();
 		Label about = new Label();
 		about.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		about.setText("ucm.editor.start.animation.play").layout(l -> l.flex(1));
 		UIElement playRow = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4))
 			.addChildren(play, about);
+		playRow.setDisplay(false);
 		NewThing ask = new NewThing("ucm.editor.start.animation", "ucm.editor.start.animation.hint", name -> {
 			if (!mob.isKnown()) return noMob();
 			ResourceLocation id = ResourceLocation.parse(inPack(name));
@@ -164,13 +165,12 @@ class NewKinds extends Dialog {
 			EditorFiles.Edit goal = play.isOn() ? new EditorFiles.Edit(inPack("goals/" + name), "", Starters.playing(mob.getValue(), id), "null") : null;
 			EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(mob.getValue()));
 			screen.leave(() -> StartAnimator.animation(type, name, goal));
-		}, EditorScreen.field("ucm.editor.start.mob", mob), playRow);
+		}, EditorScreen.field("ucm.editor.start.mob", mob), NewFile.advanced(playRow), playRow);
 		ask.addButton(new Button().setText("ucm.import.button").setOnClick(e -> {
 			ask.close();
 			screen.importBlockbench();
 		}));
 		play.setOnSwitchChanged(on -> ask.check());
-		playRow.addEventListener(UIEvents.TICK, e -> playRow.setId(play.isOn() && ask.isReady() ? "new_play" : ""));
 		ask.setId("new_animation");
 		show(ask, mob, "");
 	}

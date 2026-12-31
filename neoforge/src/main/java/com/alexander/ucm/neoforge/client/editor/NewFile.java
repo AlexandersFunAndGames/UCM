@@ -16,7 +16,6 @@ import java.util.function.Consumer;
 
 class NewFile extends Dialog {
 	private final Button create = new Button();
-	private boolean advanced;
 
 	NewFile(String folder, Consumer<String> onCreate) {
 		setTitle("ucm.editor.new.folder." + folder);
@@ -49,15 +48,6 @@ class NewFile extends Dialog {
 
 		UIElement hidden = EditorScreen.field("ucm.editor.new.namespace", namespace);
 		hidden.setDisplay(false);
-		Button fold = new Button().setText("ucm.editor.advanced").addPreIcon(Themes.DOWN);
-		fold.layout(l -> l.width(84));
-		fold.setOnClick(e -> {
-			advanced = !advanced;
-			hidden.setDisplay(advanced);
-			fold.removeChild(fold.getChildren().getFirst());
-			fold.addPreIcon(advanced ? Themes.UP : Themes.DOWN);
-		});
-
 		Runnable done = () -> {
 			close();
 			onCreate.accept(namespace.getValue() + ":" + folder + "/" + EditorFiles.name(name.getValue()));
@@ -67,10 +57,23 @@ class NewFile extends Dialog {
 		addContent(pack);
 		addContent(EditorScreen.field("ucm.editor.new.name", name));
 		addContent(file);
-		addContent(fold);
+		addContent(advanced(hidden));
 		addContent(hidden);
 		addButton(create);
 		addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> close()));
+	}
+
+	// the button that shows and hides what's under it, which starts hidden
+	static Button advanced(UIElement hidden) {
+		Button fold = new Button().setText("ucm.editor.advanced").addPreIcon(Themes.DOWN);
+		fold.layout(l -> l.width(84));
+		fold.setOnClick(e -> {
+			boolean open = !hidden.isDisplayed();
+			hidden.setDisplay(open);
+			fold.removeChild(fold.getChildren().getFirst());
+			fold.addPreIcon(open ? Themes.UP : Themes.DOWN);
+		});
+		return fold;
 	}
 
 	@Nullable

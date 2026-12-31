@@ -10,7 +10,6 @@ import java.util.stream.Stream;
 
 public record GuideStep(String chapter, String name, Need needs, BiPredicate<Showing, Showing> done, List<String> outline, @Nullable Link link) {
 	private static final List<String> NEW_PACK = List.of("pack_create", "pack_name"), NEW_THING = List.of("new_create", "new_name");
-	private static final List<String> NEW_ANIMATION = List.of("new_play", "new_create", "new_name");
 	private static final List<String> IF_START = List.of("block_search", "start_end"), IF_ACTIONS = List.of("block_search", "actions_end");
 	private static final List<String> CHANCE = List.of("@if.condition", "@if.condition.a", "@if.condition.b"), THEN = List.of("@if.then_end");
 	private static final List<String> STORE = List.of("@store.key", "block_search", "actions_end");
@@ -48,7 +47,7 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		end("smarter", null),
 		new GuideStep("animation", "card", Need.START_PAGE, (start, now) -> now.asking().equals("new_animation") || isNew(now),
 			List.of("kind_animations", "new_file")),
-		new GuideStep("animation", "name", Need.NEW_ANIMATION, (start, now) -> isNew(now), NEW_ANIMATION),
+		new GuideStep("animation", "name", Need.NEW_ANIMATION, (start, now) -> isNew(now), NEW_THING),
 		new GuideStep("animation", "key", Need.ANIMATION, (start, now) -> now.animation() && now.motion().keys() > 0, List.of("add_key")),
 		new GuideStep("animation", "time", Need.ANIMATION, (start, now) -> now.animation() && now.motion().time() > 0 && !now.motion().held(), List.of("ruler")),
 		new GuideStep("animation", "pose", Need.ANIMATION, (start, now) -> now.animation() && now.motion().times() > 1 && !now.motion().held(), List.of("axis_x")),

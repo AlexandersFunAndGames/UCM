@@ -413,8 +413,9 @@ public class AnimationScreen extends FittedScreen {
 		if (clip == null || asking()) return;
 		String pack = EditorClient.files.stream().filter(listed -> listed.id().equals(answer.id())).findFirst().orElseThrow().pack();
 		Component asked = Component.translatable("ucm.animator.delete.confirm", clip.animation().id().getPath(), PackPicker.name(pack, false));
-		show(Asks.confirm(FileOps.usedBy(asked, answer.users()), "ucm.editor.delete", () -> {
+		show(Asks.confirm(FileOps.usedBy(asked, answer), "ucm.editor.delete", () -> {
 			deleting = clip;
+			answer.goals().forEach(EditorClient::forget);
 			PacketDistributor.sendToServer(new EditorDeletePayload(pack, answer.id(), answer.name()));
 		}));
 	}
@@ -584,6 +585,15 @@ public class AnimationScreen extends FittedScreen {
 	}
 
 	@Override
+	public void source(EditorFiles.Source source) {
+		if (inspector.play.arrived(source)) refreshValues();
+	}
+
+	boolean saving() {
+		return saving.busy();
+	}
+
+	@Override
 	public void section(EditorSectionPayload answer) {
 		rows.arrived(answer);
 	}
@@ -596,6 +606,7 @@ public class AnimationScreen extends FittedScreen {
 			say(Component.translatable(result.message()));
 			return;
 		}
+		if (batch == 0 && inspector.play.result(result)) return;
 		Component said = saving.result(batch, result);
 		if (said != null) say(said);
 	}

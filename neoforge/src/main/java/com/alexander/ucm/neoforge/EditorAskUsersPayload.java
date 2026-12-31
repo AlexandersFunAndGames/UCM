@@ -21,7 +21,8 @@ public record EditorAskUsersPayload(String id, String name) implements CustomPac
 	public void handle(IPayloadContext context) {
 		ServerPlayer player = (ServerPlayer) context.player();
 		List<String> users = EditorFiles.allowed(player) ? EditorFiles.users(player.server, id, name) : List.of();
-		context.reply(new EditorUsersPayload(id, name, users));
+		List<String> goals = EditorFiles.allowed(player) ? EditorFiles.starterGoals(player.server, id, name) : List.of();
+		context.reply(new EditorUsersPayload(id, name, users, goals));
 	}
 
 	@Override

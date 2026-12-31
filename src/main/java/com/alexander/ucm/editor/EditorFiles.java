@@ -765,7 +765,10 @@ public final class EditorFiles {
 				return;
 			}
 		}
+		// has to be read before the animation is gone
+		List<ResourceLocation> goals = file.getPath().startsWith("animations/") ? FileUsers.starterGoals(server, file, name) : List.of();
 		String refused = EditorPacks.remove(pack, file, name);
+		if (refused == null) goals.forEach(goal -> EditorPacks.remove(pack, goal, ""));
 		if (refused != null) {
 			reply.accept(fail(server, id, refused));
 			return;
@@ -773,6 +776,10 @@ public final class EditorFiles {
 		String deleted = DamageFiles.isDamageType(file.getPath()) ? "ucm.editor.damage_type.deleted" : "ucm.editor.deleted";
 		reload(server, toReload(file, packId), () -> reply.accept(new Result(id, true, deleted, errors(file), list(server), List.of())),
 			() -> reply.accept(fail(server, id, "ucm.editor.reload_failed")));
+	}
+
+	public static List<String> starterGoals(MinecraftServer server, String id, String name) {
+		return isSafe(id, ANIMATIONS) ? FileUsers.starterGoals(server, ResourceLocation.parse(id), name).stream().map(ResourceLocation::toString).toList() : List.of();
 	}
 
 	public static void rename(ServerPlayer player, String from, String to, Consumer<Result> reply) {

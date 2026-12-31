@@ -60,6 +60,7 @@ final class Inspector extends UIElement {
 	private final TextField length = new TextField();
 	private final Selector<Animation.Loop> loop = new Dropdown<>();
 	private final Toggle override = new Toggle();
+	final PlaySwitch play;
 	private final Selector<String> poseMode = new Dropdown<>();
 	private final UIElement poseModeRow;
 	private final float[] shown = new float[3];
@@ -73,6 +74,7 @@ final class Inspector extends UIElement {
 	Inspector(AnimationScreen screen, Aim aim) {
 		this.screen = screen;
 		this.aim = aim;
+		play = new PlaySwitch(screen);
 		layout(l -> l.widthPercent(100).gapAll(3));
 		UIElement tabs = kindTabs();
 		noHandles.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
@@ -93,7 +95,7 @@ final class Inspector extends UIElement {
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
 		addChildren(refused, formula, testValues, several, easingRow(), keyRow(),
 			poseModeRow, blade, hinge,
-			animation, animationRow(), loopRow(), override, poseRow());
+			animation, animationRow(), loopRow(), override, play, poseRow());
 	}
 
 	private UIElement kindTabs() {
@@ -415,6 +417,7 @@ final class Inspector extends UIElement {
 		loop.setSelected(screen.animation().loop(), false);
 		override.setDisplay(clip != null && screen.animation().copyOf() == null);
 		override.setOn(screen.animation().override(), false);
+		play.refresh();
 		if (!length.isFocused()) length.setText(Clip.text(screen.animation().length()), false);
 	}
 }

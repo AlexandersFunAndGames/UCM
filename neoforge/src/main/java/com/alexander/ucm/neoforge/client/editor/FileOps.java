@@ -7,6 +7,7 @@ import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.editor.TagFiles;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.neoforge.EditorAskUsersPayload;
+import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorDeletePayload;
 import com.alexander.ucm.neoforge.EditorRenamePayload;
 import com.alexander.ucm.neoforge.EditorUsersPayload;
@@ -66,15 +67,22 @@ public record FileOps(EditorScreen screen) {
 		String names = json instanceof JsonObject file && file.get("animations") instanceof JsonObject animations
 			? animations.keySet().stream().map(Animations::path).collect(Collectors.joining(", ")) : "";
 		Component message = usedBy(Component.translatable("ucm.editor.delete.animations.confirm", answer.id(),
-			PackPicker.name(delete.pack(), false), names), answer.users());
-		screen.confirm(message, "ucm.editor.delete", () -> PacketDistributor.sendToServer(delete));
+			PackPicker.name(delete.pack(), false), names), answer);
+		screen.confirm(message, "ucm.editor.delete", () -> {
+			answer.goals().forEach(EditorClient::forget);
+			PacketDistributor.sendToServer(delete);
+		});
 	}
 
-	public static Component usedBy(Component message, List<String> users) {
-		if (users.isEmpty()) return message;
-		String named = String.join(", ", users.subList(0, Math.min(users.size(), 8)));
-		if (users.size() > 8) named += ", ...";
-		return Component.translatable("ucm.editor.delete.used", message, named);
+	public static Component usedBy(Component message, EditorUsersPayload answer) {
+		List<String> users = answer.users();
+		if (!users.isEmpty()) {
+			String named = String.join(", ", users.subList(0, Math.min(users.size(), 8)));
+			if (users.size() > 8) named += ", ...";
+			message = Component.translatable("ucm.editor.delete.used", message, named);
+		}
+		if (answer.goals().isEmpty()) return message;
+		return Component.translatable("ucm.editor.delete.goals", message, String.join(", ", answer.goals()));
 	}
 
 	void duplicate(String fileId) {

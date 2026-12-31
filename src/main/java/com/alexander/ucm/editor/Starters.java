@@ -4,10 +4,15 @@ import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
+
+import java.util.Set;
 
 public final class Starters {
 	public static String of(String folder) {
@@ -105,6 +110,25 @@ public final class Starters {
 					{"type": "play_animation", "of": "$this", "animation": "%s"}
 				]
 			}""".formatted(mob, animation);
+	}
+
+	// false once somebody changed the goal playing() made
+	public static boolean untouched(String json, String mob, ResourceLocation animation) {
+		JsonElement goal;
+		try {
+			goal = JsonParser.parseString(json);
+		} catch (JsonParseException e) {
+			return false;
+		}
+		return goal.equals(JsonParser.parseString(playing(mob, animation)));
+	}
+
+	public static boolean plays(String json, ResourceLocation animation) {
+		try {
+			return FileUsers.mentions(JsonParser.parseString(json), Set.of(animation.toString()), null, null, JsonNull.INSTANCE);
+		} catch (JsonParseException e) {
+			return false;
+		}
 	}
 
 	public static String attack(String item, ResourceLocation animation) {

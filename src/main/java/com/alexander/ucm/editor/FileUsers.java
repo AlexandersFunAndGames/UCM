@@ -23,6 +23,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.MinecraftServer;
 
 import javax.annotation.Nullable;
@@ -97,6 +98,25 @@ final class FileUsers {
 			.filter(entry -> mentions(entry.getValue(), ids, null, null, JsonNull.INSTANCE)
 				|| paths.stream().anyMatch(path -> mentions(entry.getValue(), Set.of(), field, null, new JsonPrimitive(path))))
 			.map(entry -> entry.getKey().toString()).filter(id -> id.length() <= EditorFiles.MAX_ID).sorted().toList();
+	}
+
+	// goals the New dialog made for these animations, in the same pack and never changed
+	static List<ResourceLocation> starterGoals(MinecraftServer server, ResourceLocation file, String name) {
+		List<Resource> copies = EditorFiles.stack(server, file);
+		if (copies.isEmpty() || !(EditorFiles.parse(file, copies.getLast()) instanceof JsonObject own)
+			|| !(own.get("animations") instanceof JsonObject animations)) return List.of();
+		List<ResourceLocation> goals = new ArrayList<>();
+		for (String each : name.isEmpty() ? animations.keySet() : Set.of(name)) {
+			ResourceLocation animation = file.withPath(Animations.path(each));
+			ResourceLocation goal = animation.withPrefix("goals/");
+			List<Resource> stack = EditorFiles.stack(server, goal);
+			if (stack.isEmpty() || !stack.getLast().sourcePackId().equals(copies.getLast().sourcePackId())) continue;
+			if (!(EditorFiles.parse(goal, stack.getLast()) instanceof JsonObject json) || !(json.get("entities") instanceof JsonPrimitive entities)) continue;
+			ResourceLocation mob = ResourceLocation.tryParse(entities.getAsString());
+			if (mob != null && file.getPath().equals("animations/" + mob.getPath())
+				&& Starters.untouched(json.toString(), entities.getAsString(), animation)) goals.add(goal);
+		}
+		return goals;
 	}
 
 	// the game drops a whole tag when a required entry is missing
@@ -264,7 +284,7 @@ final class FileUsers {
 		return bare.equals(after) || after instanceof JsonArray list && list.contains(bare);
 	}
 
-	private static boolean mentions(@Nullable JsonElement json, Set<String> ids, @Nullable String field, @Nullable IdKind kind, JsonElement bare) {
+	static boolean mentions(@Nullable JsonElement json, Set<String> ids, @Nullable String field, @Nullable IdKind kind, JsonElement bare) {
 		if (json instanceof JsonObject object) return object.entrySet().stream()
 			.anyMatch(entry -> ids.contains(entry.getKey()) || entry.getKey().equals(field) && entry.getValue().equals(bare) && (kind == null || kind == keyKind(object))
 				|| mentions(entry.getValue(), ids, field, kind, bare));

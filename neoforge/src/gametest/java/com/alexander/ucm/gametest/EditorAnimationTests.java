@@ -8,6 +8,7 @@ import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.molang.MolangContext;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.editor.anim.MobAttack;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.EditorErrorsPayload;
@@ -571,6 +572,55 @@ public class EditorAnimationTests {
 				helper.assertTrue(deleted.get().ok(), "last delete failed: " + deleted.get().message());
 				helper.assertFalse(Files.exists(file), "empty file is still there");
 				player.discard();
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = "empty", batch = "ucm_editor_play", timeoutTicks = 300)
+	public static void playWhileAggressive(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		String file = "ucmgametest:animations/husk", goal = "ucmgametest:goals/editor_wave";
+		ResourceLocation animation = ResourceLocation.parse("ucmgametest:editor_wave");
+		String starter = Starters.playing("minecraft:husk", animation);
+		AtomicReference<Boolean> ready = EditorTests.addPack(server, "ucm_play", Map.of("data/ucmgametest/ucm/animations/husk.json",
+			"{\"format_version\": \"1.8.0\", \"animations\": {\"animation.editor_wave\": {}, \"animation.editor_nod\": {}}}"));
+		Path pack = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("ucm_play");
+		Path written = pack.resolve("data/ucmgametest/ucm/goals/editor_wave.json");
+		Path kept = pack.getParent().resolveSibling("ucm_deleted/ucm_play/data/ucmgametest/ucm/goals/editor_wave.json");
+		AtomicReference<EditorFiles.Result> result = new AtomicReference<>();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(ready.get() != null, "waiting for the pack"))
+			.thenExecute(() -> EditorFiles.save(server, "file/ucm_play", goal, starter, "null", result::set))
+			.thenWaitUntil(() -> helper.assertTrue(result.get() != null, "waiting for the save"))
+			.thenExecute(() -> {
+				helper.assertTrue(result.get().ok() && result.get().errors().isEmpty(), "save failed: " + result.get());
+				helper.assertTrue(Scripts.current().goals().stream().anyMatch(loaded -> loaded.file().equals(ResourceLocation.parse(goal))), "goal not loaded");
+				String changed = starter.replace("\"priority\": 5", "\"priority\": 6");
+				helper.assertTrue(Starters.untouched(starter, "minecraft:husk", animation), "starter counts as changed");
+				helper.assertFalse(Starters.untouched(changed, "minecraft:husk", animation), "changed goal counts as untouched");
+				helper.assertTrue(Starters.plays(changed, animation), "changed goal plays it");
+				helper.assertFalse(Starters.plays(changed, animation.withPath("editor_nod")), "plays the other one");
+				helper.assertValueEqual(List.of(goal), EditorFiles.starterGoals(server, file, "animation.editor_wave"), "goals of the animation");
+				helper.assertValueEqual(List.of(), EditorFiles.starterGoals(server, file, "animation.editor_nod"), "goals of the other one");
+				result.set(null);
+				EditorFiles.delete(server, "file/ucm_play", goal, result::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(result.get() != null, "waiting for the goal delete"))
+			.thenExecute(() -> {
+				helper.assertFalse(Files.exists(written), "goal is still there");
+				helper.assertTrue(Files.exists(kept), "no copy of the goal");
+				result.set(null);
+				EditorFiles.save(server, "file/ucm_play", goal, starter, "null", result::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(result.get() != null, "waiting for the second save"))
+			.thenExecute(() -> {
+				result.set(null);
+				EditorFiles.delete(server, "file/ucm_play", file, "animation.editor_wave", result::set);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(result.get() != null, "waiting for the animation delete"))
+			.thenExecute(() -> {
+				helper.assertTrue(result.get().ok(), "delete failed: " + result.get().message());
+				helper.assertFalse(Files.exists(written), "goal stayed after its animation");
 			})
 			.thenSucceed();
 	}
