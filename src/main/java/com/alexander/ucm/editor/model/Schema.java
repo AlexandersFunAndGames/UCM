@@ -223,7 +223,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	public List<Completion> complete(Cursor cursor) {
 		String typed = cursor.prefix().toLowerCase(Locale.ROOT);
 		return all(cursor).stream()
-			.map(c -> Map.entry(Completion.rank(typed, c.desc() == null ? "" : c.desc().getString(), c.name(), c.label().getString()), c))
+			.map(c -> Map.entry(Completion.rank(typed, "", c.name(), c.label().getString()), c))
 			.filter(e -> e.getKey() < 4)
 			.sorted(Comparator.comparingInt(Map.Entry<Integer, Completion>::getKey))
 			.map(Map.Entry::getValue)
@@ -607,8 +607,10 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		}).toList();
 	}
 
+	@Nullable
 	private static Component desc(String key, ResourceLocation id) {
 		Component from = Completion.from(id);
+		if (!Language.getInstance().has(key + ".desc")) return from;
 		MutableComponent desc = Component.translatable(key + ".desc");
 		return from == null ? desc : desc.append("\n").append(from);
 	}

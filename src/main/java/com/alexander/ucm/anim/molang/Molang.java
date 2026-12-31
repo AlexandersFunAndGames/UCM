@@ -90,6 +90,13 @@ public final class Molang {
 		return 0;
 	}
 
+	public Timing timing() {
+		MolangContext context = new MolangContext();
+		if (variables > 0) context.clearVariables(variables);
+		if (globals > 0) context.bindGlobals(globals);
+		return Timing.of(this, context);
+	}
+
 	public List<MolangNode> statements() {
 		return List.of(statements);
 	}

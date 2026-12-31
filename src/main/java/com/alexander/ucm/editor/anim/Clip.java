@@ -165,6 +165,36 @@ public final class Clip extends Draft {
 		return new float[] {out.x / kind.factor(0), out.y / kind.factor(1), out.z / kind.factor(2)};
 	}
 
+	public boolean hasFormulas() {
+		return tracks().stream().anyMatch(track -> hasFormula(track.bone, track.kind));
+	}
+
+	public LoopLength.Fit loopLength(List<Rows.Row> rows) {
+		List<LoopLength.Formula> formulas = new ArrayList<>();
+		float last = 0;
+		for (Track track : tracks()) {
+			for (Map.Entry<Float, JsonElement> key : parsed(track.bone, track.kind).entrySet()) {
+				collectFormulas(key.getValue(), track, formulas);
+				last = Math.max(last, key.getKey());
+			}
+		}
+		for (Rows.Row row : rows) {
+			switch (row.spot().kind()) {
+				case HITBOXES, EVENTS, EFFECTS, MOVEMENT -> last = Math.max(last, row.to());
+				default -> {
+				}
+			}
+		}
+		return LoopLength.of(file(), formulas, last);
+	}
+
+	private static void collectFormulas(JsonElement value, Track track, List<LoopLength.Formula> into) {
+		if (value instanceof JsonArray array) array.forEach(axis -> collectFormulas(axis, track, into));
+		else if (value instanceof JsonObject key) {
+			for (String side : List.of("pre", "post", "vector")) if (key.has(side)) collectFormulas(key.get(side), track, into);
+		} else if (isFormula(value)) into.add(new LoopLength.Formula(track.bone, track.kind, value.getAsString()));
+	}
+
 	public String[] formulas(String bone, Kind kind, float time) {
 		String[] formulas = new String[3];
 		TreeMap<Float, JsonElement> keys = parsed(bone, kind);

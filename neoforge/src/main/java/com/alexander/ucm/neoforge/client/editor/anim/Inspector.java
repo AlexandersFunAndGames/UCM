@@ -6,6 +6,8 @@ import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.anim.molang.MolangException;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.editor.anim.LoopLength;
+import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
@@ -52,7 +54,7 @@ final class Inspector extends UIElement {
 	private final NumberRow[] axes = new NumberRow[3];
 	private final EasingPicker easing = new EasingPicker();
 	private final Button key = new Button(), reset = new Button(), testValues = new Button();
-	private final Button arc, pastePose, keyPose;
+	private final Button arc, pastePose, keyPose, fit;
 	private final UIElement blade;
 	private final HingePanel hinge;
 	private final TextField length = new TextField();
@@ -85,6 +87,8 @@ final class Inspector extends UIElement {
 		keyPose = action("pose.key", screen::keyPose);
 		hinge = new HingePanel(screen);
 		poseModeRow = poseModeRow();
+		fit = action("length.fit", this::fitLength);
+		fit.layout(l -> l.flexGrow(0)).setId("fit_length");
 		Label animation = new Label();
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
 		addChildren(refused, formula, testValues, several, easingRow(), keyRow(),
@@ -184,7 +188,29 @@ final class Inspector extends UIElement {
 		override.style(s -> s.tooltips(Component.translatable("ucm.animator.override.tooltip")));
 		override.layout(l -> l.widthPercent(100));
 		AnimationScreen.wrap(override);
-		return row().addChildren(name("length"), length);
+		return row().addChildren(name("length"), length, fit);
+	}
+
+	private void fitLength() {
+		Clip clip = screen.clip();
+		Rows rows = screen.rows.get();
+		LoopLength.Fit found = clip.loopLength(rows == null ? List.of() : rows.rows());
+		if (found.problem() != null) {
+			screen.say(refusal(found));
+			return;
+		}
+		if (screen.asksForCopy()) return;
+		clip.endDrag();
+		screen.changed(() -> clip.length(found.seconds()));
+		screen.say(Component.translatable("ucm.animator.length.fit.done", Clip.text(screen.animation().length())));
+	}
+
+	private static Component refusal(LoopLength.Fit found) {
+		String key = "ucm.animator.length.fit." + found.problem().name().toLowerCase(Locale.ROOT);
+		LoopLength.Formula formula = found.formula();
+		if (formula == null) return Component.translatable(key);
+		return Component.translatable(key, Preview.name(formula.bone()),
+			Component.translatable("ucm.animator." + formula.kind().key()), found.read());
 	}
 
 	private UIElement loopRow() {
@@ -382,6 +408,8 @@ final class Inspector extends UIElement {
 		pastePose.setActive(screen.canEdit() && !screen.boneKeys.copiedRow());
 		keyPose.setActive(screen.canEdit());
 		length.setActive(screen.canEdit());
+		fit.setDisplay(clip != null && clip.hasFormulas());
+		fit.setActive(screen.canEdit());
 		loop.setActive(screen.canEdit());
 		override.setActive(screen.canEdit());
 		loop.setSelected(screen.animation().loop(), false);

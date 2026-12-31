@@ -170,7 +170,7 @@ class AiForm {
 			SuggestField field = suggesting(AiNames::goals, taken);
 			column.addChild(adder(field, "set_priority", "ucm.editor.ai.set_priority.add", name -> change("set_priority", map -> {
 				List<Integer> normal = EditorClient.aiNames.names().priorities().get(name);
-					if (!map.has(name)) map.addProperty(name, normal == null ? 0 : normal.getFirst());
+				if (!map.has(name)) map.addProperty(name, normal == null ? 0 : normal.getFirst());
 			})));
 		}
 		return column;

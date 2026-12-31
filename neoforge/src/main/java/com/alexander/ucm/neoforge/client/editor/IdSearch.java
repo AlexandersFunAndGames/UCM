@@ -16,6 +16,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
@@ -202,7 +203,8 @@ public class IdSearch extends SearchComponent<String> {
 					: Component.translatable("ucm.editor.header.entities.entry", shortName(id), itemName(id));
 				case PROPERTY -> {
 					ResourceLocation key = Parser.id(id);
-					if (key != null) DESCRIPTIONS.put(id, Component.translatable("ucm.property." + key.getNamespace() + "." + key.getPath() + ".desc").getString());
+					String desc = key == null ? null : "ucm.property." + key.getNamespace() + "." + key.getPath() + ".desc";
+					if (desc != null && Language.getInstance().has(desc)) DESCRIPTIONS.put(id, Component.translatable(desc).getString());
 					yield key == null ? Component.literal(id)
 						: Component.translatableWithFallback("ucm.property." + key.getNamespace() + "." + key.getPath(), id);
 				}

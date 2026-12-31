@@ -232,6 +232,10 @@ public class AiEditTests {
 		// lambda class names change every start
 		helper.assertTrue(villager.stream().noneMatch(name -> name.contains("$$")), "villager behaviors " + villager);
 		helper.assertTrue(AiNames.of(helper.getLevel(), List.of("#minecraft:raiders")).goals().contains("RangedCrossbowAttackGoal"), "a tag's members");
+		AiNames husk = AiNames.of(helper.getLevel(), List.of("minecraft:husk"));
+		String lunge = id("goals/husk_lunge").toString();
+		helper.assertTrue(husk.goals().contains(lunge), "UCM goals " + husk.goals());
+		helper.assertValueEqual(List.of(1), husk.priorities().get(lunge), "a UCM goal's priority");
 		helper.assertValueEqual(new AiNames(List.of(), List.of(), Map.of()),
 			AiNames.of(helper.getLevel(), List.of("minecraft:arrow", "minecraft:player", "nope:nope")), "names without a mob");
 		helper.succeed();

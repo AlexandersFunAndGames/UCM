@@ -168,8 +168,9 @@ public final class ScriptFile {
 			case EVENT -> spots.putIfAbsent("actions", null);
 			case FUNCTION -> {
 				if (!spots.containsKey("value")) {
+					Slot result = spots.remove("result");
 					spots.putIfAbsent("body", null);
-					spots.putIfAbsent("result", null);
+					spots.put("result", result);
 				}
 			}
 			case OVERRIDE -> spots.putIfAbsent("replace", null);

@@ -1,6 +1,7 @@
 package com.alexander.ucm.ai;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.data.Scripts;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -32,6 +33,10 @@ public record AiNames(List<String> goals, List<String> behaviors, Map<String, Li
 		Map<String, Set<Integer>> goals = new TreeMap<>();
 		entities.stream().flatMap(AiNames::types).distinct().filter(DefaultAttributes::hasSupplier).limit(MAX_MOBS).forEach(type -> {
 			if (!(create(type, level) instanceof Mob mob)) return;
+			// UCM's own only get added once a mob is in the world
+			for (GoalScript script : Scripts.current().goals(type)) {
+				if (script.activity == null) goals.computeIfAbsent(script.file().toString(), name -> new LinkedHashSet<>()).add(script.priority);
+			}
 			Stream.of(mob.goalSelector, mob.targetSelector).flatMap(selector -> selector.getAvailableGoals().stream())
 				.forEach(wrapped -> goals.computeIfAbsent(AiEdit.name(wrapped.getGoal()), name -> new LinkedHashSet<>()).add(wrapped.getPriority()));
 			for (AiEdit.Listed listed : AiEdit.behaviors(mob)) {
