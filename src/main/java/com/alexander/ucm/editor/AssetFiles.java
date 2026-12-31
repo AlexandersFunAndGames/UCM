@@ -65,6 +65,7 @@ public final class AssetFiles {
 
 	static void write(Path path, byte[] bytes, SoundEvents sounds) throws IOException {
 		Path uploaded = path.resolveSibling(path.getFileName() + ".tmp");
+		FolderMirror.keep(path);
 		try {
 			Files.write(uploaded, bytes);
 			sounds.save();

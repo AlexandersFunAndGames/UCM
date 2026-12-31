@@ -21,19 +21,13 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.stream.JsonWriter;
-import net.minecraft.SharedConstants;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
-import net.minecraft.server.packs.PathPackResources;
-import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackRepository;
-import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.level.DataPackConfig;
@@ -58,7 +52,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -77,10 +70,6 @@ public final class EditorFiles {
 		"particles", "effects", "states", "weapons", "textures", "sounds", "lang", "damage_type");
 	static final Set<String> ANIMATIONS = Set.of("animations");
 	static boolean saving;
-	private static final Map<Map.Entry<Path, PackType>, Overlays> OVERLAYS = new ConcurrentHashMap<>();
-
-	private record Overlays(long changed, List<String> names) {
-	}
 
 	public record File(String id, String pack, boolean editable, int errors, long changed, Map<String, String> params, Map<String, Long> packs, String returns) {
 		public File(String id, String pack, boolean editable, int errors, long changed, Map<String, String> params, Map<String, Long> packs) {
@@ -102,11 +91,23 @@ public final class EditorFiles {
 	public record Source(String id, String json, boolean editable, List<LoadError> errors, String others, List<LoadError> failures) {
 	}
 
-	public record Result(String id, boolean ok, String message, List<LoadError> errors, List<File> files, List<String> used) {
+	public record Result(String id, boolean ok, String message, List<LoadError> errors, List<File> files, List<String> used, List<PackMirrors.State> copied) {
+		public Result(String id, boolean ok, String message, List<LoadError> errors, List<File> files, List<String> used) {
+			this(id, ok, message, errors, files, used, List.of());
+		}
+
+		public Result copied(List<PackMirrors.State> copied) {
+			return new Result(id, ok, message, errors, files, used, copied);
+		}
 	}
 
 	public static boolean allowed(ServerPlayer player) {
 		return player.hasPermissions(2) || player.server.isSingleplayerOwner(player.getGameProfile());
+	}
+
+	private static boolean editing(ServerPlayer player) {
+		PackMirrors.by(player);
+		return allowed(player);
 	}
 
 	public static boolean isScript(ResourceLocation id) {
@@ -116,6 +117,7 @@ public final class EditorFiles {
 	public static void reset() {
 		saving = false;
 		EditorPacks.importing = false;
+		PackMirrors.reset();
 	}
 
 	public static List<File> list(MinecraftServer server) {
@@ -290,7 +292,7 @@ public final class EditorFiles {
 			IoSupplier<InputStream> file = pack.getResource(type, location);
 			// these packs have the data overlays, the client picks its own for assets
 			if (type == PackType.CLIENT_RESOURCES) {
-				Path live = livePath(packDir(server, pack.packId()), type, location);
+				Path live = EditorPacks.livePath(packDir(server, pack.packId()), type, location);
 				if (Files.isRegularFile(live)) file = IoSupplier.create(live);
 			}
 			if (file != null) stack.add(new Resource(pack, file));
@@ -316,7 +318,7 @@ public final class EditorFiles {
 	}
 
 	public static void add(ServerPlayer player, String pack, String id, Consumer<Result> reply) {
-		if (allowed(player)) add(player.server, pack, id, reply);
+		if (editing(player)) add(player.server, pack, id, reply);
 		else reply.accept(denied(id));
 	}
 
@@ -346,7 +348,7 @@ public final class EditorFiles {
 	}
 
 	public static void save(ServerPlayer player, String pack, String id, String json, String base, Consumer<Result> reply) {
-		if (allowed(player)) save(player.server, pack, id, json, base, reply);
+		if (editing(player)) save(player.server, pack, id, json, base, reply);
 		else reply.accept(denied(id));
 	}
 
@@ -395,7 +397,7 @@ public final class EditorFiles {
 	}
 
 	public static void upload(ServerPlayer player, String pack, String id, byte[] bytes, String subtitle, String event, Consumer<Result> reply) {
-		if (allowed(player)) upload(player.server, pack, id, bytes, subtitle, event, reply);
+		if (editing(player)) upload(player.server, pack, id, bytes, subtitle, event, reply);
 		else reply.accept(denied(id));
 	}
 
@@ -412,7 +414,7 @@ public final class EditorFiles {
 	}
 
 	public static void copy(ServerPlayer player, String pack, String from, String to, Consumer<Result> reply) {
-		if (allowed(player)) copy(player.server, pack, from, to, reply);
+		if (editing(player)) copy(player.server, pack, from, to, reply);
 		else reply.accept(denied(to));
 	}
 
@@ -463,7 +465,7 @@ public final class EditorFiles {
 
 	public static void changeSound(ServerPlayer player, String pack, String id, String event, String subtitle, List<String> loaded,
 		List<String> names, Consumer<Result> reply) {
-		if (allowed(player)) changeSound(player.server, pack, id, event, subtitle, loaded, names, reply);
+		if (editing(player)) changeSound(player.server, pack, id, event, subtitle, loaded, names, reply);
 		else reply.accept(denied(id));
 	}
 
@@ -498,7 +500,7 @@ public final class EditorFiles {
 	}
 
 	public static void changeDeathMessage(ServerPlayer player, String pack, String id, String text, Consumer<Result> reply) {
-		if (allowed(player)) finish(player.server, saveDeathMessage(player.server, pack, id, text), reply);
+		if (editing(player)) finish(player.server, saveDeathMessage(player.server, pack, id, text), reply);
 		else reply.accept(denied(id));
 	}
 
@@ -533,7 +535,7 @@ public final class EditorFiles {
 	}
 
 	public static void save(ServerPlayer player, String pack, List<Edit> edits, Consumer<List<Result>> reply) {
-		if (allowed(player)) save(player.server, pack, edits, reply);
+		if (editing(player)) save(player.server, pack, edits, reply);
 		else reply.accept(edits.stream().map(edit -> denied(edit.id())).toList());
 	}
 
@@ -586,31 +588,7 @@ public final class EditorFiles {
 	}
 
 	static Path target(Path pack, ResourceLocation file) {
-		return livePath(pack, AssetFiles.isAsset(file.getPath()) ? PackType.CLIENT_RESOURCES : PackType.SERVER_DATA, location(file));
-	}
-
-	// an overlay with the file hides the base folder
-	private static Path livePath(Path pack, PackType type, ResourceLocation location) {
-		Path inside = Path.of(type.getDirectory(), location.getNamespace(), location.getPath());
-		for (String overlay : overlays(pack, type).reversed()) {
-			Path path = pack.resolve(overlay).resolve(inside);
-			if (Files.isRegularFile(path)) return path.normalize();
-		}
-		return pack.resolve(inside).normalize();
-	}
-
-	private static List<String> overlays(Path pack, PackType type) {
-		Path meta = pack.resolve("pack.mcmeta");
-		if (!Files.isRegularFile(meta)) return List.of();
-		long changed = meta.toFile().lastModified();
-		Map.Entry<Path, PackType> key = Map.entry(pack, type);
-		Overlays known = OVERLAYS.get(key);
-		if (known != null && known.changed() == changed) return known.names();
-		PackLocationInfo info = new PackLocationInfo(pack.getFileName().toString(), Component.empty(), PackSource.WORLD, Optional.empty());
-		Pack.Metadata read = Pack.readPackMetadata(info, new PathPackResources.PathResourcesSupplier(pack), SharedConstants.getCurrentVersion().getPackVersion(type));
-		List<String> names = read == null ? List.of() : read.overlays();
-		OVERLAYS.put(key, new Overlays(changed, names));
-		return names;
+		return EditorPacks.livePath(pack, AssetFiles.isAsset(file.getPath()) ? PackType.CLIENT_RESOURCES : PackType.SERVER_DATA, location(file));
 	}
 
 	private static ResourceLocation location(ResourceLocation file) {
@@ -639,7 +617,9 @@ public final class EditorFiles {
 		finish(server, List.of(written), results -> reply.accept(results.getFirst()));
 	}
 
-	private static void finish(MinecraftServer server, List<Written> written, Consumer<List<Result>> reply) {
+	private static void finish(MinecraftServer server, List<Written> written, Consumer<List<Result>> done) {
+		List<PackMirrors.State> copied = PackMirrors.flush(server);
+		Consumer<List<Result>> reply = results -> done.accept(results.stream().map(result -> result.copied(copied)).toList());
 		if (written.stream().allMatch(file -> file.pack() == null)) {
 			reply.accept(results(server, written));
 			return;
@@ -728,7 +708,7 @@ public final class EditorFiles {
 
 	// name picks one animation of a file, "" deletes the whole file
 	public static void delete(ServerPlayer player, String pack, String id, String name, Consumer<Result> reply) {
-		if (allowed(player)) delete(player.server, pack, id, name, reply);
+		if (editing(player)) delete(player.server, pack, id, name, reply);
 		else reply.accept(denied(id));
 	}
 
@@ -774,8 +754,9 @@ public final class EditorFiles {
 			return;
 		}
 		String deleted = DamageFiles.isDamageType(file.getPath()) ? "ucm.editor.damage_type.deleted" : "ucm.editor.deleted";
-		reload(server, toReload(file, packId), () -> reply.accept(new Result(id, true, deleted, errors(file), list(server), List.of())),
-			() -> reply.accept(fail(server, id, "ucm.editor.reload_failed")));
+		List<PackMirrors.State> copied = PackMirrors.flush(server);
+		reload(server, toReload(file, packId), () -> reply.accept(new Result(id, true, deleted, errors(file), list(server), List.of(), copied)),
+			() -> reply.accept(fail(server, id, "ucm.editor.reload_failed").copied(copied)));
 	}
 
 	public static List<String> starterGoals(MinecraftServer server, String id, String name) {
@@ -783,7 +764,7 @@ public final class EditorFiles {
 	}
 
 	public static void rename(ServerPlayer player, String from, String to, Consumer<Result> reply) {
-		if (allowed(player)) rename(player.server, from, to, reply);
+		if (editing(player)) rename(player.server, from, to, reply);
 		else reply.accept(denied(to));
 	}
 
@@ -814,10 +795,11 @@ public final class EditorFiles {
 			reply.accept(fail(server, to, refused));
 			return;
 		}
+		List<PackMirrors.State> copied = PackMirrors.flush(server);
 		reload(server, toReload(ResourceLocation.parse(from), resource.sourcePackId()),
 			() -> reply.accept(live(server, resource.sourcePackId(), to, damage ? "ucm.editor.damage_type.renamed" : "ucm.editor.renamed",
-				list(server), FileUsers.of(server, from, to))),
-			() -> reply.accept(fail(server, to, "ucm.editor.reload_failed")));
+				list(server), FileUsers.of(server, from, to)).copied(copied)),
+			() -> reply.accept(fail(server, to, "ucm.editor.reload_failed").copied(copied)));
 	}
 
 	@Nullable
@@ -838,6 +820,7 @@ public final class EditorFiles {
 			if (!inside(pack, source) || !inside(pack, path) || Files.isSymbolicLink(source)) return "ucm.editor.bad_id";
 			SoundEvents sounds = new SoundEvents(pack);
 			sounds.renamed(ResourceLocation.parse(from), file);
+			FolderMirror.keep(source, path);
 			sounds.save(() -> Files.move(source, path), () -> Files.move(path, source));
 		} catch (SoundEvents.Refused e) {
 			return e.getMessage();

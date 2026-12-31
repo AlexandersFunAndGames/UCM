@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
+import com.alexander.ucm.editor.PackMirrors;
 import com.alexander.ucm.neoforge.EditorClient;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -43,6 +44,12 @@ class ScreenPacks {
 			packSettings = new PackSettings(screen, screen.icons, listed);
 			screen.show(packSettings);
 		}, () -> screen.status.setText(Component.translatable("ucm.editor.zip.pack_gone")));
+	}
+
+	boolean mirror(PackMirrors.State state) {
+		if (packSettings == null) return false;
+		packSettings.mirror(state);
+		return packSettings.getParent() != null;
 	}
 
 	void changed(EditorPacks.Made changed) {

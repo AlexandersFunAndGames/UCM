@@ -20,7 +20,8 @@ public record EditorResultPayload(int batch, EditorFiles.Result result) implemen
 			EditorOpenPayload.FILE.apply(ByteBufCodecs.list()), EditorFiles.Result::files,
 			ByteBufCodecs.stringUtf8(EditorFiles.MAX_ID).apply(ByteBufCodecs.list()), EditorFiles.Result::used,
 			EditorFiles.Result::new), EditorResultPayload::result,
-		EditorResultPayload::new);
+		EditorMirrorStatePayload.STATE.apply(ByteBufCodecs.list()), payload -> payload.result().copied(),
+		(batch, result, copied) -> new EditorResultPayload(batch, result.copied(copied)));
 
 	public void handle(IPayloadContext context) {
 		EditorClient.result(batch, result);

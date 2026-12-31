@@ -56,7 +56,7 @@ public final class Asks {
 		return ask;
 	}
 
-	private static Dialog choice(Component message, String action, Runnable onConfirm) {
+	static Dialog choice(Component message, String action, Runnable onConfirm) {
 		Dialog ask = new Dialog();
 		ask.titleBar.setDisplay(false);
 		ask.overlay.layout(l -> l.width(220));

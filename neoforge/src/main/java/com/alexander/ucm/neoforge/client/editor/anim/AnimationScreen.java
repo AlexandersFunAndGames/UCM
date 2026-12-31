@@ -602,12 +602,14 @@ public class AnimationScreen extends FittedScreen {
 		if (batch == 0 && deleting != null && result.id().equals(deleting.file().toString())) {
 			if (result.ok()) deleted(deleting.animation().id());
 			deleting = null;
-			say(Component.translatable(result.message()));
+			say(withCopies(Component.translatable(result.message()), result));
+			askAboutCopies(result);
 			return;
 		}
 		if (batch == 0 && inspector.play.result(result)) return;
+		askAboutCopies(result);
 		Component said = saving.result(batch, result);
-		if (said != null) say(said);
+		if (said != null) say(withCopies(said, result));
 	}
 
 	@Override
@@ -771,8 +773,10 @@ public class AnimationScreen extends FittedScreen {
 	}
 
 	private void leaveSaved(Runnable then) {
-		if (asking()) dialog.close();
-		if (!asking()) leave(then);
+		afterCopies(() -> {
+			if (asking()) dialog.close();
+			if (!asking()) leave(then);
+		});
 	}
 
 	@Override

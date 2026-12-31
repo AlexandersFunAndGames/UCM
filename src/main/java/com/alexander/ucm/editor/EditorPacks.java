@@ -9,10 +9,14 @@ import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.SharedConstants;
 import net.minecraft.Util;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.PathPackResources;
+import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.InclusiveRange;
 import net.minecraft.util.PngInfo;
@@ -40,8 +44,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -50,6 +57,10 @@ import java.util.stream.Stream;
 public final class EditorPacks {
 	public static final int MAX_NAME = 256, MAX_DESCRIPTION = 512, MAX_ICON = 256 * 1024;
 	static boolean importing;
+	private static final Map<Map.Entry<Path, PackType>, Overlays> OVERLAYS = new ConcurrentHashMap<>();
+
+	private record Overlays(long changed, List<String> names) {
+	}
 
 	public record Pack(String id, String name, String description, String namespace, int files, long icon) {
 	}
@@ -191,6 +202,10 @@ public final class EditorPacks {
 			reply.accept(new Made("", false, "ucm.editor.pack.bad_name"));
 			return;
 		}
+		if (EditorFiles.saving) {
+			reply.accept(new Made(id, false, "ucm.editor.busy"));
+			return;
+		}
 		Path packs = server.getWorldPath(LevelResource.DATAPACK_DIR), pack = packs.resolve(folder);
 		try {
 			if (find(packs, folder) != null) {
@@ -204,6 +219,7 @@ public final class EditorPacks {
 			reply.accept(new Made(id, false, "ucm.editor.io_failed"));
 			return;
 		}
+		PackMirrors.forget(server, id);
 		reply.accept(new Made(id, true, "ucm.editor.pack.made"));
 	}
 
@@ -287,7 +303,7 @@ public final class EditorPacks {
 		if (!EditorFiles.allowed(player) || !exists(player.server, id)) return;
 		Path icon = EditorFiles.packDir(player.server, id).resolve("pack.png");
 		if (!Files.isRegularFile(icon, LinkOption.NOFOLLOW_LINKS)) return;
-		offThread(player.server, () -> readIcon(icon), png -> {
+		offThread(player.server, () -> readIcon(icon), new byte[0], png -> {
 			if (badIcon(png) == null) reply.accept(png);
 		});
 	}
@@ -326,8 +342,10 @@ public final class EditorPacks {
 			reply.accept(kept(server, id, "ucm.editor.pack.delete.failed"));
 			return;
 		}
-		EditorFiles.reloadAll(server, List.of(), () -> reply.accept(new Deleted(id, pack.name(), true, "ucm.editor.pack.deleted",
-			EditorFiles.list(server))), () -> {
+		EditorFiles.reloadAll(server, List.of(), () -> {
+			PackMirrors.forget(server, id);
+			reply.accept(new Deleted(id, pack.name(), true, "ucm.editor.pack.deleted", EditorFiles.list(server)));
+		}, () -> {
 			try {
 				FileUtils.moveDirectory(aside.toFile(), folder.toFile());
 			} catch (IOException e) {
@@ -357,6 +375,7 @@ public final class EditorPacks {
 			SoundEvents sounds = new SoundEvents(pack);
 			sounds.removed(file);
 			Path spot = deletedSpot(pack, path);
+			FolderMirror.keep(path);
 			if (rest == null) sounds.save(() -> Files.move(path, spot), () -> Files.move(spot, path));
 			else {
 				Files.copy(path, spot);
@@ -423,14 +442,17 @@ public final class EditorPacks {
 		write(meta, EditorFiles.pretty(root) + "\n", null);
 	}
 
-	// the result is dropped if the server stopped
-	private static <T> void offThread(MinecraftServer server, Supplier<T> work, Consumer<T> then) {
-		Util.ioPool().execute(() -> {
-			T result = work.get();
-			server.execute(() -> {
-				if (server.isRunning()) then.accept(result);
-			});
+	// the result is dropped if the server stopped, failed is the one for a crash
+	static <T> CompletableFuture<T> offThread(MinecraftServer server, Supplier<T> work, T failed, Consumer<T> then) {
+		CompletableFuture<T> done = CompletableFuture.supplyAsync(work, Util.ioPool()).exceptionally(e -> {
+			Constants.LOGGER.error("Editor work off the server thread crashed", e);
+			return failed;
 		});
+		// async or a quick one runs then before this returns
+		done.thenAcceptAsync(result -> server.execute(() -> {
+			if (server.isRunning()) then.accept(result);
+		}), Util.ioPool());
+		return done;
 	}
 
 	public static void export(ServerPlayer player, String id, Consumer<Exported> reply) {
@@ -445,7 +467,8 @@ public final class EditorPacks {
 			return;
 		}
 		Path folder = EditorFiles.packDir(server, id);
-		offThread(server, () -> zip(folder), exported -> reply.accept(exists(server, id) ? exported : gone));
+		Exported failed = new Exported("", new byte[0], "ucm.editor.zip.read_failed");
+		offThread(server, () -> zip(folder), failed, exported -> reply.accept(exists(server, id) ? exported : gone));
 	}
 
 	private static Exported zip(Path folder) {
@@ -472,7 +495,8 @@ public final class EditorPacks {
 		}
 		importing = true;
 		Path unpacked = server.getWorldPath(LevelResource.DATAPACK_DIR).resolveSibling("ucm_importing");
-		offThread(server, () -> unpack(server, file, zip, unpacked), in -> place(server, in, unpacked, choice, imported -> {
+		Unpacked failed = new Unpacked("", false, "ucm.editor.zip.write_failed", null);
+		offThread(server, () -> unpack(server, file, zip, unpacked), failed, in -> place(server, in, unpacked, choice, imported -> {
 			FileUtils.deleteQuietly(unpacked.toFile());
 			importing = false;
 			reply.accept(imported);
@@ -520,7 +544,32 @@ public final class EditorPacks {
 		return null;
 	}
 
-	private static Set<String> overlays(Path folder) throws IOException {
+	// an overlay with the file hides the base folder
+	static Path livePath(Path pack, PackType type, ResourceLocation location) {
+		Path inside = Path.of(type.getDirectory(), location.getNamespace(), location.getPath());
+		for (String overlay : overlays(pack, type).reversed()) {
+			Path path = pack.resolve(overlay).resolve(inside);
+			if (Files.isRegularFile(path)) return path.normalize();
+		}
+		return pack.resolve(inside).normalize();
+	}
+
+	private static List<String> overlays(Path pack, PackType type) {
+		Path meta = pack.resolve("pack.mcmeta");
+		if (!Files.isRegularFile(meta)) return List.of();
+		long changed = meta.toFile().lastModified();
+		Map.Entry<Path, PackType> key = Map.entry(pack, type);
+		Overlays known = OVERLAYS.get(key);
+		if (known != null && known.changed() == changed) return known.names();
+		PackLocationInfo info = new PackLocationInfo(pack.getFileName().toString(), Component.empty(), PackSource.WORLD, Optional.empty());
+		var read = net.minecraft.server.packs.repository.Pack.readPackMetadata(info, new PathPackResources.PathResourcesSupplier(pack),
+			SharedConstants.getCurrentVersion().getPackVersion(type));
+		List<String> names = read == null ? List.of() : read.overlays();
+		OVERLAYS.put(key, new Overlays(changed, names));
+		return names;
+	}
+
+	static Set<String> overlays(Path folder) throws IOException {
 		try {
 			return PackZip.overlays(Files.readAllBytes(folder.resolve("pack.mcmeta")));
 		} catch (PackZip.Refused e) {
@@ -581,6 +630,7 @@ public final class EditorPacks {
 			return;
 		}
 		String id = EditorFiles.FOLDER_PACK + folder.getFileName();
+		if (old == null) PackMirrors.forget(server, id);
 		EditorFiles.reload(server, List.of(id), () -> {
 			List<String> shared = EditorFiles.shared(server, id);
 			String message = "ucm.editor.zip.imported" + (shared.isEmpty() ? "" : ".shared") + (in.later() ? ".later" : "");

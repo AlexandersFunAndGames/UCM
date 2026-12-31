@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.editor.PackMirrors;
 import com.alexander.ucm.editor.TagFiles;
 import com.alexander.ucm.neoforge.EditorRenamePayload;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
@@ -44,6 +45,13 @@ final class FileLabels {
 		String folder = key.substring(Math.max(key.lastIndexOf('/'), key.lastIndexOf(':')) + 1);
 		// namespaces have no colon
 		return key.contains(":") ? Component.translatableWithFallback("ucm.editor.folder." + folder, folder) : Component.literal(folder);
+	}
+
+	static Component mirror(PackMirrors.State state) {
+		List<String> files = state.files();
+		Object names = String.join(", ", files.subList(0, Math.min(5, files.size())));
+		if (files.size() > 5) names = Component.translatable("ucm.editor.renamed.more", names, files.size() - 5);
+		return Component.translatable(state.message(), names, files.size(), state.folder());
 	}
 
 	static Component result(EditorFiles.Result result, FileTree tree, @Nullable EditorRenamePayload renaming) {

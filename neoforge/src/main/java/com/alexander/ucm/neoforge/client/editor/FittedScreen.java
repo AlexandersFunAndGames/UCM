@@ -1,7 +1,10 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
+import com.alexander.ucm.editor.PackMirrors;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.EditorOverwriteCopyPayload;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.editor.anim.Popup;
 import com.alexander.ucm.script.compile.LoadError;
@@ -19,12 +22,16 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -36,6 +43,8 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	private final GuideBox guide = new GuideBox(this);
 	@Nullable
 	protected Dialog dialog;
+	// not asked about again until the editor is reopened
+	private final Set<PackMirrors.State> keptCopies = new HashSet<>();
 	private boolean moving;
 
 	protected FittedScreen(UIElement root, Component title) {
@@ -74,6 +83,39 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	@Override
 	public void imported(EditorPacks.Imported imported) {
 		zips.imported(imported);
+	}
+
+	@Override
+	public void mirror(PackMirrors.State state) {
+		if (!state.message().isEmpty()) say(FileLabels.mirror(state));
+	}
+
+	protected static Component withCopies(Component message, EditorFiles.Result result) {
+		MutableComponent all = message.copy();
+		result.copied().forEach(state -> all.append(" \u00b7 ").append(FileLabels.mirror(state)));
+		return all;
+	}
+
+	protected void askAboutCopies(EditorFiles.Result result) {
+		// another dialog can hold unsaved text, the status names the files too
+		if (asking()) return;
+		result.copied().stream().filter(state -> state.message().equals(PackMirrors.CHANGED) && !keptCopies.contains(state)).findFirst().ifPresent(state -> {
+			Component question = FileLabels.mirror(new PackMirrors.State(state.pack(), false, "", "ucm.editor.mirror.changed", state.files()));
+			Dialog ask = Asks.choice(question, "ucm.editor.mirror.changed.overwrite",
+				() -> PacketDistributor.sendToServer(new EditorOverwriteCopyPayload(state.pack(), state.files())));
+			ask.addButton(new Button().setText("ucm.editor.mirror.changed.keep").setOnClick(e -> {
+				keptCopies.add(state);
+				ask.close();
+			}));
+			ask.setId("copies");
+			show(ask);
+		});
+	}
+
+	// then can close the screen, and the question with it
+	protected void afterCopies(Runnable then) {
+		if (asked().equals("copies")) dialog.setOnClose(then);
+		else then.run();
 	}
 
 	@Override
@@ -244,7 +286,8 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 
 	void closeWindow() {
 		if (asking()) dialog.close();
-		if (!asking()) leave(this::close);
+		// closing the dialog can have closed the window too
+		if (!asking() && EditorWindow.hosts(this)) leave(this::close);
 	}
 
 	void close() {

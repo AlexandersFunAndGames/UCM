@@ -65,6 +65,7 @@ class PackJson {
 				Path path = file.getKey();
 				if (file.getValue().equals(disk.get(path))) continue;
 				Files.createDirectories(path.getParent());
+				FolderMirror.keep(path);
 				Files.writeString(temp(path), EditorFiles.pretty(file.getValue()) + "\n");
 				changed.add(path);
 			}
@@ -82,6 +83,7 @@ class PackJson {
 
 	// swapped in, so a failed write keeps the old file
 	static void replace(Path path, String text) throws IOException {
+		FolderMirror.keep(path);
 		try {
 			Files.writeString(temp(path), text);
 			Files.move(temp(path), path, StandardCopyOption.REPLACE_EXISTING);

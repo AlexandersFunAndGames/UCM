@@ -5,11 +5,12 @@ import net.neoforged.neoforge.network.registration.HandlerThread;
 
 final class UCMPayloads {
 	static void register(RegisterPayloadHandlersEvent event) {
-		event.registrar("45")
+		event.registrar("46")
 			.playToClient(WorldDataPayload.TYPE, WorldDataPayload.CODEC, WorldDataPayload::handle)
 			.playToClient(EditorPacksPayload.TYPE, EditorPacksPayload.CODEC, EditorPacksPayload::handle)
 			.playToClient(EditorPackMadePayload.TYPE, EditorPackMadePayload.CODEC, EditorPackMadePayload::handle)
 			.playToClient(EditorPackChangedPayload.TYPE, EditorPackChangedPayload.CODEC, EditorPackChangedPayload::handle)
+			.playToClient(EditorMirrorStatePayload.TYPE, EditorMirrorStatePayload.CODEC, EditorMirrorStatePayload::handle)
 			.playToClient(EditorPackIconPayload.TYPE, EditorPackIconPayload.CODEC, EditorPackIconPayload::handle)
 			.playToClient(EditorPackDeletedPayload.TYPE, EditorPackDeletedPayload.CODEC, EditorPackDeletedPayload::handle)
 			.playToClient(EditorExportedPayload.TYPE, EditorExportedPayload.CODEC, EditorExportedPayload::handle)
@@ -70,6 +71,9 @@ final class UCMPayloads {
 			.playToServer(EditorChangeDeathPayload.TYPE, EditorChangeDeathPayload.CODEC, EditorChangeDeathPayload::handle)
 			.playToServer(EditorCopyPayload.TYPE, EditorCopyPayload.CODEC, EditorCopyPayload::handle)
 			.playToServer(EditorChangePackPayload.TYPE, EditorChangePackPayload.CODEC, EditorChangePackPayload::handle)
+			.playToServer(EditorAskMirrorPayload.TYPE, EditorAskMirrorPayload.CODEC, EditorAskMirrorPayload::handle)
+			.playToServer(EditorMirrorPayload.TYPE, EditorMirrorPayload.CODEC, EditorMirrorPayload::handle)
+			.playToServer(EditorOverwriteCopyPayload.TYPE, EditorOverwriteCopyPayload.CODEC, EditorOverwriteCopyPayload::handle)
 			.playToServer(EditorAskIconPayload.TYPE, EditorAskIconPayload.CODEC, EditorAskIconPayload::handle)
 			.playToServer(EditorDeletePackPayload.TYPE, EditorDeletePackPayload.CODEC, EditorDeletePackPayload::handle)
 			.playToServer(EditorExportPayload.TYPE, EditorExportPayload.CODEC, EditorExportPayload::handle)

@@ -3,6 +3,7 @@ package com.alexander.ucm.gametest;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
+import com.alexander.ucm.editor.PackMirrors;
 import com.alexander.ucm.event.Triggers;
 import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
@@ -11,6 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
@@ -403,5 +405,78 @@ public class PackTests {
 		helper.assertValueEqual(before, after, "files after the refusals");
 		helper.assertFalse(guarded || escaped, "a refused one made a folder");
 		helper.succeed();
+	}
+
+	// a guest's save stays in the world, the test server has no owner to save as
+	@GameTest(template = "empty", batch = "ucm_editor_packs_folder", timeoutTicks = 400)
+	public static void copyToFolder(GameTestHelper helper) throws IOException {
+		MinecraftServer server = helper.getLevel().getServer();
+		List<String> before = List.copyOf(server.getPackRepository().getSelectedIds());
+		String pack = "file/pack_copied", hit = "data/pack_copied/ucm/events/hit.json";
+		make(helper, "Pack copied", pack);
+		Path source = packs(server).resolve("pack_copied/" + hit), folder = Files.createTempDirectory("ucm_copied"), copy = folder.resolve(hit);
+		Files.createDirectories(source.getParent());
+		Files.writeString(source, EVENT);
+		ServerPlayer guest = helper.makeMockServerPlayerInLevel();
+		server.getPlayerList().getOps().add(new ServerOpListEntry(guest.getGameProfile(), 2, false));
+		List<PackMirrors.State> states = new ArrayList<>();
+		List<EditorFiles.Result> saves = new ArrayList<>();
+		AtomicReference<AtomicReference<Boolean>> cleaned = new AtomicReference<>();
+		PackMirrors.set(server, pack, folder.toString(), false, states::add);
+		EditorFiles.save(guest, pack, "pack_copied:events/busy", EVENT, "null", saves::add);
+		EditorPacks.make(server, "Pack busy", made -> helper.assertValueEqual("ucm.editor.busy", made.message(), "new pack while copying"));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertValueEqual(1, states.size(), "waiting for the copy"))
+			.thenExecute(() -> {
+				helper.assertValueEqual("ucm.editor.busy", saves.getFirst().message(), "save while copying");
+				helper.assertValueEqual("ucm.editor.mirror.on", states.getFirst().message(), "turned on");
+				helper.assertValueEqual(Map.of(hit, EVENT), content(folder), "copied files");
+				EditorFiles.save(guest, pack, "pack_copied:events/guest", EVENT, "null", saves::add);
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(2, saves.size(), "waiting for the save"))
+			.thenExecute(() -> {
+				helper.assertTrue(saves.getLast().ok() && saves.getLast().copied().isEmpty(), "guest's save: " + saves.getLast().message());
+				helper.assertValueEqual(Map.of(hit, EVENT), content(folder), "files after a guest's save");
+				write(copy, "by hand");
+				write(source, EVENT.replace("sheep", "cow"));
+				PackMirrors.set(server, pack, folder.toString(), false, states::add);
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(2, states.size(), "waiting for the question"))
+			.thenExecute(() -> {
+				helper.assertValueEqual(List.of(hit), states.getLast().files(), "files it asks about");
+				helper.assertValueEqual("by hand", content(folder).get(hit), "changed copy");
+				PackMirrors.set(server, pack, "", false, states::add);
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(3, states.size(), "waiting to turn it off"))
+			.thenExecute(() -> {
+				helper.assertValueEqual("", PackMirrors.state(server, pack).folder(), "folder when it's off");
+				PackMirrors.set(server, pack, folder.toString(), true, states::add);
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(4, states.size(), "waiting to turn it on again"))
+			.thenExecute(() -> {
+				helper.assertValueEqual("ucm.editor.mirror.on", states.getLast().message(), "turned on again");
+				FileUtils.deleteQuietly(packs(server).resolve("pack_copied/pack.mcmeta").toFile());
+				EditorFiles.save(guest, pack, "pack_copied:events/guest", EVENT.replace("sheep", "cow"), "", saves::add);
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(3, saves.size(), "waiting for the save that remakes the pack"))
+			.thenExecute(() -> {
+				helper.assertTrue(saves.getLast().ok(), "save that remakes the pack: " + saves.getLast().message());
+				helper.assertValueEqual("", PackMirrors.state(server, pack).folder(), "folder of a pack a guest remade");
+				server.getPlayerList().deop(guest.getGameProfile());
+				guest.discard();
+				delete(folder);
+				delete(packs(server).resolve("pack_copied"));
+				cleaned.set(select(server, before));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(cleaned.get().get() != null, "waiting for the cleanup"))
+			.thenSucceed();
+	}
+
+	private static void write(Path file, String text) {
+		try {
+			Files.writeString(file, text);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 }

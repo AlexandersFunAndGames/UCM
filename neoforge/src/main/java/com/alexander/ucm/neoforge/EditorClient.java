@@ -5,6 +5,7 @@ import com.alexander.ucm.ai.AiNames;
 import com.alexander.ucm.editor.DeathMessages;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
+import com.alexander.ucm.editor.PackMirrors;
 import com.alexander.ucm.editor.SoundEvents;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
@@ -73,6 +74,9 @@ public final class EditorClient {
 		}
 
 		default void users(EditorUsersPayload answer) {
+		}
+
+		default void mirror(PackMirrors.State state) {
 		}
 
 		default void section(EditorSectionPayload answer) {
@@ -185,6 +189,10 @@ public final class EditorClient {
 		if (entities.equals(aiNames.entities())) return;
 		aiNames = new EditorAiNamesPayload(entities, NO_NAMES);
 		if (!entities.isEmpty()) PacketDistributor.sendToServer(new EditorAskAiNamesPayload(entities));
+	}
+
+	static void mirror(PackMirrors.State state) {
+		if (listener != null) listener.mirror(state);
 	}
 
 	static void users(EditorUsersPayload answer) {

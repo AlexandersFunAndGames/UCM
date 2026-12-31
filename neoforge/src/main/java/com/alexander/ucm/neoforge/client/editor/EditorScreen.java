@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
+import com.alexander.ucm.editor.PackMirrors;
 import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.editor.model.Cursor;
@@ -257,10 +258,15 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	@Override
+	public void mirror(PackMirrors.State state) {
+		if (!packing.mirror(state)) super.mirror(state);
+	}
+
+	@Override
 	public void result(int batch, EditorFiles.Result result) {
 		if (result.ok() && result.message().equals("ucm.editor.deleted")) EditorClient.forget(result.id());
 		refreshTree();
-		status.setText(FileLabels.result(result, tree, renaming));
+		status.setText(withCopies(FileLabels.result(result, tree, renaming), result));
 		boolean added = assets.added(result);
 		if (side != null && result.ok() && result.id().equals(side.answer())) side = null;
 		if (result.id().equals(loading)) {
@@ -284,6 +290,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			changed(result);
 		}
 		if (added && !dirty) showAsset(result.id());
+		askAboutCopies(result);
 		refresh();
 		assets.reloading(result);
 		if (afterSave == null) return;
@@ -292,7 +299,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		else if (sent == null && !dirty && !unsent()) {
 			Runnable then = afterSave;
 			afterSave = null;
-			then.run();
+			afterCopies(then);
 		}
 	}
 
@@ -437,7 +444,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 				};
 				if (other) {
 					load(id);
-					status.setText(Component.translatable(result.message()));
+					status.setText(withCopies(Component.translatable(result.message()), result));
 				} else if (couldEdit != editable) showWorkspace();
 			}
 		} else if (dirty && matchesBase(json.text())) dirty = false;

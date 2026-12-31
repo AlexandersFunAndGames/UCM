@@ -2,8 +2,11 @@ package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.EditorPacks;
+import com.alexander.ucm.editor.PackMirrors;
+import com.alexander.ucm.neoforge.EditorAskMirrorPayload;
 import com.alexander.ucm.neoforge.EditorChangePackPayload;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.EditorMirrorPayload;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -38,6 +41,14 @@ class PackSettings extends Dialog {
 	private final FittedScreen screen;
 	private final PackIcons icons;
 	private final EditorPacks.Pack pack;
+	private final TextField folder = new TextField();
+	private final Button copy = new Button();
+	private final Button stop = new Button();
+	private final Label note = new Label();
+	private final UIElement mirroring = new UIElement().layout(l -> l.widthPercent(100).gapAll(3));
+	private String mirrored = "";
+	// the next click may overwrite
+	private boolean differs;
 	@Nullable
 	private byte[] icon;
 
@@ -72,9 +83,48 @@ class PackSettings extends Dialog {
 		UIElement iconRow = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4))
 			.addChildren(picture, choose, remove);
 		addContent(EditorScreen.field("ucm.editor.pack.icon", iconRow));
+		folder.setTextResponder(text -> {
+			differs = false;
+			note.setDisplay(false);
+			mirrorButtons();
+		});
+		copy.setOnClick(e -> {
+			copy.setActive(false);
+			PacketDistributor.sendToServer(new EditorMirrorPayload(pack.id(), folder.getValue(), differs));
+		});
+		stop.setText("ucm.editor.mirror.stop").setOnClick(e -> PacketDistributor.sendToServer(new EditorMirrorPayload(pack.id(), "", false)));
+		Label about = new Label();
+		about.setText(Component.translatable("ucm.editor.mirror.description"));
+		for (Label text : new Label[] {about, note}) text.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.widthPercent(100));
+		note.setDisplay(false);
+		mirroring.addChildren(EditorScreen.field("ucm.editor.mirror", folder), about,
+			new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(4)).addChildren(copy, stop), note);
+		// only the world's owner gets an answer
+		mirroring.setDisplay(false);
+		PacketDistributor.sendToServer(new EditorAskMirrorPayload(pack.id()));
+		addContent(mirroring);
 		addContent(refused);
 		addButton(save);
 		addButton(new Button().setText("ucm.editor.cancel").setOnClick(e -> close()));
+	}
+
+	void mirror(PackMirrors.State state) {
+		if (!state.pack().equals(pack.id())) return;
+		mirroring.setDisplay(true);
+		differs = state.message().equals("ucm.editor.mirror.differs");
+		if (state.ok()) mirrored = state.folder();
+		// shows the folder that's asked about or used, a refused path stays as typed
+		if (state.ok() || differs) folder.setText(state.folder(), false);
+		note.setText(FileLabels.mirror(state));
+		note.setDisplay(!state.message().isEmpty());
+		mirrorButtons();
+	}
+
+	private void mirrorButtons() {
+		boolean on = !mirrored.isEmpty() && folder.getValue().equals(mirrored);
+		copy.setText(differs ? "ucm.editor.mirror.overwrite" : on ? "ucm.editor.mirror.now" : "ucm.editor.mirror.start");
+		copy.setActive(!folder.getValue().isBlank());
+		stop.setDisplay(!mirrored.isEmpty());
 	}
 
 	private void showIcon() {
