@@ -5,9 +5,14 @@
 			"loop": true,
 			"animation_length": 1,
 			"bones": {"head": {"rotation": ["q.power", 0, 0]}}
+		},
+		"animation.query_values.once": {
+			"animation_length": 0.25,
+			"bones": {"head": {"rotation": [10, 0, 0]}}
 		}
 	},
 	"ucm": {
-		"animation.query_values.power": {"values": {"strength": 2}}
+		"animation.query_values.power": {"values": {"strength": 2}},
+		"animation.query_values.once": {"values": {"strength": 2}}
 	}
 }

@@ -70,6 +70,11 @@ class RootRows {
 	static void attack(BlockView view, Map<String, Slot> roots) {
 		view.addScrollViewChild(view.section("can_start"));
 		view.addScrollViewChild(view.value("can_start", roots.get("can_start"), BlockView.condition("can_start")));
+		Map<String, JsonElement> header = view.file.header();
+		// only a click has a vanilla attack to fall back to
+		if (roots.containsKey("can_start") && header.get("input") instanceof JsonPrimitive p && p.getAsString().equals("click")) {
+			view.addScrollViewChild(Header.row("attacks", "vanilla_attack", new Header(view).option(header, "vanilla_attack", false)));
+		}
 		view.addScrollViewChild(view.section("start"));
 		UIElement start = view.actions("start", roots.get("start") instanceof ListOf list ? list : null);
 		view.fields.put("start", start);

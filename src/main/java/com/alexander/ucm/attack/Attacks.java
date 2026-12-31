@@ -99,6 +99,20 @@ public final class Attacks {
 		return null;
 	}
 
+	// only conditions count, a cooldown doesn't change the answer
+	public boolean leavesVanilla(Player player, Move.Trigger input, int held, Chain chain) {
+		if (byInput.getOrDefault(input, List.of()).stream().noneMatch(attack -> attack.vanillaAttack() && attack.fits(player))) return false;
+		Chain.Current current = chain.current();
+		if (current != null && current.running()) return false;
+		boolean leaves = false;
+		for (Attack attack : fitting(player, input)) {
+			if (!attack.follows(chain)) continue;
+			if (attack.canStartQuietly(player, held)) return false;
+			leaves |= attack.vanillaAttack();
+		}
+		return leaves;
+	}
+
 	// the attack a held button charges for, can_start only matters once it starts
 	@Nullable
 	public Attack charging(Player player, int held, Chain chain) {

@@ -521,6 +521,8 @@ public final class Effects {
 			if (Scripts.current().animation(id) == null) throw new ScriptException("unknown animation " + id, where.get("animation"));
 			String wrong = AnimationValues.wrong(id, Scripts.current().animationValues().getOrDefault(id, AnimationValues.NONE).defaults(), name, null);
 			if (wrong != null) throw new ScriptException(wrong, where.get("name"));
+			if (Scripts.current().animationValues().get(id).defaults().get(name) instanceof String)
+				throw new ScriptException("'" + name + "' of " + id + " is text, not a number", where.get("name"));
 			Float value = of.eval(c) instanceof LivingEntity e ? Animator.value(e, id, name) : null;
 			return value == null ? fallback.eval(c) : value;
 		};

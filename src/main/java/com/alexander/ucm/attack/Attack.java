@@ -23,7 +23,7 @@ import java.util.List;
 
 // start and animation can be null on a client
 public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Move.Trigger input, @Nullable Weapon.Items holding,
-	@Nullable Weapon.Items offhand, List<After> after, @Nullable CanStart canStart, int priority, int cooldown, @Nullable Charging charging,
+	@Nullable Weapon.Items offhand, List<After> after, @Nullable CanStart canStart, boolean vanillaAttack, int priority, int cooldown, @Nullable Charging charging,
 	@Nullable Play animation, @Nullable Start start) {
 	static final String COMBO = "combo";
 	static final String WINDUP = "windup";
@@ -86,6 +86,13 @@ public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Mo
 		Chain.Current current = chain.current();
 		boolean running = current != null && current.running();
 		if (chain.coolingDown(id) || cooldown > 0 && running && current.attack().equals(id)) return false;
+		return follows(chain);
+	}
+
+	// ready apart from the cooldown
+	public boolean follows(Chain chain) {
+		Chain.Current current = chain.current();
+		boolean running = current != null && current.running();
 		if (after.isEmpty()) return !running || chain.open(COMBO);
 		if (current == null) return false;
 		for (After each : after) {
@@ -96,6 +103,11 @@ public record Attack(ResourceLocation id, @Nullable Component name, @Nullable Mo
 
 	public boolean canStart(Player player, int held) {
 		return canStart == null || canStart.test(player, held);
+	}
+
+	// for checks that run every tick
+	boolean canStartQuietly(Player player, int held) {
+		return canStart == null || canStart.testQuietly(player, held);
 	}
 
 	int exact(ItemStack main) {

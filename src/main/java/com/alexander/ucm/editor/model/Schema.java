@@ -93,6 +93,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("offhand", new ListOf(new Ids(IdKind.ITEM))),
 		field("after", new ListOf(new Ids(IdKind.ATTACK))),
 		field("can_start", CONDITION),
+		field("vanilla_attack", Simple.BOOLEAN, "false"),
 		field("charging", object(required("animation", new Ids(IdKind.ANIMATION)), field("after", Simple.WHOLE, "4"),
 			field("first_person", new WordsOr(List.of("vanilla", "model"), IdKind.ANIMATION), "vanilla"))),
 		required("start", Simple.ACTIONS),
@@ -602,6 +603,12 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		return key == null ? null : ids.keyType(key);
 	}
 
+	@Nullable
+	private ValueType returnType(String name) {
+		ResourceLocation function = Parser.id(name, file.getNamespace());
+		return function == null ? null : ids.returns(function);
+	}
+
 	private static List<Completion> booleans() {
 		return List.of(word("true", "true", "boolean"), word("false", "false", "boolean"));
 	}
@@ -834,7 +841,19 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				case "with_field" -> output(node.get("of"), vars);
 				case "get_field" -> node.string("field") == null ? null : output(node.get("of"), vars).inside(node.string("field"));
 				case "data" -> node.string("key") == null ? null : keyType(node.string("key"));
-				case "list_add", "list_set", "list_remove", "list_remove_at", "list_filter", "list_sort" -> output(node.get("list"), vars);
+				case "call" -> node.string("function") == null ? null : returnType(node.string("function"));
+				case "value" -> output(node.get("value"), vars);
+				case "do_then" -> {
+					Map<String, String> inner = new LinkedHashMap<>(vars);
+					if (node.get("do") instanceof Cursor.Tree steps) lets(steps, steps.keys().size(), inner);
+					yield output(node.get("then"), inner);
+				}
+				case "list_add", "list_set" -> {
+					ValueType held = output(node.get("list"), vars).element(), added = output(node.get("value"), vars);
+					// an empty list holds what gets added
+					yield ValueType.list(held == ValueType.ANY ? added : ValueType.common(held, added));
+				}
+				case "list_remove", "list_remove_at", "list_filter", "list_sort" -> output(node.get("list"), vars);
 				case "list_join" -> output(node.get("a"), vars);
 				case "map_set", "map_remove" -> output(node.get("map"), vars);
 				case "map_values" -> ValueType.list(output(node.get("map"), vars).element());

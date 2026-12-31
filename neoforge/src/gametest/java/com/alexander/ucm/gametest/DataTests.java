@@ -267,13 +267,23 @@ public class DataTests {
 					"value": {"type": "entity_by_uuid", "level": "$l", "uuid": {"type": "data", "key": "owner", "of": "$e"}}}""",
 			"functions/written", """
 				{"returns": "boolean", "value": {"type": "equals", "a": {"type": "data", "key": "owner", "of": {"type": "world"}},
-					"b": "123e4567-e89b-12d3-a456-426614174000"}}""");
+					"b": "123e4567-e89b-12d3-a456-426614174000"}}""",
+			"functions/listed", """
+				{"params": {"who": "entity", "text": "string", "texts": "list<string>"}, "returns": "boolean", "value": {"type": "and",
+					"a": {"type": "list_contains", "list": [{"type": "get", "property": "uuid", "of": "$who"}], "value": "$text"},
+					"b": {"type": "list_contains", "list": "$texts", "value": {"type": "get", "property": "uuid", "of": "$who"}}}}""",
+			"functions/through_nbt", """
+				{"params": {"l": "level", "who": "entity", "tag": "nbt"}, "returns": "entity", "value": {"type": "entity_by_uuid", "level": "$l",
+					"uuid": {"type": "nbt_text", "path": "owner",
+						"nbt": {"type": "nbt_with", "nbt": "$tag", "path": "owner", "value": {"type": "get", "property": "uuid", "of": "$who"}}}}}""");
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1), who = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
 		call(helper, scripts, "remember", zombie, who);
 		Zombie loaded = EntityType.ZOMBIE.create(helper.getLevel());
 		loaded.load(zombie.saveWithoutId(new CompoundTag()));
 		helper.assertTrue(call(helper, scripts, "find", helper.getLevel(), loaded) == who, "not found by the stored id");
 		helper.assertTrue(call(helper, scripts, "find", helper.getLevel(), who) == null, "found nobody");
+		helper.assertValueEqual(true, call(helper, scripts, "listed", who, who.getStringUUID(), List.of(who.getStringUUID())), "found in the lists");
+		helper.assertTrue(call(helper, scripts, "through_nbt", helper.getLevel(), who, new CompoundTag()) == who, "not found by the id from NBT");
 
 		Scripts bad = Scripts.load(Map.<ResourceLocation, JsonElement>of(
 			id("data/bad"), JsonParser.parseString("{\"type\": \"uuid\", \"default\": \"nope\"}"),

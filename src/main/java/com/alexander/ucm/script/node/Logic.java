@@ -49,7 +49,8 @@ final class Logic {
 				return (BoolNode) c -> x.eval(c) == y.eval(c);
 			}
 			// a text next to an entity id counts as one
-			ValueType as = left == ENTITY_ID || right == ENTITY_ID ? ENTITY_ID : ANY;
+			boolean ids = (left == ENTITY_ID || right == ENTITY_ID) && (left == ENTITY_ID || left == STRING) && (right == ENTITY_ID || right == STRING);
+			ValueType as = ids ? ENTITY_ID : ANY;
 			ValueNode<?> x = a.value("a", as), y = a.value("b", as);
 			return (BoolNode) c -> Objects.equals(x.eval(c), y.eval(c));
 		}));

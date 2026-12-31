@@ -6,7 +6,6 @@ import com.alexander.ucm.anim.AnimationWindow;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.anim.Playing;
-import com.alexander.ucm.anim.QuerySync;
 import com.alexander.ucm.anim.ThrownRow;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
@@ -19,7 +18,9 @@ import net.minecraft.Util;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -91,6 +92,9 @@ public final class PlayerAttacks {
 		private int released;
 		@Nullable
 		private Run charging;
+		private long vanillaUntil = -1;
+		@Nullable
+		private ItemStack vanillaItem;
 
 		private State(Player player) {
 			this.player = player;
@@ -260,6 +264,23 @@ public final class PlayerAttacks {
 		return States.prevents(player, StateFile.Prevents.ATTACK);
 	}
 
+	// for a click the client already made as a normal one
+	public static boolean vanillaAttack(Player player) {
+		State state = STATES.computeIfAbsent(player, State::new);
+		if (!able(player) || prevented(player) || !AttackBlockers.allows(player)) return false;
+		noteVanilla(player, state);
+		return player.level().getGameTime() <= state.vanillaUntil;
+	}
+
+	// kept for a few ticks, the condition can change before the click arrives
+	private static void noteVanilla(Player player, State state) {
+		ItemStack held = Hits.held(player, InteractionHand.MAIN_HAND);
+		if (held != state.vanillaItem) state.vanillaUntil = -1;
+		if (!Scripts.current().attacks().leavesVanilla(player, Move.Trigger.CLICK, 0, state)) return;
+		state.vanillaItem = held;
+		state.vanillaUntil = player.level().getGameTime() + slack(player);
+	}
+
 	// no slack on this hold, it's only for show and short clicks would flash
 	private static void charge(Player player, State state) {
 		Press press = state.press;
@@ -275,13 +296,12 @@ public final class PlayerAttacks {
 		try {
 			Playing playing = Animator.workOut(player, Playing.charging(Scripts.current().animation(attack.charging().animation()),
 				player.level().getGameTime(), attack.charging().firstPerson()), values);
-			QuerySync.play(player, playing);
 			// working out the values can have started an attack
 			if (state.charging != run) return;
 			run.playing = playing;
 			Animator.playToOthers(player, playing, values, attack);
 			// the player's own client plays it itself but can't work out rows
-			if (playing.rows() != null) tellValues(player, playing);
+			if (state.charging == run && playing.rows() != null) tellValues(player, playing);
 		} catch (ScriptException e) {
 			attack.start().fail(e);
 		}
@@ -360,6 +380,7 @@ public final class PlayerAttacks {
 			Run run = new Run(attack, sequence);
 			state.running = run;
 			state.ended = null;
+			state.vanillaUntil = -1;
 			player.resetAttackStrengthTicker();
 			attack.start().run(player, attack.animation() == null ? null : run, held);
 			if (state.running == run && run.playing == null) {
@@ -455,13 +476,12 @@ public final class PlayerAttacks {
 
 	public static void playOwn(Player player, Run run, Playing playing, Map<String, Object> values) {
 		Playing own = Animator.workOut(player, playing, values);
-		QuerySync.play(player, own);
 		State state = STATES.get(player);
 		// working out the values can have stopped the attack
 		if (state.running != run) return;
 		run.playing = own;
 		Animator.playToOthers(player, own, values, run.attack);
-		if (-run.sequence <= state.told) tellValues(player, own);
+		if (state.running == run && -run.sequence <= state.told) tellValues(player, own);
 	}
 
 	private static void tellValues(Player player, Playing playing) {
@@ -485,6 +505,7 @@ public final class PlayerAttacks {
 		if (state.running != null) check(player, state);
 		if (state.waiting != null) answer(player, state);
 		charge(player, state);
+		noteVanilla(player, state);
 	}
 
 	private static void check(Player player, State state) {

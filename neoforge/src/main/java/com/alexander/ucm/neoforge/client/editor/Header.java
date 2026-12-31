@@ -260,7 +260,7 @@ class Header {
 		return row;
 	}
 
-	private UIElement option(Map<String, JsonElement> header, String key, boolean fallback) {
+	UIElement option(Map<String, JsonElement> header, String key, boolean fallback) {
 		JsonElement value = header.get(key);
 		if (value != null && !(value instanceof JsonPrimitive p && p.isBoolean())) return view.raw(key, value);
 		Switch toggle = new Switch().setOn(value == null ? fallback : value.getAsBoolean(), false);

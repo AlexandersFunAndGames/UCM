@@ -52,16 +52,30 @@ public final class CanStart extends CountedScript {
 	}
 
 	public boolean test(Player player, int held) {
-		Ctx c = new Ctx(frameSize, PlatformHelper.getInstance().stepBudget());
-		c.obj(self, player);
-		c.obj(level, player.level());
-		c.num(this.held, held);
 		try {
-			return check.eval(c);
+			return check(player, held);
 		} catch (ScriptException e) {
 			fail(player, e);
 			return false;
 		}
+	}
+
+	// only the first failure, 20 a second would drown the count
+	boolean testQuietly(Player player, int held) {
+		try {
+			return check(player, held);
+		} catch (ScriptException e) {
+			if (failures() == 0) fail(player, e);
+			return false;
+		}
+	}
+
+	private boolean check(Player player, int held) {
+		Ctx c = new Ctx(frameSize, PlatformHelper.getInstance().stepBudget());
+		c.obj(self, player);
+		c.obj(level, player.level());
+		c.num(this.held, held);
+		return check.eval(c);
 	}
 
 	private void fail(Player player, ScriptException e) {

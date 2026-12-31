@@ -79,7 +79,8 @@ public final class Animator {
 			speed, fadeIn, fadeOut, firstPerson, model, false, true, plays++).lasting(duration), values);
 		add(entity, playing, values, null);
 		QuerySync.play(entity, playing);
-		PlatformHelper.getInstance().playAnimation(entity, playing);
+		// a query can have stopped it
+		if (has(entity, playing)) PlatformHelper.getInstance().playAnimation(entity, playing);
 	}
 
 	public static Playing workOut(LivingEntity entity, Playing playing, Map<String, Object> given) {
@@ -93,7 +94,8 @@ public final class Animator {
 
 	public static void playToOthers(Player player, Playing playing, Map<String, Object> values, Attack attack) {
 		add(player, playing, values, attack);
-		PlatformHelper.getInstance().playAnimationToOthers(player, playing);
+		QuerySync.play(player, playing);
+		if (has(player, playing)) PlatformHelper.getInstance().playAnimationToOthers(player, playing);
 	}
 
 	private static void add(LivingEntity entity, Playing playing, Map<String, Object> values, @Nullable Attack attack) {
@@ -214,14 +216,12 @@ public final class Animator {
 		return false;
 	}
 
-	// null while it isn't playing, and for a value that is text
+	// null once it's gone, and for a value that is text
 	@Nullable
 	public static Float value(LivingEntity entity, ResourceLocation id, String name) {
-		long now = entity.level().getGameTime();
-		for (Track track : tracks(entity)) {
-			if (!track.playing.over(now) && track.playing.animation().id().equals(id)) return track.playing.values(now).get(name);
-		}
-		return null;
+		// the newest is last, older ones can still be fading out
+		return visible(entity).stream().filter(playing -> playing.animation().id().equals(id)).reduce((older, newer) -> newer)
+			.map(playing -> playing.values(entity.level().getGameTime()).get(name)).orElse(null);
 	}
 
 	public static List<Playing> visible(Entity entity) {
@@ -229,8 +229,8 @@ public final class Animator {
 		return Stream.concat(FADING.getOrDefault(entity, List.of()).stream().filter(playing -> !playing.done(now)), active(entity).stream()).toList();
 	}
 
-	public static boolean has(Player player, Playing playing) {
-		for (Track track : tracks(player)) {
+	public static boolean has(LivingEntity entity, Playing playing) {
+		for (Track track : tracks(entity)) {
 			if (track.playing == playing) return true;
 		}
 		return false;

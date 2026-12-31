@@ -61,6 +61,11 @@ public interface IdSource {
 		return null;
 	}
 
+	@Nullable
+	default ValueType returns(ResourceLocation function) {
+		return null;
+	}
+
 	default Component label(IdKind kind, String id) {
 		return switch (kind) {
 			case VALUE_TYPE -> id.indexOf(':') < 0 ? Component.translatable("ucm.editor.type." + id) : Component.literal(id);

@@ -1,0 +1,8 @@
+{
+	"input": "click",
+	"holding": ["minecraft:golden_sword"],
+	"can_start": {"type": "get", "property": "is_sprinting", "of": "$this"},
+	"vanilla_attack": true,
+	"cooldown": 60,
+	"start": {"type": "play_animation", "of": "$this", "animation": "ucmgametest:attack.poke"}
+}

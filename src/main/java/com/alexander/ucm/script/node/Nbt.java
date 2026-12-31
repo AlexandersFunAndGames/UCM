@@ -18,6 +18,7 @@ import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.LongTag;
@@ -71,6 +72,8 @@ final class Nbt {
 			ValueNode<Tag> found = find(a);
 			return (ValueNode<String>) c -> {
 				Tag tag = found.eval(c);
+				// ids are saved as four numbers
+				if (tag instanceof IntArrayTag array && array.size() == 4) return NbtUtils.loadUUID(array).toString();
 				return tag == null ? "" : tag.getAsString();
 			};
 		}));

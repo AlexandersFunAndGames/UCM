@@ -100,7 +100,12 @@ public class QueryTests {
 		helper.assertValueEqual(List.of(), scripts.errors(), "errors");
 		Animator.stop(zombie, animation, 0);
 		helper.assertValueEqual(-1.0, scripts.function(id("strength")).invoke(new Ctx(0, 100_000), zombie), "once it stopped");
-		helper.succeed();
+		ResourceLocation once = id("query_values.once");
+		Animator.play(zombie, Scripts.current().animation(once), 1, 0, 20, Double.POSITIVE_INFINITY, null, false, Map.of("strength", 3.0));
+		helper.runAfterDelay(10, () -> {
+			helper.assertValueEqual(3F, Animator.value(zombie, once, "strength"), "while it fades out");
+			helper.succeed();
+		});
 	}
 
 	private static String reads(String formula, String more) {

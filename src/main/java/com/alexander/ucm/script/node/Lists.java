@@ -16,12 +16,15 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import static com.alexander.ucm.script.ValueType.ANY;
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
+import static com.alexander.ucm.script.ValueType.ENTITY_ID;
 import static com.alexander.ucm.script.ValueType.NUMBER;
+import static com.alexander.ucm.script.ValueType.STRING;
 
 final class Lists {
 	private static final int MAX_SIZE = 10_000;
@@ -66,7 +69,7 @@ final class Lists {
 		r.accept("list_remove", NodeType.value(ValueType.list(ANY)).in("list", ValueType.list(ANY)).in("value", ANY)
 			.output(a -> a.type("list"))
 			.build(a -> {
-				ValueNode<?> list = a.value("list"), value = a.value("value");
+				ValueNode<?> list = a.value("list"), value = item(a);
 				return (ValueNode<List<?>>) c -> {
 					List<Object> items = new ArrayList<>((List<?>) list.eval(c));
 					int i = indexOf(items, value.eval(c));
@@ -87,11 +90,11 @@ final class Lists {
 				};
 			}));
 		r.accept("list_contains", NodeType.value(BOOLEAN).in("list", ValueType.list(ANY)).in("value", ANY).build(a -> {
-			ValueNode<?> list = a.value("list"), value = a.value("value");
+			ValueNode<?> list = a.value("list"), value = item(a);
 			return (BoolNode) c -> indexOf((List<?>) list.eval(c), value.eval(c)) >= 0;
 		}));
 		r.accept("list_index_of", NodeType.value(NUMBER).in("list", ValueType.list(ANY)).in("value", ANY).build(a -> {
-			ValueNode<?> list = a.value("list"), value = a.value("value");
+			ValueNode<?> list = a.value("list"), value = item(a);
 			return (NumberNode) c -> indexOf((List<?>) list.eval(c), value.eval(c));
 		}));
 		r.accept("list_join", NodeType.value(ValueType.list(ANY)).in("a", ValueType.list(ANY)).in("b", ValueType.list(ANY))
@@ -125,6 +128,15 @@ final class Lists {
 	// the list's type, widened so the new value fits too
 	private static ValueType with(Args a, String value) {
 		return ValueType.list(ValueType.common(a.type("list").element(), a.type(value)));
+	}
+
+	// the value to look for, a text and an entity id never equal each other
+	private static ValueNode<?> item(Args a) {
+		ValueType element = a.type("list").element();
+		if (element == ENTITY_ID && a.type("value") != ANY) return a.value("value", ENTITY_ID);
+		ValueNode<?> value = a.value("value");
+		if (element != STRING || a.type("value") != ENTITY_ID) return value;
+		return c -> value.eval(c) instanceof UUID id ? id.toString() : null;
 	}
 
 	// List.of() throws on indexOf(null)

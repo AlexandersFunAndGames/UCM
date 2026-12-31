@@ -81,12 +81,20 @@ public final class EditorFiles {
 	private record Overlays(long changed, List<String> names) {
 	}
 
-	public record File(String id, String pack, boolean editable, int errors, long changed, Map<String, String> params, Map<String, Long> packs) {
+	public record File(String id, String pack, boolean editable, int errors, long changed, Map<String, String> params, Map<String, Long> packs, String returns) {
+		public File(String id, String pack, boolean editable, int errors, long changed, Map<String, String> params, Map<String, Long> packs) {
+			this(id, pack, editable, errors, changed, params, packs, "");
+		}
+
+		public File returning(String type) {
+			return new File(id, pack, editable, errors, changed, params, packs, type);
+		}
+
 		// copies of these files add up, only the open pack's copy is editable
 		public File in(String open) {
 			if (packs.isEmpty()) return this;
 			boolean ours = packs.containsKey(open);
-			return new File(id, ours ? open : pack, ours, errors, ours ? packs.get(open) : changed, params, packs);
+			return new File(id, ours ? open : pack, ours, errors, ours ? packs.get(open) : changed, params, packs, returns);
 		}
 	}
 
@@ -124,7 +132,8 @@ public final class EditorFiles {
 				server.getResourceManager().getResourceStack(entry.getKey())
 					.forEach(copy -> packs.put(copy.sourcePackId(), lastChanged(server, copy.sourcePackId(), id)));
 			}
-			files.add(new File(id.toString(), pack, editable.computeIfAbsent(pack, key -> editable(server, key)), count, lastChanged(server, pack, id), params(id), packs));
+			files.add(new File(id.toString(), pack, editable.computeIfAbsent(pack, key -> editable(server, key)), count, lastChanged(server, pack, id), params(id), packs)
+				.returning(returns(id)));
 		}
 		for (ResourceLocation id : tags(server)) {
 			LinkedHashMap<String, Long> packs = new LinkedHashMap<>();
@@ -212,6 +221,11 @@ public final class EditorFiles {
 			if (function != null) function.params().forEach((name, type) -> params.put(name, type.toString()));
 		}
 		return params;
+	}
+
+	private static String returns(ResourceLocation file) {
+		ScriptFunction function = file.getPath().startsWith(Scripts.FUNCTIONS) ? Scripts.current().function(cut(file, Scripts.FUNCTIONS)) : null;
+		return function == null || function.returns() == null ? "" : function.returns().toString();
 	}
 
 	private static ResourceLocation cut(ResourceLocation file, String prefix) {

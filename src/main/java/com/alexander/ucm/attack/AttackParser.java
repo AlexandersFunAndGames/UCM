@@ -35,7 +35,7 @@ import java.util.function.Predicate;
 import static com.alexander.ucm.move.Fields.*;
 
 final class AttackParser {
-	private static final Set<String> KEYS = Set.of("name", "input", "holding", "offhand", "after", "can_start", "priority", "cooldown", "charging", "start");
+	private static final Set<String> KEYS = Set.of("name", "input", "holding", "offhand", "after", "can_start", "vanilla_attack", "priority", "cooldown", "charging", "start");
 	private static final Set<String> CHARGING_KEYS = Set.of("animation", "after", "first_person");
 	private static final Set<String> AFTER_KEYS = Set.of("attack", "window");
 	private static final ResourceLocation PLAY_ANIMATION = Constants.id("play_animation");
@@ -71,6 +71,9 @@ final class AttackParser {
 		Attack.Charging charging = object.has("charging") ? charging(object.get("charging"), parser) : null;
 
 		Expr check = object.has("can_start") ? parser.expr(object.get("can_start"), "can_start") : null;
+		boolean vanillaAttack = false;
+		if (object.get("vanilla_attack") instanceof JsonPrimitive p && p.isBoolean()) vanillaAttack = p.getAsBoolean();
+		else if (object.has("vanilla_attack")) parser.fail("vanilla_attack", "expected true or false");
 		Expr actions = object.has("start") ? parser.expr(object.get("start"), "start") : null;
 		if (starts != null && !object.has("start")) parser.fail("start", "missing \"start\"");
 		if (parser.failed()) return null;
@@ -80,7 +83,7 @@ final class AttackParser {
 		Attack.Start start = starts == null ? null : starts.apply(actions);
 		if (errors.size() > before) return null;
 		return new Attack(file.withPath(file.getPath().substring(Attacks.ATTACKS.length())), name, input, holding, offhand,
-			after, canStart, priority, cooldown, charging, play(actions), start);
+			after, canStart, vanillaAttack, priority, cooldown, charging, play(actions), start);
 	}
 
 	@Nullable

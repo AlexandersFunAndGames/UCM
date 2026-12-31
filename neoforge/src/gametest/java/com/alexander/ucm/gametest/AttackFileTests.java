@@ -247,6 +247,40 @@ public class AttackFileTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void aFailedConditionCanLeaveTheVanillaAttack(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 3, 0, 1);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GOLDEN_HOE));
+		player.attack(zombie);
+		helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), "health with the option off");
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GOLDEN_SWORD));
+		player.setSprinting(true);
+		player.attack(zombie);
+		helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), "health while the attack can start");
+		request(player, "vanilla", 1);
+		helper.assertValueEqual("[attack.poke 1]", playing(player), "playing");
+		player.setSprinting(false);
+		player.attack(zombie);
+		helper.assertValueEqual(zombie.getMaxHealth(), zombie.getHealth(), "health during the attack");
+		PlayerAttacks.stop(player);
+		player.attack(zombie);
+		helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "the vanilla attack didn't hurt during the cooldown");
+		zombie.discard();
+
+		// an attack only starts once per tick
+		steps(helper, player, Map.of(1, () -> {
+			Zombie other = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 3, 0, 1);
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GOLDEN_SHOVEL));
+			request(player, "vanilla_cooling", 2);
+			helper.assertValueEqual("[attack.poke 2]", playing(player), "playing");
+			PlayerAttacks.stop(player);
+			player.attack(other);
+			helper.assertValueEqual(other.getMaxHealth(), other.getHealth(), "health while an attack that could start cools down");
+			other.discard();
+		}));
+	}
+
+	@GameTest(template = "empty")
 	public static void scriptsStartAndStopAttacks(GameTestHelper helper) {
 		Scripts scripts = load(helper, "functions/start", """
 			{"params": {"p": "player", "a": "string"}, "returns": "boolean", "value": {"type": "start_attack", "of": "$p", "attack": "$a"}}""",

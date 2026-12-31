@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.editor.DamageFiles;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.TagFiles;
@@ -69,6 +70,12 @@ public final class ClientIds {
 		}
 
 		@Override
+		public ValueType returns(ResourceLocation function) {
+			return listed(Scripts.FUNCTIONS).filter(file -> file.id().equals(function.withPrefix(Scripts.FUNCTIONS).toString())).findFirst()
+				.map(file -> ValueType.parse(file.returns(), function.getNamespace(), types())).orElse(null);
+		}
+
+		@Override
 		public Component label(IdKind kind, String id) {
 			if ((kind == IdKind.VALUE_TYPE || kind == IdKind.DATA_TYPE) && id.indexOf(':') >= 0) return typeName(id);
 			return kind == IdKind.KEY ? Component.literal(PackKeys.name(id)) : IdSource.super.label(kind, id);
@@ -112,7 +119,11 @@ public final class ClientIds {
 
 	// files that didn't load have none
 	private static Stream<EditorFiles.File> params(String folder) {
-		return EditorClient.files.stream().filter(file -> !file.params().isEmpty() && ResourceLocation.parse(file.id()).getPath().startsWith(folder));
+		return listed(folder).filter(file -> !file.params().isEmpty());
+	}
+
+	private static Stream<EditorFiles.File> listed(String folder) {
+		return EditorClient.files.stream().filter(file -> ResourceLocation.parse(file.id()).getPath().startsWith(folder));
 	}
 
 	private static Collection<String> load(IdKind kind) {

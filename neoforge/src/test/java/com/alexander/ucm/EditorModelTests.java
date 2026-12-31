@@ -607,7 +607,7 @@ class EditorModelTests {
 
 	@Test
 	void attackSchema() {
-		assertEquals(Set.of("name", "input", "holding", "offhand", "after", "can_start", "charging", "priority", "cooldown", "start"), Set.copyOf(offered("{|}")));
+		assertEquals(Set.of("name", "input", "holding", "offhand", "after", "can_start", "vanilla_attack", "charging", "priority", "cooldown", "start"), Set.copyOf(offered("{|}")));
 		assertEquals(List.of("click", "hold", "release", "use", "key_1", "key_2", "key_3", "key_4", "hit", "land"), offered("{\"input\": \"|\"}"));
 
 		List<String> check = offered("{\"can_start\": |}"), inside = offered("{\"can_start\": {\"type\": \"and\", \"a\": |}}");
@@ -802,6 +802,11 @@ class EditorModelTests {
 					default -> types.get(id("manager"));
 				};
 			}
+
+			@Override
+			public ValueType returns(ResourceLocation function) {
+				return function.equals(id("pick")) ? types.get(id("hit")) : null;
+			}
 		};
 		String data = "{\"type\": \"data\", \"key\": \"%s\", \"of\": \"$o\"}";
 		for (String of : List.of(
@@ -812,7 +817,11 @@ class EditorModelTests {
 			"{\"type\": \"list_get\", \"list\": {\"type\": \"map_values\", \"map\": " + data.formatted("named") + "}, \"index\": 0}",
 			"{\"type\": \"list_get\", \"list\": [\"$h\"], \"index\": 0}",
 			"{\"type\": \"select\", \"condition\": true, \"then\": \"$h\", \"else\": \"$h\"}",
-			"\"$h\"")) {
+			"\"$h\"",
+			"{\"type\": \"call\", \"function\": \"ucmtest:pick\"}",
+			"{\"type\": \"value\", \"value\": \"$h\"}",
+			"{\"type\": \"do_then\", \"do\": [{\"type\": \"let\", \"name\": \"made\", \"value\": \"$h\"}], \"then\": \"$made\"}",
+			"{\"type\": \"list_get\", \"list\": {\"type\": \"list_add\", \"list\": [], \"value\": \"$h\"}, \"index\": 0}")) {
 			assertEquals(List.of("damage"), offered(ids, "functions/f",
 				"{\"params\": {\"o\": \"entity\", \"h\": \"hit\"}, \"body\": [{\"type\": \"get_field\", \"of\": %s, \"field\": \"|\"}]}".formatted(of)), of);
 		}

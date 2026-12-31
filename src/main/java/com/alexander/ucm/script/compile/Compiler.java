@@ -1,6 +1,5 @@
 package com.alexander.ucm.script.compile;
 
-import java.util.Objects;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.input.PackKey;
 import com.alexander.ucm.particle.ParticleFile;
@@ -35,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
