@@ -3,8 +3,10 @@ package com.alexander.ucm.editor.anim;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.AnimationCamera;
+import com.alexander.ucm.anim.AnimationCarry;
 import com.alexander.ucm.anim.AnimationContact;
 import com.alexander.ucm.anim.AnimationMovement;
+import com.alexander.ucm.anim.AnimationSkip;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.anim.HitboxRow;
@@ -114,6 +116,7 @@ public final class Rows extends Draft {
 	private List<AnimationCamera> cameras;
 	@Nullable
 	private Walk walk;
+	private boolean walkSkips;
 	@Nullable
 	private Map<String, Float> defaults;
 	@Nullable
@@ -267,18 +270,40 @@ public final class Rows extends Draft {
 	}
 
 	public Walk walk() {
-		if (walk == null) walk = Walk.of(length, movements());
+		return walk(true);
+	}
+
+	// skips is false to play every part in full
+	public Walk walk(boolean skips) {
+		if (walk == null || walkSkips != skips) walk = walk(Vec3.ZERO, Walk.STANDING, 1, skips);
+		walkSkips = skips;
 		return walk;
 	}
 
-	public Vec3 pushTo(Spot spot, Vec3 to) {
+	public Walk walk(Vec3 at, Vec3 speed, float playSpeed, boolean skips) {
+		return Walk.of(length, movements(), skips ? skips() : List.of(), at, speed, playSpeed / 20);
+	}
+
+	public List<AnimationSkip> skips() {
+		List<LoadError> errors = new ArrayList<>();
+		JsonElement all = preview().get(Kind.SKIPS.key);
+		return all == null ? List.of() : AnimationSkip.parse(timed(), all, where(Kind.SKIPS), new Parser(file(), errors), errors);
+	}
+
+	public List<AnimationCarry> carries() {
+		List<LoadError> errors = new ArrayList<>();
+		JsonElement all = preview().get(Kind.CARRY.key);
+		return all == null ? List.of() : AnimationCarry.parse(timed(), all, where(Kind.CARRY), new Parser(file(), errors), errors);
+	}
+
+	public Vec3 pushTo(Spot spot, Vec3 to, Walk walk) {
 		AnimationMovement row = movement(spot);
 		Move.Movement was = row.movement();
-		Vec3 now = walk().landing(row);
+		Vec3 now = walk.landing(row);
 		boolean air = now.y > 0;
 		Move.Movement extra = new Move.Movement(was.impulse().add(1, air ? 1 : 0, 1), was.keys(), was.reset(), was.body(), was.input(), was.turn(), was.aim());
 		AnimationMovement more = new AnimationMovement(row.where(), row.from(), row.to(), extra);
-		Vec3 step = Walk.of(length, movements().stream().map(each -> each == row ? more : each).toList()).landing(more).subtract(now);
+		Vec3 step = Walk.of(length, movements().stream().map(each -> each == row ? more : each).toList(), walk.landings(), walk.spots().getFirst(), walk.before(), walk.step()).landing(more).subtract(now);
 		// the next row can start in the same tick
 		if (step.x == 0) return was.impulse();
 		// at height 0 it counts as grounded and never gets up again

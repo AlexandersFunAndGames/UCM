@@ -30,7 +30,7 @@ final class RowPathHandle extends MoveHandle {
 	}
 
 	private Vec3 origin() {
-		return screen.rows.get().walk().origin(row(), screen.time());
+		return screen.rowPreview.path(screen.rows.get()).origin(row(), screen.time());
 	}
 
 	private Vec3 way() {
@@ -39,14 +39,14 @@ final class RowPathHandle extends MoveHandle {
 
 	@Override
 	public Vector3f position() {
-		return ThirdPersonView.ahead(pushes() ? screen.rows.get().walk().landing(row()) : origin().add(way()));
+		return ThirdPersonView.ahead(pushes() ? screen.rowPreview.path(screen.rows.get()).landing(row()) : origin().add(way()));
 	}
 
 	@Override
 	public void position(Vector3f to) {
 		screen.editing();
 		if (pushes()) {
-			Vec3 push = screen.rows.get().pushTo(spot(), way(to));
+			Vec3 push = screen.rows.get().pushTo(spot(), way(to), screen.rowPreview.path(screen.rows.get()));
 			if (push.distanceTo(row().movement().impulse()) >= 0.001) screen.rowPanel.write("impulse", (rows, spot) -> Rows.vector(push));
 			return;
 		}

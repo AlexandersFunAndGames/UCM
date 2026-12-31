@@ -1,37 +1,63 @@
 package com.alexander.ucm.editor.anim;
 
 import com.alexander.ucm.anim.AnimationMovement;
+import com.alexander.ucm.anim.AnimationSkip;
+import com.alexander.ucm.anim.Animator;
+import com.alexander.ucm.anim.Pass;
 import com.alexander.ucm.move.Move;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// x forward, y up, z right
-public record Walk(List<Vec3> spots, Map<AnimationMovement, Vec3> starts) {
+// x forward, y up, z right. before is the speed it starts with, step is how far the animation gets in a tick
+public record Walk(Vec3 before, float step, List<AnimationSkip> landings, List<Vec3> spots, List<Vec3> speeds, Map<AnimationMovement, Vec3> starts, List<Span> skips) {
 	// vanilla keeps pulling down by this while standing
-	static final double STANDING = -0.0784;
+	public static final Vec3 STANDING = new Vec3(0, -0.0784, 0);
 	static final double AIR = 0.91, GROUND = 0.546;
 
-	// same order as AnimationMovement.move, rows run after the mob's own tick
+	// seconds into the animation
+	public record Span(float from, float to) {
+	}
+
 	public static Walk of(float length, List<AnimationMovement> rows) {
-		List<Vec3> spots = new ArrayList<>();
+		return of(length, rows, List.of(), Vec3.ZERO, STANDING, 0.05F);
+	}
+
+	// same order as AnimationMovement.move, rows run after the mob's own tick
+	public static Walk of(float length, List<AnimationMovement> rows, List<AnimationSkip> landings, Vec3 start, Vec3 before, float step) {
+		Vec3 at = start, speed = before;
+		List<Vec3> spots = new ArrayList<>(), speeds = new ArrayList<>();
 		Map<AnimationMovement, Vec3> starts = new HashMap<>();
-		Vec3 at = Vec3.ZERO, speed = new Vec3(0, STANDING, 0);
-		boolean grounded = true, floats = false;
+		List<Span> skips = new ArrayList<>();
+		boolean grounded = at.y == 0, floats = false, flew = false;
 		// slightly past each tick, like Animator
-		for (double from = -1, to = 1e-4; ; from = to, to = spots.size() / 20.0 + 1e-4) {
+		for (double from = -1, to = 1e-4; ; from = to, to = spots.size() * (double) step + 1e-4) {
 			if (!spots.isEmpty()) {
 				Vec3 next = moved(at, speed);
 				boolean lands = at.y + speed.y < 0;
 				speed = slowed(speed, grounded, next);
 				grounded = lands;
 				at = next;
+			}
+			flew |= at.y > 0;
+			// an attack for the air also starts on the ground in here, it would skip right away
+			AnimationSkip landing = flew && grounded ? holding(landings, to) : null;
+			if (landing != null) {
+				float left = spots.size() * step;
+				if (left < landing.to()) skips.add(new Span(left, landing.to()));
+				while (spots.size() * step < landing.to() - 1e-5F) {
+					spots.add(at);
+					speeds.add(speed);
+				}
+				from = landing.to() - Animator.JUST_BEFORE;
+				to = spots.size() * (double) step + 1e-4;
 			}
 			for (AnimationMovement row : rows) {
 				if (to < row.from() || from >= row.to()) continue;
@@ -50,8 +76,55 @@ public record Walk(List<Vec3> spots, Map<AnimationMovement, Vec3> starts) {
 				speed = new Vec3(0, floats ? 0 : speed.y, 0);
 			}
 			spots.add(at);
-			if (to >= length) return new Walk(spots, starts);
+			speeds.add(speed);
+			if (to >= length) return new Walk(before, step, landings, spots, speeds, starts, skips);
 		}
+	}
+
+	@Nullable
+	private static AnimationSkip holding(List<AnimationSkip> landings, double at) {
+		Pass pass = new Pass(0, at, at);
+		return landings.stream().filter(row -> row.holds(pass)).findFirst().orElse(null);
+	}
+
+	// the same skips without going anywhere
+	public Walk still() {
+		return new Walk(STANDING, step, landings, List.of(spots.getFirst()), List.of(STANDING), Map.of(), skips);
+	}
+
+	// where the animation is after playing this long
+	public float reached(float played) {
+		for (Span skip : skips) {
+			if (played >= skip.from) played += skip.to - skip.from;
+		}
+		return played;
+	}
+
+	// how long it takes to get there, a skipped part is over at once
+	public float played(float time) {
+		float played = time;
+		for (Span skip : skips) {
+			if (time > skip.from) played -= Math.min(time, skip.to) - skip.from;
+		}
+		return played;
+	}
+
+	// what runs between two played times, a skip splits it in two
+	public List<Span> between(float from, float to) {
+		List<Span> parts = new ArrayList<>();
+		float at = reached(from), end = reached(to);
+		for (Span skip : skips) {
+			if (at >= skip.from || end < skip.from) continue;
+			parts.add(new Span(at, skip.from));
+			at = skip.to - 0.0001F;
+		}
+		parts.add(new Span(at, end));
+		return parts;
+	}
+
+	@Nullable
+	public Span skipped(float from, float to) {
+		return skips.stream().filter(skip -> from < skip.from && to >= skip.from).findFirst().orElse(null);
 	}
 
 	static Vec3 moved(Vec3 from, Vec3 speed) {
@@ -79,11 +152,16 @@ public record Walk(List<Vec3> spots, Map<AnimationMovement, Vec3> starts) {
 	}
 
 	public Vec3 origin(AnimationMovement row, float time) {
-		Vec3 start = starts.get(row);
+		// a row inside a skipped part never starts
+		Vec3 start = starts.getOrDefault(row, at(row.from()));
 		return row.movement().floats(start.y == 0) ? start : start.with(Direction.Axis.Y, at(time).y);
 	}
 
 	public Vec3 at(float time) {
-		return between(spots, time * 20);
+		return between(spots, time / step);
+	}
+
+	public Vec3 speed(float time) {
+		return speeds.get(Mth.clamp(Math.round(time / step), 0, speeds.size() - 1));
 	}
 }

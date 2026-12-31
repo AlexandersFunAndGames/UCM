@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.editor.anim.Walk;
 import com.alexander.ucm.mixin.SoundEngineAccessor;
 import com.alexander.ucm.mixin.SoundManagerAccessor;
 import com.alexander.ucm.neoforge.UCMClientConfig;
@@ -38,6 +39,7 @@ final class Playback {
 	final UIElement row = AnimationScreen.row();
 	private final AnimationScreen screen;
 	private final Button play = new Button();
+	private final Toggle skips = new Toggle();
 	private float time;
 	private boolean playing;
 	private long lastFrame;
@@ -45,6 +47,9 @@ final class Playback {
 	private float heard;
 	// where a pause left its sounds waiting
 	private float held = Float.NaN;
+	// how long ago it ran out, things in the air still come down
+	private float rest;
+	private boolean ranOut;
 
 	Playback(AnimationScreen screen) {
 		this.screen = screen;
@@ -71,12 +76,25 @@ final class Playback {
 			if (!on) hush();
 		}).layout(l -> l.width(60)).style(s -> s.tooltips(Component.translatable("ucm.animator.sounds.tooltip")));
 		sounds.setId("sounds");
-		row.addChildren(play, speeds, screen.combo.row, repeats, sounds);
+		skips.setText("ucm.animator.skips").setOn(RowPreview.skips, false).setOnToggleChanged(on -> {
+			RowPreview.skips = on;
+			screen.refreshValues();
+		}).layout(l -> l.width(60)).setId("skips");
+		skips.style(s -> s.tooltips(Component.translatable("ucm.animator.skips.tooltip")));
+		row.addChildren(play, speeds, screen.combo.row, repeats, skips, sounds);
 		row.layout(l -> l.flexWrap(FlexWrap.WRAP).paddingBottom(3));
+	}
+
+	void refresh() {
+		skips.setDisplay(screen.rowPreview.acts().stream().anyMatch(act -> act.rows() != null && !act.rows().skips().isEmpty()));
 	}
 
 	float time() {
 		return time;
+	}
+
+	float rest() {
+		return rest;
 	}
 
 	void time(float seconds) {
@@ -87,6 +105,8 @@ final class Playback {
 	void jump(float seconds) {
 		if (seconds != time) hush();
 		time = seconds;
+		rest = 0;
+		ranOut = false;
 	}
 
 	void follow() {
@@ -112,6 +132,8 @@ final class Playback {
 	// snap on pause, or edits make near duplicate keys
 	void play(boolean on) {
 		boolean combo = screen.combo.active();
+		rest = 0;
+		ranOut = false;
 		if (playing && !on) time = Math.min(Timeline.snap(time, 0.025F), screen.length());
 		if (on && combo) screen.combo.resume();
 		else if (on && time >= screen.length()) time = 0;
@@ -141,6 +163,7 @@ final class Playback {
 		if (playing && screen.combo.active()) {
 			if (!screen.combo.advance((now - lastFrame) / 1000F * speed, repeat)) {
 				playing = false;
+				ranOut = true;
 				play.setText("ucm.animator.play");
 			}
 			follow();
@@ -149,6 +172,7 @@ final class Playback {
 			screen.refreshNumbers();
 		} else if (playing) {
 			time += (now - lastFrame) / 1000F * speed;
+			land();
 			boolean loops = repeat || screen.animation().loop() == Animation.Loop.LOOP;
 			hear(loops ? Animation.Loop.LOOP : Animation.Loop.ONCE);
 			if (time >= screen.length()) {
@@ -157,14 +181,29 @@ final class Playback {
 				} else {
 					// not play(false), the last sounds ring out
 					playing = false;
+					ranOut = true;
 					play.setText("ucm.animator.play");
 					time = screen.length();
 				}
 			}
 			heard = time;
 			screen.refreshNumbers();
+		} else if (ranOut) {
+			rest = Math.min(rest + (now - lastFrame) / 1000F * speed, Fight.AFTER / 20F);
 		}
 		lastFrame = now;
+	}
+
+	// a landing jumps ahead like in game
+	private void land() {
+		Rows rows = screen.rowPreview.rows();
+		if (rows == null) return;
+		Walk walk = screen.rowPreview.walk(rows);
+		for (Walk.Span skip = walk.skipped(heard, time); skip != null; skip = walk.skipped(heard, time)) {
+			sound(rows, Animation.Loop.ONCE, heard, skip.from());
+			time += skip.to() - skip.from();
+			heard = skip.to() - 0.0001F;
+		}
 	}
 
 	private void hear(Animation.Loop loop) {

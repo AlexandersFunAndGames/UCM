@@ -404,15 +404,15 @@ public class AnimationScreen extends FittedScreen {
 		reload();
 	}
 
-	Pose pose(boolean eyes) {
-		return combo.shows() ? combo.pose(eyes) : openPose(eyes);
+	Pose pose() {
+		return combo.shows() ? combo.pose() : openPose();
 	}
 
-	private Pose openPose(boolean eyes) {
+	private Pose openPose() {
 		float time = time();
 		Animation shown = entry == null ? null : drafts.shown(entry.id());
 		if (shown == null) shown = NOTHING;
-		return new Pose(shown, Math.min(time, shown.length()), eyes ? Vec3.ZERO : rowPreview.spot(shown.id(), time));
+		return new Pose(shown, Math.min(time, shown.length()), rowPreview.spot(shown.id(), time));
 	}
 
 	void drawPreview(Pose shown, boolean firstPerson, PoseStack stack, MultiBufferSource buffers) {
@@ -423,7 +423,7 @@ public class AnimationScreen extends FittedScreen {
 	}
 
 	void poseAlone(float time) {
-		Pose shown = openPose(false);
+		Pose shown = openPose();
 		preview().draw(List.of(), shown.animation(), time, shown.stack(), layer -> new Corners(new ArrayList<>()));
 	}
 
@@ -502,9 +502,11 @@ public class AnimationScreen extends FittedScreen {
 	}
 
 	void scrub(float seconds) {
+		boolean left = combo.active();
 		play(false);
 		playback.time(Mth.clamp(seconds, 0, length()));
 		boneKeys.scrubbed();
+		if (left) refreshValues();
 		refreshNumbers();
 	}
 
@@ -673,6 +675,7 @@ public class AnimationScreen extends FittedScreen {
 		boneKeys.prune();
 		timeline.showPhases();
 		playback.trim();
+		playback.refresh();
 		thirdPerson.target(kind);
 		refreshPanel();
 		boolean dirty = !drafts.toSave(clip).isEmpty();

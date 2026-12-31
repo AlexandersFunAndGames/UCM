@@ -88,12 +88,20 @@ public final class Combos {
 
 	// ticks until the next one takes over, or until the animation ends
 	public static int ticks(Attack attack, @Nullable Attack next, List<AnimationWindow> windows, float length) {
-		float seconds = next == null ? length : (float) next.after().stream()
+		return ticks(attack, seconds(attack, next, windows, length));
+	}
+
+	public static int ticks(Attack attack, float seconds) {
+		Attack.Play play = attack.animation();
+		return Math.max(1, (int) Math.min(Mth.ceil(seconds * 20 / play.speed() - 0.001F), play.duration()));
+	}
+
+	// how far into its animation that is
+	public static float seconds(Attack attack, @Nullable Attack next, List<AnimationWindow> windows, float length) {
+		return next == null ? length : (float) next.after().stream()
 			.filter(after -> after.attack().equals(attack.id()))
 			.mapToDouble(after -> windows.stream().filter(window -> window.name().equals(after.window())).mapToDouble(AnimationWindow::from).min().orElse(length))
 			.min().orElse(length);
-		Attack.Play play = attack.animation();
-		return Math.max(1, (int) Math.min(Mth.ceil(seconds * 20 / play.speed() - 0.001F), play.duration()));
 	}
 
 	// the game stops a still running attack with FADE first, one that ended by itself only fades with the next one

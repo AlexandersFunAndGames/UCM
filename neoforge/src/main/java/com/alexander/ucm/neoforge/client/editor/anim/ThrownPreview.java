@@ -37,7 +37,7 @@ final class ThrownPreview {
 	}
 
 	private Vec3 spot(float time) {
-		return screen.rowPreview.spot(screen.pose(false).animation().id(), time);
+		return screen.rowPreview.spot(screen.pose().animation().id(), time);
 	}
 
 	@Nullable

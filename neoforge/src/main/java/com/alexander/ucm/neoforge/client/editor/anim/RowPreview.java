@@ -5,14 +5,14 @@ import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.editor.anim.Walk;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.List;
 
 final class RowPreview {
-	private static final Walk STILL = Walk.of(0, List.of());
-	static boolean stays;
+	static boolean stays, skips = true;
 
 	private final AnimationScreen screen;
 
@@ -28,7 +28,7 @@ final class RowPreview {
 
 	@Nullable
 	Rows rows() {
-		return rows(screen.pose(false).animation().id());
+		return rows(screen.pose().animation().id());
 	}
 
 	Vec3 spot(ResourceLocation shown, float time) {
@@ -38,7 +38,41 @@ final class RowPreview {
 
 	// what the preview plays, the path editing still uses the real one
 	Walk walk(Rows rows) {
-		return stays ? STILL : rows.walk();
+		return played(path(rows));
+	}
+
+	static Walk played(Walk walk) {
+		return stays ? walk.still() : walk;
+	}
+
+	// in a combo it goes on from where the attack before ended
+	Walk path(Rows rows) {
+		Act act = screen.combo.open();
+		return act == null ? rows.walk(skips) : act.path();
+	}
+
+	// everything the preview runs, in order
+	List<Act> acts() {
+		if (screen.combo.active()) return screen.combo.acts();
+		Rows rows = rows();
+		if (rows == null) return List.of();
+		Walk path = rows.walk(skips), walk = played(path);
+		return List.of(new Act(rows, screen.pose().animation(), path, walk, 1, 0, Mth.ceil(walk.played(screen.length()) * 20 - 0.001F)));
+	}
+
+	// the one being edited
+	@Nullable
+	Act open() {
+		if (screen.combo.active()) return screen.combo.open();
+		List<Act> acts = acts();
+		return acts.isEmpty() ? null : acts.getFirst();
+	}
+
+	// ticks since the run started
+	float tick() {
+		if (screen.combo.active()) return screen.combo.tick();
+		Rows rows = rows();
+		return rows == null ? 0 : walk(rows).played(screen.time()) * 20 + screen.playback.rest() * 20;
 	}
 
 	boolean isOnHitbox() {

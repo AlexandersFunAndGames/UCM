@@ -124,7 +124,7 @@ final class Aim extends MoveHandle {
 	}
 
 	private Vector3f playerOffset() {
-		return ThirdPersonView.ahead(screen.pose(false).spot());
+		return ThirdPersonView.ahead(screen.pose().spot());
 	}
 
 	private Vector3f scene(PreviewPlayer.Moment key) {

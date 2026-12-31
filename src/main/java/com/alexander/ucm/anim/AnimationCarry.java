@@ -17,7 +17,7 @@ public record AnimationCarry(float from, float to) {
 		return AnimationRows.load(files, spots, "carry", AnimationCarry::parse);
 	}
 
-	static List<AnimationCarry> parse(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors) {
+	public static List<AnimationCarry> parse(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors) {
 		return AnimationRows.rows(json, at, KEYS, "{\"from\": 0.3, \"to\": 0.6}", parser, errors, (object, index, where) -> {
 			float from = AnimationRows.time(object, "from", animation, where, parser), to = AnimationRows.time(object, "to", animation, where, parser);
 			if (from >= to) parser.fail(where.child("to"), "has to be above \"from\"");

@@ -7,6 +7,8 @@ import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.attack.Attacks;
 import com.alexander.ucm.attack.Combos;
 import com.alexander.ucm.editor.anim.Draft;
+import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.editor.anim.Walk;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.alexander.ucm.neoforge.client.move.ClientAttacks;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -42,6 +44,7 @@ final class ComboPreview {
 	@Nullable
 	private List<Step> steps;
 	private int built;
+	private boolean stayed, skipped;
 	@Nullable
 	private Attacks searched;
 	@Nullable
@@ -49,9 +52,9 @@ final class ComboPreview {
 	private List<Attack> searchedPlayable = List.of();
 
 	// ticks since the first attack started
-	record Step(Attack attack, Animation animation, int start, int end, int stopFade) {
+	record Step(Attack attack, Act act, int stopFade) {
 		float local(float time) {
-			return Math.clamp((time * 20 - start) / 20 * attack.animation().speed(), 0, animation.length());
+			return Math.clamp(act.walk().reached(act.played(time * 20)), 0, act.animation().length());
 		}
 	}
 
@@ -127,11 +130,11 @@ final class ComboPreview {
 		List<Step> steps = steps();
 		int current = current(steps);
 		Step step = steps.get(current);
-		return !isOpen(step) || current > 0 && time * 20 < step.start + step.attack.animation().fadeIn();
+		return !isOpen(step) || current > 0 && time * 20 < step.act.start() + step.attack.animation().fadeIn();
 	}
 
 	private boolean isOpen(Step step) {
-		return step.animation.id().equals(screen.entry().id());
+		return step.act.animation().id().equals(screen.entry().id());
 	}
 
 	float seconds() {
@@ -154,7 +157,7 @@ final class ComboPreview {
 		editing = false;
 		rewind();
 		// rows of the others have the sounds and unsaved windows
-		for (Step step : steps()) screen.drafts.openRows(screen.drafts.clip(step.animation.id()));
+		for (Step step : steps()) screen.drafts.openRows(screen.drafts.clip(step.act.animation().id()));
 		name.setDisplay(active());
 		if (active()) {
 			show();
@@ -198,42 +201,77 @@ final class ComboPreview {
 	private void resumeAtCursor() {
 		editing = false;
 		name.setDisplay(true);
-		List<Step> steps = steps();
-		Step current = steps.get(current(steps));
-		Step open = isOpen(current) ? current : steps.stream().filter(this::isOpen).findFirst().orElseThrow();
-		float ticks = screen.time() * 20 / open.attack.animation().speed();
-		time = (open.start + Math.min(ticks, open.end - open.start)) / 20;
+		time = cursorTick() / 20;
 		heard = time - 0.0001F;
 	}
 
+	// where the cursor is in the whole combo
+	private float cursorTick() {
+		Act open = open();
+		return Math.min(open.tick(screen.time()), open.end());
+	}
+
+	// the open animation's part, the one playing if it's in there twice
+	@Nullable
+	Act open() {
+		if (!active()) return null;
+		List<Step> steps = steps();
+		Step current = steps.get(current(steps));
+		return isOpen(current) ? current.act : steps.stream().filter(this::isOpen).findFirst().orElseThrow().act;
+	}
+
+	List<Act> acts() {
+		return steps().stream().map(Step::act).toList();
+	}
+
+	float tick() {
+		return editing ? cursorTick() : (time + screen.playback.rest()) * 20;
+	}
+
 	private static float length(List<Step> steps) {
-		return steps.isEmpty() ? 0 : steps.getLast().end / 20F;
+		return steps.isEmpty() ? 0 : steps.getLast().act.end() / 20F;
 	}
 
 	// the preview only samples a blade path again for new animation instances
 	private List<Step> steps() {
-		if (steps != null && built == Draft.edits()) return steps;
+		// rows of the others can arrive later
+		boolean missing = steps != null && steps.stream().anyMatch(step -> step.act.rows() == null && rows(step.act.animation().id()) != null);
+		if (steps != null && built == Draft.edits() && stayed == RowPreview.stays && skipped == RowPreview.skips && !missing) return steps;
 		built = Draft.edits();
+		stayed = RowPreview.stays;
+		skipped = RowPreview.skips;
 		List<Attack> playable = combo.stream().filter(this::playable).toList();
 		steps = new ArrayList<>();
 		int start = 0;
+		Vec3 at = Vec3.ZERO, speed = Walk.STANDING;
 		for (int i = 0; i < playable.size(); i++) {
 			Attack attack = playable.get(i), next = i + 1 < playable.size() ? playable.get(i + 1) : null;
 			Attack.Play play = attack.animation();
 			Animation animation = screen.drafts.posed(screen.drafts.clip(play.animation()).animation());
 			if (play.loop() != null) animation = animation.with(play.loop());
 			List<AnimationWindow> windows = screen.drafts.windows(play.animation());
-			int end = start + Combos.ticks(attack, next, windows, animation.length());
+			Rows rows = rows(play.animation());
+			Walk path = rows == null ? Walk.of(animation.length(), List.of(), List.of(), at, speed, play.speed() / 20) : rows.walk(at, speed, play.speed(), RowPreview.skips), walk = RowPreview.played(path);
+			int end = start + Combos.ticks(attack, walk.played(Combos.seconds(attack, next, windows, animation.length())));
 			int stopFade = next == null ? 0 : Combos.stopFade(attack, next, windows, animation.length());
-			steps.add(new Step(attack, animation, start, end, stopFade));
+			Act act = new Act(rows, animation, path, walk, play.speed(), start, end);
+			steps.add(new Step(attack, act, stopFade));
+			float over = walk.reached(act.played(end));
+			at = walk.at(over);
+			speed = walk.speed(over);
 			start = end;
 		}
 		return steps;
 	}
 
+	@Nullable
+	private Rows rows(ResourceLocation id) {
+		return screen.drafts.rows(screen.drafts.clip(id));
+	}
+
 	private int current(List<Step> steps) {
 		int i = steps.size() - 1;
-		while (i > 0 && steps.get(i).start > time * 20) i--;
+		while (i > 0 && steps.get(i).act.start() > time * 20) i--;
 		return i;
 	}
 
@@ -256,12 +294,13 @@ final class ComboPreview {
 	}
 
 	private void hear(Step step) {
-		float start = step.start / 20F, end = step.end / 20F;
+		Act act = step.act;
+		float start = act.start() / 20F, end = act.end() / 20F;
 		if (time < start || heard >= end) return;
-		float speed = step.attack.animation().speed();
-		float from = heard < start ? -0.0001F : (heard - start) * speed;
-		Animation.Loop loop = step.animation.loop() == Animation.Loop.LOOP ? Animation.Loop.LOOP : Animation.Loop.ONCE;
-		screen.playback.sound(screen.drafts.rows(screen.drafts.clip(step.animation.id())), loop, from, (Math.min(time, end) - start) * speed);
+		float from = heard < start ? -0.0001F : act.played(heard * 20);
+		Animation.Loop loop = act.animation().loop() == Animation.Loop.LOOP ? Animation.Loop.LOOP : Animation.Loop.ONCE;
+		for (Walk.Span part : act.walk().between(from, act.played(Math.min(time, end) * 20)))
+			screen.playback.sound(act.rows(), loop, part.from(), part.to());
 	}
 
 	private void show() {
@@ -276,11 +315,11 @@ final class ComboPreview {
 		return isOpen(step) ? step.local(time) : otherwise;
 	}
 
-	Pose pose(boolean eyes) {
+	Pose pose() {
 		List<Step> steps = steps();
 		Step step = steps.get(current(steps));
 		float local = step.local(time);
-		return new Pose(step.animation, local, eyes ? Vec3.ZERO : screen.rowPreview.spot(step.animation.id(), local));
+		return new Pose(step.act.animation(), local, step.act.walk().at(local));
 	}
 
 	// the same playings and stop fades the game ends up with
@@ -291,16 +330,20 @@ final class ComboPreview {
 		List<Playing> playing = new ArrayList<>();
 		for (int i = 0; i <= current; i++) {
 			Step step = steps.get(i);
+			Act act = step.act;
 			Attack.Play play = step.attack.animation();
-			Animation animation = i == current && step.animation.loop() != Animation.Loop.LOOP ? step.animation.hold() : step.animation;
-			Playing next = new Playing(animation, now + step.start, play.speed(), i == 0 ? 0 : play.fadeIn(), play.fadeOut(), null, firstPerson, false, true, 0)
+			Animation animation = i == current && act.animation().loop() != Animation.Loop.LOOP ? act.animation().hold() : act.animation();
+			// a landing that jumped ahead is the same as having started earlier
+			float passed = Math.min(act.played(time * 20), act.played(act.end()));
+			long ahead = Math.round((act.walk().reached(passed) - passed) * 20 / play.speed());
+			Playing next = new Playing(animation, now + act.start() - ahead, play.speed(), i == 0 ? 0 : play.fadeIn(), play.fadeOut(), null, firstPerson, false, true, 0)
 				.with(null, screen.drafts.values(animation.id()));
 			if (i < current) {
-				next = next.lasting(play.duration()).stop(now + step.end, step.stopFade);
+				next = next.lasting(play.duration() + ahead).stop(now + act.end(), step.stopFade);
 				if (next.done(now + time * 20)) continue;
 			}
 			playing.add(next);
 		}
-		player.draw(along, playing, steps.get(current).animation, time * 20, firstPerson, pose, buffers);
+		player.draw(along, playing, steps.get(current).act.animation(), time * 20, firstPerson, pose, buffers);
 	}
 }

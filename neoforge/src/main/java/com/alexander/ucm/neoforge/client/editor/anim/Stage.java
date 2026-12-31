@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.editor.BackdropKind;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
@@ -57,7 +58,7 @@ final class Stage extends UIElement {
 		this.screen = screen;
 		this.status = status;
 		thirdPerson = new ThirdPersonView(screen, player);
-		firstPerson = new FirstPersonView(screen, player);
+		firstPerson = new FirstPersonView(screen, player, thirdPerson.dummy);
 		item = new HeldItem(screen);
 		armor = new WornArmor(screen);
 		mini = new MiniView(screen, this::refresh);
@@ -290,7 +291,8 @@ final class Stage extends UIElement {
 	}
 
 	void refreshTarget() {
-		boolean shown = thirdPerson.isDisplayed() && screen.rowPreview.isOnHitbox() && screen.rowPreview.rows() != null;
+		Rows rows = screen.rowPreview.rows();
+		boolean shown = rows != null && !rows.hitboxes().isEmpty();
 		target.setDisplay(shown);
 		if (!shown && target.isOpen()) target.hide();
 	}

@@ -9,7 +9,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.UISurface;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.TaffyPosition;
@@ -23,16 +22,21 @@ import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 
 final class FirstPersonView extends UIElement {
+	// far enough that it still shows from high up
+	private static final float GRID = 12;
+
 	private final AnimationScreen screen;
 	private final PreviewPlayer player;
 	private final ThrownPreview thrown;
+	private final TargetPreview targets;
 	private final Label note = new Label();
 	private final UIElement info = new UIElement();
 	private final Matrix4f drawn = new Matrix4f();
 
-	FirstPersonView(AnimationScreen screen, PreviewPlayer player) {
+	FirstPersonView(AnimationScreen screen, PreviewPlayer player, TargetPreview targets) {
 		this.screen = screen;
 		this.player = player;
+		this.targets = targets;
 		thrown = new ThrownPreview(screen, player);
 		setOverflowVisible(false);
 		note.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
@@ -88,17 +92,20 @@ final class FirstPersonView extends UIElement {
 	private void draw(Matrix4fStack view) {
 		Minecraft mc = Minecraft.getInstance();
 		MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-		Pose shown = screen.pose(true);
-		float eyes = player.getEyeHeight();
+		Pose shown = screen.pose();
+		Vector3f eye = ThirdPersonView.ahead(shown.spot()).add(0, player.getEyeHeight(), 0);
 		Rows rows = screen.rows.get();
 		Vector3f turned = rows == null ? new Vector3f() : AnimationCamera.at(rows.cameras(), shown.seconds());
 		// same rotation order as the game camera
 		view.rotateZ(turned.z * Mth.DEG_TO_RAD).rotateX(turned.x * Mth.DEG_TO_RAD).rotateY(turned.y * Mth.DEG_TO_RAD);
-		view.lookAt(0, eyes, 0, 0, eyes, 1, 0, 1, 0);
+		view.lookAt(eye.x, eye.y, eye.z, eye.x, eye.y, eye.z + 1, 0, 1, 0);
 		drawn.set(view);
 		RenderSystem.applyModelViewMatrix();
-		Backdrop.draw(new Vector3f(0, eyes, 0), buffers);
-		screen.drawPreview(shown, true, new PoseStack(), buffers);
+		Backdrop.draw(eye, buffers);
+		// without anything to look at you can't tell that you move
+		if (!Backdrop.shows(eye)) Grid.draw(buffers, new Vector3f(eye.x, 0, eye.z), eye, GRID);
+		targets.draw(buffers);
+		screen.drawPreview(shown, true, shown.stack(), buffers);
 		buffers.endBatch();
 	}
 }

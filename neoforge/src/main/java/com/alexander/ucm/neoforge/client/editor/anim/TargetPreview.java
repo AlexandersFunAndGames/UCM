@@ -1,18 +1,12 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
-import com.alexander.ucm.anim.Animation;
+import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.editor.anim.Clip;
-import com.alexander.ucm.editor.anim.Dummy;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.editor.anim.Target;
-import com.alexander.ucm.editor.anim.Walk;
-import com.alexander.ucm.move.Hits;
-import com.alexander.ucm.neoforge.client.anim.BladeSampler;
-import com.alexander.ucm.neoforge.client.editor.Dropdown;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.ReportedException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -21,30 +15,33 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.stream.IntStream;
 
 final class TargetPreview {
-	private static Who who = Who.ZOMBIE;
+	private static final int MOST = 8;
+	// so several don't stand inside each other
+	private static final float BETWEEN = 0.3F;
+	@Nullable
+	static Pick picked = new Pick(EntityType.ZOMBIE, false);
 	private static float away = 1.2F;
+	private static int count = 1;
 
-	private enum Who {
-		ZOMBIE(EntityType.ZOMBIE), BABY_ZOMBIE(EntityType.ZOMBIE), SPIDER(EntityType.SPIDER), ENDERMAN(EntityType.ENDERMAN), NONE(null);
-
-		@Nullable
-		private final EntityType<? extends Mob> type;
-
-		Who(@Nullable EntityType<? extends Mob> type) {
-			this.type = type;
+	record Pick(EntityType<?> type, boolean baby) {
+		Component name() {
+			return baby ? Component.translatable("ucm.animator.target.baby", type.getDescription()) : type.getDescription();
 		}
 	}
 
@@ -52,21 +49,27 @@ final class TargetPreview {
 	private final PreviewPlayer player;
 	private final ThrownPreview thrown;
 	private final BooleanSupplier inView;
-	final Selector<Who> all = new Dropdown<>();
-	final NumberRow distance;
+	private final TestLevel level;
+	final NumberRow distance, number;
+	private List<LivingEntity> mobs = List.of();
+	private List<Vec3> stands = List.of();
+	private boolean fitted;
 	@Nullable
-	private Mob mob;
-	@Nullable
-	private Vec3 stands;
-	private final Map<Rows.Spot, Float> touches = new HashMap<>();
+	private Fight fight;
 	@Nullable
 	private Tried tried;
 
-	private record Tried(Walk walk, Animation animation, Entity you, EntityDimensions size, Mob mob, float away, ItemStack main, ItemStack off) {
-		// compare walk by identity, equal steps can have other hitboxes
+	private record Tried(List<Act> acts, Entity you, EntityDimensions size, List<LivingEntity> mobs, List<Vec3> stands, ItemStack main, ItemStack off) {
+		// walks by identity, equal steps can have other hitboxes
 		private boolean same(Tried other) {
-			return walk == other.walk && animation == other.animation && you == other.you && size.equals(other.size) && mob == other.mob && away == other.away
+			return acts.size() == other.acts.size() && IntStream.range(0, acts.size()).allMatch(i -> same(acts.get(i), other.acts.get(i)))
+				&& you == other.you && size.equals(other.size) && mobs == other.mobs && stands.equals(other.stands)
 				&& ItemStack.isSameItemSameComponents(main, other.main) && ItemStack.isSameItemSameComponents(off, other.off);
+		}
+
+		private static boolean same(Act act, Act other) {
+			return act.path() == other.path() && act.walk().spots().size() == other.walk().spots().size() && act.animation() == other.animation()
+				&& act.speed() == other.speed() && act.start() == other.start() && act.end() == other.end();
 		}
 	}
 
@@ -75,105 +78,140 @@ final class TargetPreview {
 		this.player = player;
 		this.thrown = thrown;
 		this.inView = inView;
-		all.setCandidates(List.of(Who.values())).setSelected(who, false);
-		all.setCandidateUIProvider(w -> new Label().setText("ucm.animator.target." + (w == null ? who : w).name().toLowerCase(Locale.ROOT)));
-		all.setOnValueChanged(picked -> {
-			who = picked;
-			become();
-			screen.refreshValues();
-		});
-		all.style(s -> s.tooltips(Component.translatable("ucm.animator.target.tooltip")));
+		level = new TestLevel(player.registryAccess());
 		distance = new NumberRow(Component.translatable("ucm.animator.target.distance"), TargetPanel.nameWidth(), 0.5F, 16, (value, typed) -> {
 			boolean seen = inView.getAsBoolean();
 			away = value;
-			screen.refreshValues();
-			if (seen && !inView.getAsBoolean()) screen.fit();
+			moved(seen);
 		});
 		distance.style(s -> s.tooltips(Component.translatable("ucm.animator.target.distance.tooltip")));
+		number = new NumberRow(Component.translatable("ucm.animator.target.count"), TargetPanel.nameWidth(), 1, MOST, (value, typed) -> {
+			if (Math.round(value) == count) return;
+			boolean seen = inView.getAsBoolean();
+			count = Math.round(value);
+			become();
+			moved(seen);
+		});
+		number.style(s -> s.tooltips(Component.translatable("ucm.animator.target.count.tooltip")));
 		become();
 	}
 
+	private void moved(boolean seen) {
+		screen.refreshValues();
+		if (seen && !inView.getAsBoolean()) screen.fit();
+	}
+
+	void pick(@Nullable Pick next) {
+		picked = next;
+		become();
+		screen.refreshValues();
+		if (next != null && mobs.isEmpty()) screen.say(Component.translatable("ucm.animator.mob.missing", next.type().getDescription()));
+	}
+
+	@Nullable
+	static LivingEntity create(Pick pick, Level level) {
+		if (!(PreviewMob.create(pick.type(), level) instanceof LivingEntity living)) return null;
+		if (pick.baby() && living instanceof Mob mob) mob.setBaby(true);
+		living.setYRot(180);
+		living.yRotO = living.yBodyRot = living.yBodyRotO = living.yHeadRot = living.yHeadRotO = 180;
+		return living;
+	}
+
 	private void become() {
-		mob = who.type == null ? null : who.type.create(player.level());
-		if (mob == null) return;
-		mob.setBaby(who == Who.BABY_ZOMBIE);
-		mob.setYBodyRot(180);
-		mob.setYHeadRot(180);
-		mob.yBodyRotO = mob.yHeadRotO = 180;
+		List<LivingEntity> made = new ArrayList<>();
+		for (int i = 0; picked != null && i < count; i++) {
+			LivingEntity mob = create(picked, level);
+			if (mob != null) made.add(mob);
+		}
+		// one that can't be drawn would break the buffers of everything else
+		mobs = made.isEmpty() || Portraits.measure(made.getFirst()) == null ? List.of() : made;
+		stands = List.of();
+		fight = null;
+		tried = null;
 	}
 
 	void refresh() {
-		distance.setDisplay(mob != null);
+		distance.setDisplay(!mobs.isEmpty());
 		distance.show(away, 0.5F, 16, 0.1F, true);
+		number.setDisplay(!mobs.isEmpty());
+		number.show(count, 1, MOST, 1, true);
 		Target.Thrown path = thrown.path();
 		if (path != null) thrown.turns = path.turns();
-		tryRows();
+		fight();
 	}
 
-	private void tryRows() {
-		boolean stood = stands != null;
-		stands = null;
-		Rows rows = mob != null && screen.rowPreview.isOnHitbox() ? screen.rowPreview.rows() : null;
-		Entity you = screen.preview().entity();
-		if (rows == null || you == null) {
+	private void fight() {
+		stands = List.of();
+		Entity attacker = screen.preview().entity();
+		List<Act> acts = screen.rowPreview.acts().stream().filter(act -> act.rows() != null).toList();
+		if (mobs.isEmpty() || attacker == null || acts.stream().allMatch(act -> act.rows().hitboxes().isEmpty())) {
+			fight = null;
 			tried = null;
+			fitted = false;
 			return;
 		}
-		EntityDimensions size = you.getDimensions(you.getPose());
-		stands = new Vec3(0, 0, (size.width() + size().width()) / 2 + away);
-		Animation animation = screen.pose(false).animation();
-		Tried current = new Tried(screen.rowPreview.walk(rows), animation, you, size, mob, away, player.getMainHandItem().copy(), player.getOffhandItem().copy());
-		if (tried == null || !current.same(tried)) touch(rows, animation, new Dummy(screen.rowPreview.walk(rows), size, size(), stands.z));
-		tried = current;
-		HitboxRow row = screen.rowPreview.hitbox();
-		if (row != null && row.hit().thrown() != null && row.hit().thrown().pierce() == 1) {
-			float at = touches.get(screen.rows.picked().spot()) * 20;
-			if (at < thrown.turns) thrown.turns = at;
+		EntityDimensions size = attacker.getDimensions(attacker.getPose());
+		float wide = mobs.getFirst().getBbWidth();
+		stands = IntStream.range(0, mobs.size())
+			.mapToObj(i -> new Vec3((i - (mobs.size() - 1) / 2F) * (wide + BETWEEN), 0, (size.width() + wide) / 2 + away)).toList();
+		Tried current = new Tried(acts, attacker, size, mobs, stands, player.getMainHandItem().copy(), player.getOffhandItem().copy());
+		if (tried == null || !current.same(tried)) {
+			// the attacker on screen is in the real world. players can't be made here, a zombie is as wide
+			LivingEntity you = PreviewMob.create(attacker.getType(), level) instanceof LivingEntity living ? living : EntityType.ZOMBIE.create(level);
+			Map<LivingEntity, Vec3> places = new LinkedHashMap<>();
+			for (int i = 0; i < mobs.size(); i++) places.put(mobs.get(i), stands.get(i));
+			fight = new Fight(acts, player, you, size, screen.mob() == null, places);
+			tried = current;
 		}
-		if (!stood && !inView.getAsBoolean()) screen.fit();
+		turn();
+		if (!screen.rowPreview.isOnHitbox()) fitted = false;
+		else if (!fitted) {
+			fitted = true;
+			if (!inView.getAsBoolean()) screen.fit();
+		}
 	}
 
-	private void touch(Rows rows, Animation animation, Dummy dummy) {
-		touches.clear();
-		rows.hitboxes().forEach((spot, row) -> {
-			if (!screen.rowPreview.canHit(row)) return;
-			if (row.hit().thrown() != null && player.getMainHandItem().isEmpty()) {
-				touches.put(spot, Float.NaN);
-				return;
-			}
-			touches.put(spot, dummy.touched(row, row.blade() ? player.reach(row.hit()) : 0,
-				tick -> Hits.scaled(player, BladeSampler.tick(player, Hits.hand(player, row.hit().hand()), animation, rows.defaults(), tick))));
-		});
+	private void turn() {
+		HitboxRow row = screen.rowPreview.hitbox();
+		Act open = screen.rowPreview.open();
+		if (row == null || row.hit().thrown() == null || open == null) return;
+		Float at = fight.turned(open, screen.rows.picked().spot());
+		if (at != null) thrown.turns = open.walk().reached(open.played(at)) * 20;
 	}
 
 	@Nullable
 	Component touched(Rows.Spot spot) {
-		Float at = stands == null ? null : touches.get(spot);
-		if (at == null) return null;
-		return at.isNaN() ? Component.translatable("ucm.animator.rows.misses") : Component.translatable("ucm.animator.rows.hits", Clip.text(at));
-	}
-
-	private EntityDimensions size() {
-		return mob.getDimensions(mob.getPose());
+		if (fight == null) return null;
+		Act open = screen.rowPreview.open();
+		HitboxRow row = open == null || open.rows() == null ? null : open.rows().hitbox(spot);
+		if (row == null || !screen.rowPreview.canHit(row)) return null;
+		Float at = fight.touched(open, spot);
+		return at == null ? Component.translatable("ucm.animator.rows.misses") : Component.translatable("ucm.animator.rows.hits", Clip.text(at));
 	}
 
 	List<AABB> way() {
-		return stands == null ? List.of() : List.of(size().makeBoundingBox(stands));
+		return IntStream.range(0, stands.size()).mapToObj(i -> mobs.get(i).getDimensions(mobs.get(i).getPose()).makeBoundingBox(stands.get(i))).toList();
 	}
 
 	void draw(MultiBufferSource buffers) {
-		if (stands == null) return;
-		mob.hurtTime = isRed(screen.time() * 20) ? 10 : 0;
+		if (fight == null) return;
+		float tick = screen.rowPreview.tick();
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		dispatcher.setRenderShadow(false);
-		dispatcher.render(mob, stands.x, stands.y, stands.z, 0, 1, new PoseStack(), buffers, LightTexture.FULL_BRIGHT);
-		dispatcher.setRenderShadow(true);
-	}
-
-	private boolean isRed(float tick) {
-		for (float at : touches.values()) {
-			if (tick >= at * 20 && tick < at * 20 + 10) return true;
+		try {
+			for (int i = 0; i < mobs.size(); i++) {
+				LivingEntity mob = mobs.get(i);
+				mob.hurtTime = fight.isRed(i, tick) ? 10 : 0;
+				Vec3 at = fight.spot(i, tick);
+				dispatcher.render(mob, at.x, at.y, at.z, 0, 1, new PoseStack(), buffers, LightTexture.FULL_BRIGHT);
+			}
+		} catch (ReportedException e) {
+			Constants.LOGGER.warn("The animation editor can't draw a {}", EntityType.getKey(mobs.getFirst().getType()), e);
+			mobs = List.of();
+			stands = List.of();
+			fight = null;
+		} finally {
+			dispatcher.setRenderShadow(true);
 		}
-		return false;
 	}
 }

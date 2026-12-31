@@ -1,15 +1,18 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.editor.anim.Dummy;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.editor.anim.Rows.Kind;
 import com.alexander.ucm.editor.anim.Rows.Spot;
+import com.alexander.ucm.editor.anim.Target;
 import com.alexander.ucm.editor.anim.Walk;
 import com.alexander.ucm.move.Blade;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
@@ -82,7 +85,7 @@ class WalkTests {
 	private static void assertLands(String json, Vec3 to) {
 		Rows rows = open(json);
 		Spot push = new Spot(Kind.MOVEMENT, "0");
-		rows.set(push, "impulse", Rows.vector(rows.pushTo(push, to)));
+		rows.set(push, "impulse", Rows.vector(rows.pushTo(push, to, rows.walk())));
 		Vec3 at = rows.walk().landing(rows.movement(push));
 		assertTrue(at.distanceTo(to) < 0.1, "at " + at + " and not " + to);
 	}
@@ -99,7 +102,7 @@ class WalkTests {
 		}
 		Rows rows = open("{\"movement\": " + push.formatted("0.3, 0.42, 0", "") + "}");
 		Vec3 lands = rows.walk().landing(rows.movement(new Spot(Kind.MOVEMENT, "0")));
-		assertTrue(rows.pushTo(new Spot(Kind.MOVEMENT, "0"), lands.add(0, 2, 0)).distanceTo(new Vec3(0.3, 0.42, 0)) < 0.0001);
+		assertTrue(rows.pushTo(new Spot(Kind.MOVEMENT, "0"), lands.add(0, 2, 0), rows.walk()).distanceTo(new Vec3(0.3, 0.42, 0)) < 0.0001);
 	}
 
 	@Test
@@ -128,8 +131,21 @@ class WalkTests {
 	}
 
 	private static float touched(String json, EntityDimensions them, double away) {
-		Rows rows = open(json);
-		return new Dummy(rows.walk(), SIZE, them, away).touched(rows.hitbox(new Spot(Kind.HITBOXES, "0")), 3, WalkTests::slash);
+		Walk walk = open(json).walk();
+		HitboxRow row = open(json).hitbox(new Spot(Kind.HITBOXES, "0"));
+		AABB box = them.makeBoundingBox(0, 0, away);
+		Dummy dummy = new Dummy(walk, SIZE);
+		for (int tick = 0; tick < 40; tick++) {
+			Walk.Span part = new Walk.Span(tick / 20F, (tick + 1) / 20F);
+			float time = row.blade() ? dummy.cut(row, part, 3, slash(tick), box) : row.hit().thrown() == null ? dummy.inside(row, part, box) : thrown(row, box, tick);
+			if (!Float.isNaN(time)) return time;
+		}
+		return Float.NaN;
+	}
+
+	private static float thrown(HitboxRow row, AABB box, int tick) {
+		Target.Thrown path = new Target.Thrown(row.hit(), row.from() * 20, new Vec3(0, SIZE.eyeHeight(), 0), at -> new Vec3(0, SIZE.height() * 0.6, 0));
+		return path.touched(box, tick, tick + 1, path.turns()) / 20;
 	}
 
 	private static float touched(String json, double away) {
@@ -176,5 +192,65 @@ class WalkTests {
 		assertEquals(Float.NaN, touched(blade.formatted("0.4", ""), 6));
 		assertEquals(Float.NaN, touched(blade.formatted("0.4", ", \"part\": [0.8, 1]"), 2), "only the tip counts");
 		assertEquals(Float.NaN, touched(blade.formatted("0.25", ""), 2), "over before it gets there");
+	}
+
+	private static final String SLAM = "{\"movement\": [{\"from\": %s, \"to\": 0.2, \"impulse\": [0, %s, 0], \"reset\": true}, "
+		+ "{\"from\": 0.3, \"to\": 0.9, \"impulse\": [0, -1.8, 0], \"reset\": true}], \"skips\": {\"from\": 0.3, \"to\": 0.9, \"when\": \"land\"}}";
+
+	@Test
+	void landingSkipsAhead() {
+		Walk walk = open(SLAM.formatted(0, 1)).walk();
+		assertEquals(1, walk.skips().size());
+		Walk.Span skip = walk.skips().getFirst();
+		assertTrue(skip.from() > 0.3F && skip.from() < 0.55F, "lands at " + skip.from());
+		assertEquals(0.9F, skip.to());
+		assertTrue(walk.at(skip.from() - 0.05F).y > 0 && walk.at(skip.from()).y == 0);
+		assertEquals(21, walk.spots().size());
+		assertEquals(1 - 0.9F + skip.from(), walk.played(1), 0.001);
+		assertEquals(0.9F, walk.reached(skip.from()), 0.001);
+		assertEquals(skip.from(), walk.played(0.7F), 0.001);
+		List<Walk.Span> parts = walk.between(skip.from() - 0.05F, skip.from() + 0.05F);
+		assertEquals(2, parts.size());
+		assertEquals(0.95F, parts.getLast().to(), 0.001);
+	}
+
+	@Test
+	void nothingToLandFromOnTheGround() {
+		assertTrue(open(SLAM.formatted(0, 0)).walk().skips().isEmpty());
+	}
+
+	@Test
+	void walksOnFromAnother() {
+		Rows rows = open("{\"movement\": [" + LUNGE + ", {\"from\": 0.9, \"to\": 1, \"impulse\": [0, 1, 0]}]}");
+		Walk first = rows.walk();
+		Walk next = rows.walk(first.at(1), first.speed(1), 1, true);
+		assertEquals(first.at(1), next.at(0));
+		assertTrue(next.at(0.1F).y > first.at(1).y, "still going up, " + next.at(0.1F));
+		assertEquals(4, next.at(1).x, 0.01);
+	}
+
+	@Test
+	void fallsAtTheSameRateWhenPlayedFaster() {
+		Rows rows = open("{\"movement\": {\"from\": 0, \"to\": 0.2, \"impulse\": [0, 0.4984, 0]}}");
+		Walk normal = rows.walk(), fast = rows.walk(Vec3.ZERO, Walk.STANDING, 2, true);
+		for (int tick = 0; tick < 10; tick++) assertEquals(normal.spots().get(tick).y, fast.spots().get(tick).y, 1e-6, "tick " + tick);
+		assertEquals(normal.at(0.25F).y, fast.at(0.5F).y, 1e-6);
+	}
+
+	@Test
+	void aRowInsideTheSkipHasAPlace() {
+		Rows rows = open("{\"movement\": [{\"from\": 0, \"to\": 0.2, \"impulse\": [0, 0.3, 0]}, {\"from\": 0.5, \"to\": 0.7, \"keyframes\": {\"0.7\": [1, 0, 0]}}], "
+			+ "\"skips\": {\"from\": 0.3, \"to\": 0.9, \"when\": \"land\"}}");
+		assertEquals(1, rows.walk().skips().size());
+		assertEquals(Vec3.ZERO, rows.walk().origin(rows.movement(new Spot(Kind.MOVEMENT, "1")), 0.6F));
+	}
+
+	@Test
+	void playsOnWithoutTheSkip() {
+		Rows rows = open("{\"movement\": {\"from\": 0, \"to\": 0.2, \"impulse\": [0, 0.3, 0]}, \"skips\": {\"from\": 0.3, \"to\": 0.9, \"when\": \"land\"}}");
+		assertEquals(1, rows.walk().skips().size());
+		assertEquals(List.of(), rows.walk(false).skips());
+		assertEquals(0.8F, rows.walk(false).played(0.8F));
+		assertEquals(1, rows.walk().skips().size());
 	}
 }

@@ -149,7 +149,7 @@ final class ThirdPersonView extends SceneEditor {
 		AABB walked = new AABB(Vec3.ZERO, Vec3.ZERO);
 		Rows rows = screen.rowPreview.rows();
 		if (rows != null) {
-			for (Vec3 spot : rows.walk().spots()) {
+			for (Vec3 spot : screen.rowPreview.path(rows).spots()) {
 				Vec3 at = new Vec3(ahead(spot));
 				walked = walked.minmax(new AABB(at, at));
 			}
@@ -185,7 +185,7 @@ final class ThirdPersonView extends SceneEditor {
 
 	@Override
 	protected void renderAfterWorld(MultiBufferSource buffers, float partialTicks) {
-		Pose shown = screen.pose(false);
+		Pose shown = screen.pose();
 		stands = ahead(shown.spot());
 		if (ground.isGrid() && (views.isFlat() || !Backdrop.shows(scene.getRenderer().getEyePos()))) Grid.draw(buffers, scene.getCenter(), views.isFlat() ? scene.getCenter() : scene.getRenderer().getEyePos(), scene.getZoom());
 		// posed before the real one, the bones are read from the last draw
@@ -218,7 +218,7 @@ final class ThirdPersonView extends SceneEditor {
 
 	private List<Vector3f> ghost(float time) {
 		if (Float.isNaN(time)) return List.of();
-		Pose shown = screen.pose(false);
+		Pose shown = screen.pose();
 		Vec3 spot = screen.rowPreview.spot(shown.animation().id(), time);
 		screen.preview().draw(screen.along.playing(time), shown.animation(), time, new Pose(shown.animation(), time, spot).stack(),
 			layer -> new Corners(new ArrayList<>()));
@@ -321,11 +321,11 @@ final class ThirdPersonView extends SceneEditor {
 	private void drawWalk(Rows rows, Rows.Row picked, VertexConsumer lines) {
 		AnimationMovement row = rows.movement(picked.spot());
 		if (row == null) return;
-		Walk walk = rows.walk();
+		Walk walk = screen.rowPreview.path(rows);
 		float current = rows.keys().at(picked.spot(), screen.time());
 		for (float key : picked.keys()) drawKey(walk.origin(row, key).add(rows.keys().way(picked.spot(), key)), key == current, lines);
 		for (int i = 1; i < walk.spots().size(); i++) {
-			float middle = (i - 0.5F) / 20;
+			float middle = (i - 0.5F) * walk.step();
 			boolean moves = middle > row.from() && middle < row.to();
 			line(lines, ahead(walk.spots().get(i - 1)), ahead(walk.spots().get(i)),
 				moves ? EditorTheme.current().selected : 0xFF000000 | EditorTheme.current().trail);
@@ -457,7 +457,9 @@ final class ThirdPersonView extends SceneEditor {
 		if (zoomedOut) zoomBack(true);
 		List<AABB> far = new ArrayList<>(dummy.way());
 		Rows rows = screen.rowPreview.rows();
-		if (rows != null && !screen.rowPreview.walk(rows).starts().isEmpty()) far.add(size().makeBoundingBox(new Vec3(ahead(screen.rowPreview.walk(rows).spots().getLast()))));
+		if (rows != null && !screen.rowPreview.walk(rows).starts().isEmpty()) {
+			for (Vec3 spot : screen.rowPreview.walk(rows).spots()) far.add(size().makeBoundingBox(new Vec3(ahead(spot))));
+		}
 		if (far.isEmpty() || isInView(far)) return;
 		AABB all = far.stream().reduce(size().makeBoundingBox(Vec3.ZERO), AABB::minmax);
 		float across = (float) Math.max(all.getYsize(), Math.hypot(all.getXsize(), all.getZsize()));
@@ -509,7 +511,7 @@ final class ThirdPersonView extends SceneEditor {
 		} else if (rows.movement(picked.spot()) != null) {
 			AnimationMovement movement = rows.movement(picked.spot());
 			for (float time = movement.from(); time < movement.to() + 0.05F; time += 0.05F) {
-				Vector3f at = ahead(rows.walk().at(Math.min(time, movement.to())));
+				Vector3f at = ahead(screen.rowPreview.path(rows).at(Math.min(time, movement.to())));
 				points.add(at);
 				points.add(new Vector3f(at).add(0, size().height(), 0));
 			}

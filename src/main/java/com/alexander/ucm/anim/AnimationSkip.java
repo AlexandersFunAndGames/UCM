@@ -18,7 +18,7 @@ public record AnimationSkip(int index, float from, float to) {
 		return AnimationRows.load(files, spots, "skips", AnimationSkip::parse);
 	}
 
-	static List<AnimationSkip> parse(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors) {
+	public static List<AnimationSkip> parse(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors) {
 		return AnimationRows.rows(json, at, KEYS, "{\"from\": 0.3, \"to\": 2, \"when\": \"land\"}", parser, errors, (object, index, where) -> {
 			float from = AnimationRows.time(object, "from", animation, where, parser), to = AnimationRows.time(object, "to", animation, where, parser);
 			if (from >= to) parser.fail(where.child("to"), "has to be above \"from\"");

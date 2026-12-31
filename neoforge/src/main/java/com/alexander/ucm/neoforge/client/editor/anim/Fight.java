@@ -1,0 +1,282 @@
+package com.alexander.ucm.neoforge.client.editor.anim;
+
+import com.alexander.ucm.anim.AnimationCarry;
+import com.alexander.ucm.anim.HitboxRow;
+import com.alexander.ucm.anim.Pass;
+import com.alexander.ucm.anim.RowCarry;
+import com.alexander.ucm.editor.anim.Dummy;
+import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.editor.anim.Target;
+import com.alexander.ucm.editor.anim.Walk;
+import com.alexander.ucm.move.Blade;
+import com.alexander.ucm.move.Carry;
+import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.neoforge.client.anim.BladeSampler;
+import com.alexander.ucm.script.compile.Parser;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.FlyingMob;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.FlyingAnimal;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+// plays the attack against real mobs once and remembers it, scrubbing only looks things up
+final class Fight {
+	// they still fall once the animation is over
+	static final int AFTER = 60;
+	private static final int IFRAMES = 10, RED = 10;
+	// what vanilla pushes for any hit
+	private static final double PUSH = 0.4;
+
+	private final List<Act> acts;
+	private final PreviewPlayer player;
+	private final LivingEntity you;
+	private final EntityDimensions size;
+	private final List<Fighter> fighters;
+	private final Map<Integer, RowCarry> carries = new HashMap<>();
+	private final Map<Hitbox, Float> touches = new HashMap<>();
+	private final Map<Hitbox, Float> caught = new HashMap<>();
+	private final Map<Hitbox, Set<Fighter>> struck = new HashMap<>();
+
+	private record Hitbox(int start, Rows.Spot spot) {
+	}
+
+	private static final class Fighter {
+		private final LivingEntity mob;
+		private final List<Vec3> spots = new ArrayList<>();
+		private final List<Integer> touched = new ArrayList<>();
+		private int hurt = -IFRAMES;
+
+		private Fighter(LivingEntity mob, Vec3 at) {
+			this.mob = mob;
+			mob.setPos(at);
+			mob.setDeltaMovement(Walk.STANDING);
+			mob.setOnGround(true);
+			spots.add(at);
+		}
+	}
+
+	// you only stands in for the attacker, carrying needs something with a place in the same level
+	Fight(List<Act> acts, PreviewPlayer player, LivingEntity you, EntityDimensions size, boolean armed, Map<LivingEntity, Vec3> mobs) {
+		this.acts = acts;
+		this.player = player;
+		this.you = you;
+		this.size = size;
+		fighters = mobs.entrySet().stream().map(entry -> new Fighter(entry.getKey(), entry.getValue())).toList();
+		you.setPos(new Vec3(ThirdPersonView.ahead(spot(0))));
+		you.setYRot(0);
+		int end = acts.isEmpty() ? 0 : acts.getLast().end();
+		for (int tick = 0; tick < end + AFTER; tick++) tick(tick, armed);
+	}
+
+	private Vec3 spot(float tick) {
+		Act now = acts.getFirst();
+		for (Act act : acts) {
+			if (act.start() <= tick) now = act;
+		}
+		return now.spot(tick);
+	}
+
+	// like in game: they fall, the hits are checked, you move and then pull along what you carry
+	private void tick(int tick, boolean armed) {
+		for (Fighter fighter : fighters) fall(fighter.mob);
+		for (Act act : acts) {
+			if (tick < act.start()) continue;
+			for (Map.Entry<Rows.Spot, HitboxRow> entry : act.rows().hitboxes().entrySet()) {
+				HitboxRow row = entry.getValue();
+				boolean thrown = row.hit().thrown() != null;
+				if (thrown && player.getMainHandItem().isEmpty()) continue;
+				if ((thrown || row.blade()) && !armed || !thrown && tick >= act.end()) continue;
+				hit(act, entry.getKey(), row, tick);
+			}
+		}
+		you.setPos(new Vec3(ThirdPersonView.ahead(spot(tick + 1))));
+		for (Act act : acts) {
+			RowCarry carry = carries.get(act.start());
+			if (carry == null) continue;
+			if (tick >= act.end()) {
+				carry.clear();
+				continue;
+			}
+			List<AnimationCarry> rows = act.rows().carries();
+			carry.tick(you, rows, pass(part(act, tick)));
+		}
+		for (Fighter fighter : fighters) fighter.spots.add(fighter.mob.position());
+	}
+
+	// a landing jumps ahead before anything else runs in that tick
+	private static Walk.Span part(Act act, int tick) {
+		return act.walk().between(act.played(tick), act.played(tick + 1)).getLast();
+	}
+
+	private static Pass pass(Walk.Span part) {
+		return new Pass(0, part.from(), part.to());
+	}
+
+	// LivingEntity.travel without the ai, it does nothing on a client level
+	private static void fall(LivingEntity mob) {
+		double drag = mob.onGround() ? 0.546 : 0.91;
+		boolean flies = mob instanceof FlyingMob;
+		mob.move(MoverType.SELF, mob.getDeltaMovement());
+		Vec3 speed = mob.getDeltaMovement();
+		double down = flies || mob.noPhysics ? speed.y : speed.y - mob.getGravity();
+		down *= flies || mob instanceof FlyingAnimal ? drag : 0.98;
+		mob.setDeltaMovement(speed.x * drag, down, speed.z * drag);
+		mob.resetFallDistance();
+	}
+
+	private void hit(Act act, Rows.Spot spot, HitboxRow row, int tick) {
+		Hitbox hitbox = new Hitbox(act.start(), spot);
+		Set<Fighter> done = struck.computeIfAbsent(hitbox, h -> new HashSet<>());
+		if (row.hit().thrown() != null) {
+			thrown(act, hitbox, row, tick, done);
+			return;
+		}
+		Dummy dummy = new Dummy(act.walk(), size);
+		Walk.Span part = part(act, tick);
+		if (!row.out(pass(part))) return;
+		List<Blade> swing = row.blade() ? swing(act, row, part) : List.of();
+		for (Fighter fighter : fighters) {
+			if (done.contains(fighter)) continue;
+			AABB box = fighter.mob.getBoundingBox();
+			float time = row.blade() ? dummy.cut(row, part, player.reach(row.hit()), swing, box) : dummy.inside(row, part, box);
+			if (Float.isNaN(time)) continue;
+			done.add(fighter);
+			touches.putIfAbsent(hitbox, time);
+			if (Carry.canCarry(fighter.mob))
+				carries.computeIfAbsent(act.start(), a -> new RowCarry()).add(you, fighter.mob, act.rows().carries(), pass(part));
+			land(act, spot, fighter, tick);
+		}
+	}
+
+	private List<Blade> swing(Act act, HitboxRow row, Walk.Span part) {
+		return Hits.scaled(player, BladeSampler.sample(player, Hits.hand(player, row.hit().hand()), act.animation(), act.rows().defaults(),
+			part.from(), part.to(), 8));
+	}
+
+	private void thrown(Act act, Hitbox hitbox, HitboxRow row, int tick, Set<Fighter> done) {
+		float leaves = act.tick(row.from());
+		if (tick + 1 <= leaves || leaves > act.end()) return;
+		if (act.walk().skips().stream().anyMatch(skip -> row.from() > skip.from() && row.from() < skip.to())) return;
+		Vec3 eyes = new Vec3(ThirdPersonView.ahead(act.walk().at(row.from()))).add(0, size.eyeHeight(), 0);
+		Target.Thrown path = new Target.Thrown(row.hit(), leaves, eyes,
+			at -> new Vec3(ThirdPersonView.ahead(spot(at))).add(0, size.height() * 0.6, 0));
+		for (Fighter fighter : fighters) {
+			if (done.contains(fighter)) continue;
+			float at = path.touched(fighter.mob.getBoundingBox(), tick, tick + 1, caught.getOrDefault(hitbox, path.turns()));
+			if (Float.isNaN(at)) continue;
+			done.add(fighter);
+			touches.putIfAbsent(hitbox, act.walk().reached(act.played(at)));
+			if (done.size() == row.hit().thrown().pierce()) caught.put(hitbox, Math.min(at, path.turns()));
+			land(act, hitbox.spot, fighter, tick);
+		}
+	}
+
+	private void land(Act act, Rows.Spot spot, Fighter fighter, int tick) {
+		// red for any hit, a function in there can hurt too
+		fighter.touched.add(tick);
+		JsonElement target = act.rows().get(spot, "target");
+		run(act, act.rows().get(spot, "actions"), "$" + (target == null ? "target" : target.getAsString()), fighter, tick);
+	}
+
+	// only what moves the target, everything else needs the server
+	private void run(Act act, @Nullable JsonElement actions, String target, Fighter fighter, int tick) {
+		if (actions instanceof JsonArray list) {
+			list.forEach(action -> run(act, action, target, fighter, tick));
+			return;
+		}
+		if (!(actions instanceof JsonObject action) || !(action.get("type") instanceof JsonPrimitive type)) return;
+		LivingEntity mob = fighter.mob;
+		switch (type.getAsString()) {
+			case "attack" -> {
+				if (!names(action, "target", target)) return;
+				boolean through = action.get("ignore_iframes") instanceof JsonPrimitive p && p.getAsBoolean();
+				if (!through && tick - fighter.hurt < IFRAMES) return;
+				fighter.hurt = tick;
+				double scale = number(act, action, "knockback", 1);
+				push(mob, PUSH * scale);
+				if (you.getAttributes().hasAttribute(Attributes.ATTACK_KNOCKBACK)) push(mob, you.getAttributeValue(Attributes.ATTACK_KNOCKBACK) / 2 * scale);
+				run(act, action.get("landed"), target, fighter, tick);
+			}
+			case "hurt" -> {
+				if (!names(action, "of", target) || tick - fighter.hurt < IFRAMES) return;
+				fighter.hurt = tick;
+				if (names(action, "attacker", "$this") && pushes(action)) push(mob, PUSH);
+			}
+			case "knockback" -> {
+				if (names(action, "of", target)) push(mob, number(act, action, "strength", 0));
+			}
+			case "set" -> {
+				if (names(action, "of", target) && action.get("property") instanceof JsonPrimitive property) set(act, mob, property.getAsString(), action);
+			}
+			default -> {
+			}
+		}
+	}
+
+	private void set(Act act, LivingEntity mob, String property, JsonObject action) {
+		Direction.Axis axis = property.startsWith("motion_") ? Direction.Axis.byName(property.substring(7)) : null;
+		if (axis != null) mob.setDeltaMovement(mob.getDeltaMovement().with(axis, number(act, action, "value", mob.getDeltaMovement().get(axis))));
+	}
+
+	private void push(LivingEntity mob, double strength) {
+		mob.knockback(strength, you.getX() - mob.getX(), you.getZ() - mob.getZ());
+	}
+
+	private boolean pushes(JsonObject action) {
+		ResourceLocation id = Parser.id(action.get("damage_type") instanceof JsonPrimitive p ? p.getAsString() : "minecraft:generic");
+		return id != null && player.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolder(ResourceKey.create(Registries.DAMAGE_TYPE, id))
+			.filter(type -> !type.is(DamageTypeTags.NO_KNOCKBACK)).isPresent();
+	}
+
+	private static boolean names(JsonObject action, String key, String target) {
+		return action.get(key) instanceof JsonPrimitive p && p.getAsString().equals(target);
+	}
+
+	private static double number(Act act, JsonObject action, String key, double otherwise) {
+		if (!(action.get(key) instanceof JsonPrimitive p)) return otherwise;
+		if (p.isNumber()) return p.getAsDouble();
+		Float value = p.getAsString().startsWith("$") ? act.rows().defaults().get(p.getAsString().substring(1)) : null;
+		return value == null ? otherwise : value;
+	}
+
+	@Nullable
+	Float touched(Act act, Rows.Spot spot) {
+		return touches.get(new Hitbox(act.start(), spot));
+	}
+
+	@Nullable
+	Float turned(Act act, Rows.Spot spot) {
+		return caught.get(new Hitbox(act.start(), spot));
+	}
+
+	Vec3 spot(int mob, float tick) {
+		List<Vec3> spots = fighters.get(mob).spots;
+		int from = Mth.clamp((int) tick, 0, spots.size() - 1);
+		return spots.get(from).lerp(spots.get(Math.min(from + 1, spots.size() - 1)), Mth.clamp(tick - from, 0, 1));
+	}
+
+	boolean isRed(int mob, float tick) {
+		return fighters.get(mob).touched.stream().anyMatch(at -> tick >= at && tick < at + RED);
+	}
+}
