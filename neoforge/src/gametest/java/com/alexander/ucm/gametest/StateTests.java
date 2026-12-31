@@ -16,8 +16,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.IronGolem;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.Snowball;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -70,6 +74,7 @@ public class StateTests {
 			"states/length", "{\"length\": 0}",
 			"states/effect", "{\"effects\": [\"aura\", \"nope\"]}",
 			"states/attribute", "{\"modifiers\": [{\"attribute\": \"nope\", \"amount\": 1, \"operation\": \"add_value\"}]}",
+			"states/prevents", "{\"prevents\": [\"attack\", \"sneeze\"]}",
 			"states/many", "{\"modifiers\": [" + (modifier + ",").repeat(16) + modifier + "]}",
 			"states/unknown", "{\"on_tick\": [{\"type\": \"start_state\", \"state\": \"nope\"}]}",
 			"attacks/typo", "{\"can_start\": {\"type\": \"has_state\", \"state\": \"nope\"}, \"start\": []}",
@@ -78,7 +83,7 @@ public class StateTests {
 		scripts.errors().forEach(error -> errors.put(error.file().getPath(), error.path()));
 		Map<String, String> wanted = Map.of("states/key", "lenght", "states/length", "length", "states/effect", "effects[1]",
 			"states/attribute", "modifiers[0].attribute", "states/many", "modifiers", "states/unknown", "on_tick[0].state",
-			"attacks/typo", "can_start.state", "events/typo", "key");
+			"attacks/typo", "can_start.state", "events/typo", "key", "states/prevents", "prevents[1]");
 		helper.assertValueEqual(wanted, errors, "files with errors");
 		helper.assertValueEqual(Set.of(ResourceLocation.parse("ucmgametest:empty"), ResourceLocation.parse("ucmgametest:full")),
 			scripts.states().keySet(), "loaded states");
@@ -178,5 +183,54 @@ public class StateTests {
 			run(scripts, "stop", player);
 			helper.assertValueEqual("[attack.poke 2]", AttackFileTests.playing(player), "playing in the state");
 		}));
+	}
+
+	@GameTest(template = "empty")
+	public static void statesPreventAttacksAndItemUse(GameTestHelper helper) {
+		StateFile calm = Scripts.current().states().get(ResourceLocation.parse("ucmgametest:calm"));
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1);
+		IronGolem golem = helper.spawnWithNoFreeWill(EntityType.IRON_GOLEM, 3, 1, 3);
+		zombie.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+		zombie.startUsingItem(InteractionHand.OFF_HAND);
+		ServerPlayer player = AttackFileTests.player(helper);
+		AttackFileTests.request(player, "slash_1", 1);
+		helper.assertValueEqual("[attack.slash 1]", AttackFileTests.playing(player), "playing before the state");
+		for (LivingEntity entity : List.of(zombie, golem, player)) States.start(entity, calm, -1);
+		helper.assertValueEqual("[]", AttackFileTests.playing(player), "playing in the state");
+		helper.assertValueEqual(List.of(1), AttackFileTests.refused(player), "attacks the client was told to stop");
+
+		helper.assertTrue(!zombie.doHurtTarget(pig) && !golem.doHurtTarget(pig), "a mob hit something");
+		helper.assertValueEqual(pig.getMaxHealth(), pig.getHealth(), "pig health after the mobs' attacks");
+		Scripts scripts = MoveTests.load(helper, "functions/bite", """
+			{"params": {"m": "mob", "e": "living"}, "body": [{"type": "melee_attack", "attacker": "$m", "target": "$e"}]}""");
+		scripts.function(ResourceLocation.parse("ucmgametest:bite")).invoke(new Ctx(0, 100_000), zombie, pig);
+		helper.assertTrue(pig.getHealth() < pig.getMaxHealth(), "a script's attack did nothing");
+		float left = pig.getHealth();
+		pig.invulnerableTime = 0;
+		// the blaze rod has attacks of its own that replace the click
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+		player.attack(pig);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD));
+		helper.assertValueEqual(left, pig.getHealth(), "pig health after a player's click");
+
+		player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SNOWBALL));
+		player.gameMode.useItem(player, helper.getLevel(), player.getOffhandItem(), InteractionHand.OFF_HAND);
+		helper.assertValueEqual(0, snowballs(player), "snowballs thrown in the state");
+		AttackFileTests.steps(helper, player, Map.of(2, () -> {
+			helper.assertTrue(!zombie.isUsingItem(), "the shield is still up");
+			zombie.startUsingItem(InteractionHand.OFF_HAND);
+			helper.assertTrue(!zombie.isUsingItem(), "the shield came up again");
+			AttackFileTests.request(player, "slash_1", 2);
+		}, 6, () -> {
+			helper.assertValueEqual(List.of(1, 2), AttackFileTests.refused(player), "refused in the state");
+			States.stop(player, calm.id());
+			player.gameMode.useItem(player, helper.getLevel(), player.getOffhandItem(), InteractionHand.OFF_HAND);
+			helper.assertValueEqual(1, snowballs(player), "snowballs thrown after the state");
+		}));
+	}
+
+	private static int snowballs(ServerPlayer player) {
+		return player.level().getEntitiesOfClass(Snowball.class, player.getBoundingBox().inflate(4), ball -> ball.getOwner() == player).size();
 	}
 }

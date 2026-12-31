@@ -6,6 +6,7 @@ import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.move.Combo;
+import com.alexander.ucm.move.LockOn;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.script.CustomParticle;
@@ -87,6 +88,12 @@ public interface PlatformHelper {
 	Combo combo(LivingEntity entity);
 
 	void combo(LivingEntity entity, Combo combo);
+
+	double lockOnRange();
+
+	LockOn lockOn(Player player);
+
+	void lockOn(Player player, LockOn lock);
 
 	Moves moves(LivingEntity holder);
 

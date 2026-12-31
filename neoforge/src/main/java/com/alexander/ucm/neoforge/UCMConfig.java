@@ -21,6 +21,16 @@ public final class UCMConfig {
 		.translation("ucm.configuration.combo_time")
 		.defineInRange("combo_time", 3.0, 0.1, 60);
 
+	public static final ModConfigSpec.BooleanValue LOCK_ON = BUILDER
+		.comment("Players can lock on to a target with the Lock On key. Scripts can lock on either way")
+		.translation("ucm.configuration.lock_on")
+		.define("lock_on", true);
+
+	public static final ModConfigSpec.DoubleValue LOCK_ON_RANGE = BUILDER
+		.comment("How many blocks away a target can be to lock on to it. The lock lets go a bit farther out")
+		.translation("ucm.configuration.lock_on_range")
+		.defineInRange("lock_on_range", 24.0, 1, 128);
+
 	static final ModConfigSpec SPEC = BUILDER.build();
 
 	private UCMConfig() {

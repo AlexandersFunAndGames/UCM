@@ -13,6 +13,8 @@ import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.ScriptException;
+import com.alexander.ucm.state.StateFile;
+import com.alexander.ucm.state.States;
 import net.minecraft.Util;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -253,10 +255,15 @@ public final class PlayerAttacks {
 		return !ThrownRow.threw(player) && player.isAlive() && !player.isSpectator() && !Hits.stunned(player);
 	}
 
+	// only for the ones a player starts, scripts can still play attacks
+	private static boolean prevented(Player player) {
+		return States.prevents(player, StateFile.Prevents.ATTACK);
+	}
+
 	// no slack on this hold, it's only for show and short clicks would flash
 	private static void charge(Player player, State state) {
 		Press press = state.press;
-		boolean holds = press != null && press.up == null && !press.used && able(player) && AttackBlockers.allows(player);
+		boolean holds = press != null && press.up == null && !press.used && able(player) && !prevented(player) && AttackBlockers.allows(player);
 		int held = holds ? ticksHeld(press) : 0;
 		Attack attack = holds ? Scripts.current().attacks().charging(player, held, state) : null;
 		if (attack == (state.charging == null ? null : state.charging.attack)) return;
@@ -294,7 +301,7 @@ public final class PlayerAttacks {
 		boolean onHit = attack.input().equals(Move.Trigger.HIT);
 		// worked out again on every retry, the press packet can be late
 		int held = request.press == null ? request.held : Math.min(request.held, ticksHeld(request.press) + slack(player));
-		boolean may = able(player) && attack.fits(player) && attack.ready(onHit ? new SinceHit(state) : state);
+		boolean may = able(player) && !prevented(player) && attack.fits(player) && attack.ready(onHit ? new SinceHit(state) : state);
 		if (may && onHit) may = state.run().landedAt >= 0;
 		if (may && (attack.input().equals(Move.Trigger.LAND) && !grounded(player) || !attack.canStart(player, held))) {
 			// sprinting and on ground reach the server late

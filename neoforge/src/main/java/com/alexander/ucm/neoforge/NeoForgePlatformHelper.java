@@ -15,6 +15,7 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.registries.RegistryBuilder;
 import com.alexander.ucm.effect.HeldEffects;
 import com.alexander.ucm.move.Combo;
+import com.alexander.ucm.move.LockOn;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.state.States;
 import com.alexander.ucm.effect.PlayedEffect;
@@ -188,6 +189,22 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public void combo(LivingEntity entity, Combo combo) {
 		entity.setData(UCMAttachments.COMBO, combo);
+	}
+
+	@Override
+	public double lockOnRange() {
+		return UCMConfig.LOCK_ON_RANGE.get();
+	}
+
+	@Override
+	public LockOn lockOn(Player player) {
+		LockOn lock = player.getExistingDataOrNull(UCMAttachments.LOCK_ON);
+		return lock == null ? LockOn.NONE : lock;
+	}
+
+	@Override
+	public void lockOn(Player player, LockOn lock) {
+		player.setData(UCMAttachments.LOCK_ON, lock);
 	}
 
 	@Override

@@ -21,6 +21,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -28,12 +29,16 @@ import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
 // length is in ticks, -1 runs until stopped
-public record StateFile(ResourceLocation id, int length, List<ResourceLocation> effects, List<Boost> modifiers, boolean keepOnDeath,
+public record StateFile(ResourceLocation id, int length, List<ResourceLocation> effects, List<Boost> modifiers, EnumSet<Prevents> prevents, boolean keepOnDeath,
 		@Nullable ScriptEvent onStart, @Nullable ScriptEvent onTick, @Nullable ScriptEvent onEnd) {
 	public static final String STATES = "states/";
 	private static final int MAX_EFFECTS = 8, MAX_MODIFIERS = 16;
-	private static final Set<String> KEYS = Set.of("length", "effects", "modifiers", "keep_on_death", "on_start", "on_tick", "on_end");
+	private static final Set<String> KEYS = Set.of("length", "effects", "modifiers", "prevents", "keep_on_death", "on_start", "on_tick", "on_end");
 	private static final Set<String> MODIFIER_KEYS = Set.of("attribute", "amount", "operation");
+
+	public enum Prevents {
+		ATTACK, USE_ITEM
+	}
 
 	public record Boost(Holder<Attribute> attribute, AttributeModifier modifier) {
 	}
@@ -48,6 +53,7 @@ public record StateFile(ResourceLocation id, int length, List<ResourceLocation> 
 		int length = object.has("length") ? length(object.get("length"), parser) : -1;
 		List<ResourceLocation> held = object.has("effects") ? effects(object.get("effects"), effects, effectFiles, parser) : List.of();
 		List<Boost> modifiers = object.has("modifiers") ? modifiers(object.get("modifiers"), id, parser) : List.of();
+		EnumSet<Prevents> prevents = object.has("prevents") ? prevents(object.get("prevents"), parser) : EnumSet.noneOf(Prevents.class);
 		boolean keep = object.get("keep_on_death") instanceof JsonPrimitive p && p.getAsBoolean();
 		if (object.has("keep_on_death") && !(object.get("keep_on_death") instanceof JsonPrimitive p && p.isBoolean())) {
 			parser.fail("keep_on_death", "expected true or false");
@@ -59,7 +65,7 @@ public record StateFile(ResourceLocation id, int length, List<ResourceLocation> 
 		ScriptEvent onTick = tick == null ? null : compile.apply(tick, Triggers.STATE_START);
 		ScriptEvent onEnd = end == null ? null : compile.apply(end, Triggers.STATE_END);
 		if (start != null && onStart == null || tick != null && onTick == null || end != null && onEnd == null) return null;
-		return new StateFile(id, length, held, modifiers, keep, onStart, onTick, onEnd);
+		return new StateFile(id, length, held, modifiers, prevents, keep, onStart, onTick, onEnd);
 	}
 
 	private static void checkKeys(JsonObject json, String at, Set<String> known, Parser parser) {
@@ -113,6 +119,22 @@ public record StateFile(ResourceLocation id, int length, List<ResourceLocation> 
 			modifiers.add(new Boost(attribute, new AttributeModifier(id.withPath(path -> STATES + path + "/" + modifiers.size()), amount, operation)));
 		}
 		return modifiers;
+	}
+
+	private static EnumSet<Prevents> prevents(JsonElement json, Parser parser) {
+		EnumSet<Prevents> prevents = EnumSet.noneOf(Prevents.class);
+		if (!(json instanceof JsonArray list)) {
+			parser.fail("prevents", "expected a list with \"attack\", \"use_item\" or both");
+			return prevents;
+		}
+		for (int i = 0; i < list.size(); i++) {
+			switch (list.get(i) instanceof JsonPrimitive p ? p.getAsString() : "") {
+				case "attack" -> prevents.add(Prevents.ATTACK);
+				case "use_item" -> prevents.add(Prevents.USE_ITEM);
+				default -> parser.fail("prevents[" + i + "]", "expected \"attack\" or \"use_item\"");
+			}
+		}
+		return prevents;
 	}
 
 	private static String text(JsonObject json, String key) {

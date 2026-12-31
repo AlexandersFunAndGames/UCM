@@ -66,6 +66,7 @@ public final class Hits {
 	@Nullable
 	private static Vec3 flight;
 	private static boolean landed;
+	private static boolean scripted;
 
 	public static List<LivingEntity> targets(Player player, List<Move.Area> path) {
 		return targets(player, path, e -> canTarget(player, e));
@@ -234,18 +235,27 @@ public final class Hits {
 
 	@Nullable
 	public static LivingEntity aimTarget(Player player, Move.Aim aim) {
-		Vec3 eye = player.getEyePosition(), view = player.getViewVector(1);
-		AABB self = player.getBoundingBox();
-		double cone = Math.cos(aim.angle() / 2 * Mth.DEG_TO_RAD);
-		// how close to the crosshair the nearest part of it is, 1 is right on it
+		LivingEntity locked = LockOn.target(player);
+		if (locked != null && canTarget(player, locked) && apart(player, locked) <= aim.range()) return locked;
+		return facing(player, player.getViewVector(1), aim.range(), aim.angle(), e -> true);
+	}
+
+	// the one closest to where view points, angle is the whole cone
+	@Nullable
+	public static LivingEntity facing(Player player, Vec3 view, double range, float angle, Predicate<LivingEntity> wanted) {
+		Vec3 eye = player.getEyePosition();
+		double cone = Math.cos(angle / 2 * Mth.DEG_TO_RAD);
+		// how close to it the nearest part of it is, 1 is right on it
 		ToDoubleFunction<LivingEntity> on = e -> view.dot(closest(e.getBoundingBox(),
 			eye.add(view.scale(e.getBoundingBox().getCenter().distanceTo(eye)))).subtract(eye).normalize());
-		return player.level().getEntitiesOfClass(LivingEntity.class, self.inflate(aim.range()), e -> canTarget(player, e)
-				&& !e.isInvisibleTo(player) && apart(self, e.getBoundingBox()) <= aim.range() && on.applyAsDouble(e) >= cone && seen(player, e))
+		return player.level().getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(range), e -> canTarget(player, e) && wanted.test(e)
+				&& !e.isInvisibleTo(player) && apart(player, e) <= range && on.applyAsDouble(e) >= cone && seen(player, e))
 			.stream().max(Comparator.comparingDouble(on)).orElse(null);
 	}
 
-	private static double apart(AABB a, AABB b) {
+	// between their boxes
+	public static double apart(Entity from, Entity to) {
+		AABB a = from.getBoundingBox(), b = to.getBoundingBox();
 		return new Vec3(Math.max(0, Math.max(a.minX - b.maxX, b.minX - a.maxX)), Math.max(0, Math.max(a.minY - b.maxY, b.minY - a.maxY)),
 			Math.max(0, Math.max(a.minZ - b.maxZ, b.minZ - a.maxZ))).length();
 	}
@@ -338,6 +348,12 @@ public final class Hits {
 		return new Vec3(Mth.clamp(point.x, box.minX, box.maxX), Mth.clamp(point.y, box.minY, box.maxY), Mth.clamp(point.z, box.minZ, box.maxZ));
 	}
 
+	// where the player may still see it
+	static List<AABB> past(Player player, LivingEntity target) {
+		int behind = PlayerAttacks.roundTrip(player) + INTERPOLATION + target.getType().updateInterval();
+		return past(target, player instanceof ServerPlayer ? Math.min(behind, PlatformHelper.getInstance().hitRewind()) : 0);
+	}
+
 	static List<AABB> past(LivingEntity entity, int ticks) {
 		List<AABB> boxes = new ArrayList<>();
 		Vec3 now = entity.position(), last = now;
@@ -386,8 +402,7 @@ public final class Hits {
 		AABB box = target.getBoundingBox();
 		if (touches(player, hit, path, box, 0) && (throughWalls || seen(player, box))) return true;
 		// the client only hears the target's position every few ticks
-		int behind = PlayerAttacks.roundTrip(player) + INTERPOLATION + target.getType().updateInterval();
-		List<AABB> past = past(target, player instanceof ServerPlayer ? Math.min(behind, PlatformHelper.getInstance().hitRewind()) : 0);
+		List<AABB> past = past(player, target);
 		// it may have gone around a corner since
 		return touches(player, hit, path, box, SLACK) && (throughWalls || seen(player, box))
 			|| past.stream().anyMatch(was -> touches(player, hit, path, was, 0) && (throughWalls || seen(player, was)));
@@ -563,6 +578,21 @@ public final class Hits {
 
 	public static boolean attacking() {
 		return hit != null;
+	}
+
+	// a script block hits on purpose, a state that prevents attacks lets it through
+	public static void scripted(Runnable hurts) {
+		boolean outer = scripted;
+		scripted = true;
+		try {
+			hurts.run();
+		} finally {
+			scripted = outer;
+		}
+	}
+
+	public static boolean scripted() {
+		return scripted || attacking();
 	}
 
 	public static void landed(Entity entity, boolean hurt) {

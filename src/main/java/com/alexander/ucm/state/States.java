@@ -1,5 +1,6 @@
 package com.alexander.ucm.state;
 
+import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.event.ScriptEvent;
 import com.alexander.ucm.event.Triggers;
@@ -15,6 +16,7 @@ import net.minecraft.world.entity.player.Player;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +30,8 @@ public record States(Map<ResourceLocation, On> on) {
 		private int ticks;
 		private final long start;
 		private boolean starting;
+		// copied from the file, clients don't have that one
+		private EnumSet<StateFile.Prevents> prevents = EnumSet.noneOf(StateFile.Prevents.class);
 
 		// ticks left or -1, start is in game time
 		public On(int ticks, long start) {
@@ -52,6 +56,13 @@ public record States(Map<ResourceLocation, On> on) {
 		PlatformHelper.getInstance().setStates(entity, new States(on));
 	}
 
+	public static boolean prevents(Entity entity, StateFile.Prevents what) {
+		for (On state : of(entity).on.values()) {
+			if (state.prevents.contains(what)) return true;
+		}
+		return false;
+	}
+
 	public static void start(LivingEntity entity, StateFile file, int ticks) {
 		// a dead player would take it through the respawn
 		if (entity.isDeadOrDying()) return;
@@ -64,11 +75,13 @@ public record States(Map<ResourceLocation, On> on) {
 		On now = new On(ticks, old == null ? entity.level().getGameTime() : old.start);
 		// on_start can start it again, that's still the first start
 		now.starting = old == null || old.starting;
+		now.prevents = file.prevents();
 		Map<ResourceLocation, On> on = new HashMap<>(of(entity).on);
 		on.put(file.id(), now);
 		set(entity, on);
 		if (old != null) return;
 		file.addModifiers(entity);
+		if (entity instanceof Player player && file.prevents().contains(StateFile.Prevents.ATTACK)) PlayerAttacks.stop(player);
 		run(file.onStart(), entity, false);
 		// on_start can stop it again
 		On current = of(entity).on.get(file.id());
@@ -164,8 +177,16 @@ public record States(Map<ResourceLocation, On> on) {
 
 	public static void afterReload(LivingEntity entity) {
 		Map<ResourceLocation, On> on = new HashMap<>(of(entity).on);
-		if (on.keySet().removeIf(States::gone)) set(entity, on);
+		on.keySet().removeIf(States::gone);
+		on.forEach((id, state) -> state.prevents = prevents(id));
+		// always sends, clients hold the old prevents
+		set(entity, on);
 		of(entity).addModifiers(entity);
+	}
+
+	private static EnumSet<StateFile.Prevents> prevents(ResourceLocation id) {
+		StateFile file = Scripts.current().states().get(id);
+		return file == null ? EnumSet.noneOf(StateFile.Prevents.class) : file.prevents();
 	}
 
 	// one with an error stays until that's fixed
@@ -193,7 +214,9 @@ public record States(Map<ResourceLocation, On> on) {
 			ResourceLocation id = ResourceLocation.tryParse(name);
 			if (id == null || gone(id) || !(tag.get(name) instanceof CompoundTag saved)) continue;
 			int ticks = saved.getInt("ticks");
-			on.put(id, new On(ticks > 0 ? ticks : -1, saved.getLong("start")));
+			On state = new On(ticks > 0 ? ticks : -1, saved.getLong("start"));
+			state.prevents = prevents(id);
+			on.put(id, state);
 		}
 		return new States(on);
 	}
@@ -203,10 +226,15 @@ public record States(Map<ResourceLocation, On> on) {
 		buf.writeMap(on, FriendlyByteBuf::writeResourceLocation, (b, state) -> {
 			b.writeVarInt(state.ticks + 1);
 			b.writeVarLong(Math.max(0, now - state.start));
+			b.writeEnumSet(state.prevents, StateFile.Prevents.class);
 		});
 	}
 
 	public static States read(FriendlyByteBuf buf, long now) {
-		return new States(buf.readMap(FriendlyByteBuf::readResourceLocation, b -> new On(b.readVarInt() - 1, now - b.readVarLong())));
+		return new States(buf.readMap(FriendlyByteBuf::readResourceLocation, b -> {
+			On state = new On(b.readVarInt() - 1, now - b.readVarLong());
+			state.prevents = b.readEnumSet(StateFile.Prevents.class);
+			return state;
+		}));
 	}
 }

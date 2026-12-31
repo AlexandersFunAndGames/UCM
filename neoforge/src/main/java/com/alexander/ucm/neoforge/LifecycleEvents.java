@@ -11,6 +11,7 @@ import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.effect.HeldEffects;
 import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.input.HeldKeys;
+import com.alexander.ucm.move.LockOn;
 import com.alexander.ucm.move.Rewindable;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.node.Cracks;
@@ -78,7 +79,10 @@ final class LifecycleEvents {
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> resend((ServerPlayer) event.getEntity()));
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, LifecycleEvents::loggedOut);
 		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, event -> resend((ServerPlayer) event.getEntity()));
-		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> resend((ServerPlayer) event.getEntity()));
+		NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> {
+			LockOn.letGo(event.getEntity());
+			resend((ServerPlayer) event.getEntity());
+		});
 	}
 
 	private static void stopped(ServerStoppedEvent event) {

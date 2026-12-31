@@ -3,6 +3,8 @@ package com.alexander.ucm.gametest;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Combo;
 import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.LockOn;
+import com.alexander.ucm.move.Move;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.ScriptException;
@@ -15,6 +17,7 @@ import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -112,6 +115,39 @@ public class CombatTests {
 			helper.assertValueEqual(2.0, stored(zombie, "combo_ends"), "combo_end runs after a reset");
 			helper.succeed();
 		});
+	}
+
+	@GameTest(template = "empty")
+	public static void lockOnChecksItsTarget(GameTestHelper helper) {
+		Scripts scripts = load(helper,
+			"functions/locked", "{\"params\": {\"p\": \"player\"}, \"returns\": \"living\", \"result\": {\"type\": \"locked_target\", \"of\": \"$p\"}}",
+			"functions/lock", "{\"params\": {\"p\": \"player\", \"e\": \"living\"}, \"body\": [{\"type\": \"lock_on\", \"of\": \"$p\", \"target\": \"$e\"}]}",
+			"functions/let_go", "{\"params\": {\"p\": \"player\"}, \"body\": [{\"type\": \"let_go\", \"of\": \"$p\"}]}");
+		ServerPlayer player = AttackFileTests.player(helper);
+		Vec3 at = helper.absoluteVec(new Vec3(1.5, 1, 1.5));
+		player.moveTo(at.x, at.y, at.z, 0, 0);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 3, 1, 3);
+		Zombie far = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 3);
+		far.setPos(at.x, at.y + 34, at.z);
+		LockOn.request(player, far.getId());
+		helper.assertTrue(call(helper, scripts, "locked", player) == null, "locked on to one out of range");
+		LockOn.request(player, player.getId());
+		helper.assertTrue(call(helper, scripts, "locked", player) == null, "locked on to themselves");
+		LockOn.request(player, zombie.getId());
+		LockOn.tick(player);
+		helper.assertTrue(call(helper, scripts, "locked", player) == zombie, "not locked on to the zombie");
+		helper.assertTrue(Hits.aimTarget(player, new Move.Aim(5, 10, 0, 1)) == zombie, "aim doesn't take the locked one");
+		call(helper, scripts, "let_go", player);
+		helper.assertTrue(call(helper, scripts, "locked", player) == null, "locked after let_go");
+		call(helper, scripts, "lock", player, zombie);
+		zombie.kill();
+		LockOn.tick(player);
+		helper.assertTrue(call(helper, scripts, "locked", player) == null && LockOn.of(player).lost(), "still locked on to a dead one");
+		call(helper, scripts, "lock", player, far);
+		LockOn.tick(player);
+		helper.assertTrue(LockOn.of(player) == LockOn.NONE, "didn't let go of one too far away");
+		helper.getLevel().getServer().getPlayerList().remove(player);
+		helper.succeed();
 	}
 
 	private static Object stored(Entity entity, String key) {

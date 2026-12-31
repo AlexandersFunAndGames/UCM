@@ -5,6 +5,7 @@ import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.move.Combatant;
 import com.alexander.ucm.move.Combo;
 import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.LockOn;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -51,6 +52,7 @@ import static com.alexander.ucm.script.ValueType.ENTITY;
 import static com.alexander.ucm.script.ValueType.LIVING;
 import static com.alexander.ucm.script.ValueType.MOB;
 import static com.alexander.ucm.script.ValueType.NUMBER;
+import static com.alexander.ucm.script.ValueType.PLAYER;
 import static com.alexander.ucm.script.ValueType.VEC3;
 
 final class Combat {
@@ -68,7 +70,7 @@ final class Combat {
 				if (e == null) throw new ScriptException("there's no target to attack", where);
 				if (!mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE))
 					throw new ScriptException(BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()) + " has no attack damage, use hurt", where);
-				mob.doHurtTarget(e);
+				Hits.scripted(() -> mob.doHurtTarget(e));
 			};
 		}));
 		r.accept("attack", NodeType.action().in("attacker", LIVING).in("target", LIVING).optional("hand", IdKind.HAND).in("damage", NUMBER, 1).in("knockback", NUMBER, 1)
@@ -95,6 +97,20 @@ final class Combat {
 			return (NumberNode) c -> of.eval(c) instanceof LivingEntity e ? Combo.of(e).hits() : 0;
 		}));
 		r.accept("reset_combo", NodeType.action().in("of", LIVING).side(Side.SERVER).build(Combat::resetCombo));
+		r.accept("locked_target", NodeType.value(LIVING).in("of", PLAYER).build(a -> {
+			ValueNode<?> of = a.value("of");
+			return (ValueNode<LivingEntity>) c -> of.eval(c) instanceof Player player ? LockOn.target(player) : null;
+		}));
+		r.accept("lock_on", NodeType.action().in("of", PLAYER).in("target", LIVING).side(Side.SERVER).build(Combat::lockOn));
+		r.accept("let_go", NodeType.action().in("of", PLAYER).side(Side.SERVER).build(a -> {
+			ValueNode<?> of = a.value("of");
+			Where where = a.where();
+			return (ActionNode) c -> {
+				Player player = (Player) of.eval(c);
+				if (player == null) throw new ScriptException("there's no player to let go of the target", where);
+				LockOn.letGo(player);
+			};
+		}));
 		r.accept("stun", NodeType.action().in("of", LIVING).in("ticks", NUMBER).side(Side.SERVER).build(Combat::stun));
 		r.accept("is_stunned", NodeType.value(BOOLEAN).in("of", LIVING).side(Side.SERVER).build(a -> {
 			ValueNode<?> of = a.value("of");
@@ -166,6 +182,19 @@ final class Combat {
 			LivingEntity e = (LivingEntity) of.eval(c);
 			if (e == null) throw new ScriptException("there's no entity to reset the combo of", where);
 			Combo.end(e);
+		};
+	}
+
+	private static ActionNode lockOn(Args a) {
+		ValueNode<?> of = a.value("of"), target = a.value("target");
+		Where where = a.where();
+		return c -> {
+			Player player = (Player) of.eval(c);
+			LivingEntity e = (LivingEntity) target.eval(c);
+			if (player == null) throw new ScriptException("there's no player to lock on", where);
+			if (e == null) throw new ScriptException("there's no target to lock on to", where);
+			if (e == player) throw new ScriptException("a player can't lock on to themselves", where);
+			LockOn.lock(player, e);
 		};
 	}
 
@@ -261,7 +290,7 @@ final class Combat {
 			double damage = amount.eval(c);
 			if (!Double.isFinite(damage) || damage < 0) throw new ScriptException("damage can't be " + damage, where);
 			Entity source = attacker == null ? null : (Entity) attacker.eval(c);
-			e.hurt(new DamageSource(type, source, source), (float) damage);
+			Hits.scripted(() -> e.hurt(new DamageSource(type, source, source), (float) damage));
 		};
 	}
 

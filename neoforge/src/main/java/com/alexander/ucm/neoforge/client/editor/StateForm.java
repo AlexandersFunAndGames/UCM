@@ -14,6 +14,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
 import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
@@ -37,6 +38,8 @@ class StateForm {
 		UIElement form = new UIElement().layout(l -> l.gapAll(4).paddingVertical(2));
 		form.addChild(Header.row("states", "length", length()));
 		form.addChild(Header.row("states", "keep_on_death", keep()));
+		form.addChild(Header.row("states", "prevents_attack", prevents("attack")));
+		form.addChild(Header.row("states", "prevents_use_item", prevents("use_item")));
 		form.addChild(Header.row("states", "effects", list("effects", MOST_EFFECTS, this::effect, this::addEffect)));
 		form.addChild(Header.row("states", "modifiers", list("modifiers", MOST_MODIFIERS, this::modifier, this::addModifier)));
 		return form;
@@ -68,15 +71,31 @@ class StateForm {
 	private UIElement keep() {
 		JsonElement value = values.get("keep_on_death");
 		if (value != null && !(value instanceof JsonPrimitive p && p.isBoolean())) return view.raw("keep_on_death", value);
-		Switch toggle = new Switch().setOn(value != null && value.getAsBoolean(), false);
-		toggle.setOnSwitchChanged(on -> {
-			view.flush();
+		return toggle("keep_on_death", value != null && value.getAsBoolean(), on -> {
 			if (on) view.file.setHeader("keep_on_death", new JsonPrimitive(true));
 			else view.file.clear("keep_on_death");
+		});
+	}
+
+	private UIElement prevents(String what) {
+		JsonElement value = values.get("prevents");
+		if (value != null && !(value instanceof JsonArray)) return view.raw("prevents", value);
+		JsonPrimitive word = new JsonPrimitive(what);
+		return toggle("prevents", value != null && value.getAsJsonArray().contains(word), on -> change("prevents", list -> {
+			if (on) list.add(word);
+			else while (list.remove(word));
+		}));
+	}
+
+	private UIElement toggle(String key, boolean now, BooleanConsumer change) {
+		Switch toggle = new Switch().setOn(now, false);
+		toggle.setOnSwitchChanged(on -> {
+			view.flush();
+			change.accept(on);
 			view.edited(false);
 		});
 		toggle.setActive(view.editable());
-		view.fields.put("keep_on_death", toggle);
+		view.fields.put(key, toggle);
 		return new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).height(14)).addChild(toggle);
 	}
 

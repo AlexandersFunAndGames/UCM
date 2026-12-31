@@ -108,6 +108,16 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.attack_tooltips")
 		.define("attack_tooltips", true);
 
+	public static final ModConfigSpec.DoubleValue LOCK_ON_TURN = BUILDER
+		.comment("How fast your view follows the target you locked on to. Higher is faster")
+		.translation("ucm.configuration.lock_on_turn")
+		.defineInRange("lock_on_turn", 10.0, 1, 60);
+
+	public static final ModConfigSpec.BooleanValue LOCK_ON_NEXT = BUILDER
+		.comment("When the target you locked on to dies or vanishes, the lock moves to the next one near your crosshair")
+		.translation("ucm.configuration.lock_on_next")
+		.define("lock_on_next", true);
+
 	public static final ModConfigSpec.EnumValue<EditorTheme> EDITOR_THEME = BUILDER
 		.comment("Look of the script and animation editors. Deepslate is a darker Minecraft. It shows the next time the editor opens")
 		.translation("ucm.configuration.editor_theme")

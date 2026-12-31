@@ -179,6 +179,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("length", Simple.NUMBER),
 		field("effects", new ListOf(new Ids(IdKind.CUSTOM_EFFECT))),
 		field("modifiers", new ListOf(BOOST)),
+		field("prevents", new ListOf(words("attack", "use_item"))),
 		field("keep_on_death", Simple.BOOLEAN, "false"),
 		field("on_start", Simple.ACTIONS),
 		field("on_tick", Simple.ACTIONS),

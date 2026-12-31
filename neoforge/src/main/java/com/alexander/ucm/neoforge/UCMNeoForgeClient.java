@@ -33,6 +33,7 @@ import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.alexander.ucm.neoforge.client.move.HitFeedback;
 import com.alexander.ucm.neoforge.client.move.LocalAttacks;
+import com.alexander.ucm.neoforge.client.move.LocalLock;
 import com.alexander.ucm.neoforge.client.move.LocalMoves;
 import com.alexander.ucm.neoforge.client.move.LocalRows;
 import com.alexander.ucm.neoforge.client.move.MoveTooltip;
@@ -40,10 +41,13 @@ import com.alexander.ucm.neoforge.client.move.ThrownWeaponRenderer;
 import com.alexander.ucm.neoforge.compat.combat_roll.CombatRollCompat;
 import com.alexander.ucm.neoforge.compat.parcool.ParCoolCompat;
 import com.alexander.ucm.neoforge.compat.playeranimator.PlayerAnimatorCompat;
+import com.alexander.ucm.state.StateFile;
+import com.alexander.ucm.state.States;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.HitResult;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.api.distmarker.Dist;
@@ -90,6 +94,7 @@ public class UCMNeoForgeClient {
 			(context, key, element) -> REMEMBERED.contains(key) ? null : element));
 		modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> {
 			for (KeyMapping key : LocalMoves.KEYS) event.register(key);
+			event.register(LocalLock.KEY);
 			event.register(EditorClient.EDITOR_KEY);
 			event.register(EditorClient.ANIMATIONS_KEY);
 		});
@@ -150,6 +155,8 @@ public class UCMNeoForgeClient {
 	}
 
 	private static void tickListeners() {
+		// before attacks too, they aim at the locked one
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> LocalLock.tick());
 		// pack keys go before attacks, some attacks start from one
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> PackKeys.tick());
 		// attacks go before LocalMoves, which drops the clicks nothing took
@@ -172,7 +179,10 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(LivingFallEvent.class, event -> {
 			if (event.getEntity() instanceof Player player && player == Minecraft.getInstance().player && LocalAttacks.landing()) event.setCanceled(true);
 		});
-		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> LocalMoves.holdTurn());
+		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> {
+			LocalMoves.holdTurn();
+			LocalLock.turn(event.getPartialTick().getGameTimeDeltaPartialTick(true));
+		});
 		NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, event -> LocalMoves.input(event.getInput()));
 		NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, event -> {
 			Minecraft mc = Minecraft.getInstance();
@@ -184,7 +194,9 @@ public class UCMNeoForgeClient {
 			}
 			if (!event.isAttack()) return;
 			boolean attacks = LocalAttacks.handles(mc);
-			if (!attacks && !LocalMoves.handles(mc) && !Hits.stunned(mc.player)) return;
+			// mining is still fine
+			boolean prevented = mc.hitResult.getType() != HitResult.Type.BLOCK && States.prevents(mc.player, StateFile.Prevents.ATTACK);
+			if (!attacks && !prevented && !LocalMoves.handles(mc) && !Hits.stunned(mc.player)) return;
 			event.setCanceled(true);
 			event.setSwingHand(false);
 			if (attacks) LocalAttacks.attackTriggered();
@@ -226,6 +238,7 @@ public class UCMNeoForgeClient {
 				Trails.world(event);
 				WorldEffects.draw(event);
 				TextEffects.draw(event);
+				LocalLock.draw(event);
 			}
 			// fancy rain and clouds draw after particles, the depth from cover() keeps them off the body
 			if (event.getStage() == (Minecraft.useShaderTransparency() ? RenderLevelStageEvent.Stage.AFTER_LEVEL : RenderLevelStageEvent.Stage.AFTER_PARTICLES))

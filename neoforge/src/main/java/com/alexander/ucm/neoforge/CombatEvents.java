@@ -3,9 +3,16 @@ package com.alexander.ucm.neoforge;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.move.LockOn;
 import com.alexander.ucm.move.Move;
+import com.alexander.ucm.state.StateFile;
+import com.alexander.ucm.state.States;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -13,8 +20,11 @@ import net.neoforged.bus.api.ICancellableEvent;
 import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.entity.PartEntity;
+import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
@@ -40,11 +50,26 @@ final class CombatEvents {
 			if (event.getEntity() instanceof Player player && !player.level().isClientSide && PlayerAttacks.softLanding(player)) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(LivingKnockBackEvent.class, CombatEvents::knockback);
+		// before the triggers, nothing was hit or used
+		NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, LivingIncomingDamageEvent.class, CombatEvents::preventMelee);
+		NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, LivingEntityUseItemEvent.Start.class, event -> {
+			if (States.prevents(event.getEntity(), StateFile.Prevents.USE_ITEM)) event.setCanceled(true);
+		});
+		NeoForge.EVENT_BUS.addListener(LivingEntityUseItemEvent.Tick.class, event -> {
+			if (States.prevents(event.getEntity(), StateFile.Prevents.USE_ITEM)) event.getEntity().stopUsingItem();
+		});
+		NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, PlayerInteractEvent.RightClickItem.class, event -> {
+			if (States.prevents(event.getEntity(), StateFile.Prevents.USE_ITEM)) event.setCanceled(true);
+		});
+		NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, PlayerInteractEvent.RightClickBlock.class, event -> {
+			if (States.prevents(event.getEntity(), StateFile.Prevents.USE_ITEM)) event.setUseItem(TriState.FALSE);
+		});
 	}
 
 	private static void tickAttacks(PlayerTickEvent.Post event) {
 		if (event.getEntity().level().isClientSide) return;
 		PlayerAttacks.tick(event.getEntity());
+		LockOn.tick(event.getEntity());
 	}
 
 	private static <T extends PlayerInteractEvent & ICancellableEvent> void noOffHand(Class<T> type) {
@@ -65,7 +90,14 @@ final class CombatEvents {
 		if (player.level().isClientSide || player instanceof FakePlayer || Hits.attacking()) return;
 		Entity target = event.getTarget() instanceof PartEntity<?> part ? part.getParent() : event.getTarget();
 		boolean ours = Scripts.current().attacks().fits(player, Move.Trigger.CLICK);
-		if (Hits.stunned(player) || Hits.fighter(target) && ours) event.setCanceled(true);
+		if (Hits.stunned(player) || States.prevents(player, StateFile.Prevents.ATTACK) || Hits.fighter(target) && ours) event.setCanceled(true);
+	}
+
+	// golems, bees and slimes don't go through Mob.doHurtTarget
+	private static void preventMelee(LivingIncomingDamageEvent event) {
+		DamageSource source = event.getSource();
+		if (!(source.getDirectEntity() instanceof Mob mob) || Hits.scripted() || source.is(DamageTypeTags.IS_EXPLOSION) || source.is(DamageTypes.THORNS)) return;
+		if (States.prevents(mob, StateFile.Prevents.ATTACK)) event.setCanceled(true);
 	}
 
 	private static void crit(CriticalHitEvent event) {

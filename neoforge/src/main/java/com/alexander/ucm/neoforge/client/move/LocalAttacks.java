@@ -28,6 +28,8 @@ import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.compat.emotecraft.EmotecraftCompat;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.node.Effects;
+import com.alexander.ucm.state.StateFile;
+import com.alexander.ucm.state.States;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
@@ -192,7 +194,7 @@ public final class LocalAttacks {
 	}
 
 	private static boolean free(LocalPlayer player) {
-		return !player.isSpectator() && !EmptyHands.has(player) && AttackBlockers.allows(player);
+		return !player.isSpectator() && !EmptyHands.has(player) && !States.prevents(player, StateFile.Prevents.ATTACK) && AttackBlockers.allows(player);
 	}
 
 	public static boolean handles(Minecraft mc) {

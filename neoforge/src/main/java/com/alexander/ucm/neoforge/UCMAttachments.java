@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.effect.HeldEffects;
 import com.alexander.ucm.move.Combo;
+import com.alexander.ucm.move.LockOn;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -176,6 +177,10 @@ public final class UCMAttachments {
 	// only its owner needs it, for the Starts when of attacks
 	public static final AttachmentType<Combo> COMBO = AttachmentType.builder(() -> Combo.NONE)
 		.sync((holder, to) -> holder == to, Combo.STREAM_CODEC)
+		.build();
+
+	public static final AttachmentType<LockOn> LOCK_ON = AttachmentType.builder(() -> LockOn.NONE)
+		.sync((holder, to) -> holder == to, LockOn.STREAM_CODEC)
 		.build();
 
 	public static void attachSynced(IAttachmentHolder holder, DataStore store) {
