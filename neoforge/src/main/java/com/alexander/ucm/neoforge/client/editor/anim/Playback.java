@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -39,7 +40,10 @@ final class Playback {
 
 	Playback(AnimationScreen screen) {
 		this.screen = screen;
-		play.setText("ucm.animator.play").setOnClick(e -> play(!playing));
+		play.setText("ucm.animator.play").setOnClick(e -> {
+			if (KeyState.isShiftDown()) restart();
+			else play(!playing);
+		});
 		play.layout(l -> l.width(36)).setId("play");
 		play.style(s -> s.tooltips(Component.translatable("ucm.animator.play.tooltip")));
 		Selector<Float> speeds = new Dropdown<Float>().setCandidates(SPEEDS).setSelected(speed, false);
@@ -50,7 +54,6 @@ final class Playback {
 		speeds.setOnValueChanged(s -> speed = s);
 		speeds.layout(l -> l.width(34));
 		// the normal arrow leaves no room for the number
-		speeds.display.layout(l -> l.paddingLeft(2));
 		speeds.buttonIcon.layout(l -> l.width(8).height(8).marginLeft(0));
 		UIElement repeats = new Toggle().setText("ucm.animator.repeat").setOn(repeat, false).setOnToggleChanged(on -> repeat = on).layout(l -> l.width(96))
 			.style(s -> s.tooltips(Component.translatable("ucm.animator.repeat.tooltip")));
@@ -87,6 +90,14 @@ final class Playback {
 
 	boolean isPlaying() {
 		return playing;
+	}
+
+	void restart() {
+		hush();
+		playing = false;
+		time = 0;
+		if (screen.combo.active()) screen.combo.restart();
+		play(true);
 	}
 
 	// snap on pause, or edits make near duplicate keys

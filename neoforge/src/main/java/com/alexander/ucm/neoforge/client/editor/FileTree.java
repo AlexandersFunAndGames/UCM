@@ -3,7 +3,9 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -154,6 +156,35 @@ class FileTree extends TreeList<TreeNode<String, EditorFiles.File>> {
 			revealed = at;
 		}
 		setSelected(node == null ? Set.of() : Set.of(node), false);
+	}
+
+	// opens a pack under Other Packs
+	void jump(String pack) {
+		if (!query.isEmpty()) find.setText("");
+		TreeNode<String, EditorFiles.File> others = child(root, OTHERS), node = others == null ? null : child(others, pack);
+		if (node == null) return;
+		expandNode(others);
+		expandNode(node);
+		node.getChildren().forEach(this::expandNode);
+		UIElement row = nodeUIs.get(node);
+		// new rows only have a place once they're laid out
+		getChildren().stream().filter(each -> each.getSizeHeight() <= 0).findFirst()
+			.ifPresentOrElse(fresh -> fresh.addEventListener(UIEvents.LAYOUT_CHANGED, e -> {
+				fresh.removeEventListener(UIEvents.LAYOUT_CHANGED, e.currentListener);
+				scrollTo(row);
+			}), () -> scrollTo(row));
+	}
+
+	@Nullable
+	private static TreeNode<String, EditorFiles.File> child(TreeNode<String, EditorFiles.File> node, String key) {
+		return node.getChildren().stream().filter(child -> child.getKey().equals(key)).findFirst().orElse(null);
+	}
+
+	private void scrollTo(UIElement row) {
+		ScrollerView scroller = getFirstAncestorOfType(ScrollerView.class);
+		// from the bottom, so the pack ends up at the top
+		scroller.verticalScroller.setValue(1F);
+		scroller.scrollToChild(row);
 	}
 
 	// F2 and Delete, same as the right click menu

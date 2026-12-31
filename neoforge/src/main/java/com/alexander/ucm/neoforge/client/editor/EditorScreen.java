@@ -60,7 +60,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	final Assets assets = new Assets(this);
 	final ScreenPacks packing = new ScreenPacks(this);
 	final FileOps fileOps = new FileOps(this);
-	final PackPicker packs = new PackPicker(icons, pack -> packing.switchPack(pack, Component.empty()));
+	final PackPicker packs = new PackPicker(this);
 	private final UIElement head = new UIElement();
 	final Button save = new Button();
 	private final Button rename = new Button();

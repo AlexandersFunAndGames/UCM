@@ -38,7 +38,7 @@ final class ValuesDialog extends Dialog {
 	private Rows shown;
 	private String typed = "";
 
-	ValuesDialog(AnimationScreen screen) {
+	ValuesDialog(AnimationScreen screen, UIElement button) {
 		this.screen = screen;
 		overlay.layout(l -> l.width(260));
 		titleBar.addChild(new Label().setText(LANG).layout(l -> l.flex(1)));
@@ -64,6 +64,10 @@ final class ValuesDialog extends Dialog {
 		// the dropdown list opens outside the dialog
 		addExternalElement(kind.dialog);
 		setOnClose(kind::hide);
+		// its button closes it again, like the ones with menus
+		addEventListener(UIEvents.CLICK, e -> {
+			if (e.button == 0 && !overlay.isSelfOrChildHover() && button.isMouseOver(e.x, e.y)) close();
+		});
 		setId("values");
 		rebuild();
 		refused.setText(serverError("values"));

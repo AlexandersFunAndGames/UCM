@@ -49,7 +49,7 @@ final class HeldItem extends Browser {
 	private ItemStack shown = ItemStack.EMPTY;
 
 	HeldItem(AnimationScreen screen) {
-		super(64, 54);
+		super(64, 60);
 		this.screen = screen;
 		button.style(s -> s.tooltips(Component.translatable("ucm.animator.item.tooltip")));
 		// the theme's padding leaves the icon no room
@@ -154,12 +154,12 @@ final class HeldItem extends Browser {
 
 	private Tile tile(Listed item) {
 		boolean current = picked != null && ItemStack.isSameItemSameComponents(picked, item.stack());
-		return new Tile(id(item.stack()), item.name(), null, item.searched(), current, () -> new Icon(() -> item.stack()), () -> pick(item.stack()));
+		return new Tile(id(item.stack()), item.name(), List.of(), item.searched(), current, () -> new Icon(() -> item.stack()), () -> pick(item.stack()));
 	}
 
 	private Tile tile(Component name, ItemStack stack, boolean current, Runnable pick) {
 		String searched = (name.getString() + " " + stack.getHoverName().getString() + " " + id(stack)).toLowerCase(Locale.ROOT);
-		return new Tile(id(stack), name, null, searched, current, () -> new Icon(() -> stack), pick);
+		return new Tile(id(stack), name, List.of(), searched, current, () -> new Icon(() -> stack), pick);
 	}
 
 	private static String id(ItemStack stack) {
@@ -168,9 +168,15 @@ final class HeldItem extends Browser {
 
 	static final class Icon extends UIElement {
 		private final Supplier<ItemStack> stack;
+		private final IGuiTexture empty;
 
 		Icon(Supplier<ItemStack> stack) {
+			this(stack, HAND);
+		}
+
+		Icon(Supplier<ItemStack> stack, IGuiTexture empty) {
 			this.stack = stack;
+			this.empty = empty;
 		}
 
 		@Override
@@ -178,7 +184,7 @@ final class HeldItem extends Browser {
 			int size = Math.min(32, (int) Math.min(getContentWidth(), getContentHeight()) / 16 * 16);
 			int x = (int) (getContentX() + (getContentWidth() - size) / 2), y = (int) (getContentY() + (getContentHeight() - size) / 2);
 			if (stack.get().isEmpty()) {
-				context.drawTexture(HAND, x, y, size, size);
+				context.drawTexture(empty, x, y, size, size);
 				return;
 			}
 			PoseStack pose = context.graphics.pose();

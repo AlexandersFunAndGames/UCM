@@ -6,6 +6,7 @@ import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
+import com.alexander.ucm.neoforge.client.editor.ButtonMenu;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
@@ -353,13 +354,14 @@ final class Timeline extends UIElement {
 	}
 
 	private void open(KeyMenu items, float left, float top) {
-		menu = items.build().setOnClose(() -> menu = null);
-		getModularUI().ui.rootElement.addChild(menu.layout(l -> l.left(left).top(top)));
+		ButtonMenu built = items.build(ButtonMenu.pressed(getModularUI()));
+		built.setOnClose(() -> menu = null).layout(l -> l.left(left).top(top));
+		if (built.show(getModularUI().ui.rootElement)) menu = built;
 	}
 
 	void openAt(UIElement button, KeyMenu items) {
 		open(items, 0, 0);
-		menu.addEventListener(UIEvents.LAYOUT_CHANGED, e -> place(e.currentElement, button));
+		if (menu != null) menu.addEventListener(UIEvents.LAYOUT_CHANGED, e -> place(e.currentElement, button));
 	}
 
 	private void place(UIElement opened, UIElement button) {

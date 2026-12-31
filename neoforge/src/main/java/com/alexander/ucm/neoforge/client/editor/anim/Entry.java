@@ -1,10 +1,10 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.anim.MobAttack;
+import com.alexander.ucm.platform.PlatformHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
-import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -29,9 +29,7 @@ record Entry(ResourceLocation id, Component group, Component slot, @Nullable Str
 		for (ResourceLocation id : drafts.animations()) {
 			if (goals.stream().noneMatch(goal -> goal.plays(id))) entries.add(animation(id));
 		}
-		String from = EntityType.getKey(mob).getNamespace();
-		String modName = ModList.get().getModContainerById(from).map(container -> container.getModInfo().getDisplayName().strip()).orElse(from);
-		Component mod = Component.translatable("ucm.animator.group.native", modName);
+		Component mod = Component.translatable("ucm.animator.group.native", PlatformHelper.getInstance().modName(EntityType.getKey(mob).getNamespace()));
 		drafts.originals().entrySet().stream().sorted(Comparator.comparing(original -> !Native.loops(original.getValue())))
 			.forEach(original -> entries.add(new Entry(original.getKey(), mod, Native.name(original.getValue()), null, null, false)));
 		return entries;

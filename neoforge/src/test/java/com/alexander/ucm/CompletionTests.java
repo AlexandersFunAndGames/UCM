@@ -281,7 +281,8 @@ class CompletionTests {
 	void everyTutorialLinkIsKnown() {
 		Set<String> checked = Set.of("https://easings.net/", "https://minecraft.wiki/w/Data_pack",
 			"https://minecraft.wiki/w/Tutorial:Installing_a_data_pack",
-			"https://minecraft.wiki/w/Effect", "https://www.blockbench.net/");
+			"https://minecraft.wiki/w/Effect", "https://www.blockbench.net/",
+			"https://discord.gg/GCN2Hv4Qzr", "https://github.com/AlexandersFunAndGames/UCM/issues");
 		for (GuideStep.Link link : GuideStep.Link.values()) {
 			// the sound list is a game screen, not a web page
 			if (link != GuideStep.Link.SOUNDS) assertTrue(checked.contains(link.address), link.address);

@@ -59,7 +59,7 @@ final class ComboPreview {
 		this.screen = screen;
 		picker.setCandidateUIProvider(path -> new Label().setText(title(path)));
 		picker.setOnValueChanged(this::pick);
-		picker.layout(l -> l.width(200).flexShrink(1).minWidth(0)).setId("combo");
+		picker.layout(l -> l.flexShrink(1).minWidth(0)).setId("combo");
 		row.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2).flexShrink(1).minWidth(0))
 			.style(s -> s.tooltips(Component.translatable("ucm.animator.combo.tooltip")));
 		row.addChildren(new Label().setText("ucm.animator.combo").textStyle(s -> s.adaptiveWidth(true)), picker).setDisplay(false);
@@ -101,6 +101,7 @@ final class ComboPreview {
 			else combo = kept;
 			picker.setCandidates(Stream.concat(Stream.of(List.<Attack>of()), found.stream()).toList());
 			picker.setSelected(combo, false);
+			fit();
 			// room for the list padding and scrollbar
 			int longest = found.stream().mapToInt(path -> Minecraft.getInstance().font.width(title(path))).max().orElse(0) + 20;
 			picker.listWidth = Math.min(longest, 300);
@@ -146,6 +147,7 @@ final class ComboPreview {
 	private void pick(List<Attack> path) {
 		screen.play(false);
 		combo = path;
+		fit();
 		steps = null;
 		editing = false;
 		rewind();
@@ -165,7 +167,20 @@ final class ComboPreview {
 		steps = null;
 		editing = false;
 		picker.setSelected(combo, false);
+		fit();
 		name.setDisplay(false);
+	}
+
+	// as wide as its text, plus the arrow and padding
+	private void fit() {
+		int width = Math.clamp(Minecraft.getInstance().font.width(title(combo)) + 24, 60, 200);
+		picker.layout(l -> l.width(width));
+	}
+
+	void restart() {
+		editing = false;
+		name.setDisplay(true);
+		rewind();
 	}
 
 	private void rewind() {

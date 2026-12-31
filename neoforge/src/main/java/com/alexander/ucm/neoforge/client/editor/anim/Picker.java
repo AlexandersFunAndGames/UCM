@@ -12,6 +12,7 @@ import com.alexander.ucm.neoforge.client.editor.FileMenu;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.alexander.ucm.neoforge.client.move.ClientAttacks;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
+import com.alexander.ucm.platform.PlatformHelper;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -47,9 +48,13 @@ import java.util.stream.Collectors;
 final class Picker extends Browser {
 	private static final Pattern NAME = Pattern.compile("(?=.{1,64}$)[a-z0-9_-]+(\\.[a-z0-9_-]+)*");
 
+	private record Chosen(@Nullable EntityType<?> mob, Entry entry) {
+	}
+
 	private final AnimationScreen screen;
 	private final Drafts drafts;
-	private final Button previous = new Button(), next = new Button(), create = new Button(), duplicate = new Button(), delete = new Button();
+	private final Button previous = new Button(), next = new Button(), open = new Button(), create = new Button(), duplicate = new Button(),
+		delete = new Button();
 	private final WeaponNames weapons = new WeaponNames();
 	private final TileModels models;
 	private List<Entry> entries = List.of();
@@ -70,17 +75,22 @@ final class Picker extends Browser {
 		next.noText().addPreIcon(Themes.NEXT).setOnClick(e -> step(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.next")));
 		layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2)).addChildren(button, previous, next);
 		button.style(s -> s.tooltips(Component.translatable("ucm.animator.search.tooltip")));
+		open.setText("ucm.animator.browser.open").setOnClick(e -> take(chosen()));
+		open.setId("browser_open");
+		open.layout(l -> l.flexGrow(1));
 		create.setOnClick(e -> {
 			hide();
 			askName();
 		});
 		duplicate.setText("ucm.animator.duplicate").setOnClick(e -> {
+			Entry entry = picked();
 			hide();
-			askCopy();
+			askCopy(entry);
 		});
 		delete.setText("ucm.editor.delete").setOnClick(e -> {
+			Entry entry = picked();
 			hide();
-			screen.delete(screen.entry());
+			screen.delete(entry);
 		});
 		create.layout(l -> l.flexGrow(1));
 		duplicate.layout(l -> l.flexGrow(1));
@@ -89,10 +99,15 @@ final class Picker extends Browser {
 			hide();
 			screen.importBlockbench();
 		});
-		button(create);
+		button(open);
 		button(duplicate);
 		button(delete);
+		button(create);
 		button(blockbench);
+	}
+
+	private Entry picked() {
+		return ((Chosen) chosen().key()).entry();
 	}
 
 	void refreshAlong() {
@@ -114,13 +129,13 @@ final class Picker extends Browser {
 		}, Dialogs.text(Component.empty()), usedRow);
 	}
 
-	private void askCopy() {
-		Clip clip = screen.clip();
+	private void askCopy(Entry entry) {
+		Clip clip = drafts.clip(entry.id());
 		String from = clip.animation().id().getPath();
 		Dialogs.name(screen, Component.translatable("ucm.animator.duplicate.title", from), from.substring(from.lastIndexOf('/') + 1) + "_copy",
 			name -> refused(name, n -> {
-				if (drafts.original(screen.entry().id()) != null) return screen.makeCopy(n);
-				Clip made = drafts.copy(clip, Drafts.inPack(clip.file().getPath()), n);
+				ResourceLocation file = drafts.original(entry.id()) != null ? screen.who.file() : Drafts.inPack(clip.file().getPath());
+				Clip made = drafts.copy(clip, file, n);
 				if (made != null) screen.openNew(made);
 				return made != null;
 			}));
@@ -154,10 +169,21 @@ final class Picker extends Browser {
 	}
 
 	@Override
-	protected void fill() {
-		duplicate.setActive(screen.clip() != null);
-		delete.setDisplay(screen.entry() != null && screen.canDelete(screen.entry()));
-		super.fill();
+	public void show() {
+		selected = screen.entry() == null ? null : new Chosen(screen.mob(), screen.entry());
+		super.show();
+	}
+
+	// search results can be another mob's, those only open
+	@Override
+	protected void chose() {
+		Tile tile = chosen();
+		Chosen chosen = tile == null ? null : (Chosen) tile.key();
+		boolean here = chosen != null && chosen.mob() == screen.mob();
+		open.setActive(chosen != null);
+		// a mob's own one has no clip while it loads or if it can't be read
+		duplicate.setActive(here && drafts.clip(chosen.entry().id()) != null);
+		delete.setActive(here && screen.canDelete(chosen.entry()));
 	}
 
 	@Override
@@ -212,14 +238,14 @@ final class Picker extends Browser {
 		List<Category> categories = new ArrayList<>();
 		categories.add(new Category(ALL, Component.translatable("ucm.animator.browser.all"), this::all));
 
-		if (!uses.weapons().isEmpty()) categories.add(Category.heading(Component.translatable("ucm.animator.browser.weapons")));
+		if (!uses.weapons().isEmpty()) categories.add(Category.heading("weapons", Component.translatable("ucm.animator.browser.weapons")));
 		if (uses.weapons().containsKey(Optional.<Weapon.Items>empty()))
 			categories.add(weaponCategory("weapon_any", Component.translatable("ucm.animator.browser.any"), null));
 		uses.weapons().keySet().stream().flatMap(Optional::stream)
 			.sorted(Comparator.comparing((Weapon.Items asked) -> weapons.name(asked).getString()))
 			.forEach(asked -> categories.add(weaponCategory("weapon_" + WeaponNames.key(asked), weapons.name(asked), asked)));
 
-		if (!uses.combos().isEmpty()) categories.add(Category.heading(Component.translatable("ucm.animator.browser.combos")));
+		if (!uses.combos().isEmpty()) categories.add(Category.heading("combos", Component.translatable("ucm.animator.browser.combos")));
 		for (List<Attack> combo : uses.combos()) {
 			String key = "combo_" + combo.stream().map(attack -> attack.id().toString()).collect(Collectors.joining(">"));
 			categories.add(new Category(key, ComboPreview.title(combo), null, 6, () -> combo.stream()
@@ -230,8 +256,8 @@ final class Picker extends Browser {
 			() -> entries.stream().filter(entry -> !uses.attacks().containsKey(entry.id())).map(this::tile).toList()));
 
 		if (uses.packs().size() > 1) {
-			categories.add(Category.heading(Component.translatable("ucm.animator.browser.packs")));
-			uses.packs().forEach((pack, ids) -> categories.add(new Category("pack_" + pack, Component.literal(pack), null, 6,
+			categories.add(Category.heading("packs", Component.translatable("ucm.animator.browser.packs")));
+			uses.packs().forEach((pack, ids) -> categories.add(new Category("pack_" + pack, Component.literal(PlatformHelper.getInstance().modName(pack)), null, 6,
 				() -> ids.stream().map(byId::get).map(this::tile).toList())));
 		}
 		return categories;
@@ -277,10 +303,12 @@ final class Picker extends Browser {
 		float speed = attack != null && attack.animation() != null && attack.animation().animation().equals(id) ? attack.animation().speed() : 1;
 		Consumer<UIEvent> menu = !here ? null : e -> {
 			if (!screen.canDelete(entry)) return;
-			hide();
-			FileMenu.open(screen.getModularUI(), e, TreeBuilder.Menu.start().leaf("ucm.editor.file.delete", () -> screen.delete(entry)));
+			FileMenu.open(screen.getModularUI(), e, TreeBuilder.Menu.start().leaf("ucm.editor.file.delete", () -> {
+				hide();
+				screen.delete(entry);
+			}));
 		};
-		return new Tile(id.toString(), name, line, searched(entry, mob), here && entry.equals(screen.entry()), () -> {
+		return new Tile(id.toString(), name, List.of(line), searched(entry, mob), false, () -> {
 			ItemStack main = mob == null ? held(asked) : ItemStack.EMPTY;
 			ItemStack off = mob == null ? offhand(main, attack) : ItemStack.EMPTY;
 			UIElement picture = models.picture(id, mob, main, off, speed);
@@ -289,7 +317,7 @@ final class Picker extends Browser {
 		}, () -> {
 			screen.pick(mob);
 			screen.open(entry);
-		}, menu);
+		}, new Chosen(mob, entry), menu);
 	}
 
 	// the picked item if the attack takes it, or else one that it does
@@ -313,7 +341,8 @@ final class Picker extends Browser {
 	}
 
 	private String searchable(Entry entry, @Nullable EntityType<?> mob) {
-		StringBuilder text = new StringBuilder(entry.group().getString() + " " + entry.title().getString() + " " + entry.id());
+		StringBuilder text = new StringBuilder(entry.group().getString() + " " + entry.title().getString() + " " + entry.id()
+			+ " " + PlatformHelper.getInstance().modName(entry.id().getNamespace()));
 		if (entry.goal() != null) text.append(' ').append(entry.goal().goal()).append(' ').append(mob.getDescription().getString())
 			.append(' ').append(EntityType.getKey(mob));
 		if (mob == null) {

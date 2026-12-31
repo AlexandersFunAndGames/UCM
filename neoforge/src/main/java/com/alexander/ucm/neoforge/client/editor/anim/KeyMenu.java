@@ -4,11 +4,11 @@ import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.anim.Easing;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.neoforge.client.editor.ButtonMenu;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -115,8 +115,8 @@ final class KeyMenu {
 		return items.isEmpty();
 	}
 
-	Menu<Tuple<IGuiTexture, Component>, Runnable> build() {
-		Menu<Tuple<IGuiTexture, Component>, Runnable> menu = new Menu<>(items.build(), KeyMenu::item);
+	ButtonMenu build(@Nullable UIElement button) {
+		ButtonMenu menu = new ButtonMenu(items, KeyMenu::item, button);
 		menu.setHoverTextureProvider(Themes::menuHover).setOnNodeClicked(TreeBuilder.Menu::handle);
 		return menu;
 	}

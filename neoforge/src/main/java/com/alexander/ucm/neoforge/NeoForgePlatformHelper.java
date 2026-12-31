@@ -83,7 +83,7 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 
 	@Override
 	public String modName(String modId) {
-		return ModList.get().getModContainerById(modId).map(mod -> mod.getModInfo().getDisplayName()).orElse(modId);
+		return ModList.get().getModContainerById(modId).map(mod -> mod.getModInfo().getDisplayName().strip()).orElse(modId);
 	}
 
 	@Override

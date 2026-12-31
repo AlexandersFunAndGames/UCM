@@ -38,6 +38,7 @@ import javax.annotation.Nullable;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -66,22 +67,29 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 
 	private void helpMenu() {
 		Component tutorial = Component.translatable("ucm.editor.start.tutorial"), keys = Component.translatable("ucm.editor.shortcuts");
+		Component discord = Component.translatable("ucm.editor.discord"), issue = Component.translatable("ucm.editor.report_issue");
+		Map<Component, String> ids = Map.of(tutorial, "tutorial", keys, "shortcuts", discord, "discord", issue, "report_issue");
 		TreeBuilder.Menu items = TreeBuilder.Menu.start();
 		if (UCMClientConfig.TUTORIAL_BUTTON.get()) items.leaf(IGuiTexture.EMPTY, tutorial, () -> GuideDialogs.chapters(this));
 		items.leaf(IGuiTexture.EMPTY, keys, () -> show(shortcutsDialog()));
-		menu(help, items).getNodeUIs().forEach((node, item) -> item.setId(node.getKey().getB() == keys ? "shortcuts" : "tutorial"));
+		items.crossLine()
+			.leaf(IGuiTexture.EMPTY, discord, () -> GuideDialogs.link(this, GuideStep.Link.DISCORD))
+			.leaf(IGuiTexture.EMPTY, issue, () -> GuideDialogs.link(this, GuideStep.Link.ISSUES));
+		menu(help, items).getNodeUIs().forEach((node, item) -> {
+			if (node.getContent() != null) item.setId(ids.get(node.getKey().getB()));
+		});
 	}
 
 	protected Menu<Tuple<IGuiTexture, Component>, Runnable> menu(UIElement button, TreeBuilder.Menu items) {
-		closeMenu();
 		UIElement root = modularUI.ui.rootElement;
-		Menu<Tuple<IGuiTexture, Component>, Runnable> opened = new Menu<>(items.build(), TreeBuilder.Menu::uiProvider);
+		ButtonMenu opened = new ButtonMenu(items, TreeBuilder.Menu::uiProvider, button);
 		Vector2f below = new Vector2f(button.getPositionX(), button.getPositionY() + button.getSizeHeight());
 		Vector2f at = root.worldToLocalLayoutOffset(button.localToWorld(below));
 		int widest = opened.getNodeUIs().keySet().stream().mapToInt(node -> minecraft.font.width(node.getKey().getB())).max().orElse(0) + 30;
-		opened.setHoverTextureProvider(Themes::menuHover).setCloseOnClick(false)
+		opened.setHoverTextureProvider(node -> node.getContent() == null ? IGuiTexture.EMPTY : Themes.menuHover(node)).setCloseOnClick(false)
 			.layout(l -> l.left(Math.min(at.x, root.getSizeWidth() - widest)).top(at.y).width(widest));
-		root.addChild(opened);
+		if (!opened.show(root)) return opened;
+		closeMenu();
 		menu = opened;
 		// or the button's tooltip covers its own menu
 		UIEventListener quiet = e -> e.hoverTooltips = HoverTooltips.empty();
@@ -89,7 +97,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		opened.setOnClose(() -> button.removeEventListener(UIEvents.HOVER_TOOLTIPS, quiet));
 		// Menu picks on mouse down, the release would land in the other window
 		opened.getNodeUIs().forEach((node, item) -> item.addEventListener(UIEvents.CLICK, e -> {
-			if (e.button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return;
+			if (e.button != GLFW.GLFW_MOUSE_BUTTON_LEFT || node.getContent() == null) return;
 			opened.close();
 			node.getContent().run();
 		}));

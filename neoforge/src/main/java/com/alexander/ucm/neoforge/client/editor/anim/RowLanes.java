@@ -60,7 +60,7 @@ final class RowLanes {
 		Button add = new Button();
 		add.setText(ADD).setOnClick(e -> timeline.openAt(add, new KeyMenu(screen).kinds())).setId("row_add");
 		add.style(s -> s.tooltips(Component.translatable("ucm.animator.rows.add.tooltip")));
-		open.setOnClick(e -> screen.show(new ValuesDialog(screen))).setId("row_values");
+		open.setOnClick(e -> screen.show(new ValuesDialog(screen, open))).setId("row_values");
 		open.style(s -> s.tooltips(Component.translatable("ucm.animator.rows.values.tooltip")));
 		buttons.layout(l -> l.flexGrow(1).flexDirection(FlexDirection.ROW).justifyContent(AlignContent.FLEX_END).gapAll(4)).addChildren(add, open);
 		screen.playback.row.addChild(buttons);

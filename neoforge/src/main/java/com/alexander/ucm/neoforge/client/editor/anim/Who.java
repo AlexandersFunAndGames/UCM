@@ -115,7 +115,7 @@ final class Who extends Browser {
 
 	private Tile yourself() {
 		Component you = Component.translatable("ucm.animator.who.player");
-		return new Tile("minecraft:player", you, null, (you.getString() + " minecraft:player").toLowerCase(Locale.ROOT),
+		return new Tile("minecraft:player", you, List.of(), (you.getString() + " minecraft:player").toLowerCase(Locale.ROOT),
 			mob == null, () -> new Portrait(null), () -> screen.pick(null));
 	}
 
@@ -127,7 +127,7 @@ final class Who extends Browser {
 
 	private Tile tile(EntityType<?> type, @Nullable Component line) {
 		String id = EntityType.getKey(type).toString();
-		return new Tile(id, type.getDescription(), line, (type.getDescription().getString() + " " + id).toLowerCase(Locale.ROOT),
+		return new Tile(id, type.getDescription(), line == null ? List.of() : List.of(line), (type.getDescription().getString() + " " + id).toLowerCase(Locale.ROOT),
 			type == mob, () -> new Portrait(type), () -> screen.pick(type));
 	}
 

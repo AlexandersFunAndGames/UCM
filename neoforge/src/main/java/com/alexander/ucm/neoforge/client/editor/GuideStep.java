@@ -211,7 +211,9 @@ public record GuideStep(String chapter, String name, Need needs, BiPredicate<Sho
 		EFFECTS("https://minecraft.wiki/w/Effect"),
 		SOUNDS(null),
 		EASINGS("https://easings.net/"),
-		INSTALL("https://minecraft.wiki/w/Tutorial:Installing_a_data_pack");
+		INSTALL("https://minecraft.wiki/w/Tutorial:Installing_a_data_pack"),
+		DISCORD("https://discord.gg/GCN2Hv4Qzr"),
+		ISSUES("https://github.com/AlexandersFunAndGames/UCM/issues");
 
 		public final String address;
 

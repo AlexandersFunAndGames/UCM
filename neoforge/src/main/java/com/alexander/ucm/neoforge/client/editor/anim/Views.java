@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.anim.FlatView;
+import com.alexander.ucm.neoforge.client.editor.ButtonMenu;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.client.scene.WorldSceneRenderer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -122,12 +123,12 @@ final class Views {
 	}
 
 	Menu<Tuple<IGuiTexture, Component>, Runnable> open(TreeBuilder.Menu items, Vector2f spot) {
-		Menu<Tuple<IGuiTexture, Component>, Runnable> built = new Menu<>(items.build(), TreeBuilder.Menu::uiProvider);
+		ButtonMenu built = new ButtonMenu(items, TreeBuilder.Menu::uiProvider, ButtonMenu.pressed(view.getModularUI()));
 		built.setHoverTextureProvider(Themes::menuHover).setOnNodeClicked(TreeBuilder.Menu::handle).setOnClose(() -> menu = null);
 		UIElement root = view.getModularUI().ui.rootElement;
 		Vector2f at = root.worldToLocalLayoutOffset(spot);
-		root.addChild(built.layout(l -> l.left(at.x).top(at.y)));
-		menu = built;
+		built.layout(l -> l.left(at.x).top(at.y));
+		if (built.show(root)) menu = built;
 		return built;
 	}
 

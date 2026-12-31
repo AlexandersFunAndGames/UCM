@@ -28,7 +28,7 @@ final class PlaySwitch extends Toggle {
 	PlaySwitch(AnimationScreen screen) {
 		this.screen = screen;
 		setText("ucm.editor.start.animation.play").setOnToggleChanged(this::turn);
-		style(s -> s.tooltips(Component.translatable("ucm.animator.play.tooltip")));
+		style(s -> s.tooltips(Component.translatable("ucm.animator.play.goal.tooltip")));
 		layout(l -> l.widthPercent(100));
 		AnimationScreen.wrap(this);
 		setId("play_aggressive");

@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
@@ -10,7 +11,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
@@ -18,6 +21,7 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.ChatFormatting;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
@@ -29,33 +33,39 @@ import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 public abstract class Browser extends SearchPopup {
-	// searched is lowercase
-	record Tile(String id, Component name, @Nullable Component line, String searched, boolean current, Supplier<UIElement> picture, Runnable pick,
-			@Nullable Consumer<UIEvent> menu) {
-		Tile(String id, Component name, @Nullable Component line, String searched, boolean current, Supplier<UIElement> picture, Runnable pick) {
-			this(id, name, line, searched, current, picture, pick, null);
+	// searched is lowercase. a tile with a key is clicked to select and double clicked to pick
+	public record Tile(String id, Component name, List<Component> lines, String searched, boolean current, Supplier<UIElement> picture, Runnable pick,
+			@Nullable Object key, @Nullable Consumer<UIEvent> menu) {
+		public Tile(String id, Component name, List<Component> lines, String searched, boolean current, Supplier<UIElement> picture, Runnable pick) {
+			this(id, name, lines, searched, current, picture, pick, null, null);
 		}
 	}
 
 	// no tiles is a heading
-	record Category(String key, Component name, @Nullable ItemStack icon, int indent, @Nullable Supplier<List<Tile>> tiles) {
-		Category(String key, Component name, Supplier<List<Tile>> tiles) {
+	public record Category(String key, Component name, @Nullable ItemStack icon, int indent, @Nullable Supplier<List<Tile>> tiles) {
+		public Category(String key, Component name, Supplier<List<Tile>> tiles) {
 			this(key, name, null, 0, tiles);
 		}
 
-		static Category heading(Component name) {
-			return new Category("", name, null, 0, null);
+		static Category heading(String key, Component name) {
+			return new Category(key, name, null, 0, null);
 		}
 	}
 
 	protected static final String ALL = "all";
 	private static final int NAMES = 80;
-	private static final Map<Class<?>, String> LAST = new HashMap<>();
+	private static final long DOUBLE_CLICK = 300;
+	private static final Map<Class<?>, String> LAST = new HashMap<>(), SECTION = new HashMap<>();
 
+	private final UIElement dim = new UIElement();
+	private final UIElement sidebar = new UIElement();
+	private final Dropdown<String> section = new Dropdown<>();
 	private final ScrollerView categories = new ScrollerView();
 	private final ScrollerView grid = new ScrollerView();
 	private final UIElement cells = new UIElement() {
@@ -76,6 +86,11 @@ public abstract class Browser extends SearchPopup {
 	private Category marked;
 	private List<Tile> shown = List.of();
 	private int across;
+	@Nullable
+	protected Object selected;
+	@Nullable
+	private UIElement clicked;
+	private long clickedAt;
 
 	protected Browser(int tileWidth, int tileHeight) {
 		this(tileWidth, tileHeight, NAMES, NAMES);
@@ -88,7 +103,28 @@ public abstract class Browser extends SearchPopup {
 		this.mostNames = mostNames;
 		list.setId("browser");
 		search.setId("browser_search");
-		categories.layout(l -> l.heightPercent(100).flexShrink(0));
+		search.setTextResponder(text -> {
+			selected = null;
+			refill();
+		});
+		dim.setId("browser_dim");
+		dim.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(0).top(0).widthPercent(100).heightPercent(100));
+		dim.style(s -> s.backgroundTexture(Themes.DIM));
+		dim.addEventListener(UIEvents.MOUSE_DOWN, e -> hide());
+		dim.stopInteractionEventsPropagation();
+		section.setId("browser_section");
+		section.layout(l -> l.widthPercent(100));
+		section.setCandidateUIProvider(key -> new Label().setText(kinds.stream()
+			.filter(category -> category.tiles() == null && category.key().equals(key)).findFirst().map(Category::name)
+			.orElseGet(() -> Component.translatable("ucm.animator.browser.section.all"))));
+		section.setOnValueChanged(key -> {
+			SECTION.put(getClass(), key);
+			rows();
+			search.focus();
+		});
+		sidebar.layout(l -> l.heightPercent(100).flexShrink(0).gapAll(3));
+		categories.layout(l -> l.widthPercent(100).flex(1));
+		sidebar.addChildren(section, categories);
 		grid.layout(l -> l.flex(1).heightPercent(100));
 		grid.scrollerStyle(s -> s.minScrollPixel(tileHeight / 2F).maxScrollPixel(tileHeight));
 		grid.viewPort.addEventListener(UIEvents.LAYOUT_CHANGED, e -> lay());
@@ -97,7 +133,7 @@ public abstract class Browser extends SearchPopup {
 		grid.addScrollViewChild(cells);
 		UIElement body = new UIElement().layout(l -> l.widthPercent(100).flex(1).flexDirection(FlexDirection.ROW).gapAll(3));
 		bottom.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(3).display(TaffyDisplay.NONE));
-		list.addChildren(body.addChildren(categories, grid), bottom);
+		list.addChildren(body.addChildren(sidebar, grid), bottom);
 	}
 
 	// a search always looks in the one with the key all
@@ -110,6 +146,20 @@ public abstract class Browser extends SearchPopup {
 
 	protected int nameLines() {
 		return 1;
+	}
+
+	// the selected tile may have changed
+	protected void chose() {
+	}
+
+	@Nullable
+	protected Tile chosen() {
+		return shown.stream().filter(tile -> tile.key() != null && tile.key().equals(selected)).findFirst().orElse(null);
+	}
+
+	protected void take(Tile tile) {
+		hide();
+		tile.pick().run();
 	}
 
 	// once per frame, before the tiles draw
@@ -125,25 +175,55 @@ public abstract class Browser extends SearchPopup {
 			longestName = 16 + kinds.stream()
 				.mapToInt(category -> font.width(category.name()) + category.indent() + 2 + (category.icon() == null ? 0 : 18))
 				.max().orElse(0);
+			sections();
 			place();
 		}
 		String key = search.getText().isBlank() ? LAST.get(getClass()) : ALL;
 		Category picked = kinds.stream().filter(category -> category.key().equals(key)).findFirst().orElse(kinds.getFirst());
 		shown = picked.tiles().get().stream().filter(tile -> matchesLower(tile.searched())).toList();
-		if (picked == marked) return;
-		marked = picked;
+		if (picked != marked) {
+			marked = picked;
+			rows();
+		}
+		chose();
+	}
+
+	private void sections() {
+		List<String> headings = kinds.stream().filter(category -> category.tiles() == null).map(Category::key).toList();
+		boolean several = headings.size() > 1;
+		section.setDisplay(several);
+		section.setCandidates(Stream.concat(Stream.of(ALL), headings.stream()).toList());
+		String last = SECTION.get(getClass());
+		section.setSelected(several && headings.contains(last) ? last : ALL, false);
+	}
+
+	// a section is a heading and the indented rows under it
+	private void rows() {
+		String only = section.getValue();
+		String under = "";
 		categories.clearAllScrollViewChildren();
-		for (Category category : kinds) categories.addScrollViewChild(category.tiles() == null ? heading(category) : categoryRow(category, category == picked));
+		for (Category category : kinds) {
+			boolean heading = category.tiles() == null;
+			if (heading) under = category.key();
+			else if (category.indent() == 0) under = "";
+			if (!only.equals(ALL) && (heading || !under.equals(only))) continue;
+			categories.addScrollViewChild(heading ? heading(category) : categoryRow(category, category == marked));
+		}
 	}
 
 	@Override
 	protected void refill() {
 		split();
+		grid.verticalScroller.setValue(0F);
+		redraw();
+	}
+
+	// new tiles, the scroll stays where it is
+	protected void redraw() {
 		fill();
 		across = 0;
 		made.clear();
 		cells.clearAllChildren();
-		grid.verticalScroller.setValue(0F);
 		lay();
 	}
 
@@ -153,9 +233,28 @@ public abstract class Browser extends SearchPopup {
 	}
 
 	@Override
+	public void show() {
+		close();
+		// over the gizmo balls and everything else with a zIndex. set every time, the tutorial raises open lists
+		dim.style(s -> s.zIndex(10));
+		list.style(s -> s.zIndex(11));
+		section.dialog.style(s -> s.zIndex(12));
+		getModularUI().ui.rootElement.addChild(dim);
+		super.show();
+	}
+
+	@Override
 	void hide() {
 		super.hide();
+		section.hide();
+		if (dim.getParent() != null) dim.getParent().removeChild(dim);
 		kinds = List.of();
+	}
+
+	// the section list and the right click menu take the focus without closing this
+	@Override
+	protected boolean keepsOpen(@Nullable UIElement focus) {
+		return focus instanceof Menu<?, ?> || focus != null && (focus == section.dialog || section.dialog.isAncestorOf(focus));
 	}
 
 	private static UIElement heading(Category category) {
@@ -175,7 +274,7 @@ public abstract class Browser extends SearchPopup {
 		label.setOverflowVisible(false);
 		if (category.icon() != null) row.addChild(new HeldItem.Icon(category::icon).layout(l -> l.width(16).height(16).flexShrink(0)));
 		row.addChild(label.layout(l -> l.flex(1).minWidth(0).heightPercent(100)));
-		row.style(s -> s.backgroundTexture(lit(row, current)));
+		row.style(s -> s.backgroundTexture(lit(row, () -> current)));
 		if (category.key().startsWith("combo_")) row.style(s -> s.tooltips(category.name()));
 		row.addEventListener(UIEvents.MOUSE_DOWN, e -> {
 			if (e.button != 0) return;
@@ -188,9 +287,9 @@ public abstract class Browser extends SearchPopup {
 			.paddingLeft(4 + category.indent()));
 	}
 
-	private IGuiTexture lit(UIElement element, boolean current) {
+	private IGuiTexture lit(UIElement element, BooleanSupplier current) {
 		IGuiTexture hover = new ColorRectTexture(hover());
-		return DynamicTexture.of(() -> current ? Themes.picked() : element.isSelfOrChildHover() ? hover : IGuiTexture.EMPTY);
+		return DynamicTexture.of(() -> current.getAsBoolean() ? Themes.picked() : element.isSelfOrChildHover() ? hover : IGuiTexture.EMPTY);
 	}
 
 	private void lay() {
@@ -237,14 +336,32 @@ public abstract class Browser extends SearchPopup {
 		picture.setAllowHitTest(false);
 		element.addChild(picture.layout(l -> l.widthPercent(100).flex(1)));
 		element.addChild(text(tile.name(), nameLines()));
-		if (tile.line() != null) element.addChild(text(tile.line().copy().withStyle(s -> s.withColor(EditorTheme.current().fadedOnList())), 1));
-		element.style(s -> s.backgroundTexture(lit(element, tile.current()))
-			.tooltips(tile.name(), Component.literal(tile.id()).withStyle(ChatFormatting.GRAY)));
+		for (Component line : tile.lines()) element.addChild(text(line.copy().withStyle(s -> s.withColor(EditorTheme.current().fadedOnList())), 1));
+		element.style(s -> s.backgroundTexture(lit(element, () -> tile.current() || tile.key() != null && tile.key().equals(selected)))
+			.tooltips(tile.id().equals("minecraft:air") ? new Component[] {tile.name()}
+				: new Component[] {tile.name(), Component.literal(tile.id()).withStyle(ChatFormatting.GRAY)}));
+		// or it covers the right click menu
+		element.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
+			if (getModularUI().getFocusedElement() instanceof Menu<?, ?>) e.hoverTooltips = HoverTooltips.empty();
+		});
 		element.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-			if (e.button == 1 && tile.menu() != null) tile.menu().accept(e);
-			if (e.button != 0) return;
-			hide();
-			tile.pick().run();
+			if (tile.key() == null) {
+				if (e.button == 0) take(tile);
+				return;
+			}
+			if (e.button != 0 && e.button != 1) return;
+			selected = tile.key();
+			chose();
+			search.focus();
+			if (e.button == 1) {
+				if (tile.menu() != null) tile.menu().accept(e);
+				return;
+			}
+			// the same element twice, a new search or category makes new ones
+			boolean twice = clicked == element && Util.getMillis() - clickedAt < DOUBLE_CLICK;
+			clicked = element;
+			clickedAt = Util.getMillis();
+			if (twice) take(tile);
 		});
 		element.layout(l -> l.paddingHorizontal(2));
 		return element;
@@ -269,7 +386,7 @@ public abstract class Browser extends SearchPopup {
 		float left = (int) ((root.getSizeWidth() - width) / 2), top = (int) ((root.getSizeHeight() - height) / 2);
 		list.layout(l -> l.left(left).top(top).width((int) width).height((int) height));
 		int names = Math.max(fewestNames, Math.min(longestName, Math.min(mostNames, (int) width / 3)));
-		categories.layout(l -> l.width(names));
+		sidebar.layout(l -> l.width(names));
 	}
 
 	@Override
@@ -280,11 +397,21 @@ public abstract class Browser extends SearchPopup {
 
 	@Override
 	public boolean pressed(int key) {
-		if (key != GLFW.GLFW_KEY_ENTER) return super.pressed(key);
-		if (!shown.isEmpty()) {
-			hide();
-			shown.getFirst().pick().run();
+		// escape closes what's open on top first
+		if (key == GLFW.GLFW_KEY_ESCAPE && getModularUI().getFocusedElement() instanceof Menu<?, ?> menu) {
+			menu.close();
+			search.focus();
+			return true;
 		}
+		if (key == GLFW.GLFW_KEY_ESCAPE && section.isOpen()) {
+			section.hide();
+			search.focus();
+			return true;
+		}
+		if (key != GLFW.GLFW_KEY_ENTER) return super.pressed(key);
+		Tile tile = chosen();
+		if (tile == null && !shown.isEmpty() && (shown.getFirst().key() == null || !search.getText().isBlank())) tile = shown.getFirst();
+		if (tile != null) take(tile);
 		return true;
 	}
 }

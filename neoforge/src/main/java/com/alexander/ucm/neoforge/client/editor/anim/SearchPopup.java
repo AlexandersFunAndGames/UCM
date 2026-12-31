@@ -2,9 +2,11 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.Themes;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import net.minecraft.network.chat.Component;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Locale;
 
@@ -20,12 +22,16 @@ public abstract class SearchPopup extends Popup {
 		list.addChild(search);
 		// the opener toggles by itself, hiding first would reopen it
 		list.setEnforceFocus(e -> {
-			if (!onOpener()) hide();
+			if (!onOpener() && !keepsOpen(e.relatedTarget)) hide();
 		});
 	}
 
 	protected boolean onOpener() {
 		return button.isSelfOrChildHover();
+	}
+
+	protected boolean keepsOpen(@Nullable UIElement focus) {
+		return false;
 	}
 
 	protected int hover() {

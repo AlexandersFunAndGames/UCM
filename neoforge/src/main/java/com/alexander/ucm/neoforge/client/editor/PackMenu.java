@@ -3,7 +3,6 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -35,12 +34,13 @@ final class PackMenu {
 		Vector2f below = new Vector2f(button.getPositionX(), button.getPositionY() + button.getSizeHeight());
 		Vector2f at = root.worldToLocalLayoutOffset(button.localToWorld(below));
 		int widest = Math.max(Minecraft.getInstance().font.width(export), Minecraft.getInstance().font.width(delete));
-		root.addChild(new Menu<>(items.build(), TreeBuilder.Menu::uiProvider)
-			.setHoverTextureProvider(item -> item.getContent() == null ? IGuiTexture.EMPTY : Themes.menuHover(item))
+		ButtonMenu menu = new ButtonMenu(items, TreeBuilder.Menu::uiProvider, button);
+		menu.setHoverTextureProvider(item -> item.getContent() == null ? IGuiTexture.EMPTY : Themes.menuHover(item))
 			.setOnNodeClicked(item -> {
 				if (item.getContent() != null) BlockView.later(item.getContent());
 			})
-			.layout(l -> l.left(at.x).top(at.y).width(Math.clamp(widest + 20, 120, 280))));
+			.layout(l -> l.left(at.x).top(at.y).width(Math.clamp(widest + 20, 120, 280)));
+		menu.show(root);
 	}
 
 	private PackMenu() {
