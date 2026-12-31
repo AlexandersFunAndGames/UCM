@@ -32,10 +32,10 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 final class Ground {
-	private static Kind picked = Kind.PLAIN;
+	private static Kind picked = Kind.GRID;
 
 	private enum Kind {
-		PLAIN, GRASS, HERE
+		GRID, PLAIN, GRASS, HERE
 	}
 
 	private final AnimationScreen screen;
@@ -52,8 +52,10 @@ final class Ground {
 	@Nullable
 	private Kind up;
 	private Set<BlockPos> shown = Set.of();
+	private final Runnable draw;
 
-	Ground(AnimationScreen screen, Scene scene) {
+	Ground(AnimationScreen screen, Scene scene, Runnable draw) {
+		this.draw = draw;
 		this.screen = screen;
 		this.scene = scene;
 		scene.syncCompile().createScene(world).setTickWorld(false);
@@ -73,6 +75,7 @@ final class Ground {
 		// ldlib never frees compiled buffers, don't rebuild during drags
 		if (kind == Kind.HERE && up == kind && screen.press.isDown()) return;
 		Map<BlockPos, BlockInfo> blocks = switch (kind) {
+			case GRID -> Map.of();
 			case PLAIN -> floor(Mth.floor(walked.minX), Mth.floor(walked.minZ),
 				Mth.floor(walked.maxX), Math.max(Mth.floor(far) + 1, Mth.floor(walked.maxZ)), Blocks.SMOOTH_STONE);
 			case GRASS -> floor(-8, -8, 7, 24, Blocks.GRASS_BLOCK);
@@ -82,12 +85,20 @@ final class Ground {
 		if (kind == up && blocks.keySet().equals(shown)) return;
 		// createScene and setRenderedCore move the camera
 		Vector3f center = scene.getCenter();
-		if (kind != up) scene.useCacheBuffer(kind != Kind.PLAIN).createScene(world);
+		if (kind != up) {
+			scene.useCacheBuffer(kind == Kind.GRASS || kind == Kind.HERE).createScene(world);
+			// ldlib skips its own hook when there are no blocks
+			scene.getRenderer().setAfterWorldRender(renderer -> draw.run());
+		}
 		up = kind;
 		shown = blocks.keySet();
 		world.clear();
 		world.addBlocks(blocks);
 		scene.setRenderedCore(shown, null, false).setCenter(center);
+	}
+
+	boolean isGrid() {
+		return up == Kind.GRID;
 	}
 
 	private static Map<BlockPos, BlockInfo> floor(int left, int back, int right, int far, Block block) {

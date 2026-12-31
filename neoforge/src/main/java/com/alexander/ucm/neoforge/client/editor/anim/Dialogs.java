@@ -92,6 +92,13 @@ final class Dialogs {
 			{"Page Down", "next_animation"},
 			{"V", "view"},
 			{"B", "both_views"},
+			{"1", "view_front"},
+			{"2", "view_side"},
+			{"3", "view_top"},
+			{"F", "frame"},
+			{"Right click", "view_menu"},
+			{"Wheel", "view_zoom"},
+			{"Ctrl+Drag", "snap"},
 			{"Ctrl+Wheel", "zoom"},
 			{"Shift+Wheel", "scroll"}
 		});

@@ -33,7 +33,7 @@ final class Stage extends UIElement {
 	final HeldItem item;
 	private final MiniView mini;
 	private final Button third = new Button(), first = new Button(), split = new Button(), small = new Button();
-	private final UIElement tools = new UIElement(), views = new UIElement(), space, trail;
+	private final UIElement tools = new UIElement(), views = new UIElement(), space, trail, flat;
 	private final TargetPanel target;
 	private final Toggle blade = new Toggle();
 	private final Label problem = new Label(), status;
@@ -51,6 +51,7 @@ final class Stage extends UIElement {
 		mini = new MiniView(screen, this::refresh);
 		space = thirdPerson.spaceButton();
 		trail = thirdPerson.trailToggle();
+		flat = thirdPerson.views.buttons();
 		target = new TargetPanel(screen, thirdPerson);
 		blade.setText("ucm.animator.blade").setOn(false, false).setOnToggleChanged(thirdPerson.aim::on).layout(l -> l.width(46));
 		third.setText("ucm.animator.view.third").setOnClick(e -> look(Mode.ONE, false))
@@ -67,7 +68,7 @@ final class Stage extends UIElement {
 		tools.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(1).top(1)
 			.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(4))
 			.style(s -> s.zIndex(1))
-			.addChildren(views, space, trail, blade, item, target);
+			.addChildren(views, flat, space, trail, blade, item, target);
 		status.textStyle(s -> s.textWrap(TextWrap.HIDE)).setOverflowVisible(false);
 		status.setAllowHitTest(false).style(s -> s.zIndex(1)).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(1).widthPercent(95));
 		problem.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true))
@@ -168,6 +169,7 @@ final class Stage extends UIElement {
 		firstPerson.info(!inset || eyes, inset ? MiniView.room() - 2 : 95);
 		refreshItem();
 		space.setDisplay(both || !eyes);
+		flat.setDisplay(both || !eyes);
 		refreshTarget();
 		trail.setDisplay((both || inset || !eyes) && player);
 		tools.layout(l -> {

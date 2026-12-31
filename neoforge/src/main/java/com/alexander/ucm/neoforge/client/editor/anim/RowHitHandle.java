@@ -27,7 +27,7 @@ final class RowHitHandle extends MoveHandle {
 	}
 
 	private Vec3 eyes() {
-		return screen.rows.get().walk().at(screen.time()).add(0, screen.preview().entity().getEyeHeight(), 0);
+		return screen.rowPreview.walk(screen.rows.get()).at(screen.time()).add(0, screen.preview().entity().getEyeHeight(), 0);
 	}
 
 	@Override

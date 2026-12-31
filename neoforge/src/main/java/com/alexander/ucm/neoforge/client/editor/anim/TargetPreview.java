@@ -122,8 +122,8 @@ final class TargetPreview {
 		EntityDimensions size = you.getDimensions(you.getPose());
 		stands = new Vec3(0, 0, (size.width() + size().width()) / 2 + away);
 		Animation animation = screen.pose(false).animation();
-		Tried current = new Tried(rows.walk(), animation, you, size, mob, away, player.getMainHandItem().copy(), player.getOffhandItem().copy());
-		if (tried == null || !current.same(tried)) touch(rows, animation, new Dummy(rows.walk(), size, size(), stands.z));
+		Tried current = new Tried(screen.rowPreview.walk(rows), animation, you, size, mob, away, player.getMainHandItem().copy(), player.getOffhandItem().copy());
+		if (tried == null || !current.same(tried)) touch(rows, animation, new Dummy(screen.rowPreview.walk(rows), size, size(), stands.z));
 		tried = current;
 		HitboxRow row = screen.rowPreview.hitbox();
 		if (row != null && row.hit().thrown() != null && row.hit().thrown().pierce() == 1) {

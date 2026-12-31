@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -10,6 +11,7 @@ import net.minecraft.client.renderer.RenderType;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -31,6 +33,8 @@ final class Highlight {
 	private static final RenderType MOVED = tint("ucm_moved", RenderStateShard.LEQUAL_DEPTH_TEST);
 	private static final RenderType MOVED_LINES = lines("ucm_moved_lines", 2, RenderStateShard.LEQUAL_DEPTH_TEST);
 	private static final RenderType MOVED_BEHIND = lines("ucm_moved_lines_behind", 2, RenderStateShard.GREATER_DEPTH_TEST);
+	private static final RenderType BONE_EDGE = lines("ucm_bone_edge", 5, RenderStateShard.NO_DEPTH_TEST);
+	private static final RenderType BONE = lines("ucm_bone", 2, RenderStateShard.NO_DEPTH_TEST);
 
 	static List<Vector3f> corners(Preview.Posed posed) {
 		Matrix4f matrix = posed.matrix().scale(1 / 16F);
@@ -62,6 +66,47 @@ final class Highlight {
 		fill(buffers.getBuffer(MOVED), cubes, 0x38000000 | color);
 		outline(buffers.getBuffer(MOVED_BEHIND), edges, 0x38000000 | color);
 		outline(buffers.getBuffer(MOVED_LINES), edges, 0xC0000000 | color);
+	}
+
+	static void bones(Preview preview, List<String> bones, String picked, MultiBufferSource buffers) {
+		Map<String, List<Vector3f>> found = new LinkedHashMap<>();
+		for (String name : bones) {
+			Preview.Posed posed = preview.posed(name);
+			if (posed == null) continue;
+			Matrix4f matrix = posed.matrix();
+			Vector3f far = new Vector3f(posed.min()).add(posed.max()).div(16);
+			found.put(name, List.of(matrix.getTranslation(new Vector3f()), matrix.transformPosition(far)));
+		}
+		List<Vector3f> lines = new ArrayList<>(), marked = new ArrayList<>();
+		found.forEach((name, ends) -> {
+			List<Vector3f> into = name.equals(picked) ? marked : lines;
+			into.addAll(ends);
+			String above = above(preview, found.keySet(), name);
+			if (above == null) return;
+			Vector3f joint = ends.getFirst();
+			into.add(found.get(above).stream().min(Comparator.comparingDouble(end -> end.distanceSquared(joint))).orElseThrow());
+			into.add(joint);
+		});
+		VertexConsumer edge = buffers.getBuffer(BONE_EDGE);
+		outline(edge, lines, 0xFF202020);
+		outline(edge, marked, 0xFF202020);
+		VertexConsumer inner = buffers.getBuffer(BONE);
+		outline(inner, lines, 0xFFF0F0F0);
+		outline(inner, marked, EditorTheme.current().selected);
+	}
+
+	// nested models say their parent through the matrix, flat ones like the player hang off the body
+	@Nullable
+	private static String above(Preview preview, Set<String> bones, String name) {
+		if (ModelAnimator.ITEMS.contains(name)) {
+			String arm = name.replace("item", "arm");
+			return bones.contains(arm) ? arm : null;
+		}
+		Matrix4f parent = preview.posed(name).parent();
+		for (String other : bones) {
+			if (!other.equals(name) && preview.posed(other).matrix().equals(parent, 1e-4F)) return other;
+		}
+		return !name.equals("body") && bones.contains("body") ? "body" : null;
 	}
 
 	private static void fill(VertexConsumer quads, List<Vector3f> corners, int color) {
@@ -148,7 +193,7 @@ final class Highlight {
 			.createCompositeState(false));
 	}
 
-	private static RenderType lines(String name, double width, RenderStateShard.DepthTestStateShard depth) {
+	static RenderType lines(String name, double width, RenderStateShard.DepthTestStateShard depth) {
 		return RenderType.create(name, DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 1536, RenderType.CompositeState.builder()
 			.setShaderState(RenderStateShard.RENDERTYPE_LINES_SHADER)
 			.setLineState(new RenderStateShard.LineStateShard(OptionalDouble.of(width)))

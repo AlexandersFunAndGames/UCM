@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.editor.anim.FlatView;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import org.lwjgl.glfw.GLFW;
 
@@ -60,6 +61,10 @@ record Shortcuts(AnimationScreen screen, Picker picker) {
 			case GLFW.GLFW_KEY_RIGHT -> screen.scrub(Timeline.snap(screen.time(), 0.025F) + 0.025F);
 			case GLFW.GLFW_KEY_V -> screen.flipView();
 			case GLFW.GLFW_KEY_B -> screen.flipBoth();
+			case GLFW.GLFW_KEY_1 -> screen.thirdPerson.views.look(FlatView.FRONT);
+			case GLFW.GLFW_KEY_2 -> screen.thirdPerson.views.look(FlatView.SIDE);
+			case GLFW.GLFW_KEY_3 -> screen.thirdPerson.views.look(FlatView.TOP);
+			case GLFW.GLFW_KEY_F -> screen.thirdPerson.frame();
 			case GLFW.GLFW_KEY_PAGE_UP -> picker.step(-1);
 			case GLFW.GLFW_KEY_PAGE_DOWN -> picker.step(1);
 			case GLFW.GLFW_KEY_HOME -> screen.scrub(0);

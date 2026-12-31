@@ -73,7 +73,7 @@ public class AnimationScreen extends FittedScreen {
 	final PreviewPlayer player = new PreviewPlayer(Minecraft.getInstance().player, drafts);
 	final Who who = new Who(this, player);
 	private final Stage stage = new Stage(this, player, status);
-	private final ThirdPersonView thirdPerson = stage.thirdPerson;
+	final ThirdPersonView thirdPerson = stage.thirdPerson;
 	final Press press = new Press(this, stage);
 	private final CopyPanel copyPanel;
 	final Inspector inspector;
@@ -670,7 +670,7 @@ public class AnimationScreen extends FittedScreen {
 		boolean asking = asking();
 		if (!asking && press.isDown() && key != GLFW.GLFW_KEY_ESCAPE) return true;
 		Popup open = Popup.open();
-		if (open != null && open.pressed(key) || timeline.pressed(key)) return true;
+		if (open != null && open.pressed(key) || timeline.pressed(key) || thirdPerson.views.pressed(key)) return true;
 		if (asking || open instanceof SearchList) return false;
 		boolean typing = in.getFocusedElement() instanceof TextField;
 		if (!typing) press.endDrags();

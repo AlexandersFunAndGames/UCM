@@ -3,12 +3,17 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.anim.HitboxRow;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.editor.anim.Walk;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.List;
 
 final class RowPreview {
+	private static final Walk STILL = Walk.of(0, List.of());
+	static boolean stays;
+
 	private final AnimationScreen screen;
 
 	RowPreview(AnimationScreen screen) {
@@ -28,7 +33,12 @@ final class RowPreview {
 
 	Vec3 spot(ResourceLocation shown, float time) {
 		Rows rows = rows(shown);
-		return rows == null ? Vec3.ZERO : rows.walk().at(time);
+		return rows == null ? Vec3.ZERO : walk(rows).at(time);
+	}
+
+	// what the preview plays, the path editing still uses the real one
+	Walk walk(Rows rows) {
+		return stays ? STILL : rows.walk();
 	}
 
 	boolean isOnHitbox() {
