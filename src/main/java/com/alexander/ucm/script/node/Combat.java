@@ -2,6 +2,7 @@ package com.alexander.ucm.script.node;
 
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.effect.EffectFile;
+import com.alexander.ucm.move.Combatant;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
@@ -28,6 +29,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
@@ -104,6 +106,51 @@ final class Combat {
 				return x != null && y != null && x.getBoundingBox().inflate(margin.eval(c)).intersects(y.getBoundingBox());
 			};
 		}));
+		r.accept("on_side", NodeType.value(BOOLEAN).in("of", ENTITY).in("point", VEC3).in("side", IdKind.BODY_SIDE).build(Combat::onSide));
+		r.accept("angle_to", NodeType.value(NUMBER).in("of", ENTITY).in("point", VEC3).build(a -> {
+			ValueNode<?> of = a.value("of"), point = a.value("point");
+			Where where = a.where();
+			return (NumberNode) c -> {
+				Entity e = (Entity) of.eval(c);
+				if (e == null) throw new ScriptException("there's no entity to measure from", where);
+				return angle(e, (Vec3) point.eval(c), e.getViewYRot(1));
+			};
+		}));
+		r.accept("in_combat", NodeType.value(BOOLEAN).in("of", LIVING).in("seconds", NUMBER, 5).side(Side.SERVER).build(a -> {
+			ValueNode<?> of = a.value("of");
+			NumberNode seconds = a.number("seconds");
+			return (BoolNode) c -> {
+				if (!(of.eval(c) instanceof LivingEntity e)) return false;
+				long at = ((Combatant) e).ucm$foughtAt();
+				return at > 0 && e.level().getGameTime() - at <= seconds.eval(c) * 20;
+			};
+		}));
+		r.accept("is_ally", NodeType.value(BOOLEAN).in("a", ENTITY).in("b", ENTITY).build(a -> {
+			ValueNode<?> first = a.value("a"), second = a.value("b");
+			return (BoolNode) c -> {
+				Entity x = (Entity) first.eval(c), y = (Entity) second.eval(c);
+				return x != null && y != null && (x.isAlliedTo(y) || y.isAlliedTo(x));
+			};
+		}));
+	}
+
+	private static BoolNode onSide(Args a) {
+		String name = a.literal("side");
+		// clockwise from the front
+		int quarter = "front".equals(name) ? 0 : "right".equals(name) ? 1 : "back".equals(name) ? 2 : "left".equals(name) ? 3 : -1;
+		if (quarter < 0) throw new CompileException(a.where("side"), "expected \"front\", \"back\", \"left\" or \"right\"");
+		ValueNode<?> of = a.value("of"), point = a.value("point");
+		return c -> {
+			Entity e = (Entity) of.eval(c);
+			if (e == null) return false;
+			float yaw = e instanceof LivingEntity living ? living.yBodyRot : e.getYRot();
+			return Math.floorMod(Mth.floor((angle(e, (Vec3) point.eval(c), yaw) + 45) / 90), 4) == quarter;
+		};
+	}
+
+	// flat, right of the yaw is positive
+	private static double angle(Entity from, Vec3 point, float yaw) {
+		return Mth.wrapDegrees(Math.toDegrees(Math.atan2(point.z - from.getZ(), point.x - from.getX())) - 90 - yaw);
 	}
 
 	private static ActionNode stun(Args a) {

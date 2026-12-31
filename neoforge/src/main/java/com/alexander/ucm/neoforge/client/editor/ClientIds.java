@@ -149,7 +149,7 @@ public final class ClientIds {
 				Minecraft.getInstance().getSoundManager().getAvailableSounds().stream()).distinct());
 			case STATE -> sorted(ClientEffects.states().stream());
 			case TABLE -> files(Table.TABLES);
-			case COMBINE, ENTITY_KINDS, HAND, HITBOX_SHAPE, HOLDING_HAND, OPERATION, PROPERTY, SLOT, SLOT_GROUP, SOUND_SOURCE,
+			case BODY_SIDE, COMBINE, ENTITY_KINDS, HAND, HITBOX_SHAPE, HOLDING_HAND, OPERATION, PROPERTY, SLOT, SLOT_GROUP, SOUND_SOURCE, SPOT_DIRECTION,
 				MOLANG_ANGLE, MOLANG_BLEND, MOLANG_DICE, MOLANG_NUMBER, MOLANG_PAIR, MOLANG_QUERY, MOLANG_RANDOM -> IdSource.COMMON.ids(kind);
 			case FIRST_PERSON -> Stream.concat(IdSource.COMMON.ids(kind).stream(), ids(IdKind.ANIMATION).stream()).toList();
 			case VALUE_TYPE -> Stream.concat(IdSource.COMMON.ids(kind).stream(), ids(IdKind.DATA_TYPE).stream()).toList();

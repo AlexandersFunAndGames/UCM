@@ -1,6 +1,7 @@
 package com.alexander.ucm.ai;
 
 import com.google.gson.JsonElement;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
@@ -9,6 +10,9 @@ import java.util.Map;
 
 public interface AiMob {
 	record Cooldown(JsonElement file, long end) {
+	}
+
+	record Search(BlockPos to, long time, boolean reached) {
 	}
 
 	@Nullable
@@ -27,6 +31,21 @@ public interface AiMob {
 
 	// by goal file, since reloads make new goal objects
 	Map<ResourceLocation, Cooldown> ucm$cooldowns();
+
+	@Nullable
+	Search ucm$moveSearch();
+
+	void ucm$setMoveSearch(Search search);
+
+	@Nullable
+	Search ucm$reachSearch();
+
+	void ucm$setReachSearch(Search search);
+
+	void ucm$strafed();
+
+	// xxa stays set after a strafe, this gets it reset
+	void ucm$stopStrafe();
 
 	boolean ucm$hasTarget();
 

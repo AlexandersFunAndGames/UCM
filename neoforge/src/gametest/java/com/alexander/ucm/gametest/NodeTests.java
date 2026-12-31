@@ -7,25 +7,34 @@ import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Skeleton;
+import net.minecraft.world.entity.monster.Slime;
+import net.minecraft.world.entity.monster.Spider;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
+import net.neoforged.fml.util.ObfuscationReflectionHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -33,6 +42,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
@@ -353,6 +363,179 @@ public class NodeTests {
 			helper.assertTrue(Double.isFinite(motion.x) && Double.isFinite(motion.y) && Double.isFinite(motion.z), "motion is " + motion);
 			helper.assertTrue(Float.isFinite(zombie.getYRot()) && Float.isFinite(zombie.getXRot()) && Float.isFinite(zombie.yHeadRot),
 				"rotation is " + zombie.getYRot() + " " + zombie.getXRot() + " " + zombie.yHeadRot);
+			helper.succeed();
+		});
+	}
+
+	// the template is all air, mobs fall to 0
+	private static void wallOff(GameTestHelper helper, int x, int z) {
+		for (int dx = -1; dx <= 1; dx++) {
+			for (int dz = -1; dz <= 1; dz++) {
+				if (dx != 0 || dz != 0) {
+					helper.setBlock(x + dx, 0, z + dz, Blocks.STONE);
+					helper.setBlock(x + dx, 1, z + dz, Blocks.STONE);
+				}
+				helper.setBlock(x + dx, 2, z + dz, Blocks.STONE);
+			}
+		}
+	}
+
+	private static Vec3 spot(GameTestHelper helper, int x, int z) {
+		return helper.absoluteVec(new Vec3(x + 0.5, 0, z + 0.5));
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 260)
+	public static void moveToSearches(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/walk", """
+			{"params": {"m": "mob", "to": "vec3"}, "body": [{"type": "move_to", "of": "$m", "to": "$to"}]}""");
+		wallOff(helper, 6, 4);
+		Husk husk = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 4);
+		int[] searches = {0};
+		GroundPathNavigation counting = new GroundPathNavigation(husk, helper.getLevel()) {
+			@Override
+			protected Path createPath(Set<BlockPos> targets, int offset, boolean above, int accuracy, float range) {
+				Path found = super.createPath(targets, offset, above, accuracy, range);
+				if (found != null && found != path) searches[0]++;
+				return found;
+			}
+		};
+		ObfuscationReflectionHelper.setPrivateValue(Mob.class, husk, counting, "navigation");
+		Vec3 walled = spot(helper, 6, 4), open = spot(helper, 1, 1);
+		int[] ticks = {0};
+		helper.onEachTick(() -> {
+			int tick = ++ticks[0];
+			if (tick <= 10) return;
+			if (tick <= 110) {
+				call(helper, scripts, "walk", husk, walled);
+				return;
+			}
+			if (tick == 111) {
+				helper.assertTrue(searches[0] >= 1 && searches[0] <= 6, searches[0] + " searches in 100 ticks");
+				helper.assertTrue(husk.distanceToSqr(walled) < 9, "didn't walk up to the wall, " + husk.position());
+			}
+			call(helper, scripts, "walk", husk, open);
+			if (husk.distanceToSqr(open) < 1) helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 200)
+	public static void canReach(GameTestHelper helper) {
+		Scripts scripts = load(helper, "functions/reach", """
+			{"params": {"m": "mob", "to": "vec3"}, "returns": "boolean", "value": {"type": "can_reach", "of": "$m", "to": "$to"}}""");
+		wallOff(helper, 6, 4);
+		Husk husk = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 4);
+		Vec3 walled = spot(helper, 6, 4), open = spot(helper, 1, 7), walk = spot(helper, 2, 1);
+		Spider spider = helper.spawnWithNoFreeWill(EntityType.SPIDER, 4, 1, 1);
+		Vec3[] stood = {null};
+		helper.runAfterDelay(10, () -> {
+			stood[0] = spider.position();
+			// like one that has walked before
+			spider.getNavigation().setSpeedModifier(1);
+			call(helper, scripts, "reach", spider, open);
+			helper.assertTrue(husk.getNavigation().moveTo(walk.x, walk.y, walk.z, 1), "no walk to start with");
+			Path path = husk.getNavigation().getPath();
+			helper.assertValueEqual(true, call(helper, scripts, "reach", husk, open), "can reach an open spot");
+			helper.assertValueEqual(false, call(helper, scripts, "reach", husk, walled), "can reach into the box");
+			helper.assertTrue(husk.getNavigation().getPath() == path, "asking changed the walk");
+			helper.assertValueEqual(BlockPos.containing(walk), husk.getNavigation().getTargetPos(), "walk target after asking");
+			helper.succeedWhen(() -> {
+				helper.assertTrue(helper.getTick() >= 50, "waiting on the spider");
+				helper.assertTrue(spider.distanceToSqr(stood[0]) < 0.25, "asking moved the spider to " + spider.position());
+				helper.assertTrue(husk.distanceToSqr(walk) < 3, "still walking, " + husk.position());
+			});
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 100)
+	public static void findSpotAndStrafe(GameTestHelper helper) {
+		String find = """
+			{"params": {"m": "mob", "from": "vec3"}, "returns": "vec3", "value": {"type": "find_spot", "of": "$m", "direction": "%s", "from": "$from", "distance": 3}}""";
+		Scripts scripts = load(helper, "functions/away", find.formatted("away"), "functions/toward", find.formatted("toward"),
+			"functions/around", find.formatted("around"), "functions/strafe", """
+				{"params": {"m": "mob"}, "body": [{"type": "strafe", "of": "$m", "sideways": 1}]}""");
+		Husk husk = helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 4);
+		Slime slime = helper.spawnWithNoFreeWill(EntityType.SLIME, 1, 1, 1);
+		husk.setYRot(0);
+		Vec3 from = spot(helper, 2, 4);
+		Vec3[] start = {null};
+		helper.runAfterDelay(10, () -> {
+			for (String direction : List.of("away", "toward", "around")) {
+				int found = 0;
+				for (int i = 0; i < 20; i++) {
+					Vec3 to = (Vec3) call(helper, scripts, direction, husk, from);
+					if (to == null) continue;
+					found++;
+					if (direction.equals("away")) {
+						helper.assertTrue(to.distanceToSqr(from) >= husk.distanceToSqr(from), "away gave a closer spot, " + to);
+					}
+				}
+				helper.assertTrue(found > 0, "never found a spot " + direction);
+			}
+			start[0] = husk.position();
+		});
+		// onEachTick can't be added from inside a delayed step
+		helper.onEachTick(() -> {
+			if (start[0] != null) call(helper, scripts, "strafe", husk);
+		});
+		helper.runAfterDelay(30, () -> {
+			// looking south, so right is west
+			helper.assertTrue(husk.getX() < start[0].x - 0.7 && Math.abs(husk.getZ() - start[0].z) < 0.3,
+				"strafed from " + start[0] + " to " + husk.position());
+			assertScriptError(helper, "can't look for a spot", () -> call(helper, scripts, "away", slime, from));
+			start[0] = null;
+		});
+		Vec3[] stopped = {null};
+		helper.runAfterDelay(42, () -> stopped[0] = husk.position());
+		helper.runAfterDelay(52, () -> {
+			helper.assertTrue(husk.position().distanceTo(stopped[0]) < 0.05, "still sliding from " + stopped[0] + " to " + husk.position());
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 100)
+	public static void fightChecks(GameTestHelper helper) {
+		String side = """
+			{"params": {"e": "entity", "p": "vec3"}, "returns": "boolean", "value": {"type": "on_side", "of": "$e", "point": "$p", "side": "%s"}}""";
+		Scripts scripts = load(helper, "functions/front", side.formatted("front"), "functions/back", side.formatted("back"),
+			"functions/left", side.formatted("left"), "functions/right", side.formatted("right"), "functions/angle", """
+				{"params": {"e": "entity", "p": "vec3"}, "returns": "number", "value": {"type": "angle_to", "of": "$e", "point": "$p"}}""",
+			"functions/fighting", """
+				{"params": {"e": "living"}, "returns": "boolean", "value": {"type": "in_combat", "of": "$e", "seconds": 1}}""",
+			"functions/ally", """
+				{"params": {"a": "entity", "b": "entity"}, "returns": "boolean", "value": {"type": "is_ally", "a": "$a", "b": "$b"}}""");
+		// a zombie can catch fire in the sun and then the hit below does nothing
+		Zombie me = helper.spawnWithNoFreeWill(EntityType.HUSK, 4, 1, 4);
+		Zombie other = helper.spawnWithNoFreeWill(EntityType.HUSK, 2, 1, 2);
+		Zombie idle = helper.spawnWithNoFreeWill(EntityType.HUSK, 6, 1, 6);
+		me.setYRot(0);
+		me.setYBodyRot(0);
+		me.setYHeadRot(0);
+		List<String> sides = List.of("front", "right", "back", "left");
+		List<Vec3> points = List.of(me.position().add(0, 0, 2), me.position().add(-2, 0, 0), me.position().add(0, 0, -2), me.position().add(2, 0, 0));
+		for (int i = 0; i < 4; i++) {
+			for (int j = 0; j < 4; j++) {
+				helper.assertValueEqual(i == j, call(helper, scripts, sides.get(j), me, points.get(i)), sides.get(j) + " for the " + sides.get(i) + " point");
+			}
+		}
+		helper.assertTrue(Math.abs((double) call(helper, scripts, "angle", me, points.get(1)) - 90) < 0.01, "angle to the right");
+		helper.assertTrue(Math.abs((double) call(helper, scripts, "angle", me, points.get(3)) + 90) < 0.01, "angle to the left");
+
+		Wolf wolf = helper.spawnWithNoFreeWill(EntityType.WOLF, 1, 1, 6);
+		Player owner = helper.makeMockServerPlayerInLevel();
+		wolf.tame(owner);
+		helper.assertValueEqual(true, call(helper, scripts, "ally", wolf, owner), "pet and owner");
+		helper.assertValueEqual(true, call(helper, scripts, "ally", owner, wolf), "owner and pet");
+		helper.assertValueEqual(false, call(helper, scripts, "ally", me, owner), "zombie and player");
+
+		helper.runAfterDelay(2, () -> {
+			helper.assertValueEqual(false, call(helper, scripts, "fighting", me), "in combat before any hit");
+			me.hurt(helper.getLevel().damageSources().mobAttack(other), 1);
+			helper.assertValueEqual(true, call(helper, scripts, "fighting", me), "the one hurt");
+			helper.assertValueEqual(true, call(helper, scripts, "fighting", other), "the attacker");
+			helper.assertValueEqual(false, call(helper, scripts, "fighting", idle), "a bystander");
+		});
+		helper.runAfterDelay(30, () -> {
+			helper.assertValueEqual(false, call(helper, scripts, "fighting", me), "in combat after the time");
 			helper.succeed();
 		});
 	}

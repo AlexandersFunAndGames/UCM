@@ -1,5 +1,6 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.move.Combatant;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Rewindable;
 import com.alexander.ucm.move.Stunnable;
@@ -18,9 +19,11 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
-public abstract class LivingEntityMixin implements Stunnable, Rewindable {
+public abstract class LivingEntityMixin implements Stunnable, Rewindable, Combatant {
 	@Unique
 	private long ucm$stunnedUntil;
+	@Unique
+	private long ucm$foughtAt;
 	@Unique
 	private Vec3[] ucm$past;
 	@Unique
@@ -34,6 +37,16 @@ public abstract class LivingEntityMixin implements Stunnable, Rewindable {
 	@Override
 	public void ucm$setStunnedUntil(long until) {
 		ucm$stunnedUntil = until;
+	}
+
+	@Override
+	public long ucm$foughtAt() {
+		return ucm$foughtAt;
+	}
+
+	@Override
+	public void ucm$setFoughtAt(long time) {
+		ucm$foughtAt = time;
 	}
 
 	@Override

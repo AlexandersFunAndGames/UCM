@@ -7,6 +7,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Mob;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -27,6 +30,14 @@ public abstract class MobMixin implements AiMob {
 	private final Map<ResourceLocation, Cooldown> ucm$cooldowns = new HashMap<>();
 	@Unique
 	private boolean ucm$hasTarget;
+	@Unique
+	@Nullable
+	private Search ucm$moveSearch;
+	@Unique
+	@Nullable
+	private Search ucm$reachSearch;
+	@Unique
+	private int ucm$strafeTicks;
 
 	@Override
 	@Nullable
@@ -63,6 +74,43 @@ public abstract class MobMixin implements AiMob {
 	@Override
 	public Map<ResourceLocation, Cooldown> ucm$cooldowns() {
 		return ucm$cooldowns;
+	}
+
+	@Override
+	@Nullable
+	public Search ucm$moveSearch() {
+		return ucm$moveSearch;
+	}
+
+	@Override
+	public void ucm$setMoveSearch(Search search) {
+		ucm$moveSearch = search;
+	}
+
+	@Override
+	@Nullable
+	public Search ucm$reachSearch() {
+		return ucm$reachSearch;
+	}
+
+	@Override
+	public void ucm$setReachSearch(Search search) {
+		ucm$reachSearch = search;
+	}
+
+	@Override
+	public void ucm$strafed() {
+		ucm$strafeTicks = 2;
+	}
+
+	@Override
+	public void ucm$stopStrafe() {
+		if (ucm$strafeTicks > 0) ucm$strafeTicks = 1;
+	}
+
+	@Inject(method = "serverAiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/ai/control/MoveControl;tick()V", shift = At.Shift.AFTER))
+	private void ucm$endStrafe(CallbackInfo ci) {
+		if (ucm$strafeTicks > 0 && --ucm$strafeTicks == 0) ((Mob) (Object) this).setXxa(0);
 	}
 
 	@Override

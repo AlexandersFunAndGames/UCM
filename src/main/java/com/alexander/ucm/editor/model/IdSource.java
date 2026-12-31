@@ -33,6 +33,8 @@ public interface IdSource {
 		case HAND -> List.of("main", "off");
 		case HOLDING_HAND -> List.of("main", "off", "either");
 		case HITBOX_SHAPE -> List.of("sphere", "arc", "box");
+		case BODY_SIDE -> List.of("front", "back", "left", "right");
+		case SPOT_DIRECTION -> List.of("away", "toward", "around");
 		// the client adds animation ids
 		case FIRST_PERSON -> List.of("vanilla", "model");
 		case MOLANG_QUERY -> MolangBlocks.queries();
@@ -60,6 +62,8 @@ public interface IdSource {
 			case VALUE_TYPE -> id.indexOf(':') < 0 ? Component.translatable("ucm.editor.type." + id) : Component.literal(id);
 			case HAND, HOLDING_HAND -> Component.translatable("ucm.editor.hand." + id);
 			case HITBOX_SHAPE -> Component.translatable("ucm.animator.rows.shape." + id);
+			case BODY_SIDE -> Component.translatable("ucm.editor.body_side." + id);
+			case SPOT_DIRECTION -> Component.translatable("ucm.editor.spot_direction." + id);
 			case FIRST_PERSON -> id.equals("vanilla") || id.equals("model")
 				? Component.translatable("ucm.editor.attacks.charging.first_person." + id) : Component.literal(id);
 			case MOLANG_QUERY -> Component.translatableWithFallback("ucm.editor.query." + id, id);

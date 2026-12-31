@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge;
 
+import com.alexander.ucm.move.Combatant;
 import com.alexander.ucm.ai.AiMob;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.data.ScriptReloadListener;
@@ -145,9 +146,14 @@ final class ScriptEvents {
 
 	private static void damaged(LivingDamageEvent.Post event) {
 		LivingEntity victim = event.getEntity();
+		DamageSource source = event.getSource();
+		if (source.getEntity() instanceof LivingEntity attacker && attacker != victim) {
+			long now = victim.level().getGameTime();
+			((Combatant) victim).ucm$setFoughtAt(now);
+			((Combatant) attacker).ucm$setFoughtAt(now);
+		}
 		Frame frame = Triggers.ENTITY_DAMAGED.frame(victim);
 		if (frame == null) return;
-		DamageSource source = event.getSource();
 		frame.obj(Triggers.DAMAGED_ATTACKER.slot(), source.getEntity());
 		frame.obj(Triggers.DAMAGED_DIRECT.slot(), source.getDirectEntity());
 		frame.obj(Triggers.DAMAGED_SOURCE.slot(), source.typeHolder().getRegisteredName());
