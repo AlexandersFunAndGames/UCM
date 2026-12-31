@@ -71,6 +71,10 @@ final class Drafts {
 	private ResourceLocation imported;
 
 	Drafts() {
+		take();
+	}
+
+	void take() {
 		for (Draft draft : Stream.concat(EditorClient.DRAFTS.stream(), EditorClient.HISTORY.stream()).toList()) {
 			if (draft instanceof Clip open) clips.put(open.animation().id(), open);
 			else if (draft instanceof Rows open) rows.put(open.animation(), open);

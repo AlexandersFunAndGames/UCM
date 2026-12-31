@@ -3,8 +3,11 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.PackMirrors;
+import com.alexander.ucm.editor.Recovery;
+import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorOverwriteCopyPayload;
+import com.alexander.ucm.neoforge.RecoveryClient;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.editor.anim.Popup;
 import com.alexander.ucm.script.compile.LoadError;
@@ -36,6 +39,10 @@ import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -126,6 +133,18 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 
 	protected abstract Stream<ResourceLocation> unsaved();
 
+	// unsaved drafts, wherever they are while this screen is up
+	public abstract List<Draft> drafts();
+
+	@Nullable
+	public abstract EditorClient.Script script();
+
+	// typed text that isn't in the drafts or the script yet
+	public abstract void commit();
+
+	// recovered work arrived in EditorClient
+	protected abstract void restored();
+
 	protected abstract void opened(String pack, Component message);
 
 	@Override
@@ -211,6 +230,39 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		super.tick();
 		Themes.mark(help, UCMClientConfig.TUTORIAL_BUTTON.get() && !Guide.SAVED.opened);
 		guide.tick();
+		Recovery.Saved pending = RecoveryClient.pending();
+		if (pending != null && !asking()) show(recoveryDialog(pending));
+		// a kept script means the script editor is still on its way
+		if (EditorClient.script != null) return;
+		Component notice = RecoveryClient.takeNotice();
+		if (notice != null) say(notice);
+	}
+
+	private Dialog recoveryDialog(Recovery.Saved pending) {
+		Dialog ask = new Dialog();
+		String when = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(ZoneId.systemDefault())
+			.format(Instant.ofEpochMilli(pending.time()));
+		ask.setTitle(Component.translatable("ucm.editor.recovery.title", when).getString());
+		ask.overlay.layout(l -> l.width(260));
+		List<String> files = pending.entries().stream().map(Recovery.Entry::file).distinct().toList();
+		Label names = new Label();
+		names.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		names.setText(Component.literal(String.join("\n", files))).layout(l -> l.widthPercent(100));
+		ScrollerView list = new ScrollerView().addScrollViewChild(names);
+		list.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
+		list.layout(l -> l.widthPercent(100).height(Math.min(files.size() * 10 + 8, height - 90)));
+		ask.addContent(list);
+		ask.addButton(new Button().setText("ucm.editor.recovery.restore").setOnClick(e -> {
+			ask.close();
+			RecoveryClient.restore();
+			restored();
+		}).setId("recovery_restore"));
+		ask.addButton(new Button().setText("ucm.editor.recovery.throw_away").setOnClick(e -> {
+			ask.close();
+			RecoveryClient.throwAway();
+		}).setId("recovery_throw_away"));
+		ask.setId("recovery");
+		return ask;
 	}
 
 	protected void frame() {

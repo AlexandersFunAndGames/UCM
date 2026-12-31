@@ -625,6 +625,30 @@ public class AnimationScreen extends FittedScreen {
 	}
 
 	@Override
+	public List<Draft> drafts() {
+		return discarded ? List.of() : drafts.unsaved();
+	}
+
+	@Override
+	@Nullable
+	public EditorClient.Script script() {
+		return EditorClient.script;
+	}
+
+	@Override
+	public void commit() {
+		inspector.commit();
+	}
+
+	@Override
+	protected void restored() {
+		drafts.take();
+		reload();
+		// the script editor opens it, and takes the drafts along
+		if (EditorClient.script != null) openFiles();
+	}
+
+	@Override
 	protected Showing showing() {
 		Motion motion = clip == null ? null : Motion.of(clip, rows.get(), bone, time(), isPlaying(), press.isDown());
 		Supplier<String> actions = () -> asking() && dialog instanceof BlockWindow window ? window.text() : "";

@@ -214,10 +214,8 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		refreshTree();
 		refresh();
 		showWorkspace();
-		if (EditorClient.script != null) {
-			open(EditorClient.script.id(), EditorClient.script.text(), EditorClient.script.base());
-			EditorClient.script = null;
-		} else if (last != null && tree.has(last)) load(last);
+		if (EditorClient.script != null) openKept();
+		else if (last != null && tree.has(last)) load(last);
 	}
 
 	// keeps EditorScreen out of EditorClient bytecode, or it loads without ldlib2
@@ -404,6 +402,35 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	@Override
+	public List<Draft> drafts() {
+		return EditorClient.DRAFTS;
+	}
+
+	@Override
+	@Nullable
+	public EditorClient.Script script() {
+		return dirty ? new EditorClient.Script(id, json.text(), base) : null;
+	}
+
+	@Override
+	public void commit() {
+		blockView.flush();
+	}
+
+	@Override
+	protected void restored() {
+		packs.refresh();
+		refreshTree();
+		openKept();
+	}
+
+	private void openKept() {
+		if (EditorClient.script == null) return;
+		open(EditorClient.script.id(), EditorClient.script.text(), EditorClient.script.base());
+		EditorClient.script = null;
+	}
+
+	@Override
 	protected Showing showing() {
 		return new Showing(true, id == null ? "" : id, json::text, dirty || loading != null, showingBlocks,
 			Showing.entities(file), () -> Showing.copy(id, file), asked(), EditorClient.packs, EditorClient.DRAFTS, null);
@@ -535,7 +562,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		Popup.close();
 		blockView.flush();
 		putAway();
-		if (dirty) EditorClient.script = new EditorClient.Script(id, json.text(), base);
+		if (dirty) EditorClient.script = script();
 	}
 
 	@Override

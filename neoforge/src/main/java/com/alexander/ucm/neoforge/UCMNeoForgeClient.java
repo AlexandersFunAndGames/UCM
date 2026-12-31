@@ -130,6 +130,7 @@ public class UCMNeoForgeClient {
 
 	private static void sessionListeners() {
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
+			RecoveryClient.logout();
 			EditorClient.clear();
 			ClientAnimations.reset();
 			ClientMoves.reset();
@@ -152,6 +153,7 @@ public class UCMNeoForgeClient {
 		// an open editor is removed after logout cleared everything, clear again
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> {
 			EditorClient.clear();
+			RecoveryClient.login();
 			WorldAssets.refresh();
 		});
 	}
@@ -172,6 +174,7 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientEffects.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientAnimations.tick());
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> EditorClient.keys());
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> RecoveryClient.tick());
 	}
 
 	private static void inputListeners() {

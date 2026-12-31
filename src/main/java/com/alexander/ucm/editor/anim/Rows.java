@@ -168,6 +168,10 @@ public final class Rows extends Draft {
 		return copy;
 	}
 
+	public float length() {
+		return length;
+	}
+
 	public void length(float length) {
 		if (rows != null && length == this.length) return;
 		this.length = length;
