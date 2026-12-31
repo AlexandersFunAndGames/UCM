@@ -204,7 +204,7 @@ class BlockView extends ScrollerView {
 			case LANG -> new LangForm(this).form();
 			default -> new Header(this).form();
 		});
-		Map<String, Slot> roots = file.roots();
+		Map<String, Slot> roots = file.spots();
 		if (file.kind() == ScriptFile.Kind.GOAL) RootRows.goal(this, roots);
 		else if (file.kind() == ScriptFile.Kind.ATTACK) RootRows.attack(this, roots);
 		else if (file.kind() == ScriptFile.Kind.FORMULA) RootRows.formula(this, roots);
@@ -217,14 +217,6 @@ class BlockView extends ScrollerView {
 			if (file.listsActions(name)) addScrollViewChild(actions(name, slot instanceof ListOf list ? list : null));
 			else addScrollViewChild(value(name, slot, input(name)));
 		});
-		if (file.kind() == ScriptFile.Kind.FUNCTION && !roots.containsKey("result") && !roots.containsKey("value")) {
-			addScrollViewChild(section("result"));
-			addScrollViewChild(value("result", null, input("result")));
-		}
-		if (file.kind() == ScriptFile.Kind.OVERRIDE && !roots.containsKey("replace")) {
-			addScrollViewChild(section("replace"));
-			addScrollViewChild(value("replace", null, input("replace")));
-		}
 		if (!elements.containsKey(selected)) selected = null;
 		mark(errors);
 		elements.forEach(this::watch);

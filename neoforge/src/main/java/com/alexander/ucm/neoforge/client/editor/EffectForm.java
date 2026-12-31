@@ -11,9 +11,12 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorBorderTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.GuiTextureGroup;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -31,6 +34,7 @@ import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FastColor;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -46,6 +50,19 @@ class EffectForm {
 	private static final int MOST_LAYERS = 16;
 	private static final String SOUND = "minecraft:ui.button.click", PARTICLE = "minecraft:flame";
 	private static final List<String> TYPES = List.of("sound", "particle", "trail", "hitstop", "flash", "camera", "screen", "entity", "photon", "world", "text");
+	// all dark enough for white text
+	private static final Map<String, Integer> COLORS = Map.ofEntries(
+		Map.entry("sound", 0x2F7E8C),
+		Map.entry("particle", 0xA85A20),
+		Map.entry("trail", 0x4A62B8),
+		Map.entry("hitstop", 0x5E6673),
+		Map.entry("flash", 0x80701C),
+		Map.entry("camera", 0x3E7D46),
+		Map.entry("screen", 0x7A4FA8),
+		Map.entry("entity", 0xA04A78),
+		Map.entry("photon", 0x1F7A66),
+		Map.entry("world", 0x7D5A3E),
+		Map.entry("text", 0x5F6B22));
 	private static final List<String> FILTERS = List.of("material", "except_material", "weapon", "except_weapon");
 	static final List<String> WHO = List.of("self", "source", "both");
 	private static final List<String> ANCHORS = List.of("entity", "hand", "blade_base", "blade_tip", "contact", "bone");
@@ -123,7 +140,16 @@ class EffectForm {
 	}
 
 	private Button adder(String type) {
-		Button button = new Button().setText("ucm.editor.effects.add_" + type).addPreIcon(Themes.ADD);
+		// the white plus, the light theme's dark one is lost on these
+		Button button = new Button().setText("ucm.editor.effects.add_" + type).addPreIcon(SpriteTexture.of(Themes.SHEET).setSprite(96, 0, 10, 10));
+		int color = COLORS.get(type);
+		IGuiTexture fill = BlockView.sprite(0, 2, color);
+		IGuiTexture hover = new GuiTextureGroup(BlockView.sprite(0, 2, FastColor.ARGB32.lerp(0.06F, color, 0xFFFFFF)),
+			new ColorBorderTexture(-1, 0xFFFFFFFF));
+		button.buttonStyle(s -> s.baseTexture(fill).hoverTexture(hover).pressedTexture(hover));
+		button.textStyle(s -> s.textColor(0xFFFFFF).textShadow(true));
+		// hover only shows when the button itself is what's under the mouse
+		button.getChildren().forEach(child -> child.setAllowHitTest(false));
 		// same width for all so they wrap as a grid
 		button.layout(l -> l.width(118));
 		button.style(s -> s.tooltips(Component.translatable("ucm.editor.effects.add_" + type + ".desc")));
@@ -157,10 +183,10 @@ class EffectForm {
 
 		UIElement header = line();
 		header.layout(l -> l.paddingAll(3));
-		header.style(s -> s.background(BlockView.sprite(0, 2, theme.lane)));
+		header.style(s -> s.background(BlockView.sprite(0, 2, COLORS.getOrDefault(type, 0x666666))));
 		Label title = BlockView.plain(Component.translatable("ucm.editor.effects.layer", i + 1,
 			known ? Component.translatable("ucm.editor.effects." + type) : Component.literal(type)));
-		title.textStyle(s -> s.textColor(theme.text).textShadow(theme != EditorTheme.LIGHT));
+		title.textStyle(s -> s.textColor(0xFFFFFF).textShadow(true));
 		// pushes the buttons to the right
 		header.addChildren(title, new UIElement().layout(l -> l.flexGrow(1)));
 		Button fold = new Button().setText(folded ? "ucm.editor.effects.show" : "ucm.editor.effects.hide");

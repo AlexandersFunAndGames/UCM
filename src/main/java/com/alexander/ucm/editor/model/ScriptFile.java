@@ -161,6 +161,23 @@ public final class ScriptFile {
 		return roots;
 	}
 
+	// roots plus the ones a file can't do without, a value taken out still needs its spot
+	public Map<String, Slot> spots() {
+		Map<String, Slot> spots = roots();
+		switch (kind) {
+			case EVENT -> spots.putIfAbsent("actions", null);
+			case FUNCTION -> {
+				if (!spots.containsKey("value")) {
+					spots.putIfAbsent("body", null);
+					spots.putIfAbsent("result", null);
+				}
+			}
+			case OVERRIDE -> spots.putIfAbsent("replace", null);
+			case QUERY -> spots.putIfAbsent("value", null);
+		}
+		return spots;
+	}
+
 	public JsonElement encode() {
 		if (notAnObject != null) return notAnObject;
 		JsonObject object = new JsonObject();

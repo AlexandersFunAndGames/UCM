@@ -67,6 +67,10 @@ final class Views {
 		mark();
 	}
 
+	boolean isFlat() {
+		return flat != null;
+	}
+
 	void perspective() {
 		if (flat == null) return;
 		flat = null;

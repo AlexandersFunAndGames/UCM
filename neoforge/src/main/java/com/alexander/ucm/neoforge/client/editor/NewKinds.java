@@ -72,16 +72,16 @@ class NewKinds extends Dialog {
 	}
 
 	private void kind(String folder) {
-		// pastel on every theme, the light theme's own kind colors are too dark to fill with
+		// same hues on every theme, dark enough for white text
 		int color = EditorTheme.Kinds.ON_DARK.of(folder);
-		IGuiTexture fill = BlockView.sprite(0, 2, FastColor.ARGB32.lerp(0.5F, color, 0xFFFFFF));
-		IGuiTexture hover = new GuiTextureGroup(BlockView.sprite(0, 2, FastColor.ARGB32.lerp(0.8F, color, 0xFFFFFF)),
+		IGuiTexture fill = BlockView.sprite(0, 2, FastColor.ARGB32.lerp(0.42F, 0, color));
+		IGuiTexture hover = new GuiTextureGroup(BlockView.sprite(0, 2, FastColor.ARGB32.lerp(0.52F, 0, color)),
 			new ColorBorderTexture(-1, 0xFFFFFFFF));
 		Button pick = new Button().setText("ucm.editor.new.folder." + folder);
 		pick.setId("kind_" + folder);
 		pick.style(s -> s.tooltips(Component.translatable("ucm.editor.new.folder." + folder + ".desc")));
 		pick.buttonStyle(s -> s.baseTexture(fill).hoverTexture(hover).pressedTexture(hover));
-		pick.textStyle(s -> s.textColor(0x101010).textShadow(false));
+		pick.textStyle(s -> s.textColor(0xFFFFFF).textShadow(true));
 		// hover only shows when the button itself is what's under the mouse
 		pick.text.setAllowHitTest(false);
 		pick.layout(l -> l.width(120).height(18).paddingAll(0));

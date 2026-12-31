@@ -227,6 +227,18 @@ class EditorModelTests {
 	}
 
 	@Test
+	void valueTakenOutKeepsItsSpot() {
+		ScriptFile query = decode("queries/charge", "{\"value\": 0}");
+		query.clear("value");
+		assertTrue(query.spots().containsKey("value"));
+		assertEquals(List.of("value"), List.copyOf(decode("queries/charge", "{}").spots().keySet()));
+		assertEquals(List.of("actions"), List.copyOf(decode("events/a", "{}").spots().keySet()));
+		assertEquals(List.of("body", "result"), List.copyOf(decode("functions/f", "{}").spots().keySet()));
+		assertEquals(List.of("value"), List.copyOf(decode("functions/f", "{\"value\": 1}").spots().keySet()));
+		assertEquals(List.of("replace"), List.copyOf(decode("overrides/a/start", "{}").spots().keySet()));
+	}
+
+	@Test
 	void metaAndIds() {
 		Block block = (Block) decode("events/a", EVENT).get("actions[0]");
 		assertEquals("start", block.id());

@@ -173,7 +173,7 @@ final class ThirdPersonView extends SceneEditor {
 	protected void renderAfterWorld(MultiBufferSource buffers, float partialTicks) {
 		Pose shown = screen.pose(false);
 		stands = ahead(shown.spot());
-		if (ground.isGrid()) Grid.draw(buffers, scene.getCenter(), scene.getZoom());
+		if (ground.isGrid()) Grid.draw(buffers, scene.getCenter(), views.isFlat() ? scene.getCenter() : scene.getRenderer().getEyePos(), scene.getZoom());
 		// posed before the real one, the bones are read from the last draw
 		Clip clip = screen.clip();
 		List<Vector3f> before = Views.onion && clip != null ? ghost(clip.neighbor(screen.time(), false)) : List.of();
