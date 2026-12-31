@@ -43,6 +43,7 @@ import com.alexander.ucm.neoforge.compat.parcool.ParCoolCompat;
 import com.alexander.ucm.neoforge.compat.playeranimator.PlayerAnimatorCompat;
 import com.alexander.ucm.state.StateFile;
 import com.alexander.ucm.state.States;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionHand;
@@ -80,6 +81,7 @@ import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
+import org.joml.Matrix4fStack;
 
 import java.util.Set;
 
@@ -235,11 +237,12 @@ public class UCMNeoForgeClient {
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) SeeThrough.composite();
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
 				Afterimages.world(event);
-				Trails.world(event);
+				if (!SeeThrough.shaders()) Trails.world(event);
 				WorldEffects.draw(event);
 				TextEffects.draw(event);
 				LocalLock.draw(event);
 			}
+			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL && SeeThrough.shaders()) overShaderPack(event);
 			// fancy rain and clouds draw after particles, the depth from cover() keeps them off the body
 			if (event.getStage() == (Minecraft.useShaderTransparency() ? RenderLevelStageEvent.Stage.AFTER_LEVEL : RenderLevelStageEvent.Stage.AFTER_PARTICLES))
 				SeeThrough.cover();
@@ -253,5 +256,18 @@ public class UCMNeoForgeClient {
 			boolean onEditor = EditorClient.drawingWindow || EditorClient.listener != null && EditorClient.listener == Minecraft.getInstance().screen;
 			if (onEditor && event.getY() < 24) event.setY(event.getY() + 24);
 		});
+	}
+
+	// Iris lets our own shader draw nothing until the pack is done with the level
+	private static void overShaderPack(RenderLevelStageEvent event) {
+		Matrix4fStack view = RenderSystem.getModelViewStack();
+		view.pushMatrix().mul(event.getModelViewMatrix());
+		RenderSystem.applyModelViewMatrix();
+		Trails.world(event);
+		WorldEffects.draw(event);
+		view.popMatrix();
+		RenderSystem.applyModelViewMatrix();
+		// the pack already drew the hands, their depth has to survive the clear before the hand pass
+		if (Trails.anyInHand()) RenderSystem.depthMask(false);
 	}
 }

@@ -4,6 +4,7 @@ import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.effect.EffectLife;
 import com.alexander.ucm.effect.WorldShapes;
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -85,12 +86,15 @@ public final class WorldEffects {
 		event.registerReloadListener((ResourceManagerReloadListener) manager -> clear());
 	}
 
-	// after the particles like the trails
+	// after the particles, with a shader pack only debris can go there and the rest waits for the end
 	public static void draw(RenderLevelStageEvent event) {
 		if (shown.isEmpty()) return;
 		MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
 		Vec3 camera = event.getCamera().getPosition();
+		boolean pack = SeeThrough.shaders(), finished = event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL;
 		for (Shown next : shown) {
+			boolean debris = next instanceof BlockLooks.Debris;
+			if (pack && debris == finished) continue;
 			if (!next.hidden(camera)) next.draw(camera, buffers);
 		}
 		buffers.endBatch();

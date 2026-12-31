@@ -5,6 +5,7 @@ import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -48,8 +49,11 @@ public final class Trails {
 	private static ShaderInstance shader;
 	private static final RenderStateShard.ShaderStateShard SHADER = new RenderStateShard.ShaderStateShard(() -> shader);
 	// the hand pass starts with a cleared depth buffer, at the far end only pixels without arm or item pass
-	private static final RenderStateShard.LayeringStateShard BEHIND_HANDS = new RenderStateShard.LayeringStateShard("ucm_behind_hands",
-		() -> GL11.glDepthRange(1, 1), () -> GL11.glDepthRange(0, 1));
+	private static final RenderStateShard.LayeringStateShard BEHIND_HANDS = new RenderStateShard.LayeringStateShard("ucm_behind_hands", () -> {
+		if (!SeeThrough.shaders()) GL11.glDepthRange(1, 1);
+		// Iris squashes the hands into 0.44 to 0.56, a whole body keeps its real depth
+		else if (!FirstPerson.on()) GL11.glDepthRange(0.6, 0.6);
+	}, () -> GL11.glDepthRange(0, 1));
 	// own clock, the level's game time jumps when the server syncs it
 	private static int ticks, frame;
 	private static double now;
@@ -95,7 +99,7 @@ public final class Trails {
 		trails.clear();
 	}
 
-	// after the particles, this frame's anchors are all known by then
+	// after the particles or later, this frame's anchors are all known by then
 	public static void world(RenderLevelStageEvent event) {
 		double last = now;
 		now = (ticks + event.getPartialTick().getGameTimeDeltaPartialTick(false)) / 20.0;
