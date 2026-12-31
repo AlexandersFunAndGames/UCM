@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
+import com.alexander.ucm.mixin.LivingEntityRendererAccessor;
 import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.Corners;
@@ -19,17 +20,21 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,6 +49,7 @@ final class PreviewMob implements Preview {
 	@Nullable
 	private final Entity entity;
 	private final Map<String, Posed> posed = new HashMap<>(), items = new HashMap<>();
+	private final Map<EquipmentSlot, ItemStack> armor = new EnumMap<>(EquipmentSlot.class);
 	private Map<String, Bone> found = Map.of();
 	private List<String> bones = List.of();
 	private Map<String, String> parents = Map.of();
@@ -65,7 +71,13 @@ final class PreviewMob implements Preview {
 		}
 		entity.setYRot(0);
 		entity.yRotO = 0;
-		if (entity instanceof LivingEntity living) living.yBodyRot = living.yBodyRotO = living.yHeadRot = living.yHeadRotO = 0;
+		if (entity instanceof LivingEntity living) {
+			living.yBodyRot = living.yBodyRotO = living.yHeadRot = living.yHeadRotO = 0;
+			// before the first draw dresses it
+			for (EquipmentSlot slot : EquipmentSlot.values()) {
+				if (slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR && !living.getItemBySlot(slot).isEmpty()) armor.put(slot, living.getItemBySlot(slot));
+			}
+		}
 		// only the renderer knows the model, draw once. glint needs its own consumer
 		draw(List.of(), AnimationScreen.NOTHING, 0, new PoseStack(), layer -> new Corners(new ArrayList<>()));
 	}
@@ -79,6 +91,17 @@ final class PreviewMob implements Preview {
 			Constants.LOGGER.warn("The animation editor can't make a {}", EntityType.getKey(type), e);
 			return null;
 		}
+	}
+
+	// only vanilla renderers are easy to tell, geckolib and the like keep the button
+	Map<EquipmentSlot, ItemStack> armor() {
+		return armor;
+	}
+
+	boolean showsArmor() {
+		if (!(entity instanceof LivingEntity)) return false;
+		Object renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
+		return !(renderer instanceof LivingEntityRendererAccessor living) || living.ucm$layers().stream().anyMatch(HumanoidArmorLayer.class::isInstance);
 	}
 
 	@Override
@@ -134,6 +157,7 @@ final class PreviewMob implements Preview {
 	public void draw(List<Animation> along, Animation animation, float seconds, PoseStack pose, MultiBufferSource buffers) {
 		if (problem != null) return;
 		if (bones.contains("right_item")) ((LivingEntity) entity).setItemInHand(InteractionHand.MAIN_HAND, HeldItem.mob());
+		if (entity instanceof LivingEntity living) WornArmor.dress(living, type);
 		float ticks = seconds * 20;
 		if (isRecorded(animation) || along.stream().anyMatch(PreviewMob::isRecorded)) drawStance(along, animation, ticks, pose, buffers);
 		else draw(animation, playing(along, animation, entity.level().getGameTime(), 1), ticks, pose, buffers);

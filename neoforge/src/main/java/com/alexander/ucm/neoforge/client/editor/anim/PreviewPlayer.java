@@ -267,7 +267,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 		// the super constructor calls this before self is set
 		if (self == null) return ItemStack.EMPTY;
 		if (slot == EquipmentSlot.OFFHAND) return off == null ? HeldItem.off() : off;
-		if (slot != EquipmentSlot.MAINHAND) return self.getItemBySlot(slot);
+		if (slot != EquipmentSlot.MAINHAND) return WornArmor.player(slot, self.getItemBySlot(slot));
 		if (threw) return ItemStack.EMPTY;
 		return main == null ? HeldItem.player() : main;
 	}

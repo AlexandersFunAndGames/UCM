@@ -24,11 +24,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.math.ITransform;
 import com.lowdragmc.lowdraglib2.math.Ray;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
@@ -56,6 +59,14 @@ import java.util.stream.Stream;
 
 final class ThirdPersonView extends SceneEditor {
 	private static final int HITTING = 0x58F0642A, WAITING = 0x28F0642A, EDGE = 0xFFFF8A50, OTHER_FILL = 0x14C8C8C8, OTHER_LINE = 0x90C8C8C8;
+	// debugQuads writes depth, so overlapping pieces of a swing fight
+	private static final RenderType TRAIL = RenderType.create("ucm_editor_trail", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 1536, false, true,
+		RenderType.CompositeState.builder()
+			.setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
+			.setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+			.setCullState(RenderStateShard.NO_CULL)
+			.setWriteMaskState(RenderStateShard.COLOR_WRITE)
+			.createCompositeState(false));
 	private final AnimationScreen screen;
 	private final PreviewPlayer player;
 	private final BoneHandle bone;
@@ -94,6 +105,9 @@ final class ThirdPersonView extends SceneEditor {
 		ground = new Ground(screen, scene, () -> renderAfterWorld(Minecraft.getInstance().renderBuffers().bufferSource(),
 			Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false)));
 		views = new Views(screen, this, scene);
+		scene.setBeforeWorldRender(drawn -> {
+			if (!views.isFlat()) Backdrop.draw(scene.getRenderer().getEyePos(), Minecraft.getInstance().renderBuffers().bufferSource());
+		});
 		// ldlib snaps to quarter blocks
 		transformGizmo.setSnapTranslate(1 / 16F);
 		transformGizmo.setSnapScale(0.1F);
@@ -173,7 +187,7 @@ final class ThirdPersonView extends SceneEditor {
 	protected void renderAfterWorld(MultiBufferSource buffers, float partialTicks) {
 		Pose shown = screen.pose(false);
 		stands = ahead(shown.spot());
-		if (ground.isGrid()) Grid.draw(buffers, scene.getCenter(), views.isFlat() ? scene.getCenter() : scene.getRenderer().getEyePos(), scene.getZoom());
+		if (ground.isGrid() && (views.isFlat() || !Backdrop.shows(scene.getRenderer().getEyePos()))) Grid.draw(buffers, scene.getCenter(), views.isFlat() ? scene.getCenter() : scene.getRenderer().getEyePos(), scene.getZoom());
 		// posed before the real one, the bones are read from the last draw
 		boolean elsewhere = screen.combo.elsewhere();
 		Clip clip = elsewhere ? null : screen.clip();
@@ -191,7 +205,7 @@ final class ThirdPersonView extends SceneEditor {
 			if (!ModelAnimator.ITEMS.contains(screen.bone())) Highlight.tint(Highlight.corners(selected), buffers);
 			Highlight.outline(edges(screen.bone(), selected), buffers);
 		}
-		if (trail && screen.mob() == null) drawTrail(player.cut, buffers.getBuffer(RenderType.debugQuads()));
+		if (trail && screen.mob() == null) drawTrail(player.cut, buffers.getBuffer(TRAIL));
 		if (aim.isOn() && !elsewhere) aim.drawKeys(buffers.getBuffer(RenderType.lines()));
 		if (screen.hinges.isOn() && !elsewhere) drawPoint(buffers.getBuffer(RenderType.lines()));
 		drawRows(shown, buffers);
@@ -339,7 +353,7 @@ final class ThirdPersonView extends SceneEditor {
 
 	private void drawOther(Move.Hit hit, Predicate<Float> out, MultiBufferSource buffers) {
 		float reach = player.reach(hit), near = reach * hit.from(), far = reach * hit.to();
-		sweep(buffers.getBuffer(RenderType.debugQuads()), swept(hit, out, reach), near, far, OTHER_FILL);
+		sweep(buffers.getBuffer(TRAIL), swept(hit, out, reach), near, far, OTHER_FILL);
 		if (out.test(screen.time())) drawNow(hit, near, far, OTHER_LINE, buffers);
 	}
 
@@ -347,7 +361,7 @@ final class ThirdPersonView extends SceneEditor {
 		float reach = player.reach(hit), near = reach * hit.from(), far = reach * hit.to();
 		List<Blade> swept = swept(hit, out, reach);
 		if (swept.isEmpty()) return;
-		sweep(buffers.getBuffer(RenderType.debugQuads()), swept, near, far, HITTING);
+		sweep(buffers.getBuffer(TRAIL), swept, near, far, HITTING);
 		VertexConsumer lines = buffers.getBuffer(RenderType.lines());
 		for (int i = 1; i < swept.size(); i++) line(lines, scene(swept.get(i - 1).reaching(far).tip()), scene(swept.get(i).reaching(far).tip()), EDGE);
 		for (Blade side : List.of(swept.getFirst(), swept.getLast()))

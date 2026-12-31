@@ -70,6 +70,7 @@ final class Dialogs {
 	static Dialog shortcuts(int height) {
 		return FittedScreen.shortcutDialog(height, "ucm.animator.shortcuts", new String[][] {
 			{"Space", "play"},
+			{"Shift+Space", "restart"},
 			{"Home", "start"},
 			{"End", "end"},
 			{"Left", "step_back"},
@@ -91,7 +92,7 @@ final class Dialogs {
 			{"Page Up", "previous_animation"},
 			{"Page Down", "next_animation"},
 			{"V", "view"},
-			{"B", "both_views"},
+			{"Shift+V", "mini_view"},
 			{"1", "view_front"},
 			{"2", "view_side"},
 			{"3", "view_top"},

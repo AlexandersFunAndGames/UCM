@@ -67,7 +67,7 @@ final class FirstPersonView extends UIElement {
 
 		RenderSystem.backupProjectionMatrix();
 		RenderSystem.viewport(x, surface.framebufferHeight() - (int) (max.y * scale), width, height);
-		RenderSystem.setProjectionMatrix(new Matrix4f().setPerspective(70 * Mth.DEG_TO_RAD, (float) width / height, 0.05F, 100), VertexSorting.DISTANCE_TO_ORIGIN);
+		RenderSystem.setProjectionMatrix(new Matrix4f().setPerspective(70 * Mth.DEG_TO_RAD, (float) width / height, 0.05F, 1000), VertexSorting.DISTANCE_TO_ORIGIN);
 		Matrix4fStack view = RenderSystem.getModelViewStack();
 		view.pushMatrix();
 		view.identity();
@@ -97,6 +97,7 @@ final class FirstPersonView extends UIElement {
 		view.lookAt(0, eyes, 0, 0, eyes, 1, 0, 1, 0);
 		drawn.set(view);
 		RenderSystem.applyModelViewMatrix();
+		Backdrop.draw(new Vector3f(0, eyes, 0), buffers);
 		screen.drawPreview(shown, true, new PoseStack(), buffers);
 		buffers.endBatch();
 	}

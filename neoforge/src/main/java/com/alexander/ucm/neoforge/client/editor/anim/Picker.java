@@ -369,7 +369,7 @@ final class Picker extends Browser {
 			}).style(s -> s.tooltips(Component.translatable("ucm.animator.along"), Component.translatable("ucm.animator.along.tooltip")));
 		// or the tile under it gets picked
 		toggle.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
-		toggle.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(1).top(1).width(12).height(12).paddingAll(1));
+		toggle.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(1).top(3).width(12).height(12).paddingAll(1));
 		Themes.mark(toggle, screen.along.has(id));
 		// the other tiles with this animation follow
 		toggle.addEventListener(UIEvents.TICK, e -> Themes.mark(toggle, screen.along.has(id)));

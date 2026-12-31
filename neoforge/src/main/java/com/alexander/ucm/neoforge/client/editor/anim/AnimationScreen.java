@@ -15,6 +15,7 @@ import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.editor.Asks;
 import com.alexander.ucm.neoforge.client.editor.BlockWindow;
 import com.alexander.ucm.neoforge.client.editor.Divider;
+import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.EditorWindow;
 import com.alexander.ucm.neoforge.client.editor.FileOps;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
@@ -22,6 +23,7 @@ import com.alexander.ucm.neoforge.client.editor.Motion;
 import com.alexander.ucm.neoforge.client.editor.PackPicker;
 import com.alexander.ucm.neoforge.client.editor.Showing;
 import com.alexander.ucm.neoforge.client.editor.Themes;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -36,6 +38,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import com.google.common.collect.Iterables;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -125,7 +128,10 @@ public class AnimationScreen extends FittedScreen {
 
 		timeline.layout(l -> l.widthPercent(100));
 		above = new Divider(false, by -> timelineHeight(Math.max(timeline.getSizeHeight() - by, 42)));
-		bottom.layout(l -> l.widthPercent(100)).addChildren(above, playback.row, timeline);
+		// between the timeline and the panel on the right, the preview has its own border
+		UIElement edge = new UIElement().style(b -> b.backgroundTexture(new ColorRectTexture(EditorTheme.current().pickedLane)));
+		edge.setAllowHitTest(false).layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(-3).top(0).width(1).heightPercent(100));
+		bottom.layout(l -> l.widthPercent(100)).addChildren(above, playback.row, timeline, edge);
 		left.layout(l -> l.flex(1).heightPercent(100)).addChildren(stage.setId("stage"), bottom);
 
 		scroller.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
@@ -325,8 +331,8 @@ public class AnimationScreen extends FittedScreen {
 		if (mob() == null) look(!inFirstPerson());
 	}
 
-	void flipBoth() {
-		if (mob() == null) stage.flipBoth();
+	void flipMini() {
+		if (mob() == null) stage.flipMini();
 	}
 
 	@Nullable
@@ -733,7 +739,9 @@ public class AnimationScreen extends FittedScreen {
 		if (!asking && press.isDown() && key != GLFW.GLFW_KEY_ESCAPE) return true;
 		Popup open = Popup.open();
 		if (open != null && open.pressed(key) || timeline.pressed(key) || thirdPerson.views.pressed(key)) return true;
-		if (asking || open instanceof SearchList) return false;
+		// an open browser or list keeps the keys, Ctrl+F still opens the animations
+		boolean find = open instanceof Browser && key == GLFW.GLFW_KEY_F && KeyState.isCtrlDown();
+		if (asking || open instanceof SearchPopup && !find) return false;
 		boolean typing = in.getFocusedElement() instanceof TextField;
 		if (!typing) press.endDrags();
 		if (KeyState.isCtrlDown() && (shortcuts.control(key) || !typing && shortcuts.keys(key))) return true;

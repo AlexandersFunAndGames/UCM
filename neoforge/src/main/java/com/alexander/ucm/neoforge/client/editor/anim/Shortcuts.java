@@ -53,13 +53,18 @@ record Shortcuts(AnimationScreen screen, Picker picker) {
 
 	boolean single(int key) {
 		switch (key) {
-			case GLFW.GLFW_KEY_SPACE -> screen.play(!screen.isPlaying());
+			case GLFW.GLFW_KEY_SPACE -> {
+				if (KeyState.isShiftDown()) screen.playback.restart();
+				else screen.play(!screen.isPlaying());
+			}
 			case GLFW.GLFW_KEY_DELETE -> screen.deleteKey();
 			case GLFW.GLFW_KEY_K -> screen.keyPose();
 			case GLFW.GLFW_KEY_LEFT -> screen.scrub(Timeline.snap(screen.time(), 0.025F) - 0.025F);
 			case GLFW.GLFW_KEY_RIGHT -> screen.scrub(Timeline.snap(screen.time(), 0.025F) + 0.025F);
-			case GLFW.GLFW_KEY_V -> screen.flipView();
-			case GLFW.GLFW_KEY_B -> screen.flipBoth();
+			case GLFW.GLFW_KEY_V -> {
+				if (KeyState.isShiftDown()) screen.flipMini();
+				else screen.flipView();
+			}
 			case GLFW.GLFW_KEY_1 -> thirdPerson().views.look(FlatView.FRONT);
 			case GLFW.GLFW_KEY_2 -> thirdPerson().views.look(FlatView.SIDE);
 			case GLFW.GLFW_KEY_3 -> thirdPerson().views.look(FlatView.TOP);

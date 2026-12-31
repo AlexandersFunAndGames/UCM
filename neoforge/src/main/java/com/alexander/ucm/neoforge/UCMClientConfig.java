@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge;
 
+import com.alexander.ucm.neoforge.client.editor.BackdropKind;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
@@ -137,6 +138,21 @@ public final class UCMClientConfig {
 		.comment("The preview of the animation editor plays the sounds of the event rows while it plays. The Sounds switch there changes it")
 		.translation("ucm.configuration.preview_sounds")
 		.define("preview_sounds", true);
+
+	public static final ModConfigSpec.BooleanValue EDITOR_MINI_VIEW = BUILDER
+		.comment("The preview of the animation editor shows the other view small in a corner. Shift+V there changes it")
+		.translation("ucm.configuration.editor_mini_view")
+		.define("editor_mini_view", false);
+
+	public static final ModConfigSpec.BooleanValue EDITOR_MINI_VIEW_THIRD = BUILDER
+		.comment("The mini view is only there while third person is the big view")
+		.translation("ucm.configuration.editor_mini_view_third")
+		.define("editor_mini_view_third", false);
+
+	public static final ModConfigSpec.EnumValue<BackdropKind> EDITOR_BACKDROP = BUILDER
+		.comment("What is behind the preview of the animation editor. HILLS is grassy hills, FLAT is a stone floor under the sky, NONE is plain black, which shows effects better")
+		.translation("ucm.configuration.editor_backdrop")
+		.defineEnum("editor_backdrop", BackdropKind.HILLS);
 
 	public static final ModConfigSpec.BooleanValue EDITOR_PAUSE = BUILDER
 		.comment("The game pauses in single player while an editor is open, like it does in the menu. Not in a world open to LAN, and never for an editor in its own window")
