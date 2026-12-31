@@ -26,6 +26,21 @@ class HeldItemTests {
 		ends(scaled(HAND, 0.68F), scaled(BODY, -0.85F));
 	}
 
+	@Test
+	void sameEndsStayPut() {
+		// whether a turn times its own inverse is exactly 1 depends on rounding, one pose proves nothing
+		for (int i = 0; i < 1000; i++) {
+			Matrix4f pose = new Matrix4f(HAND).rotateXYZ(i * 0.01F, i * 0.02F, i * 0.03F);
+			Matrix4f now = new HeldItem().between(pose, pose, 1);
+			assertTrue(now.equals(pose, 0.001F), "moved at " + i + "\n" + pose + now);
+		}
+	}
+
+	@Test
+	void unevenlyScaledBonesReachBothEnds() {
+		ends(new Matrix4f(HAND).scale(1, 1.6F, 0.7F).rotateXYZ(0.5F, 0.9F, 0.2F).scale(0.8F, 1.3F, 1), BODY);
+	}
+
 	private static Matrix4f scaled(Matrix4f matrix, float x) {
 		return new Matrix4f(matrix).scale(x, 0.7F, 0.9F);
 	}

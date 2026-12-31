@@ -1,6 +1,5 @@
 package com.alexander.ucm.neoforge.client.anim;
 
-import org.joml.AxisAngle4f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -18,16 +17,17 @@ public final class HeldItem {
 		// keep last frame's quaternion sign, or the blend flips past 180 degrees
 		if (delta.dot(lastTurn) < 0) delta.mul(-1);
 		lastTurn.set(delta);
-		AxisAngle4f around = new AxisAngle4f(delta);
+		float sin = Vector3f.length(delta.x, delta.y, delta.z);
 		// equal turns have no axis, joml makes that NaN
-		if (Float.isFinite(around.x)) from.rotateAxis(around.angle * weight, around.x, around.y, around.z);
+		if (sin > 0) from.rotateAxis(2 * (float) Math.atan2(sin, delta.w) * weight, delta.x, delta.y, delta.z);
 		return new Matrix4f().translation(position).rotate(from).mul(scale);
 	}
 
 	private static Quaternionf rotation(Matrix4f matrix) {
 		// a mirrored matrix has no pure rotation, the flip stays in the scale
 		Matrix4f turned = matrix.determinant3x3() < 0 ? matrix.scale(-1, 1, 1, new Matrix4f()) : matrix;
-		return turned.getUnnormalizedRotation(new Quaternionf());
+		// uneven scales on turned bones leave it a bit off unit length
+		return turned.getUnnormalizedRotation(new Quaternionf()).normalize();
 	}
 
 	private static Matrix4f unturned(Matrix4f matrix, Quaternionf turn) {
