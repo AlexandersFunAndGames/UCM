@@ -55,7 +55,7 @@ public final class LocalRows {
 		private double checked = -1;
 		@Nullable
 		private Where row;
-		private float heading;
+		private Move.Aimed aimed;
 		private float yaw;
 		private float pitch;
 		private boolean floats;
@@ -265,11 +265,13 @@ public final class LocalRows {
 				// a reload can bring in a row that's already halfway through
 				if (starts || !row.where().equals(run.row)) {
 					run.row = row.where();
-					run.heading = LocalMoves.heading(player, movement);
+					LivingEntity target = movement.aim() == null ? null : Hits.aimTarget(player, movement.aim());
+					run.aimed = movement.aimed(player.getBoundingBox(), target == null ? null : target.getBoundingBox(),
+						LocalMoves.heading(player, movement));
 					run.floats = movement.floats(player.onGround());
 					run.yaw = player.getYRot();
 					run.pitch = player.getXRot();
-					if (starts && !stunned) STARTED.add(new Started(movement, run.heading));
+					if (starts && !stunned) STARTED.add(new Started(movement, run.aimed.heading()));
 				}
 				input = out ? Math.min(input, movement.input()) : movement.input();
 				out = true;
@@ -280,7 +282,7 @@ public final class LocalRows {
 				}
 				float since = row.progress(pass.from());
 				if (stunned || !movement.moves(since) || player.isPassenger()) continue;
-				way = way.add(Move.Movement.turned(movement.at(row.progress(pass.to())).subtract(movement.at(since)), run.heading));
+				way = way.add(run.aimed.turned(movement.at(row.progress(pass.to())).subtract(movement.at(since))));
 				floats |= run.floats;
 				following = true;
 			}

@@ -25,12 +25,14 @@ import static com.alexander.ucm.move.Fields.*;
 
 public final class MoveParser {
 	private static final Set<String> SPOT_KEYS = Set.of("to", "easing");
+	private static final Set<String> AIM_KEYS = Set.of("range", "angle", "gap", "stretch");
 	private static final Set<String> AREA_KEYS = Set.of("range", "angle", "size", "offset", "yaw", "height");
 	public static final float MAX_RANGE = 64;
 	public static final int MAX_FREEZE = 10;
 	public static final float MAX_SHAKE = 5;
 	public static final float MAX_IMPULSE = 4;
 	public static final float MAX_DAMAGE = 100;
+	public static final float MAX_STRETCH = 10;
 
 	@Nullable
 	public static Component name(JsonElement json, Parser parser) {
@@ -57,7 +59,20 @@ public final class MoveParser {
 		} else if (object.has("keyframes")) {
 			parser.fail(at + "keyframes", "expected keyframes by time, like {\"" + end + "\": [2, 3, 0]}");
 		}
-		return new Move.Movement(impulse, List.copyOf(keys), flag(object, "reset", false, at, parser), body, input, turn);
+		Move.Aim aim = object.has("aim") ? aim(object.get("aim"), at + "aim", parser) : null;
+		return new Move.Movement(impulse, List.copyOf(keys), flag(object, "reset", false, at, parser), body, input, turn, aim);
+	}
+
+	@Nullable
+	private static Move.Aim aim(JsonElement json, String path, Parser parser) {
+		if (!(json instanceof JsonObject object)) {
+			parser.fail(path, "expected an aim like {\"range\": 5, \"angle\": 60, \"gap\": 0.5, \"stretch\": 1.5}");
+			return null;
+		}
+		String at = path + ".";
+		unknownKeys(object, AIM_KEYS, at, parser);
+		return new Move.Aim(number(object, "range", 5, MAX_RANGE, at, parser), number(object, "angle", 60, 360, at, parser),
+			number(object, "gap", 0.5F, MAX_RANGE, at, parser), number(object, "stretch", 1.5F, MAX_STRETCH, at, parser));
 	}
 
 	private static void spot(String name, JsonElement json, float start, float end, String times, List<Move.Spot> keys, String path, Parser parser) {

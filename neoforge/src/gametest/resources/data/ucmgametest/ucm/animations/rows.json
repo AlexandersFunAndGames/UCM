@@ -7,6 +7,7 @@
 		"animation.rows.everyone": {"animation_length": 0.5, "bones": {}},
 		"animation.rows.lunge": {"animation_length": 0.6, "bones": {}},
 		"animation.rows.hop": {"animation_length": 1.5, "bones": {}},
+		"animation.rows.aim": {"animation_length": 0.6, "bones": {}},
 		"animation.rows.hang": {"animation_length": 0.6, "bones": {}},
 		"animation.rows.sink": {"animation_length": 1, "bones": {}},
 		"animation.rows.player": {"animation_length": 1, "bones": {}},
@@ -62,6 +63,9 @@
 		},
 		"animation.rows.lunge": {
 			"movement": [{"from": 0.2, "to": 0.5, "keyframes": {"0.35": [1.5, 0, 0], "0.5": {"to": [2, 0, 0], "easing": "easeOutQuad"}}}]
+		},
+		"animation.rows.aim": {
+			"movement": {"from": 0.2, "to": 0.5, "aim": {}, "keyframes": {"0.5": [2, 0, 0]}}
 		},
 		"animation.rows.hang": {
 			"movement": {"from": 0.2, "to": 0.5, "reset": true, "keyframes": {"0.5": [2, 0, 0]}}

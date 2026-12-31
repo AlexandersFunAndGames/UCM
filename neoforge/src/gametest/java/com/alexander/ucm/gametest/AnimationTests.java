@@ -325,6 +325,27 @@ public class AnimationTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void aimedMovementStopsAtTheTarget(GameTestHelper helper) {
+		Scripts scripts = load(helper);
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 2, 0, 4);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 4, 0, 4);
+		// facing away from it
+		zombie.setYRot(0);
+		zombie.setYHeadRot(0);
+		zombie.setYBodyRot(0);
+		Vec3 start = zombie.position();
+		pig.setPos(start.add(2.25, 0, 0));
+		zombie.setTarget(pig);
+		call(scripts, "play", zombie, "ucmgametest:rows.aim", 1.0);
+		helper.runAfterDelay(16, () -> {
+			double gap = pig.getBoundingBox().minX - zombie.getBoundingBox().maxX;
+			helper.assertTrue(Math.abs(gap - 0.5) < 0.05 && Math.abs(zombie.getZ() - start.z) < 0.05,
+				"gap " + gap + " after moving " + zombie.position().subtract(start));
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
 	public static void flatMovementRowsFallInTheAir(GameTestHelper helper) {
 		Scripts scripts = load(helper);
 		Zombie falls = helper.spawnWithNoFreeWill(EntityType.HUSK, 2, 0, 1), holds = helper.spawnWithNoFreeWill(EntityType.HUSK, 2, 12, 5);

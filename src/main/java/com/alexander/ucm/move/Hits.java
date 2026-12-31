@@ -48,6 +48,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 
 public final class Hits {
 	public static final int MAX_TARGETS = 32;
@@ -229,6 +230,24 @@ public final class Hits {
 	public static boolean targetable(Player player, LivingEntity entity) {
 		return entity != player && fighter(entity) && entity.isAlive()
 			&& (entity.isPickable() || PlatformHelper.getInstance().multipart(entity)) && !entity.isSpectator();
+	}
+
+	@Nullable
+	public static LivingEntity aimTarget(Player player, Move.Aim aim) {
+		Vec3 eye = player.getEyePosition(), view = player.getViewVector(1);
+		AABB self = player.getBoundingBox();
+		double cone = Math.cos(aim.angle() / 2 * Mth.DEG_TO_RAD);
+		// how close to the crosshair the nearest part of it is, 1 is right on it
+		ToDoubleFunction<LivingEntity> on = e -> view.dot(closest(e.getBoundingBox(),
+			eye.add(view.scale(e.getBoundingBox().getCenter().distanceTo(eye)))).subtract(eye).normalize());
+		return player.level().getEntitiesOfClass(LivingEntity.class, self.inflate(aim.range()), e -> canTarget(player, e)
+				&& !e.isInvisibleTo(player) && apart(self, e.getBoundingBox()) <= aim.range() && on.applyAsDouble(e) >= cone && seen(player, e))
+			.stream().max(Comparator.comparingDouble(on)).orElse(null);
+	}
+
+	private static double apart(AABB a, AABB b) {
+		return new Vec3(Math.max(0, Math.max(a.minX - b.maxX, b.minX - a.maxX)), Math.max(0, Math.max(a.minY - b.maxY, b.minY - a.maxY)),
+			Math.max(0, Math.max(a.minZ - b.maxZ, b.minZ - a.maxZ))).length();
 	}
 
 	public static boolean allied(LivingEntity attacker, LivingEntity entity) {

@@ -12,6 +12,7 @@ import com.google.gson.JsonObject;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.phys.Vec3;
 
@@ -23,9 +24,9 @@ import java.util.Map;
 import java.util.Set;
 
 public record AnimationMovement(Where where, float from, float to, Move.Movement movement) {
-	static final Set<String> KEYS = Set.of("from", "to", "impulse", "keyframes", "reset", "relative", "input", "turn");
+	static final Set<String> KEYS = Set.of("from", "to", "impulse", "keyframes", "reset", "relative", "input", "turn", "aim");
 
-	record Start(Where row, float heading, boolean floats) {
+	record Start(Where row, Move.Aimed aimed, boolean floats) {
 	}
 
 	public static Map<ResourceLocation, List<AnimationMovement>> load(Map<ResourceLocation, JsonElement> files, Map<Where, Animation> spots) {
@@ -70,15 +71,19 @@ public record AnimationMovement(Where where, float from, float to, Move.Movement
 		if (pass.to() < from || pass.from() >= to) return start;
 		boolean starts = pass.from() < from;
 		// a reload can add a row that's already halfway through
-		if (starts || start == null || !start.row.equals(where))
-			start = new Start(where, movement.body() ? entity.yBodyRot : entity.getYHeadRot(), movement.floats(entity.onGround()));
+		if (starts || start == null || !start.row.equals(where)) {
+			LivingEntity target = entity instanceof Mob mob ? mob.getTarget() : null;
+			Move.Aimed aimed = movement.aimed(entity.getBoundingBox(), target == null ? null : target.getBoundingBox(),
+				movement.body() ? entity.yBodyRot : entity.getYHeadRot());
+			start = new Start(where, aimed, movement.floats(entity.onGround()));
+		}
 		if (starts) {
 			if (movement.reset()) entity.setDeltaMovement(Vec3.ZERO);
-			if (!movement.impulse().equals(Vec3.ZERO)) entity.push(movement.push(start.heading, entity.getXRot()));
+			if (!movement.impulse().equals(Vec3.ZERO)) entity.push(movement.push(start.aimed.heading(), entity.getXRot()));
 		}
 		float since = progress(pass.from());
 		if (!movement.moves(since) || entity.isPassenger()) return start;
-		Vec3 way = Move.Movement.turned(movement.at(progress(pass.to())).subtract(movement.at(since)), start.heading);
+		Vec3 way = start.aimed.turned(movement.at(progress(pass.to())).subtract(movement.at(since)));
 		double falling = entity.getDeltaMovement().y;
 		// a completely flat move would take it off the ground
 		if (!start.floats && entity.onGround()) way = way.add(0, -0.08, 0);

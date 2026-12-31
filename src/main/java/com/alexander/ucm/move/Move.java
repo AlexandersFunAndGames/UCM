@@ -7,6 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -47,8 +48,33 @@ public final class Move {
 	public record Spot(float at, Vec3 to, Easing easing) {
 	}
 
+	// angle is the whole cone, gap and range are between the two hitboxes
+	public record Aim(float range, float angle, float gap, float stretch) {
+	}
+
+	// scale only changes the flat travel
+	public record Aimed(float heading, double scale) {
+		public Vec3 turned(Vec3 step) {
+			return Movement.turned(step.multiply(scale, 1, scale), heading);
+		}
+	}
+
 	// impulse is forward, up, right in blocks per tick
-	public record Movement(Vec3 impulse, List<Spot> keys, boolean reset, boolean body, float input, boolean turn) {
+	public record Movement(Vec3 impulse, List<Spot> keys, boolean reset, boolean body, float input, boolean turn, @Nullable Aim aim) {
+		public Aimed aimed(AABB self, @Nullable AABB target, float heading) {
+			if (aim == null || target == null) return new Aimed(heading, 1);
+			Vec3 way = target.getCenter().subtract(self.getCenter());
+			double far = Math.hypot(way.x, way.z);
+			if (far < 1.0E-4) return new Aimed(heading, 0);
+			// how far along that line the two hitboxes start to touch
+			double edge = far * Math.max(1 - (self.getXsize() + target.getXsize()) / 2 / Math.abs(way.x),
+				1 - (self.getZsize() + target.getZsize()) / 2 / Math.abs(way.z));
+			if (edge > aim.range) return new Aimed(heading, 1);
+			double forward = keys.isEmpty() ? 0 : keys.getLast().to.x;
+			double scale = forward > 0 ? Mth.clamp((edge - aim.gap) / forward, 0, aim.stretch) : 1;
+			return new Aimed((float) (Mth.atan2(-way.x, way.z) * Mth.RAD_TO_DEG), scale);
+		}
+
 		public Vec3 at(float progress) {
 			Vec3 from = Vec3.ZERO;
 			float start = 0;

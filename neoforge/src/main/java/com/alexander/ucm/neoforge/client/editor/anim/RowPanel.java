@@ -27,6 +27,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.CommonComponents;
@@ -144,6 +145,11 @@ final class RowPanel extends UIElement {
 		toggle("reset", this);
 		number("input", 0, 4, 1);
 		toggle("turn", this);
+		toggle("aim", this, on -> write("aim", on ? new JsonObject() : null));
+		number("aim_range", 0, 64, value -> aim("range", value));
+		number("aim_angle", 0, 360, value -> aim("angle", value));
+		number("aim_gap", 0, 64, value -> aim("gap", value));
+		number("aim_stretch", 0, MoveParser.MAX_STRETCH, value -> aim("stretch", value));
 
 		name = text("name", this, screen.rows::rename);
 		number("linger", 0, 72000, value -> write("linger", Math.round(value), linger(screen.rows.picked())));
@@ -236,8 +242,12 @@ final class RowPanel extends UIElement {
 	}
 
 	private void toggle(String key, UIElement to) {
+		toggle(key, to, on -> write(key, on == ON.contains(key) ? null : new JsonPrimitive(on)));
+	}
+
+	private void toggle(String key, UIElement to, BooleanConsumer set) {
 		Toggle toggle = new Toggle();
-		toggle.setText(LANG + key).setOnToggleChanged(on -> write(key, on == ON.contains(key) ? null : new JsonPrimitive(on)));
+		toggle.setText(LANG + key).setOnToggleChanged(set::accept);
 		toggle.layout(l -> l.widthPercent(100)).setId("field_" + key);
 		roll(toggle.toggleLabel);
 		toggles.put(key, toggle);
@@ -303,6 +313,14 @@ final class RowPanel extends UIElement {
 		int before = screen.rows.get().changed();
 		edit(change);
 		if (screen.rows.get().changed() == before) screen.say(Component.translatable(LANG + "no_room"));
+	}
+
+	private void aim(String key, float value) {
+		write("aim", (rows, spot) -> {
+			JsonObject aim = rows.get(spot, "aim") instanceof JsonObject old ? old.deepCopy() : new JsonObject();
+			aim.add(key, Rows.keep(aim.get(key), Clip.number(value, 3)));
+			return aim;
+		});
 	}
 
 	void write(String key, @Nullable JsonElement value) {
@@ -448,6 +466,15 @@ final class RowPanel extends UIElement {
 				show("relative", movement.body() ? "body" : "look");
 				show("input", movement.input(), 0, 1, 0.05F);
 				show(rows.preview(row.spot()), new Parser(rows.file(), new ArrayList<>()), "reset", "turn");
+				used.add("aim");
+				toggles.get("aim").setOn(rows.get(row.spot(), "aim") != null, false);
+				Move.Aim aim = movement.aim();
+				if (aim != null) {
+					show("aim_range", aim.range(), 0, 10, 0.5F);
+					show("aim_angle", aim.angle(), 0, 180, 5);
+					show("aim_gap", aim.gap(), 0, 3, 0.1F);
+					show("aim_stretch", aim.stretch(), 0, 3, 0.1F);
+				}
 			}
 			case WINDOWS -> {
 				JsonObject json = rows.copy(row.spot());

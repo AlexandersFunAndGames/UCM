@@ -273,7 +273,7 @@ public final class Rows extends Draft {
 		Move.Movement was = row.movement();
 		Vec3 now = walk().landing(row);
 		boolean air = now.y > 0;
-		Move.Movement extra = new Move.Movement(was.impulse().add(1, air ? 1 : 0, 1), was.keys(), was.reset(), was.body(), was.input(), was.turn());
+		Move.Movement extra = new Move.Movement(was.impulse().add(1, air ? 1 : 0, 1), was.keys(), was.reset(), was.body(), was.input(), was.turn(), was.aim());
 		AnimationMovement more = new AnimationMovement(row.where(), row.from(), row.to(), extra);
 		Vec3 step = Walk.of(length, movements().stream().map(each -> each == row ? more : each).toList()).landing(more).subtract(now);
 		// the next row can start in the same tick
