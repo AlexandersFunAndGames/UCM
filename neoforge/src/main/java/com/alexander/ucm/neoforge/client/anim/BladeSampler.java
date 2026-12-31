@@ -113,7 +113,7 @@ public final class BladeSampler {
 		return pose;
 	}
 
-	private static Matrix4f inHand(LivingEntity player, ItemStack item, boolean right) {
+	static Matrix4f inHand(LivingEntity player, ItemStack item, boolean right) {
 		PoseStack pose = turned(right);
 		BakedModel model = Minecraft.getInstance().getItemRenderer().getModel(item, player.level(), player, player.getId());
 		model.applyTransform(right ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND, pose, !right);

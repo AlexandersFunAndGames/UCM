@@ -32,11 +32,27 @@ class WeaponParentTests {
 	private Moves load(String... weapons) {
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
 		for (int i = 0; i < weapons.length; i += 2) files.put(id("weapons/" + weapons[i]), JsonParser.parseString(weapons[i + 1]));
-		return Moves.load(files, JsonOps.INSTANCE, errors);
+		return Moves.load(files, id -> id.getPath().equals("gone") ? "unknown effect" : null, JsonOps.INSTANCE, errors);
 	}
 
 	private static ResourceLocation id(String path) {
 		return ResourceLocation.fromNamespaceAndPath("test", path);
+	}
+
+	@Test
+	void dragIsReadAndItsMistakesNamed() {
+		Moves moves = load("great", """
+			{"items": ["minecraft:iron_sword"], "drag": {"when": "always", "effect": "test:sparks", "side": 0.2}}""", "child", """
+			{"items": ["minecraft:stick"], "parent": "test:great"}""");
+		assertEquals(List.of(), errors);
+		Weapon.Drag drag = new Weapon.Drag(Weapon.Drag.When.ALWAYS, id("sparks"), null, 0.1F, 0.2F);
+		assertEquals(drag, moves.weapon(new ItemStack(Items.IRON_SWORD), ItemStack.EMPTY).drag());
+		assertEquals(drag, moves.weapon(new ItemStack(Items.STICK), ItemStack.EMPTY).drag());
+
+		assertEquals(List.of(), load("bad", """
+			{"items": ["minecraft:iron_sword"], "drag": {"when": "never", "every": 0, "sied": 1}}""", "lost", """
+			{"items": ["minecraft:stick"], "drag": {"touch": "test:gone"}}""").weapons());
+		assertEquals(List.of("drag.every", "drag.sied", "drag.touch", "drag.when"), errors.stream().map(LoadError::path).sorted().toList());
 	}
 
 	@Test

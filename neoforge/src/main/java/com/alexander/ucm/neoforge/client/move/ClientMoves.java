@@ -14,12 +14,18 @@ import java.util.Map;
 
 public final class ClientMoves {
 	private static Moves moves = Moves.EMPTY;
+	private static boolean drags;
 
 	// the server only sends files that loaded, so references are already checked
 	public static void load(Map<ResourceLocation, String> files, DynamicOps<JsonElement> ops) {
 		Map<ResourceLocation, JsonElement> json = new HashMap<>();
 		files.forEach((file, text) -> json.put(file, JsonParser.parseString(text)));
-		moves = Moves.load(json, ops, new ArrayList<>());
+		moves = Moves.load(json, id -> null, ops, new ArrayList<>());
+		drags = moves.weapons().stream().anyMatch(weapon -> weapon.drag() != null);
+	}
+
+	public static boolean anyDrags() {
+		return drags;
 	}
 
 	public static Moves moves() {
@@ -32,6 +38,7 @@ public final class ClientMoves {
 
 	public static void reset() {
 		moves = Moves.EMPTY;
+		drags = false;
 	}
 
 	private ClientMoves() {

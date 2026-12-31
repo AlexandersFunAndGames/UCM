@@ -1,6 +1,7 @@
 package com.alexander.ucm.mixin;
 
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
+import com.alexander.ucm.neoforge.client.anim.DraggedWeapon;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
@@ -41,6 +42,7 @@ public abstract class ItemInHandLayerMixin {
 	private void ucm$sampleItems(PoseStack pose, MultiBufferSource buffers, int light, LivingEntity entity, float limbSwing, float limbSwingAmount, float partialTick, float age,
 		float headYaw, float headPitch, CallbackInfo ci) {
 		ModelAnimator.hands(entity, partialTick, ucm$items, p -> FirstPerson.body(p, entity));
+		DraggedWeapon.body(entity, pose);
 		if (AnchorPoints.drawing(entity)) ucm$fists(pose, entity);
 		if (entity != FirstPerson.drawing) return;
 		ArmedModel model = (ArmedModel) ((ItemInHandLayer<?, ?>) (Object) this).getParentModel();
@@ -89,6 +91,7 @@ public abstract class ItemInHandLayerMixin {
 		FirstPerson.Hand item = side == HumanoidArm.RIGHT ? ucm$right : ucm$left;
 		MobPose.held(entity, stack, side, pose, item);
 		if (item.posed()) item.grip(pose, side);
+		DraggedWeapon.item(entity, stack, side, pose);
 	}
 
 	@WrapWithCondition(method = "renderArmWithItem", at = @At(value = "INVOKE",

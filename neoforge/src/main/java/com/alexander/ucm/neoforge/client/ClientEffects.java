@@ -9,6 +9,7 @@ import com.alexander.ucm.move.Touch;
 import com.alexander.ucm.neoforge.UCMAttachments;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
+import com.alexander.ucm.neoforge.client.anim.DraggedWeapon;
 import com.alexander.ucm.script.CustomParticle;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.compile.Parser;
@@ -113,11 +114,22 @@ public final class ClientEffects {
 			return;
 		}
 		Running effect = new Running(file, player, null, Map.of(), player, null, true, 0);
+		effect.local = true;
 		effect.stopAt = Running.ticks(hold);
 		if (effect.tick()) running.add(effect);
 	}
 
-	static void touch(ResourceLocation id, LivingEntity holder, InteractionHand hand, Touch touch, Map<String, Float> row) {
+	// held by this client alone until the returned one runs
+	public static Runnable holdHere(ResourceLocation id, LivingEntity entity) {
+		EffectFile file = effects.get(id);
+		if (file == null) return () -> {};
+		Running effect = new Running(file, entity, null, Map.of(), entity, null, true, 0);
+		effect.local = true;
+		if (effect.tick()) running.add(effect);
+		return effect::stop;
+	}
+
+	public static void touch(ResourceLocation id, LivingEntity holder, InteractionHand hand, Touch touch, Map<String, Float> row) {
 		EffectFile file = effects.get(id);
 		if (file == null) return;
 		Vec3 dir = touch.dir(), normal = touch.normal();
@@ -185,6 +197,7 @@ public final class ClientEffects {
 			playPreview(preview);
 			preview = null;
 		}
+		DraggedWeapon.tick();
 		Trails.tick();
 		ScreenEffects.tick();
 		EntityLooks.tick();
@@ -216,6 +229,7 @@ public final class ClientEffects {
 		preview = null;
 		waiting.clear();
 		BladeContacts.clear();
+		DraggedWeapon.clear();
 		Trails.clear();
 		ScreenEffects.clear();
 		EntityLooks.clear();
@@ -262,7 +276,9 @@ public final class ClientEffects {
 		private final List<Runnable> releases = new ArrayList<>();
 		private int age;
 		private int stoppedAt = -1;
-		// only for a held preview, the server knows nothing of it
+		// the server knows nothing of it
+		private boolean local;
+		// only for a held preview
 		private int stopAt;
 		// only for a blade touch
 		@Nullable
@@ -298,7 +314,7 @@ public final class ClientEffects {
 		}
 
 		private boolean holds(Entity entity) {
-			return held && stopAt == 0 && stoppedAt < 0 && anchor == entity;
+			return held && !local && stoppedAt < 0 && anchor == entity;
 		}
 
 		// it stays around until its sounds, trails and fading layers are done

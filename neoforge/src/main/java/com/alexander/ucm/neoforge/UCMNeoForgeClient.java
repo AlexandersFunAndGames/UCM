@@ -15,6 +15,7 @@ import com.alexander.ucm.neoforge.client.WorldEffects;
 import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.WorldAssets;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
+import com.alexander.ucm.neoforge.client.anim.DraggedWeapon;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.EmfCompat;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
@@ -215,6 +216,7 @@ public class UCMNeoForgeClient {
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, event -> {
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
 				AnchorPoints.beginFrame(event);
+				DraggedWeapon.frame(event.getPartialTick().getGameTimeDeltaPartialTick(false));
 				SeeThrough.beginFrame();
 			}
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) SeeThrough.composite();

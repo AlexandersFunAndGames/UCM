@@ -27,7 +27,8 @@ import java.util.Set;
 import static com.alexander.ucm.move.Fields.*;
 
 public final class WeaponParser {
-	private static final Set<String> WEAPON_KEYS = Set.of("items", "offhand", "two_handed", "parent", "priority", "reach");
+	private static final Set<String> WEAPON_KEYS = Set.of("items", "offhand", "two_handed", "parent", "priority", "reach", "drag");
+	private static final Set<String> DRAG_KEYS = Set.of("when", "effect", "touch", "every", "side");
 	private static final Set<String> ITEM_KEYS = Set.of("item", "components");
 
 	@Nullable
@@ -87,8 +88,23 @@ public final class WeaponParser {
 		else if (object.has("priority")) parser.fail("priority", "expected a whole number");
 
 		float reach = number(object, "reach", 0, MoveParser.MAX_RANGE, "", parser);
+		Weapon.Drag drag = object.has("drag") ? drag(object.get("drag"), parser) : null;
 		return parser.failed() ? null : new Weapon(file.withPath(file.getPath().substring(Moves.WEAPONS.length())),
-			items, offhand, twoHanded, priority, reach);
+			items, offhand, twoHanded, priority, reach, drag);
+	}
+
+	@Nullable
+	private static Weapon.Drag drag(JsonElement json, Parser parser) {
+		if (!(json instanceof JsonObject drag)) return parser.fail("drag", "expected an object");
+		unknownKeys(drag, DRAG_KEYS, "drag.", parser);
+		Weapon.Drag.When when = Weapon.Drag.When.MOVING;
+		if (drag.has("when")) {
+			when = drag.get("when") instanceof JsonPrimitive p ? enumOf(Weapon.Drag.When.class, p.getAsString()) : null;
+			if (when == null) parser.fail("drag.when", "expected always, moving or sprinting");
+		}
+		ResourceLocation effect = drag.has("effect") ? id(drag.get("effect"), "drag.effect", parser) : null;
+		ResourceLocation touch = drag.has("touch") ? id(drag.get("touch"), "drag.touch", parser) : null;
+		return new Weapon.Drag(when, effect, touch, number(drag, "every", 0.1F, 0.05F, 10, "drag.", parser), number(drag, "side", 0.4F, 2, "drag.", parser));
 	}
 
 	public static Weapon.Items items(JsonObject object, String key, DynamicOps<JsonElement> ops, Parser parser) {

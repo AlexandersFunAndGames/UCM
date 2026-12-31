@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 
 public final class Moves {
 	public static final String WEAPONS = "weapons/";
@@ -165,17 +166,26 @@ public final class Moves {
 		list.special().forEach(each -> unknownItems(file, key, each.of(), found));
 	}
 
-	public static Moves load(Map<ResourceLocation, JsonElement> files, DynamicOps<JsonElement> ops, List<LoadError> errors) {
+	// unknown says what's wrong with an effect id, null when it's fine
+	public static Moves load(Map<ResourceLocation, JsonElement> files, Function<ResourceLocation, String> unknown, DynamicOps<JsonElement> ops,
+		List<LoadError> errors) {
 		Map<ResourceLocation, JsonElement> loaded = new HashMap<>();
 		List<Weapon> weapons = new ArrayList<>();
 		new TreeMap<>(files).forEach((file, json) -> {
 			Weapon weapon = WeaponParser.parse(file, json, files, ops, errors);
-			if (weapon == null) return;
+			if (weapon == null || weapon.drag() != null && !plays(file, weapon.drag(), unknown, errors)) return;
 			weapons.add(weapon);
 			loaded.put(file, json);
 		});
 		weapons.sort(FIRST);
 		return new Moves(List.copyOf(weapons), Map.copyOf(loaded), ops);
+	}
+
+	private static boolean plays(ResourceLocation file, Weapon.Drag drag, Function<ResourceLocation, String> unknown, List<LoadError> errors) {
+		String effect = drag.effect() == null ? null : unknown.apply(drag.effect()), touch = drag.touch() == null ? null : unknown.apply(drag.touch());
+		if (effect != null) errors.add(new LoadError(file, "drag.effect", effect));
+		if (touch != null) errors.add(new LoadError(file, "drag.touch", touch));
+		return effect == null && touch == null;
 	}
 
 	public record View(@Nullable ResourceLocation animation, boolean model) {

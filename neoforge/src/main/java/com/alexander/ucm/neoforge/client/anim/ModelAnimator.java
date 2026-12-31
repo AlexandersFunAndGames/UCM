@@ -93,6 +93,7 @@ public final class ModelAnimator {
 		AnchorPoints.posed(model, entity);
 		double now = entity.level().getGameTime() + (double) partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), now);
+		copied = DraggedWeapon.arm(model, entity, playing != null, copied);
 		return playing == null ? copied : pose(model, entity, playing, now, partialTick, copied == null ? new ArrayList<>() : copied);
 	}
 

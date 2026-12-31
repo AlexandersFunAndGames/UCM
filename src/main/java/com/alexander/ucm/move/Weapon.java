@@ -24,7 +24,15 @@ import java.util.Optional;
 import java.util.Set;
 
 // null offhand takes anything, reach 0 is the player reach
-public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, boolean twoHanded, int priority, float reach) {
+public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, boolean twoHanded, int priority, float reach,
+		@Nullable Drag drag) {
+
+	// effect is held while the tip scrapes along the ground, touch plays there again and again. every is in seconds
+	public record Drag(When when, @Nullable ResourceLocation effect, @Nullable ResourceLocation touch, float every, float side) {
+		public enum When {
+			ALWAYS, MOVING, SPRINTING
+		}
+	}
 
 	public record Items(Set<Item> ids, List<TagKey<Item>> tags, List<Special> special, List<ResourceLocation> missing) {
 		public boolean matches(ItemStack stack) {
