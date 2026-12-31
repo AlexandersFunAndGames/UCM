@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.ThrownWeapon;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.client.Afterimages;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.ClientParticles;
@@ -99,6 +100,7 @@ public class UCMNeoForgeClient {
 			event.register(LocalLock.KEY);
 			event.register(EditorClient.EDITOR_KEY);
 			event.register(EditorClient.ANIMATIONS_KEY);
+			EditorKeys.ALL.forEach(event::register);
 		});
 		modEventBus.addListener(EntityRenderersEvent.AddLayers.class, event -> {
 			ModelAnimator.forget();

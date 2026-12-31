@@ -11,6 +11,7 @@ import com.alexander.ucm.editor.model.Slot.Literal;
 import com.alexander.ucm.editor.model.Slot.MapOf;
 import com.alexander.ucm.editor.model.Slot.Raw;
 import com.alexander.ucm.editor.model.Slot.Var;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.client.editor.anim.Popup;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.NodeType;
@@ -366,32 +367,30 @@ class BlockView extends ScrollerView {
 		return width;
 	}
 
-	boolean shortcut(int key, int modifiers) {
-		boolean ctrl = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
-		if (ctrl && key == GLFW.GLFW_KEY_C) return clipboard.copy();
+	boolean shortcut(int key, int scanCode) {
+		if (EditorKeys.pressed(EditorKeys.COPY, key, scanCode)) return clipboard.copy();
 		if (!editable) return false;
-		if (ctrl && key == GLFW.GLFW_KEY_X) {
+		if (EditorKeys.pressed(EditorKeys.CUT, key, scanCode)) {
 			clipboard.cut();
 			return true;
 		}
-		if (ctrl && key == GLFW.GLFW_KEY_V) {
+		if (EditorKeys.pressed(EditorKeys.PASTE, key, scanCode)) {
 			clipboard.paste();
 			return true;
 		}
-		boolean shift = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
-		if (key == GLFW.GLFW_KEY_DELETE && selected != null && !selecting()) {
+		if (EditorKeys.pressed(EditorKeys.DELETE, key, scanCode) && selected != null && !selecting()) {
 			remove(selected);
 			return true;
 		}
-		if (ctrl && key == GLFW.GLFW_KEY_Z && !shift) {
-			undo();
-			return true;
-		}
-		if (ctrl && (key == GLFW.GLFW_KEY_Y || key == GLFW.GLFW_KEY_Z)) {
+		if (EditorKeys.redo(key, scanCode)) {
 			redo();
 			return true;
 		}
-		if (ctrl && key == GLFW.GLFW_KEY_D && selected != null && selected.endsWith("]")) {
+		if (EditorKeys.pressed(EditorKeys.UNDO, key, scanCode)) {
+			undo();
+			return true;
+		}
+		if (EditorKeys.pressed(EditorKeys.DUPLICATE, key, scanCode) && selected != null && selected.endsWith("]")) {
 			flush();
 			if (!(file.find(selected) instanceof Block block)) return false;
 			new BlockMenu(this).duplicate(selected, block);

@@ -6,6 +6,7 @@ import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.editor.anim.Walk;
 import com.alexander.ucm.mixin.SoundEngineAccessor;
 import com.alexander.ucm.mixin.SoundManagerAccessor;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -58,7 +59,7 @@ final class Playback {
 			else play(!playing);
 		});
 		play.layout(l -> l.width(36)).setId("play");
-		play.style(s -> s.tooltips(Component.translatable("ucm.animator.play.tooltip")));
+		play.style(s -> s.tooltips(Component.translatable("ucm.animator.play.tooltip", EditorKeys.name(EditorKeys.PLAY), EditorKeys.name(EditorKeys.RESTART), EditorKeys.name(EditorKeys.STEP_BACK), EditorKeys.name(EditorKeys.STEP_FORWARD), EditorKeys.name(EditorKeys.PREVIOUS_KEY), EditorKeys.name(EditorKeys.NEXT_KEY))));
 		Selector<Float> speeds = new Dropdown<Float>().setCandidates(SPEEDS).setSelected(speed, false);
 		speeds.setCandidateUIProvider(s -> {
 			String text = Clip.text(s == null ? 1 : s);

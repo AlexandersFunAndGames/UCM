@@ -12,6 +12,7 @@ import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.neoforge.EditorAddPayload;
 import com.alexander.ucm.neoforge.EditorCheckPayload;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.EditorUsersPayload;
 import com.alexander.ucm.neoforge.EditorLoadPayload;
 import com.alexander.ucm.neoforge.EditorRenamePayload;
@@ -39,6 +40,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -147,7 +149,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		this.root = root;
 		EditorClient.listener = this;
 
-		save.setText("ucm.editor.save").setOnClick(e -> save()).style(s -> s.tooltips(Component.translatable("ucm.editor.save.tooltip")));
+		save.setText("ucm.editor.save").setOnClick(e -> save()).style(s -> s.tooltips(Component.translatable("ucm.editor.save.tooltip", EditorKeys.name(EditorKeys.SAVE))));
 		rename.setText("ucm.editor.rename").setOnClick(e -> fileOps.rename(id));
 		delete.setText("ucm.editor.delete").setOnClick(e -> fileOps.delete(id));
 		blocks.setOnClick(e -> {
@@ -178,7 +180,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		bar.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4)).addChildren(
 			head,
 			new Button().setText("ucm.editor.new").setOnClick(e -> newFile()).setId("new_file")
-				.style(s -> s.tooltips(Component.translatable("ucm.editor.new.tooltip"))),
+				.style(s -> s.tooltips(Component.translatable("ucm.editor.new.tooltip", EditorKeys.name(EditorKeys.NEW)))),
 			save,
 			rename,
 			delete,
@@ -527,18 +529,19 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
 		if (blockView.heard(InputConstants.Type.MOUSE.getOrCreate(button))) return true;
+		if (button > GLFW.GLFW_MOUSE_BUTTON_MIDDLE && keyPressed(EditorKeys.mouse(button), 0, 0)) return true;
 		return super.mouseClicked(mouseX, mouseY, button);
 	}
 
 	@Override
 	protected Dialog shortcutsDialog() {
-		return shortcutDialog(height, "ucm.editor.shortcuts", Shortcuts.LINES);
+		return shortcutDialog(height, "ucm.editor.shortcuts", Shortcuts.lines());
 	}
 
 	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
 		if (closedMenu(key)) return true;
-		return shortcuts.pressed(key, scanCode, modifiers) || super.keyPressed(key, scanCode, modifiers);
+		return shortcuts.pressed(key, scanCode) || super.keyPressed(key, scanCode, modifiers);
 	}
 
 	@Override

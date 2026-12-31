@@ -8,6 +8,7 @@ import com.alexander.ucm.anim.molang.MolangException;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.LoopLength;
 import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.anim.MobInputs;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
@@ -86,8 +87,8 @@ final class Inspector extends UIElement {
 		setupMessages();
 		arc = action("blade.arc", aim::arc);
 		blade = row().addChildren(name("blade"), action("blade.edge", () -> aim.edge(KeyState.isShiftDown())), arc);
-		pastePose = action("pose.paste", () -> screen.boneKeys.paste(screen.bone()));
-		keyPose = action("pose.key", screen::keyPose);
+		pastePose = action("pose.paste", () -> screen.boneKeys.paste(screen.bone()), EditorKeys.name(EditorKeys.PASTE));
+		keyPose = action("pose.key", screen::keyPose, EditorKeys.name(EditorKeys.KEY_POSE));
 		hinge = new HingePanel(screen);
 		poseModeRow = poseModeRow();
 		fit = action("length.fit", this::fitLength);
@@ -281,10 +282,10 @@ final class Inspector extends UIElement {
 		return roll(new Label()).setText("ucm.animator." + key).layout(l -> l.width(36));
 	}
 
-	private static Button action(String name, Runnable action) {
+	private static Button action(String name, Runnable action, Object... keys) {
 		Button button = new Button();
 		button.setText("ucm.animator." + name).setOnClick(e -> action.run());
-		button.style(s -> s.tooltips(Component.translatable("ucm.animator." + name + ".tooltip")));
+		button.style(s -> s.tooltips(Component.translatable("ucm.animator." + name + ".tooltip", keys)));
 		roll(button);
 		button.text.layout(l -> l.marginHorizontal(0));
 		// flex() ignores flexBasis

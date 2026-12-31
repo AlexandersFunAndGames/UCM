@@ -140,7 +140,7 @@ public final class UCMClientConfig {
 		.define("preview_sounds", true);
 
 	public static final ModConfigSpec.BooleanValue EDITOR_MINI_VIEW = BUILDER
-		.comment("The preview of the animation editor shows the other view small in a corner. Shift+V there changes it")
+		.comment("The preview of the animation editor shows the other view small in a corner. The mini view shortcut in Controls changes it there")
 		.translation("ucm.configuration.editor_mini_view")
 		.define("editor_mini_view", false);
 

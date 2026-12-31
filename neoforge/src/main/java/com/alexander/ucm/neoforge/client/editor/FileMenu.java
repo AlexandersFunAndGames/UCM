@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
@@ -26,7 +27,7 @@ public final class FileMenu {
 		TreeBuilder.Menu menu = TreeBuilder.Menu.start();
 		if (EditorFiles.isScript(ResourceLocation.parse(id))) {
 			if (changes(file)) {
-				menu.leaf("ucm.editor.file.rename", () -> screen.fileOps.rename(id));
+				menu.leaf(Component.translatable("ucm.editor.file.rename", EditorKeys.name(EditorKeys.RENAME)), () -> screen.fileOps.rename(id));
 				Component duplicate = file.pack().equals(EditorClient.pack) ? Component.translatable("ucm.editor.file.duplicate")
 					: Component.translatable("ucm.editor.file.duplicate.to", PackPicker.name(EditorClient.pack, false));
 				menu.leaf(duplicate, () -> screen.fileOps.duplicate(id));

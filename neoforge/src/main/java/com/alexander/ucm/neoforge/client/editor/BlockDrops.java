@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.Slot;
 import com.alexander.ucm.editor.model.Slot.ListOf;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.client.editor.BlockView.Drag;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -99,7 +100,7 @@ class BlockDrops {
 		view.edited(true);
 		// a wrapped block is still there
 		if (replaced[0] instanceof Block old && !(slot instanceof Block outer && outer.inputs().containsValue(old))) {
-			view.say(Component.translatable("ucm.editor.drop.replaced", BlockView.name(old.typeId())));
+			view.say(Component.translatable("ucm.editor.drop.replaced", BlockView.name(old.typeId()), EditorKeys.name(EditorKeys.UNDO)));
 		}
 	}
 

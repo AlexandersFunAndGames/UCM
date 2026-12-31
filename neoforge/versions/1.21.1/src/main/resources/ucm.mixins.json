@@ -69,6 +69,7 @@
     "ItemInHandLayerMixin",
     "ItemInHandRendererMixin",
     "ItemRendererMixin",
+    "KeyMappingMixin",
     "KeyframeAnimationsMixin",
     "KeyMappingAccessor",
     "LayerDefinitionAccessor",

@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -12,7 +13,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.Comparator;
@@ -42,14 +42,14 @@ class FileTree extends TreeList<TreeNode<String, EditorFiles.File>> {
 
 	FileTree(EditorScreen screen) {
 		this.screen = screen;
-		find.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.search")));
+		find.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.editor.search", EditorKeys.name(EditorKeys.FIND))));
 		find.setTextResponder(text -> {
 			query = text.toLowerCase(Locale.ROOT);
 			refresh();
 			reveal(screen.id);
 		});
 		find.setId("file_search");
-		// Delete and F2 only act while this has focus
+		// rename and delete only act while this has focus
 		setFocusable(true);
 		getTreeListStyle().hoverTexture(DynamicTexture.of(Themes::picked));
 		setFlattenRoot(true);
@@ -187,11 +187,11 @@ class FileTree extends TreeList<TreeNode<String, EditorFiles.File>> {
 		scroller.scrollToChild(row);
 	}
 
-	// F2 and Delete, same as the right click menu
-	boolean pressed(int key) {
-		if (key != GLFW.GLFW_KEY_F2 && key != GLFW.GLFW_KEY_DELETE || getSelected().isEmpty()) return false;
+	// rename and delete, same as the right click menu
+	boolean pressed(int key, int scanCode) {
+		boolean rename = EditorKeys.pressed(EditorKeys.RENAME, key, scanCode);
+		if (!rename && !EditorKeys.pressed(EditorKeys.DELETE, key, scanCode) || getSelected().isEmpty()) return false;
 		EditorFiles.File file = getSelected().iterator().next().getContent();
-		boolean rename = key == GLFW.GLFW_KEY_F2;
 		if (rename ? !FileMenu.changes(file) : !FileMenu.deletes(file)) return false;
 		if (rename) screen.fileOps.rename(file.id());
 		else screen.fileOps.delete(file.id());

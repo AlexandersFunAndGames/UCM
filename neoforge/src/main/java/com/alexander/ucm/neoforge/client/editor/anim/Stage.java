@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.editor.BackdropKind;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
@@ -159,7 +160,8 @@ final class Stage extends UIElement {
 			String picked = names.get(node.getKey().getB());
 			if (picked == null) return;
 			item.setId("view_" + picked);
-			item.style(s -> s.tooltips(Component.translatable("ucm.animator.view." + picked + ".tooltip")));
+			item.style(s -> s.tooltips(Component.translatable("ucm.animator.view." + picked + ".tooltip",
+				EditorKeys.name(EditorKeys.MINI_VIEW), EditorKeys.name(EditorKeys.VIEW))));
 		});
 	}
 

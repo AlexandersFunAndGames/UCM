@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.neoforge.UCMClientConfig;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.EditorWindow;
 import com.alexander.ucm.neoforge.client.editor.OwnWindow;
@@ -11,6 +12,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
 final class StageWindow extends OwnWindow {
 	final UIElement root;
@@ -50,6 +52,7 @@ final class StageWindow extends OwnWindow {
 
 	@Override
 	protected void clicked(int button) {
+		if (button > GLFW.GLFW_MOUSE_BUTTON_MIDDLE && screen.shortcut(getModularUI(), EditorKeys.mouse(button), 0)) return;
 		screen.press.down(getModularUI(), button);
 		super.clicked(button);
 	}
@@ -62,7 +65,7 @@ final class StageWindow extends OwnWindow {
 
 	@Override
 	protected void pressed(OsWindowEvent.Key key) {
-		if (!screen.shortcut(getModularUI(), key.key())) super.pressed(key);
+		if (!screen.shortcut(getModularUI(), key.key(), key.scancode())) super.pressed(key);
 	}
 
 	@Override

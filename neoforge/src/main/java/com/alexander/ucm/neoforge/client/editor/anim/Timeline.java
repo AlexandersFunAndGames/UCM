@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.alexander.ucm.neoforge.client.editor.ButtonMenu;
@@ -222,7 +223,8 @@ final class Timeline extends UIElement {
 	}
 
 	static Component[] pickingHelp() {
-		return Stream.of("click", "box", "stretch", "copy", "menu").map(line -> Component.translatable("ucm.animator.keys.help." + line))
+		Object[] keys = {EditorKeys.name(EditorKeys.SELECT_ALL), EditorKeys.name(EditorKeys.COPY), EditorKeys.name(EditorKeys.PASTE)};
+		return Stream.of("click", "box", "stretch", "copy", "menu").map(line -> Component.translatable("ucm.animator.keys.help." + line, keys))
 			.toArray(Component[]::new);
 	}
 

@@ -8,6 +8,7 @@ import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.neoforge.EditorAskUsersPayload;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorDeletePayload;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.EditorSectionPayload;
 import com.alexander.ucm.neoforge.EditorUsersPayload;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
@@ -118,8 +119,8 @@ public class AnimationScreen extends FittedScreen {
 		timeline = new Timeline(this);
 
 		picker.layout(l -> l.flexGrow(1).flexShrink(1).flexBasis(108));
-		undo.setText("ucm.animator.undo").setOnClick(e -> undo()).style(s -> s.tooltips(Component.literal("Ctrl+Z")));
-		redo.setText("ucm.animator.redo").setOnClick(e -> redo()).style(s -> s.tooltips(Component.literal("Ctrl+Y")));
+		undo.setText("ucm.animator.undo").setOnClick(e -> undo()).style(s -> s.tooltips(EditorKeys.name(EditorKeys.UNDO)));
+		redo.setText("ucm.animator.redo").setOnClick(e -> redo()).style(s -> s.tooltips(EditorKeys.name(EditorKeys.REDO)));
 		save.setText("ucm.editor.save").setOnClick(e -> save()).setId("save");
 		window.style(s -> s.tooltips(Component.translatable("ucm.animator.window.menu")));
 		Button close = Themes.windowButton(Themes.REMOVE, () -> leave(AnimationScreen::openFiles));
@@ -711,7 +712,7 @@ public class AnimationScreen extends FittedScreen {
 			picker.name(dirty ? Component.translatable("ucm.animator.unsaved.mark", name) : name);
 		}
 		save.setActive(unsaved && !saving.busy());
-		save.style(s -> s.tooltips(Component.literal("Ctrl+S"), Component.translatable("ucm.animator.save.pack", PackPicker.name(EditorClient.pack, false))));
+		save.style(s -> s.tooltips(EditorKeys.name(EditorKeys.SAVE), Component.translatable("ucm.animator.save.pack", PackPicker.name(EditorClient.pack, false))));
 		undo.setActive(history.canUndo());
 		redo.setActive(history.canRedo());
 	}
@@ -744,6 +745,8 @@ public class AnimationScreen extends FittedScreen {
 
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		// before the press is noted, shortcuts are ignored while one is held
+		if (button > GLFW.GLFW_MOUSE_BUTTON_MIDDLE && keyPressed(EditorKeys.mouse(button), 0, 0)) return true;
 		press.down(modularUI, button);
 		return super.mouseClicked(mouseX, mouseY, button);
 	}
@@ -758,21 +761,22 @@ public class AnimationScreen extends FittedScreen {
 	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
 		if (closedMenu(key)) return true;
-		return shortcut(modularUI, key) || super.keyPressed(key, scanCode, modifiers);
+		return shortcut(modularUI, key, scanCode) || super.keyPressed(key, scanCode, modifiers);
 	}
 
-	boolean shortcut(ModularUI in, int key) {
+	boolean shortcut(ModularUI in, int key, int scanCode) {
 		boolean asking = asking();
 		if (!asking && press.isDown() && key != GLFW.GLFW_KEY_ESCAPE) return true;
 		Popup open = Popup.open();
 		if (open != null && open.pressed(key) || timeline.pressed(key) || thirdPerson.views.pressed(key)) return true;
-		// an open browser or list keeps the keys, Ctrl+F still opens the animations
-		boolean find = open instanceof Browser && key == GLFW.GLFW_KEY_F && KeyState.isCtrlDown();
+		// an open browser or list keeps the keys, find still opens the animations
+		boolean find = open instanceof Browser && KeyState.isCtrlDown() && EditorKeys.pressed(EditorKeys.FIND, key, scanCode);
 		if (asking || open instanceof SearchPopup && !find) return false;
 		boolean typing = in.getFocusedElement() instanceof TextField;
 		if (!typing) press.endDrags();
-		if (KeyState.isCtrlDown() && (shortcuts.control(key) || !typing && shortcuts.keys(key))) return true;
-		if (!typing && shortcuts.single(key)) return true;
+		// a key without ctrl is just typing in a text field
+		if ((!typing || KeyState.isCtrlDown()) && shortcuts.control(key, scanCode)) return true;
+		if (!typing && (shortcuts.keys(key, scanCode) || shortcuts.single(key, scanCode))) return true;
 		if (key == GLFW.GLFW_KEY_ENTER) press.endDrags();
 		return false;
 	}

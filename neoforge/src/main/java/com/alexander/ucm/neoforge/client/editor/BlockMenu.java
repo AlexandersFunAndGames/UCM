@@ -3,12 +3,14 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.script.NodeType.InputKind;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
 
@@ -23,7 +25,7 @@ record BlockMenu(BlockView view) {
 		if (view.editable()) {
 			menu.leaf("ucm.editor.block.cut", view.clipboard::cut);
 			menu.leaf("ucm.editor.block.paste", view.clipboard::paste);
-			if (path.endsWith("]")) menu.leaf("ucm.editor.block.duplicate", () -> duplicate(path, block));
+			if (path.endsWith("]")) menu.leaf(Component.translatable("ucm.editor.block.duplicate", EditorKeys.name(EditorKeys.DUPLICATE)), () -> duplicate(path, block));
 			menu.leaf("ucm.editor.block.delete", () -> view.remove(path));
 			boolean collapsed = BlockView.collapsed(block);
 			menu.leaf(collapsed ? "ucm.editor.block.expand" : "ucm.editor.block.collapse",

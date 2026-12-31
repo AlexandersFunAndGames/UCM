@@ -5,6 +5,7 @@ import com.alexander.ucm.editor.model.Completion;
 import com.alexander.ucm.editor.model.Schema;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.editor.model.Slot;
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.script.ValueType;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollDisplay;
@@ -61,7 +62,7 @@ class Palette extends UIElement {
 			fill();
 		});
 		find.setId("block_search");
-		find.style(s -> s.tooltips(Component.translatable("ucm.editor.palette.search.tooltip")));
+		find.style(s -> s.tooltips(Component.translatable("ucm.editor.palette.search.tooltip", EditorKeys.name(EditorKeys.FIND))));
 		setId("palette");
 		entries.layout(l -> l.flex(1));
 		// a bar that shows up late leaves wrapped names one line tall

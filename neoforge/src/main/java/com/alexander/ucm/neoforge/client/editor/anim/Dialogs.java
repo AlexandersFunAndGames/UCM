@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.client.editor.Asks;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -9,6 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
@@ -68,41 +70,48 @@ final class Dialogs {
 	}
 
 	static Dialog shortcuts(int height) {
-		return FittedScreen.shortcutDialog(height, "ucm.animator.shortcuts", new String[][] {
-			{"Space", "play"},
-			{"Shift+Space", "restart"},
-			{"Home", "start"},
-			{"End", "end"},
-			{"Left", "step_back"},
-			{"Right", "step_forward"},
-			{"Ctrl+Left", "previous_key"},
-			{"Ctrl+Right", "next_key"},
-			{"K", "key_pose"},
-			{"Ctrl+A", "select_all"},
-			{"Ctrl+C", "copy"},
-			{"Ctrl+X", "cut"},
-			{"Ctrl+V", "paste"},
-			{"Ctrl+D", "duplicate"},
-			{"Delete", "delete"},
-			{"Ctrl+Z", "undo"},
-			{"Ctrl+Y", "redo"},
-			{"Ctrl+Shift+Z", "redo"},
-			{"Ctrl+S", "save"},
-			{"Ctrl+F", "find"},
-			{"Page Up", "previous_animation"},
-			{"Page Down", "next_animation"},
-			{"V", "view"},
-			{"Shift+V", "mini_view"},
-			{"1", "view_front"},
-			{"2", "view_side"},
-			{"3", "view_top"},
-			{"F", "frame"},
-			{"Right click", "view_menu"},
-			{"Wheel", "view_zoom"},
-			{"Ctrl+Drag", "snap"},
-			{"Ctrl+Wheel", "zoom"},
-			{"Shift+Wheel", "scroll"}
-		});
+		return FittedScreen.shortcutDialog(height, "ucm.animator.shortcuts", List.of(
+			line(EditorKeys.PLAY, "play"),
+			line(EditorKeys.RESTART, "restart"),
+			line(EditorKeys.START, "start"),
+			line(EditorKeys.END, "end"),
+			line(EditorKeys.STEP_BACK, "step_back"),
+			line(EditorKeys.STEP_FORWARD, "step_forward"),
+			line(EditorKeys.PREVIOUS_KEY, "previous_key"),
+			line(EditorKeys.NEXT_KEY, "next_key"),
+			line(EditorKeys.KEY_POSE, "key_pose"),
+			line(EditorKeys.SELECT_ALL, "select_all"),
+			line(EditorKeys.COPY, "copy"),
+			line(EditorKeys.CUT, "cut"),
+			line(EditorKeys.PASTE, "paste"),
+			line(EditorKeys.DUPLICATE, "duplicate"),
+			line(EditorKeys.DELETE, "delete"),
+			line(EditorKeys.UNDO, "undo"),
+			line(EditorKeys.REDO, "redo"),
+			fixed("Ctrl+Shift+Z", "redo"),
+			line(EditorKeys.SAVE, "save"),
+			line(EditorKeys.FIND, "find"),
+			line(EditorKeys.PREVIOUS_ANIMATION, "previous_animation"),
+			line(EditorKeys.NEXT_ANIMATION, "next_animation"),
+			line(EditorKeys.VIEW, "view"),
+			line(EditorKeys.MINI_VIEW, "mini_view"),
+			line(EditorKeys.VIEW_FRONT, "view_front"),
+			line(EditorKeys.VIEW_SIDE, "view_side"),
+			line(EditorKeys.VIEW_TOP, "view_top"),
+			line(EditorKeys.FRAME, "frame"),
+			fixed("Right click", "view_menu"),
+			fixed("Wheel", "view_zoom"),
+			fixed("Ctrl+Drag", "snap"),
+			fixed("Ctrl+Wheel", "zoom"),
+			fixed("Shift+Wheel", "scroll")));
+	}
+
+	private static FittedScreen.Shortcut line(KeyMapping key, String does) {
+		return new FittedScreen.Shortcut(EditorKeys.name(key), does);
+	}
+
+	private static FittedScreen.Shortcut fixed(String keys, String does) {
+		return new FittedScreen.Shortcut(Component.literal(keys), does);
 	}
 
 	static Label text(Component text) {

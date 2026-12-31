@@ -110,7 +110,7 @@ public abstract class BlockWindow extends Dialog implements BlockHost {
 		dialog.style(s -> s.background(Themes.DIM));
 	}
 
-	boolean pressed(int key, int modifiers) {
+	boolean pressed(int key, int scanCode) {
 		UIElement focused = getModularUI().getFocusedElement();
 		if (key == GLFW.GLFW_KEY_ESCAPE && focused instanceof Menu<?, ?> menu && menu.getParent() != null) {
 			menu.close();
@@ -119,7 +119,7 @@ public abstract class BlockWindow extends Dialog implements BlockHost {
 			return true;
 		}
 		if (isAsking()) return false;
-		return blockView.clipboard.pasteInto(key, modifiers) || !(focused instanceof TextField) && blockView.shortcut(key, modifiers);
+		return blockView.clipboard.pasteInto(key, scanCode) || !(focused instanceof TextField) && blockView.shortcut(key, scanCode);
 	}
 
 	@Override

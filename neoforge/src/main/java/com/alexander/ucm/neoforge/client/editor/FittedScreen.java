@@ -249,7 +249,6 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		names.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		names.setText(Component.literal(String.join("\n", files))).layout(l -> l.widthPercent(100));
 		ScrollerView list = new ScrollerView().addScrollViewChild(names);
-		list.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
 		list.layout(l -> l.widthPercent(100).height(Math.min(files.size() * 10 + 8, height - 90)));
 		ask.addContent(list);
 		ask.addButton(new Button().setText("ucm.editor.recovery.restore").setOnClick(e -> {
@@ -344,26 +343,30 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		GLFW.glfwFocusWindow(game);
 	}
 
+	public record Shortcut(Component keys, String does) {
+	}
+
 	// lines are the keys and the end of a lang key under title
-	public static Dialog shortcutDialog(int height, String title, String[][] lines) {
+	public static Dialog shortcutDialog(int height, String title, List<Shortcut> lines) {
 		Dialog dialog = new Dialog();
 		dialog.setTitle(title);
 		dialog.overlay.layout(l -> l.width(280));
 		dialog.addClass("ucm_shortcuts");
 		ScrollerView list = new ScrollerView();
 		list.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
-		for (String[] line : lines) {
+		for (Shortcut line : lines) {
 			Label keys = new Label();
-			keys.setText(Component.literal(line[0])).layout(l -> l.width(72));
+			keys.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+			keys.setText(line.keys()).layout(l -> l.width(84));
 			Label does = new Label();
 			does.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
-			does.setText(Component.translatable(title + "." + line[1])).layout(l -> l.widthPercent(100).flex(1).flexShrink(1));
+			does.setText(Component.translatable(title + "." + line.does())).layout(l -> l.widthPercent(100).flex(1).flexShrink(1));
 			list.addScrollViewChild(new UIElement()
 				.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4).paddingBottom(3))
 				.addChildren(keys, does));
 		}
 		// leaves room for the title and the button on a small screen
-		list.layout(l -> l.widthPercent(100).height(Math.min(lines.length * 13 + 8, height - 70)));
+		list.layout(l -> l.widthPercent(100).height(Math.min(lines.size() * 13 + 8, height - 70)));
 		dialog.addContent(list);
 		dialog.addButton(new Button().setText("ucm.editor.close").setOnClick(e -> dialog.close()).setId("shortcuts_close"));
 		dialog.setId("shortcuts_dialog");
@@ -394,7 +397,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		}
 		Popup open = Popup.open();
 		if (open != null && open.pressed(key)) return true;
-		return asking() && dialog instanceof BlockWindow window && window.pressed(key, modifiers) || super.keyPressed(key, scanCode, modifiers);
+		return asking() && dialog instanceof BlockWindow window && window.pressed(key, scanCode) || super.keyPressed(key, scanCode, modifiers);
 	}
 
 	void closeWindow() {

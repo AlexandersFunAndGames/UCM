@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -172,7 +173,8 @@ class GuideBox extends UIElement {
 		title.setText(Component.translatable(step.lang("title")).withStyle(ChatFormatting.BOLD));
 		text.setText(step.lang("text" + suffix));
 		if (!end) {
-			MutableComponent task = taken ? taken() : Component.translatable(back == null ? step.lang("do" + suffix) : back.lang());
+			MutableComponent task = taken ? taken() : Component.translatable(back == null ? step.lang("do" + suffix) : back.lang(),
+				EditorKeys.name(EditorKeys.SAVE), EditorKeys.name(EditorKeys.PLAY));
 			todo.setText(task.withColor(theme.selected & 0xFFFFFF));
 		}
 		text.setDisplay(back == null && !cramped);
