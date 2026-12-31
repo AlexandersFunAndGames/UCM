@@ -470,6 +470,35 @@ public class EffectTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void textLayersLoadOrSayWhy(GameTestHelper helper) {
+		String one = "{\"layers\": [{\"type\": \"text\", %s}]}";
+		Scripts scripts = MoveTests.load(helper, "effects/words",
+			"{\"values\": {\"amount\": 0}, \"layers\": [{\"type\": \"text\", \"text\": \"%s\"}, {\"type\": \"text\", \"text\": \"-%s\", \"number\": \"v.amount\"}]}",
+			"effects/bare", one.formatted("\"length\": 1"),
+			"effects/blank", one.formatted("\"text\": \"\""),
+			"effects/fine", one.formatted("\"text\": \"a\", \"decimals\": 3"),
+			"effects/unknown", one.formatted("\"text\": \"a\", \"number\": \"v.amount\""),
+			"effects/who", one.formatted("\"text\": \"a\", \"seen_by\": \"nobody\""),
+			"effects/big", one.formatted("\"text\": \"a\", \"size\": 9"),
+			"effects/never", one.formatted("\"text\": \"a\", \"length\": 0, \"fade_out\": 0"));
+		Map<String, String> errors = new HashMap<>();
+		scripts.errors().forEach(error -> errors.put(error.file().getPath(), error.path()));
+		Map<String, String> wanted = new HashMap<>();
+		Map.of("bare", "text", "blank", "text", "fine", "decimals", "unknown", "number", "who", "seen_by", "big", "size", "never", "length")
+			.forEach((file, key) -> wanted.put("effects/" + file, "layers[0]." + key));
+		helper.assertValueEqual(wanted, errors, "files with errors");
+		List<EffectFile.Text> layers = scripts.effects().get(ResourceLocation.parse("ucmgametest:words")).layers().stream().map(EffectFile.Text.class::cast).toList();
+		EffectFile.Text plain = layers.get(0);
+		helper.assertValueEqual(List.of(0.3F, 0.6F, 0.2F, 0.8F, 0.3F), List.of(plain.size(), plain.rise(), plain.spread(), plain.length(), plain.fadeOut()), "default sizes and times");
+		helper.assertValueEqual(List.of(true, true, false), List.of(plain.pop(), plain.shadow(), plain.throughWalls()), "default switches");
+		helper.assertValueEqual(0xFFFFFF, plain.color(), "default color");
+		helper.assertValueEqual(0, plain.decimals(), "default decimals");
+		helper.assertTrue(plain.number() == null && plain.seenBy() == null, "no number and seen by everyone by default");
+		helper.assertTrue(layers.get(1).number() != null, "the number formula is missing");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
 	public static void worldLayersLoadOrSayWhy(GameTestHelper helper) {
 		String one = "{\"layers\": [{\"type\": \"world\", %s}]}";
 		Scripts scripts = MoveTests.load(helper, "effects/looks", """

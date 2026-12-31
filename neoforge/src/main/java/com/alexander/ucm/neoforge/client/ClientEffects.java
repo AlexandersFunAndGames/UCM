@@ -202,6 +202,7 @@ public final class ClientEffects {
 		ScreenEffects.tick();
 		EntityLooks.tick();
 		WorldEffects.tick();
+		TextEffects.tick();
 		if (photon()) PhotonCompat.tick();
 		running.removeIf(effect -> !effect.tick());
 	}
@@ -234,6 +235,7 @@ public final class ClientEffects {
 		ScreenEffects.clear();
 		EntityLooks.clear();
 		WorldEffects.clear();
+		TextEffects.clear();
 		AnchorPoints.clear();
 		PoseHold.clear();
 		HitFlash.clear();
@@ -385,11 +387,17 @@ public final class ClientEffects {
 					case EffectFile.Fading fading -> show(fading, 0);
 					case EffectFile.PhotonFx photon -> playFx(photon);
 					case EffectFile.Custom custom -> playCustom(custom);
+					case EffectFile.Text text -> write(text);
 				}
 			}
 			for (Ribboned trail : trails) more |= !trail.laying.gone();
 			age++;
 			return more;
+		}
+
+		private void write(EffectFile.Text layer) {
+			if (layer.seenBy() != null && !HitFeel.who(layer.seenBy(), anchor, source).contains(Minecraft.getInstance().player)) return;
+			startPoint(layer.anchor(), layer.hand(), from -> TextEffects.show(layer, from, life), () -> false);
 		}
 
 		// screen layers only go on your own view, entity looks on whoever everyone looks at

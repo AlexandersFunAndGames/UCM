@@ -255,6 +255,12 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 		}
 	}
 
+	// words in the world that face the camera, number goes where the text has %s. null seenBy is everyone
+	public record Text(float time, Filter filter, String text, @Nullable FormulaNumber number, int decimals, int color, float size, Anchor anchor,
+			InteractionHand hand, Three offset, float rise, float spread, boolean pop, float length, float fadeOut, boolean throughWalls, boolean shadow,
+			@Nullable Who seenBy) implements Layer {
+	}
+
 	// a type an addon adds, data is what its reader made of the layer
 	public record Custom(float time, Filter filter, ResourceLocation type, Object data) implements Layer {
 	}

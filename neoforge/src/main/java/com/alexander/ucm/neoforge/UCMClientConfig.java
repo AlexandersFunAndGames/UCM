@@ -58,6 +58,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.entity_effects")
 		.define("entity_effects", true);
 
+	public static final ModConfigSpec.BooleanValue TEXT_EFFECTS = BUILDER
+		.comment("Effects can show floating words and numbers in the world, like damage numbers. Off hides all of them")
+		.translation("ucm.configuration.text_effects")
+		.define("text_effects", true);
+
 	public static final ModConfigSpec.BooleanValue WORLD_EFFECTS = BUILDER
 		.comment("Effects can crack blocks, make them jump and draw things in the world. No block really changes. Off hides all of it")
 		.translation("ucm.configuration.world_effects")

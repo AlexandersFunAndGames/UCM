@@ -36,7 +36,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 
 final class EffectParser {
-	private static final int MAX_LAYERS = 16, MAX_WEIGHT = 1000;
+	private static final int MAX_LAYERS = 16, MAX_WEIGHT = 1000, MAX_TEXT = 200;
 	private static final float LONGEST = 600, LONGEST_FADE = 60, LONGEST_KICK = 5, LONGEST_SCREEN_FADE = 5, SHORTEST_EVERY = 0.05F, FARTHEST_PIXELS = 1024,
 		FASTEST_SCROLL = 10, FASTEST_WAVE = 10;
 	private static final Set<String> SHARED_KEYS = keys();
@@ -53,6 +53,9 @@ final class EffectParser {
 		"speed", "shader", "inputs", "who");
 	private static final Set<String> ENTITY_KEYS = keys("look", "color", "strength", "fade_in", "length", "fade_out", "pulse", "pulse_depth", "blend",
 		"texture", "size", "scroll", "every", "linger", "hand", "glow", "shader", "inputs", "who");
+
+	private static final Set<String> TEXT_KEYS = keys("text", "number", "decimals", "color", "size", "anchor", "hand", "offset", "rise", "spread",
+		"pop", "length", "fade_out", "through_walls", "shadow", "seen_by");
 
 	private static final Set<String> WORLD_KEYS = keys("look", "anchor", "hand", "offset", "strength", "length", "fade_out");
 	static {
@@ -129,9 +132,10 @@ final class EffectParser {
 		if (type.equals("entity")) return entity(layer, at + ".");
 		if (type.equals("photon")) return photon(layer, at + ".");
 		if (type.equals("world")) return world(layer, at + ".");
+		if (type.equals("text")) return text(layer, at + ".");
 		ResourceLocation custom = type.indexOf(':') < 0 ? null : ResourceLocation.tryParse(type);
 		if (custom != null) return custom(layer, at + ".", custom);
-		return parser.fail(at + ".type", "use one of sound, particle, trail, hitstop, flash, camera, screen, entity, photon, world");
+		return parser.fail(at + ".type", "use one of sound, particle, trail, hitstop, flash, camera, screen, entity, photon, world, text");
 	}
 
 	@Nullable
@@ -494,6 +498,29 @@ final class EffectParser {
 			endOn == null ? EffectFile.Who.SELF : endOn,
 			ranged(json, at, "scroll", 0, -FASTEST_SCROLL, FASTEST_SCROLL), ranged(json, at, "jagged", 0, 0, 2),
 			ranged(json, at, "every", 0.05F, 0.02F, 5));
+	}
+
+	private EffectFile.Text text(JsonObject json, String at) {
+		checkKeys(json, at, TEXT_KEYS);
+		String text = json.get("text") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
+		if (text.isBlank() || text.length() > MAX_TEXT) parser.fail(at + "text", "expected up to " + MAX_TEXT + " letters like \"Hit!\" or \"-%s\"");
+		int decimals = 0;
+		if (json.has("decimals")) {
+			if (json.get("decimals") instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() >= 0 && p.getAsInt() <= 2) decimals = p.getAsInt();
+			else parser.fail(at + "decimals", "expected 0, 1 or 2");
+		}
+		EffectFile.Who seenBy = named(EffectFile.Who.values(), json.get("seen_by"));
+		if (json.has("seen_by") && seenBy == null && !new JsonPrimitive("everyone").equals(json.get("seen_by")))
+			parser.fail(at + "seen_by", "use \"everyone\", \"self\", \"source\" or \"both\"");
+		float length = json.has("length") ? seconds(json, at, "length", LONGEST_FADE) : 0.8F,
+			fadeOut = ranged(json, at, "fade_out", 0.3F, 0, LONGEST_SCREEN_FADE);
+		if (length + fadeOut == 0) parser.fail(at + "length", "length and fade_out can't both be 0, give one of them some time");
+		return new EffectFile.Text(seconds(json, at, "time", LONGEST), filter(json, at), text,
+			json.has("number") ? number(json.get("number"), at + "number", -Float.MAX_VALUE, Float.MAX_VALUE) : null, decimals,
+			color(json, at, "color", 0xFFFFFF), ranged(json, at, "size", 0.3F, 0.05F, 4), anchor(json, at, "anchor", EffectFile.Anchor.Point.ENTITY),
+			hand(json, at), three(json, at, "offset", CustomParticle.MAX_PATH), ranged(json, at, "rise", 0.6F, -10, 10),
+			ranged(json, at, "spread", 0.2F, 0, 4), !json.has("pop") || flag(json, at, "pop"), length, fadeOut, flag(json, at, "through_walls"),
+			!json.has("shadow") || flag(json, at, "shadow"), seenBy);
 	}
 
 	private Vec2 pair(JsonObject json, String at, String key, Vec2 fallback, float min, float max, String expected) {

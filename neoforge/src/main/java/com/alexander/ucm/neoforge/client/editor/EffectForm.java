@@ -45,7 +45,7 @@ import java.util.stream.Stream;
 class EffectForm {
 	private static final int MOST_LAYERS = 16;
 	private static final String SOUND = "minecraft:ui.button.click", PARTICLE = "minecraft:flame";
-	private static final List<String> TYPES = List.of("sound", "particle", "trail", "hitstop", "flash", "camera", "screen", "entity", "photon", "world");
+	private static final List<String> TYPES = List.of("sound", "particle", "trail", "hitstop", "flash", "camera", "screen", "entity", "photon", "world", "text");
 	private static final List<String> FILTERS = List.of("material", "except_material", "weapon", "except_weapon");
 	static final List<String> WHO = List.of("self", "source", "both");
 	private static final List<String> ANCHORS = List.of("entity", "hand", "blade_base", "blade_tip", "contact", "bone");
@@ -191,6 +191,7 @@ class EffectForm {
 			case "entity" -> EntityRows.add(this, column, i, layer);
 			case "photon" -> PhotonRows.add(this, column, i, layer);
 			case "world" -> WorldRows.add(this, column, i, layer);
+			case "text" -> TextRows.add(this, column, i, layer);
 			default -> column.addChild(BlockView.rawBox(layer));
 		}
 		if (known) filters(column, i, layer);
@@ -806,6 +807,15 @@ class EffectForm {
 			case "world" -> {
 				layer.addProperty("look", "ring");
 				layer.addProperty("length", 0.5);
+			}
+			case "text" -> {
+				layer.addProperty("text", "Hit!");
+				// over the head, the spot is at the feet
+				JsonArray above = new JsonArray();
+				above.add(0);
+				above.add(2);
+				above.add(0);
+				layer.add("offset", above);
 			}
 			case "screen", "entity" -> {
 				layer.addProperty("look", "tint");

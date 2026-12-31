@@ -11,6 +11,7 @@ import com.alexander.ucm.neoforge.client.HitFlash;
 import com.alexander.ucm.neoforge.client.PostEffects;
 import com.alexander.ucm.neoforge.client.ScreenEffects;
 import com.alexander.ucm.neoforge.client.Trails;
+import com.alexander.ucm.neoforge.client.TextEffects;
 import com.alexander.ucm.neoforge.client.WorldEffects;
 import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.WorldAssets;
@@ -224,6 +225,7 @@ public class UCMNeoForgeClient {
 				Afterimages.world(event);
 				Trails.world(event);
 				WorldEffects.draw(event);
+				TextEffects.draw(event);
 			}
 			// fancy rain and clouds draw after particles, the depth from cover() keeps them off the body
 			if (event.getStage() == (Minecraft.useShaderTransparency() ? RenderLevelStageEvent.Stage.AFTER_LEVEL : RenderLevelStageEvent.Stage.AFTER_PARTICLES))
