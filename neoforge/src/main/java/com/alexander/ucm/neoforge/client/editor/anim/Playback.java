@@ -43,9 +43,15 @@ final class Playback {
 		play.layout(l -> l.width(36)).setId("play");
 		play.style(s -> s.tooltips(Component.translatable("ucm.animator.play.tooltip")));
 		Selector<Float> speeds = new Dropdown<Float>().setCandidates(SPEEDS).setSelected(speed, false);
-		speeds.setCandidateUIProvider(s -> new Label().setText(Component.translatable("ucm.animator.speed", Clip.text(s == null ? 1 : s))));
+		speeds.setCandidateUIProvider(s -> {
+			String text = Clip.text(s == null ? 1 : s);
+			return new Label().setText(Component.translatable("ucm.animator.speed", text.startsWith("0.") ? text.substring(1) : text));
+		});
 		speeds.setOnValueChanged(s -> speed = s);
-		speeds.layout(l -> l.width(48));
+		speeds.layout(l -> l.width(34));
+		// the normal arrow leaves no room for the number
+		speeds.display.layout(l -> l.paddingLeft(2));
+		speeds.buttonIcon.layout(l -> l.width(8).height(8).marginLeft(0));
 		UIElement repeats = new Toggle().setText("ucm.animator.repeat").setOn(repeat, false).setOnToggleChanged(on -> repeat = on).layout(l -> l.width(96))
 			.style(s -> s.tooltips(Component.translatable("ucm.animator.repeat.tooltip")));
 		UIElement sounds = new Toggle().setText("ucm.animator.sounds").setOn(UCMClientConfig.PREVIEW_SOUNDS.get(), false).setOnToggleChanged(on -> {

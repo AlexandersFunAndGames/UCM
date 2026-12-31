@@ -1,11 +1,27 @@
 package com.alexander.ucm.neoforge.client.editor;
 
+import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import org.joml.Vector2f;
 
 public class Dropdown<T> extends Selector<T> {
+	// 0 keeps the list as wide as the head
+	public float listWidth;
+
+	// long names roll inside the box instead of drawing past it
+	@Override
+	public Selector<T> setCandidateUIProvider(UIElementProvider<T> provider) {
+		return super.setCandidateUIProvider(value -> {
+			UIElement ui = provider.apply(value);
+			if (ui instanceof TextElement text) AnimationScreen.roll(text);
+			return ui;
+		});
+	}
+
 	// LSS selectors match by element name
 	@Override
 	public String name() {
@@ -21,6 +37,10 @@ public class Dropdown<T> extends Selector<T> {
 	@Override
 	protected void updateDialogPosition() {
 		super.updateDialogPosition();
+		if (listWidth > 0) {
+			float width = Math.min(listWidth, getModularUI().ui.rootElement.getSizeWidth());
+			dialog.layout(l -> l.minWidth(width));
+		}
 		fit(dialog, this);
 	}
 

@@ -164,7 +164,7 @@ public final class UCMClientConfig {
 		.define("auto_scale_warning", true);
 
 	public static final ModConfigSpec.BooleanValue TUTORIAL_BUTTON = BUILDER
-		.comment("The editors have a Tutorial button in their top row")
+		.comment("The ? menu of the editors has a Tutorial entry")
 		.translation("ucm.configuration.tutorial_button")
 		.define("tutorial_button", true);
 

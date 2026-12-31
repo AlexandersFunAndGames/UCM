@@ -7,7 +7,6 @@ import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.FileMenu;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
@@ -50,8 +49,8 @@ final class Picker extends SearchList {
 		this.screen = screen;
 		this.drafts = drafts;
 		button.layout(l -> l.flex(1).minWidth(24).maxWidth(260));
-		previous.noText().addPreIcon(Icons.LEFT).setOnClick(e -> step(-1)).style(s -> s.tooltips(Component.translatable("ucm.animator.previous")));
-		next.noText().addPreIcon(Icons.RIGHT).setOnClick(e -> step(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.next")));
+		previous.noText().addPreIcon(Themes.PREVIOUS).setOnClick(e -> step(-1)).style(s -> s.tooltips(Component.translatable("ucm.animator.previous")));
+		next.noText().addPreIcon(Themes.NEXT).setOnClick(e -> step(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.next")));
 		layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2)).addChildren(button, previous, next, screen.along.count);
 		button.style(s -> s.tooltips(Component.translatable("ucm.animator.search.tooltip")));
 		for (Filter each : Filter.values()) {

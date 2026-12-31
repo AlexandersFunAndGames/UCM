@@ -165,7 +165,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 				closeFile();
 			});
 		});
-		close.setId("close");
+		close.noText().addPreIcon(Themes.REMOVE).layout(l -> l.width(14)).setId("close");
 		save.setId("save");
 		blocks.setId("blocks");
 		title.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flexGrow(1).flexShrink(1));
@@ -184,9 +184,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 			delete,
 			blocks,
 			new Button().setText("ucm.editor.animations").setOnClick(e -> leave(AnimationScreen::open)).setId("animations"),
-			tutorial,
-			new Button().setText(Component.literal("?")).setOnClick(e -> show(shortcutDialog(height, "ucm.editor.shortcuts", Shortcuts.LINES)))
-				.setId("shortcuts").layout(l -> l.width(14)).style(s -> s.tooltips(Component.translatable("ucm.editor.shortcuts"))),
+			help,
 			window,
 			close);
 
@@ -506,7 +504,13 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	@Override
+	protected Dialog shortcutsDialog() {
+		return shortcutDialog(height, "ucm.editor.shortcuts", Shortcuts.LINES);
+	}
+
+	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
+		if (closedMenu(key)) return true;
 		return shortcuts.pressed(key, scanCode, modifiers) || super.keyPressed(key, scanCode, modifiers);
 	}
 
@@ -890,7 +894,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 	}
 
 	void refreshButtons() {
-		close.setText(id == null ? "ucm.editor.close" : "ucm.editor.close_file");
+		close.style(s -> s.tooltips(Component.translatable(id == null ? "ucm.editor.close" : "ucm.editor.close_file")));
 		boolean free = id != null && sent == null && renaming == null;
 		boolean script = free && editable && EditorFiles.isScript(ResourceLocation.parse(id));
 		save.setActive(Assets.is(id) ? free && unsent() : script);

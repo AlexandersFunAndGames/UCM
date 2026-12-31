@@ -10,13 +10,12 @@ import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.alexander.ucm.neoforge.client.move.ClientAttacks;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
@@ -32,7 +31,7 @@ final class ComboPreview {
 	final UIElement row = new UIElement();
 	final Label name = new Label();
 	private final AnimationScreen screen;
-	private final Selector<List<Attack>> picker = new Dropdown<>();
+	private final Dropdown<List<Attack>> picker = new Dropdown<>();
 	private List<List<Attack>> choices = List.of();
 	private List<Attack> combo = List.of();
 	// game seconds since the first attack started
@@ -58,10 +57,10 @@ final class ComboPreview {
 
 	ComboPreview(AnimationScreen screen) {
 		this.screen = screen;
-		picker.setCandidateUIProvider(path -> new Label().setText(title(path)).textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)));
+		picker.setCandidateUIProvider(path -> new Label().setText(title(path)));
 		picker.setOnValueChanged(this::pick);
-		picker.layout(l -> l.width(140)).setId("combo");
-		row.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2))
+		picker.layout(l -> l.width(200).flexShrink(1).minWidth(0)).setId("combo");
+		row.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2).flexShrink(1).minWidth(0))
 			.style(s -> s.tooltips(Component.translatable("ucm.animator.combo.tooltip")));
 		row.addChildren(new Label().setText("ucm.animator.combo").textStyle(s -> s.adaptiveWidth(true)), picker).setDisplay(false);
 		name.textStyle(s -> s.adaptiveWidth(true)).setAllowHitTest(false).style(s -> s.zIndex(1))
@@ -102,6 +101,9 @@ final class ComboPreview {
 			else combo = kept;
 			picker.setCandidates(Stream.concat(Stream.of(List.<Attack>of()), found.stream()).toList());
 			picker.setSelected(combo, false);
+			// room for the list padding and scrollbar
+			int longest = found.stream().mapToInt(path -> Minecraft.getInstance().font.width(title(path))).max().orElse(0) + 16;
+			picker.listWidth = Math.min(longest, 300);
 		}
 		row.setDisplay(!found.isEmpty());
 	}

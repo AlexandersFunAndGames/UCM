@@ -15,8 +15,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.UISurface;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
@@ -24,7 +27,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Tuple;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
@@ -38,7 +43,9 @@ import java.util.stream.Stream;
 public abstract class FittedScreen extends ModularUIScreen implements EditorClient.Listener {
 	private static boolean warned;
 
-	protected final Button tutorial = new Button();
+	protected final Button help = new Button();
+	@Nullable
+	private Menu<?, ?> menu;
 	protected final PackZips zips = new PackZips(this);
 	private final GuideBox guide = new GuideBox(this);
 	@Nullable
@@ -49,8 +56,48 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 
 	protected FittedScreen(UIElement root, Component title) {
 		super(Themes.ui(root), title);
-		tutorial.setText("ucm.editor.start.tutorial").setOnClick(e -> GuideDialogs.chapters(this)).setId("tutorial");
-		tutorial.setDisplay(UCMClientConfig.TUTORIAL_BUTTON.get());
+		help.setText(Component.literal("?")).setOnClick(e -> helpMenu()).setId("help");
+		help.layout(l -> l.width(14)).style(s -> s.tooltips(Component.translatable("ucm.editor.help")));
+	}
+
+	protected abstract Dialog shortcutsDialog();
+
+	private void helpMenu() {
+		Component tutorial = Component.translatable("ucm.editor.start.tutorial"), keys = Component.translatable("ucm.editor.shortcuts");
+		TreeBuilder.Menu items = TreeBuilder.Menu.start();
+		if (UCMClientConfig.TUTORIAL_BUTTON.get()) items.leaf(IGuiTexture.EMPTY, tutorial, () -> GuideDialogs.chapters(this));
+		items.leaf(IGuiTexture.EMPTY, keys, () -> show(shortcutsDialog()));
+		menu(help, items).getNodeUIs().forEach((node, item) -> item.setId(node.getKey().getB() == keys ? "shortcuts" : "tutorial"));
+	}
+
+	protected Menu<Tuple<IGuiTexture, Component>, Runnable> menu(UIElement button, TreeBuilder.Menu items) {
+		closeMenu();
+		UIElement root = modularUI.ui.rootElement;
+		Menu<Tuple<IGuiTexture, Component>, Runnable> opened = new Menu<>(items.build(), TreeBuilder.Menu::uiProvider);
+		Vector2f below = new Vector2f(button.getPositionX(), button.getPositionY() + button.getSizeHeight());
+		Vector2f at = root.worldToLocalLayoutOffset(button.localToWorld(below));
+		int widest = opened.getNodeUIs().keySet().stream().mapToInt(node -> minecraft.font.width(node.getKey().getB())).max().orElse(0) + 30;
+		opened.setHoverTextureProvider(Themes::menuHover).setCloseOnClick(false)
+			.layout(l -> l.left(Math.min(at.x, root.getSizeWidth() - widest)).top(at.y).width(widest));
+		root.addChild(opened);
+		menu = opened;
+		// Menu picks on mouse down, the release would land in the other window
+		opened.getNodeUIs().forEach((node, item) -> item.addEventListener(UIEvents.CLICK, e -> {
+			if (e.button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return;
+			opened.close();
+			node.getContent().run();
+		}));
+		return opened;
+	}
+
+	protected void closeMenu() {
+		if (menu != null) menu.close();
+	}
+
+	protected boolean closedMenu(int key) {
+		if (key != GLFW.GLFW_KEY_ESCAPE || menu == null || menu.getParent() == null) return false;
+		menu.close();
+		return true;
 	}
 
 	protected abstract void show(Dialog dialog);
@@ -148,8 +195,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 	@Override
 	public void tick() {
 		super.tick();
-		tutorial.setDisplay(UCMClientConfig.TUTORIAL_BUTTON.get());
-		Themes.mark(tutorial, !Guide.SAVED.opened);
+		Themes.mark(help, UCMClientConfig.TUTORIAL_BUTTON.get() && !Guide.SAVED.opened);
 		guide.tick();
 	}
 
@@ -275,6 +321,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 
 	@Override
 	public boolean keyPressed(int key, int scanCode, int modifiers) {
+		if (closedMenu(key)) return true;
 		if (key == GLFW.GLFW_KEY_ESCAPE && modularUI.getFocusedElement() instanceof SuggestField field && field.open()) {
 			field.hide();
 			return true;

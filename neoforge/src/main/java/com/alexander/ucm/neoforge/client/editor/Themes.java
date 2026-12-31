@@ -32,11 +32,18 @@ public final class Themes {
 		PLAY = icon(64, 32, 80, 32), PLAY_ON_BLUE = SpriteTexture.of(SHEET).setSprite(80, 32, 10, 10);
 	private static final IGuiTexture DARK_CHECK = Icons.CHECK.copy().setColor(EditorTheme.LIGHT.text);
 	public static final IGuiTexture CHECK = DynamicTexture.of(() -> EditorTheme.current() == EditorTheme.LIGHT ? DARK_CHECK : Icons.CHECK);
+	public static final IGuiTexture PREVIOUS = sprite("previous"), NEXT = sprite("next");
 	public static final IGuiTexture DIM = new ColorRectTexture(0x80000000);
 
 	private static IGuiTexture icon(int u, int v, int flatU, int flatV) {
 		SpriteTexture white = SpriteTexture.of(SHEET).setSprite(u, v, 10, 10);
 		SpriteTexture dark = SpriteTexture.of(SHEET).setSprite(flatU, flatV, 10, 10).setColor(EditorTheme.LIGHT.text);
+		return DynamicTexture.of(() -> EditorTheme.current() == EditorTheme.LIGHT ? dark : white);
+	}
+
+	private static IGuiTexture sprite(String name) {
+		VanillaSpriteTexture white = VanillaSpriteTexture.of(Constants.id("editor/" + name));
+		IGuiTexture dark = white.copy().setColor(EditorTheme.LIGHT.text);
 		return DynamicTexture.of(() -> EditorTheme.current() == EditorTheme.LIGHT ? dark : white);
 	}
 
