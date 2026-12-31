@@ -45,7 +45,7 @@ final class EffectParser {
 		"hand");
 	private static final Set<String> PHOTON_KEYS = keys("fx", "anchor", "hand", "offset", "rotation", "scale", "speed", "follow", "turn", "length");
 	private static final Set<String> TRAIL_KEYS = keys("length", "from", "to", "hand", "color", "end_color", "alpha", "linger", "width", "taper",
-		"texture", "blend", "glow", "edge", "ramp", "rim", "rim_color", "solid", "ragged", "grain", "out");
+		"texture", "blend", "glow", "edge", "ramp", "rim", "rim_color", "solid", "ragged", "grain", "out", "streak", "lies");
 	private static final Set<String> HITSTOP_KEYS = keys("length", "jitter", "who");
 	private static final Set<String> FLASH_KEYS = keys("color", "strength", "length", "who");
 	private static final Set<String> CAMERA_KEYS = keys("shake", "punch", "fov", "length", "who");
@@ -249,14 +249,21 @@ final class EffectParser {
 		if (json.has("grain") && !json.has("ragged")) parser.fail(at + "grain", "only a ragged trail has grain");
 		int color = color(json, at, "color", 0xFFFFFF);
 		float linger = ranged(json, at, "linger", 0.2F, 0.05F, 2);
+		boolean streak = json.has("streak");
+		if (streak && json.has("to")) parser.fail(at + "to", "a streak follows from alone, take to out");
+		if (!streak && json.has("lies")) parser.fail(at + "lies", "only a streak lies flat, give it a streak width");
+		String lies = json.get("lies") instanceof JsonPrimitive p ? p.getAsString() : "";
+		if (json.has("lies") && !lies.equals("camera") && !lies.equals("ground")) parser.fail(at + "lies", "use \"camera\" or \"ground\"");
+		EffectFile.Anchor from = anchor(json, at, "from", streak ? EffectFile.Anchor.Point.BLADE_TIP : EffectFile.Anchor.Point.BLADE_BASE);
 		return new EffectFile.Trail(seconds(json, at, "time", LONGEST), filter(json, at), seconds(json, at, "length", LONGEST),
-			anchor(json, at, "from", EffectFile.Anchor.Point.BLADE_BASE), anchor(json, at, "to", EffectFile.Anchor.Point.BLADE_TIP), hand(json, at),
+			from, streak ? from : anchor(json, at, "to", EffectFile.Anchor.Point.BLADE_TIP), hand(json, at),
 			color, color(json, at, "end_color", color), number(json, at, "alpha", 0.8F, 0, 1), linger,
 			ranged(json, at, "width", 1, 0.1F, 4), ranged(json, at, "taper", 0, 0, 1),
 			json.has("texture") ? parser.id(json.get("texture"), at + "texture", ResourceLocation.DEFAULT_NAMESPACE) : null,
 			blend(json, at, EffectFile.Blend.NORMAL), !json.has("glow") || flag(json, at, "glow"), edge(json, at), ramp(json, at),
 			ranged(json, at, "rim", 0, 0, 0.5F), color(json, at, "rim_color", 0xFFFFFF), ranged(json, at, "solid", 0, 0, 1),
-			ranged(json, at, "ragged", 0, 0, 1), ranged(json, at, "grain", 1, 0.25F, 8), ranged(json, at, "out", linger, 0.05F, 2));
+			ranged(json, at, "ragged", 0, 0, 1), ranged(json, at, "grain", 1, 0.25F, 8), ranged(json, at, "out", linger, 0.05F, 2),
+			ranged(json, at, "streak", 0, 0.01F, 8), lies.equals("ground"));
 	}
 
 	private List<Integer> ramp(JsonObject json, String at) {
@@ -454,12 +461,13 @@ final class EffectParser {
 	private EffectFile.World world(JsonObject json, String at) {
 		checkKeys(json, at, WORLD_KEYS);
 		EffectFile.World.Look look = named(EffectFile.World.Look.values(), json.get("look"));
-		if (look == null) return parser.fail(at + "look", "use \"ring\", \"cracks\", \"decal\", \"debris\" or \"beam\"");
+		if (look == null) return parser.fail(at + "look", "use \"ring\", \"cracks\", \"decal\", \"debris\", \"beam\" or \"slash\"");
 		for (String key : json.keySet()) {
 			if (EffectFile.World.Look.ALL_KEYS.contains(key) && !look.takes(key))
 				parser.fail(at + key, "the " + look.name().toLowerCase(Locale.ROOT) + " look doesn't use " + key);
 		}
 		boolean ring = look == EffectFile.World.Look.RING, decal = look == EffectFile.World.Look.DECAL, beam = look == EffectFile.World.Look.BEAM;
+		boolean slash = look == EffectFile.World.Look.SLASH;
 		if (beam && !json.has("to")) parser.fail(at + "to", "a beam needs its other end, like \"contact\"");
 		String facing = json.get("facing") instanceof JsonPrimitive p ? p.getAsString() : "";
 		if (json.has("facing") && !facing.equals("surface") && !facing.equals("camera")) parser.fail(at + "facing", "use \"surface\" or \"camera\"");
@@ -486,18 +494,23 @@ final class EffectParser {
 		float fadeIn = seconds(json, at, "fade_in", LONGEST_SCREEN_FADE), length = seconds(json, at, "length", LONGEST),
 			fadeOut = ranged(json, at, "fade_out", 0.3F, 0, LONGEST_FADE);
 		checkLasts(fadeIn + length + fadeOut, at);
+		int count = 1;
+		if (json.has("count")) {
+			if (json.get("count") instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() >= 1 && p.getAsInt() <= 8) count = p.getAsInt();
+			else parser.fail(at + "count", "expected a whole number from 1 to 8");
+		}
 		return new EffectFile.World(seconds(json, at, "time", LONGEST), filter(json, at), look,
 			anchor(json, at, "anchor", EffectFile.Anchor.Point.ENTITY), hand(json, at), three(json, at, "offset", CustomParticle.MAX_PATH),
 			number(json, at, "strength", 1, 0, 1), fadeIn, length, fadeOut, color(json, at, "color", 0xFFFFFF),
-			blend(json, at, EffectFile.Blend.NORMAL), flag(json, at, "glow"), texture,
+			blend(json, at, EffectFile.Blend.NORMAL), slash && !json.has("glow") || flag(json, at, "glow"), texture,
 			// to is a radius on a ring and an anchor on a beam
 			ranged(json, at, "from", 0, 0, 64), ring ? ranged(json, at, "to", 4, 0, 64) : 4,
-			ranged(json, at, "width", beam ? 0.1F : 0.5F, 0.01F, beam ? 4 : 16), facing.equals("camera"),
+			ranged(json, at, "width", beam ? 0.1F : slash ? 0.15F : 0.5F, 0.01F, beam ? 4 : 16), facing.equals("camera"),
 			ranged(json, at, "radius", look == EffectFile.World.Look.DEBRIS ? 3 : 2, 0.5F, 8), ranged(json, at, "size", 1, 0.1F, 16), spin, degrees,
 			ranged(json, at, "height", 0.5F, 0.05F, 3), beam ? anchor(json, at, "to", null) : null,
 			endOn == null ? EffectFile.Who.SELF : endOn,
 			ranged(json, at, "scroll", 0, -FASTEST_SCROLL, FASTEST_SCROLL), ranged(json, at, "jagged", 0, 0, 2),
-			ranged(json, at, "every", 0.05F, 0.02F, 5));
+			ranged(json, at, "every", 0.05F, 0.02F, 5), count);
 	}
 
 	private EffectFile.Text text(JsonObject json, String at) {

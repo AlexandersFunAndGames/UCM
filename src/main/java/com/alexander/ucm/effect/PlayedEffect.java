@@ -10,6 +10,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 // at is the contact point of a hit, otherwise it only matters without an entity.
@@ -19,7 +21,26 @@ public record PlayedEffect(ResourceLocation effect, int entity, Vec3 at, Map<Str
 	public static final int NO_ENTITY = -1;
 	public static final StreamCodec<FriendlyByteBuf, PlayedEffect> STREAM_CODEC = StreamCodec.of(PlayedEffect::write, PlayedEffect::read);
 
+	private static final List<Runnable> late = new ArrayList<>();
+
 	public void send(ServerLevel level) {
+		// not added yet in its join event, so the client doesn't have it either
+		if (entity != NO_ENTITY && level.getEntity(entity) == null) late.add(() -> sendNow(level));
+		else sendNow(level);
+	}
+
+	// end of the server tick
+	public static void sendLate() {
+		List<Runnable> waiting = List.copyOf(late);
+		late.clear();
+		waiting.forEach(Runnable::run);
+	}
+
+	public static void clearLate() {
+		late.clear();
+	}
+
+	private void sendNow(ServerLevel level) {
 		if (!PlatformHelper.getInstance().canPlayEffect(level, this)) return;
 		for (ServerPlayer player : level.players()) {
 			if (player.blockPosition().closerToCenterThan(at, 32)) PlatformHelper.getInstance().playEffect(player, this);

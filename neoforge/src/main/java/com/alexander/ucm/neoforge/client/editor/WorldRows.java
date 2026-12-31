@@ -47,7 +47,8 @@ class WorldRows {
 		if (kind != EffectFile.World.Look.DEBRIS || layer.has("fade_out")) row(column, "fade_out", form.number(i, layer, "fade_out", "0.3"));
 		if (shows(kind, layer, "color")) row(column, "color", form.color(i, "color", layer.get("color"), Component.literal("#ffffff")));
 		if (shows(kind, layer, "blend")) row(column, "blend", form.option(i, "blend", layer.get("blend"), EffectForm.BLENDS.reversed(), "ucm.editor.effects.blend."));
-		if (shows(kind, layer, "glow")) row(column, "glow", form.flag(i, layer, "glow", false));
+		boolean slash = kind == EffectFile.World.Look.SLASH;
+		if (shows(kind, layer, "glow")) row(column, "glow", form.flag(i, layer, "glow", slash));
 		if (shows(kind, layer, "texture")) {
 			row(column, "texture", kind == EffectFile.World.Look.DECAL ? decal(form, i, layer.get("texture"))
 				: form.texture(i, layer.get("texture"), Component.translatable("ucm.editor.effects.plain_color"), IdSearch.known(IdKind.PARTICLE_SPRITE)));
@@ -55,11 +56,12 @@ class WorldRows {
 		if (shows(kind, layer, "from")) row(column, "from", form.number(i, layer, "from", "0"));
 		// a beam has it higher up, as an anchor
 		if (!beam && shows(kind, layer, "to")) row(column, "to", form.number(i, layer, "to", "4"));
-		if (shows(kind, layer, "width")) row(column, "width", form.number(i, layer, "width", beam ? "0.1" : "0.5"));
+		if (shows(kind, layer, "width")) row(column, "width", form.number(i, layer, "width", beam ? "0.1" : slash ? "0.15" : "0.5"));
 		if (shows(kind, layer, "facing")) row(column, "facing", form.option(i, "facing", layer.get("facing"), FACINGS, "ucm.editor.effects.world.facing."));
 		if (shows(kind, layer, "radius")) row(column, "radius", form.number(i, layer, "radius", kind == EffectFile.World.Look.DEBRIS ? "3" : "2"));
 		if (shows(kind, layer, "size")) row(column, "size", form.number(i, layer, "size", "1"));
 		if (shows(kind, layer, "turn")) row(column, "turn", turn(form, i, layer.get("turn")));
+		if (shows(kind, layer, "count")) row(column, "count", form.number(i, layer, "count", "1"));
 		if (shows(kind, layer, "height")) row(column, "height", form.number(i, layer, "height", "0.5"));
 		if (shows(kind, layer, "scroll")) row(column, "scroll", form.number(i, layer, "scroll", "0"));
 		if (shows(kind, layer, "jagged")) row(column, "jagged", form.number(i, layer, "jagged", "0"));

@@ -53,6 +53,7 @@ class EffectForm {
 	static final List<String> HANDS = List.of("main", "off");
 	static final List<String> BLENDS = List.of("add", "normal");
 	private static final List<String> EDGES = List.of("trailing", "middle");
+	private static final List<String> LIES = List.of("camera", "ground");
 	static final List<String> XYZ = List.of("ucm.editor.particles.part.x", "ucm.editor.particles.part.y", "ucm.editor.particles.part.z");
 
 	private static final IGuiTexture DARK_COPY = Icons.COPY.copy().setColor(EditorTheme.LIGHT.text);
@@ -232,8 +233,11 @@ class EffectForm {
 	private void trail(UIElement column, int i, JsonObject layer) {
 		row(column, "time", number(i, layer, "time", "0"));
 		row(column, "length", number(i, layer, "length", "0"));
-		anchor(column, i, layer, "effects", "from", "blade_base");
-		anchor(column, i, layer, "effects", "to", "blade_tip");
+		boolean streak = layer.has("streak");
+		anchor(column, i, layer, "effects", "from", streak ? "blade_tip" : "blade_base");
+		// a hand written one next to a streak stays so it can be cleared
+		if (!streak || layer.has("to")) anchor(column, i, layer, "effects", "to", "blade_tip");
+		gated(column, i, layer, "streak", "lies", option(i, "lies", layer.get("lies"), LIES, "ucm.editor.effects.lies."));
 		row(column, "hand", option(i, "hand", layer.get("hand"), HANDS, "ucm.editor.hand."));
 		row(column, "edge", option(i, "edge", layer.get("edge"), EDGES, "ucm.editor.effects.edge."));
 		row(column, "color", color(i, "color", layer.get("color"), Component.literal("#ffffff")));

@@ -330,6 +330,41 @@ public class EffectTests {
 	}
 
 	@GameTest(template = "empty")
+	public static void slashAndStreakLoadOrSayWhy(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "effects/cut", """
+				{"layers": [
+					{"type": "world", "look": "slash"},
+					{"type": "world", "look": "slash", "count": 5, "size": 2, "width": 0.3, "turn": 45},
+					{"type": "trail", "streak": 0.4},
+					{"type": "trail", "streak": 0.4, "lies": "ground", "from": "entity"}]}""",
+			"effects/many", "{\"layers\": [{\"type\": \"world\", \"look\": \"slash\", \"count\": 9}]}",
+			"effects/part", "{\"layers\": [{\"type\": \"world\", \"look\": \"slash\", \"count\": 1.5}]}",
+			"effects/ring", "{\"layers\": [{\"type\": \"world\", \"look\": \"ring\", \"count\": 2}]}",
+			"effects/far", "{\"layers\": [{\"type\": \"world\", \"look\": \"slash\", \"to\": 2}]}",
+			"effects/thin", "{\"layers\": [{\"type\": \"trail\", \"streak\": 0}]}",
+			"effects/both", "{\"layers\": [{\"type\": \"trail\", \"streak\": 0.4, \"to\": \"blade_tip\"}]}",
+			"effects/loose", "{\"layers\": [{\"type\": \"trail\", \"lies\": \"ground\"}]}",
+			"effects/wall", "{\"layers\": [{\"type\": \"trail\", \"streak\": 0.4, \"lies\": \"wall\"}]}");
+		Map<String, String> errors = new HashMap<>();
+		scripts.errors().forEach(error -> errors.put(error.file().getPath(), error.path()));
+		helper.assertValueEqual(Map.of("effects/many", "layers[0].count", "effects/part", "layers[0].count", "effects/ring", "layers[0].count",
+			"effects/far", "layers[0].to", "effects/thin", "layers[0].streak", "effects/both", "layers[0].to", "effects/loose", "layers[0].lies",
+			"effects/wall", "layers[0].lies"), errors, "files with errors");
+		List<EffectFile.Layer> layers = scripts.effects().get(ResourceLocation.parse("ucmgametest:cut")).layers();
+		EffectFile.World plain = (EffectFile.World) layers.get(0), burst = (EffectFile.World) layers.get(1);
+		helper.assertValueEqual(1, plain.count(), "count");
+		helper.assertValueEqual(0.15F, plain.width(), "width");
+		helper.assertValueEqual(true, plain.glow(), "glow");
+		helper.assertValueEqual(5, burst.count(), "burst count");
+		EffectFile.Trail camera = (EffectFile.Trail) layers.get(2), ground = (EffectFile.Trail) layers.get(3);
+		helper.assertValueEqual(EffectFile.Anchor.Point.BLADE_TIP, camera.from(), "from");
+		helper.assertValueEqual(false, camera.ground(), "lies on the ground");
+		helper.assertValueEqual(true, ground.ground(), "lies on the ground");
+		helper.assertValueEqual(EffectFile.Anchor.Point.ENTITY, ground.from(), "from");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
 	public static void anchorsAndTrailsLoadOrSayWhy(GameTestHelper helper) {
 		Scripts scripts = MoveTests.load(helper, "effects/slash", """
 				{"layers": [
@@ -507,7 +542,8 @@ public class EffectTests {
 					{"type": "world", "look": "cracks"},
 					{"type": "world", "look": "decal", "texture": "mypack:scorch"},
 					{"type": "world", "look": "debris"},
-					{"type": "world", "look": "beam", "to": "contact"}]}""",
+					{"type": "world", "look": "beam", "to": "contact"},
+					{"type": "world", "look": "slash"}]}""",
 			"effects/bare", one.formatted("\"length\": 1"),
 			"effects/look", one.formatted("\"look\": \"wave\""),
 			"effects/colored", one.formatted("\"look\": \"cracks\", \"color\": \"#ff0000\""),

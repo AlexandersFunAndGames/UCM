@@ -27,11 +27,13 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -183,6 +185,25 @@ public class ApiTests {
 		helper.getLevel().getServer().getPlayerList().remove(near);
 		helper.runAfterDelay(25, () -> {
 			helper.assertValueEqual(List.of(stopped.getId() + " false", expiring.getId() + " true"), ended, "ended in the end");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = "empty")
+	public static void effectsOnAJoiningEntityWaitForIt(GameTestHelper helper) {
+		Arrow arrow = EntityType.ARROW.create(helper.getLevel());
+		arrow.setPos(helper.absoluteVec(new Vec3(1.5, 2, 1.5)));
+		List<Entity> seen = new ArrayList<>();
+		NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, event -> {
+			if (event.getEntity() == arrow) UcmApi.playEffect(arrow, AURA, Map.of(), null);
+		});
+		NeoForge.EVENT_BUS.addListener(EffectEvent.Play.class, event -> {
+			if (event.getEntity() == arrow) seen.add(arrow);
+		});
+		helper.getLevel().addFreshEntity(arrow);
+		helper.assertValueEqual(List.of(), seen, "played while joining");
+		helper.runAfterDelay(2, () -> {
+			helper.assertValueEqual(List.of(arrow), seen, "played once it was there");
 			helper.succeed();
 		});
 	}

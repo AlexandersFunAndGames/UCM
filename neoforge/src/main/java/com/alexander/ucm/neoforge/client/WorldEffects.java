@@ -33,7 +33,7 @@ public final class WorldEffects {
 		if (!UCMClientConfig.WORLD_EFFECTS.get() || !held && far(at, minecraft.gameRenderer.getMainCamera().getPosition())) return null;
 		ClientLevel level = minecraft.level;
 		// only a block gives a face, a hit on an entity takes the ground
-		WorldShapes.Surface surface = layer.look() == EffectFile.World.Look.BEAM || layer.facesCamera() ? null
+		WorldShapes.Surface surface = layer.look() == EffectFile.World.Look.BEAM || layer.look() == EffectFile.World.Look.SLASH || layer.facesCamera() ? null
 			: WorldShapes.surface(at, anchor == null ? life.normal() : null, pos -> level.getBlockState(pos).getCollisionShape(level, pos));
 		Shown next = switch (layer.look()) {
 			case CRACKS -> surface == null ? null : new BlockLooks.Cracked(layer, held, age, surface);
@@ -41,6 +41,7 @@ public final class WorldEffects {
 			case RING -> new FlatLooks.Ring(layer, held, age, at, surface);
 			case DECAL -> surface == null ? null : FlatLooks.Decal.of(layer, held, age, surface, life);
 			case BEAM -> Beam.of(layer, held, age, from, offset, contact, anchor, source);
+			case SLASH -> new FlatLooks.Slash(layer, held, age, at, life);
 		};
 		if (next == null) return null;
 		next.at = at;

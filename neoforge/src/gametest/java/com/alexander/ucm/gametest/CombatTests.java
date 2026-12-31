@@ -1,17 +1,22 @@
 package com.alexander.ucm.gametest;
 
 import com.alexander.ucm.data.Scripts;
+import com.alexander.ucm.move.Combo;
 import com.alexander.ucm.move.Hits;
+import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.ScriptException;
 import com.alexander.ucm.script.ScriptFunction;
 import com.alexander.ucm.script.Side;
+import com.alexander.ucm.store.DataKey;
+import com.alexander.ucm.store.DataStore;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -27,7 +32,6 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.PlayLevelSoundEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -61,6 +65,58 @@ public class CombatTests {
 			files.put(id(pathsAndJson[i]), JsonParser.parseString(pathsAndJson[i + 1]));
 		}
 		return Scripts.load(files, Side.SERVER, helper.getLevel().registryAccess());
+	}
+
+	@GameTest(template = "empty", timeoutTicks = 200)
+	public static void comboCountsAndEnds(GameTestHelper helper) {
+		Scripts scripts = load(helper,
+			"functions/hurt", """
+				{"params": {"e": "living", "by": "entity"}, "body": [{"type": "hurt", "of": "$e", "amount": 1, "attacker": "$by"}]}""",
+			"functions/read", """
+				{"params": {"e": "living"}, "body": [{"type": "store", "key": "combo_read", "of": "$e", "value": {"type": "combo", "of": "$e"}}]}""",
+			"functions/reset", "{\"params\": {\"e\": \"living\"}, \"body\": [{\"type\": \"reset_combo\", \"of\": \"$e\"}]}",
+			"data/combo_read", "{\"type\": \"number\"}");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 3, 1, 3);
+		for (int i = 0; i < 3; i++) {
+			pig.invulnerableTime = 0;
+			call(helper, scripts, "hurt", pig, zombie);
+		}
+		call(helper, scripts, "read", zombie);
+		helper.assertValueEqual(3.0, stored(zombie, "combo_read"), "combo after 3 hits");
+		helper.assertValueEqual(0, Combo.of(pig).hits(), "combo of the one hit");
+		Zombie blocker = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 4);
+		blocker.setYHeadRot(180);
+		blocker.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+		blocker.startUsingItem(InteractionHand.OFF_HAND);
+		helper.runAfterDelay(10, () -> {
+			float health = blocker.getHealth();
+			// the sun may have just burnt it
+			blocker.invulnerableTime = 0;
+			blocker.hurt(helper.getLevel().damageSources().mobAttack(zombie), 1);
+			helper.assertValueEqual(health, blocker.getHealth(), "health after a blocked hit");
+			helper.assertValueEqual(3, Combo.of(zombie).hits(), "combo after a blocked hit");
+			pig.invulnerableTime = 0;
+			pig.hurt(helper.getLevel().damageSources().thorns(zombie), 1);
+			helper.assertValueEqual(3, Combo.of(zombie).hits(), "combo after thorns");
+		});
+		helper.runAfterDelay(70, () -> {
+			call(helper, scripts, "read", zombie);
+			helper.assertValueEqual(0.0, stored(zombie, "combo_read"), "combo after a pause");
+			helper.assertValueEqual(3.0, stored(zombie, "combo_hits"), "hits the combo ended with");
+			helper.assertValueEqual(1.0, stored(zombie, "combo_ends"), "combo_end runs");
+			pig.invulnerableTime = 0;
+			call(helper, scripts, "hurt", pig, zombie);
+			call(helper, scripts, "reset", zombie);
+			helper.assertValueEqual(0, Combo.of(zombie).hits(), "combo after a reset");
+			helper.assertValueEqual(2.0, stored(zombie, "combo_ends"), "combo_end runs after a reset");
+			helper.succeed();
+		});
+	}
+
+	private static Object stored(Entity entity, String key) {
+		DataStore.Entry entry = PlatformHelper.getInstance().dataStore(entity).get(DataKey.active(id(key)));
+		return entry == null ? null : entry.value();
 	}
 
 	@GameTest(template = "empty")

@@ -5,6 +5,7 @@ import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.attack.Attack;
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.move.Combo;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.ThrownWeapon;
 import com.alexander.ucm.script.CustomParticle;
@@ -79,6 +80,13 @@ public interface PlatformHelper {
 	int stepBudget();
 
 	int hitRewind();
+
+	// how long a combo lasts without another hit
+	int comboTicks();
+
+	Combo combo(LivingEntity entity);
+
+	void combo(LivingEntity entity, Combo combo);
 
 	Moves moves(LivingEntity holder);
 

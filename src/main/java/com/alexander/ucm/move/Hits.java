@@ -544,6 +544,7 @@ public final class Hits {
 			"killed", entity.isDeadOrDying() ? 1F : 0F, "speed", speed,
 			"dir_x", (float) dir.x, "dir_y", (float) dir.y, "dir_z", (float) dir.z,
 			"normal_x", (float) normal.x, "normal_y", (float) normal.y, "normal_z", (float) normal.z));
+		values.put("combo", (float) Combo.of(attacker).hits());
 		values.keySet().retainAll(effect.values().defaults().keySet());
 		new PlayedEffect(effect.id(), entity.getId(), at, values, attacker.getId(), weapon).send((ServerLevel) entity.level());
 	}

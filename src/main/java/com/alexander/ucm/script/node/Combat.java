@@ -3,6 +3,7 @@ package com.alexander.ucm.script.node;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.move.Combatant;
+import com.alexander.ucm.move.Combo;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
 import com.alexander.ucm.move.MoveParser;
@@ -89,6 +90,11 @@ final class Combat {
 				return e != null && t != null && e.hasLineOfSight(t);
 			};
 		}));
+		r.accept("combo", NodeType.value(NUMBER).in("of", LIVING).build(a -> {
+			ValueNode<?> of = a.value("of");
+			return (NumberNode) c -> of.eval(c) instanceof LivingEntity e ? Combo.of(e).hits() : 0;
+		}));
+		r.accept("reset_combo", NodeType.action().in("of", LIVING).side(Side.SERVER).build(Combat::resetCombo));
 		r.accept("stun", NodeType.action().in("of", LIVING).in("ticks", NUMBER).side(Side.SERVER).build(Combat::stun));
 		r.accept("is_stunned", NodeType.value(BOOLEAN).in("of", LIVING).side(Side.SERVER).build(a -> {
 			ValueNode<?> of = a.value("of");
@@ -151,6 +157,16 @@ final class Combat {
 	// flat, right of the yaw is positive
 	private static double angle(Entity from, Vec3 point, float yaw) {
 		return Mth.wrapDegrees(Math.toDegrees(Math.atan2(point.z - from.getZ(), point.x - from.getX())) - 90 - yaw);
+	}
+
+	private static ActionNode resetCombo(Args a) {
+		ValueNode<?> of = a.value("of");
+		Where where = a.where();
+		return c -> {
+			LivingEntity e = (LivingEntity) of.eval(c);
+			if (e == null) throw new ScriptException("there's no entity to reset the combo of", where);
+			Combo.end(e);
+		};
 	}
 
 	private static ActionNode stun(Args a) {

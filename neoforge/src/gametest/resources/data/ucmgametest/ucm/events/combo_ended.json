@@ -1,0 +1,7 @@
+{
+	"trigger": "combo_end",
+	"actions": [
+		{"type": "store", "key": "combo_hits", "of": "$this", "value": "$hits"},
+		{"type": "store", "key": "combo_ends", "of": "$this", "value": {"type": "add", "a": {"type": "data", "key": "combo_ends", "of": "$this"}, "b": 1}}
+	]
+}

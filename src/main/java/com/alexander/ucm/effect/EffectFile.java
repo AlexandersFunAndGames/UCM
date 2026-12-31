@@ -154,9 +154,10 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 	}
 
 	// colors are 0xRRGGBB, color at the new end, ramp goes from the from side to the to side. texture is a sprite like a particle file's
+	// a streak above 0 is that wide and follows from alone, to is the same anchor then
 	public record Trail(float time, Filter filter, float length, Anchor from, Anchor to, InteractionHand hand, int color, int endColor,
 			FormulaNumber alpha, float linger, float width, float taper, @Nullable ResourceLocation texture, Blend blend, boolean glow, Edge edge,
-			List<Integer> ramp, float rim, int rimColor, float solid, float ragged, float grain, float out) implements Layer {
+			List<Integer> ramp, float rim, int rimColor, float solid, float ragged, float grain, float out, float streak, boolean ground) implements Layer {
 	}
 
 	public record Hitstop(float time, Filter filter, FormulaNumber length, float jitter, Who who) implements Layer {
@@ -227,13 +228,14 @@ public record EffectFile(ResourceLocation file, JsonObject json, List<Layer> lay
 	public record World(float time, Filter filter, Look look, Anchor anchor, InteractionHand hand, Three offset, FormulaNumber strength, float fadeIn,
 			float length, float fadeOut, int color, Blend blend, boolean glow, @Nullable ResourceLocation texture, float from, float to, float width,
 			boolean facesCamera, float radius, float size, Spin spin, float degrees, float height, @Nullable Anchor end, Who endOn, float scroll,
-			float jagged, float every) implements Fading {
+			float jagged, float every, int count) implements Fading {
 		public enum Look {
 			RING("fade_in", "color", "blend", "glow", "texture", "from", "to", "width", "facing"),
 			CRACKS("fade_in", "radius"),
 			DECAL("fade_in", "color", "blend", "glow", "texture", "size", "turn"),
 			DEBRIS("glow", "radius", "height"),
-			BEAM("fade_in", "color", "blend", "glow", "texture", "to", "width", "to_on", "scroll", "jagged", "every");
+			BEAM("fade_in", "color", "blend", "glow", "texture", "to", "width", "to_on", "scroll", "jagged", "every"),
+			SLASH("fade_in", "color", "blend", "glow", "texture", "size", "turn", "width", "count");
 
 			public static final Set<String> ALL_KEYS = Stream.of(values()).flatMap(look -> look.keys.stream()).collect(Collectors.toUnmodifiableSet());
 

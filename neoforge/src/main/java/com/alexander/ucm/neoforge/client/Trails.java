@@ -24,6 +24,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
@@ -198,14 +201,16 @@ public final class Trails {
 		private float alpha;
 		private double waited;
 		private int sampled;
-		private Vec3 base = Vec3.ZERO;
+		private double sampledAt;
+		// the newest sample's start, a streak's way is measured from it
+		private Vec3 base = Vec3.ZERO, across = Vec3.ZERO;
 
 		private Laying(Entity entity, EffectFile.Trail layer, @Nullable Vec3 contact, double length) {
 			this.entity = entity;
 			this.layer = layer;
 			this.length = length;
 			from = spot(layer.from(), contact);
-			to = spot(layer.to(), contact);
+			to = layer.streak() > 0 ? from : spot(layer.to(), contact);
 		}
 
 		private AnchorPoints.Spot spot(EffectFile.Anchor anchor, @Nullable Vec3 contact) {
@@ -243,14 +248,54 @@ public final class Trails {
 			if (!UCMClientConfig.WEAPON_TRAILS.get() || !from.sided() || !to.sided()) return;
 			Vec3 start = hand ? inHand(from) : from.world(), end = hand ? inHand(to) : to.world();
 			// no flat sheet across a teleport or frames out of view
-			if (strips.isEmpty() || strips.getLast().hand != hand || sampled != frame - 1 || start.distanceToSqr(base) > 16) {
+			// a fast arrow gets far between two slow frames
+			double far = layer.streak() > 0 ? 4 + entity.getDeltaMovement().length() * (now - sampledAt) * 20 : 4;
+			boolean broken = sampled != frame - 1 || start.distanceToSqr(base) > far * far;
+			if (layer.streak() > 0) {
+				Vec3 point = start, way = point.subtract(base);
+				if (layer.ground()) {
+					// the hand pass has no ground
+					if (hand) return;
+					BlockHitResult ground = entity.level().clip(new ClipContext(point.add(0, 0.5, 0), point.add(0, -1.5, 0), ClipContext.Block.COLLIDER,
+						ClipContext.Fluid.NONE, entity));
+					if (ground.getType() == HitResult.Type.MISS) return;
+					point = new Vec3(point.x, ground.getLocation().y + 0.02, point.z);
+					way = way.multiply(1, 0, 1);
+				}
+				sampled = frame;
+				sampledAt = now;
+				// the first frame only says where it was
+				if (broken) {
+					if (!strips.isEmpty()) strips.getLast().ribbon.stop(time());
+					base = start;
+					across = Vec3.ZERO;
+					return;
+				}
+				// standing still lays nothing, slow moves add up
+				if (way.lengthSqr() < 1.0E-5) return;
+				Vec3 view = layer.ground() ? new Vec3(0, 1, 0)
+					: hand ? point : point.subtract(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
+				Vec3 side = way.normalize().cross(view.normalize()).normalize();
+				base = start;
+				if (side.equals(Vec3.ZERO)) return;
+				// turning back would twist the ribbon
+				if (side.dot(across) < 0) side = side.reverse();
+				// only a new ribbon has no side yet
+				broken = across == Vec3.ZERO;
+				across = side;
+				start = point.subtract(side.scale(layer.streak() / 2));
+				end = point.add(side.scale(layer.streak() / 2));
+			} else {
+				base = start;
+			}
+			if (strips.isEmpty() || strips.getLast().hand != hand || broken) {
 				if (!strips.isEmpty()) strips.getLast().ribbon.stop(time());
 				Ribbon ribbon = new Ribbon(layer.linger(), layer.width(), layer.taper(), layer.color(), layer.endColor(),
 					layer.solid(), layer.ragged(), layer.out());
 				strips.add(new Strip(ribbon, hand));
 			}
 			sampled = frame;
-			base = start;
+			sampledAt = now;
 			int light = LightTexture.FULL_BRIGHT;
 			if (!layer.glow()) {
 				BlockPos pos = BlockPos.containing(hand ? entity.getEyePosition() : start.lerp(end, 0.5));

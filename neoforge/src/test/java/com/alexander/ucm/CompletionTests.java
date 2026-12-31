@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -145,7 +146,7 @@ class CompletionTests {
 	void filtered() {
 		assertEquals(List.of("trigger"), names("events/a", "{\"trig|\"}"));
 		List<String> set = names("events/a", "{\"actions\": [{\"type\": \"SET|\"}]}");
-		assertTrue(set.getFirst().equals("set") && set.getLast().equals("reset") && !set.contains("let"), set.toString());
+		assertTrue(set.getFirst().equals("set") && set.getLast().equals("reset_combo") && !set.contains("let"), set.toString());
 		assertEquals(List.of(), names("events/a", "{\"actions\": [{\"type\": \"zzz|\"}]}"));
 	}
 
@@ -293,6 +294,33 @@ class CompletionTests {
 				: names(folder + (folder.equals("tags") ? "/item/a" : "/a"), "{|}");
 			assertFalse(keys.isEmpty(), folder);
 			for (String key : keys) {
+				for (String entry : List.of("ucm.editor." + folder + "." + key, "ucm.editor.field." + folder + "." + key)) {
+					if (!lang.has(entry)) missing.add(entry);
+				}
+			}
+		}
+		assertEquals(List.of(), missing);
+	}
+
+	@Test
+	void everyFxFieldHasANameAndAText() throws Exception {
+		JsonObject lang = lang();
+		Map<String, String> folders = Map.ofEntries(Map.entry("SOUND", "effects"), Map.entry("PARTICLE", "effects"),
+			Map.entry("PHOTON", "effects.photon"), Map.entry("TRAIL", "effects"), Map.entry("HITSTOP", "effects"), Map.entry("FLASH", "effects"),
+			Map.entry("CAMERA", "effects"), Map.entry("SCREEN", "effects.screen"), Map.entry("ENTITY", "effects.entity"),
+			Map.entry("TEXT", "effects.text"), Map.entry("WORLD", "effects.world"));
+		// rows these layers share with the simple ones
+		Set<String> shared = Set.of("PHOTON anchor", "SCREEN who", "ENTITY pulse", "ENTITY pulse_depth");
+		// picked in the layer's header, not a row
+		Set<String> header = Set.of("type", "material", "except_material", "weapon", "except_weapon");
+		List<String> missing = new ArrayList<>();
+		Class<?> parser = Class.forName("com.alexander.ucm.effect.EffectParser");
+		for (Map.Entry<String, String> layer : folders.entrySet()) {
+			Field field = parser.getDeclaredField(layer.getKey() + "_KEYS");
+			field.setAccessible(true);
+			for (Object key : (Set<?>) field.get(null)) {
+				if (header.contains(key)) continue;
+				String folder = key.equals("time") || shared.contains(layer.getKey() + " " + key) ? "effects" : layer.getValue();
 				for (String entry : List.of("ucm.editor." + folder + "." + key, "ucm.editor.field." + folder + "." + key)) {
 					if (!lang.has(entry)) missing.add(entry);
 				}

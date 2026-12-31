@@ -9,6 +9,7 @@ import com.alexander.ucm.anim.QuerySync;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.effect.PlayedEffect;
 import com.alexander.ucm.input.HeldKeys;
 import com.alexander.ucm.move.Rewindable;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -48,6 +49,7 @@ final class LifecycleEvents {
 			DataStore.resyncDropped();
 			Animator.tick();
 			Cracks.tick(event.getServer());
+			PlayedEffect.sendLate();
 		});
 		NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, LifecycleEvents::stopped);
 		NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, LifecycleEvents::tickLevelData);
@@ -85,6 +87,7 @@ final class LifecycleEvents {
 		Animator.clear();
 		NativeMoves.clear();
 		Cracks.forgetAll();
+		PlayedEffect.clearLate();
 		PlayerAttacks.clearCooldowns();
 	}
 

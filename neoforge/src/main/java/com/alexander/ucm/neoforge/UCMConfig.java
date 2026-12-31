@@ -16,6 +16,11 @@ public final class UCMConfig {
 		.translation("ucm.configuration.hit_rewind")
 		.defineInRange("hit_rewind", 10, 0, Hits.MAX_REWIND);
 
+	public static final ModConfigSpec.DoubleValue COMBO_TIME = BUILDER
+		.comment("How many seconds a combo lasts without another hit before it starts over")
+		.translation("ucm.configuration.combo_time")
+		.defineInRange("combo_time", 3.0, 0.1, 60);
+
 	static final ModConfigSpec SPEC = BUILDER.build();
 
 	private UCMConfig() {

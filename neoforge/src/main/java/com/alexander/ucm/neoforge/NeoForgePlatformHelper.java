@@ -14,6 +14,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.registries.RegistryBuilder;
 import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.move.Combo;
 import com.alexander.ucm.script.compile.LoadError;
 import com.alexander.ucm.state.States;
 import com.alexander.ucm.effect.PlayedEffect;
@@ -171,6 +172,22 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public int hitRewind() {
 		return UCMConfig.HIT_REWIND.getAsInt();
+	}
+
+	@Override
+	public int comboTicks() {
+		return (int) Math.round(UCMConfig.COMBO_TIME.get() * 20);
+	}
+
+	@Override
+	public Combo combo(LivingEntity entity) {
+		Combo combo = entity.getExistingDataOrNull(UCMAttachments.COMBO);
+		return combo == null ? Combo.NONE : combo;
+	}
+
+	@Override
+	public void combo(LivingEntity entity, Combo combo) {
+		entity.setData(UCMAttachments.COMBO, combo);
 	}
 
 	@Override

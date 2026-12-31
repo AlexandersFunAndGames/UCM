@@ -9,6 +9,7 @@ import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.mixin.LivingEntityAccessor;
 import com.alexander.ucm.mixin.ProjectileAccessor;
 import com.alexander.ucm.effect.HeldEffects;
+import com.alexander.ucm.move.Combo;
 import com.alexander.ucm.platform.PlatformHelper;
 import com.alexander.ucm.script.Frame;
 import com.alexander.ucm.state.States;
@@ -19,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -72,6 +74,7 @@ final class ScriptEvents {
 		}
 		DataStore store = living.getData(UCMAttachments.DATA);
 		store.tick();
+		Combo.tick(living);
 		States.tick(living);
 		int budget = UCMConfig.STEP_BUDGET.getAsInt();
 		// world access isn't safe during chunk load joins, spawn fires on the first tick
@@ -116,9 +119,11 @@ final class ScriptEvents {
 		frame.obj(Triggers.SHOT_PROJECTILE.slot(), projectile);
 		frame.obj(Triggers.SHOT_WEAPON.slot(), weapon == null ? ItemStack.EMPTY : weapon);
 		inShot = true;
-		boolean canceled = Triggers.PROJECTILE_SHOT.fire(shooter, frame, UCMConfig.STEP_BUDGET.getAsInt());
-		inShot = false;
-		return canceled;
+		try {
+			return Triggers.PROJECTILE_SHOT.fire(shooter, frame, UCMConfig.STEP_BUDGET.getAsInt());
+		} finally {
+			inShot = false;
+		}
 	}
 
 	private static void projectileHit(ProjectileImpactEvent event) {
@@ -142,7 +147,8 @@ final class ScriptEvents {
 
 	private static void useTick(LivingEntityUseItemEvent.Tick event) {
 		LivingEntity user = event.getEntity();
-		if (user.level().isClientSide) return;
+		// a state can have just stopped it
+		if (user.level().isClientSide || !user.isUsingItem()) return;
 		Frame frame = Triggers.ITEM_USE_TICK.frame(user);
 		if (frame == null) return;
 		frame.obj(Triggers.TICK_STACK.slot(), event.getItem());
@@ -225,6 +231,8 @@ final class ScriptEvents {
 			long now = victim.level().getGameTime();
 			((Combatant) victim).ucm$setFoughtAt(now);
 			((Combatant) attacker).ucm$setFoughtAt(now);
+			// snowballs and the like do no damage
+			if (event.getOriginalDamage() > event.getBlockedDamage() && !source.is(DamageTypes.THORNS)) Combo.hit(attacker);
 		}
 		Frame frame = Triggers.ENTITY_DAMAGED.frame(victim);
 		if (frame == null) return;

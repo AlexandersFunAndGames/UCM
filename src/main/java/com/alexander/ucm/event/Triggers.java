@@ -69,6 +69,9 @@ public final class Triggers {
 	public static final Trigger.Var HIT_TARGET = PROJECTILE_HIT.input("target", ValueType.ENTITY);
 	public static final Trigger.Var HIT_AT = PROJECTILE_HIT.input("at", ValueType.VEC3);
 
+	public static final Trigger COMBO_END = new Trigger(ValueType.LIVING);
+	public static final Trigger.Var COMBO_HITS = COMBO_END.input("hits", ValueType.NUMBER);
+
 	public static final Trigger STATE_START = Trigger.state(null);
 	public static final Trigger STATE_END = Trigger.state("expired");
 
@@ -93,6 +96,7 @@ public final class Triggers {
 		registry.accept(Constants.id("item_release"), ITEM_RELEASE);
 		registry.accept(Constants.id("projectile_shot"), PROJECTILE_SHOT);
 		registry.accept(Constants.id("projectile_hit"), PROJECTILE_HIT);
+		registry.accept(Constants.id("combo_end"), COMBO_END);
 		registry.accept(Constants.id("state_start"), STATE_START);
 		registry.accept(Constants.id("state_end"), STATE_END);
 		registry.accept(Constants.id("key_pressed"), KEY_PRESSED);

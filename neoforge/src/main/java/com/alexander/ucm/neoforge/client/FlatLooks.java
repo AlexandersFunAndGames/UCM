@@ -16,6 +16,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -150,6 +151,65 @@ final class FlatLooks {
 				for (WorldShapes.Corner corner : List.of(piece.a(), piece.b(), piece.c(), piece.d())) {
 					vertex(buffer, corner.pos().subtract(camera), corner.u(), corner.v(), color, light);
 				}
+			}
+			buffers.endBatch(type);
+		}
+	}
+
+	// cuts through the point that face the camera, pointed at both ends
+	static final class Slash extends WorldEffects.Shown {
+		private final Vec3 center;
+		// screen angles in radians, counted from the swing when there is one
+		private final float[] turns, lengths;
+		private final Vec3 swing;
+		private int light;
+
+		Slash(EffectFile.World layer, boolean held, int age, Vec3 at, EffectLife life) {
+			super(layer, held, age);
+			center = at;
+			swing = layer.spin() == EffectFile.World.Spin.SWING ? life.direction() : Vec3.ZERO;
+			RandomSource random = Minecraft.getInstance().level.random;
+			float first = switch (layer.spin()) {
+				case FIXED -> -layer.degrees() * Mth.DEG_TO_RAD;
+				case RANDOM -> random.nextFloat() * Mth.TWO_PI;
+				case SWING -> 0;
+			};
+			turns = new float[layer.count()];
+			lengths = new float[layer.count()];
+			for (int i = 0; i < turns.length; i++) {
+				boolean burst = turns.length > 1;
+				turns[i] = first + Mth.PI * i / turns.length + (burst ? (random.nextFloat() - 0.5F) * 0.4F : 0);
+				lengths[i] = layer.size() * (burst ? 1 - random.nextFloat() * 0.35F : 1);
+			}
+		}
+
+		@Override
+		void apply() {
+			light = light(layer, center);
+		}
+
+		@Override
+		void draw(Vec3 camera, MultiBufferSource.BufferSource buffers) {
+			Camera view = Minecraft.getInstance().gameRenderer.getMainCamera();
+			Vec3 right = new Vec3(view.getLeftVector()).reverse(), up = new Vec3(view.getUpVector()), middle = center.subtract(camera);
+			// closer to the camera, or half of it is inside the mob
+			middle = middle.scale(1 - Math.min(layer.size() * 0.4 / Math.max(middle.length(), 0.01), 0.5));
+			float base = (float) Mth.atan2(swing.dot(up), swing.dot(right));
+			// shoots out over fade_in, thins away over fade_out
+			boolean opening = seconds() < layer.fadeIn();
+			float out = opening ? seconds() / layer.fadeIn() : 1;
+			float half = layer.width() / 2 * (opening ? 1 : fade());
+			RenderType type = Trails.flat(layer.texture(), layer.blend());
+			VertexConsumer buffer = buffers.getBuffer(type);
+			int color = FastColor.ARGB32.color((int) (strength() * 255), layer.color());
+			for (int i = 0; i < turns.length; i++) {
+				float cos = Mth.cos(base + turns[i]), sin = Mth.sin(base + turns[i]);
+				Vec3 along = right.scale(cos).add(up.scale(sin)), across = up.scale(cos).subtract(right.scale(sin)).scale(half);
+				Vec3 tail = middle.subtract(along.scale(lengths[i] / 2)), head = tail.add(along.scale(lengths[i] * out)), waist = tail.lerp(head, 0.5);
+				vertex(buffer, tail, 0, 0.5F, color, light);
+				vertex(buffer, waist.add(across), 0.5F, 0, color, light);
+				vertex(buffer, head, 1, 0.5F, color, light);
+				vertex(buffer, waist.subtract(across), 0.5F, 1, color, light);
 			}
 			buffers.endBatch(type);
 		}

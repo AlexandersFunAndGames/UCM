@@ -80,6 +80,7 @@ public class UCMNeoForge {
 			registry.register(Constants.id("behaviors"), UCMAttachments.BEHAVIORS);
 			registry.register(Constants.id("effects"), UCMAttachments.EFFECTS);
 			registry.register(Constants.id("states"), UCMAttachments.STATES);
+			registry.register(Constants.id("combo"), UCMAttachments.COMBO);
 		});
 	}
 
