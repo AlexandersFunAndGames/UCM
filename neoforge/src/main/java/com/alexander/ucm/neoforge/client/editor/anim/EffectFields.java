@@ -7,6 +7,7 @@ import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.editor.IdSearch;
+import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
@@ -94,7 +95,7 @@ final class EffectFields {
 		values.addChild(new Label().setText(LANG + "passed"));
 		for (String name : names) {
 			Label label = new Label();
-			AnimationScreen.roll(label).setText(Component.literal(name));
+			Themes.roll(label).setText(Component.literal(name));
 			label.layout(l -> l.width(RowPanel.HELD_NAMES));
 			UIElement line = RowPanel.line();
 			line.addChild(label);
@@ -113,7 +114,7 @@ final class EffectFields {
 					put(name, typed(typed.trim()));
 				});
 				Button block = new Button();
-				AnimationScreen.roll(block);
+				Themes.roll(block);
 				block.setOnClick(e -> edit(name));
 				block.layout(l -> l.flex(1).height(14)).setId("value_block_" + name);
 				blocks.put(name, block);

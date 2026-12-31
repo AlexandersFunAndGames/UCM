@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.neoforge.client.editor.FormulaWindow;
+import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -63,7 +64,7 @@ final class NumberRow extends UIElement {
 		field.layout(l -> l.width(FIELD).flexShrink(0));
 		name(label);
 		popup.setDisplay(false);
-		addChildren(AnimationScreen.roll(name).layout(l -> l.width(nameWidth)), slider, popup, field);
+		addChildren(Themes.roll(name).layout(l -> l.width(nameWidth)), slider, popup, field);
 	}
 
 	NumberRow zero(Component word) {

@@ -52,6 +52,8 @@ final class PreviewMob implements Preview {
 	private Component problem;
 	@Nullable
 	private Map<Animation.Original, Supplier<JsonObject>> originals;
+	// stops reading the bones, the picker tiles only draw
+	boolean bare;
 
 	PreviewMob(EntityType<?> type, Level level, Drafts drafts) {
 		this.type = type;
@@ -165,8 +167,11 @@ final class PreviewMob implements Preview {
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		dispatcher.setRenderShadow(false);
 		try {
-			ClientAnimations.preview(entity.getId(), playing, drafts.tests,
-				() -> measure(animation, MobPose.of(entity, () -> dispatcher.render(entity, 0, 0, 0, 0, partialTick, pose, buffers, LightTexture.FULL_BRIGHT))));
+			Runnable render = () -> dispatcher.render(entity, 0, 0, 0, 0, partialTick, pose, buffers, LightTexture.FULL_BRIGHT);
+			ClientAnimations.preview(entity.getId(), playing, drafts.tests, () -> {
+				if (bare) render.run();
+				else measure(animation, MobPose.of(entity, render));
+			});
 		} catch (ReportedException e) {
 			Constants.LOGGER.warn("The animation editor can't draw a {}", EntityType.getKey(type), e);
 			posed.clear();

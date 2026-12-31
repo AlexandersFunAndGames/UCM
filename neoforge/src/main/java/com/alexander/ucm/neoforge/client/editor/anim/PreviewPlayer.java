@@ -69,6 +69,10 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	boolean threw;
 	@Nullable
 	HitboxRow cut;
+	// for the picker tiles, which only draw and hold their own items
+	boolean bare;
+	@Nullable
+	ItemStack main, off;
 
 	record Moment(float time, Blade blade) {
 	}
@@ -138,7 +142,7 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 				FirstPerson.drawing = null;
 				dispatcher.setRenderShadow(true);
 			}
-			if (firstPerson) return;
+			if (firstPerson || bare) return;
 			PlayerModel<AbstractClientPlayer> model = ((PlayerRenderer) dispatcher.<AbstractClientPlayer>getRenderer(this)).getModel();
 			drawn = animation;
 			measure(animation, under, model, ticks, pose.last().pose().mul(BladeSampler.ROOT, new Matrix4f()));
@@ -262,9 +266,10 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 	public ItemStack getItemBySlot(EquipmentSlot slot) {
 		// the super constructor calls this before self is set
 		if (self == null) return ItemStack.EMPTY;
-		if (slot == EquipmentSlot.OFFHAND) return HeldItem.off();
+		if (slot == EquipmentSlot.OFFHAND) return off == null ? HeldItem.off() : off;
 		if (slot != EquipmentSlot.MAINHAND) return self.getItemBySlot(slot);
-		return threw ? ItemStack.EMPTY : HeldItem.player();
+		if (threw) return ItemStack.EMPTY;
+		return main == null ? HeldItem.player() : main;
 	}
 
 	public Moves moves() {

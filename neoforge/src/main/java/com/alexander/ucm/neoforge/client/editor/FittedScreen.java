@@ -17,6 +17,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.UISurface;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
@@ -81,6 +83,10 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 			.layout(l -> l.left(Math.min(at.x, root.getSizeWidth() - widest)).top(at.y).width(widest));
 		root.addChild(opened);
 		menu = opened;
+		// or the button's tooltip covers its own menu
+		UIEventListener quiet = e -> e.hoverTooltips = HoverTooltips.empty();
+		button.addEventListener(UIEvents.HOVER_TOOLTIPS, quiet);
+		opened.setOnClose(() -> button.removeEventListener(UIEvents.HOVER_TOOLTIPS, quiet));
 		// Menu picks on mouse down, the release would land in the other window
 		opened.getNodeUIs().forEach((node, item) -> item.addEventListener(UIEvents.CLICK, e -> {
 			if (e.button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return;

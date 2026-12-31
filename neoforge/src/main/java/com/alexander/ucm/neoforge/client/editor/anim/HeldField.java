@@ -4,6 +4,7 @@ import com.alexander.ucm.anim.PlayRows;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
+import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
@@ -47,12 +48,12 @@ final class HeldField extends UIElement {
 		this.plain = plain;
 		layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
 		plain.layout(l -> l.width(0).flexGrow(1).minWidth(0));
-		AnimationScreen.roll(label).setText(LANG + name);
+		Themes.roll(label).setText(LANG + name);
 		label.layout(l -> {
 			if (plain instanceof Toggle) l.flex(3);
 			else l.width(RowPanel.HELD_NAMES);
 		});
-		AnimationScreen.roll(holds);
+		Themes.roll(holds);
 		holds.setOnClick(e -> {
 			if (hasBlock()) editBlock();
 			else menu(e);

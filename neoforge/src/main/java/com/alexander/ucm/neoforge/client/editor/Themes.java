@@ -10,7 +10,9 @@ import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.Stylesheet;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
@@ -21,7 +23,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Tuple;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class Themes {
 	private static final IGuiTexture RAISED = VanillaSpriteTexture.of("widget/button");
@@ -32,6 +36,10 @@ public final class Themes {
 		PLAY = icon(64, 32, 80, 32), PLAY_ON_BLUE = SpriteTexture.of(SHEET).setSprite(80, 32, 10, 10);
 	private static final IGuiTexture DARK_CHECK = Icons.CHECK.copy().setColor(EditorTheme.LIGHT.text);
 	public static final IGuiTexture CHECK = DynamicTexture.of(() -> EditorTheme.current() == EditorTheme.LIGHT ? DARK_CHECK : Icons.CHECK);
+	private record Shades(IGuiTexture white, IGuiTexture dark) {
+	}
+
+	private static final Map<String, Shades> SHADES = new HashMap<>();
 	public static final IGuiTexture PREVIOUS = sprite("previous"), NEXT = sprite("next");
 	public static final IGuiTexture DIM = new ColorRectTexture(0x80000000);
 
@@ -41,10 +49,16 @@ public final class Themes {
 		return DynamicTexture.of(() -> EditorTheme.current() == EditorTheme.LIGHT ? dark : white);
 	}
 
-	private static IGuiTexture sprite(String name) {
-		VanillaSpriteTexture white = VanillaSpriteTexture.of(Constants.id("editor/" + name));
-		IGuiTexture dark = white.copy().setColor(EditorTheme.LIGHT.text);
-		return DynamicTexture.of(() -> EditorTheme.current() == EditorTheme.LIGHT ? dark : white);
+	public static IGuiTexture sprite(String name) {
+		return DynamicTexture.of(() -> shade(name, EditorTheme.current() == EditorTheme.LIGHT));
+	}
+
+	public static IGuiTexture shade(String name, boolean dark) {
+		Shades shades = SHADES.computeIfAbsent(name, n -> {
+			VanillaSpriteTexture white = VanillaSpriteTexture.of(Constants.id("editor/" + n));
+			return new Shades(white, white.copy().setColor(EditorTheme.LIGHT.text));
+		});
+		return dark ? shades.dark() : shades.white();
 	}
 
 	public static ModularUI ui(UIElement root) {
@@ -80,6 +94,18 @@ public final class Themes {
 
 	private static List<Stylesheet> sheets() {
 		return EditorTheme.current().sheets.stream().map(StylesheetManager.INSTANCE::getStylesheetSafe).toList();
+	}
+
+	public static <T extends TextElement> T roll(T text) {
+		text.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false);
+		text.layout(l -> l.flexShrink(1).minWidth(0));
+		return text;
+	}
+
+	public static void roll(Button button) {
+		button.layout(l -> l.minWidth(0));
+		button.text.layout(l -> l.flex(1));
+		roll(button.text);
 	}
 
 	public static void mark(Button button, boolean on) {

@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.editor.anim.FlatView;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
@@ -48,20 +49,25 @@ final class AxisGizmo extends UIElement {
 			positive = way.get(axis) > 0;
 			setId("view_" + view.name().toLowerCase(Locale.ROOT));
 			layout(l -> l.positionType(TaffyPosition.ABSOLUTE).width(BALL).height(BALL));
-			style(s -> s.tooltips(Component.translatable(Views.name(view))));
 		}
 	}
 
 	AxisGizmo(Views views) {
 		this.views = views;
 		layout(l -> l.width(SIZE).height(SIZE));
-		for (FlatView view : FlatView.values()) balls.add(new Ball(view));
+		for (FlatView view : FlatView.values()) {
+			Ball ball = new Ball(view);
+			// the ball facing you names the other side
+			ball.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> e.hoverTooltips =
+				new HoverTooltips(List.of(Component.translatable(Views.name(views.next(view)))), null, null, null));
+			balls.add(ball);
+		}
 		balls.forEach(this::addChild);
 		order.addAll(balls);
 		addEventListener(UIEvents.MOUSE_DOWN, this::press);
 		addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::drag);
 		addEventListener(UIEvents.DRAG_END, e -> {
-			if (!moved && pressed != null) views.show(pressed.view);
+			if (!moved && pressed != null) views.look(pressed.view);
 		});
 	}
 

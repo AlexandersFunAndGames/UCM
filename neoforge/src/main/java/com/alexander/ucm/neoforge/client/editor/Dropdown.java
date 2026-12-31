@@ -1,6 +1,5 @@
 package com.alexander.ucm.neoforge.client.editor;
 
-import com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
@@ -12,12 +11,18 @@ public class Dropdown<T> extends Selector<T> {
 	// 0 keeps the list as wide as the head
 	public float listWidth;
 
+	public Dropdown() {
+		// the border already covers 2 px of it
+		listView.layout(l -> l.paddingHorizontal(4));
+		scrollerView.viewPort.layout(l -> l.paddingHorizontal(4));
+	}
+
 	// long names roll inside the box instead of drawing past it
 	@Override
 	public Selector<T> setCandidateUIProvider(UIElementProvider<T> provider) {
 		return super.setCandidateUIProvider(value -> {
 			UIElement ui = provider.apply(value);
-			if (ui instanceof TextElement text) AnimationScreen.roll(text);
+			if (ui instanceof TextElement text) Themes.roll(text);
 			return ui;
 		});
 	}

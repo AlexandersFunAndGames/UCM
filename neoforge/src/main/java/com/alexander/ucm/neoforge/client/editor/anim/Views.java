@@ -45,7 +45,11 @@ final class Views {
 	}
 
 	void look(FlatView picked) {
-		show(FlatView.next(flat, picked));
+		show(next(picked));
+	}
+
+	FlatView next(FlatView picked) {
+		return FlatView.next(flat, picked);
 	}
 
 	void show(FlatView picked) {
@@ -104,7 +108,7 @@ final class Views {
 
 	void menu(UIEvent event) {
 		TreeBuilder.Menu items = TreeBuilder.Menu.start();
-		for (FlatView picked : PICKED) items.leaf(name(FlatView.next(flat, picked)), () -> look(picked));
+		for (FlatView picked : PICKED) items.leaf(name(next(picked)), () -> look(picked));
 		items.leaf("ucm.animator.view.frame", view::frame)
 			.leaf("ucm.animator.view.reset", view::reset)
 			.crossLine()
@@ -125,6 +129,10 @@ final class Views {
 		root.addChild(built.layout(l -> l.left(at.x).top(at.y)));
 		menu = built;
 		return built;
+	}
+
+	boolean menuOpen() {
+		return menu != null;
 	}
 
 	boolean pressed(int key) {

@@ -67,7 +67,7 @@ final class ComboPreview {
 			.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(12)).setDisplay(false);
 	}
 
-	private static Component title(List<Attack> path) {
+	static Component title(List<Attack> path) {
 		if (path == null || path.isEmpty()) return Component.translatable("ucm.animator.combo.off");
 		return ComponentUtils.formatList(path, Component.literal(" > "), ComboPreview::attackName);
 	}
@@ -102,7 +102,7 @@ final class ComboPreview {
 			picker.setCandidates(Stream.concat(Stream.of(List.<Attack>of()), found.stream()).toList());
 			picker.setSelected(combo, false);
 			// room for the list padding and scrollbar
-			int longest = found.stream().mapToInt(path -> Minecraft.getInstance().font.width(title(path))).max().orElse(0) + 16;
+			int longest = found.stream().mapToInt(path -> Minecraft.getInstance().font.width(title(path))).max().orElse(0) + 20;
 			picker.listWidth = Math.min(longest, 300);
 		}
 		row.setDisplay(!found.isEmpty());

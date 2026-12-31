@@ -35,8 +35,8 @@ final class HingePanel extends UIElement {
 		move.style(s -> s.tooltips(Component.translatable("ucm.animator.hinge.move.tooltip"))).layout(l -> l.width(34));
 		bake.setText("ucm.animator.hinge.bake").setOnClick(e -> hinges.bake(KeyState.isShiftDown())).layout(l -> l.widthPercent(100));
 		AnimationScreen.wrap(on);
-		AnimationScreen.roll(move);
-		AnimationScreen.roll(bake);
+		Themes.roll(move);
+		Themes.roll(bake);
 		pose.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		pose.setText("ucm.animator.hinge.pose").layout(l -> l.widthPercent(100));
 		settings.layout(l -> l.widthPercent(100).gapAll(3)).addChildren(row("point", 36, points, move), row("along", 72, along), row("still", 72, still), bake, pose);
@@ -44,7 +44,7 @@ final class HingePanel extends UIElement {
 	}
 
 	private static UIElement row(String name, int width, UIElement... parts) {
-		UIElement label = AnimationScreen.roll(new Label()).setText("ucm.animator.hinge." + name).layout(l -> l.width(width));
+		UIElement label = Themes.roll(new Label()).setText("ucm.animator.hinge." + name).layout(l -> l.width(width));
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3))
 			.addChild(label).addChildren(parts);
 	}

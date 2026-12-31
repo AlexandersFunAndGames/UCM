@@ -1,68 +1,75 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.alexander.ucm.attack.Attack;
+import com.alexander.ucm.attack.Attacks;
+import com.alexander.ucm.editor.anim.AnimationUses;
 import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.editor.EditorScreen;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.FileMenu;
 import com.alexander.ucm.neoforge.client.editor.Themes;
+import com.alexander.ucm.neoforge.client.move.ClientAttacks;
+import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.TaffyPosition;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
-final class Picker extends SearchList {
+final class Picker extends Browser {
 	private static final Pattern NAME = Pattern.compile("(?=.{1,64}$)[a-z0-9_-]+(\\.[a-z0-9_-]+)*");
-
-	private enum Filter {
-		ALL, ATTACKS, ANIMATIONS
-	}
 
 	private final AnimationScreen screen;
 	private final Drafts drafts;
-	private final UIElement tabs = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(2));
-	private final Map<Filter, Button> filters = new EnumMap<>(Filter.class);
-	private Filter filter = Filter.ALL;
 	private final Button previous = new Button(), next = new Button(), create = new Button(), duplicate = new Button(), delete = new Button();
-	private final Map<Button, ResourceLocation> toggles = new HashMap<>();
-	private int mobRows;
+	private final WeaponNames weapons = new WeaponNames();
+	private final TileModels models;
 	private List<Entry> entries = List.of();
+	@Nullable
+	private AnimationUses uses;
+	// the attacks the uses came from
+	@Nullable
+	private Attacks usedIn;
+	private final Map<EntityType<?>, Map<Entry, String>> searchText = new HashMap<>();
 
 	Picker(AnimationScreen screen, Drafts drafts) {
+		super(96, 104, 90, 170);
 		this.screen = screen;
 		this.drafts = drafts;
+		models = new TileModels(screen, drafts);
 		button.layout(l -> l.flex(1).minWidth(24).maxWidth(260));
 		previous.noText().addPreIcon(Themes.PREVIOUS).setOnClick(e -> step(-1)).style(s -> s.tooltips(Component.translatable("ucm.animator.previous")));
 		next.noText().addPreIcon(Themes.NEXT).setOnClick(e -> step(1)).style(s -> s.tooltips(Component.translatable("ucm.animator.next")));
-		layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2)).addChildren(button, previous, next, screen.along.count);
+		layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2)).addChildren(button, previous, next);
 		button.style(s -> s.tooltips(Component.translatable("ucm.animator.search.tooltip")));
-		for (Filter each : Filter.values()) {
-			String key = "ucm.animator.filter." + each.name().toLowerCase(Locale.ROOT);
-			Button tab = new Button();
-			tab.setText(key).setOnClick(e -> filter(each)).style(s -> s.tooltips(Component.translatable(key + ".tooltip")));
-			tab.layout(l -> l.flexGrow(1));
-			filters.put(each, tab);
-			tabs.addChild(tab);
-		}
-		filter(Filter.ALL);
-		list.addChildAt(tabs, 1);
 		create.setOnClick(e -> {
 			hide();
 			askName();
@@ -77,21 +84,15 @@ final class Picker extends SearchList {
 		});
 		create.layout(l -> l.flexGrow(1));
 		duplicate.layout(l -> l.flexGrow(1));
-		list.addChild(new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(2)).addChildren(create, duplicate, delete));
 		Button blockbench = new Button();
 		blockbench.setText("ucm.import.button").setOnClick(e -> {
 			hide();
 			screen.importBlockbench();
-		}).layout(l -> l.widthPercent(100));
-		list.addChild(blockbench);
-	}
-
-	private void filter(Filter picked) {
-		filter = picked;
-		filters.forEach((each, tab) -> Themes.mark(tab, each == picked));
-		if (!isOpen()) return;
-		refill();
-		search.focus();
+		});
+		button(create);
+		button(duplicate);
+		button(delete);
+		button(blockbench);
 	}
 
 	void refreshAlong() {
@@ -133,8 +134,9 @@ final class Picker extends SearchList {
 
 	void entries(List<Entry> found) {
 		entries = found;
+		forget();
 		create.setText("ucm.animator.new");
-		if (isOpen()) refill();
+		if (isOpen()) reload();
 	}
 
 	List<Entry> entries() {
@@ -155,73 +157,193 @@ final class Picker extends SearchList {
 	protected void fill() {
 		duplicate.setActive(screen.clip() != null);
 		delete.setDisplay(screen.entry() != null && screen.canDelete(screen.entry()));
-		toggles.clear();
-		tabs.setDisplay(hasTabs());
-		rows(entries, screen.mob());
-		if (screen.mob() != null && search.getText().isBlank() && filter != Filter.ATTACKS && drafts.originals().isEmpty())
-			note("ucm.animator.native.none");
-		if (screen.mob() != null || search.getText().isBlank()) return;
-		mobRows = 0;
+		super.fill();
+	}
+
+	@Override
+	protected void frame() {
+		models.frame();
+	}
+
+	@Override
+	void hide() {
+		super.hide();
+		models.clear();
+		forget();
+	}
+
+	private void forget() {
+		uses = null;
+		weapons.clear();
+		searchText.clear();
+	}
+
+	@Override
+	public void screenTick() {
+		if (uses != null && usedIn != ClientAttacks.attacks()) entries(entries);
+		super.screenTick();
+	}
+
+	@Override
+	protected List<Category> categories() {
+		return screen.mob() == null ? playerCategories() : mobCategories();
+	}
+
+	private List<Category> mobCategories() {
+		List<Category> categories = new ArrayList<>();
+		categories.add(mobCategory(ALL, Component.translatable("ucm.animator.browser.all"), entry -> true));
+		categories.add(mobCategory("attacks", Component.translatable("ucm.animator.group.mob"), entry -> entry.goal() != null));
+		categories.add(mobCategory("animations", Component.translatable("ucm.animator.group.animations"), Entry::loose));
+		entries.stream().filter(entry -> entry.goal() == null && !entry.loose()).findFirst().ifPresent(first ->
+			categories.add(mobCategory("native", first.group(), entry -> entry.goal() == null && !entry.loose())));
+		return categories;
+	}
+
+	private Category mobCategory(String key, Component name, Predicate<Entry> shown) {
+		return new Category(key, name, () -> entries.stream().filter(shown).map(entry -> tile(entry, screen.mob(), null, null)).toList());
+	}
+
+	private List<Category> playerCategories() {
+		if (uses == null) {
+			usedIn = ClientAttacks.attacks();
+			uses = AnimationUses.of(usedIn.attacks().values(), entries.stream().map(Entry::id).toList());
+		}
+		Map<ResourceLocation, Entry> byId = entries.stream().collect(Collectors.toMap(Entry::id, Function.identity()));
+		List<Category> categories = new ArrayList<>();
+		categories.add(new Category(ALL, Component.translatable("ucm.animator.browser.all"), this::all));
+
+		if (!uses.weapons().isEmpty()) categories.add(Category.heading(Component.translatable("ucm.animator.browser.weapons")));
+		if (uses.weapons().containsKey(Optional.<Weapon.Items>empty()))
+			categories.add(weaponCategory("weapon_any", Component.translatable("ucm.animator.browser.any"), null));
+		uses.weapons().keySet().stream().flatMap(Optional::stream)
+			.sorted(Comparator.comparing((Weapon.Items asked) -> weapons.name(asked).getString()))
+			.forEach(asked -> categories.add(weaponCategory("weapon_" + WeaponNames.key(asked), weapons.name(asked), asked)));
+
+		if (!uses.combos().isEmpty()) categories.add(Category.heading(Component.translatable("ucm.animator.browser.combos")));
+		for (List<Attack> combo : uses.combos()) {
+			String key = "combo_" + combo.stream().map(attack -> attack.id().toString()).collect(Collectors.joining(">"));
+			categories.add(new Category(key, ComboPreview.title(combo), null, 6, () -> combo.stream()
+				.map(attack -> tile(byId.get(attack.animation().animation()), null, attack, attack.holding())).toList()));
+		}
+
+		categories.add(new Category("unused", Component.translatable("ucm.animator.browser.unused"),
+			() -> entries.stream().filter(entry -> !uses.attacks().containsKey(entry.id())).map(this::tile).toList()));
+
+		if (uses.packs().size() > 1) {
+			categories.add(Category.heading(Component.translatable("ucm.animator.browser.packs")));
+			uses.packs().forEach((pack, ids) -> categories.add(new Category("pack_" + pack, Component.literal(pack), null, 6,
+				() -> ids.stream().map(byId::get).map(this::tile).toList())));
+		}
+		return categories;
+	}
+
+	private Category weaponCategory(String key, Component name, @Nullable Weapon.Items asked) {
+		ItemStack icon = asked == null ? null : weapons.items(asked).stream().findFirst().orElse(null);
+		Set<ResourceLocation> ids = uses.weapons().get(Optional.ofNullable(asked));
+		return new Category(key, name, icon, 6, () -> entries.stream().filter(entry -> ids.contains(entry.id())).map(entry -> {
+			Attack attack = uses.attacks().get(entry.id()).stream().filter(each -> Objects.equals(each.holding(), asked)).findFirst().orElseThrow();
+			return tile(entry, null, attack, asked);
+		}).toList());
+	}
+
+	// a search also finds the mobs' attacks
+	private List<Tile> all() {
+		List<Tile> tiles = new ArrayList<>(entries.stream().map(this::tile).toList());
+		if (search.getText().isBlank()) return tiles;
 		EditorClient.mobAttacks.stream().flatMap(attack -> attack.types().stream()).distinct().filter(Who::isMob)
 			.sorted(Comparator.comparing(mob -> mob.getDescription().getString()))
-			.forEach(mob -> rows(Entry.attacks(mob, EditorClient.mobAttacks, drafts), mob));
-		if (mobRows > MOST) note("ucm.animator.search.more");
+			.forEach(mob -> Entry.attacks(mob, EditorClient.mobAttacks, drafts).forEach(entry -> tiles.add(tile(entry, mob, null, null))));
+		return tiles;
 	}
 
-	private boolean hasTabs() {
-		return screen.mob() != null || !search.getText().isBlank();
+	private Tile tile(Entry entry) {
+		Attack attack = uses.attacks().containsKey(entry.id()) ? uses.attacks().get(entry.id()).getFirst() : null;
+		return tile(entry, null, attack, attack == null ? null : attack.holding());
 	}
 
-	private void rows(List<Entry> found, @Nullable EntityType<?> mob) {
-		Filter shown = hasTabs() ? filter : Filter.ALL;
-		Component group = null;
-		for (Entry entry : found) {
-			boolean attack = entry.goal() != null;
-			if (shown == (attack ? Filter.ANIMATIONS : Filter.ATTACKS) || !finds(entry, mob)) continue;
-			if (mob != screen.mob() && ++mobRows > MOST) continue;
-			Component header = mob == screen.mob() ? entry.group() : mob.getDescription();
-			if (!header.equals(group)) header(header);
-			group = header;
-			Component label = label(found, entry);
-			Component name = screen.unsaved(entry) ? Component.translatable("ucm.animator.unsaved.mark", label) : label;
-			UIElement row = row(name, entry.id().toString(), entry.equals(screen.entry()), entry.phase() == null ? 8 : 18, () -> {
-				screen.pick(mob);
-				screen.open(entry);
-			});
-			if (mob == screen.mob()) row.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-				if (e.button != 1 || !screen.canDelete(entry)) return;
-				hide();
-				FileMenu.open(screen.getModularUI(), e, TreeBuilder.Menu.start().leaf("ucm.editor.file.delete", () -> screen.delete(entry)));
-			});
-			if (mob == screen.mob() && (screen.entry() == null || !entry.id().equals(screen.entry().id()))) row.addChild(toggle(entry.id()));
+	// the attack and weapon are only for player animations
+	private Tile tile(Entry entry, @Nullable EntityType<?> mob, @Nullable Attack attack, @Nullable Weapon.Items asked) {
+		ResourceLocation id = entry.id();
+		boolean here = mob == screen.mob();
+		Component name = mob == null || entry.goal() != null || entry.loose() ? Component.literal(id.getPath()) : entry.label();
+		if (here && screen.unsaved(entry)) name = Component.translatable("ucm.animator.unsaved.mark", name);
+		Component line;
+		if (!here) line = Component.translatable("ucm.animator.attack", mob.getDescription(), entry.title());
+		else if (attack != null && attack.name() != null) line = attack.name();
+		else if (asked != null) line = weapons.name(asked);
+		else if (attack != null) line = Component.literal(attack.id().getPath());
+		else if (entry.goal() != null) line = entry.title();
+		else line = entry.loose() ? Component.literal(id.getNamespace()) : entry.group();
+		float speed = attack != null && attack.animation() != null && attack.animation().animation().equals(id) ? attack.animation().speed() : 1;
+		Consumer<UIEvent> menu = !here ? null : e -> {
+			if (!screen.canDelete(entry)) return;
+			hide();
+			FileMenu.open(screen.getModularUI(), e, TreeBuilder.Menu.start().leaf("ucm.editor.file.delete", () -> screen.delete(entry)));
+		};
+		return new Tile(id.toString(), name, line, searched(entry, mob), here && entry.equals(screen.entry()), () -> {
+			ItemStack main = mob == null ? held(asked) : ItemStack.EMPTY;
+			ItemStack off = mob == null ? offhand(main, attack) : ItemStack.EMPTY;
+			UIElement picture = models.picture(id, mob, main, off, speed);
+			if (here && (screen.entry() == null || !id.equals(screen.entry().id()))) picture.addChild(toggle(id));
+			return picture;
+		}, () -> {
+			screen.pick(mob);
+			screen.open(entry);
+		}, menu);
+	}
+
+	// the picked item if the attack takes it, or else one that it does
+	private ItemStack held(@Nullable Weapon.Items asked) {
+		ItemStack picked = HeldItem.player();
+		if (asked == null || asked.matches(picked)) return picked;
+		return weapons.items(asked).stream().findFirst().orElse(picked);
+	}
+
+	private ItemStack offhand(ItemStack main, @Nullable Attack attack) {
+		ItemStack own = Minecraft.getInstance().player.getOffhandItem();
+		if (attack != null && attack.offhand() != null)
+			return attack.offhand().matches(own) ? own : weapons.items(attack.offhand()).stream().findFirst().orElse(own);
+		Weapon used = ClientMoves.moves().weapon(main, own);
+		return used != null && used.twoHanded() ? ItemStack.EMPTY : own;
+	}
+
+	private String searched(Entry entry, @Nullable EntityType<?> mob) {
+		if (search.getText().isBlank()) return "";
+		return searchText.computeIfAbsent(mob, m -> new HashMap<>()).computeIfAbsent(entry, e -> searchable(e, mob));
+	}
+
+	private String searchable(Entry entry, @Nullable EntityType<?> mob) {
+		StringBuilder text = new StringBuilder(entry.group().getString() + " " + entry.title().getString() + " " + entry.id());
+		if (entry.goal() != null) text.append(' ').append(entry.goal().goal()).append(' ').append(mob.getDescription().getString())
+			.append(' ').append(EntityType.getKey(mob));
+		if (mob == null) {
+			for (Attack attack : uses.attacks().getOrDefault(entry.id(), List.of())) {
+				text.append(' ').append(attack.id());
+				if (attack.name() != null) text.append(' ').append(attack.name().getString());
+				if (attack.holding() != null) text.append(' ').append(weapons.searched(attack.holding()));
+			}
+			for (List<Attack> combo : uses.combos()) {
+				if (AnimationUses.played(combo).contains(entry.id())) text.append(' ').append(ComboPreview.title(combo).getString());
+			}
 		}
+		return text.toString().toLowerCase(Locale.ROOT);
 	}
 
 	private Button toggle(ResourceLocation id) {
 		Button toggle = new Button();
+		toggle.setId("along");
 		toggle.noText().addPreIcon(DynamicTexture.of(() -> screen.along.has(id) && EditorTheme.current() == EditorTheme.LIGHT ? Themes.PLAY_ON_BLUE : Themes.PLAY))
 			.setOnClick(e -> {
 				screen.along.flip(id);
-				toggles.forEach((each, of) -> Themes.mark(each, screen.along.has(of)));
 				screen.refreshValues();
 				search.focus();
 			}).style(s -> s.tooltips(Component.translatable("ucm.animator.along"), Component.translatable("ucm.animator.along.tooltip")));
-		toggle.layout(l -> l.width(12).height(12).paddingAll(1));
+		// or the tile under it gets picked
+		toggle.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
+		toggle.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(1).top(1).width(12).height(12).paddingAll(1));
 		Themes.mark(toggle, screen.along.has(id));
-		toggles.put(toggle, id);
+		// the other tiles with this animation follow
+		toggle.addEventListener(UIEvents.TICK, e -> Themes.mark(toggle, screen.along.has(id)));
 		return toggle;
-	}
-
-	private Component label(List<Entry> found, Entry entry) {
-		Component label = entry.label();
-		boolean ambiguous = found.stream().anyMatch(other -> !other.namespace().equals(entry.namespace()) &&
-			other.group().equals(entry.group()) && other.label().equals(label));
-		return ambiguous ? Component.translatable("ucm.animator.namespace", label, entry.namespace()) : label;
-	}
-
-	private boolean finds(Entry entry, @Nullable EntityType<?> mob) {
-		String text = entry.group().getString() + " " + entry.title().getString() + " " + entry.id();
-		if (entry.goal() != null) text += " " + entry.goal().goal() + " " + mob.getDescription().getString() + " " + EntityType.getKey(mob);
-		return matches(text);
 	}
 }

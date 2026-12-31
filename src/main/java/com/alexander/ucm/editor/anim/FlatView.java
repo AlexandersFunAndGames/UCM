@@ -16,7 +16,7 @@ public enum FlatView {
 	}
 
 	public static FlatView next(@Nullable FlatView now, FlatView picked) {
-		return now == picked ? values()[picked.ordinal() + 1] : picked;
+		return now == picked ? values()[picked.ordinal() ^ 1] : picked;
 	}
 
 	// from the middle of the scene to a camera turned this way

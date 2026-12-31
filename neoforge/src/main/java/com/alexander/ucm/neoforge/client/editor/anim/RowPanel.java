@@ -49,7 +49,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-import static com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen.roll;
+import static com.alexander.ucm.neoforge.client.editor.Themes.roll;
 
 final class RowPanel extends UIElement {
 	private static final String LANG = "ucm.animator.rows.";

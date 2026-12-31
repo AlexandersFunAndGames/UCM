@@ -56,6 +56,7 @@ final class Aim extends MoveHandle {
 			.anyMatch(bone -> clip.hasFormula(bone, Kind.ROTATION) || clip.hasFormula(bone, Kind.POSITION));
 		Themes.mark(button, on && !formula);
 		button.setActive(!formula && screen.canEdit()).setDisplay(canShow());
+		button.getChildren().getFirst().style(s -> s.color(button.isActive() ? -1 : 0x60FFFFFF));
 		button.style(s -> s.tooltips(Component.translatable("ucm.animator.blade"),
 			Component.translatable(formula ? "ucm.animator.blade.formula" : "ucm.animator.blade.tooltip")));
 	}

@@ -30,7 +30,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
@@ -181,18 +180,6 @@ public class AnimationScreen extends FittedScreen {
 
 	static UIElement row() {
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4));
-	}
-
-	public static <T extends TextElement> T roll(T text) {
-		text.textStyle(s -> s.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false);
-		text.layout(l -> l.flexShrink(1).minWidth(0));
-		return text;
-	}
-
-	static void roll(Button button) {
-		button.layout(l -> l.minWidth(0));
-		button.text.layout(l -> l.flex(1));
-		roll(button.text);
 	}
 
 	static void wrap(Toggle toggle) {
@@ -686,7 +673,10 @@ public class AnimationScreen extends FittedScreen {
 		boolean unsaved = !drafts.unsaved().isEmpty();
 		status.setText(message != null ? message : stage.status(unsaved));
 		if (entry == null) picker.name(Component.translatable(mob() == null ? "ucm.animator.none" : "ucm.animator.none.mob"));
-		else picker.name(Component.translatable(dirty ? "ucm.animator.open.unsaved" : "ucm.animator.open", entry.group(), entry.title()));
+		else {
+			Component name = entry.loose() ? Component.literal(entry.id().getPath()) : Component.translatable("ucm.animator.open", entry.group(), entry.title());
+			picker.name(dirty ? Component.translatable("ucm.animator.unsaved.mark", name) : name);
+		}
 		save.setActive(unsaved && !saving.busy());
 		save.style(s -> s.tooltips(Component.literal("Ctrl+S"), Component.translatable("ucm.animator.save.pack", PackPicker.name(EditorClient.pack, false))));
 		undo.setActive(history.canUndo());
@@ -785,6 +775,7 @@ public class AnimationScreen extends FittedScreen {
 	@Override
 	protected void gone() {
 		if (EditorClient.listener == this) EditorClient.listener = null;
+		Popup.close();
 		playback.hush();
 		if (!discarded) EditorClient.DRAFTS.addAll(drafts.unsaved());
 		EditorClient.HISTORY.addAll(drafts.history(discarded));

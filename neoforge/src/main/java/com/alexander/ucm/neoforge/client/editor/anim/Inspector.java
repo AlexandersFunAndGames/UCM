@@ -41,7 +41,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static com.alexander.ucm.neoforge.client.editor.anim.AnimationScreen.roll;
+import static com.alexander.ucm.neoforge.client.editor.Themes.roll;
 
 final class Inspector extends UIElement {
 	private static final String[] AXES = {"X", "Y", "Z"};

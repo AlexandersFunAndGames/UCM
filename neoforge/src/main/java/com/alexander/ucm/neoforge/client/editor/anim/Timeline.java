@@ -114,6 +114,7 @@ final class Timeline extends UIElement {
 		if (screen.clip() == null) return;
 		sort();
 		widen();
+		screen.along.build(rows, this);
 		rowLanes.build(rows);
 		row(null, null);
 		boolean moved = reveal();
@@ -145,7 +146,7 @@ final class Timeline extends UIElement {
 	}
 
 	private void widen() {
-		int widest = rowLanes.widest();
+		int widest = Math.max(rowLanes.widest(), screen.along.widest());
 		if (screen.mob() != null && !folders.isEmpty()) {
 			Minecraft mc = Minecraft.getInstance();
 			widest = Math.max(widest, bones.stream().mapToInt(bone -> indent(bone) + mc.font.width(text(Preview.name(bone).copy())) + 3)
@@ -190,7 +191,7 @@ final class Timeline extends UIElement {
 	void showPhases() {
 		phases.setDisplay(!screen.bands().isEmpty());
 		phaseNames.style(s -> s.tooltips(Component.translatable("ucm.animator.phases.words"), Component.translatable("ucm.animator.phases.mob")));
-		if (rowLanes.outdated()) rebuild();
+		if (screen.along.outdated() || rowLanes.outdated()) rebuild();
 		rowLanes.refresh();
 	}
 

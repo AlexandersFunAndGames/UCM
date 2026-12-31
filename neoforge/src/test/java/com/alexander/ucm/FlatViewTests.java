@@ -15,6 +15,7 @@ class FlatViewTests {
 		assertEquals(FlatView.FRONT, FlatView.next(FlatView.BACK, FlatView.FRONT));
 		assertEquals(FlatView.BOTTOM, FlatView.next(FlatView.TOP, FlatView.TOP));
 		assertEquals(FlatView.SIDE, FlatView.next(FlatView.TOP, FlatView.SIDE));
+		assertEquals(FlatView.SIDE, FlatView.next(FlatView.OTHER_SIDE, FlatView.OTHER_SIDE));
 	}
 
 	@Test

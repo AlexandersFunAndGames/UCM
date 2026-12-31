@@ -8,6 +8,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -20,12 +21,34 @@ public final class Combos {
 
 	// longest first, only the ones that play the animation
 	public static List<List<Attack>> through(Collection<Attack> attacks, Predicate<Attack> playable, ResourceLocation animation) {
-		Set<Attack> linked = new LinkedHashSet<>(attacks.stream().filter(attack -> playable.test(attack) && plays(attack, animation)).toList());
+		Set<Attack> linked = linked(attacks, attacks.stream().filter(attack -> playable.test(attack) && plays(attack, animation)).toList());
+		return paths(linked, playable, path -> path.stream().anyMatch(attack -> plays(attack, animation)));
+	}
+
+	// every group of linked attacks gets its own cap, or one big group hides the rest
+	public static List<List<Attack>> all(Collection<Attack> attacks, Predicate<Attack> playable) {
+		List<List<Attack>> found = new ArrayList<>();
+		Set<Attack> seen = new HashSet<>();
+		for (Attack attack : attacks) {
+			if (seen.contains(attack)) continue;
+			Set<Attack> linked = linked(attacks, List.of(attack));
+			seen.addAll(linked);
+			found.addAll(paths(linked, playable, path -> true));
+		}
+		return found;
+	}
+
+	private static Set<Attack> linked(Collection<Attack> attacks, List<Attack> from) {
+		Set<Attack> linked = new LinkedHashSet<>(from);
 		while (linked.addAll(attacks.stream().filter(attack -> linked.stream().anyMatch(other -> follows(attack, other) || follows(other, attack))).toList())) ;
+		return linked;
+	}
+
+	private static List<List<Attack>> paths(Set<Attack> linked, Predicate<Attack> playable, Predicate<List<Attack>> wanted) {
 		Set<List<Attack>> paths = new LinkedHashSet<>();
 		int[] steps = {MAX_STEPS};
 		for (Attack attack : linked) {
-			if (attack.after().isEmpty()) follow(linked, new ArrayList<>(List.of(attack)), playable, animation, paths, steps);
+			if (attack.after().isEmpty()) follow(linked, new ArrayList<>(List.of(attack)), playable, wanted, paths, steps);
 		}
 		return paths.stream()
 			.sorted(Comparator.comparingInt((List<Attack> path) -> path.size()).reversed())
@@ -47,7 +70,7 @@ public final class Combos {
 		return next.after().stream().anyMatch(after -> after.attack().equals(attack.id()));
 	}
 
-	private static void follow(Collection<Attack> attacks, List<Attack> path, Predicate<Attack> playable, ResourceLocation animation,
+	private static void follow(Collection<Attack> attacks, List<Attack> path, Predicate<Attack> playable, Predicate<List<Attack>> wanted,
 		Set<List<Attack>> paths, int[] steps) {
 		boolean followed = false;
 		for (Attack next : attacks) {
@@ -55,12 +78,12 @@ public final class Combos {
 			if (steps[0]-- <= 0) return;
 			followed = true;
 			path.add(next);
-			follow(attacks, path, playable, animation, paths, steps);
+			follow(attacks, path, playable, wanted, paths, steps);
 			path.removeLast();
 		}
 		if (followed) return;
 		List<Attack> found = path.stream().filter(playable).toList();
-		if (found.size() > 1 && found.stream().anyMatch(attack -> plays(attack, animation))) paths.add(found);
+		if (found.size() > 1 && wanted.test(found)) paths.add(found);
 	}
 
 	// ticks until the next one takes over, or until the animation ends

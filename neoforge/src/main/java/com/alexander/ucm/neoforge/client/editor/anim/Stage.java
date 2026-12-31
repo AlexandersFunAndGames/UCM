@@ -1,18 +1,18 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
-import com.alexander.ucm.Constants;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorBorderTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
+import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.mojang.blaze3d.platform.Lighting;
@@ -68,6 +68,9 @@ final class Stage extends UIElement {
 		target = new TargetPanel(screen, thirdPerson);
 		view = iconButton(icon(() -> "view_" + viewName(), () -> false), e -> viewMenu());
 		view.setId("view_mode");
+		view.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
+			if (thirdPerson.views.menuOpen()) e.hoverTooltips = HoverTooltips.empty();
+		});
 		blade = iconButton(icon(() -> "blade", () -> thirdPerson.aim.isOn()), e -> {
 			thirdPerson.aim.flip();
 			thirdPerson.aim.refresh((Button) e.currentElement);
@@ -95,11 +98,8 @@ final class Stage extends UIElement {
 	}
 
 	static IGuiTexture icon(Supplier<String> name, BooleanSupplier on) {
-		return DynamicTexture.of(() -> {
-			VanillaSpriteTexture sprite = VanillaSpriteTexture.of(Constants.id("editor/" + name.get()));
-			// marked buttons are dark enough for white in the light theme too
-			return EditorTheme.current() == EditorTheme.LIGHT && !on.getAsBoolean() ? sprite.setColor(EditorTheme.LIGHT.text) : sprite;
-		});
+		// marked buttons are dark enough for white in the light theme too
+		return DynamicTexture.of(() -> Themes.shade(name.get(), EditorTheme.current() == EditorTheme.LIGHT && !on.getAsBoolean()));
 	}
 
 	static Button iconButton(IGuiTexture icon, UIEventListener click) {
@@ -116,7 +116,6 @@ final class Stage extends UIElement {
 	}
 
 	private void viewMenu() {
-		boolean eyes = screen.inFirstPerson();
 		Map<String, Runnable> picks = new LinkedHashMap<>();
 		picks.put("third", () -> look(Mode.ONE, false));
 		picks.put("first", () -> look(Mode.ONE, true));
@@ -148,7 +147,10 @@ final class Stage extends UIElement {
 		super.screenTick();
 		boolean both = screen.mob() == null && mode == Mode.BOTH;
 		float room = both ? getContentWidth() / 2 : getContentWidth();
-		float high = column.getChildren().stream().filter(UIElement::isDisplayed).count() * 15 + AxisGizmo.SIZE + 1;
+		float high = AxisGizmo.SIZE + 1;
+		for (UIElement child : column.getChildren()) {
+			if (child.isDisplayed()) high += 15;
+		}
 		float below = getContentHeight() - 1;
 		// the mini view starts in the bottom right, stay above it
 		if (screen.mob() == null && mode == Mode.MINI && mini.getPositionX() + mini.getSizeWidth() > getContentX() + room - AxisGizmo.SIZE - 1)

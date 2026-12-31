@@ -9,63 +9,29 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
-import java.util.List;
-import java.util.Locale;
 
-public abstract class SearchList extends Popup {
-	protected static final int MOST = 60;
-	protected final TextField search = new TextField();
-	private final ScrollerView rows = new ScrollerView();
+public abstract class SearchList extends SearchPopup {
+	protected final ScrollerView rows = new ScrollerView();
 	protected float listWidth = 190;
 	@Nullable
 	private Runnable firstPick;
-	private List<String> words = List.of();
 
 	protected SearchList() {
-		AnimationScreen.roll(button);
-		search.textFieldStyle(s -> s.placeholder(Component.translatable("ucm.animator.search")));
-		search.setTextResponder(text -> refill());
-		search.layout(l -> l.widthPercent(100).height(16));
 		rows.layout(l -> l.widthPercent(100).flex(1));
-		list.addChildren(search, rows);
-		// the opener toggles by itself, hiding first would reopen it
-		list.setEnforceFocus(e -> {
-			if (!onOpener()) hide();
-		});
-	}
-
-	protected boolean onOpener() {
-		return button.isSelfOrChildHover();
+		list.addChild(rows);
 	}
 
 	protected UIElement anchor() {
 		return this;
 	}
 
-	protected int hover() {
-		return EditorTheme.current().lane;
-	}
-
 	protected abstract void fill();
-
-	void name(Component name) {
-		button.setText(name);
-	}
-
-	@Override
-	public void show() {
-		super.show();
-		search.setText("", false);
-		refill();
-		search.focus();
-	}
 
 	@Override
 	protected void place() {
@@ -89,10 +55,11 @@ public abstract class SearchList extends Popup {
 		return true;
 	}
 
+	@Override
 	protected void refill() {
 		rows.clearAllScrollViewChildren();
 		firstPick = null;
-		words = List.of(search.getText().toLowerCase(Locale.ROOT).split(" "));
+		split();
 		fill();
 		if (firstPick == null) note("ucm.animator.search.nothing");
 	}
@@ -102,14 +69,6 @@ public abstract class SearchList extends Popup {
 		note.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
 		note.setText(text);
 		rows.addScrollViewChild(note.layout(l -> l.widthPercent(100)));
-	}
-
-	protected boolean matches(String text) {
-		return matchesLower(text.toLowerCase(Locale.ROOT));
-	}
-
-	protected boolean matchesLower(String text) {
-		return words.stream().allMatch(text::contains);
 	}
 
 	protected void header(Component name) {
