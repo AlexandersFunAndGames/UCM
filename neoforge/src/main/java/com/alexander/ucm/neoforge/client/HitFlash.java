@@ -155,17 +155,30 @@ public final class HitFlash {
 	}
 
 	private static final class Tinted extends VertexConsumerWrapper {
-		private final int slot, light;
+		private final int column, plain, hurt, light;
 
 		private Tinted(VertexConsumer parent, Overlay overlay) {
 			super(parent);
-			slot = overlay.slot;
+			column = overlay.slot % COLUMNS;
+			plain = ROWS[overlay.slot / COLUMNS * 2];
+			hurt = ROWS[overlay.slot / COLUMNS * 2 + 1];
 			light = overlay.light;
+		}
+
+		private int row(int v) {
+			return v == OverlayTexture.RED_OVERLAY_V ? hurt : plain;
+		}
+
+		// models come through here, split up it misses the buffer's fast path
+		@Override
+		public void addVertex(float x, float y, float z, int color, float u, float v, int overlay, int packedLight, float normalX, float normalY, float normalZ) {
+			parent.addVertex(x, y, z, color, u, v, OverlayTexture.pack(column, row(overlay >>> 16)),
+				Math.max(packedLight & 0xFFFF, light) | packedLight & 0xFFFF0000, normalX, normalY, normalZ);
 		}
 
 		@Override
 		public VertexConsumer setUv1(int u, int v) {
-			return super.setUv1(slot % COLUMNS, ROWS[slot / COLUMNS * 2 + (v == OverlayTexture.RED_OVERLAY_V ? 1 : 0)]);
+			return super.setUv1(column, row(v));
 		}
 
 		// a white flash at night would be gray

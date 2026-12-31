@@ -309,7 +309,8 @@ public final class ModelAnimator {
 	public static void hands(Entity entity, float partialTick, Map<String, ? extends Bone> hands, Function<Playing, Animation> source) {
 		double now = entity.level().getGameTime() + (double) partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), now);
-		poseHands(entity, playing == null ? List.of() : playing, now, partialTick, hands, source);
+		if (playing == null) hands.values().forEach(Bone::restore);
+		else poseHands(entity, playing, now, partialTick, hands, source);
 	}
 
 	public static void poseHands(Entity entity, List<Playing> playing, double now, float partialTick, Map<String, ? extends Bone> hands,

@@ -153,11 +153,14 @@ public final class FirstPerson {
 			RIGHT_HELD.lastTurn.identity();
 			LEFT_HELD.lastTurn.identity();
 		}
-		ModelAnimator.hands(player, partialTick, HANDS, p -> p.firstPerson() == null || p.model() ? null : ClientAnimations.animation(p.firstPerson()));
 		weight = offArmWeight = 0;
 		double now = player.level().getGameTime() + (double) partialTick;
 		List<Playing> playing = ClientAnimations.playing(player.getId(), now);
-		if (playing == null) return;
+		if (playing == null) {
+			HANDS.values().forEach(Hand::restore);
+			return;
+		}
+		ModelAnimator.poseHands(player, playing, now, partialTick, HANDS, p -> p.firstPerson() == null || p.model() ? null : ClientAnimations.animation(p.firstPerson()));
 		for (Playing p : playing) {
 			if (p.firstPerson() == null || p.model()) continue;
 			weight = Math.max(weight, p.weight(now));
