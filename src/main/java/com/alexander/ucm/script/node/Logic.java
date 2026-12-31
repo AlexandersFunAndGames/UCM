@@ -12,6 +12,7 @@ import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.ANY;
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
+import static com.alexander.ucm.script.ValueType.ENTITY_ID;
 import static com.alexander.ucm.script.ValueType.NUMBER;
 import static com.alexander.ucm.script.ValueType.STRING;
 
@@ -47,7 +48,9 @@ final class Logic {
 				BoolNode x = a.bool("a"), y = a.bool("b");
 				return (BoolNode) c -> x.eval(c) == y.eval(c);
 			}
-			ValueNode<?> x = a.value("a"), y = a.value("b");
+			// a text next to an entity id counts as one
+			ValueType as = left == ENTITY_ID || right == ENTITY_ID ? ENTITY_ID : ANY;
+			ValueNode<?> x = a.value("a", as), y = a.value("b", as);
 			return (BoolNode) c -> Objects.equals(x.eval(c), y.eval(c));
 		}));
 		r.accept("less", compare((x, y) -> x < y));

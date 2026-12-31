@@ -26,6 +26,8 @@ public final class ValueType {
 	public static final ValueType PLAYER = named("player", "a player", LIVING);
 	public static final ValueType ITEM_STACK = named("item_stack", "an item", null);
 	public static final ValueType NBT = named("nbt", "NBT", null);
+	// a java UUID, the zero one is nobody
+	public static final ValueType ENTITY_ID = named("uuid", "an entity id", null);
 	public static final ValueType LEVEL = named("level", "a level", null);
 	public static final ValueType BLOCK_STATE = named("block_state", "a block state", null);
 	public static final ValueType CHUNK = named("chunk", "a chunk", null);

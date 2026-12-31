@@ -58,6 +58,11 @@ public final class ClientIds {
 		}
 
 		@Override
+		public Collection<String> animationValues(ResourceLocation animation) {
+			return ClientAnimations.values(animation).keySet();
+		}
+
+		@Override
 		public ValueType keyType(ResourceLocation key) {
 			return params("data/").filter(file -> file.id().equals(key.withPrefix("data/").toString())).findFirst()
 				.map(file -> ValueType.parse(file.params().get("type"), key.getNamespace(), types())).orElse(null);
@@ -114,6 +119,7 @@ public final class ClientIds {
 		return switch (kind) {
 			case ACTIVITY -> names(BuiltInRegistries.ACTIVITY);
 			case ANIMATION -> scripted(ClientAnimations.ids());
+			case ANIMATION_VALUE -> ClientAnimations.ids().stream().flatMap(id -> ClientAnimations.values(id).keySet().stream()).distinct().sorted().toList();
 			case ATTACK -> scripted(ClientAttacks.attacks().attacks().keySet());
 			case ATTRIBUTE -> names(BuiltInRegistries.ATTRIBUTE);
 			case BLOCK -> names(BuiltInRegistries.BLOCK);

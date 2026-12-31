@@ -331,7 +331,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		JsonPrimitive p = json.getAsJsonPrimitive();
 		if (type == ValueType.ANY || p.isString() && p.getAsString().startsWith("$") && !p.getAsString().startsWith("$$")) return true;
 		if (p.isNumber()) return type == ValueType.NUMBER;
-		return p.isBoolean() ? type == ValueType.BOOLEAN : type == ValueType.STRING || type == ValueType.TEXT;
+		return p.isBoolean() ? type == ValueType.BOOLEAN : type == ValueType.STRING || type == ValueType.TEXT || type == ValueType.ENTITY_ID;
 	}
 
 	private String folder() {
@@ -550,6 +550,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			case Types types -> Stream.concat(types.words().stream(), ids.types().keySet().stream().map(ResourceLocation::toString).sorted()
 				.flatMap(id -> Stream.of(id, "list<" + id + ">", "map<" + id + ">"))).map(word -> word(quote(word), word, "string")).toList();
 			case Ids idShape when idShape.kind() == IdKind.FIELD -> fields(cursor);
+			case Ids idShape when idShape.kind() == IdKind.ANIMATION_VALUE -> animationValues(cursor);
 			case Ids idShape -> ids(idShape.kind());
 			case Stored stored -> stored.type() == ValueType.BOOLEAN ? booleans() : List.of();
 			case Value value -> {
@@ -581,6 +582,18 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		ValueType of = block.string("key") == null ? output(block.get("of"), vars) : keyType(block.string("key"));
 		if (of == null || !of.isObject()) return ids(IdKind.FIELD);
 		return of.fields().entrySet().stream().map(field -> word(quote(field.getKey()), field.getKey(), field.getValue().type().toString())).toList();
+	}
+
+	public List<String> animationValues(String text, String path) {
+		return animationValues(Cursor.of(text, path)).stream().map(Completion::name).toList();
+	}
+
+	// every value there is while the animation is picked by a block
+	private List<Completion> animationValues(Cursor cursor) {
+		String name = cursor.stack().getLast().string("animation");
+		ResourceLocation animation = name == null || name.startsWith("$") ? null : Parser.id(name);
+		if (animation == null) return ids(IdKind.ANIMATION_VALUE);
+		return ids.animationValues(animation).stream().map(value -> word(quote(value), value, "number")).toList();
 	}
 
 	@Nullable
@@ -667,7 +680,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 
 	// "any" outputs depend on their inputs, so they might fit
 	private static boolean mightFit(ValueType expected, ValueType output) {
-		if (output == ValueType.ANY || expected.accepts(output) || expected.isObject() && output == ValueType.OBJECT) return true;
+		if (output == ValueType.ANY || expected.accepts(output) || expected == ValueType.ENTITY_ID && output == ValueType.STRING || expected.isObject() && output == ValueType.OBJECT) return true;
 		return (expected.isList() && output.isList() || expected.isMap() && output.isMap()) && output.element() == ValueType.ANY;
 	}
 
@@ -821,10 +834,17 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 				case "with_field" -> output(node.get("of"), vars);
 				case "get_field" -> node.string("field") == null ? null : output(node.get("of"), vars).inside(node.string("field"));
 				case "data" -> node.string("key") == null ? null : keyType(node.string("key"));
+				case "list_add", "list_set", "list_remove", "list_remove_at", "list_filter", "list_sort" -> output(node.get("list"), vars);
+				case "list_join" -> output(node.get("a"), vars);
+				case "map_set", "map_remove" -> output(node.get("map"), vars);
+				case "map_values" -> ValueType.list(output(node.get("map"), vars).element());
+				case "select" -> ValueType.common(output(node.get("then"), vars), output(node.get("else"), vars));
 				default -> null;
 			};
-			return known == null ? type.declaredOutput() : known;
+			return known == null || known == ValueType.ANY ? type.declaredOutput() : known;
 		}
+		// a written out list is what its first entry is
+		if (value instanceof Cursor.Tree list && list.string("type") == null && list.get(0) != null) return ValueType.list(output(list.get(0), vars));
 		if (value instanceof String var && var.startsWith("$") && vars.containsKey(var.substring(1))) {
 			ValueType type = type(vars.get(var.substring(1)));
 			if (type != null) return type;

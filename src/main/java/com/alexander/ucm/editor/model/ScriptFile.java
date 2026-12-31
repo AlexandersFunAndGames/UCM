@@ -283,7 +283,7 @@ public final class ScriptFile {
 	}
 
 	public static JsonElement startValue(ValueType type) {
-		return type == ValueType.STRING || type == ValueType.TEXT ? new JsonPrimitive("") : JsonParser.parseString(emptyText(type));
+		return type == ValueType.STRING || type == ValueType.TEXT || type == ValueType.ENTITY_ID ? new JsonPrimitive("") : JsonParser.parseString(emptyText(type));
 	}
 
 	// how a value with nothing in it is typed

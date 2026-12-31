@@ -21,6 +21,7 @@ import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.LongTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.ShortTag;
 import net.minecraft.nbt.StringTag;
@@ -35,6 +36,7 @@ import javax.annotation.Nullable;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
@@ -173,6 +175,7 @@ final class Nbt {
 			case Double d -> number(d, old, where);
 			case String s -> StringTag.valueOf(s);
 			case Component text -> StringTag.valueOf(text.getString());
+			case UUID id -> NbtUtils.createUUID(id);
 			case CompoundTag compound -> {
 				if (depth + depth(compound) > MAX_DEPTH) throw tooDeep(where);
 				yield compound.copy();

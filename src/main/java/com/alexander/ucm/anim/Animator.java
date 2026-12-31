@@ -77,8 +77,8 @@ public final class Animator {
 		boolean model, Map<String, Object> values) {
 		Playing playing = workOut(entity, new Playing(animation, entity.level().getGameTime(),
 			speed, fadeIn, fadeOut, firstPerson, model, false, true, plays++).lasting(duration), values);
-		QuerySync.play(entity, playing);
 		add(entity, playing, values, null);
+		QuerySync.play(entity, playing);
 		PlatformHelper.getInstance().playAnimation(entity, playing);
 	}
 
@@ -212,6 +212,16 @@ public final class Animator {
 			if (!track.playing.over(now) && (id == null || track.playing.animation().id().equals(id))) return true;
 		}
 		return false;
+	}
+
+	// null while it isn't playing, and for a value that is text
+	@Nullable
+	public static Float value(LivingEntity entity, ResourceLocation id, String name) {
+		long now = entity.level().getGameTime();
+		for (Track track : tracks(entity)) {
+			if (!track.playing.over(now) && track.playing.animation().id().equals(id)) return track.playing.values(now).get(name);
+		}
+		return null;
 	}
 
 	public static List<Playing> visible(Entity entity) {

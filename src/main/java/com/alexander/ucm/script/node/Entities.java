@@ -72,6 +72,7 @@ import java.util.function.Predicate;
 import static com.alexander.ucm.script.ValueType.ANY;
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
 import static com.alexander.ucm.script.ValueType.ENTITY;
+import static com.alexander.ucm.script.ValueType.ENTITY_ID;
 import static com.alexander.ucm.script.ValueType.LEVEL;
 import static com.alexander.ucm.script.ValueType.LIVING;
 import static com.alexander.ucm.script.ValueType.MOB;
@@ -116,7 +117,7 @@ public final class Entities {
 		r.accept("spawn", NodeType.value(ENTITY).id("entity", IdKind.ENTITY).in("level", LEVEL).in("at", VEC3).side(Side.SERVER).acts().build(Entities::spawn));
 		r.accept("shoot", NodeType.value(ENTITY).id("projectile", IdKind.ENTITY).in("by", LIVING).optional("from", VEC3).optional("direction", VEC3)
 			.in("speed", NUMBER, 3).in("spread", NUMBER, 0).optional("damage", NUMBER).side(Side.SERVER).acts().build(Entities::shoot));
-		r.accept("entity_by_uuid", NodeType.value(ENTITY).in("level", LEVEL).in("uuid", STRING).side(Side.SERVER).build(Entities::byUuid));
+		r.accept("entity_by_uuid", NodeType.value(ENTITY).in("level", LEVEL).in("uuid", ENTITY_ID).side(Side.SERVER).build(Entities::byUuid));
 		r.accept("holding", NodeType.value(BOOLEAN).in("of", LIVING).in("item", IdKind.ITEM).optional("hand", IdKind.HOLDING_HAND).build(Entities::holding));
 		r.accept("is_a", NodeType.value(BOOLEAN).in("of", ANY).in("kind", IdKind.ENTITY_KINDS).build(Entities::isA));
 		// the input can't be called type, that key names the node
@@ -204,7 +205,7 @@ public final class Entities {
 		p.accept("is_creative", Property.bool(PLAYER, Player::isCreative, null));
 		p.accept("is_spectator", Property.bool(PLAYER, Player::isSpectator, null));
 		p.accept("type", Property.of(ENTITY, STRING, (Entity e) -> BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(), null));
-		p.accept("uuid", Property.of(ENTITY, STRING, Entity::getStringUUID, null));
+		p.accept("uuid", Property.of(ENTITY, ENTITY_ID, Entity::getUUID, null));
 		p.accept("name", Property.of(ENTITY, TEXT, Entity::getName, null));
 		p.accept("custom_name", Property.of(ENTITY, TEXT, Entity::getCustomName, Entity::setCustomName));
 		p.accept("eye_position", Property.of(ENTITY, VEC3, (Entity e) -> e.getEyePosition(), null));
@@ -333,14 +334,10 @@ public final class Entities {
 	}
 
 	private static ValueNode<Entity> byUuid(Args a) {
-		ValueNode<?> level = a.value("level"), uuid = a.nullable("uuid", STRING);
+		ValueNode<?> level = a.value("level"), uuid = a.nullable("uuid", ENTITY_ID);
 		return c -> {
 			ServerLevel l = (ServerLevel) level.eval(c);
-			try {
-				return uuid.eval(c) instanceof String text ? l.getEntity(UUID.fromString(text)) : null;
-			} catch (IllegalArgumentException e) {
-				return null;
-			}
+			return uuid.eval(c) instanceof UUID id ? l.getEntity(id) : null;
 		};
 	}
 

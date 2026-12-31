@@ -192,6 +192,7 @@ public class ScriptGoal extends Goal {
 		if (type.isObject()) return DataKey.defaults(type);
 		if (type.isList()) return List.of();
 		if (type.isMap()) return Map.of();
+		if (type == ValueType.ENTITY_ID) return DataKey.NOBODY;
 		return type == ValueType.STRING ? "" : null;
 	}
 

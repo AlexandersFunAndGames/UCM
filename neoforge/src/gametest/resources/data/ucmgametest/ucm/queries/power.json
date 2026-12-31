@@ -1,0 +1,3 @@
+{
+	"value": {"type": "animation_value", "of": "$this", "animation": "ucmgametest:query_values.power", "name": "strength", "fallback": -1}
+}

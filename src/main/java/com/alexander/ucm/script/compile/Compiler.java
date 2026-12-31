@@ -1,5 +1,6 @@
 package com.alexander.ucm.script.compile;
 
+import java.util.Objects;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.input.PackKey;
 import com.alexander.ucm.particle.ParticleFile;
@@ -35,6 +36,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 public final class Compiler {
@@ -212,6 +214,7 @@ public final class Compiler {
 			case Expr.ListOf list -> list(list, expected, where);
 			case Expr.MapOf map -> throw new CompileException(where, "missing \"type\"");
 		};
+		if (expected == ValueType.ENTITY_ID && compiled.type() == ValueType.STRING) compiled = asEntityId(compiled);
 		if (!expected.accepts(compiled.type())) throw mismatch(where, expected,
 			compiled.type() == ValueType.ANY ? "this could be anything" : "this is " + compiled.type().words(), compiled.type());
 		return compiled;
@@ -225,6 +228,13 @@ public final class Compiler {
 		Args args = new Args(this, spec, type, expected);
 		Node node = type.create(args);
 		return new Compiled(node, type.output(args));
+	}
+
+	// text that is no id is nobody
+	private static Compiled asEntityId(Compiled text) {
+		ValueNode<?> value = asValue(text);
+		return new Compiled((ValueNode<UUID>) c -> value.eval(c) instanceof String s
+			? Objects.requireNonNullElse(DataKey.entityId(s), DataKey.NOBODY) : null, ValueType.ENTITY_ID);
 	}
 
 	private static Compiled literal(Expr.Literal literal, ValueType expected, Where where) {
@@ -242,6 +252,8 @@ public final class Compiler {
 			Component v = Component.literal(p.getAsString());
 			return new Compiled((ValueNode<Component>) c -> v, ValueType.TEXT);
 		}
+		UUID id = p.isString() && expected == ValueType.ENTITY_ID ? DataKey.entityId(p.getAsString()) : null;
+		if (id != null) return new Compiled((ValueNode<UUID>) c -> id, ValueType.ENTITY_ID);
 		if (p.isString() && (any || expected == ValueType.STRING)) {
 			String v = p.getAsString();
 			return new Compiled((ValueNode<String>) c -> v, ValueType.STRING);

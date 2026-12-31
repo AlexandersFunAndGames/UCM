@@ -76,7 +76,7 @@ class DataForm {
 
 	// a text component stays raw, a box would save a plain string
 	static boolean typable(@Nullable ValueType type, JsonElement value) {
-		return value.isJsonPrimitive() || type != ValueType.NUMBER && type != ValueType.STRING && type != ValueType.TEXT;
+		return value.isJsonPrimitive() || type != ValueType.NUMBER && type != ValueType.STRING && type != ValueType.TEXT && type != ValueType.ENTITY_ID;
 	}
 
 	TextField field(@Nullable ValueType type, @Nullable JsonElement value, Component placeholder, Consumer<JsonElement> write) {
@@ -90,7 +90,7 @@ class DataForm {
 	}
 
 	static JsonElement parse(@Nullable ValueType type, String typed) {
-		if (type == ValueType.STRING || type == ValueType.TEXT) return new JsonPrimitive(typed);
+		if (type == ValueType.STRING || type == ValueType.TEXT || type == ValueType.ENTITY_ID) return new JsonPrimitive(typed);
 		if (type == ValueType.NUMBER) return BlockView.number(typed);
 		try {
 			return JsonParser.parseString(typed);

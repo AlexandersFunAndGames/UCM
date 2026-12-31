@@ -27,9 +27,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
 import static com.alexander.ucm.script.ValueType.ENTITY;
+import static com.alexander.ucm.script.ValueType.ENTITY_ID;
 import static com.alexander.ucm.script.ValueType.NBT;
 import static com.alexander.ucm.script.ValueType.NUMBER;
 import static com.alexander.ucm.script.ValueType.STRING;
@@ -37,9 +39,14 @@ import static com.alexander.ucm.script.ValueType.TEXT;
 import static com.alexander.ucm.script.ValueType.VEC3;
 
 public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, Object fallback, boolean save, Sync sync, boolean keepOnDeath) {
-	public static final List<String> TYPES = List.of("boolean", "number", "string", "vec3", "nbt", "text",
-		"list<boolean>", "list<number>", "list<string>", "list<vec3>", "list<nbt>", "list<text>",
-		"map<boolean>", "map<number>", "map<string>", "map<vec3>", "map<nbt>", "map<text>");
+	public static final List<String> TYPES = List.of("boolean", "number", "string", "vec3", "nbt", "text", "uuid",
+		"list<boolean>", "list<number>", "list<string>", "list<vec3>", "list<nbt>", "list<text>", "list<uuid>",
+		"map<boolean>", "map<number>", "map<string>", "map<vec3>", "map<nbt>", "map<text>", "map<uuid>");
+	public static final UUID NOBODY = new UUID(0, 0);
+	// saved as text so data files can write one, nobody is empty text
+	private static final Codec<UUID> ID_CODEC = Codec.STRING.comapFlatMap(
+		text -> entityId(text) == null ? DataResult.error(() -> "not an entity id: " + text) : DataResult.success(entityId(text)),
+		id -> id.equals(NOBODY) ? "" : id.toString());
 	private static final Set<String> KEYS = Set.of("type", "default", "save", "sync", "keep_on_death");
 	private static Map<ResourceLocation, DataKey> active = Map.of();
 	private static int generation;
@@ -97,7 +104,7 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 		while (base.isList() || base.isMap()) base = base.element();
 		return parser.fail(at, ENTITY.accepts(base)
 			? "entities can't be stored, the entity could be gone by the time it's read"
-			: "can't store " + type + ", use boolean, number, string, vec3, nbt, text, a data type or a list or map of those");
+			: "can't store " + type + ", use boolean, number, string, vec3, nbt, text, uuid, a data type or a list or map of those");
 	}
 
 	@Nullable
@@ -124,6 +131,18 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 			return entries;
 		}
 		return codec(type).parse(JsonOps.INSTANCE, json).result().orElse(null);
+	}
+
+	@Nullable
+	public static UUID entityId(String text) {
+		if (text.isEmpty()) return NOBODY;
+		// fromString also takes short forms like 1-2-3-4-5
+		if (text.length() != 36) return null;
+		try {
+			return UUID.fromString(text);
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
 	}
 
 	public static boolean stores(ValueType type) {
@@ -161,6 +180,7 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 		if (type == STRING) return "";
 		if (type == VEC3) return Vec3.ZERO;
 		if (type == NBT) return new CompoundTag();
+		if (type == ENTITY_ID) return NOBODY;
 		return Component.empty();
 	}
 
@@ -180,6 +200,7 @@ public record DataKey(ResourceLocation id, ValueType type, Codec<Object> codec, 
 		if (type == STRING) return erase(Codec.STRING, String.class);
 		if (type == VEC3) return erase(Vec3.CODEC, Vec3.class);
 		if (type == NBT) return erase(CompoundTag.CODEC, CompoundTag.class);
+		if (type == ENTITY_ID) return erase(ID_CODEC, UUID.class);
 		if (type == TEXT) return erase(ComponentSerialization.CODEC, Component.class);
 		return null;
 	}

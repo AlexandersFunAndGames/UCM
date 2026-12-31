@@ -52,6 +52,10 @@ public interface IdSource {
 		return Map.of();
 	}
 
+	default Collection<String> animationValues(ResourceLocation animation) {
+		return List.of();
+	}
+
 	@Nullable
 	default ValueType keyType(ResourceLocation key) {
 		return null;

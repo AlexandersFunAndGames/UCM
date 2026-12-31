@@ -107,6 +107,9 @@ public final class Effects {
 			.build(Effects::stopAnimation));
 		r.accept("animation_playing", NodeType.value(BOOLEAN).in("of", LIVING).optional("animation", IdKind.ANIMATION).side(Side.SERVER)
 			.build(Effects::animationPlaying));
+		r.accept("animation_value", NodeType.value(NUMBER).in("of", LIVING).in("animation", IdKind.ANIMATION).id("name", IdKind.ANIMATION_VALUE)
+			.in("fallback", NUMBER, 0).side(Side.SERVER)
+			.build(Effects::animationValue));
 		r.accept("play_native", NodeType.action().in("of", LIVING).in("move", STRING).optional("replace", BOOLEAN).side(Side.SERVER)
 			.build(Effects::playNative));
 		r.accept("native_playing", NodeType.value(BOOLEAN).in("of", LIVING).optional("move", STRING).side(Side.SERVER)
@@ -506,6 +509,21 @@ public final class Effects {
 		ValueNode<?> of = a.value("of"), name = a.has("animation") ? a.nullable("animation", STRING) : null;
 		Where where = a.where();
 		return c -> of.eval(c) instanceof LivingEntity e && Animator.playing(e, name == null ? null : animationId((String) name.eval(c), where));
+	}
+
+	private static NumberNode animationValue(Args a) {
+		ValueNode<?> of = a.value("of"), animation = a.nullable("animation", STRING);
+		String name = a.name("name");
+		NumberNode fallback = a.number("fallback");
+		Map<String, Where> where = a.wheres();
+		return c -> {
+			ResourceLocation id = animationId((String) animation.eval(c), where.get("animation"));
+			if (Scripts.current().animation(id) == null) throw new ScriptException("unknown animation " + id, where.get("animation"));
+			String wrong = AnimationValues.wrong(id, Scripts.current().animationValues().getOrDefault(id, AnimationValues.NONE).defaults(), name, null);
+			if (wrong != null) throw new ScriptException(wrong, where.get("name"));
+			Float value = of.eval(c) instanceof LivingEntity e ? Animator.value(e, id, name) : null;
+			return value == null ? fallback.eval(c) : value;
+		};
 	}
 
 	private static ActionNode playNative(Args a) {

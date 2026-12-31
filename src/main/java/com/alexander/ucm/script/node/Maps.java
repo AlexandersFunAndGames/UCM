@@ -9,12 +9,14 @@ import com.alexander.ucm.script.ValueNode;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.Args;
+import com.alexander.ucm.store.DataKey;
 import net.minecraft.world.entity.Entity;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 
 import static com.alexander.ucm.script.ValueType.ANY;
@@ -71,13 +73,15 @@ final class Maps {
 	// an entity counts as its uuid
 	private static ValueNode<String> key(Args a) {
 		ValueType type = a.type("key");
-		if (type != ANY && type != STRING && !ValueType.ENTITY.accepts(type))
-			throw a.error("key", "a key is text or an entity, not " + type.words() + ". Put it in To Text first");
+		if (type != ANY && type != STRING && type != ValueType.ENTITY_ID && !ValueType.ENTITY.accepts(type))
+			throw a.error("key", "a key is text, an entity or an entity id, not " + type.words() + ". Put it in To Text first");
 		ValueNode<?> key = a.value("key");
 		Where where = a.where("key");
 		return c -> {
 			Object k = key.eval(c);
 			if (k instanceof Entity entity) return entity.getStringUUID();
+			if (k instanceof UUID id && !id.equals(DataKey.NOBODY)) return id.toString();
+			if (k instanceof UUID) throw new ScriptException("the key is empty", where);
 			if (k == null || "".equals(k)) throw new ScriptException("the key is empty", where);
 			if (k instanceof String text) return text;
 			throw new ScriptException("a key is text or an entity, put it in To Text first", where);

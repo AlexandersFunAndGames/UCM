@@ -776,6 +776,54 @@ class EditorModelTests {
 			{"fields": {"x": {"type": "manager", "default": {"combo": "a"}}}}""")).stream().map(LoadError::path).toList());
 	}
 
+	@Test
+	void fieldsAreOfferedWhereverTheValueComesFrom() {
+		Map<ResourceLocation, ValueType> types = DataTypes.load(Map.of(
+			id("types/hit"), JsonParser.parseString("""
+				{"fields": {"damage": {"type": "number"}}}"""),
+			id("types/manager"), JsonParser.parseString("""
+				{"fields": {"last": {"type": "hit"}, "all": {"type": "list<hit>"}}}""")), new ArrayList<>());
+		IdSource ids = new IdSource() {
+			@Override
+			public Collection<String> ids(IdKind kind) {
+				return List.of();
+			}
+
+			@Override
+			public Map<ResourceLocation, ValueType> types() {
+				return types;
+			}
+
+			@Override
+			public ValueType keyType(ResourceLocation key) {
+				return switch (key.getPath()) {
+					case "hits" -> ValueType.list(types.get(id("hit")));
+					case "named" -> ValueType.map(types.get(id("hit")));
+					default -> types.get(id("manager"));
+				};
+			}
+		};
+		String data = "{\"type\": \"data\", \"key\": \"%s\", \"of\": \"$o\"}";
+		for (String of : List.of(
+			"{\"type\": \"get_field\", \"of\": " + data.formatted("fight") + ", \"field\": \"last\"}",
+			"{\"type\": \"list_get\", \"list\": " + data.formatted("hits") + ", \"index\": 0}",
+			"{\"type\": \"map_get\", \"map\": " + data.formatted("named") + ", \"key\": \"a\"}",
+			"{\"type\": \"list_get\", \"list\": {\"type\": \"list_filter\", \"list\": " + data.formatted("hits") + ", \"condition\": true}, \"index\": 0}",
+			"{\"type\": \"list_get\", \"list\": {\"type\": \"map_values\", \"map\": " + data.formatted("named") + "}, \"index\": 0}",
+			"{\"type\": \"list_get\", \"list\": [\"$h\"], \"index\": 0}",
+			"{\"type\": \"select\", \"condition\": true, \"then\": \"$h\", \"else\": \"$h\"}",
+			"\"$h\"")) {
+			assertEquals(List.of("damage"), offered(ids, "functions/f",
+				"{\"params\": {\"o\": \"entity\", \"h\": \"hit\"}, \"body\": [{\"type\": \"get_field\", \"of\": %s, \"field\": \"|\"}]}".formatted(of)), of);
+		}
+		assertEquals(List.of("damage"), offered(ids, "functions/f", """
+			{"params": {"all": "list<hit>"}, "body": [{"type": "for_each", "list": "$all", "element": "one",
+				"do": [{"type": "get_field", "of": "$one", "field": "|"}]}]}"""));
+		assertEquals(List.of("damage"), new Schema(id("functions/f"), ids).fields("""
+			{"params": {"h": "hit"}, "body": [{"type": "let", "name": "n", "value": {"type": "get_field", "of": "$h", "field": ""}}]}""",
+			"body[0].value.field"));
+	}
+
 	private static List<String> offered(IdSource ids, String file, String text) {
 		return new Schema(id(file), ids).complete(Cursor.at(text.replace("|", ""), text.indexOf('|'))).stream().map(Completion::name).toList();
 	}

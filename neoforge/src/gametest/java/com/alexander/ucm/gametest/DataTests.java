@@ -256,6 +256,34 @@ public class DataTests {
 		helper.succeed();
 	}
 
+	@GameTest(template = "empty")
+	public static void entityIdsAreStoredAndFound(GameTestHelper helper) {
+		Scripts scripts = MoveTests.load(helper, "data/owner", "{\"type\": \"uuid\"}",
+			"functions/remember", """
+				{"params": {"e": "entity", "who": "entity"}, "body": [
+					{"type": "store", "key": "owner", "of": "$e", "value": {"type": "get", "property": "uuid", "of": "$who"}}]}""",
+			"functions/find", """
+				{"params": {"l": "level", "e": "entity"}, "returns": "entity",
+					"value": {"type": "entity_by_uuid", "level": "$l", "uuid": {"type": "data", "key": "owner", "of": "$e"}}}""",
+			"functions/written", """
+				{"returns": "boolean", "value": {"type": "equals", "a": {"type": "data", "key": "owner", "of": {"type": "world"}},
+					"b": "123e4567-e89b-12d3-a456-426614174000"}}""");
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1), who = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+		call(helper, scripts, "remember", zombie, who);
+		Zombie loaded = EntityType.ZOMBIE.create(helper.getLevel());
+		loaded.load(zombie.saveWithoutId(new CompoundTag()));
+		helper.assertTrue(call(helper, scripts, "find", helper.getLevel(), loaded) == who, "not found by the stored id");
+		helper.assertTrue(call(helper, scripts, "find", helper.getLevel(), who) == null, "found nobody");
+
+		Scripts bad = Scripts.load(Map.<ResourceLocation, JsonElement>of(
+			id("data/bad"), JsonParser.parseString("{\"type\": \"uuid\", \"default\": \"nope\"}"),
+			id("functions/bad"), JsonParser.parseString("""
+				{"params": {"l": "level"}, "returns": "entity", "value": {"type": "entity_by_uuid", "level": "$l", "uuid": "1-2-3-4-5"}}""")),
+			Side.SERVER, helper.getLevel().registryAccess());
+		helper.assertValueEqual(2, bad.errors().size(), "errors, they are " + bad.errors());
+		helper.succeed();
+	}
+
 	private static Object call(GameTestHelper helper, Scripts scripts, String function, Object... args) {
 		helper.assertTrue(scripts.errors().isEmpty(), "unexpected errors: " + scripts.errors());
 		return scripts.function(id(function)).invoke(new Ctx(0, 100_000), args);

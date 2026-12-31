@@ -6,6 +6,7 @@ import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.QueryValuesPayload;
 import com.alexander.ucm.platform.PlatformHelper;
+import com.alexander.ucm.script.Ctx;
 import com.alexander.ucm.script.Side;
 import com.alexander.ucm.store.DataKey;
 import com.google.gson.JsonElement;
@@ -85,6 +86,21 @@ public class QueryTests {
 				helper.succeed();
 			});
 		});
+	}
+
+	@GameTest(template = "empty")
+	public static void aQueryReadsTheValueOfAPlay(GameTestHelper helper) {
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+		ResourceLocation animation = id("query_values.power");
+		Animator.play(zombie, Scripts.current().animation(animation), 1, 0, 0, Double.POSITIVE_INFINITY, null, false, Map.of("strength", 4.0));
+		helper.assertValueEqual(4F, QuerySync.sent(zombie).get(id("power")), "what it was played with");
+		Scripts scripts = MoveTests.load(helper, "functions/strength", """
+			{"params": {"e": "living"}, "returns": "number", "value": {"type": "animation_value", "of": "$e",
+				"animation": "ucmgametest:query_values.power", "name": "strength", "fallback": -1}}""");
+		helper.assertValueEqual(List.of(), scripts.errors(), "errors");
+		Animator.stop(zombie, animation, 0);
+		helper.assertValueEqual(-1.0, scripts.function(id("strength")).invoke(new Ctx(0, 100_000), zombie), "once it stopped");
+		helper.succeed();
 	}
 
 	private static String reads(String formula, String more) {

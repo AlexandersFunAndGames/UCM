@@ -1,0 +1,13 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.query_values.power": {
+			"loop": true,
+			"animation_length": 1,
+			"bones": {"head": {"rotation": ["q.power", 0, 0]}}
+		}
+	},
+	"ucm": {
+		"animation.query_values.power": {"values": {"strength": 2}}
+	}
+}

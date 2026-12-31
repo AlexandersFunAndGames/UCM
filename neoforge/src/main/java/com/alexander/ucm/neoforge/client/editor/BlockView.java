@@ -679,7 +679,7 @@ class BlockView extends ScrollerView {
 	private UIElement ids(String path, @Nullable Slot slot, NodeType.Input input) {
 		Map<String, Component> known = IdSearch.known(input.ids());
 		// copy, offer() adds variables into the map
-		if (input.kind() == InputKind.VALUE || input.ids() == IdKind.FIELD) known = new LinkedHashMap<>(known);
+		if (input.kind() == InputKind.VALUE || input.ids() == IdKind.FIELD || input.ids() == IdKind.ANIMATION_VALUE) known = new LinkedHashMap<>(known);
 		if (input.ids() == IdKind.MOLANG_QUERY) {
 			known = new LinkedHashMap<>(known);
 			known.putAll(host.queries());
@@ -687,6 +687,7 @@ class BlockView extends ScrollerView {
 		IdSearch search = IdSearch.of(input.ids(), known, input.fallback() == null ? Component.translatable("ucm.editor.id.pick") : placeholder(input));
 		if (input.kind() == InputKind.VALUE) search.offer(() -> variables.at(path));
 		if (input.ids() == IdKind.FIELD) search.only(() -> schema.fields(file.encode().toString(), path));
+		if (input.ids() == IdKind.ANIMATION_VALUE) search.only(() -> schema.animationValues(file.encode().toString(), path));
 		infos.put(path, () -> input.ids() == IdKind.PROPERTY && search.getValue() != null ? IdSearch.property(search.getValue()) : List.of());
 		if (input.kind() != InputKind.VALUE) search.textField.setTextRegexValidator("(?!\\$).*");
 		String current = TypedSlot.text(slot);

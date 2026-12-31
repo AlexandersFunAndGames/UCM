@@ -40,7 +40,7 @@ final class TypedSlot {
 		if (text.isEmpty()) return null;
 		if (text.startsWith("$$")) return new Literal(new JsonPrimitive(text.substring(1)));
 		if (text.startsWith("$") && Parser.isName(text.substring(1))) return new Var(text.substring(1));
-		if (type == ValueType.STRING || type == ValueType.TEXT) return new Literal(new JsonPrimitive(text));
+		if (type == ValueType.STRING || type == ValueType.TEXT || type == ValueType.ENTITY_ID) return new Literal(new JsonPrimitive(text));
 		if (text.equals("true") || text.equals("false")) return new Literal(new JsonPrimitive(Boolean.parseBoolean(text)));
 		return new Literal(BlockView.number(text));
 	}
