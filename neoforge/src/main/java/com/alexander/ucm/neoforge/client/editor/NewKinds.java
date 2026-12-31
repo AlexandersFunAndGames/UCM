@@ -9,6 +9,7 @@ import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.editor.anim.StartAnimator;
+import com.alexander.ucm.neoforge.client.editor.anim.UsedFor;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
@@ -155,22 +156,31 @@ class NewKinds extends Dialog {
 		UIElement playRow = new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4))
 			.addChildren(play, about);
 		playRow.setDisplay(false);
+		Selector<UsedFor> used = UsedFor.selector();
+		UIElement advanced = new UIElement().layout(l -> l.widthPercent(100).gapAll(4)).addChildren(NewFile.advanced(playRow), playRow);
 		NewThing ask = new NewThing("ucm.editor.start.animation", "ucm.editor.start.animation.hint", name -> {
 			if (!mob.isKnown()) return noMob();
 			ResourceLocation id = ResourceLocation.parse(inPack(name));
 			if (ClientAnimations.ids().contains(id)) return Component.translatable("ucm.animator.new.taken", name);
-			return play.isOn() ? taken("goals/" + name) : null;
+			Component why = used.getValue().refused(BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(mob.getValue())),
+				ClientAnimations.ids().stream().map(ClientAnimations::animation));
+			if (why != null) return why;
+			return used.getValue() == UsedFor.PLAY && play.isOn() ? taken("goals/" + name) : null;
 		}, name -> {
 			ResourceLocation id = ResourceLocation.parse(inPack(name));
-			EditorFiles.Edit goal = play.isOn() ? new EditorFiles.Edit(inPack("goals/" + name), "", Starters.playing(mob.getValue(), id), "null") : null;
+			EditorFiles.Edit goal = used.getValue() == UsedFor.PLAY && play.isOn() ? new EditorFiles.Edit(inPack("goals/" + name), "", Starters.playing(mob.getValue(), id), "null") : null;
 			EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(mob.getValue()));
-			screen.leave(() -> StartAnimator.animation(type, name, goal));
-		}, EditorScreen.field("ucm.editor.start.mob", mob), NewFile.advanced(playRow), playRow);
+			screen.leave(() -> StartAnimator.animation(type, name, used.getValue(), goal));
+		}, EditorScreen.field("ucm.editor.start.mob", mob), EditorScreen.field("ucm.animator.used_for", used), advanced);
 		ask.addButton(new Button().setText("ucm.import.button").setOnClick(e -> {
 			ask.close();
 			screen.importBlockbench();
 		}));
 		play.setOnSwitchChanged(on -> ask.check());
+		used.setOnValueChanged(use -> {
+			advanced.setDisplay(use == UsedFor.PLAY);
+			ask.check();
+		});
 		ask.setId("new_animation");
 		show(ask, mob, "");
 	}

@@ -175,6 +175,7 @@ public final class Animations {
 		Original copyOf = object.has("copy_of") ? original(object.get("copy_of"), where.child("copy_of")) : null;
 		boolean replaces = bool(object, "replaces_original", where);
 		if (replaces && copyOf == null) throw new CompileException(where.child("replaces_original"), "only works with copy_of");
+		boolean onlyStanding = bool(object, "only_standing", where);
 		ResourceLocation state = null;
 		if (object.has("state")) {
 			if (!replaces) throw new CompileException(where.child("state"), "only works with replaces_original");
@@ -201,7 +202,7 @@ public final class Animations {
 		}
 		float length = object.has("animation_length") ? number(object.get("animation_length"), where.child("animation_length")) : lastKey;
 		if (length < 0) throw new CompileException(where.child("animation_length"), "can't be negative");
-		return new Animation(id, length, loop, override, Map.copyOf(bones), copyOf, replaces, state, Map.of());
+		return new Animation(id, length, loop, override, Map.copyOf(bones), copyOf, replaces, onlyStanding, state, Map.of());
 	}
 
 	private static boolean bool(JsonObject object, String field, Where where) {

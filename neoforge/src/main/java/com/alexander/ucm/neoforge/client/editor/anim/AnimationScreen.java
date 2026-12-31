@@ -61,7 +61,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 public class AnimationScreen extends FittedScreen {
-	static final Animation NOTHING = new Animation(ResourceLocation.withDefaultNamespace("empty"), 1, Animation.Loop.ONCE, false, Map.of(), null, false, null, Map.of());
+	static final Animation NOTHING = new Animation(ResourceLocation.withDefaultNamespace("empty"), 1, Animation.Loop.ONCE, false, Map.of(), null, false, false, null, Map.of());
 
 	private static final Map<EntityType<?>, Entry> LAST = new HashMap<>();
 	private static float sideWidth = 150, timelineHeight;
@@ -273,8 +273,8 @@ public class AnimationScreen extends FittedScreen {
 		if (!notes.isEmpty()) show(Dialogs.notes(notes));
 	}
 
-	boolean make(String name) {
-		Clip made = drafts.make(who.file(), name);
+	boolean make(String name, UsedFor use) {
+		Clip made = use == UsedFor.PLAY ? drafts.make(who.file(), name) : drafts.make(who.file(), name, use.original(mob()), use.length(mob()));
 		if (made == null) return false;
 		openNew(made);
 		return true;
@@ -415,7 +415,6 @@ public class AnimationScreen extends FittedScreen {
 		Component asked = Component.translatable("ucm.animator.delete.confirm", clip.animation().id().getPath(), PackPicker.name(pack, false));
 		show(Asks.confirm(FileOps.usedBy(asked, answer), "ucm.editor.delete", () -> {
 			deleting = clip;
-			answer.goals().forEach(EditorClient::forget);
 			PacketDistributor.sendToServer(new EditorDeletePayload(pack, answer.id(), answer.name()));
 		}));
 	}
@@ -669,6 +668,7 @@ public class AnimationScreen extends FittedScreen {
 		findBands();
 		rows.refresh();
 		stage.refreshTarget();
+		inspector.play.refresh();
 		boneKeys.prune();
 		timeline.showPhases();
 		playback.trim();

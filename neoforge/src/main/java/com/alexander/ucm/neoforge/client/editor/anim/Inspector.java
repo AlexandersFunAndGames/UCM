@@ -9,6 +9,7 @@ import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.LoopLength;
 import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
+import com.alexander.ucm.neoforge.client.anim.MobInputs;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.FormulaWindow;
@@ -49,7 +50,7 @@ final class Inspector extends UIElement {
 
 	private final AnimationScreen screen;
 	private final Aim aim;
-	private final Label title = new Label(), noHandles = new Label(), formula = new Label(), refused = new Label(), several = new Label();
+	private final Label title = new Label(), noHandles = new Label(), formula = new Label(), refused = new Label(), several = new Label(), steps = new Label();
 	private final Map<Kind, Button> kinds = new EnumMap<>(Kind.class);
 	private final NumberRow[] axes = new NumberRow[3];
 	private final EasingPicker easing = new EasingPicker();
@@ -95,7 +96,7 @@ final class Inspector extends UIElement {
 		animation.setText(Component.translatable("ucm.animator.whole_animation").withStyle(ChatFormatting.BOLD)).layout(l -> l.widthPercent(100).marginTop(10));
 		addChildren(refused, formula, testValues, several, easingRow(), keyRow(),
 			poseModeRow, blade, hinge,
-			animation, animationRow(), loopRow(), override, play, poseRow());
+			animation, animationRow(), steps, loopRow(), override, play, poseRow());
 	}
 
 	private UIElement kindTabs() {
@@ -190,6 +191,8 @@ final class Inspector extends UIElement {
 		override.style(s -> s.tooltips(Component.translatable("ucm.animator.override.tooltip")));
 		override.layout(l -> l.widthPercent(100));
 		AnimationScreen.wrap(override);
+		steps.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		steps.layout(l -> l.widthPercent(100));
 		return row().addChildren(name("length"), length, fit);
 	}
 
@@ -417,7 +420,11 @@ final class Inspector extends UIElement {
 		loop.setSelected(screen.animation().loop(), false);
 		override.setDisplay(clip != null && screen.animation().copyOf() == null);
 		override.setOn(screen.animation().override(), false);
-		play.refresh();
+		Animation animation = screen.animation();
+		boolean walks = animation.replaces() && animation.copyOf().recorded() && animation.copyOf().animation().equals(MobInputs.WALK);
+		steps.setDisplay(walks);
+		// limb swing goes up 20 for a second of length and about 4 for a block walked
+		if (walks) steps.setText(Component.translatable("ucm.animator.length.walk", Clip.number(animation.length() * 5, 1).getAsString()));
 		if (!length.isFocused()) length.setText(Clip.text(screen.animation().length()), false);
 	}
 }

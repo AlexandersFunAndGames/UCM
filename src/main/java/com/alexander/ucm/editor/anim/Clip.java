@@ -95,18 +95,31 @@ public final class Clip extends Draft {
 	}
 
 	public static Clip empty(ResourceLocation file, String name) {
-		return empty(file, name, new JsonObject());
+		return empty(file, name, new JsonObject(), 1);
 	}
 
 	// mobs hold their arms up, so override that or keys add on top
 	public static Clip emptyForMob(ResourceLocation file, String name) {
 		JsonObject json = new JsonObject();
 		json.addProperty("override_previous_animation", true);
-		return empty(file, name, json);
+		return empty(file, name, json, 1);
 	}
 
-	private static Clip empty(ResourceLocation file, String name, JsonObject json) {
-		json.add("animation_length", number(1, 1));
+	// plays instead of the mob's own walk or idle, keys add onto the bare stance
+	public static Clip replacing(ResourceLocation file, String name, Animation.Original original, float length) {
+		JsonObject of = new JsonObject();
+		of.addProperty("file", original.file().toString());
+		of.addProperty("animation", original.animation());
+		JsonObject json = new JsonObject();
+		json.addProperty("loop", true);
+		json.add("copy_of", of);
+		json.addProperty("replaces_original", true);
+		if (original.animation().equals("idle")) json.addProperty("only_standing", true);
+		return empty(file, name, json, length);
+	}
+
+	private static Clip empty(ResourceLocation file, String name, JsonObject json, float length) {
+		json.add("animation_length", number(length, 4));
 		json.add("bones", new JsonObject());
 		Clip made = new Clip(file, name, json);
 		made.saved(JsonNull.INSTANCE);

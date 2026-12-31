@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-public record Animation(ResourceLocation id, float length, Loop loop, boolean override, Map<String, Bone> bones, @Nullable Original copyOf, boolean replaces,
+public record Animation(ResourceLocation id, float length, Loop loop, boolean override, Map<String, Bone> bones, @Nullable Original copyOf, boolean replaces, boolean onlyStanding,
 		@Nullable ResourceLocation state, Map<String, Boolean> poses) {
 	public record Original(ResourceLocation file, String animation) {
 		public boolean recorded() {
@@ -50,6 +50,17 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 		return best;
 	}
 
+	// the one playing instead of the original while no state is on
+	@Nullable
+	public static Animation replacement(Stream<Animation> animations, Original original) {
+		return animations.filter(a -> a.replaces && a.state == null && a.copyOf.equals(original)).findFirst().orElse(null);
+	}
+
+	// a copy of the mob's own idle keeps running while it walks, like the original did
+	public float standingWeight(float walking) {
+		return onlyStanding ? 1 - Math.min(walking, 1) : 1;
+	}
+
 	// what the formulas read, without the q.
 	public Set<String> queries() {
 		return formulas().flatMap(formula -> formula.queries().stream()).collect(Collectors.toSet());
@@ -72,11 +83,11 @@ public record Animation(ResourceLocation id, float length, Loop loop, boolean ov
 	}
 
 	public Animation with(Loop loop) {
-		return loop == this.loop ? this : new Animation(id, length, loop, override, bones, copyOf, replaces, state, poses);
+		return loop == this.loop ? this : new Animation(id, length, loop, override, bones, copyOf, replaces, onlyStanding, state, poses);
 	}
 
 	public Animation posed(Map<String, Boolean> poses) {
-		return poses.equals(this.poses) ? this : new Animation(id, length, loop, override, bones, copyOf, replaces, state, poses);
+		return poses.equals(this.poses) ? this : new Animation(id, length, loop, override, bones, copyOf, replaces, onlyStanding, state, poses);
 	}
 
 	public boolean overrides(String bone) {

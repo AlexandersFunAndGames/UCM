@@ -278,7 +278,7 @@ class AnimationTests {
 	}
 
 	private static Animation animation(float length, Animation.Loop loop) {
-		return new Animation(id("test"), length, loop, false, Map.of(), null, false, null, Map.of());
+		return new Animation(id("test"), length, loop, false, Map.of(), null, false, false, null, Map.of());
 	}
 
 	@Test

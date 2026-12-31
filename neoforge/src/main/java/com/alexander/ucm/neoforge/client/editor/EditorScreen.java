@@ -848,7 +848,7 @@ public class EditorScreen extends FittedScreen implements BlockHost {
 		show(dialog);
 	}
 
-	static UIElement field(String label, UIElement input) {
+	public static UIElement field(String label, UIElement input) {
 		input.layout(l -> l.flex(1));
 		return new UIElement().layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(4))
 			.addChildren(new Label().setText(label).layout(l -> l.width(56)), input);

@@ -94,11 +94,16 @@ final class PlaySwitch extends Toggle {
 		}
 		clip.playedBy(null);
 		if (goal == null || !Starters.plays(loaded.json(), animation)) screen.refreshValues();
-		else if (Starters.untouched(loaded.json(), mob, animation)) remove(goal);
+		else if (Starters.untouched(loaded.json(), mob, animation) && !edited(goal)) remove(goal);
 		else {
 			screen.refreshValues();
 			screen.show(Asks.confirm(Component.translatable("ucm.animator.play.off.confirm", name(clip)), "ucm.editor.delete", () -> remove(goal)));
 		}
+	}
+
+	// unsaved edits in the script editor
+	private static boolean edited(EditorFiles.File goal) {
+		return EditorClient.script != null && EditorClient.script.id().equals(goal.id());
 	}
 
 	private static String pack(Clip clip) {
@@ -109,7 +114,7 @@ final class PlaySwitch extends Toggle {
 
 	private void remove(EditorFiles.File goal) {
 		sent = goal.id();
-		EditorClient.forget(goal.id());
+		if (edited(goal)) EditorClient.script = null;
 		PacketDistributor.sendToServer(new EditorDeletePayload(goal.pack(), goal.id(), ""));
 		screen.refreshValues();
 	}

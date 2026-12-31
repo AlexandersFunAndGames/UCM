@@ -22,10 +22,15 @@ public final class StartAnimator {
 		return screen;
 	}
 
-	public static void animation(EntityType<?> mob, String name, @Nullable EditorFiles.Edit goal) {
+	public static void animation(EntityType<?> mob, String name, UsedFor use, @Nullable EditorFiles.Edit goal) {
 		AnimationScreen screen = on(mob);
-		Clip made = make(screen, name, goal);
-		if (made != null) screen.openNew(made);
+		// there can be an unsaved one the dialog didn't know about
+		Component why = use.refused(mob, screen.drafts.all());
+		if (why != null) screen.say(why);
+		else if (use == UsedFor.PLAY) {
+			Clip made = make(screen, name, goal);
+			if (made != null) screen.openNew(made);
+		} else if (!screen.make(name, use)) screen.say(Component.translatable("ucm.animator.new.taken", name));
 	}
 
 	public static void attack(String name, EditorFiles.Edit attack) {

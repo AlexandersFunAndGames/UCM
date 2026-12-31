@@ -66,7 +66,7 @@ class AimTests {
 
 	private static List<AnimationMovement> parse(String aim, List<LoadError> errors) {
 		ResourceLocation id = ResourceLocation.parse("ucmtest:slam");
-		Animation animation = new Animation(id, 1, Animation.Loop.ONCE, false, Map.of(), null, false, null, Map.of());
+		Animation animation = new Animation(id, 1, Animation.Loop.ONCE, false, Map.of(), null, false, false, null, Map.of());
 		String row = "{\"from\": 0.2, \"to\": 0.5, \"keyframes\": {\"0.5\": [2, 0, 0]}, \"aim\": " + aim + "}";
 		return AnimationMovement.parse(animation, JsonParser.parseString(row), new Where(id, "movement"), new Parser(id, errors), errors);
 	}

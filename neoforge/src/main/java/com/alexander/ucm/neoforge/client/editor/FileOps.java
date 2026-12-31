@@ -5,6 +5,8 @@ import com.alexander.ucm.editor.DamageFiles;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.Starters;
 import com.alexander.ucm.editor.TagFiles;
+import com.alexander.ucm.editor.anim.Clip;
+import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.neoforge.EditorAskUsersPayload;
 import com.alexander.ucm.neoforge.EditorClient;
@@ -68,14 +70,16 @@ public record FileOps(EditorScreen screen) {
 			? animations.keySet().stream().map(Animations::path).collect(Collectors.joining(", ")) : "";
 		Component message = usedBy(Component.translatable("ucm.editor.delete.animations.confirm", answer.id(),
 			PackPicker.name(delete.pack(), false), names), answer);
-		screen.confirm(message, "ucm.editor.delete", () -> {
-			answer.goals().forEach(EditorClient::forget);
-			PacketDistributor.sendToServer(delete);
-		});
+		String unsaved = EditorClient.lost(EditorClient.DRAFTS, answer.id())
+			.map(draft -> draft instanceof Rows rows ? rows.animation().getPath() : ((Clip) draft).animation().id().getPath())
+			.distinct().collect(Collectors.joining(", "));
+		if (!unsaved.isEmpty()) message = Component.translatable("ucm.editor.delete.unsaved", message, unsaved);
+		screen.confirm(message, "ucm.editor.delete", () -> PacketDistributor.sendToServer(delete));
 	}
 
 	public static Component usedBy(Component message, EditorUsersPayload answer) {
-		List<String> users = answer.users();
+		// the goals get their own line
+		List<String> users = answer.users().stream().filter(user -> !answer.goals().contains(user)).toList();
 		if (!users.isEmpty()) {
 			String named = String.join(", ", users.subList(0, Math.min(users.size(), 8)));
 			if (users.size() > 8) named += ", ...";

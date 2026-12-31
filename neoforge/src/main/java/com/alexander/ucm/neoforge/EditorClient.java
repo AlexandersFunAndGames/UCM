@@ -6,8 +6,10 @@ import com.alexander.ucm.editor.DeathMessages;
 import com.alexander.ucm.editor.EditorFiles;
 import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.SoundEvents;
+import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Draft;
 import com.alexander.ucm.editor.anim.MobAttack;
+import com.alexander.ucm.editor.anim.Rows;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.neoforge.client.WorldAssets;
 import com.alexander.ucm.neoforge.client.editor.EditorScreen;
@@ -20,6 +22,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -29,6 +32,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public final class EditorClient {
 	public static final KeyMapping EDITOR_KEY = new KeyMapping("key.ucm.editor", InputConstants.UNKNOWN.getValue(), "key.categories.ucm");
@@ -187,8 +193,20 @@ public final class EditorClient {
 
 	// a deleted file's drafts and undo steps would bring it back
 	public static void forget(String file) {
-		DRAFTS.removeIf(draft -> draft.file().toString().equals(file));
-		HISTORY.removeIf(draft -> draft.file().toString().equals(file));
+		List<Draft> gone = Stream.concat(lost(DRAFTS, file), lost(HISTORY, file)).toList();
+		DRAFTS.removeAll(gone);
+		HISTORY.removeAll(gone);
+	}
+
+	// never saved animations weren't in the file, they stay with their rows
+	public static Stream<Draft> lost(List<Draft> drafts, String file) {
+		Set<ResourceLocation> fresh = Stream.concat(DRAFTS.stream(), HISTORY.stream())
+			.filter(draft -> draft instanceof Clip clip && clip.isNew())
+			.map(draft -> ((Clip) draft).animation().id())
+			.collect(Collectors.toSet());
+		return drafts.stream().filter(draft -> draft.file().toString().equals(file)
+			&& !(draft instanceof Clip clip && fresh.contains(clip.animation().id()))
+			&& !(draft instanceof Rows rows && fresh.contains(rows.animation())));
 	}
 
 	static void result(int batch, EditorFiles.Result result) {

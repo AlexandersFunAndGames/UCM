@@ -96,8 +96,9 @@ public final class RecordedCopies {
 				if (swings == null) leftOut.remove(MobInputs.WALK);
 				else walk = copies.get(MobInputs.WALK);
 			}
-			if (!names.contains(MobInputs.IDLE)) return;
+			// a mob that holds still has no idle of its own, ours still plays
 			idle = copies.get(MobInputs.IDLE);
+			if (!names.contains(MobInputs.IDLE)) return;
 			JsonObject recorded = inputs.countsFrames() ? RecordedAnimations.json(fresh, MobInputs.IDLE) : null;
 			if (recorded != null) ownIdle = Animations.parse(idle.copyOf().file(), MobInputs.IDLE, recorded);
 		}
@@ -138,7 +139,7 @@ public final class RecordedCopies {
 		if (made == null) made = mob.resolve(on);
 		if (on.isEmpty()) mob.stateless = made;
 		if (made.inputs == null) made.measure(entity);
-		return made.leftOut.isEmpty() && made.states.isEmpty() ? null : made;
+		return made.leftOut.isEmpty() && made.states.isEmpty() && made.idle == null ? null : made;
 	}
 
 	public static <T extends Entity> boolean prepareMobModel(EntityModel<T> model, T entity, float limbSwing, float limbSwingAmount, float partialTick) {
@@ -168,7 +169,8 @@ public final class RecordedCopies {
 		touched = new ArrayList<>();
 		ModelAnimator.molang(entity, partialTick);
 		if (mob.idle != null) {
-			play(model, entity, mob.idle, around(mob.idle, age), 1);
+			float walking = mob.walk == null ? limbSwingAmount : mob.swing(limbSwingAmount);
+			play(model, entity, mob.idle, around(mob.idle, age), mob.idle.standingWeight(walking));
 			// subtract the idle the model still played under the attack
 			if (mob.ownIdle != null && modelAge > 0) play(model, entity, mob.ownIdle, around(mob.ownIdle, modelAge), -1);
 		}

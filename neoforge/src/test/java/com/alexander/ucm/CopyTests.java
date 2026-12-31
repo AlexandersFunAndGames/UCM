@@ -252,4 +252,41 @@ class CopyTests {
 		assertEquals(ATTACK, copy.animation().copyOf());
 		assertEquals(original.json(), copy.json());
 	}
+
+	@Test
+	void walkFromNothing() {
+		Original walk = new Original(ResourceLocation.parse("minecraft:zombie"), "walk");
+		String made = Clip.replacing(OTHER, "animation.shamble", walk, 0.5F).json().toString();
+		List<LoadError> errors = new ArrayList<>();
+		Map<ResourceLocation, Animation> loaded = Animations.load(Map.of(OTHER, file("animation.shamble", made)), errors);
+		assertEquals(List.of(), errors);
+		Animation shamble = loaded.get(ResourceLocation.parse("ucm:shamble"));
+		assertTrue(shamble.replaces());
+		assertEquals(walk, shamble.copyOf());
+		assertEquals(Animation.Loop.LOOP, shamble.loop());
+		assertEquals(0.5F, shamble.length());
+		assertEquals(Set.of(), shamble.queries());
+		assertEquals(shamble, Animation.replacement(loaded.values().stream(), walk));
+		assertNull(Animation.replacement(loaded.values().stream(), new Original(walk.file(), "idle")));
+		Animations.load(Map.of(OTHER, file("animation.shamble", made), FILE, file("animation.other", made)), errors);
+		assertEquals(1, errors.size());
+	}
+
+	@Test
+	void standingFadesWithSteps() {
+		Original idle = new Original(ResourceLocation.parse("minecraft:cow"), "idle");
+		JsonObject made = Clip.replacing(OTHER, "animation.graze", idle, 2).json();
+		JsonObject copied = json("{\"loop\": true, \"copy_of\": {\"file\": \"minecraft:cow\", \"animation\": \"idle\"}, \"replaces_original\": true}");
+		assertWeights(made, 0, 0.5F, 1);
+		assertWeights(copied, 1, 1, 1);
+	}
+
+	// at full walk, half and still
+	private static void assertWeights(JsonObject animation, float full, float half, float still) {
+		Animation standing = Animations.parse(OTHER, "animation.graze", animation);
+		assertEquals(full, standing.standingWeight(1));
+		assertEquals(half, standing.standingWeight(0.5F));
+		assertEquals(still, standing.standingWeight(0));
+		assertEquals(full, standing.standingWeight(1.5F));
+	}
 }

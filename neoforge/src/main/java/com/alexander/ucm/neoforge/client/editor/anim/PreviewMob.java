@@ -56,7 +56,7 @@ final class PreviewMob implements Preview {
 	PreviewMob(EntityType<?> type, Level level, Drafts drafts) {
 		this.type = type;
 		this.drafts = drafts;
-		entity = create(level);
+		entity = create(type, level);
 		if (entity == null) {
 			problem = Component.translatable("ucm.animator.mob.missing", type.getDescription());
 			return;
@@ -69,7 +69,7 @@ final class PreviewMob implements Preview {
 	}
 
 	@Nullable
-	private Entity create(Level level) {
+	static Entity create(EntityType<?> type, Level level) {
 		try {
 			return type.create(level);
 		} catch (RuntimeException | LinkageError e) {
@@ -143,7 +143,7 @@ final class PreviewMob implements Preview {
 
 	private List<Playing> playing(List<Animation> along, Animation animation, long start, float speed) {
 		return Stream.concat(along.stream(), Stream.of(animation.hold()))
-			.map(each -> isRecorded(each) ? new Animation(each.id(), each.length(), each.loop(), each.override(), each.bones(), null, false, null, each.poses()) : each)
+			.map(each -> isRecorded(each) ? new Animation(each.id(), each.length(), each.loop(), each.override(), each.bones(), null, false, false, null, each.poses()) : each)
 			.map(each -> new Playing(each, start, speed, 0, 20).with(null, drafts.values(each.id()))).toList();
 	}
 

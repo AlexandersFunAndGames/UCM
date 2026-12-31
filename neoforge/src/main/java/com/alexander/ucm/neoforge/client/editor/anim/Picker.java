@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.neoforge.EditorClient;
+import com.alexander.ucm.neoforge.client.editor.EditorScreen;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
 import com.alexander.ucm.neoforge.client.editor.FileMenu;
 import com.alexander.ucm.neoforge.client.editor.Themes;
@@ -9,6 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
@@ -100,10 +102,16 @@ final class Picker extends SearchList {
 	private void askName() {
 		EntityType<?> mob = screen.mob() == null ? EntityType.PLAYER : screen.mob();
 		Component title = Component.translatable("ucm.animator.new.title", mob.getDescription());
+		Selector<UsedFor> used = UsedFor.selector();
+		UIElement usedRow = EditorScreen.field("ucm.animator.used_for", used);
+		usedRow.setDisplay(screen.mob() != null);
 		Dialogs.name(screen, title, EntityType.getKey(mob).getPath() + "_", name -> {
 			Component mobName = screen.mob() == null && NAME.matcher(name).matches() ? StartAnimator.mobName(name) : null;
-			return mobName != null ? mobName : refused(name, screen::make);
-		});
+			if (mobName != null) return mobName;
+			UsedFor use = used.getValue();
+			Component why = use.refused(mob, drafts.all());
+			return why != null ? why : refused(name, n -> screen.make(n, use));
+		}, Dialogs.text(Component.empty()), usedRow);
 	}
 
 	private void askCopy() {

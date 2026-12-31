@@ -329,6 +329,11 @@ final class Drafts {
 		return add(Clip.emptyForMob(file, "animation." + name));
 	}
 
+	@Nullable
+	Clip make(ResourceLocation file, String name, Original original, float length) {
+		return add(Clip.replacing(file, "animation." + name, original, length));
+	}
+
 	void startRow(Clip made, Rows.Kind kind) {
 		Rows first = new Rows(made.file(), made.name(), new JsonObject(), made.animation().length());
 		first.add(kind, 0);
@@ -353,10 +358,14 @@ final class Drafts {
 
 	@Nullable
 	ResourceLocation rival(Animation copy) {
-		return Stream.concat(sources.values().stream().map(Source::animation), clips.values().stream().map(Clip::animation))
+		return all()
 			.filter(other -> other.replaces() && other.copyOf().equals(copy.copyOf()) && Objects.equals(other.state(), copy.state())
 				&& !other.id().equals(copy.id()))
 			.map(Animation::id).findFirst().orElse(null);
+	}
+
+	Stream<Animation> all() {
+		return Stream.concat(sources.values().stream().map(Source::animation), clips.values().stream().map(Clip::animation));
 	}
 
 	boolean canRemove(@Nullable Clip open, @Nullable ResourceLocation file) {
