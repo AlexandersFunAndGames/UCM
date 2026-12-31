@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.anim.CustomQuery;
+import com.alexander.ucm.editor.model.Completion;
 import com.alexander.ucm.editor.model.ScriptFile;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
@@ -139,7 +140,10 @@ class Header {
 		selector.setCandidateUIProvider(id -> {
 			ResourceLocation key = Parser.id(id);
 			String lang = key == null ? "" : "ucm.trigger." + key.getNamespace() + "." + key.getPath();
-			return described(new Label(), lang, id);
+			Label label = described(new Label(), lang, id);
+			Component from = key == null ? null : Completion.from(key);
+			if (from != null) label.style(s -> s.tooltips(Component.translatableWithFallback(lang + ".desc", id), from));
+			return label;
 		});
 		selector.selectorStyle(s -> s.maxItemCount(11));
 		return selector;

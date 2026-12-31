@@ -21,6 +21,7 @@ import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,6 +37,7 @@ class Palette extends UIElement {
 	private final Selector<String> categories = new Dropdown<>();
 	private final ScrollerView entries = new ScrollerView();
 	List<Completion> variables = List.of();
+	private final Map<ResourceLocation, String> descriptions = new HashMap<>();
 	private String category = ALL;
 	private String search = "";
 
@@ -114,7 +116,7 @@ class Palette extends UIElement {
 		boolean all = !search.isEmpty() || category.equals(ALL);
 		if (all || category.equals(VARIABLES)) {
 			for (Completion variable : variables) {
-				if (!matches(variable, search)) continue;
+				if (rank(variable, search) > 2) continue;
 				Label label = entry(variable.label(), VARIABLES, () -> new Slot.Var(variable.name().substring(1)));
 				entries.addScrollViewChild(label.style(s -> s.tooltips(JsonArea.line(variable))));
 			}
@@ -128,25 +130,47 @@ class Palette extends UIElement {
 		for (Map.Entry<String, List<ResourceLocation>> group : groups.entrySet()) {
 			if (!all && !group.getKey().equals(category)) continue;
 			for (ResourceLocation id : group.getValue()) {
-				if (!matches(id, search)) continue;
-				Label label = entry(BlockView.name(id), group.getKey(), () -> create(id));
-				explain(label, id);
-				entries.addScrollViewChild(label);
+				if (rank(id, search) < 3) add(id, group.getKey());
 			}
 		}
+		// found by their description only, below the ones found by name
+		if (search.isEmpty()) return;
+		for (Completion variable : variables) {
+			if (rank(variable, search) != 3) continue;
+			Label label = entry(variable.label(), VARIABLES, () -> new Slot.Var(variable.name().substring(1)));
+			entries.addScrollViewChild(label.style(s -> s.tooltips(JsonArea.line(variable))));
+		}
+		groups.forEach((group, ids) -> ids.forEach(id -> {
+			if (rank(id, search) == 3) add(id, group);
+		}));
 	}
 
-	static boolean matches(Completion variable, String search) {
-		return variable.name().toLowerCase(Locale.ROOT).contains(search);
+	private void add(ResourceLocation id, String group) {
+		Label label = entry(BlockView.name(id), group, () -> create(id));
+		explain(label, id);
+		entries.addScrollViewChild(label);
 	}
 
-	static boolean matches(ResourceLocation id, String search) {
-		return BlockView.name(id).getString().toLowerCase(Locale.ROOT).contains(search) || id.getPath().contains(search);
+	static int rank(Completion variable, String search) {
+		return Completion.rank(search, variable.desc() == null ? "" : variable.desc().getString(), variable.name());
+	}
+
+	int rank(ResourceLocation id, String search) {
+		return Completion.rank(search, descriptions.computeIfAbsent(id, Palette::description), BlockView.name(id).getString(), id.getPath());
+	}
+
+	private static String description(ResourceLocation id) {
+		String key = "ucm.node." + id.getNamespace() + "." + id.getPath() + ".desc";
+		return Language.getInstance().has(key) ? Component.translatable(key).getString() : "";
 	}
 
 	static void explain(UIElement entry, ResourceLocation id) {
-		String desc = "ucm.node." + id.getNamespace() + "." + id.getPath() + ".desc";
-		if (Language.getInstance().has(desc)) entry.style(s -> s.tooltips(Component.translatable(desc)));
+		List<Component> lines = new ArrayList<>();
+		String desc = description(id);
+		if (!desc.isEmpty()) lines.add(Component.literal(desc));
+		Component from = Completion.from(id);
+		if (from != null) lines.add(from);
+		if (!lines.isEmpty()) entry.style(s -> s.tooltips(lines.toArray(Component[]::new)));
 	}
 
 	private Label entry(Component name, String group, Supplier<Slot> slot) {

@@ -53,6 +53,9 @@ public interface PlatformHelper {
 
 	boolean isModLoaded(String modId);
 
+	// the id itself when no such mod is loaded
+	String modName(String modId);
+
 	boolean isDevelopmentEnvironment();
 
 	boolean isClient();

@@ -14,27 +14,35 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 
 import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
-public record AiNames(List<String> goals, List<String> behaviors) {
+// priorities in the order of the mobs that have the goal
+public record AiNames(List<String> goals, List<String> behaviors, Map<String, List<Integer>> priorities) {
 	private static final int MAX_MOBS = 32;
 
 	public static AiNames of(ServerLevel level, List<String> entities) {
-		Set<String> goals = new TreeSet<>(), behaviors = new TreeSet<>();
+		Set<String> behaviors = new TreeSet<>();
+		Map<String, Set<Integer>> goals = new TreeMap<>();
 		entities.stream().flatMap(AiNames::types).distinct().filter(DefaultAttributes::hasSupplier).limit(MAX_MOBS).forEach(type -> {
 			if (!(create(type, level) instanceof Mob mob)) return;
 			Stream.of(mob.goalSelector, mob.targetSelector).flatMap(selector -> selector.getAvailableGoals().stream())
-				.forEach(wrapped -> goals.add(AiEdit.name(wrapped.getGoal())));
+				.forEach(wrapped -> goals.computeIfAbsent(AiEdit.name(wrapped.getGoal()), name -> new LinkedHashSet<>()).add(wrapped.getPriority()));
 			for (AiEdit.Listed listed : AiEdit.behaviors(mob)) {
 				String name = AiEdit.name(listed.behavior());
 				behaviors.add(name);
 				behaviors.add(listed.activity().getName() + "/" + name);
 			}
 		});
-		return new AiNames(List.copyOf(goals), List.copyOf(behaviors));
+		Map<String, List<Integer>> priorities = new HashMap<>();
+		goals.forEach((name, found) -> priorities.put(name, List.copyOf(found)));
+		return new AiNames(List.copyOf(goals.keySet()), List.copyOf(behaviors), priorities);
 	}
 
 	private static Stream<EntityType<?>> types(String entity) {

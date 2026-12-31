@@ -82,6 +82,11 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	}
 
 	@Override
+	public String modName(String modId) {
+		return ModList.get().getModContainerById(modId).map(mod -> mod.getModInfo().getDisplayName()).orElse(modId);
+	}
+
+	@Override
 	public boolean isDevelopmentEnvironment() {
 		//? if <26.1
 		return !FMLEnvironment.production;

@@ -224,12 +224,15 @@ public class AiEditTests {
 	public static void namesForTheEditor(GameTestHelper helper) {
 		AiNames zombie = AiNames.of(helper.getLevel(), List.of("minecraft:zombie"));
 		helper.assertTrue(zombie.goals().containsAll(List.of("ZombieAttackGoal", "NearestAttackableTargetGoal")), "zombie goals " + zombie.goals());
+		helper.assertValueEqual(List.of(2), zombie.priorities().get("ZombieAttackGoal"), "normal priority");
+		helper.assertValueEqual(3, AiNames.of(helper.getLevel(), List.of("minecraft:zombie", "minecraft:spider")).priorities()
+			.get("NearestAttackableTargetGoal").size(), "every priority of a goal once");
 		List<String> villager = AiNames.of(helper.getLevel(), List.of("minecraft:villager")).behaviors();
 		helper.assertTrue(villager.containsAll(List.of("VillageBoundRandomStroll", "idle/VillageBoundRandomStroll")), "villager behaviors " + villager);
 		// lambda class names change every start
 		helper.assertTrue(villager.stream().noneMatch(name -> name.contains("$$")), "villager behaviors " + villager);
 		helper.assertTrue(AiNames.of(helper.getLevel(), List.of("#minecraft:raiders")).goals().contains("RangedCrossbowAttackGoal"), "a tag's members");
-		helper.assertValueEqual(new AiNames(List.of(), List.of()),
+		helper.assertValueEqual(new AiNames(List.of(), List.of(), Map.of()),
 			AiNames.of(helper.getLevel(), List.of("minecraft:arrow", "minecraft:player", "nope:nope")), "names without a mob");
 		helper.succeed();
 	}

@@ -116,7 +116,7 @@ class BlockList extends SearchList {
 		boolean headed = false;
 		for (Completion variable : palette.variables) {
 			Slot slot = new Slot.Var(variable.name().substring(1));
-			if (!Palette.matches(variable, typed) || !view.drops.offers(end.to, slot)) continue;
+			if (Palette.rank(variable, typed) > 2 || !view.drops.offers(end.to, slot)) continue;
 			if (!headed) header(Component.translatable("ucm.editor.category.variables"));
 			headed = true;
 			entry(variable.label(), variable.name(), "variables", slot).style(s -> s.tooltips(JsonArea.line(variable)));
@@ -125,8 +125,30 @@ class BlockList extends SearchList {
 			headed = false;
 			for (ResourceLocation id : group.getValue()) {
 				Block block = palette.create(id);
-				if (!Palette.matches(id, typed) || !view.drops.offers(end.to, block)) continue;
+				if (palette.rank(id, typed) > 2 || !view.drops.offers(end.to, block)) continue;
 				if (!headed) header(Component.translatableWithFallback("ucm.editor.category." + group.getKey(), group.getKey()));
+				headed = true;
+				Palette.explain(entry(BlockView.name(id), id.toString(), group.getKey(), block), id);
+			}
+		}
+		if (!typed.isEmpty()) described(typed, palette);
+	}
+
+	private void described(String typed, Palette palette) {
+		boolean headed = false;
+		for (Completion variable : palette.variables) {
+			Slot slot = new Slot.Var(variable.name().substring(1));
+			if (Palette.rank(variable, typed) != 3 || !view.drops.offers(end.to, slot)) continue;
+			if (!headed) header(Component.translatable("ucm.editor.search.described"));
+			headed = true;
+			entry(variable.label(), variable.name(), "variables", slot).style(s -> s.tooltips(JsonArea.line(variable)));
+		}
+		for (Map.Entry<String, List<ResourceLocation>> group : palette.groups.entrySet()) {
+			for (ResourceLocation id : group.getValue()) {
+				if (palette.rank(id, typed) != 3) continue;
+				Block block = palette.create(id);
+				if (!view.drops.offers(end.to, block)) continue;
+				if (!headed) header(Component.translatable("ucm.editor.search.described"));
 				headed = true;
 				Palette.explain(entry(BlockView.name(id), id.toString(), group.getKey(), block), id);
 			}

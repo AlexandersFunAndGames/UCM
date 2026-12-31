@@ -16,6 +16,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
@@ -35,6 +36,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 class AiForm {
@@ -51,7 +53,7 @@ class AiForm {
 	}
 
 	UIElement form() {
-		if (view.editable()) EditorClient.askAiNames(mobs());
+		EditorClient.askAiNames(mobs());
 		UIElement form = new UIElement().layout(l -> l.gapAll(4).paddingVertical(2));
 		form.addChild(Header.row("ai", "entities", header.entities(values.get("entities"))));
 		UIElement remove = names("remove", values.get("remove"), "ucm.editor.ai.remove.add", AiNames::goals, list -> setList("remove", list));
@@ -162,15 +164,28 @@ class AiForm {
 		if (value != null && !(value instanceof JsonObject)) return view.raw("set_priority", value);
 		UIElement column = new UIElement().layout(l -> l.gapAll(2));
 		if (value != null) value.getAsJsonObject().entrySet().forEach(entry ->
-			column.addChild(number("set_priority", entry.getKey(), Component.literal(entry.getKey()), entry.getValue())));
+			column.addChild(normally(number("set_priority", entry.getKey(), Component.literal(entry.getKey()), entry.getValue()), entry.getKey())));
 		Set<String> taken = value == null ? Set.of() : value.getAsJsonObject().keySet();
 		if (view.editable()) {
 			SuggestField field = suggesting(AiNames::goals, taken);
 			column.addChild(adder(field, "set_priority", "ucm.editor.ai.set_priority.add", name -> change("set_priority", map -> {
-				if (!map.has(name)) map.addProperty(name, 0);
+				List<Integer> normal = EditorClient.aiNames.names().priorities().get(name);
+					if (!map.has(name)) map.addProperty(name, normal == null ? 0 : normal.getFirst());
 			})));
 		}
 		return column;
+	}
+
+	// the server's answer can come after the form is built
+	private static UIElement normally(UIElement row, String goal) {
+		Label label = BlockView.plain(Component.empty());
+		label.addEventListener(UIEvents.TICK, e -> {
+			List<Integer> normal = EditorClient.aiNames.names().priorities().get(goal);
+			Component text = normal == null ? Component.empty() : Component.translatable("ucm.editor.ai.set_priority.normally",
+				normal.stream().sorted().map(String::valueOf).collect(Collectors.joining(", ")));
+			if (!text.equals(label.getText())) label.setText(text);
+		});
+		return row.addChild(label);
 	}
 
 	private UIElement maluses(@Nullable JsonElement value) {

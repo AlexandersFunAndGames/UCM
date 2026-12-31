@@ -22,6 +22,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.pathfinder.PathType;
 import org.apache.commons.lang3.StringUtils;
@@ -222,16 +223,11 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 	public List<Completion> complete(Cursor cursor) {
 		String typed = cursor.prefix().toLowerCase(Locale.ROOT);
 		return all(cursor).stream()
-			.filter(c -> rank(c, typed) < 3)
-			.sorted(Comparator.comparingInt(c -> rank(c, typed)))
+			.map(c -> Map.entry(Completion.rank(typed, c.desc() == null ? "" : c.desc().getString(), c.name(), c.label().getString()), c))
+			.filter(e -> e.getKey() < 4)
+			.sorted(Comparator.comparingInt(Map.Entry<Integer, Completion>::getKey))
+			.map(Map.Entry::getValue)
 			.toList();
-	}
-
-	private static int rank(Completion completion, String typed) {
-		String name = completion.name().toLowerCase(Locale.ROOT), label = completion.label().getString().toLowerCase(Locale.ROOT);
-		if (name.equals(typed)) return 0;
-		if (name.startsWith(typed) || label.startsWith(typed)) return 1;
-		return name.contains(typed) || label.contains(typed) ? 2 : 3;
 	}
 
 	private List<Completion> all(Cursor cursor) {
@@ -607,14 +603,20 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 			ResourceLocation id = Parser.id(name);
 			String key = "ucm.property." + id.getNamespace() + "." + id.getPath();
 			return new Completion(name, quote(name), Component.translatableWithFallback(key, name), ScriptRegistries.PROPERTIES.get(id).type().toString(), false, null,
-				Component.translatable(key + ".desc"));
+				desc(key, id));
 		}).toList();
+	}
+
+	private static Component desc(String key, ResourceLocation id) {
+		Component from = Completion.from(id);
+		MutableComponent desc = Component.translatable(key + ".desc");
+		return from == null ? desc : desc.append("\n").append(from);
 	}
 
 	private static Completion triggerValue(ResourceLocation id) {
 		String name = Parser.shortId(id);
 		String key = "ucm.trigger." + id.getNamespace() + "." + id.getPath();
-		return new Completion(name, quote(name), Component.translatableWithFallback(key, name), "trigger", false, null, Component.translatable(key + ".desc"));
+		return new Completion(name, quote(name), Component.translatableWithFallback(key, name), "trigger", false, null, desc(key, id));
 	}
 
 	private List<Completion> nodes(Cursor cursor, Shape shape, boolean wholeObject) {
@@ -630,7 +632,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		String key = "ucm.node." + id.getNamespace() + "." + id.getPath();
 		String insert = wholeObject ? "{\"type\": " + quote(name) + "}" : quote(name);
 		return new Completion(name, insert, Component.translatableWithFallback(key, name), type.isAction() || shape == Simple.ACTIONS ? "action" : type.declaredOutput().toString(),
-			false, null, Component.translatable(key + ".desc"));
+			false, null, desc(key, id));
 	}
 
 	// can_start also runs on the client, which has no stored data or functions

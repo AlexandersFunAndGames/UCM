@@ -32,6 +32,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CompletionTests {
+	@Test
+	void namesBeforeDescriptions() {
+		String desc = "How fast it moves to the side. Above zero is its right, below zero its left";
+		assertEquals(0, Completion.rank("strafe", "", "strafe", "Strafe"));
+		assertEquals(1, Completion.rank("side", desc, "ucm:sideways_speed", "Sideways Speed"));
+		assertEquals(2, Completion.rank("speed sideways", desc, "ucm:sideways_speed", "Sideways Speed"));
+		assertEquals(3, Completion.rank("left", desc, "ucm:sideways_speed", "Sideways Speed"));
+		assertEquals(3, Completion.rank("speed right", desc, "ucm:sideways_speed", "Sideways Speed"));
+		assertEquals(4, Completion.rank("speed up", desc, "ucm:sideways_speed", "Sideways Speed"));
+	}
+
 	private static ResourceLocation id(String path) {
 		return ResourceLocation.fromNamespaceAndPath("ucmtest", path);
 	}

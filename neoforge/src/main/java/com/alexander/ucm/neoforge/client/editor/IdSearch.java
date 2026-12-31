@@ -22,6 +22,8 @@ import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -37,15 +39,18 @@ public class IdSearch extends SearchComponent<String> {
 		IdKind.SOUND_SOURCE, IdKind.ENTITY_KINDS, IdKind.DATA_TYPE,
 		IdKind.ENTITY_MATERIAL, IdKind.ITEM_MATERIAL);
 	private static final Map<IdKind, Map<String, Component>> KNOWN = new EnumMap<>(IdKind.class);
+	// search runs off thread, translated with the names
+	private static final Map<String, String> DESCRIPTIONS = new HashMap<>();
 
 	private final Map<String, Component> known;
 	private final boolean named;
 
 	IdSearch(Map<String, Component> known, Component empty) {
-		this(known, empty, id -> List.of(), false);
+		this(known, empty, id -> List.of(), false, Map.of());
 	}
 
-	private IdSearch(Map<String, Component> known, Component empty, Function<String, List<Component>> info, boolean named) {
+	private IdSearch(Map<String, Component> known, Component empty, Function<String, List<Component>> info, boolean named,
+			Map<String, String> descriptions) {
 		super(new ISearchUI<>() {
 			@Override
 			public String resultText(String value) {
@@ -59,9 +64,14 @@ public class IdSearch extends SearchComponent<String> {
 			@Override
 			public void search(String word, IResultHandler<String> find) {
 				String typed = word.trim().toLowerCase(Locale.ROOT);
+				List<String> described = new ArrayList<>();
 				known.forEach((id, name) -> {
-					if ((!id.startsWith("$") || typed.startsWith("$")) && matches(id, name, typed)) find.accept(id);
+					if (id.startsWith("$") && !typed.startsWith("$")) return;
+					int rank = Completion.rank(typed, descriptions.getOrDefault(id, ""), id, name.getString());
+					if (rank < 3) find.accept(id);
+					else if (rank == 3) described.add(id);
 				});
+				described.forEach(find::accept);
 			}
 		});
 		this.known = known;
@@ -98,13 +108,13 @@ public class IdSearch extends SearchComponent<String> {
 	}
 
 	static IdSearch named(Map<String, Component> known, Component empty) {
-		return new IdSearch(known, empty, id -> List.of(), true);
+		return new IdSearch(known, empty, id -> List.of(), true, Map.of());
 	}
 
 	// closed lists show the name in the open field too, the rest show the id people type
 	public static IdSearch of(IdKind kind, Map<String, Component> known, Component empty) {
 		Function<String, List<Component>> info = kind == IdKind.PROPERTY ? IdSearch::property : id -> List.of();
-		return new IdSearch(known, empty, info, NAMED.contains(kind));
+		return new IdSearch(known, empty, info, NAMED.contains(kind), kind == IdKind.PROPERTY ? DESCRIPTIONS : Map.of());
 	}
 
 	void offer(Supplier<List<Completion>> variables) {
@@ -180,6 +190,7 @@ public class IdSearch extends SearchComponent<String> {
 
 	static void clear() {
 		KNOWN.clear();
+		DESCRIPTIONS.clear();
 	}
 
 	private static Map<String, Component> names(IdKind kind) {
@@ -191,6 +202,7 @@ public class IdSearch extends SearchComponent<String> {
 					: Component.translatable("ucm.editor.header.entities.entry", shortName(id), itemName(id));
 				case PROPERTY -> {
 					ResourceLocation key = Parser.id(id);
+					if (key != null) DESCRIPTIONS.put(id, Component.translatable("ucm.property." + key.getNamespace() + "." + key.getPath() + ".desc").getString());
 					yield key == null ? Component.literal(id)
 						: Component.translatableWithFallback("ucm.property." + key.getNamespace() + "." + key.getPath(), id);
 				}
@@ -220,7 +232,9 @@ public class IdSearch extends SearchComponent<String> {
 		Component type = BlockView.typeName(property.type());
 		Component desc = Component.translatableWithFallback("ucm.property." + key.getNamespace() + "." + key.getPath() + ".desc", id);
 		MutableComponent typeLine = property.settable() ? type.copy() : Component.translatable("ucm.editor.property.read_only", type);
-		return List.of(desc, typeLine.withStyle(ChatFormatting.GRAY));
+		Component from = Completion.from(key);
+		if (from == null) return List.of(desc, typeLine.withStyle(ChatFormatting.GRAY));
+		return List.of(desc, typeLine.withStyle(ChatFormatting.GRAY), from);
 	}
 
 	static Component entityName(String id) {

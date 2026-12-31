@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.anim.molang.MolangBlocks;
+import com.alexander.ucm.editor.model.Completion;
 import com.alexander.ucm.editor.model.Block;
 import com.alexander.ucm.editor.model.Schema;
 import com.alexander.ucm.editor.model.ScriptFile;
@@ -494,9 +495,13 @@ class BlockView extends ScrollerView {
 		String key = "ucm.node." + type.getNamespace() + "." + type.getPath();
 		boolean sign = Language.getInstance().has(key + ".sign");
 		Label name = white(sign ? Component.translatable(key + ".sign") : Component.translatableWithFallback(key + ".short", name(type).getString()));
-		explain(name, path, () -> Language.getInstance().has(key + ".desc")
-			? List.of(name(type), Component.translatable(key + ".desc").withStyle(ChatFormatting.GRAY))
-			: List.of(name(type)));
+		explain(name, path, () -> {
+			List<Component> lines = new ArrayList<>(List.of(name(type)));
+			if (Language.getInstance().has(key + ".desc")) lines.add(Component.translatable(key + ".desc").withStyle(ChatFormatting.GRAY));
+			Component from = Completion.from(type);
+			if (from != null) lines.add(from);
+			return lines;
+		});
 		List<UIElement> rows = new ArrayList<>(List.of(row()));
 		UIElement row = rows.getFirst();
 		List<UIElement> pairs = new ArrayList<>();

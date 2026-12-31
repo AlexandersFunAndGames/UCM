@@ -43,7 +43,7 @@ public final class EditorClient {
 	public static EditorFiles.Source source;
 	@Nullable
 	public static EditorFiles.Result result;
-	private static final AiNames NO_NAMES = new AiNames(List.of(), List.of());
+	private static final AiNames NO_NAMES = new AiNames(List.of(), List.of(), Map.of());
 	public static EditorAiNamesPayload aiNames = new EditorAiNamesPayload(List.of(), NO_NAMES);
 	@Nullable
 	public static SoundEvents.Info sound;
