@@ -26,7 +26,7 @@ import java.util.Locale;
 final class AxisGizmo extends UIElement {
 	static final int SIZE = 44;
 	private static final int BALL = 9, REACH = (SIZE - BALL) / 2;
-	private static final int[] COLORS = {0xFF5A5A, 0x6AD14A, 0x5A8CFF};
+	static final int[] COLORS = {0xFF5A5A, 0x6AD14A, 0x5A8CFF};
 	private static final String[] LETTERS = {"X", "Y", "Z"};
 
 	private final Views views;

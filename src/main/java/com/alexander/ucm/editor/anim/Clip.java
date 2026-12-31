@@ -23,6 +23,7 @@ import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -176,6 +177,71 @@ public final class Clip extends Draft {
 		Vector3f out = new Vector3f();
 		channel.sample(time, context, out);
 		return new float[] {out.x / kind.factor(0), out.y / kind.factor(1), out.z / kind.factor(2)};
+	}
+
+	// one value per time and axis for the curve view, NaN where a formula has no entity to read
+	public float[][] curves(String bone, Kind kind, float[] times) {
+		Animation.Bone keys = animation.bones().get(bone);
+		Animation.Channel channel = keys == null ? null : kind.of(keys);
+		float[][] curves = new float[3][times.length];
+		if (channel == null) {
+			for (float[] curve : curves) Arrays.fill(curve, kind == Kind.SCALE ? 1 : 0);
+			return curves;
+		}
+		MolangContext context = new MolangContext();
+		context.entity = viewer == null ? null : viewer.get();
+		context.values = values.get();
+		context.tests = new HashMap<>(tests);
+		// the numbers on the other axes still have to come out
+		boolean unknown = context.entity == null && !channel.queries().allMatch(tests::containsKey);
+		if (unknown) channel.queries().forEach(query -> context.tests.putIfAbsent(query, 0F));
+		Vector3f out = new Vector3f();
+		for (int i = 0; i < times.length; i++) {
+			context.partialTick = animation.copyOf() != null && animation.copyOf().recorded() ? 0 : times[i] * 20;
+			channel.sample(times[i], context, out);
+			for (int axis = 0; axis < 3; axis++) curves[axis][i] = out.get(axis) / kind.factor(axis);
+		}
+		for (int axis = 0; axis < 3; axis++) {
+			if (unknown && hasFormula(bone, kind, axis)) Arrays.fill(curves[axis], Float.NaN);
+		}
+		return curves;
+	}
+
+	public boolean hasFormula(String bone, Kind kind, int axis) {
+		for (JsonElement key : parsed(bone, kind).values()) {
+			if (isFormula(axis(key, axis))) return true;
+			if (key instanceof JsonObject sides && sides.has("pre") && isFormula(axis(sides.get("pre"), axis))) return true;
+		}
+		return false;
+	}
+
+	// the number a key has on this axis, NaN for a formula
+	public float stored(Key key, int axis) {
+		TreeMap<Float, JsonElement> keys = parsed(key.track.bone, key.track.kind);
+		JsonElement value = axis(keys.get(near(keys.keySet(), key.time)), axis);
+		return isFormula(value) ? Float.NaN : value.getAsFloat();
+	}
+
+	// moves one axis of the keys to these values, a jump keeps its height and formulas stay
+	public void setAxis(Map<Key, Float> values, int axis) {
+		change(List.copyOf(values.keySet()), (all, key) -> {
+			float there = near(all.keySet(), key.time);
+			JsonElement was = all.get(there), shown = axis(was, axis);
+			if (!isFormula(shown)) all.put(there, shifted(was, axis, values.get(key) - shown.getAsFloat()));
+		});
+	}
+
+	private static JsonElement shifted(JsonElement value, int axis, float by) {
+		if (value instanceof JsonObject key) {
+			JsonObject copy = key.deepCopy();
+			for (String side : List.of("pre", "post", "vector")) if (copy.has(side)) copy.add(side, shifted(copy.get(side), axis, by));
+			return copy;
+		}
+		JsonArray vector = new JsonArray();
+		for (int i = 0; i < 3; i++) vector.add(axis(value, i));
+		JsonElement was = vector.get(axis);
+		if (!isFormula(was)) vector.set(axis, number(was.getAsFloat() + by, 3));
+		return vector;
 	}
 
 	public boolean hasFormulas() {

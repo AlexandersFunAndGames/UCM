@@ -139,6 +139,11 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.preview_sounds")
 		.define("preview_sounds", true);
 
+	public static final ModConfigSpec.BooleanValue CURVE_VIEW = BUILDER
+		.comment("The timeline of the animation editor shows the curves of the picked bone. The Curves switch there changes it")
+		.translation("ucm.configuration.curve_view")
+		.define("curve_view", false);
+
 	public static final ModConfigSpec.BooleanValue EDITOR_MINI_VIEW = BUILDER
 		.comment("The preview of the animation editor shows the other view small in a corner. The mini view shortcut in Controls changes it there")
 		.translation("ucm.configuration.editor_mini_view")

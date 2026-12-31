@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animations.Kind;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.editor.anim.Rows;
+import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
@@ -17,6 +18,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
@@ -71,6 +73,7 @@ final class Timeline extends UIElement {
 	private Clip viewed;
 	private float followed;
 	private final Button fit = new Button();
+	private final CurveView curves;
 	int names = NAMES;
 	private List<String> bones = List.of();
 	private Map<String, String> parents = Map.of();
@@ -94,15 +97,35 @@ final class Timeline extends UIElement {
 
 	Timeline(AnimationScreen screen) {
 		this.screen = screen;
-		fit.setText("ucm.animator.fit").setOnClick(e -> view.fit()).setId("timeline_fit");
+		fit.setText("ucm.animator.fit").setId("timeline_fit");
 		fit.style(s -> s.tooltips(Component.translatable("ucm.animator.fit.tooltip")));
-		screen.playback.row.addChild(fit);
+		curves = new CurveView(screen, this);
+		fit.setOnClick(e -> {
+			view.fit();
+			curves.fit();
+		});
+		UIElement curved = new Toggle().setText("ucm.animator.curves").setOn(UCMClientConfig.CURVE_VIEW.get(), false).setOnToggleChanged(on -> {
+			UCMClientConfig.CURVE_VIEW.set(on);
+			UCMClientConfig.CURVE_VIEW.save();
+			showCurves(on);
+		}).layout(l -> l.width(60)).style(s -> s.tooltips(Component.translatable("ucm.animator.curves.tooltip")));
+		curved.setId("curves");
+		screen.playback.row.addChildren(curved, fit);
 		addEventListener(UIEvents.MOUSE_WHEEL, this::wheeled, true);
 		rowLanes = new RowLanes(screen, this);
 		rows.layout(l -> l.flex(1).widthPercent(100));
 		rows.viewPort.style(s -> s.backgroundTexture(IGuiTexture.EMPTY));
 		rows.viewPort.layout(l -> l.paddingAll(0));
-		addChildren(new Ruler(), phases, rows);
+		curves.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(0).top(0).widthPercent(100).heightPercent(100));
+		showCurves(UCMClientConfig.CURVE_VIEW.get());
+		UIElement under = new UIElement().layout(l -> l.flex(1).widthPercent(100)).addChildren(rows, curves);
+		addChildren(new Ruler(), phases, under);
+	}
+
+	// the lanes stay laid out under the curves, the time axis is measured on them
+	private void showCurves(boolean on) {
+		rows.setVisible(!on);
+		curves.setDisplay(on);
 	}
 
 	void rebuild() {
@@ -195,6 +218,12 @@ final class Timeline extends UIElement {
 		phaseNames.style(s -> s.tooltips(Component.translatable("ucm.animator.phases.words"), Component.translatable("ucm.animator.phases.mob")));
 		if (screen.along.outdated() || rowLanes.outdated()) rebuild();
 		rowLanes.refresh();
+		curves.stale();
+	}
+
+	@Nullable
+	UIElement firstLane() {
+		return firstLane;
 	}
 
 	private UIElement row(@Nullable String bone, @Nullable Kind kind) {
@@ -276,16 +305,19 @@ final class Timeline extends UIElement {
 		Vector2f mouse = getLocalMouse(event.x, event.y);
 		boolean sideways = event.isShiftDown() && view.zoomed();
 		// the wheel over the rows still scrolls them
-		if (!event.isCtrlDown() && !sideways && mouse.y >= rows.getPositionY()) return;
+		boolean zooms = event.isCtrlDown() || event.isAltDown() && curves.isDisplayed();
+		if (!zooms && !sideways && mouse.y >= rows.getPositionY()) return;
+		boolean values = event.isAltDown() && curves.isDisplayed() && mouse.y >= rows.getPositionY();
 		event.stopPropagation();
 		if (firstLane == null || isDragging()) return;
 		float notches = event.deltaY != 0 ? event.deltaY : event.deltaX;
 		measure();
-		if (event.isCtrlDown()) view.zoom(mouse.x, notches);
+		if (values) curves.zoom(event.y, notches);
+		else if (event.isCtrlDown()) view.zoom(mouse.x, notches);
 		else view.scroll(-notches * 40 / view.scale());
 	}
 
-	private float time(float x, boolean fine) {
+	float time(float x, boolean fine) {
 		return snap(Mth.clamp(at(x), 0, screen.length()), fine ? 0.001F : SNAP);
 	}
 
@@ -483,11 +515,15 @@ final class Timeline extends UIElement {
 			if (right - left < 1 || bottom - top < 1) return;
 			int color = EditorTheme.current().selected;
 			DrawerHelper.drawSolidRect(context.graphics, left, top, right - left, bottom - top, color & 0xFFFFFF | 0x30000000);
-			DrawerHelper.drawSolidRect(context.graphics, left, top, right - left, 1, color);
-			DrawerHelper.drawSolidRect(context.graphics, left, bottom - 1, right - left, 1, color);
-			DrawerHelper.drawSolidRect(context.graphics, left, top, 1, bottom - top, color);
-			DrawerHelper.drawSolidRect(context.graphics, right - 1, top, 1, bottom - top, color);
+			frame(context, left, top, right - left, bottom - top, color);
 		}
+	}
+
+	static void frame(GUIContext context, float left, float top, float width, float height, int color) {
+		DrawerHelper.drawSolidRect(context.graphics, left, top, width, 1, color);
+		DrawerHelper.drawSolidRect(context.graphics, left, top + height - 1, width, 1, color);
+		DrawerHelper.drawSolidRect(context.graphics, left, top, 1, height, color);
+		DrawerHelper.drawSolidRect(context.graphics, left + width - 1, top, 1, height, color);
 	}
 
 	@Override
@@ -502,7 +538,7 @@ final class Timeline extends UIElement {
 			else if (time < followed || followed <= view.end() && time > view.end()) view.scroll(time - view.start());
 			followed = time;
 		}
-		fit.setActive(view.zoomed());
+		fit.setActive(view.zoomed() || curves.isDisplayed() && curves.zoomed());
 		playhead(context, rows);
 	}
 

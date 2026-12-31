@@ -279,6 +279,11 @@ final class BoneKeys {
 			return times != from;
 		}
 
+		// in the order they were given, at their new times
+		List<Clip.Key> keys() {
+			return keys;
+		}
+
 		void move(float to) {
 			float by = Mth.clamp(to - grabbed, -first, Math.max(0, screen.length() - last));
 			go(from.stream().map(time -> time + by).toList(), grabbed + by);
