@@ -1,5 +1,0 @@
-blank_issues_enabled: false
-contact_links:
-  - name: Upload a log
-    url: https://logs.tysontheember.dev/
-    about: Upload your latest.log here and paste the link in your issue. A crash report alone is not enough.
