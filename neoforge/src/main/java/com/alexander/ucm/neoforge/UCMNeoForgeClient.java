@@ -39,7 +39,9 @@ import com.alexander.ucm.neoforge.client.move.LocalRows;
 import com.alexander.ucm.neoforge.client.move.MoveTooltip;
 import com.alexander.ucm.neoforge.client.move.ThrownWeaponRenderer;
 import com.alexander.ucm.neoforge.compat.combat_roll.CombatRollCompat;
+import com.alexander.ucm.neoforge.api.AttackBlocker;
 import com.alexander.ucm.neoforge.compat.parcool.ParCoolCompat;
+import com.alexander.ucm.neoforge.compat.spells.Spells;
 import com.alexander.ucm.neoforge.compat.playeranimator.PlayerAnimatorCompat;
 import com.alexander.ucm.state.StateFile;
 import com.alexander.ucm.state.States;
@@ -116,6 +118,7 @@ public class UCMNeoForgeClient {
 		modEventBus.addListener(RegisterGuiLayersEvent.class, event -> event.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, ScreenEffects.ID, ScreenEffects::draw));
 		if (ModList.get().isLoaded("combat_roll")) CombatRollCompat.register();
 		if (ModList.get().isLoaded("parcool")) ParCoolCompat.register();
+		if (ModList.get().isLoaded("skillcasting") || ModList.get().isLoaded("irons_spellbooks")) AttackBlocker.register(player -> player.isLocalPlayer() && Spells.system().localCasting(player));
 		if (ModList.get().isLoaded("playeranimator")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(PlayerAnimatorCompat::register));
 		if (ModList.get().isLoaded("punchy")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(PunchyCompat::register));
 		if (ModList.get().isLoaded("entity_model_features")) modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(EmfCompat::register));

@@ -7,6 +7,11 @@ import com.alexander.ucm.data.ScriptReloadListener;
 import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.event.Triggers;
 import com.alexander.ucm.neoforge.compat.carryon.CarryOnCompat;
+import com.alexander.ucm.neoforge.compat.irons_artifice.GunBlocks;
+import com.alexander.ucm.neoforge.compat.irons_artifice.GunTriggers;
+import com.alexander.ucm.neoforge.compat.spells.SpellBlocks;
+import com.alexander.ucm.neoforge.compat.spells.SpellTriggers;
+import com.alexander.ucm.neoforge.compat.spells.Spells;
 import com.alexander.ucm.script.ScriptRegistries;
 import com.alexander.ucm.script.node.Nodes;
 import net.minecraft.core.Registry;
@@ -36,9 +41,13 @@ import java.util.stream.Stream;
 
 @Mod(Constants.MOD_ID)
 public class UCMNeoForge {
+	private static final boolean GUNS = ModList.get().isLoaded("irons_artifice");
+
 	public UCMNeoForge(IEventBus modEventBus, ModContainer container) {
 		UCM.init();
 		if (ModList.get().isLoaded("carryon")) CarryOnCompat.register();
+		Spells.register();
+		if (GUNS) GunTriggers.listen();
 		container.registerConfig(ModConfig.Type.SERVER, UCMConfig.SPEC);
 		modEventBus.addListener(NewRegistryEvent.class, UCMNeoForge::newRegistries);
 		modEventBus.addListener(RegisterEvent.class, UCMNeoForge::registerAll);
@@ -68,9 +77,18 @@ public class UCMNeoForge {
 	}
 
 	private static void registerAll(RegisterEvent event) {
-		event.register(ScriptRegistries.NODE_TYPE_KEY, registry -> Nodes.register(registry::register));
+		event.register(ScriptRegistries.NODE_TYPE_KEY, registry -> {
+			Nodes.register(registry::register);
+			if (Spells.system() != null) SpellBlocks.register(Nodes.in("spells", registry::register));
+			if (Spells.mana() != null) SpellBlocks.registerMana(Nodes.in("spells", registry::register));
+			if (GUNS) GunBlocks.register(Nodes.in("guns", registry::register));
+		});
 		event.register(ScriptRegistries.PROPERTY_KEY, registry -> Nodes.properties(registry::register));
-		event.register(Triggers.KEY, registry -> Triggers.register(registry::register));
+		event.register(Triggers.KEY, registry -> {
+			Triggers.register(registry::register);
+			if (Spells.system() != null) SpellTriggers.register(registry::register);
+			if (GUNS) GunTriggers.register(registry::register);
+		});
 		event.register(Registries.ENTITY_TYPE, registry -> registry.register(Constants.id("thrown_weapon"), UCMEntities.THROWN_WEAPON));
 		event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, registry -> {
 			registry.register(Constants.id("data"), UCMAttachments.DATA);

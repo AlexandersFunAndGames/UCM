@@ -142,7 +142,7 @@ public final class LocalAttacks {
 			slot = player.getInventory().selected;
 			item = inHand;
 		}
-		spent |= !free || mc.gameMode.isDestroying() || slot != player.getInventory().selected || item != inHand;
+		spent |= !free || AttackBlockers.ownsButton(player) || mc.gameMode.isDestroying() || slot != player.getInventory().selected || item != inHand;
 		// the server can't tell, same as above
 		if (held > 0 && spent && !wasSpent) PacketDistributor.sendToServer(new AttackHoldPayload(false));
 		Attack charge = held > 0 && !holdUsed && !spent && player.isAlive() && !Hits.stunned(player)
@@ -184,7 +184,7 @@ public final class LocalAttacks {
 					clicked = true;
 					pressed(player, Move.Trigger.CLICK);
 				}
-			} else if (stopped(player, Move.Trigger.CLICK)) {
+			} else if (!AttackBlockers.ownsButton(player) && stopped(player, Move.Trigger.CLICK)) {
 				clicked = true;
 			}
 		}
@@ -199,7 +199,7 @@ public final class LocalAttacks {
 	}
 
 	public static boolean handles(Minecraft mc) {
-		return free(mc.player) && swings(mc, Move.Trigger.CLICK, 0) && !ClientAttacks.attacks().leavesVanilla(mc.player, Move.Trigger.CLICK, 0, CHAIN);
+		return !AttackBlockers.ownsButton(mc.player) && free(mc.player) && swings(mc, Move.Trigger.CLICK, 0) && !ClientAttacks.attacks().leavesVanilla(mc.player, Move.Trigger.CLICK, 0, CHAIN);
 	}
 
 	public static void starting(boolean value) {

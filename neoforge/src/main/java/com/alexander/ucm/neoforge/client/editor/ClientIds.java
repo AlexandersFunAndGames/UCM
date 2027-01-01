@@ -11,6 +11,7 @@ import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.move.ClientAttacks;
+import com.alexander.ucm.neoforge.compat.spells.Spells;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.effect.Materials;
 import com.alexander.ucm.particle.ParticleFile;
@@ -164,6 +165,7 @@ public final class ClientIds {
 			}
 			case SOUND -> sorted(Stream.concat(BuiltInRegistries.SOUND_EVENT.keySet().stream(),
 				Minecraft.getInstance().getSoundManager().getAvailableSounds().stream()).distinct());
+			case SPELL -> Spells.ids().stream().map(ResourceLocation::toString).toList();
 			case STATE -> sorted(ClientEffects.states().stream());
 			case TABLE -> files(Table.TABLES);
 			case BODY_SIDE, COMBINE, ENTITY_KINDS, HAND, HITBOX_SHAPE, HOLDING_HAND, OPERATION, PROPERTY, SLOT, SLOT_GROUP, SOUND_SOURCE, SPOT_DIRECTION,

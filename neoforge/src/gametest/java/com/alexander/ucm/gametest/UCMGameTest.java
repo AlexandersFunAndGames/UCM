@@ -23,8 +23,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
@@ -55,6 +57,10 @@ public class UCMGameTest {
 		modEventBus.addListener(RegisterEvent.class, event -> event.register(ScriptRegistries.NODE_TYPE_KEY, registry ->
 			registry.register(ResourceLocation.fromNamespaceAndPath("ucmgametest", "client_only"),
 				NodeType.action().side(Side.CLIENT).build(a -> (ActionNode) c -> {}))));
+		// Iron's syncs its config before the login event
+		if (ModList.get().isLoaded("irons_lib")) NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, OnDatapackSyncEvent.class, event -> {
+			if (event.getPlayer() != null) IronsTests.listenToAll(event.getPlayer());
+		});
 		// mock players skip the handshake and get payloads sent to nearby players. HIGHEST runs before our login sync
 		NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerEvent.PlayerLoggedInEvent.class, event ->
 			ChannelAttributes.getOrCreateCommonChannels(((ServerPlayer) event.getEntity()).connection.getConnection(),

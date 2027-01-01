@@ -38,7 +38,8 @@ neoForge {
 			gameDirectory = file('run/gametest')
 			sourceSet = sourceSets.gametest
 			// kubejs breaks the mock players of the other tests, so -Pkubejs runs only its own
-			systemProperty 'neoforge.enabledGameTestNamespaces', project.hasProperty('kubejs') ? 'ucmkubejs' : 'ucmgametest'
+			systemProperty 'neoforge.enabledGameTestNamespaces',
+					project.hasProperty('irons') ? 'ucmirons' : project.hasProperty('kubejs') ? 'ucmkubejs' : 'ucmgametest'
 		}
 		configureEach {
 			loadedMods = name == 'gameTestServer' ? [mods[mod_id], mods.ucmgametest] : [mods[mod_id]]
@@ -54,6 +55,10 @@ repositories {
 	exclusiveContent {
 		forRepository { maven { url = 'https://api.modrinth.com/maven' } }
 		filter { includeGroup 'maven.modrinth' }
+	}
+	exclusiveContent {
+		forRepository { maven { url = 'https://code.redspace.io/releases' } }
+		filter { includeGroup 'io.redspace' }
 	}
 }
 
@@ -83,6 +88,29 @@ dependencies {
 	compileOnly("com.lowdragmc.photon:photon-neoforge-1.21.1:${photon_version}") { transitive = false }
 	compileOnly("dev.latvian.mods:kubejs-neoforge:${kubejs_version}") { transitive = false }
 	compileOnly("dev.latvian.mods:rhino:${rhino_version}") { transitive = false }
+	compileOnly("io.redspace:skillcasting:${skillcasting_version}") { transitive = false }
+	// 4.x goes first, both have classes with the same name
+	compileOnly("io.redspace:irons_spellbooks:${irons_spellbooks_version}") { transitive = false }
+	compileOnly("maven.modrinth:irons-spells-n-spellbooks:${irons_spellbooks3_version}") { transitive = false }
+	compileOnly("io.redspace:irons_artifice:${irons_artifice_version}") { transitive = false }
+	compileOnly("io.redspace:irons_lib:${irons_lib_version}") { transitive = false }
+	// -Pirons=3 is the old Spellbooks, which has its own casting
+	if (project.hasProperty('irons')) {
+		def mods = [
+			"io.redspace:irons_artifice:${irons_artifice_version}",
+			"io.redspace:irons_lib:${irons_lib_version}",
+			"maven.modrinth:curios:${curios_version}",
+			// irons_lib wants a newer one than we compile against
+			"software.bernie.geckolib:geckolib-neoforge-1.21.1:${irons_geckolib_version}",
+			"maven.modrinth:playeranimator:${playeranimator_version}"
+		]
+		mods += project.property('irons') == '3' ? ["maven.modrinth:irons-spells-n-spellbooks:${irons_spellbooks3_version}"]
+				: ["io.redspace:skillcasting:${skillcasting_version}", "io.redspace:irons_spellbooks:${irons_spellbooks_version}"]
+		mods.each {
+			runtimeOnly(it) { transitive = false }
+			gametestRuntimeOnly(it) { transitive = false }
+		}
+	}
 	// it sends packets to gametest players, so only with -Pkubejs
 	if (project.hasProperty('kubejs')) {
 		runtimeOnly("dev.latvian.mods:kubejs-neoforge:${kubejs_version}") { transitive = false }

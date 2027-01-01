@@ -181,6 +181,29 @@ versionRange = "[2.4.12,)"
 ordering = "NONE"
 side = "CLIENT"
 
+# spell blocks and triggers, Spellbooks 4 casts through it
+[[dependencies.${mod_id}]]
+modId = "skillcasting"
+type = "optional"
+versionRange = "[1.21.1-1.0.0,)"
+ordering = "NONE"
+side = "BOTH"
+
+# mana, and casting on 3.16
+[[dependencies.${mod_id}]]
+modId = "irons_spellbooks"
+type = "optional"
+versionRange = "[1.21.1-3.16.4,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "irons_artifice"
+type = "optional"
+versionRange = "[1.21.1-1.2.0,)"
+ordering = "NONE"
+side = "BOTH"
+
 [[dependencies.${mod_id}]]
 modId = "bettercombat"
 type = "incompatible"

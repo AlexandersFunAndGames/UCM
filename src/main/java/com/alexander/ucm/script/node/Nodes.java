@@ -55,7 +55,7 @@ public final class Nodes {
 		return CATEGORIES.getOrDefault(id, id.getNamespace());
 	}
 
-	private static BiConsumer<String, NodeType> in(String category, BiConsumer<ResourceLocation, NodeType> registry) {
+	public static BiConsumer<String, NodeType> in(String category, BiConsumer<ResourceLocation, NodeType> registry) {
 		return (path, type) -> {
 			ResourceLocation id = Constants.id(path);
 			CATEGORIES.put(id, category);

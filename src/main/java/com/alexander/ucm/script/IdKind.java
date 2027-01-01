@@ -47,6 +47,7 @@ public enum IdKind {
 	SLOT_GROUP,
 	SOUND,
 	SOUND_SOURCE,
+	SPELL,
 	SPOT_DIRECTION,
 	STATE,
 	TABLE,

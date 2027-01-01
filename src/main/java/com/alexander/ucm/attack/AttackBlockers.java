@@ -9,6 +9,20 @@ import java.util.function.Predicate;
 public final class AttackBlockers {
 	private static final List<Predicate<Player>> BLOCKERS = new CopyOnWriteArrayList<>();
 
+	// what's held uses left click itself, keys and use still attack
+	private static final List<Predicate<Player>> BUTTON_OWNERS = new CopyOnWriteArrayList<>();
+
+	public static void addButtonOwner(Predicate<Player> owner) {
+		BUTTON_OWNERS.add(owner);
+	}
+
+	public static boolean ownsButton(Player player) {
+		for (Predicate<Player> owner : BUTTON_OWNERS) {
+			if (owner.test(player)) return true;
+		}
+		return false;
+	}
+
 	public static void add(Predicate<Player> blocker) {
 		BLOCKERS.add(blocker);
 	}

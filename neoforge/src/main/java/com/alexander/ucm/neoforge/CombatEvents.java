@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge;
 
+import com.alexander.ucm.attack.AttackBlockers;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
 import com.alexander.ucm.move.Hits;
@@ -89,7 +90,7 @@ final class CombatEvents {
 		Player player = event.getEntity();
 		if (player.level().isClientSide || player instanceof FakePlayer || Hits.attacking()) return;
 		Entity target = event.getTarget() instanceof PartEntity<?> part ? part.getParent() : event.getTarget();
-		boolean ours = Scripts.current().attacks().fits(player, Move.Trigger.CLICK);
+		boolean ours = !AttackBlockers.ownsButton(player) && Scripts.current().attacks().fits(player, Move.Trigger.CLICK);
 		if (Hits.stunned(player) || States.prevents(player, StateFile.Prevents.ATTACK) || Hits.fighter(target) && ours && !PlayerAttacks.vanillaAttack(player)) {
 			event.setCanceled(true);
 		}
