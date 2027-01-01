@@ -194,9 +194,8 @@ class TableForm {
 		});
 	}
 
-	// header() returns the file's live json, copy it
 	private JsonObject entries() {
-		return view.file.header().get("entries") instanceof JsonObject object ? object.deepCopy() : new JsonObject();
+		return view.file.objectCopy("entries");
 	}
 
 	private UIElement row(int index, String key, JsonElement value) {

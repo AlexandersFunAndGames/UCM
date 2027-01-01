@@ -699,7 +699,7 @@ public class HitTests {
 		Wolf pet = helper.spawn(EntityType.WOLF, new Vec3(2.5, 0, 3.5));
 		pet.tame(player);
 		Wolf stray = helper.spawn(EntityType.WOLF, new Vec3(1.5, 0, 3.0));
-		List<LivingEntity> targets = Hits.targets(player, row("hits.slash").path(0, 1));
+		List<LivingEntity> targets = Hits.targets(player, row("hits.slash").path(0, 1), e -> Hits.canTarget(player, e));
 		helper.assertFalse(targets.contains(pet), "own wolf targeted");
 		helper.assertTrue(targets.contains(stray), "stray wolf not targeted");
 		helper.getLevel().getServer().getPlayerList().remove(player);

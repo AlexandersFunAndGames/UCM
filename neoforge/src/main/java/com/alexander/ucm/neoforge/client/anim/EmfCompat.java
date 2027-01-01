@@ -29,7 +29,7 @@ public final class EmfCompat {
 			EMFAnimationApi.registerAnimationHook(new EMFAnimationApi.EMFAnimationHook() {
 				// eyes and other layers draw the mob again, emf would animate over our pose there
 				@Override
-				public boolean onAnimationStart(AnimationContext context, boolean cancelled) {
+				public boolean onAnimationStart(AnimationContext context, boolean canceled) {
 					return context.animatingModelRoot() != root(ModelAnimator.followed);
 				}
 			});

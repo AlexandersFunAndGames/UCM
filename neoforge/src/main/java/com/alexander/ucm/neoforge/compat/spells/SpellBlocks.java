@@ -22,6 +22,7 @@ import net.minecraft.world.entity.player.Player;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
+import static com.alexander.ucm.script.node.Entities.living;
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
 import static com.alexander.ucm.script.ValueType.LIVING;
 import static com.alexander.ucm.script.ValueType.NUMBER;
@@ -107,16 +108,6 @@ public final class SpellBlocks {
 		NumberNode value = a.number("value");
 		return c -> {
 			if (of.apply(c) instanceof ServerPlayer player) Spells.mana().set(player, (float) Math.max(value.eval(c), 0));
-		};
-	}
-
-	private static Function<Ctx, LivingEntity> living(Args a) {
-		ValueNode<?> of = a.value("of");
-		Where where = a.where("of");
-		return c -> {
-			LivingEntity entity = (LivingEntity) of.eval(c);
-			if (entity == null) throw new ScriptException("there's no entity here", where);
-			return entity;
 		};
 	}
 

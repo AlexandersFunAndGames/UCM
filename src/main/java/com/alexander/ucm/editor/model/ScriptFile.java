@@ -153,6 +153,15 @@ public final class ScriptFile {
 		return header;
 	}
 
+	// header() returns the file's live json, copy it
+	public JsonObject objectCopy(String key) {
+		return header().get(key) instanceof JsonObject object ? object.deepCopy() : new JsonObject();
+	}
+
+	public JsonArray listCopy(String key) {
+		return header().get(key) instanceof JsonArray list ? list.deepCopy() : new JsonArray();
+	}
+
 	public Map<String, Slot> roots() {
 		Map<String, Slot> roots = new LinkedHashMap<>();
 		fields.forEach((key, slot) -> {
@@ -398,11 +407,6 @@ public final class ScriptFile {
 	public void move(String listPath, int from, int to) {
 		ListOf list = list(listPath);
 		edit(() -> list.items().add(to, list.items().remove(from)));
-	}
-
-	public void remove(String listPath, int index) {
-		ListOf list = list(listPath);
-		edit(() -> list.items().remove(index));
 	}
 
 	// the loader won't allow phases next to start/tick, the first phase takes them

@@ -28,6 +28,7 @@ import software.bernie.geckolib.animatable.GeoItem;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
+import static com.alexander.ucm.script.node.Entities.living;
 import static com.alexander.ucm.script.ValueType.BOOLEAN;
 import static com.alexander.ucm.script.ValueType.LIVING;
 import static com.alexander.ucm.script.ValueType.NUMBER;
@@ -70,16 +71,6 @@ public final class GunBlocks {
 			ItemStack held = entity.getMainHandItem();
 			// starting again would throw away the progress
 			if (held.getItem() instanceof GunItem && !GunItem.isReloading(held)) GunplayManager.attemptStartReload(entity, held);
-		};
-	}
-
-	private static Function<Ctx, LivingEntity> living(Args a) {
-		ValueNode<?> of = a.value("of");
-		Where where = a.where("of");
-		return c -> {
-			LivingEntity entity = (LivingEntity) of.eval(c);
-			if (entity == null) throw new ScriptException("there's no entity here", where);
-			return entity;
 		};
 	}
 

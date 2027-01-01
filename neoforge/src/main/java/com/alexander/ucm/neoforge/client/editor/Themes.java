@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.Stylesheet;
@@ -94,6 +95,13 @@ public final class Themes {
 
 	private static List<Stylesheet> sheets() {
 		return EditorTheme.current().sheets.stream().map(StylesheetManager.INSTANCE::getStylesheetSafe).toList();
+	}
+
+	public static Label wrapped(Component text) {
+		Label label = new Label();
+		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+		label.setText(text).layout(l -> l.widthPercent(100));
+		return label;
 	}
 
 	public static <T extends TextElement> T roll(T text) {

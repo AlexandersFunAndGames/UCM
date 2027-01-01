@@ -9,15 +9,12 @@ import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.stream.Stream;
 
 class WorldRows {
@@ -25,13 +22,12 @@ class WorldRows {
 	private static final List<String> FACINGS = List.of("surface", "camera");
 	private static final List<String> ENDS = List.of("self", "source");
 	private static final List<String> TURNS = List.of("random", "swing", "angle");
-	private static final String DECALS = "textures/decals/";
 
 	static void add(EffectForm form, UIElement column, int i, JsonObject layer) {
 		EffectFile.World.Look kind = kind(layer);
 		boolean beam = kind == EffectFile.World.Look.BEAM;
 		column.addChild(Header.row("effects", "time", form.number(i, layer, "time", "0")));
-		row(column, "look", look(form, i, layer.get("look")));
+		row(column, "look", form.look(i, layer.get("look"), LOOKS, "ucm.editor.effects.world.look.", picked -> pickLook(form, i, picked)));
 		form.anchor(column, i, layer, "effects.world", "anchor", "entity");
 		row(column, "hand", form.option(i, "hand", layer.get("hand"), EffectForm.HANDS, "ucm.editor.hand."));
 		form.formulaBoxes(PhotonRows.three(form, column, i, layer, "effects.world", "offset"), "layers[" + i + "].offset",
@@ -82,15 +78,6 @@ class WorldRows {
 		column.addChild(Header.row("effects.world", key, input));
 	}
 
-	private static UIElement look(EffectForm form, int i, @Nullable JsonElement value) {
-		String path = "layers[" + i + "].look";
-		String current = value instanceof JsonPrimitive p ? p.getAsString() : "";
-		if (value != null && !LOOKS.contains(current)) return form.raw(path, value);
-		Selector<String> selector = Header.picker(form.view, LOOKS, current, "ucm.editor.effects.world.look.", picked -> pickLook(form, i, picked));
-		form.view.fields.put(path, selector);
-		return selector;
-	}
-
 	// keys the new look doesn't take are load errors, one write so undo takes back all of it
 	private static void pickLook(EffectForm form, int i, String look) {
 		JsonArray layers = form.layers();
@@ -107,27 +94,16 @@ class WorldRows {
 		if ((before == EffectFile.World.Look.DECAL) != (kind == EffectFile.World.Look.DECAL)) layer.remove("texture");
 		if (kind == EffectFile.World.Look.BEAM && !layer.has("to")) layer.addProperty("to", "contact");
 		if (kind == EffectFile.World.Look.DECAL && !layer.has("texture")) {
-			decals().stream().findFirst().ifPresent(id -> layer.addProperty("texture", id.toString()));
+			EntityRows.textures("textures/decals").stream().findFirst().ifPresent(id -> layer.addProperty("texture", id.toString()));
 		}
 		form.write(layers);
-	}
-
-	private static List<ResourceLocation> decals() {
-		return Minecraft.getInstance().getResourceManager().listResources("textures/decals", file -> file.getPath().endsWith(".png")).keySet().stream()
-			.map(file -> file.withPath(path -> path.substring(DECALS.length(), path.length() - ".png".length())))
-			.sorted().toList();
 	}
 
 	private static UIElement decal(EffectForm form, int i, @Nullable JsonElement value) {
 		String path = "layers[" + i + "].texture";
 		if (value != null && !(value instanceof JsonPrimitive)) return form.raw(path, value);
-		List<ResourceLocation> found = decals();
-		Map<String, Component> known = new LinkedHashMap<>();
-		// the field loses its placeholder when the theme applies, so an empty one picks it
-		if (value == null) known.put("", Component.translatable("ucm.editor.id.pick"));
-		found.forEach(id -> known.put(id.toString(), Component.literal(id.toString())));
-		IdSearch search = form.picker(path, IdKind.PARTICLE_SPRITE, known, value, picked -> form.set(i, "texture", picked));
-		if (value == null) search.setSelected("", false);
+		List<ResourceLocation> found = EntityRows.textures("textures/decals");
+		IdSearch search = form.picker(i, "texture", found, value);
 		if (!found.isEmpty()) return search;
 		return new UIElement().layout(l -> l.gapAll(2))
 			.addChildren(search, TagForm.note(Component.translatable("ucm.editor.effects.world.no_decals")));

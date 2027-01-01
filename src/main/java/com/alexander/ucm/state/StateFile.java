@@ -5,6 +5,7 @@ import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.event.ScriptEvent;
 import com.alexander.ucm.event.Trigger;
 import com.alexander.ucm.event.Triggers;
+import com.alexander.ucm.move.Fields;
 import com.alexander.ucm.script.Expr;
 import com.alexander.ucm.script.compile.Parser;
 import com.alexander.ucm.script.node.Modifiers;
@@ -48,16 +49,13 @@ public record StateFile(ResourceLocation id, int length, List<ResourceLocation> 
 	public static StateFile parse(ResourceLocation file, JsonElement json, Set<ResourceLocation> effects, Set<ResourceLocation> effectFiles,
 		BiFunction<Expr, Trigger, ScriptEvent> compile, Parser parser) {
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
-		checkKeys(object, "", KEYS, parser);
+		Fields.unknownKeys(object, KEYS, "", parser);
 		ResourceLocation id = file.withPath(file.getPath().substring(STATES.length()));
 		int length = object.has("length") ? length(object.get("length"), parser) : -1;
 		List<ResourceLocation> held = object.has("effects") ? effects(object.get("effects"), effects, effectFiles, parser) : List.of();
 		List<Boost> modifiers = object.has("modifiers") ? modifiers(object.get("modifiers"), id, parser) : List.of();
 		EnumSet<Prevents> prevents = object.has("prevents") ? prevents(object.get("prevents"), parser) : EnumSet.noneOf(Prevents.class);
-		boolean keep = object.get("keep_on_death") instanceof JsonPrimitive p && p.getAsBoolean();
-		if (object.has("keep_on_death") && !(object.get("keep_on_death") instanceof JsonPrimitive p && p.isBoolean())) {
-			parser.fail("keep_on_death", "expected true or false");
-		}
+		boolean keep = Fields.flag(object, "keep_on_death", false, "", parser);
 		Expr start = actions(object, "on_start", parser), tick = actions(object, "on_tick", parser), end = actions(object, "on_end", parser);
 		if (parser.failed()) return null;
 
@@ -66,12 +64,6 @@ public record StateFile(ResourceLocation id, int length, List<ResourceLocation> 
 		ScriptEvent onEnd = end == null ? null : compile.apply(end, Triggers.STATE_END);
 		if (start != null && onStart == null || tick != null && onTick == null || end != null && onEnd == null) return null;
 		return new StateFile(id, length, held, modifiers, prevents, keep, onStart, onTick, onEnd);
-	}
-
-	private static void checkKeys(JsonObject json, String at, Set<String> known, Parser parser) {
-		for (String key : json.keySet()) {
-			if (!known.contains(key)) parser.fail(at + key, "unknown key '" + key + "'");
-		}
 	}
 
 	private static int length(JsonElement json, Parser parser) {
@@ -107,7 +99,7 @@ public record StateFile(ResourceLocation id, int length, List<ResourceLocation> 
 				parser.fail(at, "expected an object with an attribute, an amount and an operation");
 				continue;
 			}
-			checkKeys(modifier, at + ".", MODIFIER_KEYS, parser);
+			Fields.unknownKeys(modifier, MODIFIER_KEYS, at + ".", parser);
 			String name = text(modifier, "attribute"), operationName = text(modifier, "operation");
 			Holder<Attribute> attribute = Modifiers.attribute(name);
 			if (attribute == null) parser.fail(at + ".attribute", "unknown attribute '" + name + "'");

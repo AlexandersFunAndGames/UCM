@@ -13,7 +13,7 @@ public final class Ctx {
 	private final int budget;
 	private int steps;
 	private int depth;
-	private boolean cancelled;
+	private boolean canceled;
 	private boolean firstTarget = true;
 	@Nullable
 	private Vec3 flight;
@@ -35,11 +35,11 @@ public final class Ctx {
 	}
 
 	public void cancel() {
-		cancelled = true;
+		canceled = true;
 	}
 
-	public boolean cancelled() {
-		return cancelled;
+	public boolean canceled() {
+		return canceled;
 	}
 
 	public boolean firstTarget() {

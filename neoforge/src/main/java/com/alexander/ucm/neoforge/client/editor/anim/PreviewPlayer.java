@@ -6,7 +6,6 @@ import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.move.Blade;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.move.Move;
-import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.neoforge.client.anim.BladeSampler;
 import com.alexander.ucm.neoforge.client.anim.Bone;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
@@ -272,12 +271,8 @@ public final class PreviewPlayer extends RemotePlayer implements Preview {
 		return main == null ? HeldItem.player() : main;
 	}
 
-	public Moves moves() {
-		return ClientMoves.moves();
-	}
-
 	float reach(Move.Hit hit) {
-		return Hits.reach(armed(), moves().weapon(this), hit);
+		return Hits.reach(armed(), ClientMoves.moves().weapon(this), hit);
 	}
 
 	PreviewPlayer armed() {

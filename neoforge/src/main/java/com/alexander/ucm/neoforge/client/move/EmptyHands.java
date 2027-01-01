@@ -55,7 +55,7 @@ public final class EmptyHands {
 	}
 
 	public static boolean off(LivingEntity entity) {
-		return entity instanceof Player && ClientMoves.moves(entity).twoHanded(entity);
+		return entity instanceof Player && ClientMoves.moves().twoHanded(entity);
 	}
 
 	public static void clear() {

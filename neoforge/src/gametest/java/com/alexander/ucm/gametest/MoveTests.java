@@ -45,7 +45,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @GameTestHolder("ucmgametest")
 @PrefixGameTestTemplate(false)
@@ -222,14 +221,6 @@ public class MoveTests {
 		Scripts scripts = load(helper, "weapons/listed", """
 			{"items": ["minecraft:apple"], "attacks": ["ucmgametest:slash"]}""");
 		helper.assertValueEqual(List.of("weapons/listed attacks"), errors(scripts), "errors " + scripts.errors());
-		helper.succeed();
-	}
-
-	@GameTest(template = "empty")
-	public static void moveFilesAreSkipped(GameTestHelper helper) {
-		Scripts scripts = load(helper, "moves/x", "{\"phases\": []}", "weapons/stick", "{\"items\": [\"minecraft:stick\"]}");
-		helper.assertValueEqual(List.of(), errors(scripts), "errors " + scripts.errors());
-		helper.assertValueEqual(Set.of(id("weapons/stick")), scripts.moves().files().keySet(), "files");
 		helper.succeed();
 	}
 

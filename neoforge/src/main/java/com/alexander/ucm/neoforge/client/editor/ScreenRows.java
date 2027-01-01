@@ -9,7 +9,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -32,7 +31,7 @@ class ScreenRows {
 		boolean bars = kind == EffectFile.Screen.Look.BARS, post = kind.post(), shader = kind == EffectFile.Screen.Look.SHADER;
 		String color = bars || kind == EffectFile.Screen.Look.VIGNETTE ? "#000000" : "#ffffff";
 		column.addChild(Header.row("effects", "time", form.number(i, layer, "time", "0")));
-		row(column, "look", look(form, i, layer.get("look")));
+		row(column, "look", form.look(i, layer.get("look"), LOOKS, "ucm.editor.effects.look.", picked -> pickLook(form, i, picked)));
 		// a hand written one the look can't take stays visible so it can be cleared
 		if (!post || layer.has("color")) row(column, "color", form.color(i, "color", layer.get("color"), Component.literal(color)));
 		row(column, "strength", form.formula("effects.screen", i, layer, "strength", "1"));
@@ -60,15 +59,6 @@ class ScreenRows {
 	// same keys as other layers but they mean something else here
 	private static void row(UIElement column, String key, UIElement input) {
 		column.addChild(Header.row("effects.screen", key, input));
-	}
-
-	private static UIElement look(EffectForm form, int i, @Nullable JsonElement value) {
-		String path = "layers[" + i + "].look";
-		String current = value instanceof JsonPrimitive p ? p.getAsString() : "";
-		if (value != null && !LOOKS.contains(current)) return form.raw(path, value);
-		Selector<String> selector = Header.picker(form.view, LOOKS, current, "ucm.editor.effects.look.", picked -> pickLook(form, i, picked));
-		form.view.fields.put(path, selector);
-		return selector;
 	}
 
 	// keys the new look doesn't take are load errors, one write so undo takes back all of it
@@ -107,12 +97,7 @@ class ScreenRows {
 		String path = "layers[" + i + "].shader";
 		if (value != null && !(value instanceof JsonPrimitive)) return form.raw(path, value);
 		List<ResourceLocation> found = PostEffects.shaders();
-		Map<String, Component> known = new LinkedHashMap<>();
-		// the field loses its placeholder when the theme applies, so an empty one picks it
-		if (value == null) known.put("", Component.translatable("ucm.editor.id.pick"));
-		found.forEach(id -> known.put(id.toString(), Component.literal(id.toString())));
-		IdSearch search = form.picker(path, IdKind.PARTICLE_SPRITE, known, value, picked -> form.set(i, "shader", picked));
-		if (value == null) search.setSelected("", false);
+		IdSearch search = form.picker(i, "shader", found, value);
 		if (!found.isEmpty()) return search;
 		return new UIElement().layout(l -> l.gapAll(2))
 			.addChildren(search, TagForm.note(Component.translatable("ucm.editor.effects.screen.no_shaders")));

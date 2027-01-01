@@ -574,6 +574,15 @@ class EffectForm {
 		return label;
 	}
 
+	UIElement look(int i, @Nullable JsonElement value, List<String> looks, String lang, Consumer<String> write) {
+		String path = "layers[" + i + "].look";
+		String current = value instanceof JsonPrimitive p ? p.getAsString() : "";
+		if (value != null && !looks.contains(current)) return raw(path, value);
+		Selector<String> selector = Header.picker(view, looks, current, lang, write);
+		view.fields.put(path, selector);
+		return selector;
+	}
+
 	UIElement number(int i, JsonObject layer, String key, String empty) {
 		String path = "layers[" + i + "]." + key;
 		JsonElement value = layer.get(key);
@@ -672,6 +681,16 @@ class EffectForm {
 			pickParticle(i, picked);
 			BlockView.later(view::rebuild);
 		});
+	}
+
+	IdSearch picker(int i, String key, List<ResourceLocation> found, @Nullable JsonElement value) {
+		Map<String, Component> known = new LinkedHashMap<>();
+		// the field loses its placeholder when the theme applies, so an empty one picks it
+		if (value == null) known.put("", Component.translatable("ucm.editor.id.pick"));
+		found.forEach(id -> known.put(id.toString(), Component.literal(id.toString())));
+		IdSearch search = picker("layers[" + i + "]." + key, IdKind.PARTICLE_SPRITE, known, value, picked -> set(i, key, picked));
+		if (value == null) search.setSelected("", false);
+		return search;
 	}
 
 	IdSearch picker(String path, IdKind kind, Map<String, Component> known, @Nullable JsonElement value,
@@ -802,16 +821,15 @@ class EffectForm {
 	}
 
 	private void pass(int i, String name, String typed) {
-		JsonObject values = layer(i).get("values") instanceof JsonObject object ? object.deepCopy() : new JsonObject();
+		JsonObject values = layer(i).get("values") instanceof JsonObject object ? object : new JsonObject();
 		if (typed.isEmpty()) values.remove(name);
 		else if (typed.equals("true") || typed.equals("false")) values.addProperty(name, typed.equals("true"));
 		else values.add(name, BlockView.number(typed));
 		set(i, "values", values.isEmpty() ? null : values);
 	}
 
-	// header() returns the file's live json, copy it
 	JsonArray layers() {
-		return view.file.header().get("layers") instanceof JsonArray list ? list.deepCopy() : new JsonArray();
+		return view.file.listCopy("layers");
 	}
 
 	private JsonObject layer(int i) {

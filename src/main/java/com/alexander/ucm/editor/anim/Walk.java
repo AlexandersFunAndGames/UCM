@@ -27,10 +27,6 @@ public record Walk(Vec3 before, float step, List<AnimationSkip> rows, Map<Intege
 	public record Span(float from, float to) {
 	}
 
-	public static Walk of(float length, List<AnimationMovement> rows) {
-		return of(length, rows, List.of(), Map.of(), Vec3.ZERO, STANDING, 0.05F);
-	}
-
 	// same order as AnimationMovement.move, rows run after the mob's own tick
 	public static Walk of(float length, List<AnimationMovement> rows, List<AnimationSkip> skipRows, Map<Integer, Float> moments, Vec3 start, Vec3 before, float step) {
 		Vec3 at = start, speed = before;

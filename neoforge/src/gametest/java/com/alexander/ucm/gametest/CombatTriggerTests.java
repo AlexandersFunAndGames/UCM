@@ -84,7 +84,7 @@ public class CombatTriggerTests {
 			fell.hurt(sources.fall(), 4);
 		});
 		helper.assertValueEqual(8.0f, hit.getHealth(), "4 damage halved");
-		helper.assertValueEqual(10.0f, fell.getHealth(), "cancelled fall damage");
+		helper.assertValueEqual(10.0f, fell.getHealth(), "canceled fall damage");
 		helper.succeed();
 	}
 
@@ -112,7 +112,7 @@ public class CombatTriggerTests {
 		helper.assertTrue(killed.isNoGravity(), "event didn't run for /kill");
 		helper.assertValueEqual(6.0f, fell.getHealth(), "void damage through a cancel");
 		helper.assertTrue(zeroed.isDeadOrDying(), "a changed amount stopped /kill");
-		helper.assertValueEqual(10.0f, safe.getHealth(), "cancelled generic damage");
+		helper.assertValueEqual(10.0f, safe.getHealth(), "canceled generic damage");
 		helper.succeed();
 	}
 
@@ -214,7 +214,7 @@ public class CombatTriggerTests {
 		Sheep sheep = helper.spawnWithNoFreeWill(EntityType.SHEEP, 4, 1, 4);
 		zombie.setTarget(pig);
 		with(helper, keep, () -> zombie.setTarget(sheep));
-		helper.assertTrue(zombie.getTarget() == pig, "cancelled change still set the target to " + zombie.getTarget());
+		helper.assertTrue(zombie.getTarget() == pig, "canceled change still set the target to " + zombie.getTarget());
 
 		sheep.setTarget(pig);
 		zombie.setTarget(null);
@@ -259,7 +259,7 @@ public class CombatTriggerTests {
 		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
 		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 2, 1, 1);
 		with(helper, scripts, () -> zombie.doHurtTarget(pig));
-		helper.assertValueEqual(10.0f, pig.getHealth(), "hurt ran or the damage landed after the attack was cancelled");
+		helper.assertValueEqual(10.0f, pig.getHealth(), "hurt ran or the damage landed after the attack was canceled");
 		helper.succeed();
 	}
 
@@ -340,7 +340,7 @@ public class CombatTriggerTests {
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.ENDER_PEARL, 3));
 		player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.ENDER_PEARL, 5));
 		with(helper, scripts, () -> {
-			helper.assertTrue(CommonHooks.onItemRightClick(player, InteractionHand.MAIN_HAND) == null, "main hand use was cancelled");
+			helper.assertTrue(CommonHooks.onItemRightClick(player, InteractionHand.MAIN_HAND) == null, "main hand use was canceled");
 			helper.assertValueEqual(2, player.getMainHandItem().getCount(), "pearls in the main hand");
 			helper.assertTrue(CommonHooks.onItemRightClick(player, InteractionHand.OFF_HAND) != null, "off hand use went through");
 			helper.assertValueEqual(4, player.getOffhandItem().getCount(), "pearls in the off hand");

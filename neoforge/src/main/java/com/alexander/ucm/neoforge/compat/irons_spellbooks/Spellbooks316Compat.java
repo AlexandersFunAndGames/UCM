@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.compat.irons_spellbooks;
 
+import com.alexander.ucm.neoforge.UCMNeoForge;
 import com.alexander.ucm.neoforge.compat.spells.ManaSystem;
 import com.alexander.ucm.neoforge.compat.spells.SpellSystem;
 import com.alexander.ucm.neoforge.compat.spells.SpellTriggers;
@@ -27,7 +28,6 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -140,6 +140,6 @@ public final class Spellbooks316Compat implements SpellSystem, ManaSystem {
 		} catch (ReflectiveOperationException e) {
 			throw new IllegalStateException(e);
 		}
-		if (player.connection.hasChannel(sync)) PacketDistributor.sendToPlayer(player, sync);
+		UCMNeoForge.sendIfListening(player, sync);
 	}
 }

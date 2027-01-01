@@ -90,9 +90,8 @@ class AiForm {
 		return array;
 	}
 
-	// header() returns the file's own json, edit a copy
 	private void change(String key, Consumer<JsonObject> edit) {
-		JsonObject object = view.file.header().get(key) instanceof JsonObject o ? o.deepCopy() : new JsonObject();
+		JsonObject object = view.file.objectCopy(key);
 		edit.accept(object);
 		if (object.isEmpty()) view.file.clear(key);
 		else view.file.setHeader(key, object);

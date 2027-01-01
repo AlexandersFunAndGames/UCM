@@ -48,9 +48,8 @@ class TypeForm {
 		return column;
 	}
 
-	// header() returns the file's live json, copy it
 	private JsonObject copy() {
-		return view.file.header().get("fields") instanceof JsonObject object ? object.deepCopy() : new JsonObject();
+		return view.file.objectCopy("fields");
 	}
 
 	private String nameAt(int index) {

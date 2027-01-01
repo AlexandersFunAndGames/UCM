@@ -33,7 +33,7 @@ public record GoalSource(EntityFilter filter, boolean target, @Nullable Activity
 	static GoalSource parse(ResourceLocation file, JsonElement json, Map<ResourceLocation, ValueType> types, Parser parser) {
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 		for (String key : object.keySet()) {
-			if (!GOAL_KEYS.contains(key)) parser.fail(key, "unknown key '" + key + "'" + Parser.renamed(key, GOAL_KEYS));
+			if (!GOAL_KEYS.contains(key)) parser.fail(key, "unknown key '" + key + "'");
 		}
 
 		EntityFilter filter = object.has("entities") ? EventSource.filter(object.get("entities"), parser) : parser.fail("entities", "missing \"entities\"");

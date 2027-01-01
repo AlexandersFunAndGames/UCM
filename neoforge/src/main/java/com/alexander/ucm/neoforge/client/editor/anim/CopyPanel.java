@@ -8,7 +8,6 @@ import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.alexander.ucm.script.IdKind;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -29,7 +28,9 @@ import java.util.stream.Stream;
 final class CopyPanel extends UIElement {
 	private final AnimationScreen screen;
 	private final Drafts drafts;
-	private final Label from = text(), taken = text(), easings = text(), formulas = text(), effects = text(), timing = text(), broken = text();
+	private final Label from = Themes.wrapped(Component.empty()), taken = Themes.wrapped(Component.empty()),
+		easings = Themes.wrapped(Component.empty()), formulas = Themes.wrapped(Component.empty()), effects = Themes.wrapped(Component.empty()),
+		timing = Themes.wrapped(Component.empty()), broken = Themes.wrapped(Component.empty());
 	private final Button copy = new Button();
 	private final Toggle replaces = new Toggle();
 	private final Selector<String> state = new Dropdown<>();
@@ -62,13 +63,6 @@ final class CopyPanel extends UIElement {
 		timing.setText("ucm.animator.copy.timing");
 		broken.setText("ucm.animator.copy.broken");
 		addChildren(from, broken, copy, replaces, stateRow, taken, timing, easings, formulas, effects);
-	}
-
-	private static Label text() {
-		Label label = new Label();
-		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
-		label.layout(l -> l.widthPercent(100));
-		return label;
 	}
 
 	@Nullable

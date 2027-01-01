@@ -66,10 +66,6 @@ public final class Hits {
 	private static boolean landed;
 	private static boolean scripted;
 
-	public static List<LivingEntity> targets(Player player, List<Move.Area> path) {
-		return targets(player, path, e -> canTarget(player, e));
-	}
-
 	public static List<LivingEntity> targets(Player player, List<Move.Area> path, Predicate<LivingEntity> wanted) {
 		Vec3 eye = player.getEyePosition();
 		AABB self = player.getBoundingBox();
@@ -87,10 +83,6 @@ public final class Hits {
 			&& path.stream().anyMatch(area -> inside(area, eye, facing, self, e.getBoundingBox())));
 		found.sort(Comparator.comparingDouble(e -> e.distanceToSqr(eye)));
 		return found;
-	}
-
-	public static List<LivingEntity> struck(Player player, List<Blade> swing, double reach) {
-		return struck(player, player.getXRot(), swing, reach, e -> canTarget(player, e));
 	}
 
 	public static List<LivingEntity> struck(Player player, float pitch, List<Blade> swing, double reach, Predicate<LivingEntity> wanted) {
@@ -136,10 +128,6 @@ public final class Hits {
 
 	public static double attackSpeed(Player player, InteractionHand hand) {
 		return handAttribute(player, Attributes.ATTACK_SPEED, hand).getValue();
-	}
-
-	public static double damage(Player player, Move.Hit hit) {
-		return handAttribute(player, Attributes.ATTACK_DAMAGE, hit.hand()).getValue() * hit.damage();
 	}
 
 	public static InteractionHand hand(Player player, InteractionHand wanted) {

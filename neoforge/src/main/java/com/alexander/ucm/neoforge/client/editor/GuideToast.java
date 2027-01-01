@@ -158,7 +158,7 @@ public final class GuideToast {
 		wait = 4 + mc.getConnection().getPlayerInfo(mc.player.getUUID()).getLatency() / 50;
 	}
 
-	// the server doesn't report cancelled hits, only a missing red flash
+	// the server doesn't report canceled hits, only a missing red flash
 	private static boolean dodged() {
 		if (target == null) return false;
 		boolean landed = target.hurtTime > 0 || !target.isAlive();

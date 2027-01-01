@@ -3,7 +3,6 @@ package com.alexander.ucm.neoforge.client.editor;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -20,7 +19,7 @@ import java.util.List;
 public final class GuideDialogs {
 	static void offer(FittedScreen screen) {
 		Dialog ask = dialog("ucm.tutorial.offer", 240);
-		ask.addContent(wrapped(Component.translatable("ucm.tutorial.offer.text")));
+		ask.addContent(Themes.wrapped(Component.translatable("ucm.tutorial.offer.text")));
 		ask.setAutoClose(false).setOnClose(() -> {
 			Guide.SAVED.offered = true;
 			if (!Guide.isRunning()) screen.say(Component.translatable("ucm.tutorial.offer.later"));
@@ -46,8 +45,8 @@ public final class GuideDialogs {
 		list.addContent(rows);
 		for (String chapter : GuideStep.CHAPTERS) {
 			boolean kept = Guide.isKept(chapter);
-			Label name = wrapped(Component.translatable("ucm.tutorial." + chapter).withStyle(ChatFormatting.BOLD));
-			Label about = wrapped(Component.translatable(kept && !Guide.isRunning() ? "ucm.tutorial.stopped" : "ucm.tutorial." + chapter + ".about"));
+			Label name = Themes.wrapped(Component.translatable("ucm.tutorial." + chapter).withStyle(ChatFormatting.BOLD));
+			Label about = Themes.wrapped(Component.translatable(kept && !Guide.isRunning() ? "ucm.tutorial.stopped" : "ucm.tutorial." + chapter + ".about"));
 			for (Label label : List.of(name, about)) label.addClass("__button_text__");
 			Button pick = new Button().noText();
 			pick.layout(l -> l.flex(1).heightAuto().flexDirection(FlexDirection.COLUMN).paddingAll(5).gapAll(2));
@@ -65,7 +64,7 @@ public final class GuideDialogs {
 			rows.addScrollViewChild(row);
 		}
 		if (Guide.SAVED.offered && !Guide.isRunning()) {
-			list.addContent(wrapped(Component.translatable("ucm.tutorial.hide.back")));
+			list.addContent(Themes.wrapped(Component.translatable("ucm.tutorial.hide.back")));
 			list.addButton(new Button().setText("ucm.tutorial.hide").setOnClick(e -> {
 				UCMClientConfig.TUTORIAL_BUTTON.set(false);
 				UCMClientConfig.TUTORIAL_BUTTON.save();
@@ -90,7 +89,7 @@ public final class GuideDialogs {
 		Runnable back = back(screen);
 		Dialog ask = dialog("ucm.tutorial.link", 270);
 		ask.setId("link");
-		ask.addContent(wrapped(Component.literal(link.address)));
+		ask.addContent(Themes.wrapped(Component.literal(link.address)));
 		ask.setOnClose(back);
 		ask.addButton(new Button().setText("ucm.tutorial.link.open").setOnClick(e -> {
 			ask.close();
@@ -127,12 +126,6 @@ public final class GuideDialogs {
 		dialog.setTitle(title);
 		dialog.overlay.layout(l -> l.width(width));
 		return dialog;
-	}
-
-	private static Label wrapped(Component text) {
-		Label label = new Label();
-		label.setText(text).textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true)).layout(l -> l.widthPercent(100));
-		return label;
 	}
 
 	private GuideDialogs() {

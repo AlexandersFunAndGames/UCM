@@ -19,8 +19,8 @@ public abstract class StateEvent extends LivingEvent {
 	}
 
 	/**
-	 * An entity is about to get into a state it isn't in. Starting it again doesn't fire it. The length can't be changed, canceling
-	 * and starting it from the listener only fires this again without end.
+	 * An entity is about to get into a state it isn't in. Starting a running one again doesn't fire it. You can't change the length here.
+	 * Don't cancel it and start the state again from the listener, that fires this event again and never ends.
 	 */
 	public static class Start extends StateEvent implements ICancellableEvent {
 		private final int ticks;

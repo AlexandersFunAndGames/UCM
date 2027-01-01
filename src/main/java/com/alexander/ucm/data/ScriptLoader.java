@@ -197,8 +197,7 @@ final class ScriptLoader {
 			} else if (file.getPath().startsWith(PackKey.KEYS)) {
 				PackKey key = PackKey.parse(file, json, errors);
 				if (key != null) packKeys.put(key.id(), key);
-			} else if (!file.getPath().startsWith(Scripts.OVERRIDES) && !file.getPath().startsWith(DataTypes.TYPES) && !file.getPath().startsWith("moves/")) {
-				// old move files are ignored on purpose
+			} else if (!file.getPath().startsWith(Scripts.OVERRIDES) && !file.getPath().startsWith(DataTypes.TYPES)) {
 				errors.add(new LoadError(file, "", "not in a known folder, use ucm/functions/, ucm/events/, ucm/goals/, ucm/ai/, "
 					+ "ucm/animations/, ucm/weapons/, ucm/attacks/, ucm/overrides/, ucm/data/, ucm/tables/, ucm/types/, ucm/queries/, ucm/particles/, ucm/effects/, ucm/states/ or ucm/keys/"));
 			}

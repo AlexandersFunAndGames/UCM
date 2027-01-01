@@ -5,6 +5,7 @@ import com.alexander.ucm.anim.molang.Molang;
 import com.alexander.ucm.editor.anim.Clip;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
+import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -40,7 +41,7 @@ final class TestValuesDialog extends Dialog {
 			.filter(name -> !name.equals("anim_time") && !name.equals("delta_time")).sorted().toList();
 		for (String name : queries) lines.addScrollViewChild(line(name));
 		lines.layout(l -> l.widthPercent(100).height(Math.min(queries.size() * (LINE + 3) + 8, 130)));
-		addContent(Dialogs.text(Component.translatable(LANG + (queries.isEmpty() ? ".none" : ".hint"))));
+		addContent(Themes.wrapped(Component.translatable(LANG + (queries.isEmpty() ? ".none" : ".hint"))));
 		if (!queries.isEmpty()) addContent(lines);
 		addButton(new Button().setText("ucm.editor.done").setOnClick(e -> close()).setId("test_done"));
 		setOnClose(() -> choices.forEach(Selector::hide));

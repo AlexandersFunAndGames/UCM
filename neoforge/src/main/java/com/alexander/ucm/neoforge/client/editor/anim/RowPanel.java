@@ -13,6 +13,7 @@ import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.editor.ClientIds;
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
+import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.alexander.ucm.script.IdKind;
 import com.alexander.ucm.script.ValueType;
 import com.alexander.ucm.script.compile.Parser;
@@ -69,8 +70,8 @@ final class RowPanel extends UIElement {
 	private final AnimationScreen screen;
 	private final TargetPreview dummy;
 	private final Label title = new Label(), actions = new Label(), condition = new Label(), keyframe = new Label(),
-		errors = Dialogs.text(Component.empty()), touched = Dialogs.text(Component.empty()),
-		gameOnly = Dialogs.text(Component.empty());
+		errors = Themes.wrapped(Component.empty()), touched = Themes.wrapped(Component.empty()),
+		gameOnly = Themes.wrapped(Component.empty());
 	private final EasingPicker easing = new EasingPicker();
 	private final EffectFields effect;
 	private final Button key = new Button();

@@ -89,11 +89,11 @@ class AssetPage extends ScrollerView {
 			size = PngInfo.fromStream(in);
 		} catch (IOException e) {
 			Constants.LOGGER.warn("Couldn't read {}", file, e);
-			page.addChild(Assets.wrapped(Component.translatable("ucm.editor.pack.icon.not_png")));
+			page.addChild(Themes.wrapped(Component.translatable("ucm.editor.pack.icon.not_png")));
 			return;
 		}
 		if (size.width() < 1 || size.height() < 1) {
-			page.addChild(Assets.wrapped(Component.translatable("ucm.editor.pack.icon.not_png")));
+			page.addChild(Themes.wrapped(Component.translatable("ucm.editor.pack.icon.not_png")));
 			return;
 		}
 		int longest = Math.max(size.width(), size.height());
@@ -102,7 +102,7 @@ class AssetPage extends ScrollerView {
 		page.addChildren(
 			new UIElement().layout(l -> l.width(size.width() * scale).height(size.height() * scale))
 				.style(s -> s.backgroundTexture(SpriteTexture.of(file))).setId("picture"),
-			Assets.wrapped(Component.translatable("ucm.editor.asset.size", size.width(), size.height())));
+			Themes.wrapped(Component.translatable("ucm.editor.asset.size", size.width(), size.height())));
 	}
 
 	private void ask(ResourceLocation file) {
@@ -121,7 +121,7 @@ class AssetPage extends ScrollerView {
 
 	private void loading() {
 		page.clearAllChildren();
-		page.addChild(Assets.wrapped(Component.translatable("ucm.editor.asset.loading")));
+		page.addChild(Themes.wrapped(Component.translatable("ucm.editor.asset.loading")));
 	}
 
 	private void sound(ResourceLocation file, SoundEvents.Info info) {
@@ -141,8 +141,8 @@ class AssetPage extends ScrollerView {
 		stop.setActive(known);
 		page.addChild(new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(4)).addChildren(play, stop));
 		id(id, none ? null : "ucm.editor.asset.use_in.sound");
-		if (!info.message().isEmpty()) page.addChild(Assets.wrapped(Component.translatable(info.message())));
-		else if (none) page.addChild(Assets.wrapped(Component.translatable("ucm.editor.asset.unplayed")));
+		if (!info.message().isEmpty()) page.addChild(Themes.wrapped(Component.translatable(info.message())));
+		else if (none) page.addChild(Themes.wrapped(Component.translatable("ucm.editor.asset.unplayed")));
 		else event(file, info);
 	}
 
@@ -169,7 +169,7 @@ class AssetPage extends ScrollerView {
 		page.addChild(EditorScreen.field("ucm.editor.asset.subtitle", subtitle).addChild(save).layout(l -> l.marginTop(6)));
 
 		UIElement sounds = new UIElement().layout(l -> l.widthPercent(100).marginTop(6).gapAll(2));
-		sounds.addChild(Assets.wrapped(Component.translatable("ucm.editor.asset.event_sounds")));
+		sounds.addChild(Themes.wrapped(Component.translatable("ucm.editor.asset.event_sounds")));
 		for (String name : info.sounds()) {
 			Label label = new Label();
 			label.textStyle(s -> s.textWrap(TextWrap.HOVER_ROLL)).setOverflowVisible(false).layout(l -> l.flex(1));
@@ -216,7 +216,7 @@ class AssetPage extends ScrollerView {
 
 	private void notHere() {
 		Component missing = Assets.missing();
-		page.addChild(Assets.wrapped(missing == null ? Component.translatable("ucm.editor.asset.not_loaded") : missing));
+		page.addChild(Themes.wrapped(missing == null ? Component.translatable("ucm.editor.asset.not_loaded") : missing));
 	}
 
 	private void id(String id, @Nullable String use) {
@@ -229,7 +229,7 @@ class AssetPage extends ScrollerView {
 		UIElement row = new UIElement().layout(l -> l.widthPercent(100).marginTop(6).flexDirection(FlexDirection.ROW)
 			.flexWrap(FlexWrap.WRAP).alignItems(AlignItems.CENTER).gapAll(6)).addChildren(name, copy);
 		page.addChild(row);
-		if (use != null) page.addChild(Assets.wrapped(Component.translatable(use)));
+		if (use != null) page.addChild(Themes.wrapped(Component.translatable(use)));
 	}
 
 	private void stop() {

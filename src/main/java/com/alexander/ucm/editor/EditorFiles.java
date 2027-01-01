@@ -127,7 +127,7 @@ public final class EditorFiles {
 		for (Map.Entry<ResourceLocation, Resource> entry : FILES.listMatchingResources(server.getResourceManager()).entrySet()) {
 			ResourceLocation id = FILES.fileToId(entry.getKey());
 			String path = id.getPath();
-			if (id.toString().length() > MAX_ID || path.startsWith("moves/") || TagFiles.isTag(path) || AssetFiles.isAsset(path) || DamageFiles.isDamageType(path)) continue;
+			if (id.toString().length() > MAX_ID || TagFiles.isTag(path) || AssetFiles.isAsset(path) || DamageFiles.isDamageType(path)) continue;
 			String pack = entry.getValue().sourcePackId();
 			int count = (int) errors.stream().filter(error -> error.file().equals(id)).count();
 			Map<String, Long> packs = new LinkedHashMap<>();

@@ -112,9 +112,8 @@ class TagForm {
 		return known;
 	}
 
-	// header() returns the file's live json, copy it
 	private JsonArray entries() {
-		return view.file.header().get("values") instanceof JsonArray array ? array.deepCopy() : new JsonArray();
+		return view.file.listCopy("values");
 	}
 
 	private void write(JsonArray entries) {

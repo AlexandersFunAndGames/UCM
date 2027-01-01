@@ -8,6 +8,6 @@ insert_final_newline = true
 [*.{java,gradle}]
 indent_style = tab
 
-[*.{json,yml,toml,properties}]
+[*.{yml,toml,properties}]
 indent_style = space
 indent_size = 2

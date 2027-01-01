@@ -8,7 +8,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -26,7 +25,7 @@ class EntityRows {
 		String look = layer.get("look") instanceof JsonPrimitive p ? p.getAsString() : "";
 		boolean aura = look.equals("aura"), afterimage = look.equals("afterimage"), glow = look.equals("item_glow"), grows = look.equals("size"), overlay = look.equals("overlay");
 		row(column, "effects", "time", form.number(i, layer, "time", "0"));
-		row(column, "look", look(form, i, layer.get("look")));
+		row(column, "look", form.look(i, layer.get("look"), LOOKS, "ucm.editor.effects.entity.look.", picked -> pickLook(form, i, picked)));
 		// a hand written one the look can't take stays visible so it can be cleared
 		if (!grows || layer.has("color")) row(column, "color", form.color(i, "color", layer.get("color"), Component.literal("#ffffff")));
 		// same key on size but it is a scale there
@@ -69,7 +68,7 @@ class EntityRows {
 	}
 
 	// ids as effect files write them, not cached since world packs can bring new ones
-	private static List<ResourceLocation> textures(String prefix) {
+	static List<ResourceLocation> textures(String prefix) {
 		return Minecraft.getInstance().getResourceManager().listResources(prefix, file -> file.getPath().endsWith(".png")).keySet().stream()
 			.map(file -> file.withPath(path -> path.substring(prefix.length() + 1, path.length() - ".png".length())))
 			.sorted().toList();
@@ -115,15 +114,6 @@ class EntityRows {
 
 	private static void row(UIElement column, String folder, String key, UIElement input) {
 		column.addChild(Header.row(folder, key, input));
-	}
-
-	private static UIElement look(EffectForm form, int i, @Nullable JsonElement value) {
-		String path = "layers[" + i + "].look";
-		String current = value instanceof JsonPrimitive p ? p.getAsString() : "";
-		if (value != null && !LOOKS.contains(current)) return form.raw(path, value);
-		Selector<String> selector = Header.picker(form.view, LOOKS, current, "ucm.editor.effects.entity.look.", picked -> pickLook(form, i, picked));
-		form.view.fields.put(path, selector);
-		return selector;
 	}
 
 	// keys the new look doesn't take are load errors, one write so undo takes back all of it

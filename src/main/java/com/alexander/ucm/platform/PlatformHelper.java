@@ -56,12 +56,6 @@ public interface PlatformHelper {
 	// the id itself when no such mod is loaded
 	String modName(String modId);
 
-	boolean isDevelopmentEnvironment();
-
-	boolean isClient();
-
-	boolean isServer();
-
 	String getModVersion();
 
 	Path getConfigDir();

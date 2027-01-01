@@ -1,8 +1,6 @@
 package com.alexander.ucm.forge;
 
-import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.loading.FMLPaths;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.platform.PlatformHelper;
@@ -18,21 +16,6 @@ public class ForgePlatformHelper implements PlatformHelper {
 	@Override
 	public boolean isModLoaded(String modId) {
 		return ModList.get().isLoaded(modId);
-	}
-
-	@Override
-	public boolean isDevelopmentEnvironment() {
-		return !FMLEnvironment.production;
-	}
-
-	@Override
-	public boolean isClient() {
-		return FMLEnvironment.dist == Dist.CLIENT;
-	}
-
-	@Override
-	public boolean isServer() {
-		return FMLEnvironment.dist == Dist.DEDICATED_SERVER;
 	}
 
 	@Override

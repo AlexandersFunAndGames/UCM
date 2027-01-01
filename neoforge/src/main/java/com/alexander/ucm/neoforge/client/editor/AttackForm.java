@@ -244,8 +244,7 @@ class AttackForm {
 	}
 
 	private void changeCharging(String key, @Nullable JsonPrimitive value) {
-		JsonElement current = view.file.header().get("charging");
-		JsonObject charging = current instanceof JsonObject o ? o.deepCopy() : new JsonObject();
+		JsonObject charging = view.file.objectCopy("charging");
 		if (value == null) charging.remove(key);
 		else charging.add(key, value);
 		view.file.setHeader("charging", charging);
@@ -280,7 +279,6 @@ class AttackForm {
 		list.set(index, entry.size() == 1 ? entry.get("attack") : entry);
 	}
 
-	// header() returns the file's own json, edit a copy
 	private void change(String key, Consumer<JsonArray> edit) {
 		JsonElement current = view.file.header().get(key);
 		JsonArray list = new JsonArray();

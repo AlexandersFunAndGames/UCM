@@ -79,7 +79,7 @@ final class Picker extends Browser {
 		open.setText("ucm.animator.browser.open").setOnClick(e -> take(chosen()));
 		open.setId("browser_open");
 		open.layout(l -> l.flexGrow(1));
-		create.setOnClick(e -> {
+		create.setText("ucm.animator.new").setOnClick(e -> {
 			hide();
 			askName();
 		});
@@ -127,7 +127,7 @@ final class Picker extends Browser {
 			UsedFor use = used.getValue();
 			Component why = use.refused(mob, drafts.all());
 			return why != null ? why : refused(name, n -> screen.make(n, use));
-		}, Dialogs.text(Component.empty()), usedRow);
+		}, Themes.wrapped(Component.empty()), usedRow);
 	}
 
 	private void askCopy(Entry entry) {
@@ -151,12 +151,7 @@ final class Picker extends Browser {
 	void entries(List<Entry> found) {
 		entries = found;
 		forget();
-		create.setText("ucm.animator.new");
 		if (isOpen()) reload();
-	}
-
-	List<Entry> entries() {
-		return entries;
 	}
 
 	void step(int by) {

@@ -93,11 +93,11 @@ final class PreviewMob implements Preview {
 		}
 	}
 
-	// only vanilla renderers are easy to tell, geckolib and the like keep the button
 	Map<EquipmentSlot, ItemStack> armor() {
 		return armor;
 	}
 
+	// only vanilla renderers are easy to tell, geckolib and the like keep the button
 	boolean showsArmor() {
 		if (!(entity instanceof LivingEntity)) return false;
 		Object renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);

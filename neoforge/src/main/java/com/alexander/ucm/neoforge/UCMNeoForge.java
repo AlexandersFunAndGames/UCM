@@ -104,7 +104,7 @@ public class UCMNeoForge {
 	}
 
 	// gametest mock players never negotiate channels
-	static void sendIfListening(ServerPlayer player, CustomPacketPayload payload) {
+	public static void sendIfListening(ServerPlayer player, CustomPacketPayload payload) {
 		if (player.connection.hasChannel(payload)) PacketDistributor.sendToPlayer(player, payload);
 	}
 }

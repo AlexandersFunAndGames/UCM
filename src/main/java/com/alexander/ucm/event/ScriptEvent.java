@@ -88,14 +88,14 @@ public final class ScriptEvent extends CountedScript {
 		for (int i = 0; i < numbers.length; i++) {
 			before[i] = frame.num(numbers[i].slot());
 		}
-		boolean cancelled = run(frame, budget);
+		boolean canceled = run(frame, budget);
 		for (int i = 0; i < numbers.length; i++) {
 			double value = frame.num(numbers[i].slot());
 			if (Double.isFinite(value)) continue;
 			fail("$" + numbers[i].name() + " can't be " + value);
 			frame.num(numbers[i].slot(), before[i]);
 		}
-		return cancelled;
+		return canceled;
 	}
 
 	private boolean run(Frame frame, int budget) {
@@ -112,7 +112,7 @@ public final class ScriptEvent extends CountedScript {
 		} finally {
 			nesting--;
 		}
-		return ctx.cancelled();
+		return ctx.canceled();
 	}
 
 	private void fail(String message) {

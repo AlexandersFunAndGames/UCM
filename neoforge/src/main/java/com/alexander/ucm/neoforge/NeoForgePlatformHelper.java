@@ -1,7 +1,6 @@
 package com.alexander.ucm.neoforge;
 
 import net.neoforged.fml.ModList;
-import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
@@ -84,30 +83,6 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public String modName(String modId) {
 		return ModList.get().getModContainerById(modId).map(mod -> mod.getModInfo().getDisplayName().strip()).orElse(modId);
-	}
-
-	@Override
-	public boolean isDevelopmentEnvironment() {
-		//? if <26.1
-		return !FMLEnvironment.production;
-		//? if >=26.1
-		//return !FMLEnvironment.isProduction();
-	}
-
-	@Override
-	public boolean isClient() {
-		//? if <26.1
-		return FMLEnvironment.dist.isClient();
-		//? if >=26.1
-		//return FMLEnvironment.getDist().isClient();
-	}
-
-	@Override
-	public boolean isServer() {
-		//? if <26.1
-		return FMLEnvironment.dist.isDedicatedServer();
-		//? if >=26.1
-		//return FMLEnvironment.getDist().isDedicatedServer();
 	}
 
 	@Override
@@ -214,7 +189,7 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 
 	@Override
 	public Moves moves(LivingEntity holder) {
-		return holder.level().isClientSide ? ClientMoves.moves(holder) : Scripts.current().moves();
+		return holder.level().isClientSide ? ClientMoves.moves() : Scripts.current().moves();
 	}
 
 	@Override

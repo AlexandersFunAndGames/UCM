@@ -106,7 +106,7 @@ class ParticleForm {
 	private UIElement number(String key, String empty) {
 		JsonElement value = values.get(key);
 		if (value != null && !value.isJsonPrimitive()) return view.raw(key, value);
-		TextField field = box(key, value, empty);
+		TextField field = box(key, empty);
 		view.commitOn(field, text(value), typed -> {
 			if (typed.isBlank()) view.file.clear(key);
 			else view.file.setHeader(key, BlockView.number(typed.trim()));
@@ -123,7 +123,7 @@ class ParticleForm {
 		return FormulaWindow.beside(view, field, empty, title, ParticleFile::readable, ParticleFile::refusal).setId(path + ".blocks");
 	}
 
-	private TextField box(String path, @Nullable JsonElement value, String empty) {
+	private TextField box(String path, String empty) {
 		TextField field = new TextField();
 		Component placeholder = empty.equals("same") ? Component.translatable("ucm.editor.particles.same") : Component.literal(empty);
 		field.textFieldStyle(s -> s.placeholder(placeholder));
@@ -151,7 +151,7 @@ class ParticleForm {
 		for (int i = 0; i < 3; i++) {
 			JsonElement part = value == null ? null : value.getAsJsonArray().get(i);
 			String empty = key.equals("color_end") ? "same" : optional ? "none" : fill;
-			TextField field = boxes[i] = box(key + "[" + i + "]", part, empty.equals("none") ? "0" : empty);
+			TextField field = boxes[i] = box(key + "[" + i + "]", empty.equals("none") ? "0" : empty);
 			field.layout(l -> l.width(width).flexShrink(1).minWidth(24));
 			view.commitOn(field, text(part), typed -> {
 				if (Stream.of(boxes).allMatch(box -> box.getValue().isBlank())) {
@@ -216,19 +216,14 @@ class ParticleForm {
 		row(key, search);
 		if (value == null) return;
 
-		TextField field = box(key + "." + amount, child.get(amount), fallback);
+		TextField field = box(key + "." + amount, fallback);
 		view.commitOn(field, text(child.get(amount)),
 			typed -> set(key, amount, typed.isBlank() ? null : BlockView.number(typed.trim())));
 		row(key + "." + amount, withBlocks(field, key + "." + amount, Header.label("particles", key + "." + amount), fallback));
 	}
 
-	// header() returns the file's live json, copy it
-	private JsonObject copy(String key) {
-		return view.file.header().get(key) instanceof JsonObject object ? object.deepCopy() : new JsonObject();
-	}
-
 	private void set(String key, String name, @Nullable JsonElement value) {
-		JsonObject object = copy(key);
+		JsonObject object = view.file.objectCopy(key);
 		if (value == null) object.remove(name);
 		else object.add(name, value);
 		view.file.setHeader(key, object);
@@ -255,7 +250,7 @@ class ParticleForm {
 
 		TextField fallback = new TextField();
 		fallback.layout(l -> l.width(60));
-		view.commitOn(fallback, text(copy("values").get(name)),
+		view.commitOn(fallback, text(view.file.objectCopy("values").get(name)),
 			typed -> set("values", nameAt(index), fallback(typed.trim())));
 		view.fields.put("values." + name, fallback);
 
@@ -270,13 +265,13 @@ class ParticleForm {
 	}
 
 	private String nameAt(int index) {
-		return List.copyOf(copy("values").keySet()).get(index);
+		return List.copyOf(view.file.objectCopy("values").keySet()).get(index);
 	}
 
 	private void rename(int index, TextField field, String next) {
 		String old = nameAt(index);
 		if (next.equals(old)) return;
-		JsonObject before = copy("values"), after = new JsonObject();
+		JsonObject before = view.file.objectCopy("values"), after = new JsonObject();
 		if (!Parser.isName(next) || before.has(next)) {
 			view.say(Component.translatable(before.has(next) ? "ucm.editor.types.taken" : "ucm.editor.types.bad_name", next));
 			field.setText(old, true);
@@ -290,7 +285,7 @@ class ParticleForm {
 	}
 
 	private void add() {
-		JsonObject declared = copy("values");
+		JsonObject declared = view.file.objectCopy("values");
 		String name = "value";
 		for (int i = 2; declared.has(name); i++) name = "value_" + i;
 		set("values", name, new JsonPrimitive(1));
@@ -304,7 +299,7 @@ class ParticleForm {
 	}
 
 	private void remove(int index) {
-		JsonObject declared = copy("values");
+		JsonObject declared = view.file.objectCopy("values");
 		declared.remove(nameAt(index));
 		if (declared.isEmpty()) view.file.clear("values");
 		else view.file.setHeader("values", declared);

@@ -82,7 +82,7 @@ public class BowTests {
 				// saving throws on an empty pickup stack
 				arrow.saveWithoutId(new CompoundTag());
 			}
-			helper.assertValueEqual(7, player.getInventory().countItem(Items.ARROW), "a cancelled release used an arrow");
+			helper.assertValueEqual(7, player.getInventory().countItem(Items.ARROW), "a canceled release used an arrow");
 			shot.forEach(AbstractArrow::discard);
 		});
 		helper.succeed();
@@ -113,7 +113,7 @@ public class BowTests {
 			List<Snowball> snowballs = helper.getLevel().getEntitiesOfClass(Snowball.class, player.getBoundingBox().inflate(8), s -> s.getOwner() == player);
 			helper.assertValueEqual(1, snowballs.size(), "shoot in projectile_shot ran it again");
 
-			helper.assertTrue(!helper.getLevel().addFreshEntity(new ThrownEgg(helper.getLevel(), player)), "cancelled projectile joined");
+			helper.assertTrue(!helper.getLevel().addFreshEntity(new ThrownEgg(helper.getLevel(), player)), "canceled projectile joined");
 
 			AbstractArrow arrow = shot.get(0);
 			arrow.setPos(pig.position().add(0, 0.5, -1.5));
@@ -121,7 +121,7 @@ public class BowTests {
 			float health = pig.getHealth();
 			arrow.tick();
 			helper.assertTrue(pig.isCurrentlyGlowing(), "projectile_hit got no target");
-			helper.assertTrue(!arrow.isRemoved() && pig.getHealth() == health, "cancelled hit still landed");
+			helper.assertTrue(!arrow.isRemoved() && pig.getHealth() == health, "canceled hit still landed");
 			arrow.discard();
 			snowballs.forEach(Snowball::discard);
 		});

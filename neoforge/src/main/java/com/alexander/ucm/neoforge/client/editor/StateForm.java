@@ -218,7 +218,7 @@ class StateForm {
 	}
 
 	private void set(int i, String key, JsonElement value) {
-		JsonArray list = view.file.header().get("modifiers").getAsJsonArray().deepCopy();
+		JsonArray list = view.file.listCopy("modifiers");
 		JsonObject modifier = list.get(i).getAsJsonObject();
 		modifier.add(key, value);
 		view.file.setHeader("modifiers", list);
@@ -234,9 +234,8 @@ class StateForm {
 		view.edited(true);
 	}
 
-	// header() returns the file's own json, edit a copy
 	private void change(String key, Consumer<JsonArray> edit) {
-		JsonArray list = view.file.header().get(key) instanceof JsonArray old ? old.deepCopy() : new JsonArray();
+		JsonArray list = view.file.listCopy(key);
 		int before = list.size();
 		edit.accept(list);
 		if (list.isEmpty()) view.file.clear(key);

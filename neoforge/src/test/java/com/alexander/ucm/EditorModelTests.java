@@ -293,7 +293,7 @@ class EditorModelTests {
 		assertEquals(4, ((Slot.ListOf) file.get("actions[1].then")).items().size());
 		file.move("actions[1].then", 1, 3);
 		assertEquals(repeat, file.get("actions[1].then[3]"));
-		file.remove("actions[1].then", 3);
+		file.clear("actions[1].then[3]");
 		assertEquals(JsonParser.parseString(EVENT), file.encode());
 
 		Block vec = Block.create(ResourceLocation.fromNamespaceAndPath("ucm", "vec3"));
@@ -531,7 +531,7 @@ class EditorModelTests {
 		file.move("phases", 1, 0);
 		assertEquals("leap", ((Slot.Raw) file.get("phases[0].name")).json().getAsString());
 		assertEquals(0.5, file.get("phases[0].duration").encode().getAsDouble());
-		file.remove("phases", 1);
+		file.clear("phases[1]");
 		assertEquals(1, ((Slot.ListOf) file.get("phases")).items().size());
 		file.clear("phases");
 		assertNull(file.get("phases"));

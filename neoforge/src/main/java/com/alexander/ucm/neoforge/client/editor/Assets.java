@@ -13,7 +13,6 @@ import com.alexander.ucm.neoforge.EditorUploadPayload;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.WorldAssets;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
@@ -226,15 +225,8 @@ class Assets {
 
 	static Label note() {
 		Component missing = missing();
-		Label note = wrapped(missing == null ? Component.empty() : missing);
+		Label note = Themes.wrapped(missing == null ? Component.empty() : missing);
 		note.setDisplay(missing != null);
 		return note;
-	}
-
-	static Label wrapped(Component text) {
-		Label label = new Label();
-		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
-		label.setText(text).layout(l -> l.widthPercent(100));
-		return label;
 	}
 }

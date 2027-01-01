@@ -3,6 +3,7 @@ package com.alexander.ucm.effect;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.molang.FormulaNumber;
 import com.alexander.ucm.anim.molang.FormulaNumber.Three;
+import com.alexander.ucm.move.Fields;
 import com.alexander.ucm.move.MoveParser;
 import com.alexander.ucm.particle.ParticleFile;
 import com.alexander.ucm.script.CustomParticle;
@@ -95,7 +96,7 @@ final class EffectParser {
 	}
 
 	private EffectFile read(JsonObject json) {
-		checkKeys(json, "", Set.of("values", "layers"));
+		Fields.unknownKeys(json, Set.of("values", "layers"), "", parser);
 		// formulas are checked against these
 		if (json.has("values")) values = values(json.get("values"));
 		List<EffectFile.Layer> layers = new ArrayList<>();
@@ -158,10 +159,11 @@ final class EffectParser {
 	}
 
 	private EffectFile.Sound sound(JsonObject json, String at) {
-		checkKeys(json, at, SOUND_KEYS);
+		Fields.unknownKeys(json, SOUND_KEYS, at, parser);
 		return new EffectFile.Sound(seconds(json, at, "time", LONGEST), filter(json, at), choices(json.get("sound"), at + "sound"),
 			number(json, at, "volume", 1, 0, 10), number(json, at, "pitch", 1, 0.5F, 2), seconds(json, at, "pitch_spread", 1), source(json, at),
-			flag(json, at, "follow"), flag(json, at, "loop"), seconds(json, at, "fade_in", LONGEST_FADE), seconds(json, at, "fade_out", LONGEST_FADE));
+			Fields.flag(json, "follow", false, at, parser), Fields.flag(json, "loop", false, at, parser),
+			seconds(json, at, "fade_in", LONGEST_FADE), seconds(json, at, "fade_out", LONGEST_FADE));
 	}
 
 	private List<EffectFile.Choice> choices(@Nullable JsonElement json, String at) {
@@ -177,7 +179,7 @@ final class EffectParser {
 				choices.add(new EffectFile.Choice(sound(list.get(i), spot), 1));
 				continue;
 			}
-			checkKeys(choice, spot + ".", Set.of("sound", "weight"));
+			Fields.unknownKeys(choice, Set.of("sound", "weight"), spot + ".", parser);
 			int weight = 1;
 			if (choice.has("weight")) {
 				if (choice.get("weight") instanceof JsonPrimitive p && Parser.whole(p) && p.getAsInt() >= 1 && p.getAsInt() <= MAX_WEIGHT) {
@@ -203,7 +205,7 @@ final class EffectParser {
 	}
 
 	private EffectFile.Particles particles(JsonObject json, String at) {
-		checkKeys(json, at, PARTICLE_KEYS);
+		Fields.unknownKeys(json, PARTICLE_KEYS, at, parser);
 		String name = json.get("particle") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
 		ResourceLocation id = name.isEmpty() ? null : Parser.id(name, file.getNamespace());
 		boolean custom = id != null && particles.containsKey(id);
@@ -224,12 +226,12 @@ final class EffectParser {
 		return new EffectFile.Particles(seconds(json, at, "time", LONGEST), filter(json, at), id, custom, block, number(json, at, "count", 1, 0, CustomParticle.MAX_COUNT),
 			anchor(json, at, "anchor", EffectFile.Anchor.Point.ENTITY), hand(json, at),
 			three(json, at, "offset", CustomParticle.MAX_PATH), three(json, at, "spread", CustomParticle.MAX_PATH),
-			three(json, at, "motion", CustomParticle.MAX_SPEED), flag(json, at, "follow"), every, seconds(json, at, "until", LONGEST),
+			three(json, at, "motion", CustomParticle.MAX_SPEED), Fields.flag(json, "follow", false, at, parser), every, seconds(json, at, "until", LONGEST),
 			passed(json.get("values"), at + "values", custom ? particles.get(id) : null));
 	}
 
 	private EffectFile.PhotonFx photon(JsonObject json, String at) {
-		checkKeys(json, at, PHOTON_KEYS);
+		Fields.unknownKeys(json, PHOTON_KEYS, at, parser);
 		// only clients know which fx exist
 		ResourceLocation fx = json.get("fx") instanceof JsonPrimitive p && p.isString() ? ResourceLocation.tryParse(p.getAsString()) : null;
 		if (fx == null || fx.getPath().isEmpty()) parser.fail(at + "fx", "expected the id of a Photon fx like \"mypack:fire_burst\"");
@@ -240,11 +242,11 @@ final class EffectParser {
 		return new EffectFile.PhotonFx(seconds(json, at, "time", LONGEST), filter(json, at), fx,
 			anchor(json, at, "anchor", EffectFile.Anchor.Point.ENTITY), hand(json, at), three(json, at, "offset", CustomParticle.MAX_PATH),
 			numbers(json, at, "rotation", 360, "degrees"), number(json, at, "scale", 1, 0.01F, 100), number(json, at, "speed", 1, 0, 10),
-			!json.has("follow") || flag(json, at, "follow"), turn, seconds(json, at, "length", LONGEST));
+			!json.has("follow") || Fields.flag(json, "follow", false, at, parser), turn, seconds(json, at, "length", LONGEST));
 	}
 
 	private EffectFile.Trail trail(JsonObject json, String at) {
-		checkKeys(json, at, TRAIL_KEYS);
+		Fields.unknownKeys(json, TRAIL_KEYS, at, parser);
 		if (json.has("rim_color") && !json.has("rim")) parser.fail(at + "rim_color", "give the trail a rim to color");
 		if (json.has("grain") && !json.has("ragged")) parser.fail(at + "grain", "only a ragged trail has grain");
 		int color = color(json, at, "color", 0xFFFFFF);
@@ -260,7 +262,7 @@ final class EffectParser {
 			color, color(json, at, "end_color", color), number(json, at, "alpha", 0.8F, 0, 1), linger,
 			ranged(json, at, "width", 1, 0.1F, 4), ranged(json, at, "taper", 0, 0, 1),
 			json.has("texture") ? parser.id(json.get("texture"), at + "texture", ResourceLocation.DEFAULT_NAMESPACE) : null,
-			blend(json, at, EffectFile.Blend.NORMAL), !json.has("glow") || flag(json, at, "glow"), edge(json, at), ramp(json, at),
+			blend(json, at, EffectFile.Blend.NORMAL), !json.has("glow") || Fields.flag(json, "glow", false, at, parser), edge(json, at), ramp(json, at),
 			ranged(json, at, "rim", 0, 0, 0.5F), color(json, at, "rim_color", 0xFFFFFF), ranged(json, at, "solid", 0, 0, 1),
 			ranged(json, at, "ragged", 0, 0, 1), ranged(json, at, "grain", 1, 0.25F, 8), ranged(json, at, "out", linger, 0.05F, 2),
 			ranged(json, at, "streak", 0, 0.01F, 8), lies.equals("ground"));
@@ -298,7 +300,7 @@ final class EffectParser {
 
 	@Nullable
 	private EffectFile.Anchor.Moved moved(JsonObject json, String at) {
-		checkKeys(json, at, Set.of("point", "offset"));
+		Fields.unknownKeys(json, Set.of("point", "offset"), at, parser);
 		EffectFile.Anchor.Point point = point(json.get("point"));
 		if (point == null || point == EffectFile.Anchor.Point.ENTITY || point == EffectFile.Anchor.Point.CONTACT)
 			return parser.fail(at + "point", "use \"hand\", \"blade_base\" or \"blade_tip\"");
@@ -306,7 +308,7 @@ final class EffectParser {
 	}
 
 	private EffectFile.Anchor.Bone bone(JsonObject json, String at) {
-		checkKeys(json, at, Set.of("bone", "offset"));
+		Fields.unknownKeys(json, Set.of("bone", "offset"), at, parser);
 		String name = json.get("bone") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
 		if (name.isEmpty()) parser.fail(at + "bone", "expected a bone name like \"right_arm\"");
 		return new EffectFile.Anchor.Bone(name, numbers(json, at, "offset", FARTHEST_PIXELS, "pixels"));
@@ -351,20 +353,20 @@ final class EffectParser {
 	}
 
 	private EffectFile.Hitstop hitstop(JsonObject json, String at) {
-		checkKeys(json, at, HITSTOP_KEYS);
+		Fields.unknownKeys(json, HITSTOP_KEYS, at, parser);
 		return new EffectFile.Hitstop(seconds(json, at, "time", LONGEST), filter(json, at), number(json, at, "length", 0.06F, 0, 1),
 			seconds(json, at, "jitter", 0.5F), who(json, at));
 	}
 
 	private EffectFile.Flash flash(JsonObject json, String at) {
-		checkKeys(json, at, FLASH_KEYS);
+		Fields.unknownKeys(json, FLASH_KEYS, at, parser);
 		return new EffectFile.Flash(seconds(json, at, "time", LONGEST), filter(json, at), color(json, at, "color", 0xFFFFFF),
 			number(json, at, "strength", 1, 0, 1),
 			json.has("length") ? seconds(json, at, "length", LONGEST_KICK) : 0.15F, who(json, at));
 	}
 
 	private EffectFile.Camera camera(JsonObject json, String at) {
-		checkKeys(json, at, CAMERA_KEYS);
+		Fields.unknownKeys(json, CAMERA_KEYS, at, parser);
 		return new EffectFile.Camera(seconds(json, at, "time", LONGEST), filter(json, at),
 			number(json, at, "shake", 0, 0, MoveParser.MAX_SHAKE), number(json, at, "punch", 0, -30, 30), number(json, at, "fov", 0, -0.5F, 0.5F),
 			json.has("length") ? seconds(json, at, "length", LONGEST_KICK) : 0.25F, who(json, at));
@@ -372,7 +374,7 @@ final class EffectParser {
 
 	@Nullable
 	private EffectFile.Screen screen(JsonObject json, String at) {
-		checkKeys(json, at, SCREEN_KEYS);
+		Fields.unknownKeys(json, SCREEN_KEYS, at, parser);
 		EffectFile.Screen.Look look = named(EffectFile.Screen.Look.values(), json.get("look"));
 		if (look == null) return parser.fail(at + "look", "use \"tint\", \"flash\", \"vignette\", \"texture\", \"bars\", \"desaturate\", \"blur\", "
 			+ "\"radial_blur\", \"color_split\", \"distort\" or \"shader\"");
@@ -418,7 +420,7 @@ final class EffectParser {
 
 	@Nullable
 	private EffectFile.EntityLook entity(JsonObject json, String at) {
-		checkKeys(json, at, ENTITY_KEYS);
+		Fields.unknownKeys(json, ENTITY_KEYS, at, parser);
 		EffectFile.EntityLook.Look look = named(EffectFile.EntityLook.Look.values(), json.get("look"));
 		if (look == null) return parser.fail(at + "look", "use \"tint\", \"outline\", \"aura\", \"afterimage\", "
 			+ "\"item_glow\", \"size\" or \"overlay\"");
@@ -452,14 +454,14 @@ final class EffectParser {
 			pair(json, at, "scroll", overlay ? Vec2.ZERO : new Vec2(0.2F, 0.2F), -FASTEST_SCROLL, FASTEST_SCROLL,
 				"expected two numbers from -10 to 10 like [0.2, 0.4]"),
 			ranged(json, at, "every", 0.08F, 0.02F, 1), ranged(json, at, "linger", 0.3F, 0.05F, 3),
-			hand(json, at), overlay && !json.has("glow") || flag(json, at, "glow"),
+			hand(json, at), overlay && !json.has("glow") || Fields.flag(json, "glow", false, at, parser),
 			json.has("shader") ? parser.id(json.get("shader"), at + "shader", ResourceLocation.DEFAULT_NAMESPACE) : null,
 			inputs(json, at), who(json, at));
 	}
 
 	@Nullable
 	private EffectFile.World world(JsonObject json, String at) {
-		checkKeys(json, at, WORLD_KEYS);
+		Fields.unknownKeys(json, WORLD_KEYS, at, parser);
 		EffectFile.World.Look look = named(EffectFile.World.Look.values(), json.get("look"));
 		if (look == null) return parser.fail(at + "look", "use \"ring\", \"cracks\", \"decal\", \"debris\", \"beam\" or \"slash\"");
 		for (String key : json.keySet()) {
@@ -502,7 +504,7 @@ final class EffectParser {
 		return new EffectFile.World(seconds(json, at, "time", LONGEST), filter(json, at), look,
 			anchor(json, at, "anchor", EffectFile.Anchor.Point.ENTITY), hand(json, at), three(json, at, "offset", CustomParticle.MAX_PATH),
 			number(json, at, "strength", 1, 0, 1), fadeIn, length, fadeOut, color(json, at, "color", 0xFFFFFF),
-			blend(json, at, EffectFile.Blend.NORMAL), slash && !json.has("glow") || flag(json, at, "glow"), texture,
+			blend(json, at, EffectFile.Blend.NORMAL), slash && !json.has("glow") || Fields.flag(json, "glow", false, at, parser), texture,
 			// to is a radius on a ring and an anchor on a beam
 			ranged(json, at, "from", 0, 0, 64), ring ? ranged(json, at, "to", 4, 0, 64) : 4,
 			ranged(json, at, "width", beam ? 0.1F : slash ? 0.15F : 0.5F, 0.01F, beam ? 4 : 16), facing.equals("camera"),
@@ -514,7 +516,7 @@ final class EffectParser {
 	}
 
 	private EffectFile.Text text(JsonObject json, String at) {
-		checkKeys(json, at, TEXT_KEYS);
+		Fields.unknownKeys(json, TEXT_KEYS, at, parser);
 		String text = json.get("text") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "";
 		if (text.isBlank() || text.length() > MAX_TEXT) parser.fail(at + "text", "expected up to " + MAX_TEXT + " letters like \"Hit!\" or \"-%s\"");
 		int decimals = 0;
@@ -532,8 +534,9 @@ final class EffectParser {
 			json.has("number") ? number(json.get("number"), at + "number", -Float.MAX_VALUE, Float.MAX_VALUE) : null, decimals,
 			color(json, at, "color", 0xFFFFFF), ranged(json, at, "size", 0.3F, 0.05F, 4), anchor(json, at, "anchor", EffectFile.Anchor.Point.ENTITY),
 			hand(json, at), three(json, at, "offset", CustomParticle.MAX_PATH), ranged(json, at, "rise", 0.6F, -10, 10),
-			ranged(json, at, "spread", 0.2F, 0, 4), !json.has("pop") || flag(json, at, "pop"), length, fadeOut, flag(json, at, "through_walls"),
-			!json.has("shadow") || flag(json, at, "shadow"), seenBy);
+			ranged(json, at, "spread", 0.2F, 0, 4), !json.has("pop") || Fields.flag(json, "pop", false, at, parser), length, fadeOut,
+			Fields.flag(json, "through_walls", false, at, parser),
+			!json.has("shadow") || Fields.flag(json, "shadow", false, at, parser), seenBy);
 	}
 
 	private Vec2 pair(JsonObject json, String at, String key, Vec2 fallback, float min, float max, String expected) {
@@ -622,19 +625,6 @@ final class EffectParser {
 			} else passed.put(entry.getKey(), number(entry.getValue(), spot, -Float.MAX_VALUE, Float.MAX_VALUE));
 		});
 		return passed;
-	}
-
-	private void checkKeys(JsonObject json, String at, Set<String> known) {
-		for (String key : json.keySet()) {
-			if (!known.contains(key)) parser.fail(at + key, "unknown key '" + key + "'");
-		}
-	}
-
-	private boolean flag(JsonObject json, String at, String key) {
-		if (!json.has(key)) return false;
-		if (json.get(key) instanceof JsonPrimitive p && p.isBoolean()) return p.getAsBoolean();
-		parser.fail(at + key, "expected true or false");
-		return false;
 	}
 
 	private float seconds(JsonObject json, String at, String key, float max) {

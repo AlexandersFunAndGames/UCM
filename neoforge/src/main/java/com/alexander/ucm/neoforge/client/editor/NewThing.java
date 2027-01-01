@@ -55,10 +55,6 @@ class NewThing extends Dialog {
 		typed.setText(name, true);
 	}
 
-	boolean isReady() {
-		return create.isActive();
-	}
-
 	String name(String typed) {
 		return EditorPacks.folder(typed);
 	}

@@ -245,10 +245,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		ask.setTitle(Component.translatable("ucm.editor.recovery.title", when).getString());
 		ask.overlay.layout(l -> l.width(260));
 		List<String> files = pending.entries().stream().map(Recovery.Entry::file).distinct().toList();
-		Label names = new Label();
-		names.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
-		names.setText(Component.literal(String.join("\n", files))).layout(l -> l.widthPercent(100));
-		ScrollerView list = new ScrollerView().addScrollViewChild(names);
+		ScrollerView list = new ScrollerView().addScrollViewChild(Themes.wrapped(Component.literal(String.join("\n", files))));
 		list.layout(l -> l.widthPercent(100).height(Math.min(files.size() * 10 + 8, height - 90)));
 		ask.addContent(list);
 		ask.addButton(new Button().setText("ucm.editor.recovery.restore").setOnClick(e -> {
@@ -437,10 +434,7 @@ public abstract class FittedScreen extends ModularUIScreen implements EditorClie
 		warned = true;
 		Dialog warning = new Dialog();
 		warning.setTitle("ucm.editor.auto_scale");
-		Label text = new Label();
-		text.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
-		text.setText(Component.translatable("ucm.editor.auto_scale.text")).layout(l -> l.widthPercent(100));
-		warning.addContent(text);
+		warning.addContent(Themes.wrapped(Component.translatable("ucm.editor.auto_scale.text")));
 		warning.addButton(new Button().setText("ucm.editor.auto_scale.ok").setOnClick(e -> warning.close()));
 		warning.addButton(new Button().setText("ucm.editor.auto_scale.never").setOnClick(e -> {
 			UCMClientConfig.AUTO_SCALE_WARNING.set(false);

@@ -216,7 +216,7 @@ class WeaponForm {
 	}
 
 	private void setLook(GunLooks.Moment moment, String key, @Nullable JsonPrimitive value) {
-		JsonObject gun = view.file.header().get("gun").getAsJsonObject().deepCopy();
+		JsonObject gun = view.file.objectCopy("gun");
 		JsonObject look = new JsonObject();
 		if (gun.get(moment.key()) instanceof JsonObject object) look = object;
 		else if (gun.has(moment.key())) look.add("animation", gun.get(moment.key()));
@@ -281,9 +281,8 @@ class WeaponForm {
 		view.edited(true);
 	}
 
-	// header() returns the file's own json, edit a copy
 	private void setDrag(String key, @Nullable JsonPrimitive value) {
-		JsonObject drag = view.file.header().get("drag").getAsJsonObject().deepCopy();
+		JsonObject drag = view.file.objectCopy("drag");
 		if (value == null) drag.remove(key);
 		else drag.add(key, value);
 		view.file.setHeader("drag", drag);

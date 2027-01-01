@@ -73,10 +73,6 @@ class Suggestions extends ScrollerView {
 		if (!rows.isEmpty()) pick(0);
 	}
 
-	List<Completion> shown() {
-		return shown;
-	}
-
 	void unpick() {
 		picked = -1;
 		highlight();

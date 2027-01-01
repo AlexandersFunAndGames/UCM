@@ -312,6 +312,16 @@ public final class Entities {
 		}
 	}
 
+	public static Function<Ctx, LivingEntity> living(Args a) {
+		ValueNode<?> of = a.value("of");
+		Where where = a.where("of");
+		return c -> {
+			LivingEntity entity = (LivingEntity) of.eval(c);
+			if (entity == null) throw new ScriptException("there's no entity here", where);
+			return entity;
+		};
+	}
+
 	// the at, radius and level inputs of a search
 	private static Function<Ctx, Search> search(Args a) {
 		ValueNode<?> at = a.value("at");

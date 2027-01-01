@@ -5,10 +5,8 @@ import com.alexander.ucm.editor.EditorPacks;
 import com.alexander.ucm.editor.PackZip;
 import com.alexander.ucm.neoforge.EditorClient;
 import com.alexander.ucm.neoforge.EditorImportPayload;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -78,7 +76,7 @@ public class PackZips {
 		dialog.overlay.layout(l -> l.maxHeightPercent(100));
 		dialog.contentContainer.layout(l -> l.flexShrink(1).minHeight(0));
 		tree.layout(l -> l.flexShrink(1).minHeight(30));
-		dialog.addContent(text(Component.translatable(hint)));
+		dialog.addContent(Themes.wrapped(Component.translatable(hint)));
 		screen.show(dialog);
 		return dialog;
 	}
@@ -155,8 +153,8 @@ public class PackZips {
 		Dialog ask = new Dialog();
 		ask.titleBar.setDisplay(false);
 		ask.overlay.layout(l -> l.width(220));
-		ask.addContent(text(Component.translatable("ucm.editor.zip.taken", PackPicker.name(pack, true))));
-		ask.addContent(text(Component.translatable("ucm.editor.zip.replace_note")).layout(l -> l.marginTop(4)));
+		ask.addContent(Themes.wrapped(Component.translatable("ucm.editor.zip.taken", PackPicker.name(pack, true))));
+		ask.addContent(Themes.wrapped(Component.translatable("ucm.editor.zip.replace_note")).layout(l -> l.marginTop(4)));
 		ask.addButton(new Button().setText("ucm.editor.zip.replace").setOnClick(e -> {
 			ask.close();
 			if (unsaved(pack)) screen.say(Component.translatable("ucm.editor.zip.replace_save_first"));
@@ -179,12 +177,5 @@ public class PackZips {
 			.filter(listed -> listed.id().equals(id.toString()))
 			.map(listed -> listed.in(EditorClient.pack).pack())
 			.findFirst().map(pack::equals).orElse(true));
-	}
-
-	private static Label text(Component text) {
-		Label label = new Label();
-		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
-		label.setText(text).layout(l -> l.widthPercent(100));
-		return label;
 	}
 }

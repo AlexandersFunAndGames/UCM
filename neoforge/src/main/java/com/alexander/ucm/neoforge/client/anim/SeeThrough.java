@@ -23,7 +23,6 @@ import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.HumanoidArm;
@@ -63,8 +62,8 @@ public final class SeeThrough {
 	public static void register(RegisterShadersEvent event) {
 		try {
 			var provider = event.getResourceProvider();
-			var body = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "see_through");
-			var cover = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "see_through_front");
+			var body = Constants.id("see_through");
+			var cover = Constants.id("see_through_front");
 			event.registerShader(new ShaderInstance(provider, body, DefaultVertexFormat.POSITION), loaded -> shader = loaded);
 			event.registerShader(new ShaderInstance(provider, cover, DefaultVertexFormat.POSITION), loaded -> front = loaded);
 		} catch (IOException e) {

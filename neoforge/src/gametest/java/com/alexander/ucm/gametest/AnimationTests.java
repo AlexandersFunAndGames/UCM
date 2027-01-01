@@ -1,5 +1,6 @@
 package com.alexander.ucm.gametest;
 
+import com.alexander.ucm.anim.AnimationMovement;
 import com.alexander.ucm.anim.AnimationRows;
 import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.anim.Playing;
@@ -362,7 +363,7 @@ public class AnimationTests {
 		helper.runAfterDelay(9, () -> helper.assertTrue(Math.abs(held[0] - holds.getY()) < 0.1,
 			"didn't hold its height, fell " + (held[0] - holds.getY())));
 		// falls is pushed up first, its flat row is ticks 10 to 16 and it is still airborne after
-		Vec3 end = Move.Movement.turned(Walk.of(1, Scripts.current().animationMovements().get(id("rows.sink"))).spots().get(17), -90);
+		Vec3 end = Move.Movement.turned(walk(1, Scripts.current().animationMovements().get(id("rows.sink"))).spots().get(17), -90);
 		helper.runAfterDelay(17, () -> {
 			helper.assertTrue(Math.abs(holds.getX() - start.x - 2) < 0.3, "moved " + (holds.getX() - start.x) + " instead of 2 blocks east");
 			Vec3 moved = falls.position().subtract(start);
@@ -380,7 +381,7 @@ public class AnimationTests {
 		zombie.setYBodyRot(-90);
 		Vec3 start = zombie.position();
 		call(scripts, "play", zombie, "ucmgametest:rows.hop", 1.0);
-		Walk walk = Walk.of(1.5F, Scripts.current().animationMovements().get(id("rows.hop")));
+		Walk walk = walk(1.5F, Scripts.current().animationMovements().get(id("rows.hop")));
 		Vec3 end = Move.Movement.turned(walk.spots().getLast(), -90);
 		helper.runAfterDelay(32, () -> {
 			Vec3 moved = zombie.position().subtract(start);
@@ -923,5 +924,9 @@ public class AnimationTests {
 		JsonElement entry = sent.getAsJsonObject().getAsJsonObject("ucm").get("animation.slam");
 		helper.assertTrue(entry.equals(JsonParser.parseString("{\"camera\": " + camera + "}")), "a client got " + entry);
 		helper.succeed();
+	}
+
+	private static Walk walk(float length, List<AnimationMovement> rows) {
+		return Walk.of(length, rows, List.of(), Map.of(), Vec3.ZERO, Walk.STANDING, 0.05F);
 	}
 }

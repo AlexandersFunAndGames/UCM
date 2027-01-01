@@ -222,7 +222,7 @@ class NewKinds extends Dialog {
 				.anyMatch(file -> file.id().equals(tag(tagType.getValue(), name)) && file.packs().containsKey(EditorClient.pack));
 			return taken ? Component.translatable("ucm.animator.new.taken", name) : null;
 		}, name -> screen.leave(() -> screen.open(tag(tagType.getValue(), name), Starters.of("tags"))),
-			Assets.wrapped(Component.translatable("ucm.editor.start.tag")), EditorScreen.field("ucm.editor.start.tag.of", tagType)) {
+			Themes.wrapped(Component.translatable("ucm.editor.start.tag")), EditorScreen.field("ucm.editor.start.tag.of", tagType)) {
 			@Override
 			String name(String typed) {
 				int colon = typed.indexOf(':');

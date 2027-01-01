@@ -103,7 +103,7 @@ final class Flow {
 			return assign(a, target.type(), target.slot());
 		}));
 		r.accept("cancel", NodeType.action().build(a -> {
-			if (!a.canCancel()) throw a.error("this trigger can't be cancelled");
+			if (!a.canCancel()) throw a.error("this trigger can't be canceled");
 			return (ActionNode) Ctx::cancel;
 		}));
 		r.accept("select", NodeType.value(ANY).in("condition", BOOLEAN).in("then", ANY).in("else", ANY)

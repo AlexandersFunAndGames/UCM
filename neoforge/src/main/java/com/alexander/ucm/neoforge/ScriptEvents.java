@@ -103,14 +103,14 @@ final class ScriptEvents {
 			ScriptReloadListener.attach(mob, Scripts.current());
 		}
 		if (event.loadedFromDisk()) return;
-		if (entity instanceof Projectile projectile && shotCancelled(projectile)) {
+		if (entity instanceof Projectile projectile && shotCanceled(projectile)) {
 			event.setCanceled(true);
 			return;
 		}
 		Triggers.ENTITY_JOIN.fire(entity, UCMConfig.STEP_BUDGET.getAsInt());
 	}
 
-	private static boolean shotCancelled(Projectile projectile) {
+	private static boolean shotCanceled(Projectile projectile) {
 		// shoot inside projectile_shot would run it forever, and teleported ones join a second time
 		if (inShot || ((ProjectileAccessor) projectile).ucm$hasBeenShot() || !(projectile.getOwner() instanceof LivingEntity shooter)) return false;
 		Frame frame = Triggers.PROJECTILE_SHOT.frame(shooter);
@@ -172,7 +172,7 @@ final class ScriptEvents {
 	private static void damage(LivingIncomingDamageEvent event) {
 		if (event.getEntity().level().isClientSide || wontLand(event.getEntity(), event.getSource(), event.getAmount())) return;
 		int budget = UCMConfig.STEP_BUDGET.getAsInt();
-		if (event.getSource().getEntity() instanceof LivingEntity attacker && attackCancelled(event, attacker, budget)) return;
+		if (event.getSource().getEntity() instanceof LivingEntity attacker && attackCanceled(event, attacker, budget)) return;
 		// a script killed it, hurt() would call die() again
 		if (!event.getEntity().isAlive()) {
 			event.setCanceled(true);
@@ -188,7 +188,7 @@ final class ScriptEvents {
 		return victim.invulnerableTime > 10 && amount <= ((LivingEntityAccessor) victim).ucm$getLastHurt() && !source.is(DamageTypeTags.BYPASSES_COOLDOWN);
 	}
 
-	private static boolean attackCancelled(LivingIncomingDamageEvent event, LivingEntity attacker, int budget) {
+	private static boolean attackCanceled(LivingIncomingDamageEvent event, LivingEntity attacker, int budget) {
 		Frame frame = Triggers.ENTITY_ATTACK.frame(attacker);
 		if (frame == null) return false;
 		DamageSource source = event.getSource();

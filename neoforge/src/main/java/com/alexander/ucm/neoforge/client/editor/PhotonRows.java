@@ -1,7 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.neoforge.client.PhotonCompat;
-import com.alexander.ucm.script.IdKind;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -11,9 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 class PhotonRows {
 	// auto isn't written, what it does depends on the anchor
@@ -42,13 +39,7 @@ class PhotonRows {
 			return new UIElement().layout(l -> l.gapAll(2))
 				.addChildren(typed, TagForm.note(Component.translatable("ucm.editor.effects.photon.missing")));
 		}
-		Map<String, Component> known = new LinkedHashMap<>();
-		// the field loses its placeholder when the theme applies, so an empty one picks it
-		if (value == null) known.put("", Component.translatable("ucm.editor.id.pick"));
-		PhotonCompat.ids().forEach(id -> known.put(id.toString(), Component.literal(id.toString())));
-		IdSearch search = form.picker(path, IdKind.PARTICLE_SPRITE, known, value, picked -> form.set(i, "fx", picked));
-		if (value == null) search.setSelected("", false);
-		return search;
+		return form.picker(i, "fx", PhotonCompat.ids(), value);
 	}
 
 	// all zero writes nothing

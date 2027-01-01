@@ -59,7 +59,7 @@ final class ValuesDialog extends Dialog {
 		add.style(s -> s.tooltips(Component.translatable(LANG + ".add.tooltip")));
 		UIElement adding = AnimationScreen.row().addChildren(name.layout(l -> l.flex(1).height(LINE)).setId("value_name"),
 			kind.layout(l -> l.width(66)).setId("value_kind"), add.setId("value_add"));
-		addContent(Dialogs.text(Component.translatable(LANG + ".tooltip"))).addContent(lines).addContent(adding).addContent(refused);
+		addContent(Themes.wrapped(Component.translatable(LANG + ".tooltip"))).addContent(lines).addContent(adding).addContent(refused);
 		addButton(new Button().setText("ucm.editor.done").setOnClick(e -> close()).setId("values_done"));
 		// the dropdown list opens outside the dialog
 		addExternalElement(kind.dialog);
@@ -74,7 +74,7 @@ final class ValuesDialog extends Dialog {
 	}
 
 	private static Label message() {
-		Label label = Dialogs.text(Component.empty());
+		Label label = Themes.wrapped(Component.empty());
 		label.textStyle(s -> s.textColor(0xFF000000 | EditorTheme.current().errorText()).textShadow(false));
 		return label;
 	}

@@ -3,8 +3,8 @@ package com.alexander.ucm.neoforge.client.editor.anim;
 import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.client.editor.Asks;
 import com.alexander.ucm.neoforge.client.editor.FittedScreen;
+import com.alexander.ucm.neoforge.client.editor.Themes;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -20,7 +20,7 @@ final class Dialogs {
 	static Dialog unsaved(List<String> names, Runnable save, Runnable discard) {
 		Dialog dialog = new Dialog();
 		dialog.titleBar.setDisplay(false);
-		dialog.addContent(text(Component.translatable("ucm.animator.close.unsaved", String.join(", ", names))));
+		dialog.addContent(Themes.wrapped(Component.translatable("ucm.animator.close.unsaved", String.join(", ", names))));
 		dialog.addButton(new Button().setText("ucm.animator.save_all").setOnClick(e -> {
 			dialog.close();
 			save.run();
@@ -31,7 +31,7 @@ final class Dialogs {
 	}
 
 	static Dialog name(AnimationScreen screen, Component title, String start, Function<String, Component> make) {
-		return name(screen, title, start, make, text(Component.empty()));
+		return name(screen, title, start, make, Themes.wrapped(Component.empty()));
 	}
 
 	static Dialog name(AnimationScreen screen, Component title, String start, Function<String, Component> make, Label refused, UIElement... more) {
@@ -49,7 +49,7 @@ final class Dialogs {
 		Button create = new Button();
 		create.setText("ucm.animator.new.create").setOnClick(e -> done.run());
 		Asks.enter(name, create, done);
-		dialog.addContent(text(title)).addContent(name);
+		dialog.addContent(Themes.wrapped(title)).addContent(name);
 		for (UIElement element : more) dialog.addContent(element);
 		dialog.addContent(refused);
 		dialog.addButton(create);
@@ -63,7 +63,7 @@ final class Dialogs {
 		dialog.setTitle("ucm.import.notes");
 		ScrollerView list = new ScrollerView();
 		list.layout(l -> l.widthPercent(100).height(Math.min(notes.size() * 20 + 8, 100)));
-		for (Component note : notes) list.addScrollViewChild(text(note));
+		for (Component note : notes) list.addScrollViewChild(Themes.wrapped(note));
 		dialog.addContent(list);
 		dialog.addButton(new Button().setText("ucm.editor.auto_scale.ok").setOnClick(e -> dialog.close()));
 		return dialog;
@@ -88,7 +88,7 @@ final class Dialogs {
 			line(EditorKeys.DELETE, "delete"),
 			line(EditorKeys.UNDO, "undo"),
 			line(EditorKeys.REDO, "redo"),
-			fixed("Ctrl+Shift+Z", "redo"),
+			fixed("Ctrl + Shift + Z", "redo"),
 			line(EditorKeys.SAVE, "save"),
 			line(EditorKeys.FIND, "find"),
 			line(EditorKeys.PREVIOUS_ANIMATION, "previous_animation"),
@@ -99,11 +99,11 @@ final class Dialogs {
 			line(EditorKeys.VIEW_SIDE, "view_side"),
 			line(EditorKeys.VIEW_TOP, "view_top"),
 			line(EditorKeys.FRAME, "frame"),
-			fixed("Right click", "view_menu"),
-			fixed("Wheel", "view_zoom"),
-			fixed("Ctrl+Drag", "snap"),
-			fixed("Ctrl+Wheel", "zoom"),
-			fixed("Shift+Wheel", "scroll")));
+			mouse("right_click", "view_menu"),
+			mouse("wheel", "view_zoom"),
+			mouse("ctrl_drag", "snap"),
+			mouse("ctrl_wheel", "zoom"),
+			mouse("shift_wheel", "scroll")));
 	}
 
 	private static FittedScreen.Shortcut line(KeyMapping key, String does) {
@@ -114,11 +114,8 @@ final class Dialogs {
 		return new FittedScreen.Shortcut(Component.literal(keys), does);
 	}
 
-	static Label text(Component text) {
-		Label label = new Label();
-		label.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
-		label.setText(text).layout(l -> l.widthPercent(100));
-		return label;
+	private static FittedScreen.Shortcut mouse(String keys, String does) {
+		return new FittedScreen.Shortcut(Component.translatable("ucm.animator.shortcuts.mouse." + keys), does);
 	}
 
 	private Dialogs() {

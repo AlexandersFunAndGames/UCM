@@ -3,6 +3,7 @@ package com.alexander.ucm.particle;
 import com.alexander.ucm.anim.AnimationValues;
 import com.alexander.ucm.anim.molang.FormulaNumber;
 import com.alexander.ucm.anim.molang.FormulaNumber.Three;
+import com.alexander.ucm.move.Fields;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.script.compile.Parser;
 import com.google.gson.JsonArray;
@@ -48,7 +49,7 @@ final class ParticleParser {
 	}
 
 	private ParticleFile read(JsonObject json) {
-		checkKeys(json, "", KEYS);
+		Fields.unknownKeys(json, KEYS, "", parser);
 		// formulas are checked against these
 		if (json.has("values")) values = values(json.get("values"));
 		ResourceLocation texture = json.has("texture") ? parser.id(json.get("texture"), "texture", ResourceLocation.DEFAULT_NAMESPACE)
@@ -69,12 +70,6 @@ final class ParticleParser {
 		return new ParticleFile(file, json, texture, motion, speedSpread, gravity, drag, acceleration, path, lifetime, lifetimeSpread, size, sizeEnd,
 			color, colorEnd, opacity, opacityEnd, spin, frameTime, glow, collide, bounciness, face, trail(json.get("trail")), end(json.get("on_end")),
 			values, formulas);
-	}
-
-	private void checkKeys(JsonObject json, String at, Set<String> known) {
-		for (String key : json.keySet()) {
-			if (!known.contains(key)) parser.fail(at + key, "unknown key '" + key + "'");
-		}
 	}
 
 	private boolean flag(JsonElement json, String at) {
@@ -122,7 +117,7 @@ final class ParticleParser {
 	private ParticleFile.Trail trail(@Nullable JsonElement json) {
 		if (json == null) return null;
 		if (!(json instanceof JsonObject trail)) return parser.fail("trail", "expected an object like {\"particle\": \"smoke\", \"every\": 0.1}");
-		checkKeys(trail, "trail.", Set.of("particle", "every"));
+		Fields.unknownKeys(trail, Set.of("particle", "every"), "trail.", parser);
 		FormulaNumber every = trail.has("every") ? number(trail.get("every"), "trail.every", TICK, MAX_LIFETIME) : new FormulaNumber(0.1F, null, TICK, MAX_LIFETIME);
 		return new ParticleFile.Trail(parser.id(trail.get("particle"), "trail.particle", file.getNamespace()), every);
 	}
@@ -131,7 +126,7 @@ final class ParticleParser {
 	private ParticleFile.End end(@Nullable JsonElement json) {
 		if (json == null) return null;
 		if (!(json instanceof JsonObject end)) return parser.fail("on_end", "expected an object like {\"particle\": \"smoke\", \"count\": 5}");
-		checkKeys(end, "on_end.", Set.of("particle", "count"));
+		Fields.unknownKeys(end, Set.of("particle", "count"), "on_end.", parser);
 		FormulaNumber count = end.has("count") ? number(end.get("count"), "on_end.count", 0, MAX_COUNT) : new FormulaNumber(1, null, 0, MAX_COUNT);
 		return new ParticleFile.End(parser.id(end.get("particle"), "on_end.particle", file.getNamespace()), count);
 	}

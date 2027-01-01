@@ -70,7 +70,7 @@ public final class Trails {
 	// vanilla ones either cut faint alpha and add fog, or read the lightmap wrong
 	public static void register(RegisterShadersEvent event) {
 		try {
-			var id = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "trail");
+			var id = Constants.id("trail");
 			event.registerShader(new ShaderInstance(event.getResourceProvider(), id, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), loaded -> shader = loaded);
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);

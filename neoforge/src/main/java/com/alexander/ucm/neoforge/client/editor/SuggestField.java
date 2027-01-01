@@ -72,10 +72,6 @@ class SuggestField extends TextField {
 		return open() && popup.isSelfOrChildHover();
 	}
 
-	List<Completion> shown() {
-		return popup.shown();
-	}
-
 	void hide() {
 		popup.hide();
 	}

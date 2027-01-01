@@ -19,7 +19,7 @@ class LangForm {
 
 	UIElement form() {
 		UIElement form = new UIElement().layout(l -> l.gapAll(2).paddingVertical(2))
-			.addChildren(Assets.wrapped(Component.translatable("ucm.editor.lang.about")), Assets.note());
+			.addChildren(Themes.wrapped(Component.translatable("ucm.editor.lang.about")), Assets.note());
 		Map<String, JsonElement> texts = view.file.header();
 		int index = 0;
 		for (Map.Entry<String, JsonElement> text : texts.entrySet()) form.addChild(row(index++, text.getKey(), text.getValue()));

@@ -59,7 +59,7 @@ public final class Fields {
 
 	public static void unknownKeys(JsonObject object, Set<String> known, String at, Parser parser) {
 		for (String key : object.keySet()) {
-			if (!known.contains(key)) parser.fail(at + key, "unknown key '" + key + "'" + Parser.renamed(key, known));
+			if (!known.contains(key)) parser.fail(at + key, "unknown key '" + key + "'");
 		}
 	}
 

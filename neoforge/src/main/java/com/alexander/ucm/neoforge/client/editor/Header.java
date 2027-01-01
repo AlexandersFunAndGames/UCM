@@ -453,7 +453,7 @@ class Header {
 		typeControls(row, baseTypes(ValueType.names()), type, write);
 
 		if (view.editable()) row.addChild(view.button(Themes.REMOVE, "ucm.editor.header." + key + ".remove", () -> {
-			JsonObject types = file.header().get(key).getAsJsonObject().deepCopy();
+			JsonObject types = file.objectCopy(key);
 			types.remove(new ArrayList<>(types.keySet()).get(index));
 			if (types.isEmpty()) file.clear(key);
 			else file.setHeader(key, types);
@@ -463,7 +463,7 @@ class Header {
 	}
 
 	private void addTyped(String key) {
-		JsonObject types = file.header().get(key) instanceof JsonObject object ? object.deepCopy() : new JsonObject();
+		JsonObject types = file.objectCopy(key);
 		String base = key.equals("params") ? "input" : "value", name = base;
 		for (int i = 2; types.has(name); i++) name = base + "_" + i;
 		types.addProperty(name, "any");

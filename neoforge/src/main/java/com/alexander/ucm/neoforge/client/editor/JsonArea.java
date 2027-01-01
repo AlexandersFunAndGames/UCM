@@ -162,10 +162,6 @@ public class JsonArea extends CodeEditor {
 		return popup.getParent() != null;
 	}
 
-	List<Completion> shown() {
-		return popup.shown();
-	}
-
 	void hidePopup() {
 		if (!popupOpen()) return;
 		popup.hide();
@@ -238,10 +234,6 @@ public class JsonArea extends CodeEditor {
 	void mark(Set<Integer> errors, int syntaxLine) {
 		marked = errors;
 		broken = syntaxLine;
-	}
-
-	Set<Integer> marked() {
-		return marked;
 	}
 
 	void reveal(int target) {
