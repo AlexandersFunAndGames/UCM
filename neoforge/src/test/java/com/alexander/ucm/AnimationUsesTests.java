@@ -85,7 +85,7 @@ class AnimationUsesTests {
 	private static Attack attack(String name, @Nullable Weapon.Items holding, String animation, @Nullable Attack.Charging charging, String... after) {
 		Attack.Play play = new Attack.Play(id(animation), 1, false, InteractionHand.MAIN_HAND, new Moves.View(null, false), false, 0, 0, Animation.Loop.ONCE, 20);
 		List<Attack.After> follows = Arrays.stream(after).map(other -> new Attack.After(id(other), "combo")).toList();
-		return new Attack(id(name), null, null, holding, null, follows, null, false, 0, 0, charging, play, null);
+		return new Attack(id(name), null, null, null, holding, null, follows, null, false, 0, 0, charging, play, null);
 	}
 
 	private static Weapon.Items tag(String path) {

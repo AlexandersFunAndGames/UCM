@@ -35,7 +35,7 @@ import java.util.function.Predicate;
 import static com.alexander.ucm.move.Fields.*;
 
 final class AttackParser {
-	private static final Set<String> KEYS = Set.of("name", "input", "holding", "offhand", "after", "can_start", "vanilla_attack", "priority", "cooldown", "charging", "start");
+	private static final Set<String> KEYS = Set.of("name", "description", "input", "holding", "offhand", "after", "can_start", "vanilla_attack", "priority", "cooldown", "charging", "start");
 	private static final Set<String> CHARGING_KEYS = Set.of("animation", "after", "first_person");
 	private static final Set<String> AFTER_KEYS = Set.of("attack", "window");
 	private static final ResourceLocation PLAY_ANIMATION = Constants.id("play_animation");
@@ -49,6 +49,7 @@ final class AttackParser {
 		if (!(json instanceof JsonObject object)) return parser.fail("", "expected an object");
 		unknownKeys(object, KEYS, "", parser);
 		Component name = object.has("name") ? MoveParser.name(object.get("name"), parser) : null;
+		Component description = object.has("description") ? MoveParser.text(object.get("description"), "description", parser) : null;
 
 		Move.Trigger input = object.get("input") instanceof JsonPrimitive p && p.isString() ? Move.Trigger.parse(p.getAsString()) : null;
 		if (input == null && object.has("input")) {
@@ -82,7 +83,7 @@ final class AttackParser {
 		CanStart canStart = check == null ? null : CanStart.compile(check, registries, stateFiles, errors);
 		Attack.Start start = starts == null ? null : starts.apply(actions);
 		if (errors.size() > before) return null;
-		return new Attack(file.withPath(file.getPath().substring(Attacks.ATTACKS.length())), name, input, holding, offhand,
+		return new Attack(file.withPath(file.getPath().substring(Attacks.ATTACKS.length())), name, description, input, holding, offhand,
 			after, canStart, vanillaAttack, priority, cooldown, charging, play(actions), start);
 	}
 

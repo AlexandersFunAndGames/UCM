@@ -607,7 +607,7 @@ class EditorModelTests {
 
 	@Test
 	void attackSchema() {
-		assertEquals(Set.of("name", "input", "holding", "offhand", "after", "can_start", "vanilla_attack", "charging", "priority", "cooldown", "start"), Set.copyOf(offered("{|}")));
+		assertEquals(Set.of("name", "description", "input", "holding", "offhand", "after", "can_start", "vanilla_attack", "charging", "priority", "cooldown", "start"), Set.copyOf(offered("{|}")));
 		assertEquals(List.of("click", "hold", "release", "use", "key_1", "key_2", "key_3", "key_4", "hit", "land"), offered("{\"input\": \"|\"}"));
 
 		List<String> check = offered("{\"can_start\": |}"), inside = offered("{\"can_start\": {\"type\": \"and\", \"a\": |}}");

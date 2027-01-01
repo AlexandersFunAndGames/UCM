@@ -22,6 +22,7 @@ import net.neoforged.neoforge.client.settings.KeyModifier;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.apache.commons.lang3.ArrayUtils;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
@@ -112,10 +113,16 @@ public final class PackKeys {
 	}
 
 	public static String name(String id) {
+		KeyMapping mapping = mapping(id);
+		return mapping == null ? id : mapping.getName();
+	}
+
+	@Nullable
+	public static KeyMapping mapping(String id) {
 		for (Mapping mapping : MAPPINGS) {
-			if (mapping.key.id().toString().equals(id)) return mapping.getName();
+			if (mapping.key.id().toString().equals(id)) return mapping;
 		}
-		return id;
+		return null;
 	}
 
 	public static List<String> ids() {

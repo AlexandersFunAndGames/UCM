@@ -33,7 +33,7 @@ class AttackForm {
 	static final Set<String> FOLDED = Set.of("priority", "cooldown");
 	private static final String SCRIPT = "script";
 	private static final List<String> INPUTS = List.of("click", "hold", "release", "use", "key_1", "key_2", "key_3", "key_4", "hit", "land", SCRIPT);
-	private static final Set<String> KEYS = Set.of("name", "input", "holding", "offhand", "after", "vanilla_attack", "priority", "cooldown");
+	private static final Set<String> KEYS = Set.of("name", "description", "input", "holding", "offhand", "after", "vanilla_attack", "priority", "cooldown");
 	private static final Set<String> CHARGES = Set.of("hold", "release");
 	private static final String COMBO = "combo";
 
@@ -50,6 +50,7 @@ class AttackForm {
 	UIElement form() {
 		UIElement form = new UIElement().layout(l -> l.gapAll(4).paddingVertical(2));
 		form.addChild(Header.row("attacks", "name", header.field("name", values.get("name"))));
+		form.addChild(Header.row("attacks", "description", header.field("description", values.get("description"))));
 		form.addChild(Header.row("attacks", "input", input(values.get("input"))));
 		form.addChild(Header.row("attacks", "holding", items("holding", "ucm.editor.attacks.holding.any")));
 		form.addChild(Header.row("attacks", "offhand", items("offhand", "ucm.editor.attacks.offhand.any")));

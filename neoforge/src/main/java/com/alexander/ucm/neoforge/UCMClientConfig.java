@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.neoforge.client.editor.BackdropKind;
 import com.alexander.ucm.neoforge.client.editor.EditorTheme;
+import com.alexander.ucm.neoforge.client.move.AttackTooltips;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.List;
@@ -104,10 +105,10 @@ public final class UCMClientConfig {
 		.translation("ucm.configuration.attack_near_enemies")
 		.define("attack_near_enemies", true);
 
-	public static final ModConfigSpec.BooleanValue ATTACK_TOOLTIPS = BUILDER
-		.comment("Item tooltips list the named attacks that item can do")
+	public static final ModConfigSpec.EnumValue<AttackTooltips> ATTACK_TOOLTIPS = BUILDER
+		.comment("How item tooltips show the named attacks of an item. ONE shows one at a time and the Next Attack in Tooltips key goes through them, ALL lists them with their keys")
 		.translation("ucm.configuration.attack_tooltips")
-		.define("attack_tooltips", true);
+		.defineEnum("attack_tooltips", AttackTooltips.ONE);
 
 	public static final ModConfigSpec.DoubleValue LOCK_ON_TURN = BUILDER
 		.comment("How fast your view follows the target you locked on to. Higher is faster")

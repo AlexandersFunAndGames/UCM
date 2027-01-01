@@ -73,6 +73,7 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderTooltipEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
@@ -100,6 +101,7 @@ public class UCMNeoForgeClient {
 		modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> {
 			for (KeyMapping key : LocalMoves.KEYS) event.register(key);
 			event.register(LocalLock.KEY);
+			event.register(MoveTooltip.KEY);
 			event.register(EditorClient.EDITOR_KEY);
 			event.register(EditorClient.ANIMATIONS_KEY);
 			EditorKeys.ALL.forEach(event::register);
@@ -260,6 +262,10 @@ public class UCMNeoForgeClient {
 			if (FirstPerson.bodyWeight() == 1) event.setCanceled(true);
 		});
 		NeoForge.EVENT_BUS.addListener(ItemTooltipEvent.class, MoveTooltip::add);
+		NeoForge.EVENT_BUS.addListener(ScreenEvent.KeyPressed.Pre.class, MoveTooltip::key);
+		NeoForge.EVENT_BUS.addListener(ScreenEvent.KeyReleased.Pre.class, MoveTooltip::released);
+		NeoForge.EVENT_BUS.addListener(ScreenEvent.MouseButtonPressed.Pre.class, MoveTooltip::mouse);
+		NeoForge.EVENT_BUS.addListener(ScreenEvent.Closing.class, event -> MoveTooltip.closed());
 		// ldlib puts tooltips above the mouse, the editors' top row has no room there
 		NeoForge.EVENT_BUS.addListener(RenderTooltipEvent.Pre.class, event -> {
 			boolean onEditor = EditorClient.drawingWindow || EditorClient.listener != null && EditorClient.listener == Minecraft.getInstance().screen;

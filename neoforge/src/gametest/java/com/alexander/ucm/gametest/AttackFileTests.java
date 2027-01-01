@@ -29,6 +29,7 @@ import com.google.gson.JsonParser;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.Util;
 import net.minecraft.commands.CommandSource;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -45,6 +46,7 @@ import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -197,6 +199,58 @@ public class AttackFileTests {
 				{"name": "Kick"}""")), helper.getLevel().registryAccess());
 		helper.assertValueEqual(List.of(id("named")), attacks.listed(new ItemStack(Items.BAMBOO)).stream().map(Attack::id).toList(), "listed for bamboo");
 		helper.assertValueEqual(List.of(), attacks.listed(new ItemStack(Items.BONE)), "listed for a bone");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void listedAttacksFollowWhatTheItemIs(GameTestHelper helper) {
+		String style = """
+			{"type": "equals", "a": {"type": "nbt_text", "nbt": {"type": "item_nbt", "stack": {"type": "held_item", "of": "$this"}}, "path": "style"}, "b": "storm"}""";
+		String sneaking = """
+			{"type": "get", "property": "is_sneaking", "of": "$this"}""";
+		Attacks attacks = Attacks.load(Map.of(
+			id("attacks/styled"), JsonParser.parseString("""
+				{"name": "Styled", "input": "key_1", "holding": ["minecraft:bamboo"], "can_start": %s}""".formatted(style)),
+			id("attacks/both"), JsonParser.parseString("""
+				{"name": "Both", "input": "use", "holding": ["minecraft:bamboo"], "can_start": {"type": "and", "a": %s, "b": %s}}""".formatted(sneaking, style)),
+			id("attacks/sneaking"), JsonParser.parseString("""
+				{"name": "Sneaking", "input": "click", "holding": ["minecraft:bamboo"], "can_start": %s}""".formatted(sneaking)),
+			id("attacks/follow"), JsonParser.parseString("""
+				{"name": "A Follow", "input": "click", "after": ["ucmgametest:sneaking"], "holding": ["minecraft:bamboo"]}"""),
+			id("attacks/last"), JsonParser.parseString("""
+				{"name": "A Finisher", "input": "click", "after": ["ucmgametest:follow"], "holding": ["minecraft:bamboo"]}"""),
+			id("attacks/script"), JsonParser.parseString("""
+				{"name": "Script", "holding": ["minecraft:bamboo"]}"""),
+			id("attacks/state"), JsonParser.parseString("""
+				{"name": "State", "holding": ["minecraft:bamboo"], "can_start": {"type": "or", "a": {"type": "has_state", "state": "ucmgametest:raging"}, "b": %s}}""".formatted(style))), helper.getLevel().registryAccess());
+		ItemStack plain = new ItemStack(Items.BAMBOO), storm = plain.copy();
+		CustomData.update(DataComponents.CUSTOM_DATA, storm, tag -> tag.putString("style", "storm"));
+		helper.assertValueEqual(List.of(id("sneaking"), id("script"), id("state"), id("follow"), id("last")), attacks.listed(plain).stream().map(Attack::id).toList(), "listed for a plain one");
+		helper.assertValueEqual(List.of(id("sneaking"), id("both"), id("styled"), id("script"), id("state"), id("follow"), id("last")),
+			attacks.listed(storm).stream().map(Attack::id).toList(), "listed for the styled one");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	public static void replacedAttacksAreNotListed(GameTestHelper helper) {
+		String file = """
+			{"name": "%s", "input": "%s", "priority": %s, "holding": ["minecraft:bamboo"]%s}""";
+		String style = """
+			, "can_start": {"type": "equals", "a": {"type": "nbt_text", "nbt": {"type": "item_nbt", "stack": {"type": "held_item", "of": "$this"}}, "path": "style"}, "b": "storm"}""";
+		String sneaking = """
+			, "can_start": {"type": "get", "property": "is_sneaking", "of": "$this"}""";
+		Attacks attacks = Attacks.load(Map.of(
+			id("attacks/whip"), JsonParser.parseString(file.formatted("Whip", "key_1", 0, "")),
+			id("attacks/eye"), JsonParser.parseString(file.formatted("Eye", "key_1", 50, ", \"cooldown\": 20" + style)),
+			id("attacks/second"), JsonParser.parseString(file.formatted("Second", "click", 0, ", \"after\": [\"ucmgametest:whip\"]")),
+			id("attacks/third"), JsonParser.parseString(file.formatted("Third", "click", 0, ", \"after\": [\"ucmgametest:second\"]")),
+			id("attacks/kick"), JsonParser.parseString(file.formatted("Kick", "use", 0, "")),
+			id("attacks/sneak_kick"), JsonParser.parseString(file.formatted("Sneak Kick", "use", 5, sneaking))), helper.getLevel().registryAccess());
+		ItemStack plain = new ItemStack(Items.BAMBOO), storm = plain.copy();
+		CustomData.update(DataComponents.CUSTOM_DATA, storm, tag -> tag.putString("style", "storm"));
+		helper.assertValueEqual(List.of(id("kick"), id("sneak_kick"), id("whip"), id("second"), id("third")),
+			attacks.listed(plain).stream().map(Attack::id).toList(), "listed for a plain one");
+		helper.assertValueEqual(List.of(id("kick"), id("sneak_kick"), id("eye")), attacks.listed(storm).stream().map(Attack::id).toList(), "listed for the styled one");
 		helper.succeed();
 	}
 

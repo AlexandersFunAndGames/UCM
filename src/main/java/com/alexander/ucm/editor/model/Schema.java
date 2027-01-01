@@ -88,6 +88,7 @@ public record Schema(ResourceLocation file, IdSource ids, Map<String, ValueType>
 		field("phases", new ListOf(PHASE)));
 	private static final Obj ATTACK = object(
 		field("name", Simple.TEXT),
+		field("description", Simple.TEXT),
 		field("input", new WordsOr(Move.Trigger.BUILT_IN.stream().map(Move.Trigger::name).toList(), IdKind.KEY)),
 		field("holding", new ListOf(new Ids(IdKind.ITEM))),
 		field("offhand", new ListOf(new Ids(IdKind.ITEM))),

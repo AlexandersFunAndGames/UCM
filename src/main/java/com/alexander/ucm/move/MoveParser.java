@@ -36,9 +36,14 @@ public final class MoveParser {
 
 	@Nullable
 	public static Component name(JsonElement json, Parser parser) {
+		return text(json, "name", parser);
+	}
+
+	@Nullable
+	public static Component text(JsonElement json, String key, Parser parser) {
 		if (json instanceof JsonPrimitive p && p.isString() && !p.getAsString().isBlank()) return Component.translatable(p.getAsString());
 		Optional<Component> text = json instanceof JsonObject ? ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, json).result() : Optional.empty();
-		return text.isPresent() ? text.get() : parser.fail("name", "expected a lang key, plain text or a text component");
+		return text.isPresent() ? text.get() : parser.fail(key, "expected a lang key, plain text or a text component");
 	}
 
 	public static Move.Movement movement(JsonObject object, float start, float end, String times, String at, Parser parser) {

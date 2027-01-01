@@ -88,6 +88,7 @@
     "PartDefinitionAccessor",
     "PlayerRendererMixin",
     "PostChainAccessor",
+    "RecipeBookAccessor",
     "RenderLayerMixin",
     "RenderTypeMixin",
     "SlimeOuterLayerMixin",
