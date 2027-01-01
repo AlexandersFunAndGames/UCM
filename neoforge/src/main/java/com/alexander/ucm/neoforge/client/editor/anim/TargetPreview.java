@@ -231,7 +231,7 @@ final class TargetPreview {
 		return mobs;
 	}
 
-	void draw(MultiBufferSource buffers, @Nullable PreviewEffects effects) {
+	void draw(MultiBufferSource buffers, PreviewEffects effects) {
 		if (fight == null) return;
 		float tick = screen.rowPreview.tick();
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
@@ -241,9 +241,7 @@ final class TargetPreview {
 				LivingEntity mob = mobs.get(i);
 				mob.hurtTime = fight.isRed(i, tick) ? 10 : 0;
 				Vec3 at = fight.spot(i, tick);
-				Runnable draw = () -> dispatcher.render(mob, at.x, at.y, at.z, 0, 1, new PoseStack(), buffers, LightTexture.FULL_BRIGHT);
-				if (effects == null) draw.run();
-				else effects.around(mob, at, draw);
+				effects.around(mob, at, () -> dispatcher.render(mob, at.x, at.y, at.z, 0, 1, new PoseStack(), buffers, LightTexture.FULL_BRIGHT));
 			}
 		} catch (ReportedException e) {
 			Constants.LOGGER.warn("The animation editor can't draw a {}", EntityType.getKey(mobs.getFirst().getType()), e);

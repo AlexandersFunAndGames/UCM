@@ -39,7 +39,7 @@ final class PreviewStage extends EffectStage {
 	private final Player viewer;
 	private final RandomSource random = RandomSource.create(1);
 	final ParticleManager particles = new ParticleManager();
-	private final Eye eye = new Eye();
+	Camera eye;
 	private final Map<Integer, Crack> cracks = new HashMap<>();
 	// of the tick after the last one
 	float partial;
@@ -66,11 +66,8 @@ final class PreviewStage extends EffectStage {
 	public void tick() {
 		claim();
 		particles.tick();
+		kicks.now = ticks() + 1;
 		super.tick();
-	}
-
-	void look(Vector3f from, Vector3f at) {
-		eye.look(from, at);
 	}
 
 	@Override
@@ -157,11 +154,15 @@ final class PreviewStage extends EffectStage {
 	private record Crack(BlockPos pos, int progress) {
 	}
 
-	private static final class Eye extends Camera {
-		private void look(Vector3f from, Vector3f at) {
+	static final class Eye extends Camera {
+		void look(Vector3f from, Vector3f at) {
 			Vector3f way = at.sub(from, new Vector3f()).normalize();
+			turn(from, (float) Math.toDegrees(Math.atan2(-way.x, way.z)), (float) Math.toDegrees(-Math.asin(way.y)), 0);
+		}
+
+		void turn(Vector3f from, float yaw, float pitch, float roll) {
 			setPosition(from.x, from.y, from.z);
-			setRotation((float) Math.toDegrees(Math.atan2(-way.x, way.z)), (float) Math.toDegrees(-Math.asin(way.y)));
+			setRotation(yaw, pitch, roll);
 		}
 	}
 }

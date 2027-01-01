@@ -78,6 +78,7 @@ final class ThirdPersonView extends SceneEditor {
 	final Ground ground;
 	final PreviewEffects effects;
 	final Views views;
+	private final PreviewStage.Eye eye = new PreviewStage.Eye();
 	private boolean trail = true;
 	private float zoom = 3.6F, centerY = 1;
 	private boolean zoomedOut;
@@ -197,7 +198,8 @@ final class ThirdPersonView extends SceneEditor {
 		List<Vector3f> after = Views.onion && clip != null ? ghost(clip.neighbor(screen.time(), true)) : List.of();
 		HitboxRow row = screen.rowPreview.hitbox();
 		player.cut = row != null && row.blade() ? row : null;
-		effects.seek(scene.getRenderer());
+		eye.look(scene.getRenderer().getEyePos(), scene.getRenderer().getLookAt());
+		effects.seek(eye);
 		effects.around(shown, () -> thrown.hands(() -> screen.drawPreview(shown, false, shown.stack(), buffers)));
 		thrown.draw(buffers);
 		dummy.draw(buffers, effects);

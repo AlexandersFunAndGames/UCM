@@ -46,6 +46,8 @@ final class Press {
 	}
 
 	void up(int button) {
+		// another button can still be down
+		if (button == 0) stage.firstPerson.release();
 		if (button == this.button) letGo();
 	}
 

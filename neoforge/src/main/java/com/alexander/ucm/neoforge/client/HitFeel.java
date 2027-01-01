@@ -3,8 +3,6 @@ package com.alexander.ucm.neoforge.client;
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.anim.ClientAnimations;
-import com.alexander.ucm.neoforge.client.move.HitFeedback;
-import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -30,20 +28,20 @@ public final class HitFeel {
 		for (Entity entity : who(layer.who(), anchor, source)) stage.flashes.start(entity, layer.color(), strength, layer.length() * 20);
 	}
 
-	public static void camera(EffectFile.Camera layer, @Nullable Entity anchor, Vec3 at, @Nullable Entity source,
+	public static void camera(EffectStage stage, EffectFile.Camera layer, @Nullable Entity anchor, Vec3 at, @Nullable Entity source,
 			float shake, float punch, float fov) {
-		Entity player = Minecraft.getInstance().player;
+		Entity player = stage.viewer();
 		if (!who(layer.who(), anchor, source).contains(player)) return;
-		HitFeedback.interrupted(0, shake);
-		HitFeedback.zoom(fov, layer.length() * 20);
+		stage.kicks.shake(shake);
+		stage.kicks.zoom(fov, layer.length() * 20);
 		Vec3 hit = source == null ? Vec3.ZERO : at.subtract(source.position()).multiply(1, 0, 1).normalize();
 		if (hit == Vec3.ZERO) {
-			HitFeedback.punch(-punch, 0, layer.length() * 20);
+			stage.kicks.punch(-punch, 0, layer.length() * 20);
 			return;
 		}
 		// along the view looks down, against it looks up
 		float turn = (float) Mth.atan2(-hit.x, hit.z) - player.getYRot() * Mth.DEG_TO_RAD;
-		HitFeedback.punch(punch * Mth.cos(turn), punch * Mth.sin(turn), layer.length() * 20);
+		stage.kicks.punch(punch * Mth.cos(turn), punch * Mth.sin(turn), layer.length() * 20);
 	}
 
 	// without a source, both is only the entity itself

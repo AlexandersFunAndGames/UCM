@@ -473,7 +473,7 @@ final class RowPanel extends UIElement {
 	void refreshGameOnly() {
 		Rows.Row row = screen.rows.picked();
 		if (row == null) return;
-		Component unseen = PreviewEffects.inGameOnly(screen.rows.get(), row.spot());
+		Component unseen = PreviewEffects.unseen(screen.rows.get(), row.spot(), screen.mob() == null);
 		gameOnly.setText(unseen == null ? Component.empty() : unseen).setDisplay(unseen != null);
 	}
 

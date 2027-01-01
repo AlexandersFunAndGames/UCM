@@ -40,7 +40,7 @@ final class Stage extends UIElement {
 
 	private final AnimationScreen screen;
 	final ThirdPersonView thirdPerson;
-	private final FirstPersonView firstPerson;
+	final FirstPersonView firstPerson;
 	final HeldItem item;
 	private final WornArmor armor;
 	private final MiniView mini;

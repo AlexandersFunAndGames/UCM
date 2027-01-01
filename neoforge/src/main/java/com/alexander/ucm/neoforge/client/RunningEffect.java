@@ -163,7 +163,7 @@ final class RunningEffect {
 				case EffectFile.Trail trail -> lay(trail);
 				case EffectFile.Hitstop hitstop -> stage.hitstop(hitstop, anchor, source, life.get(hitstop.length()));
 				case EffectFile.Flash flash -> HitFeel.flash(stage, flash, anchor, source, life.get(flash.strength()));
-				case EffectFile.Camera camera -> HitFeel.camera(camera, anchor, position(), source, life.get(camera.shake()),
+				case EffectFile.Camera camera -> HitFeel.camera(stage, camera, anchor, position(), source, life.get(camera.shake()),
 					life.get(camera.punch()), life.get(camera.fov()));
 				case EffectFile.Fading fading -> show(fading, 0);
 				case EffectFile.PhotonFx photon -> playFx(photon);

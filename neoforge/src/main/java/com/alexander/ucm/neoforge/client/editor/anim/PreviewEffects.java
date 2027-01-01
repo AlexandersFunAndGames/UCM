@@ -9,16 +9,18 @@ import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.EffectStage;
 import com.alexander.ucm.neoforge.client.EntityGlows;
+import com.alexander.ucm.neoforge.client.PostEffects;
 import com.alexander.ucm.neoforge.client.anim.Corners;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.alexander.ucm.script.compile.Parser;
-import com.lowdragmc.lowdraglib2.client.scene.WorldSceneRenderer;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import net.minecraft.client.Camera;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.client.gui.GuiGraphics;
@@ -28,6 +30,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4fStack;
+import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -36,6 +39,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 // plays what the effect rows start in a stage of its own, which follows the preview time
 final class PreviewEffects {
@@ -96,8 +100,8 @@ final class PreviewEffects {
 		play(0);
 	}
 
-	// before anything draws
-	void seek(WorldSceneRenderer renderer) {
+	// before anything draws, the second view in a frame only brings its own camera
+	void seek(Camera eye) {
 		Entity entity = screen.preview().entity();
 		List<Act> acts = UCMClientConfig.PREVIEW_EFFECTS.get() && entity != null ? screen.rowPreview.acts() : List.of();
 		if (acts.isEmpty()) {
@@ -122,7 +126,7 @@ final class PreviewEffects {
 			laid = Float.NaN;
 		}
 		clock = now;
-		stage.look(renderer.getEyePos(), renderer.getLookAt());
+		stage.eye = eye;
 		// a long way behind would play all at once
 		if (screen.playback.audible()) loud = Math.max(loud, target - SKIP);
 		Vec3 stood = entity.position();
@@ -211,8 +215,6 @@ final class PreviewEffects {
 	@Nullable
 	private static String gameOnly(EffectFile.Layer layer) {
 		return switch (layer) {
-			case EffectFile.Camera camera -> "camera";
-			case EffectFile.Screen screen when screen.look().post() -> "shader";
 			case EffectFile.PhotonFx photon -> "photon";
 			case EffectFile.Custom custom -> "addon";
 			case EffectFile.EntityLook look when look.look() == EffectFile.EntityLook.Look.OUTLINE -> "outline";
@@ -221,10 +223,20 @@ final class PreviewEffects {
 		};
 	}
 
+	// seen with your own eyes
+	@Nullable
+	private static String firstPersonOnly(EffectFile.Layer layer) {
+		return switch (layer) {
+			case EffectFile.Camera camera -> "camera";
+			case EffectFile.Screen screen when screen.look().post() -> "shader";
+			default -> null;
+		};
+	}
+
 	// the line a row gets for what its effects do that the preview leaves out
 	@Nullable
-	static Component inGameOnly(Rows rows, Rows.Spot spot) {
-		Set<String> effects = new LinkedHashSet<>(), parts = new LinkedHashSet<>();
+	static Component unseen(Rows rows, Rows.Spot spot, boolean player) {
+		Set<String> effects = new LinkedHashSet<>(), game = new LinkedHashSet<>(), eyes = new LinkedHashSet<>();
 		effectNames(rows.get(spot, "effect"), effects);
 		effectNames(rows.actions(spot), effects);
 		for (String name : effects) {
@@ -232,12 +244,17 @@ final class PreviewEffects {
 			EffectFile file = id == null ? null : ClientEffects.loaded().get(id);
 			if (file == null) continue;
 			for (EffectFile.Layer layer : file.layers()) {
-				String part = gameOnly(layer);
-				if (part != null) parts.add(part);
+				if (gameOnly(layer) != null) game.add(gameOnly(layer));
+				// a mob has no first person view
+				if (firstPersonOnly(layer) != null) (player ? eyes : game).add(firstPersonOnly(layer));
 			}
 		}
-		if (parts.isEmpty()) return null;
-		return Component.translatable("ucm.animator.rows.game_only",
+		if (game.isEmpty()) return eyes.isEmpty() ? null : line("first_person_only", eyes);
+		return eyes.isEmpty() ? line("game_only", game) : Component.empty().append(line("first_person_only", eyes)).append("\n").append(line("game_only", game));
+	}
+
+	private static Component line(String where, Set<String> parts) {
+		return Component.translatable("ucm.animator.rows." + where,
 			ComponentUtils.formatList(parts, part -> Component.translatable("ucm.animator.rows.game_only." + part)));
 	}
 
@@ -260,12 +277,17 @@ final class PreviewEffects {
 		Animation animation = act.animation();
 		Pose pose = new Pose(animation, Math.min(seconds, animation.length()), act.spot(tick));
 		beginAnchors();
+		pose(entity, nowhere -> {
+			if (screen.combo.shows()) screen.combo.draw(tick / 20F, screen.player, screen.along.playing(tick / 20F), false, pose.stack(), nowhere);
+			else screen.preview().draw(screen.along.playing(pose.seconds()), animation, pose.seconds(), pose.stack(), nowhere);
+		});
+	}
+
+	private void pose(Entity entity, Consumer<MultiBufferSource> draw) {
 		EffectStage before = stage.startPosing();
 		try {
 			stage.anchors.begin(entity);
-			MultiBufferSource nowhere = layer -> new Corners(new ArrayList<>());
-			if (screen.combo.shows()) screen.combo.draw(tick / 20F, screen.player, screen.along.playing(tick / 20F), false, pose.stack(), nowhere);
-			else screen.preview().draw(screen.along.playing(pose.seconds()), animation, pose.seconds(), pose.stack(), nowhere);
+			draw.accept(layer -> new Corners(new ArrayList<>()));
 		} finally {
 			stage.anchors.end();
 			EffectStage.stopDrawing(before);
@@ -288,6 +310,25 @@ final class PreviewEffects {
 		stage.flashes.frame();
 		beginAnchors();
 		around(entity, new Vec3(ThirdPersonView.ahead(shown.spot())), draw);
+		entity.moveTo(stood);
+	}
+
+	// first person bones don't count as being in the world, the third person ones are in the same place
+	void throughEyes(Pose shown, Runnable draw) {
+		if (stage == null) {
+			draw.run();
+			return;
+		}
+		Entity entity = screen.preview().entity();
+		Vec3 stood = entity.position(), at = new Vec3(ThirdPersonView.ahead(shown.spot()));
+		stage.flashes.frame();
+		// the other view may have found them already
+		if (clock != laid) {
+			beginAnchors();
+			entity.moveTo(at);
+			if (stage.anchors.wanted(entity)) pose(entity, nowhere -> screen.drawPreview(shown, false, shown.stack(), nowhere));
+		}
+		around(entity, at, draw);
 		entity.moveTo(stood);
 	}
 
@@ -337,6 +378,18 @@ final class PreviewEffects {
 			RenderSystem.applyModelViewMatrix();
 			EffectStage.stopDrawing(before);
 		}
+	}
+
+	Vector3f kick() {
+		return stage == null ? new Vector3f() : stage.kicks.turn(stage.now());
+	}
+
+	double fov(double fov) {
+		return stage == null ? fov : stage.kicks.fov(fov, stage.now());
+	}
+
+	void shaders(RenderTarget screen, int x, int y, int width, int height) {
+		if (stage != null) PostEffects.view(stage, screen, x, y, width, height);
 	}
 
 	// over the first person view, from the corner the pose is at

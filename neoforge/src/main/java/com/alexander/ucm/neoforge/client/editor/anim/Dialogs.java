@@ -101,6 +101,7 @@ final class Dialogs {
 			line(EditorKeys.FRAME, "frame"),
 			mouse("right_click", "view_menu"),
 			mouse("wheel", "view_zoom"),
+			mouse("shift_drag", "look_around"),
 			mouse("ctrl_drag", "snap"),
 			mouse("ctrl_wheel", "zoom"),
 			mouse("shift_wheel", "scroll")));

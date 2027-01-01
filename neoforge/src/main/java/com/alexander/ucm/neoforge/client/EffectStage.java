@@ -43,6 +43,7 @@ public abstract class EffectStage {
 	public final EntityLooks looks = new EntityLooks(this);
 	public final HitFlash flashes = new HitFlash(this);
 	public final ScreenEffects screens = new ScreenEffects(this);
+	public final CameraKicks kicks = new CameraKicks();
 	// own clock, the level's game time jumps when the server syncs it
 	private int ticks;
 	// particles that particles made this tick

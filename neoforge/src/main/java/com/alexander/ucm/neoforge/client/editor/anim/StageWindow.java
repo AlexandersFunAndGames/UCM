@@ -34,6 +34,7 @@ final class StageWindow extends OwnWindow {
 
 	@Override
 	public void onDestroyed() {
+		stage.firstPerson.release();
 		screen.press.letGo();
 		stage.comeBack();
 		if (focused) screen.raise();

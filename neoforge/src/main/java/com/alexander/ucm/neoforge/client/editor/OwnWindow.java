@@ -100,6 +100,11 @@ public abstract class OwnWindow extends ModularUIWindow {
 		return game;
 	}
 
+	public static boolean exists(long handle) {
+		return handle == Minecraft.getInstance().getWindow().getWindow()
+			|| OPEN.stream().anyMatch(open -> !open.window().isDestroyed() && open.window().handle() == handle);
+	}
+
 	private static double fitting(OsWindow window, double game) {
 		int configured = UCMClientConfig.EDITOR_GUI_SCALE.get();
 		int max = configured == 0 ? (int) game : configured, scale = 1;

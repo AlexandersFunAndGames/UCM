@@ -823,6 +823,7 @@ public class AnimationScreen extends FittedScreen {
 	protected void gone() {
 		if (EditorClient.listener == this) EditorClient.listener = null;
 		Popup.close();
+		stage.firstPerson.release();
 		playback.hush();
 		if (!discarded) EditorClient.DRAFTS.addAll(drafts.unsaved());
 		EditorClient.HISTORY.addAll(drafts.history(discarded));
