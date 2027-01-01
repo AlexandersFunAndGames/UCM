@@ -42,9 +42,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -344,7 +342,7 @@ public final class Hits {
 			&& Math.abs(oz) <= hz + w * Math.abs(rz) + d * Math.abs(fz);
 	}
 
-	private static Vec3 closest(AABB box, Vec3 point) {
+	static Vec3 closest(AABB box, Vec3 point) {
 		return new Vec3(Mth.clamp(point.x, box.minX, box.maxX), Mth.clamp(point.y, box.minY, box.maxY), Mth.clamp(point.z, box.minZ, box.maxZ));
 	}
 
@@ -506,7 +504,7 @@ public final class Hits {
 		return hurt;
 	}
 
-	private static ResourceLocation material(LivingEntity attacker, InteractionHand hand) {
+	public static ResourceLocation material(LivingEntity attacker, InteractionHand hand) {
 		ResourceLocation material = Materials.of(held(attacker, hand));
 		return material != null ? material : Materials.NONE;
 	}
@@ -543,25 +541,9 @@ public final class Hits {
 
 	private static void play(EffectFile effect, LivingEntity attacker, LivingEntity entity, ResourceLocation weapon, float dealt,
 		Strike strike) {
-		AABB box = entity.getBoundingBox();
-		Vec3 eye = attacker.getEyePosition(), middle = box.getCenter();
-		Vec3 at = box.clip(eye, middle).orElse(middle), dir = middle.subtract(eye).normalize();
-		float speed = 0;
-		Vec3 met = strike.points().get(entity.getId());
-		if (met != null) {
-			// the client may see it somewhere else
-			at = closest(box.inflate(0.5), met);
-			dir = strike.dir();
-			speed = strike.speed();
-		}
-		Vec3 normal = at.subtract(middle).multiply(1, 0, 1).normalize();
-		Map<String, Float> values = new HashMap<>(Map.of("damage", dealt, "health_share", Mth.clamp(dealt / entity.getMaxHealth(), 0, 1),
-			"killed", entity.isDeadOrDying() ? 1F : 0F, "speed", speed,
-			"dir_x", (float) dir.x, "dir_y", (float) dir.y, "dir_z", (float) dir.z,
-			"normal_x", (float) normal.x, "normal_y", (float) normal.y, "normal_z", (float) normal.z));
-		values.put("combo", (float) Combo.of(attacker).hits());
-		values.keySet().retainAll(effect.values().defaults().keySet());
-		new PlayedEffect(effect.id(), entity.getId(), at, values, attacker.getId(), weapon).send((ServerLevel) entity.level());
+		HitValues told = HitValues.of(attacker.getEyePosition(), entity, strike, dealt, Combo.of(attacker).hits());
+		told.values().keySet().retainAll(effect.values().defaults().keySet());
+		new PlayedEffect(effect.id(), entity.getId(), told.at(), told.values(), attacker.getId(), weapon).send((ServerLevel) entity.level());
 	}
 
 	// interrupts don't cancel native attacks, the stun just freezes them

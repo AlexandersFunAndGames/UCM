@@ -69,7 +69,8 @@ final class RowPanel extends UIElement {
 	private final AnimationScreen screen;
 	private final TargetPreview dummy;
 	private final Label title = new Label(), actions = new Label(), condition = new Label(), keyframe = new Label(),
-		errors = Dialogs.text(Component.empty()), touched = Dialogs.text(Component.empty());
+		errors = Dialogs.text(Component.empty()), touched = Dialogs.text(Component.empty()),
+		gameOnly = Dialogs.text(Component.empty());
 	private final EasingPicker easing = new EasingPicker();
 	private final EffectFields effect;
 	private final Button key = new Button();
@@ -89,7 +90,7 @@ final class RowPanel extends UIElement {
 		this.dummy = dummy;
 		layout(l -> l.widthPercent(100).gapAll(3));
 		roll(title).layout(l -> l.widthPercent(100));
-		addChildren(title, errors, touched);
+		addChildren(title, errors, touched, gameOnly);
 		time("time", screen.rows::move);
 		time("from", screen.rows::moveStart);
 		time("to", screen.rows::moveEnd);
@@ -465,6 +466,14 @@ final class RowPanel extends UIElement {
 			used.add(flag);
 			toggles.get(flag).setOn(Fields.flag(json, flag, ON.contains(flag), "", parser), false);
 		}
+	}
+
+	// reads through the effect files, too much for every frame of a playing preview
+	void refreshGameOnly() {
+		Rows.Row row = screen.rows.picked();
+		if (row == null) return;
+		Component unseen = PreviewEffects.inGameOnly(screen.rows.get(), row.spot());
+		gameOnly.setText(unseen == null ? Component.empty() : unseen).setDisplay(unseen != null);
 	}
 
 	void refresh() {

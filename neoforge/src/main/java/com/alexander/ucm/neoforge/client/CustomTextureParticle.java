@@ -49,6 +49,7 @@ public class CustomTextureParticle extends TextureSheetParticle {
 	CustomTextureParticle(EffectStage stage, Vec3 pos, ParticleFile file, CustomParticle sent, TextureAtlasSprite sprite, @Nullable Entity followed) {
 		super(stage.level(), pos.x, pos.y, pos.z);
 		this.stage = stage;
+		stage.seed(random);
 		this.file = file;
 		this.sent = sent;
 		this.followed = followed;

@@ -24,7 +24,12 @@ public final class ScreenEffects {
 	private static final ResourceLocation PLAIN = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
 	private static final ResourceLocation VIGNETTE = Constants.id("textures/gui/vignette.png");
 	private static final int MOST = 16;
-	private static final List<Shown> shown = new ArrayList<>();
+	private final EffectStage stage;
+	private final List<Shown> shown = new ArrayList<>();
+
+	ScreenEffects(EffectStage stage) {
+		this.stage = stage;
+	}
 
 	// ids as effect files write them, not cached since world packs can bring new ones
 	public static List<ResourceLocation> textures() {
@@ -33,8 +38,8 @@ public final class ScreenEffects {
 			.sorted().toList();
 	}
 
-	static Shown show(ResourceLocation effect, EffectFile.Screen layer, boolean held, int age, EffectLife life) {
-		Shown next = new Shown(effect, layer, held, texture(layer), age);
+	Shown show(ResourceLocation effect, EffectFile.Screen layer, boolean held, int age, EffectLife life) {
+		Shown next = new Shown(stage, effect, layer, held, texture(layer), age);
 		next.start(life);
 		shown.add(next);
 		if (shown.size() > MOST) shown.removeFirst();
@@ -47,26 +52,30 @@ public final class ScreenEffects {
 		return layer.texture().withPath(path -> FOLDER + path + ".png");
 	}
 
-	static List<Shown> shown() {
+	List<Shown> shown() {
 		return shown;
 	}
 
-	static void tick() {
+	void tick() {
 		shown.forEach(Shown::tick);
 		shown.removeIf(Shown::over);
 	}
 
-	static void clear() {
+	void clear() {
 		shown.clear();
-		PostEffects.close();
 	}
 
 	public static void draw(GuiGraphics graphics, DeltaTracker delta) {
 		Minecraft minecraft = Minecraft.getInstance();
 		// the vanilla camera overlays are gone with F1 too
-		if (shown.isEmpty() || minecraft.options.hideGui || minecraft.getCameraEntity() != minecraft.player) return;
+		if (minecraft.options.hideGui || minecraft.getCameraEntity() != minecraft.player) return;
+		EffectStage.GAME.screens.over(graphics, graphics.guiWidth(), graphics.guiHeight());
+	}
+
+	// from the corner the pose is at
+	public void over(GuiGraphics graphics, int width, int height) {
+		Minecraft minecraft = Minecraft.getInstance();
 		float scale = UCMClientConfig.SCREEN_EFFECTS.get().floatValue();
-		int width = graphics.guiWidth(), height = graphics.guiHeight();
 		for (Shown next : shown) {
 			EffectFile.Screen layer = next.layer;
 			float strength = next.amount() * scale;
@@ -100,8 +109,8 @@ public final class ScreenEffects {
 		// what a pack shader's formulas say this tick
 		final Map<String, Float> inputs = new HashMap<>();
 
-		private Shown(ResourceLocation effect, EffectFile.Screen layer, boolean held, ResourceLocation texture, int age) {
-			super(EffectStage.GAME, layer, held, age);
+		private Shown(EffectStage stage, ResourceLocation effect, EffectFile.Screen layer, boolean held, ResourceLocation texture, int age) {
+			super(stage, layer, held, age);
 			this.effect = effect;
 			this.texture = texture;
 		}
@@ -111,8 +120,5 @@ public final class ScreenEffects {
 			super.read(life);
 			layer.inputs().forEach((name, formula) -> inputs.put(name, life.get(formula)));
 		}
-	}
-
-	private ScreenEffects() {
 	}
 }

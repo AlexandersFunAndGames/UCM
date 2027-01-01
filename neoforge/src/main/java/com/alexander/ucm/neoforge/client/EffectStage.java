@@ -9,6 +9,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -41,6 +42,7 @@ public abstract class EffectStage {
 	public final TextEffects texts = new TextEffects(this);
 	public final EntityLooks looks = new EntityLooks(this);
 	public final HitFlash flashes = new HitFlash(this);
+	public final ScreenEffects screens = new ScreenEffects(this);
 	// own clock, the level's game time jumps when the server syncs it
 	private int ticks;
 	// particles that particles made this tick
@@ -68,6 +70,15 @@ public abstract class EffectStage {
 
 	protected abstract void add(Particle particle);
 
+	// true when the stage plays it itself, without the sound manager
+	protected abstract boolean plays(SoundEvent sound, float volume, float pitch);
+
+	// the preview seeds its particles, so a seek gives the same ones
+	protected void seed(RandomSource particle) {
+	}
+
+	protected abstract void hitstop(EffectFile.Hitstop layer, @Nullable Entity anchor, @Nullable Entity source, float length);
+
 	// -1 takes the crack off again
 	protected abstract void crack(int breaker, BlockPos pos, int progress);
 
@@ -77,6 +88,14 @@ public abstract class EffectStage {
 		EffectStage before = EntityGlows.drawing ? drawing : null;
 		drawing = this;
 		EntityGlows.drawing = true;
+		return before;
+	}
+
+	// for anchors and extra draws, no glows get collected
+	@Nullable
+	public EffectStage startPosing() {
+		EffectStage before = startDrawing();
+		EntityGlows.drawing = false;
 		return before;
 	}
 
@@ -90,7 +109,7 @@ public abstract class EffectStage {
 		return (ticks + partialTick()) / 20.0;
 	}
 
-	int ticks() {
+	protected int ticks() {
 		return ticks;
 	}
 
@@ -130,6 +149,7 @@ public abstract class EffectStage {
 	public void tick() {
 		ticks++;
 		children = 0;
+		screens.tick();
 		trails.tick();
 		looks.tick();
 		world.tick();
@@ -161,6 +181,7 @@ public abstract class EffectStage {
 		texts.clear();
 		anchors.clear();
 		flashes.clear();
+		screens.clear();
 	}
 
 	private record Waiting(AnchorPoints.Spot spot, Consumer<Vec3> then, BooleanSupplier stays) {

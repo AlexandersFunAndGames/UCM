@@ -76,6 +76,7 @@ final class ThirdPersonView extends SceneEditor {
 	final Aim aim;
 	final TargetPreview dummy;
 	final Ground ground;
+	final PreviewEffects effects;
 	final Views views;
 	private boolean trail = true;
 	private float zoom = 3.6F, centerY = 1;
@@ -104,6 +105,7 @@ final class ThirdPersonView extends SceneEditor {
 		gizmoBar.setDisplay(false);
 		ground = new Ground(screen, scene, () -> renderAfterWorld(Minecraft.getInstance().renderBuffers().bufferSource(),
 			Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false)));
+		effects = new PreviewEffects(screen, ground, dummy);
 		views = new Views(screen, this, scene);
 		scene.setBeforeWorldRender(drawn -> {
 			if (!views.isFlat()) Backdrop.draw(scene.getRenderer().getEyePos(), Minecraft.getInstance().renderBuffers().bufferSource());
@@ -195,10 +197,12 @@ final class ThirdPersonView extends SceneEditor {
 		List<Vector3f> after = Views.onion && clip != null ? ghost(clip.neighbor(screen.time(), true)) : List.of();
 		HitboxRow row = screen.rowPreview.hitbox();
 		player.cut = row != null && row.blade() ? row : null;
-		thrown.hands(() -> screen.drawPreview(shown, false, shown.stack(), buffers));
+		effects.seek(scene.getRenderer());
+		effects.around(shown, () -> thrown.hands(() -> screen.drawPreview(shown, false, shown.stack(), buffers)));
 		thrown.draw(buffers);
-		dummy.draw(buffers);
+		dummy.draw(buffers, effects);
 		if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
+		effects.draw();
 		Preview.Posed selected = screen.rows.picked() != null || elsewhere ? null : screen.preview().seen(screen.bone());
 		if (!elsewhere) drawMoved(buffers);
 		if (selected != null) {

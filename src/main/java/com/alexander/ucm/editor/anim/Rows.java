@@ -39,6 +39,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -101,6 +102,9 @@ public final class Rows extends Draft {
 	}
 
 	public record Sound(ResourceLocation sound, float volume, float pitch) {
+	}
+
+	public record Effect(ResourceLocation effect, Map<String, Float> values) {
 	}
 
 	private final String name;
@@ -205,25 +209,54 @@ public final class Rows extends Draft {
 
 	// what a preview hears going from one time to the next, seconds since it started playing
 	public List<Sound> sounds(Animation.Loop loop, double from, double to) {
-		List<Row> events = rows.stream().filter(row -> row.spot.kind == Kind.EVENTS && row.from <= length)
-			.sorted(Comparator.comparing(Row::from)).toList();
 		List<Sound> sounds = new ArrayList<>();
-		for (Pass pass : Pass.between(timed().with(loop), from, to)) {
-			for (Row event : events) {
-				if (event.from > pass.from() && event.from <= pass.to()) addSounds(entries(json, Kind.EVENTS).get(event.spot.at), sounds);
-			}
-		}
-		return sounds;
-	}
-
-	// only blocks that sit right in the row, the rest needs the game to work out
-	private static void addSounds(JsonElement actions, List<Sound> sounds) {
-		for (JsonElement action : actions instanceof JsonArray list ? list.asList() : List.of(actions)) {
-			if (!(action instanceof JsonObject block) || !text(block, "type").equals("play_sound")) continue;
+		crossed(Kind.EVENTS, loop, from, to, actions -> blocks(actions, "play_sound").forEach(block -> {
 			ResourceLocation sound = ResourceLocation.tryParse(text(block, "sound"));
 			float volume = fixed(block, "volume"), pitch = fixed(block, "pitch");
 			if (sound != null && !sound.getPath().isEmpty() && volume > 0 && pitch > 0) sounds.add(new Sound(sound, volume, pitch));
+		}));
+		return sounds;
+	}
+
+	// same for the effects, from the fx rows and the blocks that play on the one animating
+	public List<Effect> effects(Animation.Loop loop, double from, double to) {
+		List<Effect> effects = new ArrayList<>();
+		crossed(Kind.EFFECTS, loop, from, to, row -> addEffect((JsonObject) row, effects));
+		crossed(Kind.EVENTS, loop, from, to, actions -> blocks(actions, "play_effect")
+			.filter(block -> !block.has("at") || text(block, "at").equals("$this"))
+			.forEach(block -> addEffect(block, effects)));
+		return effects;
+	}
+
+	private void crossed(Kind kind, Animation.Loop loop, double from, double to, Consumer<JsonElement> then) {
+		List<Row> crossed = rows.stream().filter(row -> row.spot.kind == kind && row.from <= length)
+			.sorted(Comparator.comparing(Row::from)).toList();
+		for (Pass pass : Pass.between(timed().with(loop), from, to)) {
+			for (Row row : crossed) {
+				if (row.from > pass.from() && row.from <= pass.to()) then.accept(entries(json, kind).get(row.spot.at));
+			}
 		}
+	}
+
+	// only blocks that sit right in the row, the rest needs the game to work out
+	private static Stream<JsonObject> blocks(JsonElement actions, String type) {
+		return (actions instanceof JsonArray list ? list.asList() : List.of(actions)).stream()
+			.filter(action -> action instanceof JsonObject block && text(block, "type").equals(type)).map(JsonElement::getAsJsonObject);
+	}
+
+	// a value worked out in game keeps the effect's own
+	private void addEffect(JsonObject json, List<Effect> effects) {
+		ResourceLocation effect = Parser.id(text(json, "effect"), animation().getNamespace());
+		if (effect == null || effect.getPath().isEmpty()) return;
+		Map<String, Float> values = new LinkedHashMap<>();
+		if (json.get("values") instanceof JsonObject given) {
+			given.entrySet().forEach(value -> {
+				if (value.getValue() instanceof JsonPrimitive p && !p.isString()) {
+					values.put(value.getKey(), p.isBoolean() ? p.getAsBoolean() ? 1 : 0 : p.getAsFloat());
+				}
+			});
+		}
+		effects.add(new Effect(effect, values));
 	}
 
 	// 1 when left out like the block, 0 when it isn't a plain number
@@ -261,6 +294,12 @@ public final class Rows extends Draft {
 		JsonElement all = preview().get(Kind.MOVEMENT.key);
 		movements = all == null ? List.of() : AnimationMovement.parse(timed(), all, where(Kind.MOVEMENT), new Parser(file(), errors), errors);
 		return movements;
+	}
+
+	public List<AnimationContact> contacts() {
+		List<LoadError> errors = new ArrayList<>();
+		JsonElement all = preview().get(Kind.CONTACTS.key);
+		return all == null ? List.of() : AnimationContact.parse(timed(), all, where(Kind.CONTACTS), new Parser(file(), errors), errors, (row, where) -> {});
 	}
 
 	// like in game, one bad camera key drops them all

@@ -154,7 +154,6 @@ public final class ClientEffects {
 			preview = null;
 		}
 		DraggedWeapon.tick();
-		ScreenEffects.tick();
 		if (photon()) PhotonCompat.tick();
 		EffectStage.GAME.tick();
 	}
@@ -171,7 +170,7 @@ public final class ClientEffects {
 		preview = null;
 		BladeContacts.clear();
 		DraggedWeapon.clear();
-		ScreenEffects.clear();
+		PostEffects.close();
 		Afterimages.clear();
 		PoseHold.clear();
 		if (photon()) PhotonCompat.clear();

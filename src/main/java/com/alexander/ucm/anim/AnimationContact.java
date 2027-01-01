@@ -24,7 +24,7 @@ public record AnimationContact(float from, float to, ResourceLocation effect, In
 			(animation, json, at, parser, errors) -> parse(animation, json, at, parser, errors, (row, where) -> {}));
 	}
 
-	static List<AnimationContact> parse(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors,
+	public static List<AnimationContact> parse(Animation animation, JsonElement json, Where at, Parser parser, List<LoadError> errors,
 		BiConsumer<AnimationContact, Where> check) {
 		return AnimationRows.rows(json, at, KEYS, "{\"from\": 0.2, \"to\": 0.45, \"effect\": \"mypack:sparks\"}", parser, errors, (object, index, where) -> {
 			if (index >= MAX_ROWS) parser.fail(where, "an animation can have " + MAX_ROWS + " contact rows at most");

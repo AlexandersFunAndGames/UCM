@@ -39,10 +39,10 @@ public final class PostEffects {
 
 	public static void draw(DeltaTracker delta) {
 		Minecraft minecraft = Minecraft.getInstance();
-		if (ScreenEffects.shown().isEmpty() || !UCMClientConfig.POST_EFFECTS.get() || minecraft.getCameraEntity() != minecraft.player) return;
+		if (EffectStage.GAME.screens.shown().isEmpty() || !UCMClientConfig.POST_EFFECTS.get() || minecraft.getCameraEntity() != minecraft.player) return;
 		float scale = UCMClientConfig.SCREEN_EFFECTS.get().floatValue();
 		List<PostLooks.Running<ScreenEffects.Shown>> running = new ArrayList<>();
-		for (ScreenEffects.Shown next : ScreenEffects.shown()) {
+		for (ScreenEffects.Shown next : EffectStage.GAME.screens.shown()) {
 			running.add(new PostLooks.Running<>(next.layer, next.amount() * scale, next));
 		}
 		List<PostLooks.Running<ScreenEffects.Shown>> picked = PostLooks.pick(running);

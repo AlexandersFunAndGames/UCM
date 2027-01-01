@@ -152,10 +152,12 @@ final class ComboPreview {
 	private void pick(List<Attack> path) {
 		screen.play(false);
 		screen.playback.hush();
+		screen.playback.frozen = 0;
 		combo = path;
 		fit();
 		steps = null;
 		editing = false;
+		screen.thirdPerson.effects.reset();
 		rewind();
 		// rows of the others have the sounds and unsaved windows
 		for (Step step : steps()) screen.drafts.openRows(screen.drafts.clip(step.act.animation().id()));
@@ -274,6 +276,10 @@ final class ComboPreview {
 	}
 
 	private int current(List<Step> steps) {
+		return current(steps, time);
+	}
+
+	private static int current(List<Step> steps, float time) {
 		int i = steps.size() - 1;
 		while (i > 0 && steps.get(i).act.start() > time * 20) i--;
 		return i;
@@ -288,6 +294,7 @@ final class ComboPreview {
 		heard = time;
 		boolean over = time >= length;
 		if (over && repeat) {
+			screen.thirdPerson.effects.again();
 			time %= length;
 			heard = -0.0001F;
 		} else if (over) {
@@ -327,9 +334,9 @@ final class ComboPreview {
 	}
 
 	// the same playings and stop fades the game ends up with
-	void draw(PreviewPlayer player, List<Animation> along, boolean firstPerson, PoseStack pose, MultiBufferSource buffers) {
+	void draw(float time, PreviewPlayer player, List<Animation> along, boolean firstPerson, PoseStack pose, MultiBufferSource buffers) {
 		List<Step> steps = steps();
-		int current = current(steps);
+		int current = current(steps, time);
 		long now = player.level().getGameTime();
 		List<Playing> playing = new ArrayList<>();
 		for (int i = 0; i <= current; i++) {

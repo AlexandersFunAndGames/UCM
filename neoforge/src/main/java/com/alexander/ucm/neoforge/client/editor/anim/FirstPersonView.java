@@ -28,15 +28,15 @@ final class FirstPersonView extends UIElement {
 	private final AnimationScreen screen;
 	private final PreviewPlayer player;
 	private final ThrownPreview thrown;
-	private final TargetPreview targets;
+	private final ThirdPersonView third;
 	private final Label note = new Label();
 	private final UIElement info = new UIElement();
 	private final Matrix4f drawn = new Matrix4f();
 
-	FirstPersonView(AnimationScreen screen, PreviewPlayer player, TargetPreview targets) {
+	FirstPersonView(AnimationScreen screen, PreviewPlayer player, ThirdPersonView third) {
 		this.screen = screen;
 		this.player = player;
-		this.targets = targets;
+		this.third = third;
 		thrown = new ThrownPreview(screen, player);
 		setOverflowVisible(false);
 		note.textStyle(s -> s.textWrap(TextWrap.WRAP).adaptiveHeight(true));
@@ -60,6 +60,8 @@ final class FirstPersonView extends UIElement {
 	public void drawBackgroundAdditional(GUIContext context) {
 		super.drawBackgroundAdditional(context);
 		context.graphics.flush();
+		// the third person view runs the effects, but not while it's hidden
+		if (!third.isDisplayed()) third.effects.seek(third.scene.getRenderer());
 		Matrix4f gui = context.graphics.pose().last().pose();
 		Vector3f min = gui.transformPosition(new Vector3f(getContentX(), getContentY(), 0));
 		Vector3f max = gui.transformPosition(
@@ -87,6 +89,11 @@ final class FirstPersonView extends UIElement {
 			RenderSystem.restoreProjectionMatrix();
 			RenderSystem.viewport(0, 0, surface.framebufferWidth(), surface.framebufferHeight());
 		}
+		context.graphics.pose().pushPose();
+		context.graphics.pose().translate(getContentX(), getContentY(), 0);
+		third.effects.screens(context.graphics, (int) getContentWidth(), (int) getContentHeight());
+		context.graphics.pose().popPose();
+		context.graphics.flush();
 	}
 
 	private void draw(Matrix4fStack view) {
@@ -104,7 +111,7 @@ final class FirstPersonView extends UIElement {
 		Backdrop.draw(eye, buffers);
 		// without anything to look at you can't tell that you move
 		if (!Backdrop.shows(eye)) Grid.draw(buffers, new Vector3f(eye.x, 0, eye.z), eye, GRID);
-		targets.draw(buffers);
+		third.dummy.draw(buffers, null);
 		screen.drawPreview(shown, true, shown.stack(), buffers);
 		buffers.endBatch();
 	}

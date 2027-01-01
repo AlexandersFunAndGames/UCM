@@ -52,6 +52,12 @@ public final class Trails {
 		// Iris squashes the hands into 0.44 to 0.56, a whole body keeps its real depth
 		else if (!FirstPerson.on()) GL11.glDepthRange(0.6, 0.6);
 	}, () -> GL11.glDepthRange(0, 1));
+	// fabulous graphics only puts its particle target together for the level, the editor preview would lose them
+	private static final RenderStateShard.OutputStateShard WORLD = new RenderStateShard.OutputStateShard("ucm_world", () -> {
+		if (EffectStage.drawing == EffectStage.GAME) RenderStateShard.PARTICLES_TARGET.setupRenderState();
+	}, () -> {
+		if (EffectStage.drawing == EffectStage.GAME) RenderStateShard.PARTICLES_TARGET.clearRenderState();
+	});
 	private final EffectStage stage;
 	private final List<Laying> trails = new ArrayList<>();
 	private int frame;
@@ -98,6 +104,12 @@ public final class Trails {
 
 	// after the particles or later, this frame's anchors are all known by then
 	public void world(Vec3 camera) {
+		lay();
+		draw(camera);
+	}
+
+	// one sample of every anchor at the stage's time
+	public void lay() {
 		double last = now;
 		now = stage.clock();
 		frame++;
@@ -113,9 +125,12 @@ public final class Trails {
 			// an anchor out of view for a while ends its strip, or it would come back at full alpha
 			if (!trail.stopped && trail.sampled < frame - 1 && !trail.strips.isEmpty()) trail.strips.getLast().ribbon.stop(trail.time());
 			trail.sample(false);
-			trail.draw(false, camera);
 		}
 		trails.removeIf(Laying::gone);
+	}
+
+	public void draw(Vec3 camera) {
+		for (Laying trail : trails) trail.draw(false, camera);
 	}
 
 	// first person ribbons live in the camera space of the hand pass
@@ -144,7 +159,7 @@ public final class Trails {
 			.setWriteMaskState(RenderStateShard.COLOR_WRITE)
 			.setLayeringState(look.hand ? BEHIND_HANDS : RenderStateShard.NO_LAYERING)
 			// fabulous graphics sorts the world by target, the hands come after that
-			.setOutputState(look.hand ? RenderStateShard.MAIN_TARGET : RenderStateShard.PARTICLES_TARGET);
+			.setOutputState(look.hand ? RenderStateShard.MAIN_TARGET : WORLD);
 		return RenderType.create("ucm_trail", DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 1536, state.createCompositeState(false));
 	}
 

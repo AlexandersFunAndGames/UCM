@@ -161,7 +161,7 @@ final class RunningEffect {
 				case EffectFile.Sound sound -> play(sound);
 				case EffectFile.Particles particles -> startPoint(particles.anchor(), particles.hand(), from -> spawn(particles, from), () -> false);
 				case EffectFile.Trail trail -> lay(trail);
-				case EffectFile.Hitstop hitstop -> HitFeel.hitstop(hitstop, anchor, source, life.get(hitstop.length()));
+				case EffectFile.Hitstop hitstop -> stage.hitstop(hitstop, anchor, source, life.get(hitstop.length()));
 				case EffectFile.Flash flash -> HitFeel.flash(stage, flash, anchor, source, life.get(flash.strength()));
 				case EffectFile.Camera camera -> HitFeel.camera(camera, anchor, position(), source, life.get(camera.shake()),
 					life.get(camera.punch()), life.get(camera.fov()));
@@ -186,7 +186,7 @@ final class RunningEffect {
 		switch (layer) {
 			case EffectFile.Screen screen -> {
 				if (HitFeel.who(screen.who(), anchor, source).contains(stage.viewer())) {
-					faded.add(ScreenEffects.show(file.id(), screen, held, since, life));
+					faded.add(stage.screens.show(file.id(), screen, held, since, life));
 				}
 			}
 			case EffectFile.EntityLook look -> {
@@ -298,6 +298,7 @@ final class RunningEffect {
 		float detune = (random.nextFloat() * 2 - 1) * layer.pitchSpread(), pitch = pitch(layer, detune);
 		SoundSource source = layer.source();
 		if (source == null) source = anchor == null ? SoundSource.NEUTRAL : anchor.getSoundSource();
+		if (stage.plays(sound, volume, pitch)) return;
 		if (layer.fadeIn() > 0 || held && (layer.loop() || layer.fadeOut() > 0)) {
 			LayerSound playing = new LayerSound(layer, sound, source, volume, pitch, detune);
 			if (playing.isLooping()) loops.add(playing);

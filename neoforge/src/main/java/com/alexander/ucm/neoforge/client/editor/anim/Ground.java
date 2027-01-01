@@ -1,10 +1,12 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
 import com.alexander.ucm.neoforge.client.editor.Dropdown;
+import com.google.common.base.Suppliers;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Scene;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.utils.data.BlockInfo;
+import com.lowdragmc.lowdraglib2.utils.virtuallevel.DummyWorld;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -43,11 +45,16 @@ final class Ground {
 	private final Player player = Minecraft.getInstance().player;
 	final Selector<Kind> kinds = new Dropdown<>();
 	private final TrackedDummyWorld world = new TrackedDummyWorld() {
+		{
+			asClientWorld = Suppliers.memoize(() -> new PreviewLevel(this));
+		}
+
 		@Override
 		public Holder<Biome> getBiome(BlockPos pos) {
 			return up == Kind.HERE ? player.level().getBiome(player.blockPosition()) : super.getBiome(pos);
 		}
 	};
+	private final DummyWorld flat = new TestLevel(player.level().registryAccess());
 	private Map<BlockPos, BlockInfo> copy;
 	@Nullable
 	private Kind up;
@@ -95,6 +102,11 @@ final class Ground {
 		world.clear();
 		world.addBlocks(blocks);
 		scene.setRenderedCore(shown, null, false).setCenter(center);
+	}
+
+	// the grid has no blocks, effects still need a floor there
+	DummyWorld level() {
+		return up == Kind.GRID ? flat : world;
 	}
 
 	boolean isGrid() {

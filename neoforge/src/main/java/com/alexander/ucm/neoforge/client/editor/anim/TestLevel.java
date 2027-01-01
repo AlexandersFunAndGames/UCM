@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge.client.editor.anim;
 
+import com.google.common.base.Suppliers;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.DummyWorld;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
@@ -11,6 +12,7 @@ import net.minecraft.world.level.block.state.BlockState;
 final class TestLevel extends DummyWorld {
 	TestLevel(RegistryAccess registries) {
 		super(registries);
+		asClientWorld = Suppliers.memoize(() -> new PreviewLevel(this));
 	}
 
 	@Override

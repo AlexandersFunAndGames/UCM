@@ -50,6 +50,8 @@ final class Playback {
 	private float held = Float.NaN;
 	// how long ago it ran out, things in the air still come down
 	private float rest;
+	// what a hit freeze still holds the time for
+	float frozen;
 	private boolean ranOut;
 
 	Playback(AnimationScreen screen) {
@@ -77,12 +79,17 @@ final class Playback {
 			if (!on) hush();
 		}).layout(l -> l.width(60)).style(s -> s.tooltips(Component.translatable("ucm.animator.sounds.tooltip")));
 		sounds.setId("sounds");
+		UIElement effects = new Toggle().setText("ucm.animator.effects").setOn(UCMClientConfig.PREVIEW_EFFECTS.get(), false).setOnToggleChanged(on -> {
+			UCMClientConfig.PREVIEW_EFFECTS.set(on);
+			UCMClientConfig.PREVIEW_EFFECTS.save();
+		}).layout(l -> l.width(60)).style(s -> s.tooltips(Component.translatable("ucm.animator.effects.tooltip")));
+		effects.setId("effects");
 		skips.setText("ucm.animator.skips").setOn(RowPreview.skips, false).setOnToggleChanged(on -> {
 			RowPreview.skips = on;
 			screen.refreshValues();
 		}).layout(l -> l.width(60)).setId("skips");
 		skips.style(s -> s.tooltips(Component.translatable("ucm.animator.skips.tooltip")));
-		row.addChildren(play, speeds, screen.combo.row, repeats, skips, sounds);
+		row.addChildren(play, speeds, screen.combo.row, repeats, skips, sounds, effects);
 		row.layout(l -> l.flexWrap(FlexWrap.WRAP).paddingBottom(3));
 	}
 
@@ -108,6 +115,11 @@ final class Playback {
 		time = seconds;
 		rest = 0;
 		ranOut = false;
+		frozen = 0;
+	}
+
+	void freeze(int ticks) {
+		frozen = Math.max(frozen, ticks / 20F);
 	}
 
 	void follow() {
@@ -122,10 +134,16 @@ final class Playback {
 		return playing;
 	}
 
+	// what ran out still gets its last sounds
+	boolean audible() {
+		return playing || ranOut;
+	}
+
 	void restart() {
 		hush();
 		playing = false;
 		time = 0;
+		frozen = 0;
 		if (screen.combo.active()) screen.combo.restart();
 		play(true);
 	}
@@ -139,7 +157,8 @@ final class Playback {
 		if (on && combo) screen.combo.resume();
 		else if (on && time >= screen.length()) time = 0;
 		if (on && !playing) {
-			if (time == held) {
+			boolean resumed = time == held;
+			if (resumed) {
 				channels(Channel::unpause);
 				// back to before the snap, or a sound in between plays twice
 				if (!combo) time = heard;
@@ -149,6 +168,8 @@ final class Playback {
 				heard = time - 0.0001F;
 			}
 			held = Float.NaN;
+			// after a pause the tick it stopped in has had its sounds
+			screen.thirdPerson.effects.play((int) (screen.rowPreview.tick() + 0.001F) + (resumed ? 1 : 0));
 		} else if (!on && playing) {
 			channels(Channel::pause);
 			held = time;
@@ -162,9 +183,12 @@ final class Playback {
 		if (!Float.isNaN(held)) channels(Channel::pause);
 		long now = Util.getMillis();
 		if (playing && screen.combo.active()) {
-			if (!screen.combo.advance((now - lastFrame) / 1000F * speed, repeat)) {
+			float passed = (now - lastFrame) / 1000F * speed, waited = Math.min(frozen, passed);
+			frozen -= waited;
+			if (!screen.combo.advance(passed - waited, repeat)) {
 				playing = false;
 				ranOut = true;
+				frozen = 0;
 				play.setText("ucm.animator.play");
 			}
 			follow();
@@ -172,17 +196,21 @@ final class Playback {
 			heard = time;
 			screen.refreshNumbers();
 		} else if (playing) {
-			time += (now - lastFrame) / 1000F * speed;
+			float passed = (now - lastFrame) / 1000F * speed, waited = Math.min(frozen, passed);
+			frozen -= waited;
+			time += passed - waited;
 			land();
 			boolean loops = repeat || screen.animation().loop() == Animation.Loop.LOOP;
 			hear(loops ? Animation.Loop.LOOP : Animation.Loop.ONCE);
 			if (time >= screen.length()) {
 				if (loops) {
+					screen.thirdPerson.effects.again();
 					time %= screen.length();
 				} else {
 					// not play(false), the last sounds ring out
 					playing = false;
 					ranOut = true;
+					frozen = 0;
 					play.setText("ucm.animator.play");
 					time = screen.length();
 				}
@@ -213,14 +241,17 @@ final class Playback {
 	}
 
 	void sound(@Nullable Rows rows, Animation.Loop loop, float from, float to) {
-		if (rows == null || !UCMClientConfig.PREVIEW_SOUNDS.get()) return;
+		if (rows == null) return;
+		for (Rows.Sound sound : rows.sounds(loop, from, to)) sound(SoundEvent.createVariableRangeEvent(sound.sound()), sound.volume(), sound.pitch());
+	}
+
+	void sound(SoundEvent sound, float volume, float pitch) {
+		if (!UCMClientConfig.PREVIEW_SOUNDS.get()) return;
 		SoundManager manager = Minecraft.getInstance().getSoundManager();
-		for (Rows.Sound sound : rows.sounds(loop, from, to)) {
-			sounding.removeIf(old -> !manager.isActive(old));
-			SoundInstance next = SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(sound.sound()), sound.pitch(), sound.volume());
-			manager.play(next);
-			sounding.add(next);
-		}
+		sounding.removeIf(old -> !manager.isActive(old));
+		SoundInstance next = SimpleSoundInstance.forUI(sound, pitch, volume);
+		manager.play(next);
+		sounding.add(next);
 	}
 
 	void hush() {

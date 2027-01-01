@@ -59,7 +59,7 @@ final class Stage extends UIElement {
 		this.screen = screen;
 		this.status = status;
 		thirdPerson = new ThirdPersonView(screen, player);
-		firstPerson = new FirstPersonView(screen, player, thirdPerson.dummy);
+		firstPerson = new FirstPersonView(screen, player, thirdPerson);
 		item = new HeldItem(screen);
 		armor = new WornArmor(screen);
 		mini = new MiniView(screen, this::refresh);

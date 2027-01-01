@@ -418,7 +418,7 @@ public class AnimationScreen extends FittedScreen {
 
 	void drawPreview(Pose shown, boolean firstPerson, PoseStack stack, MultiBufferSource buffers) {
 		List<Animation> under = along.playing(combo.shows() ? combo.seconds() : shown.seconds());
-		if (combo.shows()) combo.draw(player, under, firstPerson, stack, buffers);
+		if (combo.shows()) combo.draw(combo.seconds(), player, under, firstPerson, stack, buffers);
 		else if (firstPerson) player.draw(under, shown.animation(), shown.seconds(), true, stack, buffers);
 		else preview().draw(under, shown.animation(), shown.seconds(), stack, buffers);
 	}
@@ -701,6 +701,7 @@ public class AnimationScreen extends FittedScreen {
 		timeline.showPhases();
 		playback.trim();
 		playback.refresh();
+		thirdPerson.effects.reset();
 		thirdPerson.target(kind);
 		refreshPanel();
 		boolean dirty = !drafts.toSave(clip).isEmpty();
@@ -720,6 +721,7 @@ public class AnimationScreen extends FittedScreen {
 	private void refreshPanel() {
 		inspector.setDisplay(rows.picked() == null);
 		rowPanel.setDisplay(rows.picked() != null);
+		rowPanel.refreshGameOnly();
 		refreshNumbers();
 	}
 

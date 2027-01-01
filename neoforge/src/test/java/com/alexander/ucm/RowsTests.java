@@ -41,6 +41,18 @@ class RowsTests {
 	}
 
 	@Test
+	void previewEffects() {
+		Rows rows = open("""
+			{"effects": [{"time": 0.5, "effect": "mypack:a", "values": {"power": 2, "big": true}}, {"time": 0.75, "effect": ""}],
+			"events": {"0.5": [{"type": "play_effect", "effect": "mypack:b", "at": "$this", "values": {"power": "$charge"}},
+				{"type": "play_effect", "effect": "mypack:elsewhere", "at": "$target"},
+				{"type": "if", "condition": true, "then": [{"type": "play_effect", "effect": "mypack:inside", "at": "$this"}]}]}}""");
+		assertEquals(List.of("mypack:a {power=2.0, big=1.0}", "mypack:b {}"),
+			rows.effects(Animation.Loop.ONCE, 0.45, 0.5).stream().map(effect -> effect.effect() + " " + effect.values()).toList());
+		assertEquals(List.of(), rows.effects(Animation.Loop.ONCE, 0.5, 1));
+	}
+
+	@Test
 	void previewSounds() {
 		Rows rows = open("""
 			{"events": {
