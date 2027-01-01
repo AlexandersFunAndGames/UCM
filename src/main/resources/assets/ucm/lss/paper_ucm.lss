@@ -1,4 +1,4 @@
-// goes on top of ldlib2:lss/paper.lss, which only greys out buttons
+// goes on top of ldlib2:lss/paper.lss, which only grays out buttons
 
 selector:disabled:host {
   background: sdf(#f0f1f4, 5, 1, #14000000);

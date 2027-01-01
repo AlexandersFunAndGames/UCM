@@ -10,7 +10,7 @@
   background: sdf(#ff171a21, 7, 1, #2effffff);
 }
 
-// dusk only greys out buttons
+// dusk only grays out buttons
 selector:disabled:host {
   background: sdf(#191d26, 5, 1, #0dffffff);
 }

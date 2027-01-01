@@ -148,9 +148,9 @@ public final class UCMCommand {
 
 	private static List<Component> weaponLines(Weapon weapon) {
 		List<Component> lines = new ArrayList<>();
-		lines.add(Component.translatable("commands.ucm.moves.weapon", weapon.id().toString(), weapon.priority(), itemNames(weapon.items())));
-		if (weapon.offhand() != null) lines.add(Component.translatable("commands.ucm.moves.combo", "offhand", itemNames(weapon.offhand())));
-		if (weapon.twoHanded()) lines.add(Component.translatable("commands.ucm.moves.combo", "two_handed", "true"));
+		lines.add(Component.translatable("commands.ucm.attacks.weapon", weapon.id().toString(), weapon.priority(), itemNames(weapon.items())));
+		if (weapon.offhand() != null) lines.add(Component.translatable("commands.ucm.attacks.line", "offhand", itemNames(weapon.offhand())));
+		if (weapon.twoHanded()) lines.add(Component.translatable("commands.ucm.attacks.line", "two_handed", "true"));
 		return lines;
 	}
 
@@ -184,7 +184,7 @@ public final class UCMCommand {
 			List<Attack> fitting = Scripts.current().attacks().fitting(player, input);
 			if (fitting.isEmpty()) continue;
 			String ids = fitting.stream().map(attack -> attack.id().toString()).collect(Collectors.joining(", "));
-			lines.add(Component.translatable("commands.ucm.moves.combo", input.name(), ids));
+			lines.add(Component.translatable("commands.ucm.attacks.line", input.name(), ids));
 		}
 		Component item = stack.isEmpty() ? Component.translatable("commands.ucm.attacks.held.empty")
 			: Component.literal(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
@@ -196,7 +196,7 @@ public final class UCMCommand {
 		}
 		Weapon weapon = Scripts.current().moves().weapon(stack, player.getOffhandItem());
 		if (weapon != null) {
-			source.sendSuccess(() -> Component.translatable("commands.ucm.moves.held", item, weapon.file().toString()), false);
+			source.sendSuccess(() -> Component.translatable("commands.ucm.attacks.held.weapon", item, weapon.file().toString()), false);
 			weaponLines(weapon).forEach(line -> source.sendSuccess(() -> line, false));
 		}
 		return lines.size();
