@@ -262,7 +262,10 @@ public class AnimationScreen extends FittedScreen {
 	boolean makeCopy(String name) {
 		Clip made = drafts.copy(clip, who.file(), name);
 		if (made == null) return false;
+		// it's for the edit you were about to make here
+		float time = time();
 		openNew(made);
+		scrub(time);
 		return true;
 	}
 
@@ -297,7 +300,10 @@ public class AnimationScreen extends FittedScreen {
 
 	void open(Entry picked) {
 		boolean same = picked.equals(entry);
-		if (entry == null || !picked.id().equals(entry.id())) combo.stop();
+		if (entry == null || !picked.id().equals(entry.id())) {
+			playback.time(0);
+			if (isPlaying()) playback.restart();
+		}
 		entry = picked;
 		LAST.put(mob(), picked);
 		openClip();
