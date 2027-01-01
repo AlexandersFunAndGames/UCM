@@ -1,0 +1,27 @@
+name: Question
+description: Not sure how to do something with the mod
+labels: ["question"]
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you post
+      options:
+        - label: I looked through the support forum (closed posts too) and didn't find an answer
+          required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What are you trying to do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What did you try?
+      description: The datapack files, commands or config you used, and what happened. If you got an error, upload `logs/latest.log` to [mclo.gs](https://mclo.gs/) and paste the link.
+    validations:
+      required: true

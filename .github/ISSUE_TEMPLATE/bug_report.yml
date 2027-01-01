@@ -1,0 +1,78 @@
+name: Bug report
+description: Something is broken or the game crashes
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Tell us what broke and how to make it happen again. If we can't reproduce it we can't fix it.
+
+        Playing a big modpack? Try with fewer mods first. Finding the one mod that causes it saves everyone a lot of time.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you post
+      options:
+        - label: I looked through the support forum (closed posts too) and didn't find this
+          required: true
+        - label: I'm on the newest version of the mod (NeoForge 1.21.1)
+          required: true
+
+  - type: dropdown
+    id: side
+    attributes:
+      label: Where does it happen?
+      options:
+        - Singleplayer
+        - On a dedicated server
+        - LAN or a hosted world
+        - The game crashes while starting
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What went wrong, and what did you expect? A screenshot or a short clip helps a lot.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How do we make it happen?
+      description: Step by step, starting from loading the world.
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: latest.log
+      description: "The whole `logs/latest.log` file. Upload it to [mclo.gs](https://mclo.gs/) and paste the link, or drop the file in here. Please don't paste the log text itself."
+      placeholder: https://mclo.gs/
+    validations:
+      required: true
+
+  - type: textarea
+    id: datapacks
+    attributes:
+      label: Datapacks and config
+      description: If you changed any datapack files or config values, put them here.
+    validations:
+      required: false
+
+  - type: textarea
+    id: mods
+    attributes:
+      label: Other mods
+      description: Your mod list, or the modpack name and version.
+    validations:
+      required: false

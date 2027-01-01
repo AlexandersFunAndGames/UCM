@@ -1,0 +1,27 @@
+name: Suggestion
+description: An idea for something new, or a change to something that exists
+labels: ["enhancement"]
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you post
+      options:
+        - label: I looked through the support forum (closed posts too) and nobody suggested this yet
+          required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What should the mod do? Write it so someone who has never seen your pack gets it. An example or a sketch helps.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: What do you need it for?
+      description: What are you trying to make that you can't right now?
+    validations:
+      required: true
