@@ -1,5 +1,6 @@
 package com.alexander.ucm.gametest;
 
+import com.alexander.ucm.anim.Animator;
 import com.alexander.ucm.attack.AttackBlockers;
 import com.alexander.ucm.attack.PlayerAttacks;
 import com.alexander.ucm.data.Scripts;
@@ -171,6 +172,7 @@ public class IronsTests {
 		((Stunnable) entity).ucm$setStunnedUntil(0);
 		ping(entity, "shoot");
 		helper.assertTrue(entity.getTags().contains("shot " + GUN), "gun_shot " + entity.getTags());
+		helper.assertTrue(Animator.playing(entity, id("gun_fire")), "a shot didn't move the body");
 		expect(helper, entity, "check", "ammo 5");
 		ping(entity, "reload");
 		expect(helper, entity, "check", "reloading");
@@ -190,10 +192,16 @@ public class IronsTests {
 			.thenIdle(3)
 			.thenExecute(() -> {
 				entity.getTags().removeIf(tag -> tag.startsWith("reload ") || tag.startsWith("end "));
+				helper.assertTrue(Animator.playing(entity, id("gun_reload")), "a reload didn't move the body");
+				ping(entity, "look");
+				helper.assertTrue(entity.getTags().contains("looked"), "the gun animation blocks stopped the script");
 				entity.setItemInHand(InteractionHand.MAIN_HAND, second);
 			})
 			.thenIdle(3)
 			.thenExecute(() -> {
+				helper.assertFalse(Animator.playing(entity, id("gun_reload")), "the reload went on with the other gun");
+				// mock players never notice what they hold
+				if (entity instanceof Zombie) helper.assertTrue(Animator.playing(entity, id("gun_draw")), "drawing didn't move the body");
 				helper.assertTrue(entity.getTags().contains("end " + GUN + " false"), "the gun was put away " + entity.getTags());
 				helper.assertFalse(entity.getTags().stream().anyMatch(tag -> tag.startsWith("reload ")), "the other gun isn't reloading " + entity.getTags());
 				entity.setItemInHand(InteractionHand.MAIN_HAND, first);
@@ -218,6 +226,7 @@ public class IronsTests {
 		String reloading = "{\"type\": \"is_reloading\", \"of\": \"$this\"}";
 		return install(helper, List.of("gun_shot", "gun_reload", "gun_reload_end"),
 			"events/ping", "{\"trigger\": \"ucmgametest:ping\", \"actions\": [" + String.join(", ",
+				when("look", "{\"type\": \"play_gun_animation\", \"of\": \"$this\", \"animation\": \"ucmgametest:gun_draw\"}, {\"type\": \"stop_gun_animation\", \"of\": \"$this\"}, " + mark("looked")),
 				when("shoot", "{\"type\": \"shoot_gun\", \"of\": \"$this\"}"),
 				when("reload", "{\"type\": \"reload_gun\", \"of\": \"$this\"}"),
 				when("check", mark("ammo ", "{\"type\": \"gun_ammo\", \"of\": \"$this\"}") + ", {\"type\": \"if\", \"condition\": " + reloading

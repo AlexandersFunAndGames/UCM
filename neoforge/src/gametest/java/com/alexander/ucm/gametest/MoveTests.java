@@ -276,7 +276,7 @@ public class MoveTests {
 	@GameTest(template = "empty")
 	public static void syncedFilesParseToTheSameWeapon(GameTestHelper helper) {
 		Moves server = Scripts.current().moves();
-		Moves client = Moves.load(server.files(), id -> null, server.ops(), new ArrayList<>());
+		Moves client = Moves.load(server.files(), id -> null, id -> null, server.ops(), new ArrayList<>());
 		ItemStack sword = new ItemStack(Items.IRON_SWORD);
 		helper.assertValueEqual(server.weapon(sword, ItemStack.EMPTY), client.weapon(sword, ItemStack.EMPTY), "weapon");
 		helper.assertValueEqual(server.files(), client.files(), "files");

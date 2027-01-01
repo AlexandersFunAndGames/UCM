@@ -166,14 +166,15 @@ public final class Moves {
 		list.special().forEach(each -> unknownItems(file, key, each.of(), found));
 	}
 
-	// unknown says what's wrong with an effect id, null when it's fine
-	public static Moves load(Map<ResourceLocation, JsonElement> files, Function<ResourceLocation, String> unknown, DynamicOps<JsonElement> ops,
-		List<LoadError> errors) {
+	// these say what's wrong with an id, null when it's fine
+	public static Moves load(Map<ResourceLocation, JsonElement> files, Function<ResourceLocation, String> unknown, Function<ResourceLocation, String> unknownAnimation,
+		DynamicOps<JsonElement> ops, List<LoadError> errors) {
 		Map<ResourceLocation, JsonElement> loaded = new HashMap<>();
 		List<Weapon> weapons = new ArrayList<>();
 		new TreeMap<>(files).forEach((file, json) -> {
 			Weapon weapon = WeaponParser.parse(file, json, files, ops, errors);
 			if (weapon == null || weapon.drag() != null && !plays(file, weapon.drag(), unknown, errors)) return;
+			if (weapon.gun() != null && !plays(file, weapon.gun(), unknownAnimation, errors)) return;
 			weapons.add(weapon);
 			loaded.put(file, json);
 		});
@@ -186,6 +187,16 @@ public final class Moves {
 		if (effect != null) errors.add(new LoadError(file, "drag.effect", effect));
 		if (touch != null) errors.add(new LoadError(file, "drag.touch", touch));
 		return effect == null && touch == null;
+	}
+
+	private static boolean plays(ResourceLocation file, GunLooks gun, Function<ResourceLocation, String> unknown, List<LoadError> errors) {
+		int before = errors.size();
+		gun.looks().forEach((moment, look) -> {
+			String animation = look.animation() == null ? null : unknown.apply(look.animation()), body = look.body() == null ? null : unknown.apply(look.body());
+			if (animation != null) errors.add(new LoadError(file, "gun." + moment.key(), animation));
+			if (body != null) errors.add(new LoadError(file, "gun." + moment.key() + ".body", body));
+		});
+		return errors.size() == before;
 	}
 
 	public record View(@Nullable ResourceLocation animation, boolean model) {

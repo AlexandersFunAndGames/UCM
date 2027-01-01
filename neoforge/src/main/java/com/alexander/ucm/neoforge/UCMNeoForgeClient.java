@@ -40,6 +40,7 @@ import com.alexander.ucm.neoforge.client.move.MoveTooltip;
 import com.alexander.ucm.neoforge.client.move.ThrownWeaponRenderer;
 import com.alexander.ucm.neoforge.compat.combat_roll.CombatRollCompat;
 import com.alexander.ucm.neoforge.api.AttackBlocker;
+import com.alexander.ucm.neoforge.compat.irons_artifice.GunModels;
 import com.alexander.ucm.neoforge.compat.parcool.ParCoolCompat;
 import com.alexander.ucm.neoforge.compat.spells.Spells;
 import com.alexander.ucm.neoforge.compat.playeranimator.PlayerAnimatorCompat;
@@ -107,6 +108,7 @@ public class UCMNeoForgeClient {
 			ModelAnimator.forget();
 			AnchorPoints.forgetMissing();
 			RecordedCopies.remeasure();
+			if (ModList.get().isLoaded("irons_artifice")) GunModels.reset();
 		});
 		modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerEntityRenderer(UCMEntities.THROWN_WEAPON, ThrownWeaponRenderer::new));
 		modEventBus.addListener(SeeThrough::register);

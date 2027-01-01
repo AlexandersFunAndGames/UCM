@@ -17,17 +17,21 @@ import net.minecraft.world.item.Item;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.alexander.ucm.move.Fields.*;
 
 public final class WeaponParser {
-	private static final Set<String> WEAPON_KEYS = Set.of("items", "offhand", "two_handed", "parent", "priority", "reach", "drag");
+	private static final Set<String> WEAPON_KEYS = Set.of("items", "offhand", "two_handed", "parent", "priority", "reach", "drag", "gun");
+	private static final Set<String> LOOK_KEYS = Set.of("animation", "body", "speed");
 	private static final Set<String> DRAG_KEYS = Set.of("when", "effect", "touch", "every", "side");
 	private static final Set<String> ITEM_KEYS = Set.of("item", "components");
 
@@ -89,8 +93,9 @@ public final class WeaponParser {
 
 		float reach = number(object, "reach", 0, MoveParser.MAX_RANGE, "", parser);
 		Weapon.Drag drag = object.has("drag") ? drag(object.get("drag"), parser) : null;
+		GunLooks gun = object.has("gun") ? gun(object.get("gun"), parser) : null;
 		return parser.failed() ? null : new Weapon(file.withPath(file.getPath().substring(Moves.WEAPONS.length())),
-			items, offhand, twoHanded, priority, reach, drag);
+			items, offhand, twoHanded, priority, reach, drag, gun);
 	}
 
 	@Nullable
@@ -105,6 +110,30 @@ public final class WeaponParser {
 		ResourceLocation effect = drag.has("effect") ? id(drag.get("effect"), "drag.effect", parser) : null;
 		ResourceLocation touch = drag.has("touch") ? id(drag.get("touch"), "drag.touch", parser) : null;
 		return new Weapon.Drag(when, effect, touch, number(drag, "every", 0.1F, 0.05F, 10, "drag.", parser), number(drag, "side", 0.4F, 2, "drag.", parser));
+	}
+
+	@Nullable
+	private static GunLooks gun(JsonElement json, Parser parser) {
+		if (!(json instanceof JsonObject gun)) return parser.fail("gun", "expected an object");
+		Map<GunLooks.Moment, GunLooks.Look> looks = new EnumMap<>(GunLooks.Moment.class);
+		gun.entrySet().forEach(entry -> {
+			String path = "gun." + entry.getKey();
+			GunLooks.Moment moment = enumOf(GunLooks.Moment.class, entry.getKey());
+			if (moment == null) parser.fail(path, "unknown moment, use one of " + Arrays.stream(GunLooks.Moment.values()).map(GunLooks.Moment::key).collect(Collectors.joining(", ")));
+			else looks.put(moment, look(moment, entry.getValue(), path, parser));
+		});
+		return new GunLooks(looks);
+	}
+
+	@Nullable
+	private static GunLooks.Look look(GunLooks.Moment moment, JsonElement json, String path, Parser parser) {
+		if (!(json instanceof JsonObject look)) return new GunLooks.Look(id(json, path, parser), null, 0);
+		unknownKeys(look, LOOK_KEYS, path + ".", parser);
+		if (!look.has("animation") && !look.has("body")) return parser.fail(path, "needs an \"animation\" or a \"body\"");
+		if (look.has("body") && !moment.body) return parser.fail(path + ".body", "only draw, fire and reload moments have a body animation");
+		if (look.has("speed") && moment.reload()) return parser.fail(path + ".speed", "a reload always takes as long as the gun needs");
+		return new GunLooks.Look(look.has("animation") ? id(look.get("animation"), path + ".animation", parser) : null,
+			look.has("body") ? id(look.get("body"), path + ".body", parser) : null, number(look, "speed", 0, 0.01F, 100, path + ".", parser));
 	}
 
 	public static Weapon.Items items(JsonObject object, String key, DynamicOps<JsonElement> ops, Parser parser) {

@@ -1,0 +1,8 @@
+{
+	"items": ["#ucmgametest:guns"],
+	"gun": {
+		"draw": {"body": "ucmgametest:gun_draw"},
+		"fire": {"body": "ucmgametest:gun_fire"},
+		"reload": {"body": "ucmgametest:gun_reload"}
+	}
+}

@@ -22,6 +22,7 @@ import com.alexander.ucm.neoforge.AnimationPlayPayload;
 import com.alexander.ucm.neoforge.AttackValuesPayload;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.PoseHold;
+import com.alexander.ucm.neoforge.compat.irons_artifice.GunModels;
 import com.alexander.ucm.script.Where;
 import com.alexander.ucm.state.States;
 import com.google.gson.JsonElement;
@@ -52,6 +53,7 @@ public final class ClientAnimations {
 	private static Map<ResourceLocation, List<HitboxRow>> hitboxes = Map.of();
 	private static Map<ResourceLocation, List<HitboxRow>> guessedHitboxes = Map.of();
 	private static Map<ResourceLocation, List<AnimationWindow>> windows = Map.of();
+	private static Map<Where, Animation> spots = Map.of();
 	private static Map<ResourceLocation, List<AnimationStop>> stops = Map.of();
 	private static Map<ResourceLocation, List<AnimationSkip>> skips = Map.of();
 	private static Map<ResourceLocation, List<AnimationCarry>> carries = Map.of();
@@ -77,7 +79,7 @@ public final class ClientAnimations {
 		sent.forEach((file, text) -> json.put(file, JsonParser.parseString(text)));
 		files = json;
 		Map<Animation, JsonObject> replacing = new HashMap<>();
-		Map<Where, Animation> spots = new HashMap<>();
+		spots = new HashMap<>();
 		animations = Animations.load(json, new ArrayList<>(), replacing, spots, queries.keySet());
 		movements = AnimationMovement.load(json, spots);
 		hitboxes = HitboxRow.load(json, spots);
@@ -103,7 +105,20 @@ public final class ClientAnimations {
 	}
 
 	private static void replace(Map<Animation, JsonObject> copies) {
+		if (ModList.get().isLoaded("irons_artifice")) GunModels.reset();
 		if (ModList.get().isLoaded("geckolib")) GeckoAnimations.replace(copies);
+	}
+
+	// as written in its file
+	@Nullable
+	public static JsonObject json(ResourceLocation id) {
+		for (var file : files.entrySet()) {
+			for (var entry : file.getValue().getAsJsonObject().getAsJsonObject("animations").entrySet()) {
+				Animation animation = spots.get(new Where(file.getKey(), "animations").child(entry.getKey()));
+				if (animation != null && animation.id().equals(id)) return entry.getValue().getAsJsonObject();
+			}
+		}
+		return null;
 	}
 
 	public static Map<ResourceLocation, JsonElement> files() {

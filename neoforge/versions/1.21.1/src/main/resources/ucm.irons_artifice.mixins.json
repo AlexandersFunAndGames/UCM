@@ -1,0 +1,16 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.alexander.ucm.mixin.irons_artifice",
+  "plugin": "com.alexander.ucm.neoforge.CompatMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ClientHelperMixin",
+    "GeoModelMixin",
+    "GunGeoModelMixin",
+    "GunItemMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

@@ -53,6 +53,9 @@ config = "${mod_id}.playeranimator.mixins.json"
 [[mixins]]
 config = "${mod_id}.player_animation_library.mixins.json"
 
+[[mixins]]
+config = "${mod_id}.irons_artifice.mixins.json"
+
 # only the block editor screen uses it
 [[dependencies.${mod_id}]]
 modId = "ldlib2"

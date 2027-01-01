@@ -1,5 +1,6 @@
 package com.alexander.ucm;
 
+import com.alexander.ucm.move.GunLooks;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.WeaponParser;
 import com.alexander.ucm.move.Weapon;
@@ -32,7 +33,7 @@ class WeaponParentTests {
 	private Moves load(String... weapons) {
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
 		for (int i = 0; i < weapons.length; i += 2) files.put(id("weapons/" + weapons[i]), JsonParser.parseString(weapons[i + 1]));
-		return Moves.load(files, id -> id.getPath().equals("gone") ? "unknown effect" : null, JsonOps.INSTANCE, errors);
+		return Moves.load(files, id -> id.getPath().equals("gone") ? "unknown effect" : null, id -> id.getPath().equals("gone") ? "unknown animation" : null, JsonOps.INSTANCE, errors);
 	}
 
 	private static ResourceLocation id(String path) {
@@ -53,6 +54,30 @@ class WeaponParentTests {
 			{"items": ["minecraft:iron_sword"], "drag": {"when": "never", "every": 0, "sied": 1}}""", "lost", """
 			{"items": ["minecraft:stick"], "drag": {"touch": "test:gone"}}""").weapons());
 		assertEquals(List.of("drag.every", "drag.sied", "drag.touch", "drag.when"), errors.stream().map(LoadError::path).sorted().toList());
+	}
+
+	@Test
+	void gunLooksAreReadAndTheirMistakesNamed() {
+		GunLooks gun = load("gun", """
+			{"items": ["minecraft:stick"], "gun": {"draw": "test:spin", "fire": {"animation": "test:kick", "body": "test:recoil", "speed": 2}}}""")
+			.weapon(new ItemStack(Items.STICK), ItemStack.EMPTY).gun();
+		assertEquals(List.of(), errors);
+		assertEquals(new GunLooks.Look(id("spin"), null, 1), gun.look(GunLooks.Moment.DRAW));
+		assertEquals(new GunLooks.Look(id("kick"), id("recoil"), 2), gun.look(GunLooks.Moment.LAST_SHOT));
+		assertNull(gun.look(GunLooks.Moment.RELOAD_EMPTY));
+
+		gun = load("part", """
+			{"items": ["minecraft:stick"], "gun": {"reload": {"animation": "test:spin", "body": "test:recoil"}, "reload_empty": "test:kick",
+				"fire": {"animation": "test:spin", "speed": 2}, "last_shot": {"body": "test:recoil"}}}""")
+			.weapon(new ItemStack(Items.STICK), ItemStack.EMPTY).gun();
+		assertEquals(new GunLooks.Look(id("kick"), id("recoil"), 1), gun.look(GunLooks.Moment.RELOAD_EMPTY));
+		assertEquals(new GunLooks.Look(id("spin"), id("recoil"), 2), gun.look(GunLooks.Moment.LAST_SHOT));
+
+		assertEquals(List.of(), load("bad", """
+			{"items": ["minecraft:stick"], "gun": {"drawn": "test:a", "idle": {"body": "test:a"}, "reload": {"animation": "test:a", "speed": 2}, "walk": {"speed": 2}}}""",
+			"lost", """
+			{"items": ["minecraft:stick"], "gun": {"draw": "test:gone"}}""").weapons());
+		assertEquals(List.of("gun.draw", "gun.drawn", "gun.idle.body", "gun.reload.speed", "gun.walk"), errors.stream().map(LoadError::path).sorted().toList());
 	}
 
 	@Test

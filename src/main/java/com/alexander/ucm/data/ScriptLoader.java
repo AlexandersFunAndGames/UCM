@@ -142,6 +142,7 @@ final class ScriptLoader {
 		Map<ResourceLocation, ScriptFunction> declared = Map.copyOf(functions);
 		failed.forEach(function -> functions.remove(function.id()));
 		Moves moves = Moves.load(weaponFiles, id -> effects.containsKey(id) ? null : EffectFile.unknown(id, effectFiles.keySet()),
+			id -> animations.containsKey(id) || loaded != null && loaded.animation(id) != null ? null : "unknown animation " + id,
 			registries == null ? JsonOps.INSTANCE : registries.createSerializationContext(JsonOps.INSTANCE), errors);
 		files.forEach((file, json) -> new Schema(file, IdSource.COMMON).check(json).stream()
 			.filter(error -> errors.stream().noneMatch(known -> known.file().equals(file) && known.path().equals(error.path()))).forEach(errors::add));

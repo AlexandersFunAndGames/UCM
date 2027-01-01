@@ -3,6 +3,7 @@ package com.alexander.ucm.neoforge.compat.irons_artifice;
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.attack.AttackBlockers;
 import com.alexander.ucm.event.Trigger;
+import com.alexander.ucm.move.GunLooks;
 import com.alexander.ucm.move.Hits;
 import com.alexander.ucm.neoforge.UCMConfig;
 import com.alexander.ucm.script.Frame;
@@ -21,6 +22,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
@@ -55,6 +57,7 @@ public final class GunTriggers {
 		NeoForge.EVENT_BUS.addListener(GunAboutToShootEvent.class, event -> {
 			if (Hits.stunned(event.getEntity()) || States.prevents(event.getEntity(), StateFile.Prevents.ATTACK)) event.setCanceled(true);
 		});
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, LivingEquipmentChangeEvent.class, GunBodies::changed);
 		NeoForge.EVENT_BUS.addListener(GunShootEvent.Post.class, GunTriggers::shot);
 		// after Artifice finished the reload, or a shot in between would hide the new rounds
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, EntityTickEvent.Post.class, GunTriggers::watch);
@@ -74,6 +77,8 @@ public final class GunTriggers {
 
 	private static void shot(GunShootEvent.Post event) {
 		LivingEntity shooter = event.getEntity();
+		int rounds = GunItem.getMagazine(shooter.getMainHandItem()).count();
+		GunBodies.play(shooter, shooter.getMainHandItem(), rounds == 0 ? GunLooks.Moment.LAST_SHOT : GunLooks.Moment.FIRE);
 		Frame frame = GUN_SHOT.frame(shooter);
 		if (frame == null) return;
 		frame.obj(SHOT_GUN.slot(), shooter.getMainHandItem());
@@ -98,15 +103,20 @@ public final class GunTriggers {
 	}
 
 	private static void start(LivingEntity entity, ItemStack gun, ReloadState state) {
+		double length = state.durationTicks() * (1 - state.percent(0)) / 20.0;
+		// one that goes on starts over at the same pace, the end of the reload stops it
+		GunBodies.play(entity, gun, GunItem.getMagazine(gun).count() == 0 ? GunLooks.Moment.RELOAD_EMPTY : GunLooks.Moment.RELOAD,
+			state.durationTicks() / 20.0);
 		Frame frame = GUN_RELOAD.frame(entity);
 		if (frame == null) return;
 		frame.obj(RELOAD_GUN.slot(), gun);
-		frame.num(RELOAD_LENGTH.slot(), state.durationTicks() * (1 - state.percent(0)) / 20.0);
+		frame.num(RELOAD_LENGTH.slot(), length);
 		frame.num(RELOAD_ROUNDS.slot(), state.roundsToLoad());
 		GUN_RELOAD.fire(entity, frame, UCMConfig.STEP_BUDGET.getAsInt());
 	}
 
 	private static void end(LivingEntity entity, Reload last) {
+		GunBodies.stop(entity, last.copy, GunLooks.Moment::reload);
 		Frame frame = GUN_RELOAD_END.frame(entity);
 		if (frame == null) return;
 		boolean finished = !last.gun.isEmpty() && GunItem.getMagazine(last.gun).count() > GunItem.getMagazine(last.copy).count();

@@ -25,7 +25,7 @@ import java.util.Set;
 
 // null offhand takes anything, reach 0 is the player reach
 public record Weapon(ResourceLocation id, Items items, @Nullable Items offhand, boolean twoHanded, int priority, float reach,
-		@Nullable Drag drag) {
+		@Nullable Drag drag, @Nullable GunLooks gun) {
 
 	// effect is held while the tip scrapes along the ground, touch plays there again and again. every is in seconds
 	public record Drag(When when, @Nullable ResourceLocation effect, @Nullable ResourceLocation touch, float every, float side) {

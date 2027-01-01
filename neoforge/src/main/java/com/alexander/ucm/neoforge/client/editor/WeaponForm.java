@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.editor;
 
 import com.alexander.ucm.editor.EditorFiles;
+import com.alexander.ucm.move.GunLooks;
 import com.alexander.ucm.move.Moves;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.EditorClient;
@@ -19,6 +20,7 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
 import java.util.LinkedHashMap;
@@ -29,7 +31,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 class WeaponForm {
-	private static final Set<String> KEYS = Set.of("items", "offhand", "two_handed", "reach", "priority", "parent", "drag");
+	private static final Set<String> KEYS = Set.of("items", "offhand", "two_handed", "reach", "priority", "parent", "drag", "gun");
 
 	private final BlockView view;
 	// item rows are the same as on attacks
@@ -53,6 +55,7 @@ class WeaponForm {
 		form.addChild(Header.row("weapons", "priority", priority()));
 		form.addChild(Header.row("weapons", "parent", parent()));
 		drag(form);
+		gun(form);
 		values.forEach((key, value) -> {
 			if (!KEYS.contains(key)) form.addChild(attack.unknown(key, value));
 		});
@@ -159,6 +162,69 @@ class WeaponForm {
 			setDrag(key, picked);
 			view.edited(false);
 		});
+	}
+
+	private void gun(UIElement form) {
+		JsonElement value = values.get("gun");
+		if (value == null && !ModList.get().isLoaded("irons_artifice")) return;
+		if (value != null && !(value instanceof JsonObject)) {
+			form.addChild(Header.row("weapons", "gun", view.raw("gun", value)));
+			return;
+		}
+		Switch toggle = new Switch().setOn(value != null, false);
+		toggle.setOnSwitchChanged(on -> write("gun", on ? new JsonObject() : null));
+		toggle.setActive(view.editable());
+		view.fields.put("gun", toggle);
+		form.addChild(Header.row("weapons", "gun", line(toggle)));
+		if (!(value instanceof JsonObject gun)) return;
+
+		for (GunLooks.Moment moment : GunLooks.Moment.values()) {
+			String path = "gun." + moment.key();
+			JsonElement look = gun.get(moment.key());
+			if (look instanceof JsonArray) {
+				form.addChild(Header.row("weapons", path, view.raw(path, look)));
+				continue;
+			}
+			JsonObject parts = look instanceof JsonObject object ? object : new JsonObject();
+			UIElement row = new UIElement().layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2));
+			row.addChild(animation(moment, "animation", look instanceof JsonPrimitive ? look : parts.get("animation"), "ucm.editor.weapons.gun.default").layout(l -> l.flex(1)));
+			if (!moment.reload()) {
+				UIElement speed = decimal(path + ".speed", parts.get("speed"), Component.translatable("ucm.editor.weapons.gun.speed"), 0.01F, 100,
+					(at, number) -> setLook(moment, "speed", number)).layout(l -> l.width(40));
+				// a speed alone doesn't load
+				speed.setActive(view.editable() && look != null);
+				row.addChild(speed);
+			}
+			form.addChild(Header.row("weapons", path, row));
+			if (moment.body) form.addChild(Header.row("weapons", path + ".body", animation(moment, "body", parts.get("body"), "ucm.editor.weapons.gun.body.none")));
+		}
+	}
+
+	private UIElement animation(GunLooks.Moment moment, String key, @Nullable JsonElement value, String empty) {
+		String path = "gun." + moment.key() + (key.equals("body") ? ".body" : "");
+		if (value != null && !(value instanceof JsonPrimitive)) return view.raw(path, value);
+		IdSearch search = IdSearch.of(IdKind.ANIMATION, IdSearch.known(IdKind.ANIMATION), Component.translatable(empty));
+		return picker(search, path, value, picked -> {
+			boolean had = has(moment);
+			setLook(moment, key, picked);
+			view.edited(had != has(moment));
+		});
+	}
+
+	private boolean has(GunLooks.Moment moment) {
+		return view.file.header().get("gun").getAsJsonObject().has(moment.key());
+	}
+
+	private void setLook(GunLooks.Moment moment, String key, @Nullable JsonPrimitive value) {
+		JsonObject gun = view.file.header().get("gun").getAsJsonObject().deepCopy();
+		JsonObject look = new JsonObject();
+		if (gun.get(moment.key()) instanceof JsonObject object) look = object;
+		else if (gun.has(moment.key())) look.add("animation", gun.get(moment.key()));
+		if (value == null) look.remove(key);
+		else look.add(key, value);
+		if (!look.has("animation") && !look.has("body")) gun.remove(moment.key());
+		else gun.add(moment.key(), look.size() == 1 && look.has("animation") ? look.get("animation") : look);
+		view.file.setHeader("gun", gun);
 	}
 
 	// an empty pick removes the key
