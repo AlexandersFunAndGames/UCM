@@ -107,8 +107,8 @@ final class BladeContacts {
 			boolean firstPerson = entity == minecraft.player && entity == minecraft.getCameraEntity() && minecraft.options.getCameraType().isFirstPerson();
 			// asked for early, the frame that opens the window needs them captured
 			if (!firstPerson && base == null) {
-				base = AnchorPoints.follow(entity, hand, EffectFile.Anchor.Point.BLADE_BASE, EffectFile.Edge.MIDDLE);
-				tip = AnchorPoints.follow(entity, hand, EffectFile.Anchor.Point.BLADE_TIP, EffectFile.Edge.MIDDLE);
+				base = EffectStage.GAME.anchors.follow(entity, hand, EffectFile.Anchor.Point.BLADE_BASE, EffectFile.Edge.MIDDLE);
+				tip = EffectStage.GAME.anchors.follow(entity, hand, EffectFile.Anchor.Point.BLADE_TIP, EffectFile.Edge.MIDDLE);
 			}
 			float seconds = playing.seconds(now);
 			Animation animation = playing.animation();

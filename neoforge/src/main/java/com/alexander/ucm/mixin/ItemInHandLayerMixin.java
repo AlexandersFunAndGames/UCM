@@ -1,6 +1,6 @@
 package com.alexander.ucm.mixin;
 
-import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
+import com.alexander.ucm.neoforge.client.EffectStage;
 import com.alexander.ucm.neoforge.client.anim.DraggedWeapon;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
@@ -43,7 +43,7 @@ public abstract class ItemInHandLayerMixin {
 		float headYaw, float headPitch, CallbackInfo ci) {
 		ModelAnimator.hands(entity, partialTick, ucm$items, p -> FirstPerson.body(p, entity));
 		DraggedWeapon.body(entity, pose);
-		if (AnchorPoints.drawing(entity)) ucm$fists(pose, entity);
+		if (EffectStage.drawing.anchors.drawing(entity)) ucm$fists(pose, entity);
 		if (entity != FirstPerson.drawing) return;
 		ArmedModel model = (ArmedModel) ((ItemInHandLayer<?, ?>) (Object) this).getParentModel();
 		SeeThrough.arms(pose, model);
@@ -66,7 +66,7 @@ public abstract class ItemInHandLayerMixin {
 			((ArmedModel) model).translateToHand(side, pose);
 			FirstPerson.Hand item = side == HumanoidArm.RIGHT ? ucm$right : ucm$left;
 			if (item.posed()) item.grip(pose, side);
-			AnchorPoints.fist(entity, side, pose);
+			EffectStage.drawing.anchors.fist(entity, side, pose);
 			pose.popPose();
 		}
 	}
@@ -100,7 +100,7 @@ public abstract class ItemInHandLayerMixin {
 		PoseStack pose, MultiBufferSource buffers, int light) {
 		boolean yours = entity == FirstPerson.drawing && entity == Minecraft.getInstance().player;
 		if (yours && !FirstPerson.holds(stack, left, pose)) return false;
-		if (AnchorPoints.drawing(entity)) AnchorPoints.item(entity, stack, context, left, pose);
+		if (EffectStage.drawing.anchors.drawing(entity)) EffectStage.drawing.anchors.item(entity, stack, context, left, pose);
 		if (!yours) return true;
 		SeeThrough.item(entity, stack, context, left, pose);
 		return true;

@@ -1,11 +1,10 @@
 package com.alexander.ucm.mixin;
 
 import com.alexander.ucm.neoforge.client.Afterimages;
+import com.alexander.ucm.neoforge.client.EffectStage;
 import com.alexander.ucm.neoforge.client.EntityGlows;
 import com.alexander.ucm.neoforge.client.EntityLooks;
 import com.alexander.ucm.neoforge.client.EntityOverlays;
-import com.alexander.ucm.neoforge.client.HitFlash;
-import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.ModelAnimator;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
@@ -29,10 +28,11 @@ public abstract class EntityRenderDispatcherMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;render(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
 	private <E extends Entity> void ucm$animate(EntityRenderer<? super E> renderer, E entity, float yaw, float partialTick,
 		PoseStack pose, MultiBufferSource buffers, int light, Operation<Void> original) {
-		AnchorPoints.origin(entity, pose);
+		EffectStage stage = EffectStage.drawing;
+		stage.anchors.origin(entity, pose);
 		ModelAnimator.Draw outer = ModelAnimator.beginDraw(entity, partialTick);
 		// your own first person body stays its size
-		float size = entity == FirstPerson.drawing ? 1 : EntityLooks.size(entity);
+		float size = entity == FirstPerson.drawing ? 1 : stage.looks.size(entity);
 		EntityLooks.Unscaled around = EntityLooks.unscaled;
 		if (size != 1) {
 			EntityLooks.unscaled = new EntityLooks.Unscaled(entity, pose.last().copy());
@@ -44,7 +44,7 @@ public abstract class EntityRenderDispatcherMixin {
 			pose.translate(offset.x, offset.y, offset.z);
 		}
 		try {
-			original.call(renderer, entity, yaw, partialTick, pose, Afterimages.capture(entity, partialTick, EntityGlows.aura(entity, HitFlash.tint(entity, EntityOverlays.wrap(entity, buffers)))), light);
+			original.call(renderer, entity, yaw, partialTick, pose, Afterimages.capture(entity, partialTick, EntityGlows.aura(entity, stage.flashes.tint(entity, EntityOverlays.wrap(entity, buffers)))), light);
 		} finally {
 			if (size != 1) {
 				pose.popPose();

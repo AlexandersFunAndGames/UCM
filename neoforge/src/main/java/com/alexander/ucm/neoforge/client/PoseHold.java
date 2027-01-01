@@ -42,13 +42,13 @@ public final class PoseHold {
 	// an animation that starts or jumps in a hold waits it out too
 	public static Playing freeze(@Nullable Entity entity, Playing playing) {
 		PoseHold hold = HOLDS.get(entity);
-		double now = HitFeel.now();
+		double now = EffectStage.GAME.now();
 		return hold != null && hold.running(now) ? playing.freeze(now, hold.end - now) : playing;
 	}
 
 	public static boolean held(Entity entity) {
 		PoseHold hold = HOLDS.get(entity);
-		return hold != null && hold.running(HitFeel.now());
+		return hold != null && hold.running(EffectStage.GAME.now());
 	}
 
 	private boolean running(double now) {

@@ -116,7 +116,7 @@ public final class PhotonCompat {
 		}
 
 		private AnchorPoints.Spot follow(Entity on, EffectFile.Anchor point) {
-			return AnchorPoints.follow(on, layer.hand(), point, EffectFile.Edge.MIDDLE);
+			return EffectStage.GAME.anchors.follow(on, layer.hand(), point, EffectFile.Edge.MIDDLE);
 		}
 
 		private boolean playing() {

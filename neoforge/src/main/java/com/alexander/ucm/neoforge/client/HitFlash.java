@@ -16,7 +16,6 @@ import net.minecraft.util.FastColor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.model.pipeline.VertexConsumerWrapper;
 
 import java.util.Collections;
@@ -35,29 +34,35 @@ public final class HitFlash {
 	// a plain and a hurt row for every 16 colors
 	private static final int[] ROWS = {15, 14, 13, 12, 11, 9, 8, 7, 6, 5, 4, 2, 1, 0};
 	private static final int COLUMNS = 16, COLORS = ROWS.length / 2 * COLUMNS;
-	private static final Map<Entity, Flash> FLASHES = new HashMap<>();
-	private static final Map<Entity, Overlay> OVERLAYS = new IdentityHashMap<>();
 	// held items keep their own colors
 	public static boolean drawingItem;
 
-	static void start(Entity entity, int color, float strength, float ticks) {
-		FLASHES.put(entity, new Flash(FastColor.ABGR32.fromArgb32(color), strength, HitFeel.now(), ticks));
+	private final EffectStage stage;
+	private final Map<Entity, Flash> flashes = new HashMap<>();
+	private final Map<Entity, Overlay> overlays = new IdentityHashMap<>();
+
+	HitFlash(EffectStage stage) {
+		this.stage = stage;
+	}
+
+	void start(Entity entity, int color, float strength, float ticks) {
+		flashes.put(entity, new Flash(FastColor.ABGR32.fromArgb32(color), strength, stage.now(), ticks));
 	}
 
 	// 0 once it's over
-	public static float strength(Entity entity) {
-		Flash flash = FLASHES.get(entity);
-		return flash == null ? 0 : flash.left(HitFeel.now());
+	public float strength(Entity entity) {
+		Flash flash = flashes.get(entity);
+		return flash == null ? 0 : flash.left(stage.now());
 	}
 
-	public static void frame(RenderFrameEvent.Pre event) {
-		OVERLAYS.clear();
-		if (FLASHES.isEmpty() && EntityLooks.entities().isEmpty()) return;
-		double now = HitFeel.now();
-		FLASHES.values().removeIf(flash -> flash.left(now) <= 0);
+	public void frame() {
+		overlays.clear();
+		if (flashes.isEmpty() && stage.looks.entities().isEmpty()) return;
+		double now = stage.now();
+		flashes.values().removeIf(flash -> flash.left(now) <= 0);
 		Set<Entity> colored = Collections.newSetFromMap(new IdentityHashMap<>());
-		colored.addAll(EntityLooks.entities());
-		colored.addAll(FLASHES.keySet());
+		colored.addAll(stage.looks.entities());
+		colored.addAll(flashes.keySet());
 		DynamicTexture overlay = ((OverlayTextureAccessor) Minecraft.getInstance().gameRenderer.overlayTexture()).ucm$texture();
 		NativeImage pixels = overlay.getPixels();
 		int vanillaHurt = pixels.getPixelRGBA(0, OverlayTexture.RED_OVERLAY_V);
@@ -65,14 +70,14 @@ public final class HitFlash {
 		Map<Long, Integer> slots = new HashMap<>();
 		for (Entity entity : colored) {
 			int plain = 0xFF000000, hurt = vanillaHurt;
-			for (EntityLooks.Shown look : EntityLooks.of(entity)) {
+			for (EntityLooks.Shown look : stage.looks.of(entity)) {
 				float amount = look.amount();
 				if (look.layer().look() != EffectFile.EntityLook.Look.TINT || amount <= 0) continue;
 				int color = FastColor.ABGR32.fromArgb32(look.layer().color());
 				plain = over(plain, color, amount);
 				hurt = over(hurt, color, amount);
 			}
-			Flash flash = FLASHES.get(entity);
+			Flash flash = flashes.get(entity);
 			if (flash != null) {
 				plain = over(plain, flash.color, flash.left(now));
 				hurt = over(hurt, flash.color, flash.left(now));
@@ -88,7 +93,7 @@ public final class HitFlash {
 				pixels.setPixelRGBA(slot % COLUMNS, ROWS[slot / COLUMNS * 2 + 1], hurt);
 			}
 			int light = flash == null ? 0 : LightTexture.pack(Math.round(15 * flash.left(now)), 0);
-			OVERLAYS.put(entity, new Overlay(slot, light));
+			overlays.put(entity, new Overlay(slot, light));
 		}
 		if (!slots.isEmpty()) overlay.upload();
 	}
@@ -109,8 +114,8 @@ public final class HitFlash {
 		})).orElseThrow().getValue();
 	}
 
-	public static MultiBufferSource tint(Entity entity, MultiBufferSource buffers) {
-		Overlay overlay = OVERLAYS.get(entity);
+	public MultiBufferSource tint(Entity entity, MultiBufferSource buffers) {
+		Overlay overlay = overlays.get(entity);
 		if (overlay == null) return buffers;
 		// a dropped item is its own item
 		return tint(overlay, entity instanceof LivingEntity, buffers);
@@ -138,9 +143,9 @@ public final class HitFlash {
 		return ModList.get().isLoaded("entity_texture_features");
 	}
 
-	static void clear() {
-		FLASHES.clear();
-		OVERLAYS.clear();
+	void clear() {
+		flashes.clear();
+		overlays.clear();
 	}
 
 	private record Overlay(int slot, int light) {
@@ -186,8 +191,5 @@ public final class HitFlash {
 		public VertexConsumer setUv2(int block, int sky) {
 			return super.setUv2(Math.max(block, light), sky);
 		}
-	}
-
-	private HitFlash() {
 	}
 }

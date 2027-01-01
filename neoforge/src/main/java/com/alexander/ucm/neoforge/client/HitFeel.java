@@ -18,16 +18,16 @@ public final class HitFeel {
 	public static void hitstop(EffectFile.Hitstop layer, @Nullable Entity anchor, @Nullable Entity source, float length) {
 		int ticks = Math.round(length * 20);
 		if (ticks == 0 || !UCMClientConfig.HIT_FREEZE.get()) return;
-		double now = now();
+		double now = EffectStage.GAME.now();
 		for (Entity entity : who(layer.who(), anchor, source)) {
 			ClientAnimations.freeze(entity.getId(), now, ticks);
 			PoseHold.start(entity, now, ticks, layer.jitter());
 		}
 	}
 
-	public static void flash(EffectFile.Flash layer, @Nullable Entity anchor, @Nullable Entity source, float strength) {
+	public static void flash(EffectStage stage, EffectFile.Flash layer, @Nullable Entity anchor, @Nullable Entity source, float strength) {
 		if (strength == 0 || layer.length() == 0 || !UCMClientConfig.HIT_FLASH.get()) return;
-		for (Entity entity : who(layer.who(), anchor, source)) HitFlash.start(entity, layer.color(), strength, layer.length() * 20);
+		for (Entity entity : who(layer.who(), anchor, source)) stage.flashes.start(entity, layer.color(), strength, layer.length() * 20);
 	}
 
 	public static void camera(EffectFile.Camera layer, @Nullable Entity anchor, Vec3 at, @Nullable Entity source,
@@ -54,11 +54,6 @@ public final class HitFeel {
 			case BOTH -> Stream.of(anchor, source);
 		};
 		return about.filter(Objects::nonNull).distinct().toList();
-	}
-
-	static double now() {
-		Minecraft mc = Minecraft.getInstance();
-		return mc.level.getGameTime() + (double) mc.getTimer().getGameTimeDeltaPartialTick(false);
 	}
 
 	private HitFeel() {

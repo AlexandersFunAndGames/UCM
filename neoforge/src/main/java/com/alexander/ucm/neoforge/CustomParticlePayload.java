@@ -2,6 +2,7 @@ package com.alexander.ucm.neoforge;
 
 import com.alexander.ucm.Constants;
 import com.alexander.ucm.neoforge.client.ClientParticles;
+import com.alexander.ucm.neoforge.client.EffectStage;
 import com.alexander.ucm.script.CustomParticle;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -14,7 +15,7 @@ public record CustomParticlePayload(CustomParticle particle) implements CustomPa
 		CustomParticle.STREAM_CODEC.map(CustomParticlePayload::new, CustomParticlePayload::particle);
 
 	public void handle(IPayloadContext context) {
-		ClientParticles.spawn(particle);
+		ClientParticles.spawn(EffectStage.GAME, particle);
 	}
 
 	@Override

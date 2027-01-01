@@ -1,8 +1,7 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.client.EffectStage;
 import com.alexander.ucm.neoforge.client.PostEffects;
-import com.alexander.ucm.neoforge.client.Trails;
-import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.PunchyCompat;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
@@ -39,8 +38,8 @@ public abstract class GameRendererMixin {
 	// also runs with the gui hidden, the first person body still draws then
 	@Inject(method = "renderItemInHand", at = @At(value = "INVOKE", target = "Lorg/joml/Matrix4fStack;popMatrix()Lorg/joml/Matrix4fStack;"))
 	private void ucm$handsDrawn(Camera camera, float partialTick, Matrix4f view, CallbackInfo ci) {
-		AnchorPoints.handsDrawn();
-		Trails.hands();
+		EffectStage.GAME.anchors.handsDrawn();
+		EffectStage.GAME.trails.hands();
 	}
 
 	// world, hand and outlines are drawn, the hud is not. vanilla binds the main target again right after

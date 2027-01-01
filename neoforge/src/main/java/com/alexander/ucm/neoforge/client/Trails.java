@@ -30,7 +30,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
@@ -43,7 +42,6 @@ import java.util.List;
 import java.util.function.Function;
 
 public final class Trails {
-	private static final List<Laying> trails = new ArrayList<>();
 	private static final Function<Look, RenderType> TYPES = Util.memoize(Trails::type);
 	private static final ResourceLocation PLAIN = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
 	private static ShaderInstance shader;
@@ -54,9 +52,14 @@ public final class Trails {
 		// Iris squashes the hands into 0.44 to 0.56, a whole body keeps its real depth
 		else if (!FirstPerson.on()) GL11.glDepthRange(0.6, 0.6);
 	}, () -> GL11.glDepthRange(0, 1));
-	// own clock, the level's game time jumps when the server syncs it
-	private static int ticks, frame;
-	private static double now;
+	private final EffectStage stage;
+	private final List<Laying> trails = new ArrayList<>();
+	private int frame;
+	private double now;
+
+	Trails(EffectStage stage) {
+		this.stage = stage;
+	}
 
 	// vanilla ones either cut faint alpha and add fog, or read the lightmap wrong
 	public static void register(RegisterShadersEvent event) {
@@ -68,25 +71,19 @@ public final class Trails {
 		}
 	}
 
-	static Laying lay(Entity entity, EffectFile.Trail layer, @Nullable Vec3 contact, double length) {
+	Laying lay(Entity entity, EffectFile.Trail layer, @Nullable Vec3 contact, double length) {
 		Laying trail = new Laying(entity, layer, contact, length);
 		trails.add(trail);
 		return trail;
 	}
 
-	static void tick() {
-		ticks++;
+	void tick() {
 		for (Laying trail : trails) {
-			if (Double.isNaN(trail.begun)) trail.begun = ticks;
+			if (Double.isNaN(trail.begun)) trail.begun = stage.ticks();
 		}
 	}
 
-	// this frame's time, world() only gets to it after the entities drew
-	static double clock() {
-		return (ticks + Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false)) / 20.0;
-	}
-
-	public static boolean anyInHand() {
+	public boolean anyInHand() {
 		for (Laying trail : trails) {
 			for (Strip strip : trail.strips) {
 				if (strip.hand) return true;
@@ -95,23 +92,22 @@ public final class Trails {
 		return false;
 	}
 
-	static void clear() {
+	void clear() {
 		trails.clear();
 	}
 
 	// after the particles or later, this frame's anchors are all known by then
-	public static void world(RenderLevelStageEvent event) {
+	public void world(Vec3 camera) {
 		double last = now;
-		now = (ticks + event.getPartialTick().getGameTimeDeltaPartialTick(false)) / 20.0;
+		now = stage.clock();
 		frame++;
-		Vec3 camera = event.getCamera().getPosition();
 		for (Laying trail : trails) {
 			if (Double.isNaN(trail.begun)) trail.begun = now * 20;
 			// a frozen swing still has the rest of its arc to go
-			double laid = now * 20 - trail.begun - ClientAnimations.lag(trail.entity.getId(), HitFeel.now());
+			double laid = now * 20 - trail.begun - ClientAnimations.lag(trail.entity.getId(), stage.now());
 			if (laid >= trail.length) trail.stop();
 			// the ribbon waits with a frozen blade, your own hits freeze it without a PoseHold
-			if (PoseHold.held(trail.entity) || ClientAnimations.frozen(trail.entity.getId(), HitFeel.now())) trail.waited += now - last;
+			if (PoseHold.held(trail.entity) || ClientAnimations.frozen(trail.entity.getId(), stage.now())) trail.waited += now - last;
 			trail.strips.forEach(strip -> strip.ribbon.drop(trail.time()));
 			trail.strips.removeIf(strip -> strip.ribbon.size() == 0);
 			// an anchor out of view for a while ends its strip, or it would come back at full alpha
@@ -123,7 +119,7 @@ public final class Trails {
 	}
 
 	// first person ribbons live in the camera space of the hand pass
-	public static void hands() {
+	public void hands() {
 		if (!Minecraft.getInstance().options.getCameraType().isFirstPerson()) return;
 		Matrix4fStack view = RenderSystem.getModelViewStack();
 		view.pushMatrix().identity();
@@ -192,7 +188,7 @@ public final class Trails {
 	private record Strip(Ribbon ribbon, boolean hand) {
 	}
 
-	static final class Laying {
+	final class Laying {
 		private final Entity entity;
 		private final EffectFile.Trail layer;
 		// in ticks
@@ -218,9 +214,9 @@ public final class Trails {
 		}
 
 		private AnchorPoints.Spot spot(EffectFile.Anchor anchor, @Nullable Vec3 contact) {
-			if (anchor != EffectFile.Anchor.Point.CONTACT) return AnchorPoints.follow(entity, layer.hand(), anchor, layer.edge());
-			return contact != null ? AnchorPoints.fixed(entity, contact)
-				: AnchorPoints.follow(entity, layer.hand(), EffectFile.Anchor.Point.ENTITY, layer.edge());
+			if (anchor != EffectFile.Anchor.Point.CONTACT) return stage.anchors.follow(entity, layer.hand(), anchor, layer.edge());
+			return contact != null ? stage.anchors.fixed(entity, contact)
+				: stage.anchors.follow(entity, layer.hand(), EffectFile.Anchor.Point.ENTITY, layer.edge());
 		}
 
 		void alpha(float alpha) {
@@ -260,7 +256,7 @@ public final class Trails {
 				if (layer.ground()) {
 					// the hand pass has no ground
 					if (hand) return;
-					BlockHitResult ground = entity.level().clip(new ClipContext(point.add(0, 0.5, 0), point.add(0, -1.5, 0), ClipContext.Block.COLLIDER,
+					BlockHitResult ground = stage.level().clip(new ClipContext(point.add(0, 0.5, 0), point.add(0, -1.5, 0), ClipContext.Block.COLLIDER,
 						ClipContext.Fluid.NONE, entity));
 					if (ground.getType() == HitResult.Type.MISS) return;
 					point = new Vec3(point.x, ground.getLocation().y + 0.02, point.z);
@@ -278,7 +274,7 @@ public final class Trails {
 				// standing still lays nothing, slow moves add up
 				if (way.lengthSqr() < 1.0E-5) return;
 				Vec3 view = layer.ground() ? new Vec3(0, 1, 0)
-					: hand ? point : point.subtract(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
+					: hand ? point : point.subtract(stage.camera().getPosition());
 				Vec3 side = way.normalize().cross(view.normalize()).normalize();
 				base = start;
 				if (side.equals(Vec3.ZERO)) return;
@@ -303,7 +299,7 @@ public final class Trails {
 			int light = LightTexture.FULL_BRIGHT;
 			if (!layer.glow()) {
 				BlockPos pos = BlockPos.containing(hand ? entity.getEyePosition() : start.lerp(end, 0.5));
-				light = LevelRenderer.getLightColor(entity.level(), pos);
+				light = LevelRenderer.getLightColor(stage.level(), pos);
 			}
 			strips.getLast().ribbon.add(start, end, time(), light);
 		}
@@ -352,8 +348,5 @@ public final class Trails {
 			shader.safeGetUniform("Ragged").set(layer.ragged());
 			shader.safeGetUniform("Grain").set(layer.grain());
 		}
-	}
-
-	private Trails() {
 	}
 }

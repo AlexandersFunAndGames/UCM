@@ -7,8 +7,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
@@ -26,10 +24,6 @@ import java.util.List;
 
 // the world looks that are flat quads, drawn with the trail shader
 final class FlatLooks {
-	static int light(EffectFile.World layer, Vec3 at) {
-		return layer.glow() ? LightTexture.FULL_BRIGHT : LevelRenderer.getLightColor(Minecraft.getInstance().level, BlockPos.containing(at));
-	}
-
 	static void vertex(VertexConsumer buffer, Vec3 pos, float u, float v, int color, int light) {
 		buffer.addVertex((float) pos.x, (float) pos.y, (float) pos.z).setColor(color).setUv(u, v).setLight(light);
 	}
@@ -44,23 +38,22 @@ final class FlatLooks {
 		private final int segments;
 		private int light;
 
-		Ring(EffectFile.World layer, boolean held, int age, Vec3 at, @Nullable WorldShapes.Surface surface) {
-			super(layer, held, age);
+		Ring(EffectStage stage, EffectFile.World layer, boolean held, int age, Vec3 at, @Nullable WorldShapes.Surface surface) {
+			super(stage, layer, held, age);
 			if (layer.facesCamera()) {
 				center = at;
 				normal = null;
 				lit = at;
 			} else {
 				normal = surface == null ? new Vec3(0, 1, 0) : surface.normal().normalize();
-				center = surface == null ? at : onSnow(surface.point(), normal).add(normal.scale(LIFT));
+				center = surface == null ? at : onSnow(stage.level(), surface.point(), normal).add(normal.scale(LIFT));
 				lit = center.add(normal.scale(0.5));
 			}
 			segments = Mth.clamp(Mth.ceil(Math.max(layer.from(), layer.to()) * 8), 32, 160);
 		}
 
 		// a snow layer has no collision but is drawn on top of the ground
-		private static Vec3 onSnow(Vec3 point, Vec3 normal) {
-			ClientLevel level = Minecraft.getInstance().level;
+		private static Vec3 onSnow(ClientLevel level, Vec3 point, Vec3 normal) {
 			BlockPos pos = BlockPos.containing(point);
 			BlockState state = level.getBlockState(pos);
 			if (normal.y < 0.99 || !state.is(Blocks.SNOW)) return point;
@@ -69,7 +62,7 @@ final class FlatLooks {
 
 		@Override
 		void apply() {
-			light = light(layer, lit);
+			light = light(lit);
 		}
 
 		@Override
@@ -78,7 +71,7 @@ final class FlatLooks {
 			float inner = outer - WorldShapes.ringBand(layer.width(), outer);
 			Vec3 right, up;
 			if (normal == null) {
-				Camera view = Minecraft.getInstance().gameRenderer.getMainCamera();
+				Camera view = stage.camera();
 				right = new Vec3(view.getLeftVector()).reverse();
 				up = new Vec3(view.getUpVector());
 			} else {
@@ -113,20 +106,20 @@ final class FlatLooks {
 
 		// null without its texture
 		@Nullable
-		static Decal of(EffectFile.World layer, boolean held, int age, WorldShapes.Surface surface, EffectLife life) {
+		static Decal of(EffectStage stage, EffectFile.World layer, boolean held, int age, WorldShapes.Surface surface, EffectLife life) {
 			ResourceLocation image = layer.texture().withPath(path -> "textures/decals/" + path + ".png");
 			if (Minecraft.getInstance().getResourceManager().getResource(image).isEmpty()) return null;
-			return new Decal(layer, held, age, surface, image, life);
+			return new Decal(stage, layer, held, age, surface, image, life);
 		}
 
-		private Decal(EffectFile.World layer, boolean held, int age, WorldShapes.Surface surface, ResourceLocation image, EffectLife life) {
-			super(layer, held, age);
+		private Decal(EffectStage stage, EffectFile.World layer, boolean held, int age, WorldShapes.Surface surface, ResourceLocation image, EffectLife life) {
+			super(stage, layer, held, age);
 			this.surface = surface;
 			this.image = image;
 			face = Direction.getNearest(surface.normal().x, surface.normal().y, surface.normal().z);
 			degrees = switch (layer.spin()) {
 				case FIXED -> layer.degrees();
-				case RANDOM -> Minecraft.getInstance().level.random.nextFloat() * 360;
+				case RANDOM -> stage.random().nextFloat() * 360;
 				case SWING -> WorldShapes.swingTurn(face, life.direction());
 			};
 		}
@@ -134,9 +127,9 @@ final class FlatLooks {
 		// cut again every second, blocks under it may be gone
 		@Override
 		void apply() {
-			light = light(layer, surface.point().add(surface.normal().normalize().scale(0.5)));
+			light = light(surface.point().add(surface.normal().normalize().scale(0.5)));
 			if (applied++ % 20 != 0) return;
-			ClientLevel level = Minecraft.getInstance().level;
+			ClientLevel level = stage.level();
 			pieces = !BlockLooks.onBlockEdge(surface, face) ? List.of()
 				: WorldShapes.decal(surface.point(), face, layer.size(), degrees,
 					pos -> BlockLooks.bare(level, pos, face) && !(face == Direction.UP && level.getBlockState(pos.above()).is(Blocks.SNOW)));
@@ -164,11 +157,11 @@ final class FlatLooks {
 		private final Vec3 swing;
 		private int light;
 
-		Slash(EffectFile.World layer, boolean held, int age, Vec3 at, EffectLife life) {
-			super(layer, held, age);
+		Slash(EffectStage stage, EffectFile.World layer, boolean held, int age, Vec3 at, EffectLife life) {
+			super(stage, layer, held, age);
 			center = at;
 			swing = layer.spin() == EffectFile.World.Spin.SWING ? life.direction() : Vec3.ZERO;
-			RandomSource random = Minecraft.getInstance().level.random;
+			RandomSource random = stage.random();
 			float first = switch (layer.spin()) {
 				case FIXED -> -layer.degrees() * Mth.DEG_TO_RAD;
 				case RANDOM -> random.nextFloat() * Mth.TWO_PI;
@@ -185,12 +178,12 @@ final class FlatLooks {
 
 		@Override
 		void apply() {
-			light = light(layer, center);
+			light = light(center);
 		}
 
 		@Override
 		void draw(Vec3 camera, MultiBufferSource.BufferSource buffers) {
-			Camera view = Minecraft.getInstance().gameRenderer.getMainCamera();
+			Camera view = stage.camera();
 			Vec3 right = new Vec3(view.getLeftVector()).reverse(), up = new Vec3(view.getUpVector()), middle = center.subtract(camera);
 			// closer to the camera, or half of it is inside the mob
 			middle = middle.scale(1 - Math.min(layer.size() * 0.4 / Math.max(middle.length(), 0.01), 0.5));

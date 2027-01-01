@@ -5,7 +5,6 @@ import com.alexander.ucm.effect.WorldShapes;
 import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.FastColor;
@@ -20,22 +19,22 @@ import javax.annotation.Nullable;
 // a ribbon between two points that can move, turned to the camera
 final class Beam extends WorldEffects.Shown {
 	private final End start, end;
-	private final long seed = Minecraft.getInstance().level.random.nextLong();
+	private final long seed = stage.random().nextLong();
 	private Vec3[] path;
 	private long shaped;
 
 	// null without the source it should end on
 	@Nullable
-	static Beam of(EffectFile.World layer, boolean held, int age, Vec3 from, Vec3 offset, Vec3 contact, @Nullable Entity anchor,
+	static Beam of(EffectStage stage, EffectFile.World layer, boolean held, int age, Vec3 from, Vec3 offset, Vec3 contact, @Nullable Entity anchor,
 			@Nullable Entity source) {
 		if (layer.endOn() == EffectFile.Who.SOURCE && source == null) return null;
 		Entity other = layer.endOn() == EffectFile.Who.SOURCE ? source : anchor;
-		End start = new End(anchor, layer.hand(), layer.anchor(), from, offset);
-		return new Beam(layer, held, age, start, new End(other, layer.hand(), layer.end(), contact, Vec3.ZERO));
+		End start = new End(stage, anchor, layer.hand(), layer.anchor(), from, offset);
+		return new Beam(stage, layer, held, age, start, new End(stage, other, layer.hand(), layer.end(), contact, Vec3.ZERO));
 	}
 
-	private Beam(EffectFile.World layer, boolean held, int age, End start, End end) {
-		super(layer, held, age);
+	private Beam(EffectStage stage, EffectFile.World layer, boolean held, int age, End start, End end) {
+		super(stage, layer, held, age);
 		this.start = start;
 		this.end = end;
 	}
@@ -74,7 +73,7 @@ final class Beam extends WorldEffects.Shown {
 		Vec3[] sides = new Vec3[path.length];
 		int[] lights = new int[path.length];
 		for (int i = 0; i < path.length; i++) {
-			lights[i] = FlatLooks.light(layer, path[i]);
+			lights[i] = light(path[i]);
 			Vec3 way = path[Math.min(i + 1, path.length - 1)].subtract(path[Math.max(i - 1, 0)]);
 			sides[i] = way.cross(path[i].subtract(camera)).normalize().scale(layer.width() / 2);
 		}
@@ -107,6 +106,7 @@ final class Beam extends WorldEffects.Shown {
 	}
 
 	private static final class End {
+		private final EffectStage stage;
 		@Nullable
 		private final Entity entity;
 		// stays where it is
@@ -121,12 +121,13 @@ final class Beam extends WorldEffects.Shown {
 		private Vec3 reach;
 		private boolean inView;
 
-		private End(@Nullable Entity entity, InteractionHand hand, EffectFile.Anchor point, Vec3 at, Vec3 offset) {
+		private End(EffectStage stage, @Nullable Entity entity, InteractionHand hand, EffectFile.Anchor point, Vec3 at, Vec3 offset) {
+			this.stage = stage;
 			this.entity = entity;
 			this.offset = offset;
 			fixed = entity == null || point == EffectFile.Anchor.Point.CONTACT ? at : null;
 			spot = fixed != null || point == EffectFile.Anchor.Point.ENTITY ? null
-				: AnchorPoints.follow(entity, hand, point, EffectFile.Edge.MIDDLE);
+				: stage.anchors.follow(entity, hand, point, EffectFile.Edge.MIDDLE);
 		}
 
 		// your own hand only draws after the level, so it's also read at the end of the frame
@@ -134,14 +135,14 @@ final class Beam extends WorldEffects.Shown {
 			if (spot == null || !spot.drawn()) return;
 			inView = spot.firstPerson();
 			if (inView) {
-				Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+				Camera camera = stage.camera();
 				Vec3 away = spot.world().subtract(camera.getPosition());
 				reach = new Vec3(camera.rotation().conjugate(new Quaternionf()).transform(away.toVector3f()));
 			} else reach = spot.world().subtract(position());
 		}
 
 		private Vec3 position() {
-			return entity.getPosition(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false));
+			return entity.getPosition(stage.partialTick());
 		}
 
 		// null when the entity is gone or the spot was never drawn
@@ -152,7 +153,7 @@ final class Beam extends WorldEffects.Shown {
 			if (spot == null) return position().add(offset);
 			if (reach == null) return null;
 			if (!inView) return position().add(reach).add(offset);
-			Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+			Camera camera = stage.camera();
 			return camera.getPosition().add(new Vec3(camera.rotation().transform(reach.toVector3f()))).add(offset);
 		}
 

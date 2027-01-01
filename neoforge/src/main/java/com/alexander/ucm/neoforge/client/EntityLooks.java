@@ -20,16 +20,21 @@ public final class EntityLooks {
 	@Nullable
 	public static Unscaled unscaled;
 	// in the order they started
-	private static final Map<Entity, List<Shown>> shown = new IdentityHashMap<>();
+	private final Map<Entity, List<Shown>> shown = new IdentityHashMap<>();
+	private final EffectStage stage;
 
-	static Shown show(Entity entity, EffectFile.EntityLook layer, boolean held, int age, EffectLife life) {
-		Shown next = new Shown(layer, held, age);
+	EntityLooks(EffectStage stage) {
+		this.stage = stage;
+	}
+
+	Shown show(Entity entity, EffectFile.EntityLook layer, boolean held, int age, EffectLife life) {
+		Shown next = new Shown(stage, layer, held, age);
 		next.start(life);
 		shown.computeIfAbsent(entity, key -> new ArrayList<>()).add(next);
 		return next;
 	}
 
-	static void tick() {
+	void tick() {
 		shown.forEach((entity, looks) -> {
 			looks.forEach(Shown::tick);
 			looks.removeIf(Shown::over);
@@ -37,24 +42,23 @@ public final class EntityLooks {
 		shown.entrySet().removeIf(entry -> entry.getKey().isRemoved() || entry.getValue().isEmpty());
 	}
 
-	static void clear() {
+	void clear() {
 		shown.clear();
-		Afterimages.clear();
 	}
 
-	static Set<Entity> entities() {
+	Set<Entity> entities() {
 		return shown.keySet();
 	}
 
 	// everything that draws a look asks here, the config switch is in it
-	public static List<Shown> of(Entity entity) {
+	public List<Shown> of(Entity entity) {
 		List<Shown> looks = shown.get(entity);
 		return looks == null || !UCMClientConfig.ENTITY_EFFECTS.get() ? List.of() : looks;
 	}
 
 	// the newest one wins, the outline shader has no alpha so it can't fade
 	@Nullable
-	public static Integer outline(Entity entity) {
+	public Integer outline(Entity entity) {
 		List<Shown> looks = of(entity);
 		for (int i = looks.size() - 1; i >= 0; i--) {
 			Shown look = looks.get(i);
@@ -63,7 +67,7 @@ public final class EntityLooks {
 		return null;
 	}
 
-	public static float size(Entity entity) {
+	public float size(Entity entity) {
 		float size = 1;
 		for (Shown look : of(entity)) {
 			// 1 with no fade, the strength with all of it
@@ -81,8 +85,8 @@ public final class EntityLooks {
 		// what an overlay shader's formulas say this tick
 		final Map<String, Float> inputs = new HashMap<>();
 
-		private Shown(EffectFile.EntityLook layer, boolean held, int age) {
-			super(layer, held, age);
+		private Shown(EffectStage stage, EffectFile.EntityLook layer, boolean held, int age) {
+			super(stage, layer, held, age);
 		}
 
 		@Override
@@ -98,8 +102,5 @@ public final class EntityLooks {
 			if (layer.look() == EffectFile.EntityLook.Look.SIZE) return 1 + (Mth.clamp(value, 0.1F, 4) - 1) * pulse;
 			return Mth.clamp(value, 0, 1) * pulse;
 		}
-	}
-
-	private EntityLooks() {
 	}
 }

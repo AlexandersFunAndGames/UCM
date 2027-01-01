@@ -7,7 +7,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
@@ -25,8 +24,6 @@ public final class ClientParticles {
 	private static final int MOST_CHILDREN = 2000;
 
 	private static Map<ResourceLocation, ParticleFile> particles = Map.of();
-	private static long childTick;
-	private static int children;
 
 	public static void load(Map<ResourceLocation, String> sent) {
 		Map<ResourceLocation, JsonElement> files = new HashMap<>();
@@ -42,41 +39,38 @@ public final class ClientParticles {
 		return particles;
 	}
 
-	public static void spawn(CustomParticle sent) {
+	public static void spawn(EffectStage stage, CustomParticle sent) {
 		ParticleFile file = particles.get(sent.particle());
 		if (file == null) return;
-		ClientLevel level = Minecraft.getInstance().level;
 		Entity followed = null;
 		if (sent.follow() != CustomParticle.NO_FOLLOW) {
-			followed = level.getEntity(sent.follow());
+			followed = stage.entity(sent.follow());
 			if (followed == null) return;
 		}
 		Vec3 at = followed == null ? sent.at() : followed.position().add(sent.at());
-		spawn(level, file, at, sent, followed);
+		spawn(stage, file, at, sent, followed);
 	}
 
 	// from another particle, so what the block sent goes on
-	static void spawnChild(ClientLevel level, ResourceLocation id, Vec3 at, int count, boolean force, Map<String, Float> values) {
+	static void spawnChild(EffectStage stage, ResourceLocation id, Vec3 at, int count, boolean force, Map<String, Float> values) {
 		ParticleFile file = particles.get(id);
 		if (file == null) return;
-		if (childTick != level.getGameTime()) children = 0;
-		childTick = level.getGameTime();
-		int left = Math.min(count, MOST_CHILDREN - children);
-		children += left;
-		spawn(level, file, at, new CustomParticle(id, at, left, Vec3.ZERO, Vec3.ZERO, CustomParticle.NO_FOLLOW, force, values), null);
+		int left = Math.min(count, MOST_CHILDREN - stage.children);
+		stage.children += left;
+		spawn(stage, file, at, new CustomParticle(id, at, left, Vec3.ZERO, Vec3.ZERO, CustomParticle.NO_FOLLOW, force, values), null);
 	}
 
-	private static void spawn(ClientLevel level, ParticleFile file, Vec3 at, CustomParticle sent, @Nullable Entity followed) {
+	private static void spawn(EffectStage stage, ParticleFile file, Vec3 at, CustomParticle sent, @Nullable Entity followed) {
 		Minecraft minecraft = Minecraft.getInstance();
 		TextureAtlas atlas = (TextureAtlas) minecraft.getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES);
 		TextureAtlasSprite sprite = atlas.getSprite(file.texture());
-		RandomSource random = level.random;
+		RandomSource random = stage.random();
 		ParticleStatus status = minecraft.options.particles().get();
 		Vec3 spread = sent.spread();
 		for (int i = 0; i < sent.count(); i++) {
 			if (!sent.force() && (status == ParticleStatus.MINIMAL || status == ParticleStatus.DECREASED && random.nextInt(3) == 0)) continue;
 			Vec3 pos = at.add(random.nextGaussian() * spread.x, random.nextGaussian() * spread.y, random.nextGaussian() * spread.z);
-			minecraft.particleEngine.add(new CustomTextureParticle(level, pos, file, sent, sprite, followed));
+			stage.add(new CustomTextureParticle(stage, pos, file, sent, sprite, followed));
 		}
 	}
 

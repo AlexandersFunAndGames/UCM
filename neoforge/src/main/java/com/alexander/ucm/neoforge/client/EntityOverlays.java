@@ -55,7 +55,7 @@ public final class EntityOverlays {
 	}, () -> RenderSystem.setShaderFogColor(fog[0], fog[1], fog[2], fog[3]));
 
 	public static MultiBufferSource wrap(Entity entity, MultiBufferSource buffers) {
-		List<EntityLooks.Shown> looks = EntityLooks.of(entity);
+		List<EntityLooks.Shown> looks = EffectStage.drawing.looks.of(entity);
 		// an invisible one has no model to lay it on
 		if (looks.isEmpty() || !EntityGlows.drawing || entity.isInvisible()) return buffers;
 		List<Layer> layers = new ArrayList<>();

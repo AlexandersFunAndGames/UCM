@@ -101,7 +101,7 @@ public final class ScreenEffects {
 		final Map<String, Float> inputs = new HashMap<>();
 
 		private Shown(ResourceLocation effect, EffectFile.Screen layer, boolean held, ResourceLocation texture, int age) {
-			super(layer, held, age);
+			super(EffectStage.GAME, layer, held, age);
 			this.effect = effect;
 			this.texture = texture;
 		}

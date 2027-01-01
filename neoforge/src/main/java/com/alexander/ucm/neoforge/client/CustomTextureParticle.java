@@ -7,7 +7,6 @@ import com.alexander.ucm.particle.ParticleLife;
 import com.alexander.ucm.script.CustomParticle;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -32,6 +31,7 @@ public class CustomTextureParticle extends TextureSheetParticle {
 	private static final double TOO_FAR = 8;
 	private static final float ROUNDING = 1.0E-4F, ABOVE_GROUND = 0.01F;
 
+	private final EffectStage stage;
 	private final ParticleFile file;
 	private final CustomParticle sent;
 	private final ParticleLife life;
@@ -46,8 +46,9 @@ public class CustomTextureParticle extends TextureSheetParticle {
 	private float size, oldSize, nextTrail;
 	private int frame;
 
-	CustomTextureParticle(ClientLevel level, Vec3 pos, ParticleFile file, CustomParticle sent, TextureAtlasSprite sprite, @Nullable Entity followed) {
-		super(level, pos.x, pos.y, pos.z);
+	CustomTextureParticle(EffectStage stage, Vec3 pos, ParticleFile file, CustomParticle sent, TextureAtlasSprite sprite, @Nullable Entity followed) {
+		super(stage.level(), pos.x, pos.y, pos.z);
+		this.stage = stage;
 		this.file = file;
 		this.sent = sent;
 		this.followed = followed;
@@ -166,7 +167,7 @@ public class CustomTextureParticle extends TextureSheetParticle {
 	}
 
 	private void spawn(ResourceLocation particle, int count) {
-		ClientParticles.spawnChild(level, particle, new Vec3(x, y, z).add(path), count, sent.force(), sent.values());
+		ClientParticles.spawnChild(stage, particle, new Vec3(x, y, z).add(path), count, sent.force(), sent.values());
 	}
 
 	@Override

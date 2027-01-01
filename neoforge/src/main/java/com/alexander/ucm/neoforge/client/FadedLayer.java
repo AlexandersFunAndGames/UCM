@@ -2,18 +2,19 @@ package com.alexander.ucm.neoforge.client;
 
 import com.alexander.ucm.effect.EffectFile;
 import com.alexander.ucm.effect.EffectLife;
-import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 
 // a running screen, entity or world layer
 public abstract class FadedLayer<T extends EffectFile.Fading> {
+	final EffectStage stage;
 	final T layer;
 	final boolean held;
 	private int age;
 	private int stoppedAt = -1;
 	private float set, fade, strength, lastFade, lastStrength;
 
-	FadedLayer(T layer, boolean held, int age) {
+	FadedLayer(EffectStage stage, T layer, boolean held, int age) {
+		this.stage = stage;
 		this.layer = layer;
 		this.held = held;
 		this.age = age;
@@ -63,7 +64,7 @@ public abstract class FadedLayer<T extends EffectFile.Fading> {
 
 	// fade times strength, smooth between ticks
 	public float amount() {
-		return Mth.lerp(partial(), lastFade * lastStrength, fade * strength);
+		return Mth.lerp(stage.partialTick(), lastFade * lastStrength, fade * strength);
 	}
 
 	// fade times strength as of the last tick
@@ -72,19 +73,15 @@ public abstract class FadedLayer<T extends EffectFile.Fading> {
 	}
 
 	float strength() {
-		return Mth.lerp(partial(), lastStrength, strength);
+		return Mth.lerp(stage.partialTick(), lastStrength, strength);
 	}
 
 	float seconds() {
-		return (age + partial()) / 20;
+		return (age + stage.partialTick()) / 20;
 	}
 
 	public float fade() {
-		return Mth.lerp(partial(), lastFade, fade);
-	}
-
-	private static float partial() {
-		return Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+		return Mth.lerp(stage.partialTick(), lastFade, fade);
 	}
 
 	// one tick past the end, the last frames still fade to 0

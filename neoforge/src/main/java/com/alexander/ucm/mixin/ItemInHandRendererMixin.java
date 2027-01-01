@@ -1,11 +1,12 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.client.EffectStage;
 import com.alexander.ucm.neoforge.client.EntityGlows;
-import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.alexander.ucm.neoforge.client.move.LocalAttacks;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -75,10 +76,20 @@ public abstract class ItemInHandRendererMixin {
 		return EmptyHands.off(minecraft.player) ? ItemStack.EMPTY : stack;
 	}
 
+	@WrapMethod(method = "renderHandsWithItems")
+	private void ucm$drawingHands(float partialTick, PoseStack pose, MultiBufferSource.BufferSource buffers, LocalPlayer player,
+		int light, Operation<Void> original) {
+		EffectStage before = EffectStage.GAME.startDrawing();
+		try {
+			original.call(partialTick, pose, buffers, player, light);
+		} finally {
+			EffectStage.stopDrawing(before);
+		}
+	}
+
 	@Inject(method = "renderHandsWithItems", at = @At("HEAD"))
 	private void ucm$sampleHands(float partialTick, PoseStack pose, MultiBufferSource.BufferSource buffers, LocalPlayer player,
 		int light, CallbackInfo ci) {
-		EntityGlows.drawing = true;
 		FirstPerson.sample(player, partialTick, pose);
 		// the off hand can still be lowering, the attack swing would bring it back up
 		if (LocalAttacks.playing() && EmptyHands.off(player)) offHandItem = ItemStack.EMPTY;
@@ -97,7 +108,6 @@ public abstract class ItemInHandRendererMixin {
 	private void ucm$glows(float partialTick, PoseStack pose, MultiBufferSource.BufferSource buffers, LocalPlayer player,
 		int light, CallbackInfo ci) {
 		EntityGlows.flush();
-		EntityGlows.drawing = false;
 	}
 
 	@ModifyExpressionValue(method = "renderHandsWithItems", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;mainHandItem:Lnet/minecraft/world/item/ItemStack;"))
@@ -148,7 +158,7 @@ public abstract class ItemInHandRendererMixin {
 		// the item's grip is at 0 0 0 here, vanilla pops this pose right after
 		if (item != null) item.transform(pose, 0, 0, 0);
 		FirstPerson.blend(entity, stack, context, left, pose);
-		AnchorPoints.item(entity, stack, context, left, pose);
+		EffectStage.GAME.anchors.item(entity, stack, context, left, pose);
 		SeeThrough.item(entity, stack, context, left, pose);
 		original.call(renderer, entity, stack, context, left, pose, buffers, light);
 	}
@@ -160,7 +170,7 @@ public abstract class ItemInHandRendererMixin {
 		pose.pushPose();
 		renderer.getModel().translateToHand(side, pose);
 		SeeThrough.arm(side, pose);
-		if (AnchorPoints.wanted(minecraft.player)) AnchorPoints.fist(minecraft.player, side, pose);
+		if (EffectStage.GAME.anchors.wanted(minecraft.player)) EffectStage.GAME.anchors.fist(minecraft.player, side, pose);
 		pose.popPose();
 	}
 }

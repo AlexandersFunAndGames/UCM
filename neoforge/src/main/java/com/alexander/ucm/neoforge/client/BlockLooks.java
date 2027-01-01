@@ -30,9 +30,8 @@ import java.util.function.Predicate;
 // the world looks made out of the surface's own blocks
 final class BlockLooks {
 	// the blocks behind the surface that the game draws as models
-	private static List<WorldShapes.Picked> pick(WorldShapes.Surface surface, Direction face, float radius, int cap, Predicate<BlockPos> takes) {
+	private static List<WorldShapes.Picked> pick(ClientLevel level, WorldShapes.Surface surface, Direction face, float radius, int cap, Predicate<BlockPos> takes) {
 		if (!onBlockEdge(surface, face)) return List.of();
-		ClientLevel level = Minecraft.getInstance().level;
 		return WorldShapes.blocks(surface.point(), face, radius, cap,
 			pos -> level.getBlockState(pos).getRenderShape() == RenderShape.MODEL && takes.test(pos));
 	}
@@ -66,11 +65,11 @@ final class BlockLooks {
 		private final int breaker;
 		private int applied;
 
-		Cracked(EffectFile.World layer, boolean held, int age, WorldShapes.Surface surface) {
-			super(layer, held, age);
-			ClientLevel level = Minecraft.getInstance().level;
+		Cracked(EffectStage stage, EffectFile.World layer, boolean held, int age, WorldShapes.Surface surface) {
+			super(stage, layer, held, age);
+			ClientLevel level = stage.level();
 			Direction face = Direction.getNearest(surface.normal().x, surface.normal().y, surface.normal().z);
-			blocks = pick(surface, face, layer.radius(), WorldShapes.MAX_CRACKS, pos -> bare(level, pos, face));
+			blocks = pick(level, surface, face, layer.radius(), WorldShapes.MAX_CRACKS, pos -> bare(level, pos, face));
 			stages = new int[blocks.size()];
 			Arrays.fill(stages, -1);
 			breaker = nextBreaker;
@@ -80,11 +79,11 @@ final class BlockLooks {
 		@Override
 		void apply() {
 			// the game draws these, so they come off the blocks when far
-			float strength = hidden(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) ? 0 : current();
+			float strength = hidden(stage.camera().getPosition()) ? 0 : current();
 			boolean again = ++applied % REFRESH == 0;
 			for (int i = 0; i < stages.length; i++) {
-				int stage = strength > 0 ? WorldShapes.crackStage(blocks.get(i).distance(), layer.radius(), strength) : -1;
-				if (stage != stages[i] || again) send(i, stage);
+				int next = strength > 0 ? WorldShapes.crackStage(blocks.get(i).distance(), layer.radius(), strength) : -1;
+				if (next != stages[i] || again) send(i, next);
 			}
 		}
 
@@ -95,21 +94,21 @@ final class BlockLooks {
 			}
 		}
 
-		private void send(int i, int stage) {
-			stages[i] = stage;
-			Minecraft.getInstance().levelRenderer.destroyBlockProgress(breaker - i, blocks.get(i).pos(), stage);
+		private void send(int i, int progress) {
+			stages[i] = progress;
+			stage.crack(breaker - i, blocks.get(i).pos(), progress);
 		}
 	}
 
 	static final class Debris extends WorldEffects.Shown {
 		private final List<Hopping> blocks;
 
-		Debris(EffectFile.World layer, boolean held, int age, WorldShapes.Surface surface) {
-			super(layer, held, age);
-			ClientLevel level = Minecraft.getInstance().level;
+		Debris(EffectStage stage, EffectFile.World layer, boolean held, int age, WorldShapes.Surface surface) {
+			super(stage, layer, held, age);
+			ClientLevel level = stage.level();
 			// only things lying on the ground can jump
 			blocks = surface.normal().y <= 0.999 * surface.normal().length() ? List.of()
-				: pick(surface, Direction.UP, layer.radius(), WorldShapes.MAX_HOPS,
+				: pick(level, surface, Direction.UP, layer.radius(), WorldShapes.MAX_HOPS,
 					pos -> level.getBlockState(pos).isCollisionShapeFullBlock(level, pos) && passable(level, pos.above()))
 					.stream().map(picked -> new Hopping(picked.pos(), level.getBlockState(picked.pos()), picked.distance())).toList();
 		}
@@ -122,7 +121,7 @@ final class BlockLooks {
 
 		@Override
 		void draw(Vec3 camera, MultiBufferSource.BufferSource buffers) {
-			ClientLevel level = Minecraft.getInstance().level;
+			ClientLevel level = stage.level();
 			float age = seconds(), height = strength() * layer.height(), stopped = stoppedSeconds();
 			PoseStack pose = new PoseStack();
 			for (Hopping block : blocks) {

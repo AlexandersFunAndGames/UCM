@@ -48,9 +48,9 @@ public final class Afterimages {
 
 	// records what the mob is drawn with when a copy is due
 	public static MultiBufferSource capture(Entity entity, float partialTick, MultiBufferSource buffers) {
-		List<EntityLooks.Shown> looks = EntityLooks.of(entity);
+		List<EntityLooks.Shown> looks = EffectStage.GAME.looks.of(entity);
 		if (looks.isEmpty() || !EntityGlows.drawing || entity == FirstPerson.drawing || PoseHold.held(entity)) return buffers;
-		double now = Trails.clock();
+		double now = EffectStage.GAME.clock();
 		// copies taken in the same frame share it
 		Map<ResourceLocation, List<Vertex>> mesh = null;
 		for (EntityLooks.Shown look : looks) {
@@ -80,7 +80,7 @@ public final class Afterimages {
 	}
 
 	public static void world(RenderLevelStageEvent event) {
-		double now = Trails.clock();
+		double now = EffectStage.GAME.clock();
 		copies.removeIf(copy -> now - copy.born >= copy.layer.linger());
 		if (copies.isEmpty() || !UCMClientConfig.ENTITY_EFFECTS.get()) return;
 		Camera camera = event.getCamera();

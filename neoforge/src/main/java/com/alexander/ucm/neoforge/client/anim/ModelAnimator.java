@@ -4,6 +4,7 @@ import com.alexander.ucm.Constants;
 import com.alexander.ucm.anim.Animation;
 import com.alexander.ucm.anim.Playing;
 import com.alexander.ucm.anim.molang.MolangContext;
+import com.alexander.ucm.neoforge.client.EffectStage;
 import com.google.common.collect.MapMaker;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -90,7 +91,7 @@ public final class ModelAnimator {
 		packPose(model);
 		List<Bone> copied = RecordedCopies.takeTouched();
 		MobPose.start(model, entity);
-		AnchorPoints.posed(model, entity);
+		EffectStage.drawing.anchors.posed(model, entity);
 		double now = entity.level().getGameTime() + (double) partialTick;
 		List<Playing> playing = ClientAnimations.playing(entity.getId(), now);
 		copied = DraggedWeapon.arm(model, entity, playing != null, copied);

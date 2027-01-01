@@ -1,6 +1,6 @@
 package com.alexander.ucm.mixin.geckolib;
 
-import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
+import com.alexander.ucm.neoforge.client.EffectStage;
 import com.alexander.ucm.neoforge.client.anim.MobPose;
 import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Vector3f;
@@ -22,7 +22,7 @@ import java.util.List;
 public abstract class RenderUtilMixin {
 	@Inject(method = "translateMatrixToBone(Lcom/mojang/blaze3d/vertex/PoseStack;Lsoftware/bernie/geckolib/cache/object/GeoBone;)V", at = @At("HEAD"))
 	private static void ucm$drawn(PoseStack pose, GeoBone bone, CallbackInfo ci) {
-		AnchorPoints.geoBone(bone, pose, bone.getPivotX(), bone.getPivotY(), bone.getPivotZ());
+		EffectStage.drawing.anchors.geoBone(bone, pose, bone.getPivotX(), bone.getPivotY(), bone.getPivotZ());
 		if (!MobPose.measures(bone)) return;
 		List<Vector3f> corners = new ArrayList<>();
 		if (!bone.isHidden()) {

@@ -1,10 +1,8 @@
 package com.alexander.ucm.mixin;
 
+import com.alexander.ucm.neoforge.client.EffectStage;
 import com.alexander.ucm.neoforge.client.EntityGlows;
-import com.alexander.ucm.neoforge.client.EntityLooks;
 import com.alexander.ucm.neoforge.client.PoseHold;
-import com.alexander.ucm.neoforge.client.Trails;
-import com.alexander.ucm.neoforge.client.anim.AnchorPoints;
 import com.alexander.ucm.neoforge.client.anim.FirstPerson;
 import com.alexander.ucm.neoforge.client.anim.SeeThrough;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -34,19 +32,19 @@ public abstract class LevelRendererMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;renderEntity(Lnet/minecraft/world/entity/Entity;DDDFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V"))
 	private void ucm$firstPerson(LevelRenderer renderer, Entity entity, double x, double y, double z, float partialTick, PoseStack pose,
 		MultiBufferSource buffers, Operation<Void> original) {
-		AnchorPoints.begin(entity);
+		EffectStage.GAME.anchors.begin(entity);
 		boolean own = entity == Minecraft.getInstance().player && FirstPerson.on();
 		if (own) FirstPerson.drawing = entity;
 		// a trail needs the layer too, to know where your body is
-		boolean layer = own && !FirstPerson.punchy() && (SeeThrough.on() || Trails.anyInHand() && !SeeThrough.shaders());
-		EntityGlows.drawing = true;
+		boolean layer = own && !FirstPerson.punchy() && (SeeThrough.on() || EffectStage.GAME.trails.anyInHand() && !SeeThrough.shaders());
+		EffectStage before = EffectStage.GAME.startDrawing();
 		try {
 			original.call(renderer, entity, x, y, z, partialTick, pose, layer ? SeeThrough.begin(buffers) : buffers);
 			if (layer) SeeThrough.end();
 		} finally {
-			EntityGlows.drawing = false;
+			EffectStage.stopDrawing(before);
 			if (own) FirstPerson.drawing = null;
-			AnchorPoints.end();
+			EffectStage.GAME.anchors.end();
 		}
 	}
 
@@ -58,7 +56,7 @@ public abstract class LevelRendererMixin {
 
 	@WrapOperation(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getTeamColor()I"))
 	private int ucm$outlineColor(Entity entity, Operation<Integer> original) {
-		Integer color = EntityLooks.outline(entity);
+		Integer color = EffectStage.GAME.looks.outline(entity);
 		return color != null ? color : original.call(entity);
 	}
 

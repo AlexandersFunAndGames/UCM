@@ -1,6 +1,6 @@
 package com.alexander.ucm.mixin;
 
-import com.alexander.ucm.neoforge.client.EntityLooks;
+import com.alexander.ucm.neoforge.client.EffectStage;
 import com.alexander.ucm.neoforge.client.move.LocalAttacks;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class MinecraftMixin {
 	@ModifyReturnValue(method = "shouldEntityAppearGlowing", at = @At("RETURN"))
 	private boolean ucm$outline(boolean glowing, Entity entity) {
-		return glowing || EntityLooks.outline(entity) != null;
+		return glowing || EffectStage.GAME.looks.outline(entity) != null;
 	}
 
 	@WrapMethod(method = "startAttack")

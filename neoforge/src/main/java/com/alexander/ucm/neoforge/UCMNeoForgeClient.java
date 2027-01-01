@@ -7,12 +7,11 @@ import com.alexander.ucm.neoforge.client.EditorKeys;
 import com.alexander.ucm.neoforge.client.Afterimages;
 import com.alexander.ucm.neoforge.client.ClientEffects;
 import com.alexander.ucm.neoforge.client.ClientParticles;
+import com.alexander.ucm.neoforge.client.EffectStage;
 import com.alexander.ucm.neoforge.client.EntityOverlays;
-import com.alexander.ucm.neoforge.client.HitFlash;
 import com.alexander.ucm.neoforge.client.PostEffects;
 import com.alexander.ucm.neoforge.client.ScreenEffects;
 import com.alexander.ucm.neoforge.client.Trails;
-import com.alexander.ucm.neoforge.client.TextEffects;
 import com.alexander.ucm.neoforge.client.WorldEffects;
 import com.alexander.ucm.neoforge.client.PackKeys;
 import com.alexander.ucm.neoforge.client.WorldAssets;
@@ -230,21 +229,21 @@ public class UCMNeoForgeClient {
 	private static void renderListeners() {
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, HitFeedback::camera);
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFov.class, HitFeedback::fov);
-		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, HitFlash::frame);
+		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> EffectStage.GAME.flashes.frame());
 		NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, event -> ClientEffects.frameDrawn());
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, CameraRows::camera);
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, event -> {
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
-				AnchorPoints.beginFrame(event);
+				EffectStage.GAME.anchors.beginFrame(event.getProjectionMatrix(), event.getModelViewMatrix(), event.getCamera().getPosition());
 				DraggedWeapon.frame(event.getPartialTick().getGameTimeDeltaPartialTick(false));
 				SeeThrough.beginFrame();
 			}
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) SeeThrough.composite();
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
 				Afterimages.world(event);
-				if (!SeeThrough.shaders()) Trails.world(event);
-				WorldEffects.draw(event);
-				TextEffects.draw(event);
+				if (!SeeThrough.shaders()) EffectStage.GAME.trails.world(event.getCamera().getPosition());
+				EffectStage.GAME.world.draw(event.getStage(), event.getCamera().getPosition());
+				EffectStage.GAME.texts.draw(event.getPoseStack(), event.getCamera());
 				LocalLock.draw(event);
 			}
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL && SeeThrough.shaders()) overShaderPack(event);
@@ -268,11 +267,11 @@ public class UCMNeoForgeClient {
 		Matrix4fStack view = RenderSystem.getModelViewStack();
 		view.pushMatrix().mul(event.getModelViewMatrix());
 		RenderSystem.applyModelViewMatrix();
-		Trails.world(event);
-		WorldEffects.draw(event);
+		EffectStage.GAME.trails.world(event.getCamera().getPosition());
+		EffectStage.GAME.world.draw(event.getStage(), event.getCamera().getPosition());
 		view.popMatrix();
 		RenderSystem.applyModelViewMatrix();
 		// the pack already drew the hands, their depth has to survive the clear before the hand pass
-		if (Trails.anyInHand()) RenderSystem.depthMask(false);
+		if (EffectStage.GAME.trails.anyInHand()) RenderSystem.depthMask(false);
 	}
 }

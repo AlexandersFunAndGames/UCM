@@ -17,7 +17,6 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,16 +27,20 @@ public final class TextEffects {
 	private static final int MOST = 128;
 	// seconds the pop takes
 	private static final float POP = 0.2F;
-	private static final List<Shown> shown = new ArrayList<>();
+	private final EffectStage stage;
+	private final List<Shown> shown = new ArrayList<>();
 
-	static void show(EffectFile.Text layer, Vec3 from, EffectLife life) {
-		Minecraft minecraft = Minecraft.getInstance();
+	TextEffects(EffectStage stage) {
+		this.stage = stage;
+	}
+
+	void show(EffectFile.Text layer, Vec3 from, EffectLife life) {
 		Vec3 at = from.add(life.get(layer.offset()));
-		if (!UCMClientConfig.TEXT_EFFECTS.get() || at.distanceToSqr(minecraft.gameRenderer.getMainCamera().getPosition()) > REACH * REACH) return;
-		RandomSource random = minecraft.level.random;
+		if (!UCMClientConfig.TEXT_EFFECTS.get() || at.distanceToSqr(stage.camera().getPosition()) > REACH * REACH) return;
+		RandomSource random = stage.random();
 		at = at.add(new Vec3(random.nextFloat() * 2 - 1, random.nextFloat() * 2 - 1, random.nextFloat() * 2 - 1).scale(layer.spread()));
 		FormattedCharSequence text = text(layer, life).getVisualOrderText();
-		shown.add(new Shown(layer, at, text, minecraft.font.width(text)));
+		shown.add(new Shown(layer, at, text, Minecraft.getInstance().font.width(text)));
 		if (shown.size() > MOST) shown.removeFirst();
 	}
 
@@ -51,22 +54,20 @@ public final class TextEffects {
 			: Component.literal(layer.text().replace("%s", number));
 	}
 
-	static void tick() {
+	void tick() {
 		if (!UCMClientConfig.TEXT_EFFECTS.get()) clear();
 		shown.removeIf(next -> ++next.age > Mth.ceil((next.layer.length() + next.layer.fadeOut()) * 20));
 	}
 
-	static void clear() {
+	void clear() {
 		shown.clear();
 	}
 
-	public static void draw(RenderLevelStageEvent event) {
+	public void draw(PoseStack pose, Camera camera) {
 		if (shown.isEmpty()) return;
 		Minecraft minecraft = Minecraft.getInstance();
 		MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
-		Camera camera = event.getCamera();
-		float partial = minecraft.getTimer().getGameTimeDeltaPartialTick(false);
-		PoseStack pose = event.getPoseStack();
+		float partial = stage.partialTick();
 		// see through types leave the depth test as it is, particles leave it on
 		RenderSystem.disableDepthTest();
 		for (Shown next : shown) {
@@ -110,8 +111,5 @@ public final class TextEffects {
 			this.text = text;
 			this.width = width;
 		}
-	}
-
-	private TextEffects() {
 	}
 }

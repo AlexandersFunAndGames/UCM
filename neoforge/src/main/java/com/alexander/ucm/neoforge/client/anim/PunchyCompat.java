@@ -1,6 +1,7 @@
 package com.alexander.ucm.neoforge.client.anim;
 
 import com.alexander.ucm.Constants;
+import com.alexander.ucm.neoforge.client.EffectStage;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -216,7 +217,7 @@ public final class PunchyCompat {
 		// Punchy draws items with the third person display
 		ItemDisplayContext context = side.left() ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
 		SeeThrough.item(player, side.stack(player), context, side.left(), pose);
-		AnchorPoints.item(player, side.stack(player), context, side.left(), pose);
+		EffectStage.GAME.anchors.item(player, side.stack(player), context, side.left(), pose);
 		int light = mc.getEntityRenderDispatcher().getPackedLightCoords(player, partialTick);
 		mc.gameRenderer.itemInHandRenderer.renderItem(player, side.stack(player), context, side.left(), pose, layer == null ? buffers : layer, light);
 		buffers.endBatch();

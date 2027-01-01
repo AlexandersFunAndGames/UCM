@@ -16,7 +16,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -32,83 +31,84 @@ import java.util.Set;
 
 public final class AnchorPoints {
 	private static final Vector3f ORIGIN = new Vector3f();
-	// by identity, the editor's preview player has your id
-	private static final Map<Entity, List<Spot>> SPOTS = new IdentityHashMap<>();
 	private static final Set<Map.Entry<EntityType<?>, String>> MISSING = new HashSet<>();
-	private static final Matrix4f LEVEL = new Matrix4f(), HAND = new Matrix4f(), VIEW = new Matrix4f();
 	// blocks a frame, slower than this keeps the side it had
 	private static final float STILL = 0.002F;
-	private static Vec3 camera = Vec3.ZERO;
-	private static int frame;
+
+	// by identity, the editor's preview player has your id
+	private final Map<Entity, List<Spot>> spots = new IdentityHashMap<>();
+	private final Matrix4f levelView = new Matrix4f(), handProjection = new Matrix4f(), view = new Matrix4f();
+	private Vec3 camera = Vec3.ZERO;
+	private int frame;
 	@Nullable
-	private static Entity drawing;
+	private Entity drawing;
 
 	// call stop() when done with it. edge puts blade points on the item's trailing side
-	public static Spot follow(Entity entity, InteractionHand hand, Anchor anchor, EffectFile.Edge edge) {
+	public Spot follow(Entity entity, InteractionHand hand, Anchor anchor, EffectFile.Edge edge) {
 		Spot spot = new Spot(entity, hand, anchor, edge);
-		SPOTS.computeIfAbsent(entity, e -> new ArrayList<>()).add(spot);
+		spots.computeIfAbsent(entity, e -> new ArrayList<>()).add(spot);
 		return spot;
 	}
 
 	// a point that stays put in the world, nothing has to draw it
-	public static Spot fixed(Entity entity, Vec3 at) {
+	public Spot fixed(Entity entity, Vec3 at) {
 		Spot spot = new Spot(entity, InteractionHand.MAIN_HAND, Anchor.Point.CONTACT, EffectFile.Edge.MIDDLE);
 		spot.world = at;
 		return spot;
 	}
 
-	public static void clear() {
-		SPOTS.clear();
+	public void clear() {
+		spots.clear();
 	}
 
 	public static void forgetMissing() {
 		MISSING.clear();
 	}
 
-	public static void beginFrame(RenderLevelStageEvent event) {
+	public void beginFrame(Matrix4f projection, Matrix4f modelView, Vec3 camera) {
 		frame++;
-		event.getProjectionMatrix().mul(event.getModelViewMatrix(), LEVEL);
-		VIEW.set(event.getModelViewMatrix());
-		camera = event.getCamera().getPosition();
+		projection.mul(modelView, levelView);
+		view.set(modelView);
+		this.camera = camera;
 	}
 
-	public static void handsDrawn() {
-		HAND.set(RenderSystem.getProjectionMatrix());
+	public void handsDrawn() {
+		handProjection.set(RenderSystem.getProjectionMatrix());
 	}
 
 	// only the level's own entity pass, not shader pack shadows or previews
-	public static void begin(Entity entity) {
-		List<Spot> spots = SPOTS.get(entity);
-		drawing = spots == null ? null : entity;
-		if (spots == null) return;
-		for (Spot spot : spots) {
+	public void begin(Entity entity) {
+		List<Spot> own = spots.get(entity);
+		drawing = own == null ? null : entity;
+		if (own == null) return;
+		for (Spot spot : own) {
 			spot.bone = null;
 			spot.path = List.of();
 		}
 	}
 
-	public static void end() {
+	public void end() {
 		drawing = null;
 	}
 
-	public static boolean drawing(Entity entity) {
+	public boolean drawing(Entity entity) {
 		return entity == drawing;
 	}
 
-	public static boolean wanted(Entity entity) {
-		return SPOTS.containsKey(entity);
+	public boolean wanted(Entity entity) {
+		return spots.containsKey(entity);
 	}
 
-	public static void origin(Entity entity, PoseStack pose) {
+	public void origin(Entity entity, PoseStack pose) {
 		if (entity != drawing) return;
-		for (Spot spot : SPOTS.get(entity)) {
+		for (Spot spot : spots.get(entity)) {
 			if (spot.anchor == Anchor.Point.ENTITY) capture(spot, pose.last().pose(), ORIGIN);
 		}
 	}
 
-	static void posed(Object model, Entity entity) {
+	void posed(Object model, Entity entity) {
 		if (entity != drawing) return;
-		for (Spot spot : SPOTS.get(entity)) {
+		for (Spot spot : spots.get(entity)) {
 			if (spot.bone != null || !(spot.anchor instanceof Anchor.Bone anchor)) continue;
 			Map<String, Bone> bones = ModelAnimator.bones(model);
 			if (!(bones.get(anchor.name()) instanceof DrawnBone bone)) {
@@ -131,9 +131,9 @@ public final class AnchorPoints {
 	}
 
 	// babies and rabbits scale parts while drawing, so start at the first drawn part above the bone
-	public static void part(ModelPart part, PoseStack pose) {
+	public void part(ModelPart part, PoseStack pose) {
 		if (drawing == null) return;
-		for (Spot spot : SPOTS.get(drawing)) {
+		for (Spot spot : spots.get(drawing)) {
 			int depth = spot.path.indexOf(part);
 			if (depth < 0 || spot.drawn()) continue;
 			List<ModelPart> below = spot.path.subList(depth, spot.path.size());
@@ -145,23 +145,23 @@ public final class AnchorPoints {
 		}
 	}
 
-	public static void box(Object box, PoseStack pose) {
+	public void box(Object box, PoseStack pose) {
 		if (drawing == null) return;
-		for (Spot spot : SPOTS.get(drawing)) {
+		for (Spot spot : spots.get(drawing)) {
 			if (spot.bone != null && spot.bone.part() == box) box(spot, new Matrix4f(pose.last().pose()), new Vector3f());
 		}
 	}
 
 	// same flip as MobPose.drawn
-	public static void geoBone(Object bone, PoseStack pose, float pivotX, float pivotY, float pivotZ) {
+	public void geoBone(Object bone, PoseStack pose, float pivotX, float pivotY, float pivotZ) {
 		if (drawing == null) return;
-		for (Spot spot : SPOTS.get(drawing)) {
+		for (Spot spot : spots.get(drawing)) {
 			if (spot.bone != null && spot.bone.part() == bone)
 				box(spot, new Matrix4f(pose.last().pose()).scale(-1, -1, 1), new Vector3f(-pivotX, -pivotY, pivotZ));
 		}
 	}
 
-	private static void box(Spot spot, Matrix4f parent, Vector3f pivot) {
+	private void box(Spot spot, Matrix4f parent, Vector3f pivot) {
 		MobPose.Values now = spot.bone.now();
 		parent.translate(pivot.add(now.position()).div(16));
 		parent.rotateZYX(now.rotation().z, now.rotation().y, now.rotation().x).scale(now.scale());
@@ -169,10 +169,10 @@ public final class AnchorPoints {
 	}
 
 	// pose is the one the item is drawn with, before its display transform
-	public static void item(LivingEntity entity, ItemStack stack, ItemDisplayContext context, boolean left, PoseStack pose) {
-		List<Spot> spots = SPOTS.get(entity);
-		if (spots == null) return;
-		for (Spot spot : spots) {
+	public void item(LivingEntity entity, ItemStack stack, ItemDisplayContext context, boolean left, PoseStack pose) {
+		List<Spot> own = spots.get(entity);
+		if (own == null) return;
+		for (Spot spot : own) {
 			if (!spot.isIn(left) || spot.drawn()) continue;
 			Matrix4f held = new Matrix4f(pose.last().pose());
 			Matrix4f display = FirstPerson.display(entity, stack, context, left);
@@ -189,8 +189,8 @@ public final class AnchorPoints {
 		}
 	}
 
-	public static void fist(LivingEntity entity, HumanoidArm side, PoseStack pose) {
-		for (Spot spot : SPOTS.get(entity)) {
+	public void fist(LivingEntity entity, HumanoidArm side, PoseStack pose) {
+		for (Spot spot : spots.get(entity)) {
 			if (!spot.isIn(side == HumanoidArm.LEFT)) continue;
 			Vector3f point = spot.anchor == Anchor.Point.HAND ? BladeSampler.FIST : blade(spot, BladeSampler.FOREARM, BladeSampler.FIST);
 			capture(spot, pose.last().pose(), point.add(spot.offset, new Vector3f()));
@@ -202,7 +202,7 @@ public final class AnchorPoints {
 	}
 
 	// the first draw in a frame wins, layers and Iris draw things again
-	private static void capture(Spot spot, Matrix4f pose, Vector3f point) {
+	private void capture(Spot spot, Matrix4f pose, Vector3f point) {
 		if (spot.drawn()) return;
 		Vector3f at = pose.transformPosition(point, new Vector3f());
 		spot.screen = null;
@@ -212,8 +212,8 @@ public final class AnchorPoints {
 			// Iris squashes the depth of the hands, the level has it unsquashed
 			Matrix4f lens = Minecraft.getInstance().gameRenderer.getProjectionMatrix(70);
 			spot.screen.z = lens.m32() - lens.m22() * spot.screen.w;
-			at = behind(spot.screen, LEVEL);
-		} else if (drawing == FirstPerson.drawing) spot.screen = LEVEL.transform(new Vector4f(at, 1));
+			at = behind(spot.screen, levelView);
+		} else if (drawing == FirstPerson.drawing) spot.screen = levelView.transform(new Vector4f(at, 1));
 		spot.world = camera.add(at.x, at.y, at.z);
 		spot.frame = frame;
 	}
@@ -224,7 +224,7 @@ public final class AnchorPoints {
 		return new Vector3f(at.x, at.y, at.z).div(at.w);
 	}
 
-	public static final class Spot {
+	public final class Spot {
 		private final Entity entity;
 		private final InteractionHand hand;
 		private final Anchor anchor;
@@ -265,18 +265,18 @@ public final class AnchorPoints {
 		// first person ribbons turn with the camera, so there it's measured in view space
 		private Vector3f motion(Matrix4f held, BladeSampler.Line line) {
 			boolean view = drawing == null || drawing == FirstPerson.drawing;
-			boolean fresh = tipFrame != AnchorPoints.frame - 1 || inView != view;
+			boolean fresh = tipFrame != AnchorPoints.this.frame - 1 || inView != view;
 			if (fresh) {
 				motion.zero();
-				unmeasured = AnchorPoints.frame;
+				unmeasured = AnchorPoints.this.frame;
 			}
 			// hitstop jitter isn't movement
 			if (PoseHold.held(entity)) {
-				if (!fresh) tipFrame = AnchorPoints.frame;
+				if (!fresh) tipFrame = AnchorPoints.this.frame;
 				return motion;
 			}
 			Matrix4f space = new Matrix4f();
-			if (view) space.set(drawing == null ? RenderSystem.getModelViewMatrix() : VIEW);
+			if (view) space.set(drawing == null ? RenderSystem.getModelViewMatrix() : AnchorPoints.this.view);
 			space.mul(held);
 			Vector3f at = space.transformPosition(line.tip(), new Vector3f());
 			Vec3 now = view ? new Vec3(at) : camera.add(at.x, at.y, at.z);
@@ -292,18 +292,18 @@ public final class AnchorPoints {
 			}
 			tip = now;
 			inView = view;
-			tipFrame = AnchorPoints.frame;
+			tipFrame = AnchorPoints.this.frame;
 			return motion;
 		}
 
 		// false on the first frame of a blade point, the side isn't known yet
 		public boolean sided() {
-			return unmeasured != AnchorPoints.frame;
+			return unmeasured != AnchorPoints.this.frame;
 		}
 
 		// false when the last frame didn't draw it, the points below are old then
 		public boolean drawn() {
-			return fixed() || frame == AnchorPoints.frame;
+			return fixed() || frame == AnchorPoints.this.frame;
 		}
 
 		public boolean fixed() {
@@ -321,19 +321,16 @@ public final class AnchorPoints {
 
 		// camera space of the hand pass, x right, y up, z back. Only after the hands are drawn
 		public Vector3f hand() {
-			if (!fixed()) return behind(screen, HAND);
+			if (!fixed()) return behind(screen, handProjection);
 			Vec3 at = world.subtract(camera);
-			return behind(LEVEL.transform(new Vector4f(at.toVector3f(), 1)), HAND);
+			return behind(levelView.transform(new Vector4f(at.toVector3f(), 1)), handProjection);
 		}
 
 		public void stop() {
-			List<Spot> spots = SPOTS.get(entity);
-			if (spots == null) return;
-			spots.remove(this);
-			if (spots.isEmpty()) SPOTS.remove(entity);
+			List<Spot> own = spots.get(entity);
+			if (own == null) return;
+			own.remove(this);
+			if (own.isEmpty()) spots.remove(entity);
 		}
-	}
-
-	private AnchorPoints() {
 	}
 }

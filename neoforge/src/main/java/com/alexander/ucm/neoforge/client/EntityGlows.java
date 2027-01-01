@@ -54,7 +54,7 @@ public final class EntityGlows {
 	public static boolean drawing;
 
 	public static MultiBufferSource aura(Entity entity, MultiBufferSource buffers) {
-		List<EntityLooks.Shown> looks = EntityLooks.of(entity);
+		List<EntityLooks.Shown> looks = EffectStage.drawing.looks.of(entity);
 		if (looks.isEmpty() || !drawing) return buffers;
 		List<Aura> auras = new ArrayList<>();
 		for (EntityLooks.Shown look : looks) {
@@ -79,7 +79,7 @@ public final class EntityGlows {
 
 	public static MultiBufferSource itemGlow(@Nullable LivingEntity entity, ItemDisplayContext context, boolean left, PoseStack pose, MultiBufferSource buffers) {
 		if (!drawing || entity == null || context == ItemDisplayContext.HEAD || context == ItemDisplayContext.GUI || context == ItemDisplayContext.FIXED) return buffers;
-		List<EntityLooks.Shown> looks = EntityLooks.of(entity);
+		List<EntityLooks.Shown> looks = EffectStage.drawing.looks.of(entity);
 		if (looks.isEmpty()) return buffers;
 		InteractionHand hand = (left ? HumanoidArm.LEFT : HumanoidArm.RIGHT) == entity.getMainArm() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
 		List<EntityLooks.Shown> glows = looks.stream()
@@ -144,7 +144,7 @@ public final class EntityGlows {
 	}
 
 	static float scroll(float speed) {
-		return (float) (Trails.clock() * speed % 1);
+		return (float) (EffectStage.drawing.clock() * speed % 1);
 	}
 
 	// the energy swirl shader, without its depth write so auras stack in any order

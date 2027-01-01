@@ -7,6 +7,7 @@ import com.alexander.ucm.move.Touch;
 import com.alexander.ucm.move.Weapon;
 import com.alexander.ucm.neoforge.UCMClientConfig;
 import com.alexander.ucm.neoforge.client.ClientEffects;
+import com.alexander.ucm.neoforge.client.EffectStage;
 import com.alexander.ucm.neoforge.client.move.ClientMoves;
 import com.alexander.ucm.neoforge.client.move.EmptyHands;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -64,8 +65,8 @@ public final class DraggedWeapon {
 		// until it was drawn once
 		length = holder.getBbHeight() * 0.65;
 		tip = last = DragTip.start(hand(holder.position(), holder.yBodyRot), holder.yBodyRot);
-		fist = AnchorPoints.follow(holder, InteractionHand.MAIN_HAND, EffectFile.Anchor.Point.HAND, EffectFile.Edge.MIDDLE);
-		point = AnchorPoints.follow(holder, InteractionHand.MAIN_HAND, EffectFile.Anchor.Point.BLADE_TIP, EffectFile.Edge.MIDDLE);
+		fist = EffectStage.GAME.anchors.follow(holder, InteractionHand.MAIN_HAND, EffectFile.Anchor.Point.HAND, EffectFile.Edge.MIDDLE);
+		point = EffectStage.GAME.anchors.follow(holder, InteractionHand.MAIN_HAND, EffectFile.Anchor.Point.BLADE_TIP, EffectFile.Edge.MIDDLE);
 	}
 
 	public static void tick() {
