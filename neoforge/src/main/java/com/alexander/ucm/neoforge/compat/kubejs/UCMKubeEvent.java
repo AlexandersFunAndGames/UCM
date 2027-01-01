@@ -1,6 +1,6 @@
 package com.alexander.ucm.neoforge.compat.kubejs;
 
-import com.alexander.ucm.neoforge.AttackStartEvent;
+import com.alexander.ucm.neoforge.api.AttackStartEvent;
 import com.alexander.ucm.neoforge.api.EffectEvent;
 import com.alexander.ucm.neoforge.api.StateEvent;
 import dev.latvian.mods.kubejs.entity.KubeLivingEntityEvent;

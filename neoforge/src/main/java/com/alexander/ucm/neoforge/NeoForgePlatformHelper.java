@@ -1,5 +1,6 @@
 package com.alexander.ucm.neoforge;
 
+import com.alexander.ucm.neoforge.api.AttackStartEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.attachment.AttachmentType;
